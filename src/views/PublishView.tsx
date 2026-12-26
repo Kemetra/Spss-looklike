@@ -8,6 +8,7 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
+import { keepPlace } from "../keepPlace";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
@@ -63,6 +64,7 @@ export const PublishView: React.FC<{
   const more = choice.preset === "evidence" && (result.printout?.length ?? 0) > 0;
 
   const save = async (ext: FileKind) => {
+    const back = keepPlace();
     setState({ saving: ext });
     try {
       const written = await files.save({
@@ -80,6 +82,8 @@ export const PublishView: React.FC<{
       if (written) onSaved?.();
     } catch (error) {
       setState({ error });
+    } finally {
+      back();
     }
   };
   const tick = (label: string, on: boolean, change: (on: boolean) => void) => (

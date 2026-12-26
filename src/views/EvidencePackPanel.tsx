@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { evidencePackText, type NoCode } from "../i18n/evidencePack";
 import { explainOutputError } from "../i18n/outputs";
 import { explainError } from "../i18n/dataAnalysis";
+import { keepPlace } from "../keepPlace";
 import type { Chapter } from "./chapter";
 import { analysesIn, packFiles, whyFailed, whyNoCode, type CodeOf } from "./evidencePack";
 import { titleOf } from "./outputExport";
@@ -48,6 +49,7 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
   useEffect(() => () => void (run.current = null), []);
 
   const save = async () => {
+    const back = keepPlace();
     setDone(null);
     setFailed(null);
     const mine = {};
@@ -74,6 +76,7 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
       if (run.current === mine) setFailed(error);
     } finally {
       if (run.current === mine) stop();
+      back();
     }
   };
 

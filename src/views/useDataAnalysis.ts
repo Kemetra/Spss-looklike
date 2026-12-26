@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
+import { keepPlace } from "../keepPlace";
 import { analysisStart } from "../look";
 import { samePlace } from "../recentTheses";
 import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetLook, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ReadAs, Reading, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
@@ -225,6 +226,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
+    const back = keepPlace();
     setBusy("run");
     setError(null);
     setAiDraft(null);
@@ -245,6 +247,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setError(e);
     } finally {
       setBusy(null);
+      back();
     }
   }, []);
 

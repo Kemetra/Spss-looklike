@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { api } from "../api/client";
+import { keepPlace } from "../keepPlace";
 import type { PlanLine, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
 
 /** The thesis that is open for checking. It lives only as long as the app is open. */
@@ -17,6 +18,7 @@ export function useThesis() {
   const read = useCallback(async (file: string) => {
     if (reading.current) return;
     reading.current = true;
+    const back = keepPlace();
     setBusy(true);
     setError(null);
     try {
@@ -31,6 +33,7 @@ export function useThesis() {
     } finally {
       reading.current = false;
       setBusy(false);
+      back();
     }
   }, []);
 
@@ -48,6 +51,7 @@ export function useThesis() {
   const writeCopy = async (dest: string, edits: ThesisEdit[]) => {
     if (reading.current || !path || !thesis) return;
     reading.current = true;
+    const back = keepPlace();
     setBusy(true);
     setError(null);
     setCopy(null);
@@ -59,6 +63,7 @@ export function useThesis() {
     } finally {
       reading.current = false;
       setBusy(false);
+      back();
     }
   };
 

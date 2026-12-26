@@ -2,6 +2,7 @@ import "../styles/words.css";
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
+import { keepPlace } from "../keepPlace";
 import { InLanguage, useI18n } from "../i18n";
 import { useLook } from "../look";
 import { wordsText } from "../i18n/words";
@@ -99,6 +100,7 @@ export function useThesisSave() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved>(null);
   const save = async (file: ThesisFile) => {
+    const back = keepPlace();
     setSaving(true);
     try {
       const written = await files.save(file);
@@ -107,6 +109,7 @@ export function useThesisSave() {
       setSaved({ error });
     } finally {
       setSaving(false);
+      back();
     }
   };
   /** The page changed, so the file is no longer what the page says. */
