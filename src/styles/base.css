@@ -25,6 +25,12 @@ body {
   font-size: var(--text-base);
 }
 
+/* White paper in both themes: what stands on it is seen as it will be saved. */
+.on-paper {
+  background-color: var(--surface-paper);
+  color: var(--text-primary);
+}
+
 #root {
   font-size: 1rem;
 }
@@ -59,7 +65,7 @@ textarea {
   z-index: 100;
   padding: 10px 16px;
   border-radius: var(--r-sm);
-  background: #fff;
+  background: var(--surface-paper);
   color: var(--frame);
   font-weight: 600;
 }

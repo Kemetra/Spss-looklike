@@ -10,7 +10,7 @@ export const StateIcon: React.FC<{ state: StudyState; size?: number }> = ({ stat
         <path
           d="M4.8 8.2l2.3 2.3 4.2-4.6"
           fill="none"
-          stroke="var(--state-check, #fff)"
+          stroke="var(--state-check)"
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"

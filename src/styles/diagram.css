@@ -131,7 +131,7 @@
 }
 
 .diagram-remove {
-  color: #fff;
+  color: var(--text-on-accent);
   cursor: pointer;
 }
 
