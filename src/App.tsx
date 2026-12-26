@@ -38,7 +38,9 @@ import { CommentsView } from "./views/CommentsView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
 import { WordsView } from "./views/WordsView";
 import { AskResultsView, NO_TALK, type ResultsTalk } from "./views/AskResultsView";
+import { ThesisMapView } from "./views/ThesisMapView";
 import { usePlan } from "./views/usePlan";
+import { useThesisMap } from "./views/useThesisMap";
 import { answerCall } from "./views/claudeTools";
 import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
@@ -72,6 +74,7 @@ import { priorText } from "./i18n/priorStudies";
 import { rSetupText, shortVersion } from "./i18n/rSetup";
 import { scriptText } from "./i18n/scripts";
 import { thesisText } from "./i18n/thesis";
+import { thesisMapText } from "./i18n/thesisMap";
 import { versionsText } from "./i18n/versions";
 import { vivaText } from "./i18n/viva";
 import { wordsText } from "./i18n/words";
@@ -92,6 +95,7 @@ const WorkspaceApp: React.FC = () => {
     knows: (path) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path)),
   });
   const plan = usePlan(dataAnalysis, outputs);
+  const map = useThesisMap(dataAnalysis, outputs);
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
@@ -309,6 +313,7 @@ const WorkspaceApp: React.FC = () => {
       setQuestion(null);
       setTalk(NO_TALK);
       plan.clear();
+      map.clear();
       // Every other page may be about something that only the last thesis had.
       if (activeSection !== "outputs") handleNavigate({ section: "home" });
     },
@@ -331,6 +336,13 @@ const WorkspaceApp: React.FC = () => {
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
     const path = paths.find((p) => droppedAs(p) !== null);
     const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+    // On the page of the map a Word file is the plan, and after it the questionnaire.
+    const word = paths.find((p) => /\.docx$/i.test(p));
+    if (activeSection === "map" && word && (!map.map || map.map.state === "finished")) {
+      theses.setNotice(null);
+      void (map.plan ? map.readQuestionnaire(word) : map.readPlan(word));
+      return;
+    }
     if (!path) return theses.setNotice({ lines: [(w) => w.dropUnknown(nameOf(paths[0]))], warn: true });
     theses.setNotice(paths.length > 1 ? { lines: [(w) => w.dropFirst(nameOf(path))] } : null);
     openFile(path);
@@ -360,6 +372,7 @@ const WorkspaceApp: React.FC = () => {
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
   const places: Place[] = [
     menuPlace("home", tx("Start", "البداية")),
+    menuPlace("map", thesisMapText[locale].nav),
     menuPlace("plan", planningText[locale].nav),
     menuPlace("data", dataAnalysisText[locale].nav),
     menuPlace("analyse", dataAnalysisText[locale].navAnalyse),
@@ -437,6 +450,22 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
         {activeSection === "writing" && (
           <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+        )}
+        {activeSection === "map" && (
+          <ThesisMapView
+            map={map}
+            session={dataAnalysis}
+            outputs={outputs}
+            rSetup={rSetup}
+            onShowResult={showResult}
+            onCode={(id) => {
+              showResult(id);
+              code.show(id);
+            }}
+            onChapter={() => handleNavigate({ section: "chapter" })}
+            onData={() => openMenu("data")}
+            onSettings={() => openMenu("settings")}
+          />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
         {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} />}

@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
@@ -177,6 +177,8 @@ export const api = {
   openRepeatDataset: (path: string | null, sheet: string | null, encoding: string | null, locale: "ar" | "en") =>
     callBackend<DatasetSummary>("open_repeat_dataset", { path, sheet, encoding, locale }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
+  /** What the data would look like. The open data stay as they are. */
+  tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
   saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
@@ -193,6 +195,8 @@ export const api = {
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   /** A name that no file has yet, for the second copy of a file. */
   freePath: (path: string, ending: string) => callBackend<string>("free_path", { path, ending }),
+  /** The lines of a research plan or a questionnaire. */
+  readPlan: (path: string) => callBackend<PlanFile>("read_plan", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   readComments: (path: string) => callBackend<CommentsFile>("read_comments", { path }),
   writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),

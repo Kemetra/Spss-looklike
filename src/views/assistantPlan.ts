@@ -27,8 +27,12 @@ const PLANNED = {
   // Its variables are axis scores.
   item_table: needs(false, false, 1, "variables: only columns whose key begins with S."),
 } satisfies Partial<Record<AnalysisKind, Needs>>;
-type PlannedKind = keyof typeof PLANNED;
+export type PlannedKind = keyof typeof PLANNED;
 const isPlanned = (kind: string): kind is PlannedKind => Object.hasOwn(PLANNED, kind);
+
+/** The analyses that a step can name, and what each of them needs. */
+export const PLANNED_KINDS = Object.keys(PLANNED) as PlannedKind[];
+export const needsOf = (kind: string): Needs | null => (isPlanned(kind) ? PLANNED[kind] : null);
 
 const usable = (data: DatasetSummary) => data.columns.filter((c) => c.valid > 0);
 
@@ -38,7 +42,7 @@ export const columnsForAi = (data: DatasetSummary): AiColumn[] =>
 
 /** The analyses that make sense for this file, with the names that the app gives them. */
 export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>
-  (Object.keys(PLANNED) as PlannedKind[])
+  PLANNED_KINDS
     .filter((k) => k !== "item_table" || data.columns.some((c) => c.origin?.type === "score"))
     .map((id) => ({ id, purpose: `${names[id][0]}. ${names[id][1]}`, ...PLANNED[id] }));
 
@@ -70,13 +74,20 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   return kept ? choices : null;
 }
 
+/** The columns of a step by key, each in its place in the form. */
+export function partsOf(choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
+  const model = choices.kind === "mediation" || choices.kind === "moderation";
+  const list = (keys: string[]) => keys.filter(Boolean);
+  return {
+    outcome: list([choices.outcome]),
+    group: list([model ? choices.focal : choices.group]),
+    variables: list(choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen),
+  };
+}
+
 /** The columns of a step by name, in the order of the form. */
 export function namesOf(data: DatasetSummary, choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
-  const name = (key: string) => data.columns.filter((c) => c.key === key).map((c: DataColumn) => c.name);
-  const model = choices.kind === "mediation" || choices.kind === "moderation";
-  return {
-    outcome: name(choices.outcome),
-    group: name(model ? choices.focal : choices.group),
-    variables: (choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen).flatMap(name),
-  };
+  const { outcome, group, variables } = partsOf(choices);
+  const names = (keys: string[]) => keys.flatMap((key) => data.columns.filter((c) => c.key === key).map((c: DataColumn) => c.name));
+  return { outcome: names(outcome), group: names(group), variables: names(variables) };
 }

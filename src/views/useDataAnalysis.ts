@@ -170,7 +170,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   sink.current = outputs;
 
   /** The data as the backend knows it, also between a save and the next drawing of the page. */
-  const open = useRef({ token: "", preparation: NO_PREPARATION, file: 0 });
+  const open = useRef<{ token: string; preparation: Preparation; file: number; data: DatasetSummary | null; source: DataSource | null }>({ token: "", preparation: NO_PREPARATION, file: 0, data: null, source: null });
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const shelf = (change: (now: DataShelf) => DataShelf = (now) => now) => sink.current?.onShelf?.(change) ?? NO_SHELF;
@@ -327,7 +327,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     sink.current?.onStep?.(back ? "back" : "open", work, back && { title: back.title });
     setSwitched(null);
     startOver();
-    open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1 };
+    open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1, data: opened, source: from };
     setMain(null);
     setData(opened);
     setSource(from);
@@ -378,6 +378,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (look) await openOrReturn({ type: "file", path: look.path }, look.summary, () => api.openPreviewedDataset(look.summary.token));
     }, true);
 
+  /** Opens a file at once. One with several sheets waits to be looked at first. */
+  const openAt = async (path: string): Promise<"opened" | "look" | "failed"> => {
+    let several = false;
+    const fine = await opening(async () => {
+      const summary = await api.previewDataset(path);
+      several = summary.sheets.length > 1;
+      if (several) setLook({ path, summary });
+      else await openOrReturn({ type: "file", path }, summary, () => api.openPreviewedDataset(summary.token));
+    }, true);
+    return !fine ? "failed" : several ? "look" : "opened";
+  };
+
   const cancelLook = () => {
     setLook(null);
     setError(null);
@@ -400,7 +412,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setBusy("prepare");
     try {
       const prepared = await api.prepareDataset(open.current.token, next);
-      open.current = { ...open.current, token: prepared.token, preparation: next };
+      open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
       setData(prepared);
       setMain(null);
       setPreparation(next);
@@ -441,8 +453,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   /** Runs several analyses one after another. Each result is an entry of its own, and the form stays as it is. */
   const runSteps = async (steps: Choices[], on: { start: (place: number) => void; end: (place: number, outcome: { itemId: string | null } | { error: unknown }) => void; stopped: () => boolean }) => {
+    // The data may have been prepared a moment ago, before the page was drawn again.
+    const { file, data, source, preparation } = open.current;
     if (!data || !source) return;
-    const { file } = open.current;
     // Another file, or no file, was opened while R worked.
     const left = () => open.current.file !== file;
     setBusy("run");
@@ -572,7 +585,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const close = () => {
     startOver();
     typed.current += 1;
-    open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1 };
+    open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1, data: null, source: null };
     setMain(null);
     setApart(null);
     setData(null);
@@ -638,7 +651,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
+    lookAt, openAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

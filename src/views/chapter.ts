@@ -26,6 +26,10 @@ export interface Hypothesis {
   results: LinkedResult[];
   /** The person's own words after the numbers. */
   comment: string;
+  /** Where the research plan has it. Missing for one that was typed here. */
+  source?: { file: string; section: string };
+  /** What it speaks of and the data file does not have, as the map found. */
+  lacks?: string;
 }
 
 export interface Chapter {
@@ -67,7 +71,7 @@ export function readChapter(raw: unknown): Chapter | null {
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);
-      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "" }];
+      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }) }];
     }),
   };
 }
@@ -103,7 +107,7 @@ export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: nu
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];
 
 /** The chapter with these hypotheses after its own. The first ones bring the description of the sample, which belongs in every such chapter. */
-export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind">[], items: OutputItem[]): Chapter {
+export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind" | "source" | "lacks">[], items: OutputItem[]): Chapter {
   const first = chapter.hypotheses.length === 0 && chapter.before.length === 0;
   const before = first ? items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) : chapter.before;
   return { ...chapter, before, hypotheses: [...chapter.hypotheses, ...found.map((h) => ({ id: crypto.randomUUID(), ...h, results: [], comment: "" }))] };

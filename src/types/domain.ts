@@ -507,7 +507,7 @@ export interface DemoFixture {
   path: string;
 }
 
-export type NavSection = "home" | "writing" | "plan" | "data" | "scripts" | "outputs" | "thesis" | "chapter" | "viva" | "papers" | "versions" | "comments" | "prior" | "words" | "ask" | "research" | "analysis" | "results" | "evidence" | "settings" | "checks";
+export type NavSection = "home" | "map" | "writing" | "plan" | "data" | "scripts" | "outputs" | "thesis" | "chapter" | "viva" | "papers" | "versions" | "comments" | "prior" | "words" | "ask" | "research" | "analysis" | "results" | "evidence" | "settings" | "checks";
 
 export interface FocusTarget {
   section: NavSection;
