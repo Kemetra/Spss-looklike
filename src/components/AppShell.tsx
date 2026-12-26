@@ -116,7 +116,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   const navRef = useRef<HTMLElement | null>(null);
   // In a narrow window the row slides, and the stage that is open is brought into sight.
   useEffect(() => {
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const nav = navRef.current;
+    const show = () => nav?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    show();
+    // Larger letters or another window width move the stages too.
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(show);
+    [nav, ...nav.querySelectorAll("button")].forEach((part) => sizes.observe(part));
+    return () => sizes.disconnect();
   }, [current, locale]);
   const menuButton = (id: MenuId, Icon: typeof House, label: string, small = false, count = 0) => (
     <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={small ? label : undefined} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>

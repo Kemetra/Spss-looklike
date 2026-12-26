@@ -228,7 +228,7 @@ html:not(.js) main { margin-inline-start: 0; }
   @page { margin: 14mm; }
   :root, :root[data-theme="dark"] {
     --page: #fff; --card: #fff; --stripe: #fff; --soft: #f3f5f9; --ink: #000; --quiet: #333; --line: #bbb; --strong-line: #555;
-    --accent: #17294a; --deep: #0e1c36; --tint: #eaf0f8; --good: #17713f; --bad: #b3261e;
+    --accent: #17294a; --deep: #0e1c36; --tint: #eaf0f8; --mark: #b23a12; --good: #17713f; --bad: #b3261e;
   }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { font-size: 10.5pt; }

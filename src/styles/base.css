@@ -15,6 +15,11 @@ html {
 :lang(ar) {
   --say-scale: 1.2;
 }
+/* Markazi Text has Latin letters of its own, so the serif made for them has to come first in English. */
+:root:lang(en),
+:lang(en) {
+  --font-say: "Source Serif 4 Variable", "Markazi Text Variable", "Times New Roman", serif;
+}
 
 html,
 body,
