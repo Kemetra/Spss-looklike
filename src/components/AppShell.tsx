@@ -56,6 +56,8 @@ interface AppShellProps {
   /** null while R has not answered yet. */
   rAvailable: boolean | null;
   onOpenMonitor: () => void;
+  /** The way to ask for a change from any page. */
+  request?: React.ReactNode;
   /** A list beside the page, such as the saved results. */
   sidebar?: { label: string; content: React.ReactNode };
   children: React.ReactNode;
@@ -80,6 +82,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   fileMenu,
   file,
   results,
+  request,
   find,
   onSelectSection,
   onNavigate,
@@ -169,6 +172,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </button>
         )}
         <div className="topbar-end">
+          {request}
           {find}
           <button
             type="button"

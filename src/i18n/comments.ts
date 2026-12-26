@@ -35,6 +35,8 @@ const en = {
   wordReplies: "Replies in Word",
   newReply: "New reply in Word",
   seen: "I have read it",
+  ask: "Show what this comment would change",
+  askHint: "Nothing changes before you agree.",
   mayHelp: "This may help",
   hints: {
     size: "Every comparison and relationship here shows its effect size. Run the analysis, or open its saved result.",
@@ -112,6 +114,8 @@ const ar: typeof en = {
   wordReplies: "الردود في Word",
   newReply: "رد جديد في Word",
   seen: "قرأته",
+  ask: "اعرض ما سيغيّره هذا التعليق",
+  askHint: "لا يتغير شيء قبل موافقتك.",
   mayHelp: "قد يفيدك هذا",
   hints: {
     size: "كل مقارنة أو علاقة هنا معها حجم الأثر. شغّل التحليل، أو افتح نتيجته المحفوظة.",

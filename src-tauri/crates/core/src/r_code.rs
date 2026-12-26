@@ -468,6 +468,19 @@ impl<'a> Writer<'a> {
                         let i = self.base_index(column)?;
                         rules.push(self.has_answer(i, text, used));
                     }
+                    Exclusion::Range {
+                        column,
+                        below,
+                        above,
+                    } => {
+                        let i = self.base_index(column)?;
+                        for (sign, limit) in [("<", below), (">", above)] {
+                            if let Some(limit) = limit {
+                                let cells = self.cells_of(i, used);
+                                rules.push(format!("({cells} {sign} {limit}) %in% TRUE"));
+                            }
+                        }
+                    }
                 }
             }
             out += &format!(

@@ -100,7 +100,7 @@ export function sourceOfPlan(sections: PlanSection[], file: string): MapSource {
   return { from: "app", file, hypotheses: hypothesesIn(sections).map((h) => ({ ...h, lacks: "" })), axes: [], steps: [], dropped: 0, lost: 0, note: "" };
 }
 
-const codedOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.origin?.type === "coded" && c.origin.from === key)?.key;
+export const codedOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.origin?.type === "coded" && c.origin.from === key)?.key;
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
 /** The chapter puts its own full stop after a hypothesis. */
@@ -117,6 +117,14 @@ export const preparationWith = (base: Preparation, { data, codings, axes }: Pick
   const own = axes.filter((a) => !a.own);
   return codings.length + own.length === 0 ? base : { ...base, codings: [...base.codings, ...codings], axes: [...base.axes, ...own.map((a) => toAxis(data, a))], words };
 };
+
+/** A step as the person could have filled the form; null when it does not fit. `own` gives an axis of the reply its key in the data. */
+export function fitStep(data: DatasetSummary, step: AiStep, own: (key: string) => string = (key) => key): Choices | null {
+  const as = (change: (key: string) => string) => ({ analysis: step.analysis, outcome: step.outcome === null ? null : change(step.outcome), group: step.group === null ? null : change(step.group), variables: step.variables.map(change) });
+  const numbered = (key: string) => codedOf(data, own(key)) ?? own(key);
+  // The groups stay in words. An outcome or a factor in words is read as numbers where the analysis needs them.
+  return stepChoices(data, as(own)) ?? stepChoices(data, { ...as(numbered), group: step.group === null ? null : own(step.group) }) ?? stepChoices(data, as(numbered));
+}
 
 /** Draws a map for the open file. `look` says what the data would be with a preparation, and changes nothing. */
 export async function drawMap(data: DatasetSummary, base: Preparation, source: MapSource, words: Preparation["words"], look: (preparation: Preparation) => Promise<DatasetSummary>): Promise<Drawing> {
@@ -168,12 +176,7 @@ export async function drawMap(data: DatasetSummary, base: Preparation, source: M
   const drawn = preparationWith(base, { data: now, codings, axes }, words);
   now = drawn === base ? data : await look(drawn);
 
-  const fit = (step: AiStep): Choices | null => {
-    const as = (change: (key: string) => string) => ({ analysis: step.analysis, outcome: step.outcome === null ? null : change(step.outcome), group: step.group === null ? null : change(step.group), variables: step.variables.map(change) });
-    const own = (key: string) => keys.get(key) ?? key;
-    // The groups stay in words. An outcome or a factor in words is read as numbers where the analysis needs them.
-    return stepChoices(now, as(own)) ?? stepChoices(now, { ...as((k) => codedOf(now, own(k)) ?? own(k)), group: step.group === null ? null : own(step.group) }) ?? stepChoices(now, as((k) => codedOf(now, own(k)) ?? own(k)));
-  };
+  const fit = (step: AiStep) => fitStep(now, step, (key) => keys.get(key) ?? key);
   const texts = source.steps.filter((s) => !fit(s)).flatMap((s) => [s.outcome ?? "", ...s.variables].filter(isText));
   await code(texts, axes);
 

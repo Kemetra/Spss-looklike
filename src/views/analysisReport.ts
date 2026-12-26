@@ -1,3 +1,4 @@
+import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { columnOf, describeFactors } from "./factorWords";
 import { describePairs, pairsOf } from "./pairs";
@@ -1507,7 +1508,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const ofCells = mended.map((m) => sayMended(m, locale));
   footnotes.push(...ofCells);
   if (peopleOut) {
-    const parts = peopleOut.answers.map((a) => `${a.column} = ${a.text} (${a.count})`);
+    const parts = peopleOut.answers.map((a) => `${whoIsOut(a.column, a, locale)} (${a.count})`);
     if (peopleOut.rows.length > 0) {
       const some = peopleOut.rows.slice(0, 20).join(comma) + (peopleOut.rows.length > 20 ? "..." : "");
       parts.push(locale === "ar" ? `صفوف من الملف عددها ${peopleOut.rows.length} (${some})` : `${peopleOut.rows.length} rows of the file (${some})`);

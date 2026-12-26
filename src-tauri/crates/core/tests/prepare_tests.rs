@@ -9,7 +9,9 @@ use thesis_studio_core::data_analysis::{
 use thesis_studio_core::data_check::{check, DataCheck};
 use thesis_studio_core::dataset::{load_table_file, Dataset};
 use thesis_studio_core::join::Join;
-use thesis_studio_core::prepare::{prepare, Axis, CodedAnswer, Coding, Exclusion, Preparation};
+use thesis_studio_core::prepare::{
+    prepare, Axis, CodedAnswer, Coding, Exclusion, Preparation, Side,
+};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::{CoreError, CoreResult};
 
@@ -409,6 +411,30 @@ fn people_left_out_are_in_no_calculation() {
         return;
     };
     assert_eq!(result.preparation.excluded.unwrap().total, 4);
+}
+
+#[test]
+fn people_past_a_limit_are_left_out() {
+    let range = |column: &str, below, above| Exclusion::Range {
+        column: column.into(),
+        below,
+        above,
+    };
+    let all = values(&open(FAMILIES), "V4");
+    let past = |v: &Option<f64>| v.is_some_and(|v| !(2.0..=4.0).contains(&v));
+    let data = leaving_out(vec![range("V4", Some(2.0), Some(4.0))]).unwrap();
+    let out = data.summary.excluded.as_ref().unwrap();
+    assert_eq!(out.total, all.iter().filter(|v| past(v)).count());
+    // Somebody without a number is not past the limit.
+    assert!(!values(&data, "V4").iter().any(past));
+    let said: Vec<_> = (out.answers.iter().map(|a| (a.text.as_str(), a.side))).collect();
+    assert_eq!(said, [("2", Some(Side::Below)), ("4", Some(Side::Above))]);
+
+    // A rule that nobody meets yet stays a rule.
+    let data = leaving_out(vec![range("V4", Some(-3.0), None)]).unwrap();
+    assert_eq!(data.summary.excluded.unwrap().answers[0].count, 0);
+    let words = leaving_out(vec![range("V2", Some(2.0), None)]);
+    assert_eq!(error(words).0, "not_numeric");
 }
 
 #[test]

@@ -335,3 +335,10 @@ const ar: typeof en = {
 };
 
 export const questionnaireText = { en, ar };
+
+/** Who was left out, in words: "Class = First" or "Age below 18". */
+export const whoIsOut = (column: string, { text, side }: { text: string; side?: "below" | "above" }, locale: "ar" | "en"): string => {
+  if (!side) return `${column} = ${text}`;
+  const [en, ar] = side === "below" ? ["below", "أقل من"] : ["above", "أكثر من"];
+  return `${column} ${locale === "ar" ? ar : en} ${text}`;
+};

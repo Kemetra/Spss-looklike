@@ -2,15 +2,18 @@ import React from "react";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import type { MapSession } from "./useThesisMap";
+import type { ChangeSession } from "./useMapChange";
+import { ChangeView } from "./ChangeView";
 import { MapBoard } from "./MapBoard";
 import { MapResults } from "./MapResults";
 import { MapStart } from "./MapStart";
 import "../styles/chapter.css";
 import "../styles/thesis-map.css";
 
-/** One page from the research plan to the results chapter: the files, the map, and the results with where they came from. */
+/** One page from the research plan to the results chapter: the files, the map, the results with where they came from, and what a request changes in them. */
 export const ThesisMapView: React.FC<{
   map: MapSession;
+  change: ChangeSession;
   session: ReturnType<typeof useDataAnalysis>;
   outputs: ReturnType<typeof useOutputs>;
   rSetup?: React.ReactNode;
@@ -19,7 +22,7 @@ export const ThesisMapView: React.FC<{
   onChapter: () => void;
   onData: () => void;
   onSettings: () => void;
-}> = ({ map, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings }) => {
+}> = ({ map, change, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings }) => {
   const { chapter, items } = outputs;
   const tested = chapter?.hypotheses.some((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))) ?? false;
   // A map of which nothing ran stays, because it says why.
@@ -27,10 +30,12 @@ export const ThesisMapView: React.FC<{
   return (
     <>
       {rSetup}
-      {drawn ? (
+      {change.draft ? (
+        <ChangeView key={change.draft.id} session={change} draft={change.draft} chapter={chapter} items={items} data={session.data} preparation={session.preparation} busy={session.busy !== null} onData={onData} onSettings={onSettings} />
+      ) : drawn ? (
         <MapBoard key={drawn.id} session={map} map={drawn} items={items} busy={session.busy !== null} />
       ) : chapter && tested && !map.again ? (
-        <MapResults chapter={chapter} items={items} data={session.data} map={map.map} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onAgain={map.restart} />
+        <MapResults chapter={chapter} items={items} data={session.data} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onAgain={map.restart} />
       ) : (
         <MapStart map={map} session={session} chapter={chapter} onBack={tested ? map.cancelRestart : null} onSettings={onSettings} onData={onData} />
       )}
