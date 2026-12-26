@@ -1,4 +1,5 @@
 import type { Change } from "../settingsFile";
+import type { Theme } from "../theme";
 
 /** Texts of the Settings page. */
 const en = {
@@ -6,6 +7,9 @@ const en = {
   screen: "Screen",
   language: "Language of the app",
   textSize: "Text size",
+  theme: "Theme",
+  themes: { light: "Light", dark: "Dark", system: "As in Windows" } as Record<Theme, string>,
+  themeHint: "For the screen only. Files you save and pages you print stay on white.",
   thesis: (name: string | null) => (name ? `This thesis: “${name}”` : "This thesis"),
   thesisHint: "These belong to the open thesis and are saved with it. Another thesis keeps its own.",
   sameAsNew: "New theses begin with the same settings.",
@@ -23,7 +27,7 @@ const en = {
   rWorks: (version: string) => `R ${version} is ready.`,
   rProblem: "R does not work as it should?",
   mine: "My settings on another computer",
-  mineHint: "A small file with the language, the text size and the settings of new theses. It holds no data, no results, no keys and no places on this computer.",
+  mineHint: "A small file with the language, the text size, the theme and the settings of new theses. It holds no data, no results, no keys and no places on this computer.",
   save: "Save my settings in a file",
   open: "Open a settings file",
   saved: (name: string) => `Saved in ${name}.`,
@@ -31,7 +35,7 @@ const en = {
   fileName: "My settings",
   original: "Return to the original settings",
   originalAsk: "Return to the original settings?",
-  originalHint: "The text size and the settings of new theses go back to how the app came. The language stays, and your theses, data and keys do not change.",
+  originalHint: "The text size, the theme and the settings of new theses go back to how the app came. The language stays, and your theses, data and keys do not change.",
   originalDone: "The original settings are back.",
   undo: "Undo",
   cancel: "Cancel",
@@ -45,6 +49,7 @@ const en = {
   names: {
     language: "Language of the app",
     textSize: "Text size",
+    theme: "Theme",
     style: "Look of tables",
     font: "Font",
     tableText: "Text and table size",
@@ -63,6 +68,9 @@ const ar: typeof en = {
   screen: "الشاشة",
   language: "لغة البرنامج",
   textSize: "حجم الخط",
+  theme: "ألوان الشاشة",
+  themes: { light: "فاتحة", dark: "داكنة", system: "مثل ويندوز" },
+  themeHint: "للشاشة فقط. الملفات التي تحفظها وتطبعها تبقى على أبيض.",
   thesis: (name) => (name ? `هذه الرسالة: «${name}»` : "هذه الرسالة"),
   thesisHint: "هذه الاختيارات تخص الرسالة المفتوحة وتُحفظ معها. وكل رسالة أخرى لها اختياراتها.",
   sameAsNew: "الرسائل الجديدة تبدأ بنفس هذه الإعدادات.",
@@ -80,7 +88,7 @@ const ar: typeof en = {
   rWorks: (version) => `برنامج R جاهز، إصدار \u200e${version}\u200e.`,
   rProblem: "برنامج R لا يعمل كما ينبغي؟",
   mine: "إعداداتي على جهاز آخر",
-  mineHint: "ملف صغير فيه اللغة وحجم الخط وإعدادات الرسائل الجديدة. ليس فيه بيانات ولا نتائج ولا مفاتيح ولا أماكن على جهازك.",
+  mineHint: "ملف صغير فيه اللغة وحجم الخط وألوان الشاشة وإعدادات الرسائل الجديدة. ليس فيه بيانات ولا نتائج ولا مفاتيح ولا أماكن على جهازك.",
   save: "احفظ إعداداتي في ملف",
   open: "افتح ملف إعدادات",
   saved: (name) => `حُفظت في ${name}.`,
@@ -88,7 +96,7 @@ const ar: typeof en = {
   fileName: "إعداداتي",
   original: "ارجع إلى الإعدادات الأصلية",
   originalAsk: "ترجع إلى الإعدادات الأصلية؟",
-  originalHint: "يرجع حجم الخط وإعدادات الرسائل الجديدة كما جاء بها البرنامج. اللغة تبقى، ورسائلك وبياناتك ومفاتيحك لا تتغير.",
+  originalHint: "يرجع حجم الخط وألوان الشاشة وإعدادات الرسائل الجديدة كما جاء بها البرنامج. اللغة تبقى، ورسائلك وبياناتك ومفاتيحك لا تتغير.",
   originalDone: "رجعت الإعدادات الأصلية.",
   undo: "تراجع",
   cancel: "إلغاء",
@@ -102,6 +110,7 @@ const ar: typeof en = {
   names: {
     language: "لغة البرنامج",
     textSize: "حجم الخط",
+    theme: "ألوان الشاشة",
     style: "شكل الجداول",
     font: "خط الرسالة",
     tableText: "حجم الكلام والجداول",

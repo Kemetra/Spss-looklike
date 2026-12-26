@@ -1,4 +1,5 @@
 import { listInOrder } from "../look";
+import { shade, shadeInk } from "../shades";
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import { Chart, type ChartKey } from "./Chart";
@@ -255,8 +256,8 @@ const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: fact
 };
 
 /** Light to dark for low to high; for separate groups, colours that stay apart for colour-blind readers. */
-const ORDERED = ["var(--step-1, #5fa9ae)", "var(--step-2, #00747d)", "var(--step-3, #003a40)"];
-const SEPARATE = ["var(--line-1, #257de0)", "var(--line-2, #f47230)", "var(--line-3, #00b894)", "var(--line-4, #f2a600)"];
+const ORDERED = ["var(--step-1)", "var(--step-2)", "var(--step-3)"];
+const SEPARATE = ["var(--line-1)", "var(--line-2)", "var(--line-3)", "var(--line-4)"];
 const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
 const namedLines = (lines: { name: string }[]): ChartKey[] => lines.map((l, i) => ({ name: l.name, colour: SEPARATE[i], dash: DASHES[i] }));
 
@@ -452,9 +453,6 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
   );
 };
 
-/** Light to dark for low to high, as in the ordered lines. */
-const shade = (share: number) => `color-mix(in srgb, var(--step-3, #003f46) ${Math.round(8 + 88 * share)}%, #e4f1f2)`;
-
 /** The expected result for each pair of answers. Both sides use one scale, so equal answers lie on the diagonal. */
 const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" }> }> = ({ figure: { marks, cells, x, y, caption } }) => {
   const [size, left, top] = [62, 56, 8];
@@ -475,7 +473,7 @@ const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" 
               <g key={i}>
                 <rect x={left + size * i + 1} y={above + 1} width={size - 2} height={size - 2} fill={cell ? shade(share(cell.value)) : "none"} stroke="var(--border-subtle)" />
                 {cell && (
-                  <text className="surface-number" x={left + size * (i + 0.5)} y={above + size / 2 + 4} textAnchor="middle" direction="ltr" style={{ fill: share(cell.value) > 0.4 ? "#ffffff" : "#0b2a2e" }}>
+                  <text className="surface-number" x={left + size * (i + 0.5)} y={above + size / 2 + 4} textAnchor="middle" direction="ltr" style={{ fill: shadeInk(share(cell.value)) }}>
                     {cell.text}
                   </text>
                 )}
@@ -489,7 +487,7 @@ const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" 
           <text x={left + size * (i + 0.5)} y={top + side + 20} textAnchor="middle" direction="ltr">
             {m}
           </text>
-          <rect x={left + size * i + 3} y={top + size * (marks.length - 1 - i) + 3} width={size - 6} height={size - 6} fill="none" stroke="var(--line-2, #f47230)" strokeWidth={2.5} />
+          <rect x={left + size * i + 3} y={top + size * (marks.length - 1 - i) + 3} width={size - 6} height={size - 6} fill="none" stroke="var(--line-2)" strokeWidth={2.5} />
         </g>
       ))}
     </Chart>
@@ -606,7 +604,7 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
   const y = (v: number) => area.bottom + (v / ys[ys.length - 1]) * (area.top - area.bottom);
   const x = (i: number) => area.left + 14 + ((area.right - area.left - 28) * i) / Math.max(1, points.length - 1);
   const every = Math.ceil(points.length / 15);
-  const colours = ["var(--accent)", "#f47230"];
+  const colours = ["var(--accent)", "var(--line-other)"];
   const path = (key: "found" | "random") => points.map((p, i) => `${x(i)},${y(p[key])}`).join(" ");
   return (
     <Chart w={w} h={h} label={caption} x={about} y={strength} keys={keys.map((name, i) => ({ name, colour: colours[i], dash: DASHES[i] }))}>

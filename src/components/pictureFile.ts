@@ -1,9 +1,10 @@
 /** Drawings as files that stand on their own: lines that stay sharp at any size, and dots with a size on paper. */
 
 /** What a drawing needs from the styles of the app, written on each of its parts. */
-const LOOKS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-linejoin", "stroke-linecap", "stroke-opacity", "paint-order", "font-family", "font-size", "font-weight", "font-style", "text-anchor", "direction", "display"] as const;
-/** What a part has without being told. Writing it down again only makes the file longer. */
-const USUAL: Record<string, string> = { "fill-opacity": "1", "stroke-width": "1px", stroke: "none", "stroke-dasharray": "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "stroke-opacity": "1", "paint-order": "normal", "font-style": "normal", "text-anchor": "start", direction: "ltr" };
+const LOOKS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linejoin", "stroke-linecap", "paint-order", "font-family", "font-size", "font-weight", "font-style", "font-variant-numeric", "text-anchor", "direction", "opacity", "display"] as const;
+const COLOURS = new Set(["fill", "stroke"]);
+/** What a part has without being told, or from the part around it. Writing it down again only makes the file longer. */
+const USUAL: Record<string, string> = { fill: "rgb(0, 0, 0) 1", stroke: "none 1", "stroke-width": "1px", "stroke-dasharray": "none", "stroke-linejoin": "miter", "stroke-linecap": "butt", "paint-order": "normal", "font-style": "normal", "font-variant-numeric": "normal", "text-anchor": "start", direction: "ltr", opacity: "1" };
 
 const base64 = (blob: Blob) =>
   new Promise<string>((done, failed) => {
@@ -36,6 +37,64 @@ async function lettersOf(families: Set<string>, text: string): Promise<string> {
   return faces.join("\n");
 }
 
+/** A colour as every program reads it: #rrggbb, and how much of it can be seen. The browser may have mixed it from two others. */
+function plainColours(): (colour: string) => [colour: string, alpha: number] {
+  const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const known = new Map<string, [string, number]>();
+  return (colour) => {
+    if (!pen || colour === "none" || colour.startsWith("url(")) return [colour, 1];
+    const found = known.get(colour);
+    if (found) return found;
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = colour;
+    pen.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+    const plain: [string, number] = [`#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`, a / 255];
+    known.set(colour, plain);
+    return plain;
+  };
+}
+
+/**
+ * The same drawing on a page of its own, to read its colours from. That page is always light, whatever the theme of the app is,
+ * and the look around the drawing is there too.
+ */
+async function onPaper<T>(drawing: SVGSVGElement, read: (copy: SVGSVGElement) => Promise<T>): Promise<T> {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = "position:fixed;inset-block-start:0;inset-inline-start:-10000px;width:1200px;height:900px;visibility:hidden;border:0";
+  document.body.append(frame);
+  try {
+    const page = frame.contentDocument!;
+    page.documentElement.lang = document.documentElement.lang;
+    page.documentElement.dir = document.documentElement.dir;
+    const style = page.createElement("style");
+    style.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => !(rule instanceof CSSFontFaceRule)).map((rule) => rule.cssText).join("\n");
+    page.head.append(style);
+    const copy = drawing.cloneNode(true) as SVGSVGElement;
+    let inside: Element = copy;
+    for (let up = drawing.parentElement; up && up !== document.body; up = up.parentElement) {
+      const around = page.createElement(up.tagName === "DIALOG" ? "div" : up.tagName);
+      for (const { name, value } of up.attributes) if (["class", "dir", "lang"].includes(name) || name.startsWith("data-")) around.setAttribute(name, value);
+      for (const name of up.style) if (name.startsWith("--")) around.style.setProperty(name, up.style.getPropertyValue(name));
+      around.append(inside);
+      inside = around;
+    }
+    page.body.append(inside);
+    return await read(copy);
+  } finally {
+    frame.remove();
+  }
+}
+
+/** The same part in a copy of the drawing. */
+function sameIn(copy: Element, drawing: Element, part: Element): Element {
+  const way: number[] = [];
+  for (let el = part; el !== drawing; el = el.parentElement!) way.unshift([...el.parentElement!.children].indexOf(el));
+  return way.reduce((el, i) => el.children[i], copy);
+}
+
 export interface Frame {
   x: number;
   y: number;
@@ -44,23 +103,47 @@ export interface Frame {
 }
 
 /** One drawing as an SVG file, on white. `part`: what is drawn, where the drawing on the screen can be moved and made larger. */
-export async function svgFile(drawing: SVGSVGElement, title: string, frame: Frame = drawing.viewBox.baseVal && { x: drawing.viewBox.baseVal.x, y: drawing.viewBox.baseVal.y, w: drawing.viewBox.baseVal.width, h: drawing.viewBox.baseVal.height }, part: SVGGraphicsElement = drawing): Promise<string> {
+export async function svgFile(drawing: SVGSVGElement, title: string, frame: Frame = roomy(drawing), part: SVGGraphicsElement = drawing): Promise<string> {
+  return onPaper(drawing, (light) => written(sameIn(light, drawing, part) as SVGGraphicsElement, part === drawing, title, frame));
+}
+
+/** A little paper around the drawing, so that no name touches the edge of the file. */
+const AROUND = 8;
+const roomy = ({ viewBox: { baseVal: b } }: SVGSVGElement): Frame => ({ x: b.x - AROUND, y: b.y - AROUND, w: b.width + 2 * AROUND, h: b.height + 2 * AROUND });
+
+async function written(part: SVGGraphicsElement, whole: boolean, title: string, frame: Frame): Promise<string> {
   const copy = part.cloneNode(true) as SVGGraphicsElement;
   const families = new Set<string>();
-  const dress = (from: Element, to: Element) => {
-    const look = getComputedStyle(from);
+  const plain = plainColours();
+  const dress = (from: Element, to: Element, around: Record<string, string>) => {
+    const own: Record<string, string> = { ...around, opacity: "1", display: "" };
+    const look = from.ownerDocument.defaultView!.getComputedStyle(from);
     const words = from.tagName === "text" || from.tagName === "tspan";
     for (const name of LOOKS) {
-      const value = look.getPropertyValue(name);
-      if (!value || value === USUAL[name] || (!words && /^(font|text|direction)/.test(name))) continue;
-      if (name === "display" && value !== "none") continue;
-      to.setAttribute(name, value);
+      const paint = COLOURS.has(name);
+      const seen = paint ? look.getPropertyValue(`${name}-opacity`) || "1" : "";
+      const value = look.getPropertyValue(name) + (paint ? ` ${seen}` : "");
+      // What the app wrote itself may name a colour of its styles, which a file does not know.
+      to.removeAttribute(name);
+      if (paint) to.removeAttribute(`${name}-opacity`);
+      if (!value || (!words && /^(font|text|direction)/.test(name)) || (name === "display" && value !== "none") || value === own[name]) continue;
+      own[name] = value;
+      if (!paint) {
+        to.setAttribute(name, value);
+        continue;
+      }
+      const [colour, alpha] = plain(look.getPropertyValue(name));
+      to.setAttribute(name, colour);
+      const all = Number((alpha * Number(seen)).toFixed(3));
+      if (all < 1 || !around[name].endsWith(" 1")) to.setAttribute(`${name}-opacity`, String(all));
     }
     if (words) look.fontFamily.split(",").forEach((f) => families.add(f.replace(/["']/g, "").trim()));
     for (const name of ["class", "style", "tabindex", "role", "aria-label", "aria-pressed"]) to.removeAttribute(name);
-    [...from.children].forEach((child, i) => dress(child, to.children[i]));
+    [...from.children].forEach((child, i) => dress(child, to.children[i], own));
   };
-  dress(part, copy);
+  // The frame of a whole drawing is made anew, so nothing comes from it.
+  if (whole) [...part.children].forEach((child, i) => dress(child, copy.children[i], USUAL));
+  else dress(part, copy, USUAL);
   copy.querySelectorAll("[display=none], [data-screen]").forEach((el) => el.remove());
   const file = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   file.setAttribute("xmlns", "http://www.w3.org/2000/svg");
@@ -74,7 +157,7 @@ export async function svgFile(drawing: SVGSVGElement, title: string, frame: Fram
   const paper = document.createElementNS(file.namespaceURI, "rect");
   for (const [k, v] of Object.entries({ x: frame.x, y: frame.y, width: frame.w, height: frame.h, fill: "#ffffff" })) paper.setAttribute(k, String(v));
   file.append(name, style, paper);
-  if (part === drawing) file.append(...copy.childNodes);
+  if (whole) file.append(...copy.childNodes);
   else {
     copy.removeAttribute("transform");
     file.append(copy);

@@ -14,27 +14,27 @@
 
 /* The one strong place of the page: the file, and the step that comes now. */
 .home-file {
-  --border-focus: #fff;
+  --border-focus: var(--on-band);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-4) var(--sp-5);
   padding: 26px 28px;
   border-radius: 20px;
-  background: linear-gradient(120deg, #00525a, #00747d);
-  box-shadow: 0 12px 30px rgb(0 82 90 / 0.2);
-  color: #fff;
+  background: linear-gradient(120deg, var(--band-from), var(--band-to));
+  box-shadow: var(--shadow-band);
+  color: var(--on-band);
 }
-.home-file .tile { width: 52px; height: 52px; border-radius: 15px; background: rgb(255 255 255 / 0.14); color: #fff; }
+.home-file .tile { width: 52px; height: 52px; border-radius: 15px; background: var(--band-tile); color: var(--on-band); }
 .home-file > div:first-of-type { flex: 1 1 16rem; min-width: 0; }
 .home-file strong { font-size: var(--text-lg); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
-.home-file p { color: #d8ecec; font-size: var(--text-sm); }
-.home-file .btn { min-height: 44px; padding-inline: 20px; border-color: rgb(255 255 255 / 0.45); background: none; box-shadow: none; color: #fff; }
+.home-file p { color: var(--band-soft); font-size: var(--text-sm); }
+.home-file .btn { min-height: 44px; padding-inline: 20px; border-color: var(--band-line); background: none; box-shadow: none; color: var(--on-band); }
 .home-file .btn > svg { color: inherit; }
-.home-file .btn:hover:not(:disabled) { border-color: #fff; background: rgb(255 255 255 / 0.12); color: #fff; }
-.home-file .btn-primary { border-color: transparent; background: #fff; color: var(--frame); }
-.home-file .btn-primary:hover:not(:disabled) { background: #e3f1f1; color: var(--frame); }
-.home-file .btn:disabled { background: rgb(255 255 255 / 0.2); color: #fff; }
+.home-file .btn:hover:not(:disabled) { border-color: var(--on-band); background: var(--band-hover); color: var(--on-band); }
+.home-file .btn-primary { border-color: transparent; background: var(--on-band); color: var(--band-ink); }
+.home-file .btn-primary:hover:not(:disabled) { background: var(--band-press); color: var(--band-ink); }
+.home-file .btn:disabled { background: var(--band-off); color: var(--on-band); }
 
 .home-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: var(--sp-3); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
 .home-steps li { display: grid; }
@@ -49,16 +49,16 @@
   padding: 18px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-lg);
-  background: #fff;
+  background: var(--surface-paper);
   box-shadow: var(--shadow-card);
   color: inherit;
   text-align: start;
   cursor: pointer;
   transition: border-color 160ms, box-shadow 160ms, translate 160ms var(--ease);
 }
-.home-steps button:hover:not(:disabled) { border-color: #9cc5c7; box-shadow: var(--shadow-lift); translate: 0 -2px; }
+.home-steps button:hover:not(:disabled) { border-color: var(--button-line-hover); box-shadow: var(--shadow-lift); translate: 0 -2px; }
 .home-steps button:active:not(:disabled) { translate: 0; box-shadow: var(--shadow-card); }
-.home-steps button:hover:not(:disabled) .tile { background: var(--accent); color: #fff; }
+.home-steps button:hover:not(:disabled) .tile { background: var(--accent); color: var(--text-on-accent); }
 .home-steps button:disabled { box-shadow: none; cursor: not-allowed; }
 .home-steps button:disabled > * { opacity: 0.55; }
 .home-steps button > strong { margin-top: 10px; font-size: var(--text-md); font-weight: 650; }

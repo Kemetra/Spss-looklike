@@ -1,5 +1,14 @@
-/* Thesis Studio — a quiet menu, a light canvas, and white cards that hold the work. */
-:root {
+/* Thesis Studio — a quiet menu, a light canvas, and white cards that hold the work.
+   Every colour of the app has a name here, and no other style file writes one, except the printed looks in looks.css. */
+
+/* The light theme. It also holds inside what looks like paper, whatever the theme: the looks of SPSS, APA and the thesis, samples and charts for saving. */
+:root,
+.on-paper,
+.look-spss,
+.look-apa,
+.look-thesis {
+  color-scheme: light;
+
   /* Teal ink for headings and choices */
   --frame: #00525a;
 
@@ -60,6 +69,181 @@
   --state-muted-bg: #f1f6f6;
   --state-muted-border: #dbe4e5;
 
+  /* Surfaces of controls */
+  --surface-raised: #ffffff;
+  --surface-field: #ffffff;
+  --button: #ffffff;
+  --button-hover: #f4f9f9;
+  --button-line-hover: #8db9bc;
+  --accent-press: #00626a;
+  --danger-line: #d99a8b;
+  --danger-press: #f5dcd5;
+  --off: #e9efef;
+  --off-ink: #5b7073;
+  --placeholder: #5f7578;
+  --track: #e4ecec;
+  --track-hover: rgb(255 255 255 / 0.55);
+  --track-chosen: #ffffff;
+  --glow: rgb(0 116 125 / 0.14);
+  --glow-soft: rgb(0 116 125 / 0.1);
+  --dashed: #bccccd;
+  --soft-line: #c3dcdd;
+  --veil: rgb(0 40 44 / 0.55);
+  --drop-veil: rgb(255 255 255 / 0.94);
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2351676a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --state-check: #ffffff;
+
+  /* Drawings */
+  --grid-line: #e6eced;
+  --line-1: #257de0;
+  --line-2: #f47230;
+  --line-3: #00b894;
+  --line-4: #f2a600;
+  --line-other: #f47230;
+  --step-1: #5fa9ae;
+  --step-2: #00747d;
+  --step-3: #003a40;
+  --shade-low: #e4f1f2;
+  --shade-high: #003f46;
+  --shade-low-ink: #000000;
+  --shade-high-ink: #ffffff;
+
+  /* Shadows */
+  --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
+  --shadow-card: 0 1px 2px rgb(16 41 44 / 0.04), 0 4px 14px rgb(16 41 44 / 0.04);
+  --shadow-lift: 0 2px 4px rgb(16 41 44 / 0.05), 0 10px 26px rgb(16 41 44 / 0.09);
+  --shadow-list: 0 4px 10px rgb(16 41 44 / 0.06), 0 16px 40px rgb(16 41 44 / 0.16);
+  --shadow-primary: 0 1px 2px rgb(0 82 90 / 0.3), 0 4px 12px rgb(0 116 125 / 0.2);
+  --shadow-primary-hover: 0 1px 2px rgb(0 82 90 / 0.3), 0 6px 18px rgb(0 116 125 / 0.28);
+  --shadow-chosen: 0 1px 3px rgb(16 41 44 / 0.18);
+  --shadow-dialog: 0 18px 48px rgb(0 45 50 / 0.28);
+}
+
+/* The dark theme. An attribute and no media rule, because saved pictures take every style of the app with them and stay light. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --frame: #a0dde0;
+
+  --shell: #122022;
+  --shell-ink: #cfdcdd;
+  --shell-soft: #a3b8ba;
+  --shell-line: #26393c;
+  --shell-hover: #1c2e31;
+  --shell-field: #1c2e31;
+
+  --surface-canvas: #0e191b;
+  --surface-paper: #162527;
+  --surface-subtle: #1c2e31;
+  --surface-hover: #1d3a3d;
+  --pane: #132123;
+  --pane-line: #2f4447;
+  --minus: #f0a07c;
+
+  --text-primary: #e9f1f1;
+  --text-secondary: #c4d2d3;
+  --text-muted: #a3b8ba;
+  --text-on-accent: #04272a;
+
+  --border-subtle: #26393c;
+  --border-button: #41595c;
+  --table-line: #33494c;
+  --border-strong: #7d9799;
+  --border-focus: #7fdadf;
+
+  --accent: #5ac3c9;
+  --accent-hover: #8adbdf;
+  --accent-soft: #1d3a3d;
+  --accent-tint: #2f6266;
+
+  --state-ok-fg: #e9f1f1;
+  --state-ok-bg: #1c2e31;
+  --state-ok-border: #33494c;
+  --state-warn-fg: #f3cf82;
+  --state-warn-bg: #33290f;
+  --state-warn-border: #66531f;
+  --state-err-fg: #f6b3a3;
+  --state-err-bg: #3b1f19;
+  --state-err-border: #74402f;
+  --state-info-fg: #a0dde0;
+  --state-info-bg: #1d3a3d;
+  --state-info-border: #2f6266;
+  --state-muted-fg: #a3b8ba;
+  --state-muted-bg: #1c2e31;
+  --state-muted-border: #33494c;
+
+  --surface-raised: #1a2b2e;
+  --surface-field: #111e20;
+  --button: #1c2e31;
+  --button-hover: #23393c;
+  --button-line-hover: #5f8286;
+  --accent-press: #74d0d5;
+  --danger-line: #a85f4b;
+  --danger-press: #4d2a21;
+  --off: #1c2b2d;
+  --off-ink: #8ba0a2;
+  --placeholder: #93a8aa;
+  --track: #0f1c1e;
+  --track-hover: rgb(255 255 255 / 0.06);
+  --track-chosen: #2b4447;
+  --glow: rgb(127 218 223 / 0.2);
+  --glow-soft: rgb(127 218 223 / 0.14);
+  --dashed: #41595c;
+  --soft-line: #2f5558;
+  --veil: rgb(0 0 0 / 0.62);
+  --drop-veil: rgb(14 25 27 / 0.94);
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3b8ba' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2304272a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --state-check: #162527;
+
+  --grid-line: #26393c;
+  --line-1: #6aa8f0;
+  --line-2: #f79a63;
+  --line-3: #4fd1b0;
+  --line-4: #f3bf4a;
+  --line-other: #f79a63;
+  --step-1: #3f7f84;
+  --step-2: #5ac3c9;
+  --step-3: #c9f0f2;
+  /* The words of a result say "the darker, the higher", so this scale is the same as in the light theme. */
+  --shade-low: #e4f1f2;
+  --shade-high: #003f46;
+  --shade-low-ink: #000000;
+  --shade-high-ink: #ffffff;
+
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 14px rgb(0 0 0 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 10px 26px rgb(0 0 0 / 0.35);
+  --shadow-list: 0 4px 10px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.5);
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-primary-hover: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px rgb(0 0 0 / 0.35);
+  --shadow-chosen: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 18px 48px rgb(0 0 0 / 0.6);
+}
+
+:root {
+  /* The band of the start page is the same in both themes */
+  --band-from: #00525a;
+  --band-to: #00747d;
+  --on-band: #ffffff;
+  --band-soft: #d8ecec;
+  --band-ink: #00525a;
+  --band-press: #e3f1f1;
+  --band-tile: rgb(255 255 255 / 0.14);
+  --band-hover: rgb(255 255 255 / 0.12);
+  --band-off: rgb(255 255 255 / 0.2);
+  --band-line: rgb(255 255 255 / 0.45);
+  --shadow-band: 0 12px 30px rgb(0 82 90 / 0.2);
+  --shadow-flying: 0 6px 18px rgb(0 0 0 / 0.18);
+
+  /* What R says while it works, and the white page under a file that is shown */
+  --log: #0b3338;
+  --log-ink: #e6f3f3;
+  --log-warn: #ffd58a;
+  --log-mark: #9fe0e3;
+  --sheet: #ffffff;
+
   /* Type */
   --font-sans: "Alexandria Variable", "Segoe UI", Tahoma, system-ui, sans-serif;
   /* For what is read: sentences, tables and drawings of a result. Narrower, with digits of one width. */
@@ -85,14 +269,7 @@
   --r-sm: 7px;
   --r-md: 10px;
   --r-lg: 16px;
-  --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
-  --shadow-card: 0 1px 2px rgb(16 41 44 / 0.04), 0 4px 14px rgb(16 41 44 / 0.04);
-  --shadow-lift: 0 2px 4px rgb(16 41 44 / 0.05), 0 10px 26px rgb(16 41 44 / 0.09);
-  --shadow-list: 0 4px 10px rgb(16 41 44 / 0.06), 0 16px 40px rgb(16 41 44 / 0.16);
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --shadow-dialog: 0 18px 48px rgba(0, 45, 50, 0.28);
-
-  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2351676a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
 
   /* Shell */
   --nav-width: calc(224px * var(--text-scale, 1));

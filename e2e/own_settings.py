@@ -147,7 +147,7 @@ def main():
             button("احفظ إعداداتي في ملف").click()
             expect(page.get_by_role("status").filter(has_text="حُفظت في")).to_be_visible()
             kept = json.loads(mine.read_text(encoding="utf-8"))
-            assert set(kept) == {"format", "v", "language", "textSize", "look"} and kept["textSize"] == 115, kept
+            assert set(kept) == {"format", "v", "language", "textSize", "theme", "look"} and kept["textSize"] == 115, kept
             assert str(work) not in mine.read_text(encoding="utf-8")
             button("ارجع إلى الإعدادات الأصلية").click()
             dialog = page.get_by_role("alertdialog").or_(page.get_by_role("dialog"))
