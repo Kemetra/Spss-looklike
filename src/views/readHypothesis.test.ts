@@ -111,6 +111,15 @@ describe("an Arabic hypothesis", () => {
     ["العلاقات الإنسانية تؤثر في الرضا الوظيفي", ["? regression S3", "no «العلاقات الإنسانية»"]],
     ["يرتبط التفكير الإيجابي بالرضا الوظيفي", ["? correlation < S3", "no «التفكير الإيجابي»"]],
     ["توجد فروق في الرضا الوظيفي تبعًا للنوع والدخل", ["compare_groups S3 by V1", "no «الدخل»"]],
+    ["توجد علاقة بين ضغط العمل وجودة النوم", ["? correlation", "no «ضغط العمل»", "no «جودة النوم»"]],
+    ["توجد علاقة بين الرضا الوظيفي ونمط السكن", ["? correlation < S3", "no «نمط السكن»"]],
+    ["يؤثر وضوح الدور ووقت الراحة في الرضا الوظيفي", ["? regression S3", "no «وضوح الدور»", "no «وقت الراحة»"]],
+    ["يرتبط التحصيل الدراسي بدخل الأسرة", ["? correlation", "no «التحصيل الدراسي»", "no «دخل الأسرة»"]],
+    ["يتأثر الرضا الوظيفي بدخل الأسرة", ["? regression S3", "no «دخل الأسرة»"]],
+    ["يرتبط الأداء البدني بالرضا الوظيفي", ["? correlation < S3", "no «الأداء البدني»"]],
+    ["يرتبط صراع الدور بالرضا الوظيفي", ["? correlation < S3", "no «صراع الدور»"]],
+    ["ما الدور الذي تلعبه القيادة في الرضا الوظيفي", ["regression S3 < S4"]],
+    ["يرتبط الوعي الغذائي بالرضا الوظيفي", ["? correlation < S3", "no «الوعي الغذائي»"]],
     ["تؤثر الأجور في جودة الحياة", ["? regression", "no «الأجور»", "no «جودة الحياة»"]],
   ])("says what it did not find: %s", (text, wanted) => expect(said(school, text)).toEqual(wanted));
 
@@ -153,6 +162,8 @@ describe("an English hypothesis", () => {
   it.each([
     ["Job satisfaction depends on income", ["? regression S3", "no «income»"]],
     ["Organizational culture has an effect on job satisfaction", ["? regression S3", "no «Organizational culture»"]],
+    ["Study pressure affects positive thinking", ["? regression", "no «Study pressure»", "no «positive thinking»"]],
+    ["Academic achievement is related to family income", ["? correlation", "no «Academic achievement»", "no «family income»"]],
     ["There are differences in reading speed due to gender", ["? compare_groups by V1", "no «reading speed»"]],
   ])("says what it did not find: %s", (text, wanted) => expect(said(firm, text)).toEqual(wanted));
 });

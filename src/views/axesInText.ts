@@ -24,6 +24,8 @@ const PART = new RegExp(`^\\s*(?:[\\d٠-٩]+(?:\\.[\\d٠-٩]+)+\\.?\\s+)?(?:(?:[
 const NUMBERED = /^\s*\(?(?:[\d٠-٩]+|[\p{L}])\s*[-–—.):]\s*/u;
 /** The heads of a table of statements. */
 const HEADS = /^(?:م|رقم|الرقم|ت|#|no|n|number|(?:ال)?(?:عباره|عبارات|فقره|فقرات|بند|بنود|مفرده|مفردات|سؤال|اسئله|محور|بعد|درجه الموافقه|الاستجابه|ملاحظات)|items?|statements?|questions?|codes?|dimension|axis|response|notes?)$/;
+/** Whether a name is only a code, such as "x1", "SAT" or "Item". */
+export const isCode = (name: string) => HEADS.test(plainText(name)) || /^(?:[\p{L}_]{0,3}[\s_.-]*[\d٠-٩][\d٠-٩\s_.-]*|\p{L}|[A-Z][A-Z_]{1,7}\d*)$/u.test(name.trim());
 /** Facts about people make no axis. */
 const PERSONAL = new RegExp(
   "ديمو?غراف|(?:^|\\s)(?:ال)?(?:بيانات|معلومات|خصائص)\\s+(?:ال)?(?:شخصي|أساسي|اساسي|أولي|اولي|عام|وظيفي|تعريفي|خاص[ةه] بال|عن ال|مستجيب|مبحوث|مشارك)|^(?:ال)?(?:بيانات|معلومات)$" +

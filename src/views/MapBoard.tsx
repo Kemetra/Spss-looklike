@@ -10,10 +10,12 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import { namesAsked } from "./mapNames";
 import { Answer, StepEditor } from "./MapParts";
 import { recordOf } from "./PlanPanel";
 import { leftOut } from "./planText";
 import { guessRange, itemColumns, questionName } from "./questionnaire";
+import { NameQuestions } from "./NameQuestions";
 import { NumberQuestions } from "./StepQuestions";
 import { formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
 import type { OutputItem } from "./outputs";
@@ -192,11 +194,19 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
 
   /** The analyses of the hypotheses that run, or that will once the questions are answered. */
   const count = waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length;
+  /** What the person said about the names of the plan belongs to the plan that is approved. */
+  const asked = namesAsked(map);
+  const measured = asked.flatMap(({ name, key }) => {
+    const items = map.axes.find((a) => a.key === key)?.items ?? [];
+    const names = [key, ...items].flatMap((k) => data.columns.filter((c) => c.key === k).map((c) => questionName(data, c)));
+    return key === undefined ? [] : [t.names.record(name, names[0] ?? null, names.slice(1))];
+  });
   const approve = () =>
     session.approve({
       record: [
         recordOf(rows.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, reason: reasonOf(s) })) })), data, items, locale, proposedBy),
         ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
+        ...(measured.length > 0 ? ["", t.names.recorded, ...measured.map((line) => `   ${line}`)] : []),
       ].join("\n"),
       title: assistantText[locale].plan.recordTitle,
       words,
@@ -314,11 +324,11 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         <div>
           <h1 className="page-title">{thesisMapText[locale].title}</h1>
           <p className="page-subtitle" role="status">
-            {t.summary(rows.length, whole.length)} {open && waiting && t.questionsLeft(questions!.open)}
+            {t.summary(rows.length, whole.length, asked.filter((n) => n.key === undefined).length)} {open && waiting && t.questionsLeft(questions!.open)}
           </p>
         </div>
         {open ? (
-          <button type="button" className="btn btn-primary btn-large" disabled={busy || stale || waiting || ready.length === 0} onClick={approve}>
+          <button type="button" className="btn btn-primary btn-large" disabled={busy || session.busy !== null || stale || waiting || ready.length === 0} onClick={approve}>
             <Play size={17} aria-hidden="true" />
             {t.approve(count && count + session.before.length)}
           </button>
@@ -350,6 +360,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         </p>
       )}
 
+      {open && session.file && <NameQuestions session={session} map={map} file={session.file} />}
       {open && questions && (questions.turn.length > 0 || questions.once || questions.twice.length > 0) && (
         <div className="tm-questions">
           {questions.turn.map(({ axis, item, answer }) => (

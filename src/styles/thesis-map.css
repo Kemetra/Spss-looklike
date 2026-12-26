@@ -66,6 +66,18 @@
 .tm-options label.tm-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tm-options label:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 
+/* The names that the file does not have */
+.tm-names ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.tm-names li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 8px 20px; padding-block: 12px; }
+.tm-names li + li { border-top: 1px solid var(--border-subtle); }
+.tm-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.tm-name strong { font-weight: 650; }
+.tm-names li > .select { width: 100%; }
+.tm-names li > .tm-editor { grid-column: 1 / -1; margin: 4px 0; }
+@container (max-width: 40rem) {
+  .tm-names li { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* The lanes */
 .tm-map { padding: 0; overflow: hidden; }
 .tm-lane { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.95fr); align-items: stretch; }

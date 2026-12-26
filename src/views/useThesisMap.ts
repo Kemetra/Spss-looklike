@@ -5,6 +5,7 @@ import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysi
 import type { Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, withDescription, withHypotheses, type Hypothesis } from "./chapter";
 import { describingLeft, type Describing } from "./chapterNeeds";
+import { saidBefore, withName, type Meaning } from "./mapNames";
 import type { OutputItem } from "./outputs";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
 import { NO_ANSWERS, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
@@ -59,7 +60,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const [plan, setPlan] = useState<PlanText | null>(null);
   const [questionnaire, setQuestionnaire] = useState<QuestionnaireText | null>(null);
   const [map, setMap] = useState<ThesisMap | null>(null);
-  const [busy, setBusy] = useState<"reading" | "drawing" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "drawing" | "naming" | null>(null);
   const [error, setError] = useState<unknown>(null);
   /** The person wants to draw another map although the chapter has hypotheses already. */
   const [again, setAgain] = useState(false);
@@ -111,12 +112,15 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const tick = (id: number, on: boolean) => plan && setPlan({ ...plan, ticked: on ? [...plan.ticked, id] : plan.ticked.filter((x) => x !== id) });
   const chosen = plan?.sections.filter((s) => plan.ticked.includes(s.id)) ?? [];
 
-  const draw = async (source: MapSource, sections: PlanSection[], words: Preparation["words"], describe = true) => {
+  const look = (p: Preparation) => api.tryPreparation(data!.token, p);
+  const against = (p: Preparation) => api.itemDirections(data!.token, p);
+  const draw = async (source: MapSource, sections: PlanSection[], words: Preparation["words"], describe = true, before: ThesisMap | null = null) => {
     if (!data) return;
     setBusy("drawing");
     setError(null);
     try {
-      const drawing = await drawMap(data, preparation, source, words, (p) => api.tryPreparation(data.token, p), (p) => api.itemDirections(data.token, p));
+      let drawing = await drawMap(data, preparation, source, words, look, against);
+      for (const [name, means] of before ? saidBefore(before, drawing) : []) drawing = { ...drawing, ...(await withName(data, preparation, drawing, name, means, words, look, against)) };
       put({ ...drawing, id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], removed: [] });
       setAgain(false);
     } catch (e) {
@@ -130,7 +134,25 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   /** The app reads the hypotheses itself, and looks for the axes in the questionnaire and in the whole plan. */
   const drawAlone = (words: Preparation["words"]) => draw(sourceOfPlan(chosen, fileName, [...(questionnaire?.lines ?? []), ...(plan?.sections.flatMap((s) => [s.title, ...s.lines]) ?? [])]), chosen, words);
   /** The same reply for data that were prepared in another way since. Nothing is sent again. */
-  const redraw = (words: Preparation["words"]) => map && draw(map.source, map.sections, words, map.describe);
+  const redraw = (words: Preparation["words"]) => map && draw(map.source, map.sections, words, map.describe, map);
+  /** What a name of the plan is in the file. The hypotheses that speak of it are read again. */
+  const sayName = async (name: string, means: Meaning, words: Preparation["words"]) => {
+    setBusy("naming");
+    setError(null);
+    try {
+      for (let from = now.current; data && from?.state === "open"; from = now.current) {
+        const next = await withName(data, from.base, from, name, means, words, look, against);
+        // The person may have changed the map meanwhile, and then it is done again.
+        if (now.current !== from) continue;
+        put({ ...from, ...next });
+        break;
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const editRow = (id: string, change: (row: MapRow) => Partial<MapRow>) => edit((m) => ({ rows: m.rows.map((r) => (r.id === id ? { ...r, ...change(r) } : r)) }));
   const editAxis = (key: string, change: (axis: MapAxis) => Partial<MapAxis>) => edit((m) => ({ axes: m.axes.map((a) => (a.key === key ? { ...a, ...change(a) } : a)) }));
@@ -219,21 +241,23 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   return {
+    /** The open file as it is, without what the map would add to it. */
+    file: data,
     plan, questionnaire, map, busy, error, again, chosen, questions, ready, stale, offered, before,
-    readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, approve,
+    readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
     answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
     turn: (item: string, answer: boolean) => edit((m) => ({ axes: m.axes.map((a) => (!a.own && item in a.turn ? { ...a, turn: { ...a.turn, [item]: answer } } : a)) })),
     setItems: (axis: string, items: string[]) => editAxis(axis, () => ({ items })),
-    /** Puts a step in the place of another, or after the others. Without choices the step goes. */
+    /** Puts a step in the place of another, or after the others. Without choices the step goes. The app does not read this hypothesis again. */
     setStep: (row: string, at: number | null, choices: Choices | null) =>
-      editRow(row, (r) => ({ steps: at === null ? [...r.steps, ...(choices ? [newStep(choices)] : [])] : r.steps.flatMap((s, i) => (i === at ? (choices ? [newStep(choices)] : []) : [s])) })),
+      editRow(row, (r) => ({ own: true, missing: undefined, steps: at === null ? [...r.steps, ...(choices ? [newStep(choices)] : [])] : r.steps.flatMap((s, i) => (i === at ? (choices ? [newStep(choices)] : []) : [s])) })),
     addRow: ({ text, kind, section }: FoundHypothesis) =>
       edit((m) => {
         const found = { text, kind, section, lacks: "" };
-        return { rows: [...m.rows, m.source.from === "app" ? rowRead(m.data, found) : newRow(found)] };
+        return { rows: [...m.rows, m.source.from === "app" ? rowRead(m.data, found, m.names) : newRow(found)] };
       }),
     removeRow: (id: string) =>
       edit((m) => {

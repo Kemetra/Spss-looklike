@@ -122,6 +122,37 @@ describe("the start of a map", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("asks once what a name of the plan is in the file, and completes its hypothesis", async () => {
+    await begin(null);
+    await press("Draw the map");
+    const names = screen.getByRole("region", { name: "Names in your plan that your file does not have" });
+    const choice = within(names).getByRole("combobox", { name: "What measures “Income” in your file?" });
+    await act(async () => void fireEvent.change(choice, { target: { value: "-" } }));
+    expect(screen.getByText(/Your file has nothing for this: income/)).toBeInTheDocument();
+    await act(async () => void fireEvent.change(choice, { target: { value: "V4" } }));
+    expect(screen.getByText("The hypothesis is about an effect on the result.")).toBeInTheDocument();
+    expect(screen.queryByText(/No clear column was found/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    await press("Approve, and run 3 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups", "regression"]);
+    // The record says what the person said, before the first result.
+    expect(JSON.stringify(now.outputs.items[0])).toContain("“Income”: Support.");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was said about a name when the map is drawn again", async () => {
+    await begin(null);
+    await press("Draw the map");
+    const choice = () => screen.getByRole("combobox", { name: "What measures “Income” in your file?" });
+    await act(async () => void fireEvent.change(choice(), { target: { value: "V4" } }));
+    await act(async () => void (await now.session.prepare({ ...now.session.preparation, axes: [{ key: "S1", name: "Other", items: ["V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] })));
+    expect(choice()).toBeDisabled();
+    await press("Draw it again");
+    expect(choice()).toBeEnabled();
+    expect(choice()).toHaveValue("V4");
+  });
+
   it("opens the form of the person with what the app understood", async () => {
     await begin(null);
     await press("Draw the map");
