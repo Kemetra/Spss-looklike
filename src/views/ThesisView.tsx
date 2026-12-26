@@ -9,10 +9,14 @@ import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import { useDataToday } from "./filesNow";
-import type { OutputItem } from "./outputs";
+import type { Chapter } from "./chapter";
+import { isItemOutOfDate, type OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
 import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
 import { changesOf, mentionsOf } from "./thesisUpdate";
+import { checkWording } from "./thesisWording";
+import { TextRemarks } from "./TextRemarks";
+import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
 import { SavedFiles, fileNameOf } from "../components/SavedFiles";
@@ -69,15 +73,22 @@ const ThesisTableView: React.FC<{ table: CheckedTable }> = ({ table }) => {
 export const ThesisView: React.FC<{
   session: ReturnType<typeof useThesis>;
   items: OutputItem[];
+  /** The results chapter with its hypotheses. */
+  chapter: Chapter | null;
   data: DatasetSummary | null;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ session, items, data, onShowResult, onBack }) => {
+}> = ({ session, items, chapter, data, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = thesisText[locale];
-  const { thesis, path, busy, error, read, picked, pick, copy, writeCopy } = session;
+  const { thesis, lines, path, busy, error, read, picked, pick, copy, writeCopy } = session;
   const { files } = useDataToday();
   const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data, files) : []), [thesis, items, data, files]);
+  const wording = useMemo(() => {
+    if (!lines) return null;
+    const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
+    return checkWording(lines, chapter, items, stale, locale);
+  }, [lines, chapter, items, data, files, locale]);
   const changes = useMemo(() => (thesis ? changesOf(thesis, tables) : new Map<string, never>()), [thesis, tables]);
   // A tick belongs to one new number. When the result changes again, the number is no longer ticked.
   const chosen = useMemo(() => [...changes.values()].filter((c) => picked.has(c.id)), [changes, picked]);
@@ -243,6 +254,11 @@ export const ThesisView: React.FC<{
           {thesis && <p>{t.againHint}</p>}
         </div>
       </section>
+
+      {thesis && hasResults && !lines && <p className="callout callout-warn">{wordingText[locale].noText}</p>}
+      {wording && hasResults && (
+        <TextRemarks wording={wording} feminine={chapter?.feminine ?? true} hasHypotheses={chapter?.hypotheses.some((h) => h.kind !== "question") ?? false} resultLink={resultLink} />
+      )}
 
       {numbered.length > 0 && hasResults && (
         <section className="stack">

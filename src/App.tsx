@@ -582,6 +582,7 @@ const WorkspaceApp: React.FC = () => {
           <ThesisView
             session={thesis}
             items={outputs.items}
+            chapter={outputs.chapter}
             data={dataAnalysis.data}
             onShowResult={showResult}
             onBack={showWriting}
