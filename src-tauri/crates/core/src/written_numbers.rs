@@ -37,7 +37,8 @@ fn grouped(whole: &str, mark: char) -> bool {
 }
 
 /// The cell in plain digits, with what its marks say. `None` when it is not a number.
-fn read(cell: &str) -> Option<(String, Marks)> {
+/// `arabic`: the comma of an Arabic keyboard counts as one too.
+fn read(cell: &str, arabic: bool) -> Option<(String, Marks)> {
     let mut text: String = cell
         .chars()
         .filter(|c| *c != '٬')
@@ -46,6 +47,7 @@ fn read(cell: &str) -> Option<(String, Marks)> {
             '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
             '\u{a0}' | '\u{2009}' | '\u{202f}' | '’' => '\'',
             '−' => '-',
+            '،' if arabic => ',',
             other => other,
         })
         .collect();
@@ -115,6 +117,18 @@ fn other(mark: char) -> char {
     }
 }
 
+/// A number whose cell is looked at by itself, before anybody said what a comma means in its file.
+pub(crate) fn alone(cell: &str) -> Option<f64> {
+    let (text, marks) = read(cell, false).filter(|(_, m)| *m != Marks::Decimal(','))?;
+    value(&text, marks, marks != Marks::Either(','))
+}
+
+/// Whether the cell shows by itself that its comma stands before decimals. `None` when it is not a
+/// number, whatever a comma means.
+pub(crate) fn shows_decimal_comma(cell: &str) -> Option<bool> {
+    read(cell, true).map(|(_, marks)| marks == Marks::Decimal(','))
+}
+
 /// Which marks stand before decimals, in the cells that show it by themselves.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Seen {
@@ -141,39 +155,51 @@ impl Seen {
     }
 }
 
+/// What is known about the commas of a file before its numbers are read. In a file where neither is
+/// true a comma never stands before decimals, because "1,3" may also be two answers of one person.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct Commas {
+    /// ";" separates the columns, so both marks may stand before decimals.
+    pub semicolons: bool,
+    /// The person said that 60,5 is sixty and a half here.
+    pub agreed: bool,
+}
+
 /// How the numbers of one file are written.
 #[derive(Clone, Copy)]
 pub(crate) struct Writing {
-    /// Columns separated by ";": both marks may stand before decimals. In other files "," never does,
-    /// because "1,3" may also be two answers of one person.
-    pub semicolons: bool,
+    commas: Commas,
     seen: Seen,
 }
 
 impl Writing {
     /// `columns` are the filled cells of each column.
-    pub(crate) fn of<'a>(semicolons: bool, columns: impl Iterator<Item = Vec<&'a str>>) -> Self {
+    pub(crate) fn of<'a>(commas: Commas, columns: impl Iterator<Item = Vec<&'a str>>) -> Self {
         let mut seen = Seen::default();
-        // In other files the marks have one meaning, so there is nothing to look for.
-        for cells in columns.take_while(|_| semicolons) {
+        // In other files one column says nothing about another, so there is nothing to look for.
+        for cells in columns.take_while(|_| commas.semicolons) {
             // Columns of words may hold dates, versions and other things with marks.
             let Some(marks) = cells
                 .iter()
-                .map(|c| read(c).map(|(_, m)| m))
+                .map(|c| read(c, commas.agreed).map(|(_, m)| m))
                 .collect::<Option<Vec<_>>>()
             else {
                 continue;
             };
             marks.into_iter().for_each(|m| seen.add(m));
         }
-        Self { semicolons, seen }
+        Self { commas, seen }
     }
 
     /// The numbers of a column, and the first one that could have been read in another way.
     pub(crate) fn numbers(&self, cells: &[String]) -> (Vec<Option<f64>>, Option<DoubtfulNumber>) {
+        let Commas { semicolons, agreed } = self.commas;
         let read: Vec<Option<(String, Marks)>> = cells
             .iter()
-            .map(|c| read(c).filter(|(_, m)| self.semicolons || *m != Marks::Decimal(',')))
+            .map(|c| {
+                let known = |m| semicolons || agreed || m != Marks::Decimal(',');
+                read(c, agreed).filter(|(_, m)| known(*m))
+            })
             .collect();
         let mut own = Seen::default();
         read.iter().flatten().for_each(|(_, m)| own.add(*m));
@@ -211,7 +237,7 @@ impl Writing {
             return (decimal == mark, true);
         }
         // Files with "," between the columns are written with a point before the decimals.
-        if !self.semicolons {
+        if !self.commas.semicolons {
             return (mark == '.', mark == '.');
         }
         let near = nearer_as_decimal(mark, read);
@@ -250,7 +276,11 @@ mod tests {
 
     fn column(semicolons: bool, cells: &[&str], others: &[&[&str]]) -> (Vec<f64>, Option<String>) {
         let all = std::iter::once(cells).chain(others.iter().copied());
-        let writing = Writing::of(semicolons, all.map(<[&str]>::to_vec));
+        let commas = Commas {
+            semicolons,
+            agreed: false,
+        };
+        let writing = Writing::of(commas, all.map(<[&str]>::to_vec));
         let cells: Vec<String> = cells.iter().map(|c| c.to_string()).collect();
         let (numbers, doubtful) = writing.numbers(&cells);
         let numbers = numbers.into_iter().map(|n| n.unwrap_or(f64::NAN)).collect();
@@ -349,5 +379,33 @@ mod tests {
         );
         // Both kinds typed by hand: each cell as it shows.
         assert_eq!(column(true, &["3.5", "4,5"], &[]).0, [3.5, 4.5]);
+    }
+
+    #[test]
+    fn a_comma_is_the_point_once_the_person_says_so() {
+        let agreed = Commas {
+            semicolons: false,
+            agreed: true,
+        };
+        let read = |cells: &[&str]| {
+            let cells: Vec<String> = cells.iter().map(|c| c.to_string()).collect();
+            let (numbers, doubtful) = Writing::of(agreed, std::iter::empty()).numbers(&cells);
+            (numbers, doubtful.map(|d| d.text))
+        };
+        assert_eq!(
+            read(&["60,5", "71،25", "3,125"]).0,
+            [Some(60.5), Some(71.25), Some(3.125)]
+        );
+        // No cell of this column shows a decimal, so its commas part the thousands, and that is said.
+        assert_eq!(
+            read(&["1,234", "950"]),
+            (vec![Some(1234.0), Some(950.0)], Some("1,234".into()))
+        );
+        assert_eq!(read(&["1,2,3"]).0, [None]);
+        assert_eq!(alone("60,5"), None);
+        assert_eq!(alone("1,234"), Some(1234.0));
+        assert_eq!(shows_decimal_comma("60,5"), Some(true));
+        assert_eq!(shows_decimal_comma("1,234"), Some(false));
+        assert_eq!(shows_decimal_comma("60,5 kg"), None);
     }
 }

@@ -11,7 +11,10 @@ use std::sync::Arc;
 
 use crate::join::Joined;
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
-use crate::written_numbers::{DoubtfulNumber, Writing};
+use crate::table_file::{
+    content, names_below, notice, split, unmarked_utf16, Content, Noticed, Reading, Table,
+};
+use crate::written_numbers::{Commas, DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -86,6 +89,8 @@ pub struct DatasetSummary {
     /// apply it by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weighted_by: Option<String>,
+    /// Set when the ordinary way to read the table did not fit.
+    pub reading: Option<Reading>,
     pub sha256: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
@@ -245,46 +250,78 @@ pub fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `spss_file::open_sav`.
-/// `encoding` replaces the automatic choice for a CSV file whose letters look wrong.
+/// Opens an Excel, OpenDocument or CSV file, also one in a zip. SPSS files go through
+/// `spss_file::open_sav`. `encoding` replaces the automatic choice for a CSV file whose letters look wrong.
 pub fn load_table_file(
     path: &Path,
     sheet: Option<&str>,
     encoding: Option<&str>,
+    reading: Option<Reading>,
 ) -> CoreResult<Dataset> {
+    Ok(read_table_file(path, sheet, encoding, reading, false)?.0)
+}
+
+/// Opens a file to be looked at, and says what the app noticed about its table.
+pub fn look_at_table_file(
+    path: &Path,
+    sheet: Option<&str>,
+    encoding: Option<&str>,
+    reading: Option<Reading>,
+) -> CoreResult<(Dataset, Noticed)> {
+    read_table_file(path, sheet, encoding, reading, true)
+}
+
+fn read_table_file(
+    path: &Path,
+    sheet: Option<&str>,
+    encoding: Option<&str>,
+    reading: Option<Reading>,
+    looking: bool,
+) -> CoreResult<(Dataset, Noticed)> {
     let bytes = read_limited(path)?;
-    let (grid, sheet, sheets, semicolons, encoding) = match extension(path).as_str() {
-        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
-            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, cell_text)?;
-            (grid, sheet, sheets, false, None)
-        }
-        "csv" | "txt" | "tsv" => {
-            let (grid, semicolons, used) = read_delimited(&bytes, encoding)?;
-            (grid, None, vec![], semicolons, Some(used.to_string()))
-        }
-        other => return Err(CoreError::data("unsupported_file", other)),
+    let cells = read_cells(&extension(path), &bytes, sheet, encoding, cell_text)?;
+    let mut reading = reading.unwrap_or_default();
+    if std::mem::take(&mut reading.propose) {
+        reading.header = names_below(&cells.grid);
+    }
+    let commas = Commas {
+        semicolons: cells.semicolons,
+        agreed: reading.decimal_comma,
     };
+    let (table, noticed) = if looking {
+        let table = split(cells.grid.clone(), reading.header)?;
+        let asks = commas == Commas::default();
+        let noticed = notice(&cells.grid, &table, asks);
+        (table, noticed)
+    } else {
+        (split(cells.grid, reading.header)?, Noticed::default())
+    };
+    reading.header = table.header;
     let mut dataset = build_dataset(
-        grid,
+        table,
         file_name(path),
         crate::security::sha256_bytes(&bytes),
-        semicolons,
+        commas,
         SpssLabels::default(),
     )?;
-    dataset.summary.sheet = sheet;
-    dataset.summary.sheets = sheets;
-    dataset.summary.encoding = encoding;
-    Ok(dataset)
+    dataset.summary.sheet = cells.sheet;
+    dataset.summary.sheets = cells.sheets;
+    dataset.summary.encoding = cells.encoding;
+    dataset.summary.reading = Some(reading).filter(|r| *r != Reading::default());
+    Ok((dataset, noticed))
 }
 
 /// Opens a CSV file that ships inside the app.
 pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
     let (grid, semicolons, _) = read_delimited(bytes, None)?;
     build_dataset(
-        grid,
+        split(grid, None)?,
         name.to_string(),
         crate::security::sha256_bytes(bytes),
-        semicolons,
+        Commas {
+            semicolons,
+            agreed: false,
+        },
         SpssLabels::default(),
     )
 }
@@ -318,8 +355,11 @@ fn read_workbook(
     sheet: Option<&str>,
     cell_text: fn(&Data) -> String,
 ) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
-    let unreadable = |e: calamine::Error| CoreError::data("file_unreadable", e.to_string());
-    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
+    let refused = |e: calamine::Error| match e.to_string().to_lowercase() {
+        e if e.contains("password") => CoreError::data("file_password", ""),
+        e => CoreError::data("file_damaged", e),
+    };
+    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(refused)?;
     let sheets = book.sheet_names().to_vec();
     if let Some(wanted) = sheet {
         if !sheets.iter().any(|s| s == wanted) {
@@ -354,7 +394,14 @@ fn read_workbook(
             return Ok((grid, Some(name), sheets));
         }
     }
-    Err(CoreError::data("file_empty", ""))
+    Err(CoreError::data(
+        if sheet.is_some() {
+            "sheet_empty"
+        } else {
+            "file_empty"
+        },
+        "",
+    ))
 }
 
 fn cell_text(cell: &Data) -> String {
@@ -388,20 +435,22 @@ fn delimiter_of(text: &str) -> u8 {
             .map(|r| r.len())
             .collect()
     };
-    (*b",;\t")
-        .into_iter()
-        .filter_map(|d| {
-            let cells = cells(d);
-            let (header, rows) = cells.split_first()?;
-            let even = rows.iter().filter(|n| *n == header).count();
-            (*header > 1).then_some(((even, *header, d == b','), d))
-        })
-        .max_by_key(|(fit, _)| *fit)
-        .map_or(b',', |(_, d)| d)
+    let fit = |marks: &[u8]| {
+        (marks.iter().copied())
+            .filter_map(|d| {
+                let cells = cells(d);
+                let (header, rows) = cells.split_first()?;
+                let even = rows.iter().filter(|n| *n == header).count();
+                (*header > 1).then_some(((even, *header, d == b','), d))
+            })
+            .max_by_key(|(fit, _)| *fit)
+            .map(|(_, d)| d)
+    };
+    fit(b",;\t").or_else(|| fit(b"|")).unwrap_or(b',')
 }
 
 /// Like `cell_text`, but keeps the time of the day.
-fn cell_text_with_time(cell: &Data) -> String {
+pub(crate) fn cell_text_with_time(cell: &Data) -> String {
     let Data::DateTime(d) = cell else {
         return cell_text(cell);
     };
@@ -413,23 +462,49 @@ fn cell_text_with_time(cell: &Data) -> String {
     }
 }
 
-/// The cells of a table file as text, for work on whole responses instead of columns of answers.
-/// Also gives the sheet that was read and the names of all sheets.
+/// The cells of a table file as text.
+pub(crate) struct Cells {
+    pub grid: Grid,
+    /// The sheet that was read, and the names of all sheets.
+    pub sheet: Option<String>,
+    pub sheets: Vec<String>,
+    /// Whether ";" separates the columns.
+    pub semicolons: bool,
+    pub encoding: Option<String>,
+}
+
 pub(crate) fn read_cells(
     extension: &str,
     bytes: &[u8],
     sheet: Option<&str>,
-) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
-    match extension {
-        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
-            read_workbook(bytes, sheet, cell_text_with_time)
+    encoding: Option<&str>,
+    cell_text: fn(&Data) -> String,
+) -> CoreResult<Cells> {
+    Ok(match content(extension, bytes)? {
+        Content::Workbook(bytes) => {
+            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, cell_text)?;
+            Cells {
+                grid,
+                sheet,
+                sheets,
+                semicolons: false,
+                encoding: None,
+            }
         }
-        "csv" | "txt" | "tsv" => Ok((read_delimited(bytes, None)?.0, None, vec![])),
-        other => Err(CoreError::data("unsupported_file", other)),
-    }
+        Content::Text(bytes) => {
+            let (grid, semicolons, used) = read_delimited(&bytes, encoding)?;
+            Cells {
+                grid,
+                sheet: None,
+                sheets: vec![],
+                semicolons,
+                encoding: Some(used.to_string()),
+            }
+        }
+    })
 }
 
-/// The rows, whether ";" stands between the columns, and the name of the encoding.
+/// The rows, whether ";" separates the columns, and the name of the encoding.
 fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, bool, &'static str)> {
     use encoding_rs::{Encoding, UTF_8, WINDOWS_1256};
     let encoding = match encoding {
@@ -438,12 +513,23 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         // Arabic Excel saves plain CSV as Windows-1256; "Unicode text" is UTF-16 with a mark.
         None => match Encoding::for_bom(bytes) {
             Some((marked, _)) => marked,
-            None if std::str::from_utf8(bytes).is_ok() => UTF_8,
-            None => WINDOWS_1256,
+            None => match unmarked_utf16(bytes) {
+                Some(found) => found,
+                None if std::str::from_utf8(bytes).is_ok() => UTF_8,
+                None => WINDOWS_1256,
+            },
         },
     };
     let text = encoding.decode_with_bom_removal(bytes).0;
-    let delimiter = delimiter_of(&text);
+    // Excel takes a first line such as "sep=;" as a note to itself.
+    let (told, text) = match text.split_once('\n') {
+        Some((note, rest)) => match note.trim_end().to_lowercase().strip_prefix("sep=") {
+            Some(mark) if mark.len() == 1 => (Some(mark.as_bytes()[0]), rest),
+            _ => (None, &text[..]),
+        },
+        None => (None, &text[..]),
+    };
+    let delimiter = told.unwrap_or_else(|| delimiter_of(text));
     let mut grid = Vec::new();
     let mut cells = 0;
     // A cell with several lines takes several lines of the file but one row of a spreadsheet.
@@ -478,7 +564,7 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
     Ok((grid, delimiter == b';', encoding.name()))
 }
 
-fn is_missing(cell: &str) -> bool {
+pub(crate) fn is_missing(cell: &str) -> bool {
     matches!(cell, "" | "." | "NA" | "N/A" | "#N/A" | "#NULL!" | "NaN")
 }
 
@@ -523,20 +609,16 @@ fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
         .collect()
 }
 
-/// Turns a grid whose first filled row holds the headings into typed columns.
+/// Turns a table into typed columns.
 pub(crate) fn build_dataset(
-    mut grid: Grid,
+    table: Table,
     file_name: String,
     sha256: String,
-    semicolons: bool,
+    commas: Commas,
     spss: SpssLabels,
 ) -> CoreResult<Dataset> {
-    grid.retain(|(_, row)| row.iter().any(|c| !c.is_empty()));
-    if grid.len() < 2 {
-        return Err(CoreError::data("file_empty", ""));
-    }
-    let (_, header) = grid.remove(0);
-    let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = grid.into_iter().unzip();
+    let header = table.names;
+    let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = table.rows.into_iter().unzip();
     let width = grid
         .iter()
         .map(|r| r.len())
@@ -548,7 +630,7 @@ pub(crate) fn build_dataset(
         .collect();
     let cell = |row: &Vec<String>, i: usize| row.get(i).cloned().unwrap_or_default();
     let writing = Writing::of(
-        semicolons,
+        commas,
         (0..width).map(|i| {
             let cells = grid.iter().filter_map(|r| r.get(i).map(String::as_str));
             cells
@@ -649,6 +731,7 @@ pub(crate) fn build_dataset(
             sheets: vec![],
             encoding: None,
             weighted_by: None,
+            reading: None,
             sha256: sha256.clone(),
             rows: grid.len(),
             columns: summaries,

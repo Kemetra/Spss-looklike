@@ -6,6 +6,7 @@ import { explainVersionError, versionsText } from "../i18n/versions";
 import type { FileVersion, VersionChanges } from "../types/dataAnalysis";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
+import { proposed } from "./analysisChoices";
 import { filesBehind, touchedBy } from "./versions";
 import "../styles/papers.css";
 
@@ -17,7 +18,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
   const t = versionsText[locale];
   const comma = locale === "ar" ? "، " : ", ";
   const [behind] = useState(() =>
-    filesBehind(items).flatMap((w): FileVersion[] => (w.source.type === "file" ? [{ path: w.source.path, sheet: w.sheet, encoding: w.encoding }] : [])),
+    filesBehind(items).flatMap((w): FileVersion[] => (w.source.type === "file" ? [{ path: w.source.path, sheet: w.sheet, encoding: w.encoding, reading: w.reading ?? null }] : [])),
   );
   const [files, setFiles] = useState<Record<Which, FileVersion | null>>({ old: behind[0] ?? null, new: null });
   const [changes, setChanges] = useState<VersionChanges | null>(null);
@@ -35,7 +36,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
   const pick = async (which: Which) => {
     const path = await pickDataFileDialog(t.pick);
     // Both versions usually keep the same sheet; without it, the first one is read.
-    if (path) choose(which, { path, sheet: null, encoding: null });
+    if (path) choose(which, { path, sheet: null, encoding: null, reading: proposed(files[which === "old" ? "new" : "old"]?.reading) });
   };
   const compare = async (by: string | null, now = files) => {
     if (!now.old || !now.new) return;
@@ -91,7 +92,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
               className="select"
               value={facts.sheet ?? ""}
               onChange={(e) => {
-                const next = { ...files, [which]: { ...file, sheet: e.target.value } };
+                const next = { ...files, [which]: { ...file, sheet: e.target.value, reading: proposed(file.reading) } };
                 setFiles(next);
                 void compare(null, next);
               }}

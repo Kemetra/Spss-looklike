@@ -5,7 +5,9 @@ import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummar
 import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { NO_SHELF, type DataShelf } from "./dataShelf";
 import { showLike } from "./numberChecks";
-import { useDataAnalysis } from "./useDataAnalysis";
+import { useDataAnalysis, type ResultSink } from "./useDataAnalysis";
+
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
 
 const column = (key: string, name: string): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 9, missing: 0, distinct: 9, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null,
@@ -32,7 +34,7 @@ beforeEach(() => {
   save.mockReset().mockResolvedValue(undefined);
   load.mockReset().mockResolvedValue(null);
   open.mockReset().mockResolvedValue(file("t1"));
-  vi.spyOn(api, "previewDataset").mockResolvedValue(file("t1"));
+  vi.spyOn(api, "previewDataset").mockResolvedValue({ ...file("t1"), noticed: PLAIN });
   vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(file("t1"));
 });
 afterEach(() => vi.useRealTimers());
@@ -506,14 +508,14 @@ it("sends a covariance model with or without arrows, and only pairs that are sti
 });
 
 /** The page with a list of data files, as the thesis keeps it. */
-async function withList(knows = true) {
+async function withList(knows = true, more: Partial<ResultSink> = {}) {
   let shelf: DataShelf = NO_SHELF;
   const onResult = vi.fn();
-  const { result } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {}, onShelf: (change) => (shelf = change(shelf)), knows: () => knows }));
+  const { result } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {}, onShelf: (change) => (shelf = change(shelf)), knows: () => knows, ...more }));
   await wait(0);
   const openFile = async (path: string, sha256: string) => {
     const summary = { ...file(sha256, undefined, sha256), fileName: path.slice(1) };
-    vi.mocked(api.previewDataset).mockResolvedValueOnce(summary);
+    vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...summary, noticed: PLAIN });
     vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(summary);
     open.mockResolvedValue(summary);
     await act(() => result.current.lookAt(path));
@@ -623,4 +625,109 @@ it("goes back to the newest work of a file, and names its result after a copy", 
   await act(async () => s.current.run());
   expect(s.current.result?.dataName).toBe("Women only");
   expect(onResult.mock.lastCall![0].dataName).toBe("Women only");
+});
+
+it("looks at a new file as the app proposes, and at a known one as it was read before", async () => {
+  const { s, list } = await withList();
+  const preview = vi.mocked(api.previewDataset);
+  const reading = { header: 4, decimalComma: false };
+  const found = { ...file("t"), fileName: "f.csv", reading };
+  preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
+  vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
+  await act(() => s.current.lookAt("/f.csv"));
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, propose: true } });
+  await act(() => s.current.openLooked());
+  expect(list().all[0].work.reading).toEqual(reading);
+  await act(() => s.current.lookAt("/f.csv"));
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading });
+});
+
+it("shows a new sheet first when something about it has to be decided, and goes back to a known one at once", async () => {
+  const { s, openFile, list } = await withList();
+  const preview = vi.mocked(api.previewDataset);
+  await openFile("/f.csv", "one");
+  const second = { ...file("t2"), sheet: "Second", sha256: "one" };
+  preview.mockResolvedValueOnce({ ...second, noticed: { ...PLAIN, startsWithPerson: true } });
+  await act(() => s.current.openSheet("Second"));
+  expect([s.current.look?.summary.sheet, list().all.length]).toEqual(["Second", 1]);
+  vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(second);
+  await act(() => s.current.openLooked());
+  expect(list().all.map((e) => e.work.sheet)).toEqual([null, "Second"]);
+  // Another plain sheet needs no question.
+  const third = { ...second, sheet: "Third" };
+  preview.mockResolvedValueOnce({ ...third, noticed: PLAIN });
+  vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(third);
+  await act(() => s.current.openSheet("Third"));
+  expect([s.current.look, s.current.data?.sheet]).toEqual([null, "Third"]);
+  preview.mockResolvedValueOnce({ ...second, noticed: { ...PLAIN, startsWithPerson: true } });
+  open.mockResolvedValueOnce(second);
+  await act(() => s.current.openSheet("Second"));
+  expect([s.current.look, s.current.data?.sheet, list().all.length]).toEqual([null, "Second", 3]);
+});
+
+it("tells which sheet was left for another one of the same file, and nothing for another file", async () => {
+  const onLeft = vi.fn();
+  const { s, openFile, list } = await withList(true, { onLeft });
+  await openFile("/f.csv", "one");
+  const first = list().all[0].id;
+  const second = { ...file("t2"), sheet: "Second", sha256: "one" };
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...second, noticed: PLAIN });
+  vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(second);
+  await act(() => s.current.openSheet("Second"));
+  expect(onLeft.mock.calls).toEqual([[first]]);
+  await openFile("/g.csv", "two");
+  expect(onLeft).toHaveBeenCalledTimes(1);
+});
+
+it("finds the same data beside a thesis that was moved, and no others", async () => {
+  const onMoved = vi.fn();
+  const { s, list } = await withList(true, { thesis: "D:\\new\\mine.tsout", onMoved });
+  const preview = vi.mocked(api.previewDataset);
+  const old = session({ source: { type: "file", path: "C:\\old\\f.csv" }, sha256: "one" });
+  open.mockRejectedValue("data_error|file_not_found|C:\\old\\f.csv");
+  preview.mockResolvedValueOnce({ ...file("t", undefined, "other"), noticed: PLAIN });
+  await act(async () => void (await s.current.continueWith(old)));
+  expect([s.current.data, s.current.offer?.source, onMoved.mock.calls.length]).toEqual([null, old.source, 0]);
+  const same = file("t", undefined, "one");
+  preview.mockResolvedValueOnce({ ...same, noticed: PLAIN });
+  vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(same);
+  await act(async () => void (await s.current.restore()));
+  expect(preview.mock.lastCall![0]).toBe("D:\\new\\f.csv");
+  expect([s.current.source, s.current.foundBeside]).toEqual([{ type: "file", path: "D:\\new\\f.csv" }, true]);
+  expect(list().all.map((e) => e.work.source)).toEqual([{ type: "file", path: "D:\\new\\f.csv" }]);
+  expect(onMoved).toHaveBeenCalledWith("C:\\old\\f.csv", "D:\\new\\f.csv", "one");
+});
+
+it("looks for the names again when the contents of the file are others and the names are gone from their row", async () => {
+  const { s } = await withList();
+  const readings = () => open.mock.calls.map((c) => c[1]?.reading);
+  const saved = (header: number) => session({ sha256: "one", columns: ["Age", "Score"], reading: { header, decimalComma: true } });
+  open.mockClear().mockResolvedValue(file("t", undefined, "newer"));
+  await act(async () => void (await s.current.continueWith(saved(4))));
+  expect(readings()).toEqual([{ header: 4, decimalComma: true }, { header: null, decimalComma: true, propose: true }]);
+  expect(s.current.fileChanged).toBe(true);
+  // A file without names has none in its next version either, or its first person would be lost.
+  open.mockClear();
+  await act(async () => void (await s.current.continueWith(saved(0))));
+  expect(readings()).toEqual([{ header: 0, decimalComma: true }]);
+  // One more person, and the names where they were.
+  open.mockClear();
+  await act(async () => void (await s.current.continueWith({ ...saved(4), columns: file("t").columns.map((c) => c.name) })));
+  expect(readings()).toEqual([{ header: 4, decimalComma: true }]);
+  // The titles are gone, and the file ends above the old row of the names.
+  open.mockClear().mockRejectedValueOnce("data_error|file_empty|");
+  await act(async () => void (await s.current.continueWith(saved(4))));
+  expect([readings().length, s.current.error]).toEqual([2, null]);
+});
+
+it("remembers that the person chose the first row for the names", async () => {
+  const { s, openFile } = await withList();
+  const preview = vi.mocked(api.previewDataset);
+  await openFile("/f.csv", "one");
+  preview.mockResolvedValueOnce({ ...file("t", undefined, "one"), noticed: PLAIN });
+  await act(() => s.current.lookAt("/f.csv"));
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: null });
+  // The same for a new file whose letters are read in another way.
+  await act(() => s.current.lookAt("/new.csv", { encoding: "windows-1256", reading: null }));
+  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: null });
 });

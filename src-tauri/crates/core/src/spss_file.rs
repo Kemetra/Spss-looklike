@@ -9,6 +9,7 @@ use crate::dataset::{
 use crate::error::{CoreError, CoreResult};
 use crate::output_file::replace;
 use crate::prepare::Origin;
+use crate::written_numbers::Commas;
 use ambers::{Compression, Measure, MissingSpec, SpssMetadata, Value};
 use arrow::array::{Array, ArrayRef, AsArray, Float64Array, StringArray};
 use arrow::datatypes::{DurationMicrosecondType, Float64Type};
@@ -81,7 +82,8 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
     // SPSS numbers its rows from 1, without a row for the names.
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
-    let mut data = build_dataset(grid, file_name(path), sha256, false, labels)?;
+    let table = crate::table_file::split(grid, None)?;
+    let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels)?;
     // A weight of 1 for everybody changes nothing.
     data.summary.weighted_by = meta.weight_variable.filter(|weight| {
         let column = data.summary.columns.iter().position(|c| c.name == *weight);

@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Preparation, RatingTask, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { isMore, readMore } from "./moreChoices";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
@@ -201,6 +201,9 @@ export const NO_CHOICES: Choices = {
   cut: "",
   least: "",
 };
+
+/** No analysis was chosen yet. */
+export const isBlank = ({ kind, outcome, group, chosen }: Choices) => kind === NO_CHOICES.kind && !outcome && !group && chosen.length === 0;
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
   columns.filter((c) => c.key !== outcome && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
@@ -601,6 +604,8 @@ export interface SavedSession {
   fileName: string;
   sheet: string | null;
   encoding: string | null;
+  /** Missing where the table is read in the ordinary way. */
+  reading?: Reading;
   sha256: string;
   /** Column names in order, so that choices can follow a column in a file that changed. */
   columns: string[];
@@ -635,6 +640,18 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined, ...(followUp.shake && { shake: followUp.shake }) } : request;
 }
 
+/** A file that was just chosen: the app looks for the row of the names itself. */
+export const NEW_FILE: Reading = { header: null, decimalComma: false, propose: true };
+/** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. */
+export const proposed = (reading?: Reading | null): Reading => {
+  const none = reading?.header === 0;
+  return { header: none ? 0 : null, decimalComma: reading?.decimalComma ?? false, propose: !none };
+};
+
+/** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. */
+export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || origin?.type === "pair" || origin?.type === "difference";
+export const madeFirst = (columns: DataColumn[]) => [...columns.filter(isMade), ...columns.filter((c) => !isMade(c))];
+
 /** The open file and the choices, without any rows. */
 export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession => ({
   v: 1,
@@ -642,6 +659,7 @@ export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Cho
   fileName: data.fileName,
   sheet: data.sheet,
   encoding: data.encoding,
+  ...(data.reading && { reading: data.reading }),
   sha256: data.sha256,
   columns: fileColumnNames(data),
   choices,
@@ -749,6 +767,21 @@ export const fileColumns = (data: DatasetSummary) => data.columns.filter((c) => 
 
 /** The names of the file's own columns, also when two people were joined into one row. */
 export const fileColumnNames = (data: DatasetSummary) => data.joined?.fileColumns ?? fileColumns(data).map((c) => c.name);
+
+/**
+ * Reads a file as it was read before. When its contents are others now, the names can stand in another row, so the app
+ * looks for them again, unless one of the names is still where it was.
+ */
+export async function readAsBefore<T extends DatasetSummary>(read: (reading: Reading | null) => Promise<T>, before: Pick<SavedSession, "reading" | "sha256" | "columns">): Promise<T> {
+  const reading = before.reading ?? null;
+  const found = await read(reading).catch((e) => {
+    // The file ends above the row that held the names.
+    if (reading?.header && String(e).includes("|file_empty|")) return null;
+    throw e;
+  });
+  const stands = found && (reading?.header === 0 || found.sha256 === before.sha256 || fileColumnNames(found).some((name) => before.columns.includes(name)));
+  return stands ? found : read(proposed(reading));
+}
 
 export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
   const columns = fileColumnNames(data);

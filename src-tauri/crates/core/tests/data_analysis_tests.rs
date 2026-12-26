@@ -25,7 +25,7 @@ fn open_bytes(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
     let dir = tempdir().unwrap();
     let path = dir.path().join(name);
     fs::write(&path, bytes).unwrap();
-    load_table_file(&path, None, None)
+    load_table_file(&path, None, None, None)
 }
 
 fn open_csv(text: &str) -> Dataset {
@@ -114,13 +114,19 @@ fn rows_have_the_same_numbers_on_windows() {
 fn refuses_empty_and_unknown_files() {
     assert_eq!(error_code(open_bytes("a.csv", b"")), "file_empty");
     assert_eq!(error_code(open_bytes("a.csv", b"a,b\n")), "file_empty");
-    assert_eq!(error_code(open_bytes("a.pdf", b"x")), "unsupported_file");
+    assert_eq!(error_code(open_bytes("a.pdf", b"x")), "not_a_table");
+    assert_eq!(error_code(open_bytes("a.xyz", b"x")), "unsupported_file");
     assert_eq!(
         error_code(open_bytes("a.xlsx", b"not excel")),
-        "file_unreadable"
+        "file_damaged"
     );
     assert_eq!(
-        error_code(load_table_file(Path::new("/nowhere/a.csv"), None, None)),
+        error_code(load_table_file(
+            Path::new("/nowhere/a.csv"),
+            None,
+            None,
+            None
+        )),
         "file_not_found"
     );
 }
@@ -586,7 +592,7 @@ fn opens_the_spss_file_that_ships_with_r() {
         .unwrap();
     let path = String::from_utf8(out.stdout).unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
-    let summary = svc.open_dataset(&path, None, None).unwrap();
+    let summary = svc.open_dataset(&path, None, None, None).unwrap();
     assert_eq!(summary.rows, 240);
     assert_eq!(summary.columns.len(), 13);
     let col = &summary.columns[1];
@@ -713,13 +719,13 @@ fn letters_of_a_csv_file_can_be_read_another_way() {
     let path = dir.path().join("data.csv");
     let (bytes, ..) = encoding_rs::WINDOWS_1256.encode("النوع,x\nذكر,1\n");
     fs::write(&path, &bytes).unwrap();
-    let found = load_table_file(&path, None, None).unwrap();
+    let found = load_table_file(&path, None, None, None).unwrap();
     assert_eq!(found.summary.encoding.as_deref(), Some("windows-1256"));
-    let other = load_table_file(&path, None, Some("windows-1252")).unwrap();
+    let other = load_table_file(&path, None, Some("windows-1252"), None).unwrap();
     assert_ne!(names(&other)[0], "النوع");
-    let back = load_table_file(&path, None, Some("windows-1256")).unwrap();
+    let back = load_table_file(&path, None, Some("windows-1256"), None).unwrap();
     assert_eq!(names(&back)[0], "النوع");
-    assert!(load_table_file(&path, None, Some("nonsense")).is_err());
+    assert!(load_table_file(&path, None, Some("nonsense"), None).is_err());
 }
 
 #[test]
@@ -739,8 +745,8 @@ fn looking_at_a_file_leaves_the_open_one_alone() {
         svc.run_data_analysis(&serde_json::from_value(req).unwrap())
             .map(|r| r.tables[0].rows[0].cells[2])
     };
-    let open = svc.open_dataset(&first, None, None).unwrap();
-    let seen = svc.preview_dataset(&second, None, None).unwrap();
+    let open = svc.open_dataset(&first, None, None, None).unwrap();
+    let seen = svc.preview_dataset(&second, None, None, None).unwrap();
     assert_eq!(mean(&open.token).unwrap(), Some(2.0));
     // What was seen is what opens, even if the file is gone by then.
     fs::remove_file(&second).unwrap();
@@ -750,10 +756,11 @@ fn looking_at_a_file_leaves_the_open_one_alone() {
     );
     assert_eq!(mean(&open.token).unwrap(), Some(2.0));
     fs::write(&second, "x\n7\n8\n9\n").unwrap();
-    let seen_again = svc.preview_dataset(&second, None, None).unwrap();
-    assert_eq!(seen.sha256, seen_again.sha256);
-    svc.open_previewed_dataset(&seen_again.token).unwrap();
-    assert_eq!(mean(&seen_again.token).unwrap(), Some(8.0));
+    let seen_again = svc.preview_dataset(&second, None, None, None).unwrap();
+    assert_eq!(seen.summary.sha256, seen_again.summary.sha256);
+    svc.open_previewed_dataset(&seen_again.summary.token)
+        .unwrap();
+    assert_eq!(mean(&seen_again.summary.token).unwrap(), Some(8.0));
     assert_eq!(error_code(mean(&open.token)), "file_changed");
 }
 
@@ -777,9 +784,9 @@ fn repeating_on_another_file_leaves_the_open_one_alone() {
         svc.run_data_analysis(&serde_json::from_value(req).unwrap())
             .map(|r| r.tables[0].rows[0].cells[2])
     };
-    let open = svc.open_dataset(&first, None, None).unwrap();
+    let open = svc.open_dataset(&first, None, None, None).unwrap();
     let other = svc
-        .open_repeat_dataset(Some(&second), None, None, "en")
+        .open_repeat_dataset(Some(&second), None, None, None, "en")
         .unwrap();
     let without_code = serde_json::json!({"missing": [{"column": "V1", "value": 99}], "codings": [], "axes": [], "words": {"coded": "number", "reversed": "reversed"}});
     let prepared = svc
@@ -788,7 +795,9 @@ fn repeating_on_another_file_leaves_the_open_one_alone() {
     assert_eq!(mean(&prepared.token).unwrap(), Some(7.5));
     assert_eq!(mean(&open.token).unwrap(), Some(2.0));
     assert_eq!(error_code(mean(&other.token)), "file_changed");
-    let sample = svc.open_repeat_dataset(None, None, None, "ar").unwrap();
+    let sample = svc
+        .open_repeat_dataset(None, None, None, None, "ar")
+        .unwrap();
     assert_eq!(sample.rows, 120);
 }
 
@@ -2266,7 +2275,7 @@ fn prepared_questionnaire(dir: &Path) -> (AppService, DatasetSummary) {
     .unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let opened = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap();
     let preparation = serde_json::from_value(serde_json::json!({
         "missing": [{"column": "V1", "value": 99.0}],
@@ -2344,7 +2353,7 @@ fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
     .unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let opened = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap();
     let preparation = serde_json::from_value(serde_json::json!({
         // One person is left out, so the rows no longer stand where the file has them.
@@ -2393,7 +2402,7 @@ fn names_that_spss_refuses_or_takes_for_the_same_are_changed() {
     .unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let token = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap()
         .token;
     let sav = dir.path().join("names.sav");
@@ -2415,7 +2424,7 @@ fn saving_the_data_never_replaces_the_file_it_came_from() {
     let original = fs::read(&sav).unwrap();
 
     let svc = AppService::open_in_memory(None).unwrap();
-    let token = svc.open_dataset(target, None, None).unwrap().token;
+    let token = svc.open_dataset(target, None, None, None).unwrap().token;
     assert_eq!(
         error_code(svc.save_dataset(&token, target)),
         "save_over_source"
@@ -2477,7 +2486,7 @@ fn an_spss_file_opens_without_r_with_its_dates_and_missing_codes() {
     foreign_sav(&path);
     let svc = AppService::open_in_memory(None).unwrap();
     let opened = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap();
     assert_eq!(
         opened.preview,
@@ -3207,7 +3216,7 @@ fn coded_thoughts(svc: &AppService, dir: &Path) -> (DatasetSummary, serde_json::
     let path = dir.join("thoughts.csv");
     fs::write(&path, THOUGHTS).unwrap();
     let opened = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap();
     let written = svc.written_answers(&opened.token, "V2").unwrap();
     assert_eq!((written.answers.len(), written.blank), (4, 1));

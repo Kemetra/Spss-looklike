@@ -166,6 +166,7 @@ def main():
             pick(open=data)
             page.keyboard.press("Control+o")
             button("استخدم هذا الملف").click()
+            expect(state).to_have_count(1)
             pick(save=other)
             page.keyboard.press("Control+s")
             expect(state).to_contain_text("الدكتوراه")

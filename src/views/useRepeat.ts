@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { fileColumnNames, type DataSource, type Made } from "./analysisChoices";
+import type { DataAnalysisResult, ReadAs } from "../types/dataAnalysis";
+import { fileColumnNames, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
 import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Notice, type Renames, type Reopened, type Step } from "./repeat";
 
 /** One entry that was repeated: its numbers before and now. */
@@ -31,7 +31,8 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const [error, setError] = useState<unknown>(null);
   const stopping = useRef(false);
 
-  const open = async (source: DataSource, sheet: string | null, encoding: string | null) => {
+  /** `known`: the work that the results were made in, when its own file is opened again. */
+  const open = async (source: DataSource, as: ReadAs, known?: SavedSession) => {
     setState("opening");
     setError(null);
     setJob(null);
@@ -39,11 +40,14 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     try {
       let opened: Reopened;
       try {
-        opened = await reopen(source, sheet, encoding);
+        if (known) {
+          const summary = await readAsBefore(async (reading) => (await reopen(source, { ...as, reading })).summary, known);
+          opened = { summary, source, token: summary.token };
+        } else opened = await reopen(source, as);
       } catch (e) {
-        // Another file need not have a sheet with the same name.
-        if (sheet === null) throw e;
-        opened = await reopen(source, null, encoding);
+        // Another file need not have a sheet with the same name. Its first sheet is another table.
+        if (!as.sheet) throw e;
+        opened = await reopen(source, { ...as, sheet: null, reading: proposed(as.reading) });
       }
       setFile(opened);
     } catch (e) {

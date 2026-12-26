@@ -127,6 +127,10 @@ fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<
 fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> {
     let s = |k: &str| args.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
     let req_s = |k: &str| s(k).ok_or_else(|| format!("Missing arg '{k}'"));
+    let reading = || -> Result<Option<thesis_studio_core::table_file::Reading>, String> {
+        let given = args.get("reading").cloned().unwrap_or_default();
+        serde_json::from_value(given).map_err(|e| e.to_string())
+    };
     let out: Result<Value, String> = match cmd {
         "list_workspaces" => {
             serde_json::to_value(svc.list_workspaces().map_err(|e| e.to_string())?)
@@ -358,6 +362,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 &req_s("path")?,
                 s("sheet").as_deref(),
                 s("encoding").as_deref(),
+                reading()?,
             )
             .map_err(|e| e.to_string())?,
         )
@@ -367,6 +372,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 &req_s("path")?,
                 s("sheet").as_deref(),
                 s("encoding").as_deref(),
+                reading()?,
             )
             .map_err(|e| e.to_string())?,
         )
@@ -381,6 +387,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 s("path").as_deref(),
                 s("sheet").as_deref(),
                 s("encoding").as_deref(),
+                reading()?,
                 &req_s("locale")?,
             )
             .map_err(|e| e.to_string())?,

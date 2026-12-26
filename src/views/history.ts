@@ -26,9 +26,9 @@ export interface HistoryStep {
 /** Old steps leave the list only beyond this many. */
 export const MAX_STEPS = 500;
 
-/** The file, its preparation and the choices. Where a box of a drawing stands changes nothing. */
-const stateOf = ({ source, sheet, sha256, preparation, choices }: SavedSession) =>
-  JSON.stringify([source, sheet, sha256, preparation ?? NO_PREPARATION, choices], (k, v) =>
+/** The file and how it is read, its preparation and the choices. Where a box of a drawing stands changes nothing. */
+const stateOf = ({ source, sheet, sha256, reading, preparation, choices }: SavedSession) =>
+  JSON.stringify([source, sheet, sha256, reading ?? null, preparation ?? NO_PREPARATION, choices], (k, v) =>
     k === "x" || k === "y" ? undefined : inOrder(k, v),
   );
 /** The same, whatever ideas the person gave to written answers. */

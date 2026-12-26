@@ -70,7 +70,7 @@ impl Form {
         Path::new(&self.how.path)
     }
     fn column(&self, name: &str) -> Vec<String> {
-        let data = load_table_file(self.all(), None, None).unwrap();
+        let data = load_table_file(self.all(), None, None, None).unwrap();
         let at = (data.summary.columns.iter())
             .position(|c| c.name == name)
             .unwrap_or_else(|| panic!("no column {name}"));

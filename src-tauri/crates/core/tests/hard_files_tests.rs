@@ -96,7 +96,10 @@ fn words_that_look_the_same_are_one_answer() {
         panic!()
     };
     assert_eq!(sex.distinct, 2);
-    assert_eq!((age.kind, age.valid, age.missing), (ColumnKind::Numeric, 2, 1));
+    assert_eq!(
+        (age.kind, age.valid, age.missing),
+        (ColumnKind::Numeric, 2, 1)
+    );
     // Among words it may be an answer of its own, and a dash may be a zero.
     let data = open("a,b\nna,-\nyes,3\nno,4\n");
     assert_eq!(data.summary.columns[0].distinct, 3);
@@ -148,7 +151,10 @@ fn a_total_is_not_explained_by_its_own_parts() {
     };
     for robust in [false, true] {
         assert_eq!(explain("V4", robust).unwrap_err().0, "perfect_fit");
-        assert_eq!(notes(&explain("V5", robust).unwrap(), "nearly_exact"), ["V5"]);
+        assert_eq!(
+            notes(&explain("V5", robust).unwrap(), "nearly_exact"),
+            ["V5"]
+        );
     }
 }
 
@@ -187,7 +193,11 @@ fn a_first_item_that_belongs_nowhere() -> Dataset {
         let answers = (0..12).map(|i| {
             let mood = [a, b, c][i / 4];
             let own = chance();
-            let answer = if i == 0 { 1.0 + 4.0 * own } else { 1.0 + 2.6 * mood + 1.4 * own };
+            let answer = if i == 0 {
+                1.0 + 4.0 * own
+            } else {
+                1.0 + 2.6 * mood + 1.4 * own
+            };
             (answer + 0.5).floor()
         });
         answers.collect()
@@ -232,15 +242,28 @@ fn people_with_a_weight_of_zero_are_left_out_and_counted() {
     let weights = [0.0, 1.0, 2.0, 1.0, 0.0, 3.0, 1.0, 2.0];
     let row = |i: usize| vec![(i * i % 7) as f64, weights[i]];
     let weigh = |data: &Dataset| {
-        ask(data, json!({ "analysis": "weighted", "variables": ["V1"], "more": { "task": "column" }, "further": { "others": ["V2"] } }))
+        ask(
+            data,
+            json!({ "analysis": "weighted", "variables": ["V1"], "more": { "task": "column" }, "further": { "others": ["V2"] } }),
+        )
     };
     let all = weigh(&csv(&["x", "w"], (0..8).map(row))).unwrap();
-    let kept = weigh(&csv(&["x", "w"], (0..8).filter(|i| weights[*i] > 0.0).map(row))).unwrap();
+    let kept = weigh(&csv(
+        &["x", "w"],
+        (0..8).filter(|i| weights[*i] > 0.0).map(row),
+    ))
+    .unwrap();
     assert_eq!(notes(&all, "zero_weights"), ["2"]);
     for col in ["n", "weighted_mean", "se"] {
-        assert_eq!(cell(&all, "weighted_means", "V1", col), cell(&kept, "weighted_means", "V1", col));
+        assert_eq!(
+            cell(&all, "weighted_means", "V1", col),
+            cell(&kept, "weighted_means", "V1", col)
+        );
     }
-    let below = csv(&["x", "w"], (0..8).map(|i| vec![i as f64, weights[i] - 1.0]));
+    let below = csv(
+        &["x", "w"],
+        (0..8).map(|i| vec![i as f64, weights[i] - 1.0]),
+    );
     assert_eq!(weigh(&below).unwrap_err().0, "weight_not_positive");
 }
 

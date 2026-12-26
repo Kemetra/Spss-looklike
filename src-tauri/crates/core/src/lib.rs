@@ -40,6 +40,7 @@ pub mod service;
 pub mod spss_file;
 pub mod spss_trial;
 pub mod spv_file;
+pub mod table_file;
 mod table_shape;
 pub mod themes;
 pub mod thesis_file;

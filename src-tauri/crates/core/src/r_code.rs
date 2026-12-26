@@ -66,6 +66,8 @@ pub struct RCodeRequest {
     pub path: Option<String>,
     pub sheet: Option<String>,
     pub encoding: Option<String>,
+    #[serde(default)]
+    pub reading: Option<crate::table_file::Reading>,
     /// The language of the sample.
     pub sample_locale: String,
     /// The file must still be the one that gave the result.

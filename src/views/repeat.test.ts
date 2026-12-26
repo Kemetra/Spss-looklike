@@ -41,7 +41,7 @@ beforeEach(() => {
   prepare.mockReset().mockImplementation(async () => ({ ...now, token: `p${++n}` }));
   run.mockReset().mockImplementation(async (request) => answerTo(request));
 });
-const again = async (s: Step, renames = {}) => repeatStep(s, await reopen(source, null, null), renames);
+const again = async (s: Step, renames = {}) => repeatStep(s, await reopen(source, {}), renames);
 
 describe("repeating one result", () => {
   it("asks exactly the same of the same file", async () => {
@@ -176,7 +176,7 @@ it("stops where a step fails, keeps what is done, and can go on without it", asy
   now = old;
   const done: string[] = [];
   const { result: r } = renderHook(() => useRepeat((id) => done.push(id)));
-  await act(() => r.current.open(source, null, null));
+  await act(() => r.current.open(source, {}));
   const steps = ["a", "b", "c"].map((id) => ({ step: { ...step({}), id }, title: id }));
   run.mockImplementationOnce(async (q) => answerTo(q)).mockRejectedValueOnce("data_error|too_few_rows|");
   await act(async () => r.current.start({ steps, renames: {}, inPlace: true }));
@@ -196,4 +196,18 @@ it("pairs the cells of two reports by name, also when rows were added or the nam
   ]);
   expect(changedTables(report([["old", "1"]]), report([["new", "2"]]))[0].rows).toEqual([{ label: "new", cells: cell("1", "2") }]);
   expect(renamed({ x: ["age", "age (number)", "ages"] }, { age: "Age" })).toEqual({ x: ["Age", "Age (number)", "ages"] });
+});
+
+it("reads another table than the one of the results as a new one", async () => {
+  const reading = { header: 4, decimalComma: true };
+  const { result: r } = renderHook(() => useRepeat(() => {}));
+  const asked = () => openFile.mock.calls.map(([, as]) => [as.sheet, as.reading]);
+  const proposal = { header: null, decimalComma: true, propose: true };
+  openFile.mockClear().mockRejectedValueOnce("data_error|sheet_not_found|Data").mockResolvedValueOnce(old);
+  await act(() => r.current.open(source, { sheet: "Data", reading }, { ...step({}).made.work, reading }));
+  expect(asked()).toEqual([["Data", reading], [null, proposal]]);
+  // The same file with other names in the row where they stood.
+  openFile.mockClear().mockResolvedValue(file(["3", "4"], "newer"));
+  await act(() => r.current.open(source, { sheet: null, reading }, { ...step({}).made.work, reading }));
+  expect(asked()).toEqual([[null, reading], [null, proposal]]);
 });
