@@ -46,6 +46,7 @@ import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
+import { OtherNamesPanel } from "../components/OtherNamesPanel";
 import { measurementsText } from "../i18n/measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
@@ -827,6 +828,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </div>
         </div>
       )}
+      {session.otherNamed && <OtherNamesPanel key={session.otherNamed.gone.join("|")} names={session.otherNamed} busy={busy !== null} onNames={(names) => void session.nameColumns(names)} onNone={() => void session.nameColumns(null)} />}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
       {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepare({ ...preparation, excluded }).then(setError)} />}
       {doubtful.length > 0 && (

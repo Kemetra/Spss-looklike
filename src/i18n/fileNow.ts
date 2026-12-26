@@ -29,6 +29,16 @@ const en = {
   whatNewer: "A newer version takes the place of the older file with all your decisions, and one button then calculates the saved results again. The same people, measured again, go into one new file with a row for each person, so that before and after can be compared. Another file, such as another group, stands beside it on its own.",
   yesNewer: "Yes, a newer version",
   noOther: "No, another file",
+  otherNames: {
+    title: "Do these columns have another name now?",
+    ask: "Your work uses columns that are no longer in the file under their names. If one of the new columns is the same question, choose it, and your decisions go on with it. If you are not sure, look at the questionnaire first.",
+    axes: (list: string) => `Until then these are calculated from fewer items: ${list}.`,
+    axis: (name: string, now: number, was: number) => (now === 0 ? `${name} (not at all: fewer than two items are left)` : `${name} (${now} of ${was})`),
+    use: "Use these names",
+    none: "They are other questions",
+    /** Beside the results that are calculated again. */
+    without: (axes: string) => `As it is prepared today, ${axes} does not hold a column that you matched above. “As it was for each result” keeps it.`,
+  },
 };
 type Texts = typeof en;
 const ar: Texts = {
@@ -57,6 +67,15 @@ const ar: Texts = {
   whatNewer: "النسخة الأحدث تأخذ مكان الملف القديم ومعها كل قراراتك، ثم تعيد حساب النتائج المحفوظة بزر واحد. ونفس الأشخاص في قياس آخر يجتمعون في ملف جديد فيه صف لكل شخص، لتقارن قبل وبعد. أما الملف الآخر، مثل مجموعة أخرى، فيبقى وحده بجانب القديم.",
   yesNewer: "نعم، نسخة أحدث",
   noOther: "لا، ملف آخر",
+  otherNames: {
+    title: "هل لهذه الأعمدة اسم آخر الآن؟",
+    ask: "يستخدم عملك أعمدة لم تعد في الملف بأسمائها. إذا كان أحد الأعمدة الجديدة هو السؤال نفسه فاختره، وتستمر قراراتك معه. وإذا لم تكن متأكدًا فراجع الاستبيان أولًا.",
+    axes: (list) => `وحتى ذلك تُحسب هذه المحاور من فقرات أقل: ${list}.`,
+    axis: (name, now, was) => (now === 0 ? `${name} (لا يُحسب، لأن الباقي أقل من فقرتين)` : `${name} (${now} من ${was})`),
+    use: "استخدم هذه الأسماء",
+    none: "هي أسئلة أخرى",
+    without: (axes) => `كما هو مجهّز اليوم، لا يضم ${axes} عمودًا اخترت اسمه الجديد بالأعلى. اختيار «كما كان عند كل نتيجة» يُبقيه.`,
+  },
 };
 export const fileNowText = { en, ar };
 

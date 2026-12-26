@@ -148,7 +148,12 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     if (!token || joined) return;
     let current = true;
     api.checkDataset(token).then(
-      (check) => current && setFound(check),
+      (check) => {
+        if (!current) return;
+        setFound(check);
+        // It can be about the version of the file that was open a moment ago.
+        setError(null);
+      },
       (e) => current && setError(e),
     );
     return () => {
@@ -226,7 +231,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
         <p className="sheet-meta">{t.intro}</p>
       </div>
       {errorMessage}
-      {clean && <p className="callout callout-ok">{t.clean}</p>}
+      {clean && error === null && <p className="callout callout-ok">{t.clean}</p>}
 
       {found.below.length > 0 && (
         <div>

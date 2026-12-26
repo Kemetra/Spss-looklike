@@ -45,6 +45,13 @@ describe("data that were changed by hand after the first results", () => {
     expect(said([item("a", made(), made({}, { sha256: "two" }), 72)])[0]).toContain("the data file itself (rows before: 60, now: 72)");
   });
 
+  it("do not call an axis changed because a column has another name in the newer file", () => {
+    const named = made({}, { sha256: "two", columns: ["age", "about q1", "q2", "q3"] });
+    const renamed = item("a", made(), named, 72);
+    renamed.earlier![0].names = { q1: "about q1" };
+    expect(said([renamed])[0]).toMatch(/the data file itself \(rows before: 60, now: 72\)\.$/);
+  });
+
   it("are not told when nothing differs from the first numbers", () => {
     expect(said([item("a", made(), made())])).toEqual([]);
     const back = item("a", reversed, made());

@@ -288,7 +288,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (today) {
     const known = isSameData(today.work, summary);
     const theirs = known ? (today.work.preparation ?? NO_PREPARATION) : movePreparation(today.work, summary);
-    const gone = changedSince(made, today.work).find((c) => isOwnOnly([c]));
+    const gone = changedSince({ ...made, work }, today.work).find((c) => isOwnOnly([c]));
     if (today.whole && !gone) {
       wanted = { ...theirs, excluded: theirs.excluded?.filter((e) => e.type !== "rows" || e.rows.length > 0) };
       codes = (known ? today.work.choices : moveChoices(today.work, summary)).noAnswer;

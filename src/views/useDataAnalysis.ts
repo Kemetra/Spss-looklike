@@ -32,6 +32,8 @@ import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
+import { calledAs, otherNames } from "./otherNames";
+import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import { chosenWords, followWords, moveWords } from "./followWords";
 import type { HistoryStep, Run, StepKind } from "./history";
@@ -148,6 +150,10 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [fileChanged, setFileChanged] = useState(false);
   /** Columns of the older file that this one does not have. */
   const [goneColumns, setGoneColumns] = useState<string[]>([]);
+  /** The work as it was before the file changed, until the person says what the columns that are gone are called now. */
+  const [unnamed, setUnnamed] = useState<{ saved: SavedSession; path?: string; kept: Preparation } | null>(null);
+  /** The names that the person gave them. */
+  const [calledNow, setCalledNow] = useState<Renames>({});
   const [autosaved, setAutosaved] = useState(false);
   const [switched, setSwitched] = useState<Switched | null>(null);
   /** The data were not in their place, and the app found them beside the thesis. */
@@ -358,6 +364,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setMeasuring(null);
     setOffer(null);
     setFileChanged(false);
+    setUnnamed(null);
     setFailed(null);
     setAiDraft(null);
     setSaved(false);
@@ -659,6 +666,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const entry = openOf(park());
       await resume({ ...work, ...change, showResult: false }, { into: entry });
     }, true);
+  // A decision that was made since would be lost by going back to the work from before.
+  const isOpen = unnamed !== null && unnamed.kept === preparation;
+  const otherNamed = useMemo(() => (isOpen && data ? otherNames(unnamed.saved, data) : null), [isOpen, unnamed, data]);
+  /** The person knows the columns that are gone under other names, or, without names, that they are other questions. */
+  const nameColumns = async (names: Renames | null) => {
+    if (!unnamed || !names) return setUnnamed(null);
+    const { saved, path } = unnamed;
+    await opening(async () => {
+      await resume({ ...calledAs(saved, names), showResult: false }, { path, into: openOf(park()) });
+      setUnnamed(null);
+      setCalledNow((all) => ({ ...all, ...names }));
+    }, true);
+  };
   /** Calls the columns of an SPSS file by their questions, or by their short names. */
   const nameByQuestions = (labelNames: boolean) => refresh({ reading: { header: null, decimalComma: false, ...data?.reading, labelNames } });
 
@@ -684,6 +704,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setFileChanged(!same);
     const names = fileColumnNames(opened);
     setGoneColumns(saved.columns.filter((name) => !names.includes(name)));
+    setUnnamed(same ? null : { saved, path, kept });
     // The person had already run exactly this on exactly this file.
     const again = same && lost.length === 0 && saved.showResult ? readChoices(prepared, next).request : null;
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
@@ -832,7 +853,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
+    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }
