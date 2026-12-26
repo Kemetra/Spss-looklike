@@ -9,6 +9,7 @@ blocks <- function(data) {
   if (nrow(data) < 3L) fail("too_few_rows")
   y <- data[[yv]]
   if (is_constant(y)) fail("constant_column", yv)
+  if (two_values(y)) note("two_answers_only", yv)
   parts <- lapply(xs, function(v) code_column(data[[v]], v))
   before <- NULL
   X <- matrix(0, nrow(data), 0L)
@@ -35,6 +36,7 @@ blocks <- function(data) {
     }
     before <- fit$r2
   }
+  each_factor("block_shares", X, y, fit$b[-1L], fit$V[-1L, -1L, drop = FALSE], fit$df)
   warn_about_sample(fit)
   warn_about_overlap(X)
 }

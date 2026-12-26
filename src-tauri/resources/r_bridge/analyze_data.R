@@ -185,7 +185,8 @@ compare_groups <- function(data) {
   if (any(n < 2)) fail("group_too_small", refs[[which(n < 2)[[1L]]]])
   m <- as.numeric(tapply(y, g, mean))
   s <- as.numeric(tapply(y, g, sd))
-  if (is_constant(y) || all(s == 0)) fail("constant_column", yv)
+  if (is_constant(y)) fail("constant_column", yv)
+  if (all(s == 0)) fail("groups_without_spread", yv)
   describe <- function(row, x) {
     cells <- list("group_stats", row, n = length(x), mean = mean(x), sd = sd(x), se = sd(x) / sqrt(length(x)))
     if (k > 2L) {
@@ -250,19 +251,28 @@ compare_groups <- function(data) {
 cohen_d_ci <- function(t, n) t_noncentrality_ci(t, sum(n) - 2) * sqrt(sum(1 / n))
 
 t_noncentrality_ci <- function(t, df) {
+  if (!is.finite(t)) return(c(NA_real_, NA_real_))
+  if (t < 0) return(-rev(t_noncentrality_ci(-t, df)))
+  below <- function(ncp) pt(t, df, ncp)
+  # R only approximates this distribution when ncp is above 37.6, which a t of 17 can already need. There it is
+  # added up over the spreads that a sample could have.
+  if (abs(t) > 15) {
+    ends <- sqrt(c(qchisq(1e-14, df), qchisq(1e-14, df, lower.tail = FALSE)))
+    below <- function(ncp) integrate(function(s) pnorm(t * s / sqrt(df) - ncp) * 2 * s * dchisq(s^2, df), ends[[1L]], ends[[2L]], rel.tol = 1e-10, subdivisions = 1000L)$value
+  }
   bound <- function(prob) {
     tryCatch(
-      suppressWarnings(uniroot(function(ncp) pt(t, df, ncp) - prob, t + c(-1, 1) * (5 + abs(t)), extendInt = "downX", tol = 1e-9)$root),
+      suppressWarnings(uniroot(function(ncp) below(ncp) - prob, t + c(-1, 1) * (5 + abs(t)), extendInt = "downX", tol = 1e-9)$root),
       error = function(e) NA_real_
     )
   }
-  # R computes this distribution accurately only for moderate values.
-  if (abs(t) > 30) return(c(NA_real_, NA_real_))
   c(bound(0.975), bound(0.025))
 }
 
+
 # 95% interval of eta squared from the noncentral F distribution.
 eta_squared_ci <- function(f, df1, df2, n) {
+  if (!is.finite(f)) return(c(NA_real_, NA_real_))
   bound <- function(prob) {
     if (pf(f, df1, df2) <= prob) return(0)
     tryCatch(
@@ -273,7 +283,6 @@ eta_squared_ci <- function(f, df1, df2, n) {
       error = function(e) NA_real_
     )
   }
-  if (!is.finite(f) || f > 500) return(c(NA_real_, NA_real_))
   c(bound(0.975), bound(0.025))
 }
 
@@ -339,9 +348,16 @@ relation_of <- function(x, y, method) {
     found <- list(r = ct$estimate[[1L]], p = ct$p.value)
   }
   r <- max(-1, min(1, found$r))
-  if (1 - abs(r) < 1e-12) return(list(r = r, p = 0, ci = c(NA_real_, NA_real_)))
+  if (1 - abs(r) < 1e-12) return(list(r = r, p = if (method == "pearson") 0 else perfect_order(x), ci = c(NA_real_, NA_real_)))
   se <- switch(method, pearson = 1 / sqrt(max(n - 3, 0)), spearman = sqrt((1 + r^2 / 2) / max(n - 3, 0)), kendall = sqrt(0.437 / max(n - 4, 0)))
   list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se) else c(NA_real_, NA_real_))
+}
+
+# The chance that two columns without a relationship stand in the same order, or in exactly the opposite
+# one: 2 of the n! orders there are, and more when people share a place.
+perfect_order <- function(x) {
+  shared <- tabulate(match(x, unique(x)))
+  min(1, exp(log(2) + sum(lgamma(shared + 1)) - lgamma(length(x) + 1)))
 }
 
 correlation <- function(data) {
@@ -385,6 +401,46 @@ correlation <- function(data) {
   }
 }
 
+# The factor that a column of a model belongs to: a category has a column for each group after the first.
+factor_of <- function(X) sub("=.*", "", colnames(X))
+
+# How much each factor overlaps with the others. The columns of one category overlap with each other
+# only because of the group that they are compared with, so a category counts as one factor (Fox and
+# Monette, 1992). Given per column, so that it is read like the usual VIF.
+overlap_of <- function(X) {
+  of <- factor_of(X)
+  R <- cor(X)
+  size <- function(i) if (length(i) == 0L) 0 else as.numeric(determinant(R[i, i, drop = FALSE])$modulus)
+  whole <- size(seq_along(of))
+  vapply(split(seq_along(of), factor(of, unique(of))), function(i) exp((size(i) + size(seq_along(of)[-i]) - whole) / length(i)), 0)
+}
+
+warn_about_overlap <- function(X) {
+  vif <- overlap_of(X)
+  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", names(vif)[[which.max(vif)]])
+}
+
+# Each factor as a whole, whatever number of columns it has: its test, and the share of the differences
+# in the result that only this factor explains.
+each_factor <- function(table, X, y, b, V, df) {
+  of <- factor_of(X)
+  if (length(unique(of)) < 2L) return(invisible())
+  vif <- overlap_of(X)
+  y <- as.vector(scale(y))
+  Z <- scale(X)
+  left <- function(columns) sum(qr.resid(qr(Z[, columns, drop = FALSE]), y)^2) / sum(y^2)
+  full <- left(seq_along(of))
+  for (v in unique(of)) {
+    i <- which(of == v)
+    lost <- max(left(seq_along(of)[-i]) - full, 0)
+    f <- sum(b[i] * solve(V[i, i, drop = FALSE], b[i], tol = 1e-30)) / length(i)
+    one <- function(x) if (length(i) == 1L) x else NA_real_
+    put(table, v, f = f, df1 = length(i), df2 = df, p = pf(f, length(i), df, lower.tail = FALSE), r2_alone = lost,
+      r_alone = one(cor(X[, i[[1L]]], y)), r_partial = one(sign(b[[i[[1L]]]]) * sqrt(lost / (lost + full))), r_part = one(sign(b[[i[[1L]]]]) * sqrt(lost)),
+      vif = vif[[v]])
+  }
+}
+
 regression <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
@@ -392,6 +448,7 @@ regression <- function(data) {
   if (nrow(data) < 3L) fail("too_few_rows")
   if (is_constant(data[[yv]])) fail("constant_column", yv)
   y <- data[[yv]]
+  if (length(unique(y)) == 2L) note("two_answers_only", yv)
   X <- list()
   for (v in xs) {
     x <- data[[v]]
@@ -416,6 +473,7 @@ regression <- function(data) {
   if (anyNA(coef(fit))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(fit)[-1L]))[[1L]]])
   sm <- suppressWarnings(summary(fit))
   estimates <- sm$coefficients
+  V <- vcov(fit)
   ci <- confint(fit)
   if (!is.null(opts$errors)) {
     # HC3: each residual is divided by one minus its leverage before the usual sandwich.
@@ -424,7 +482,8 @@ regression <- function(data) {
     if (any(free < 1e-8)) fail("robust_unavailable")
     # The rows of (X'X)^-1 X', each times its residual. lm keeps the column order at full rank.
     parts <- backsolve(qr.R(fit$qr), t(qr.Q(fit$qr))) * rep(residuals(fit) / free, each = p + 1L)
-    se <- sqrt(rowSums(parts^2))
+    V <- tcrossprod(parts)
+    se <- sqrt(diag(V))
     estimates[, 2L] <- se
     estimates[, 3L] <- estimates[, 1L] / se
     estimates[, 4L] <- 2 * pt(abs(estimates[, 3L]), n - p - 1L, lower.tail = FALSE)
@@ -456,13 +515,48 @@ regression <- function(data) {
       tolerance = if (i == 1L) NA_real_ else 1 / vif[[i - 1L]]
     )
   }
-  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
+  each_factor("factor_shares", X, y, estimates[-1L, 1L], V[-1L, -1L, drop = FALSE], n - p - 1L)
+  warn_about_overlap(X)
   if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
 alpha_of <- function(X) {
   k <- ncol(X)
   k / (k - 1) * (1 - sum(apply(X, 2L, var)) / var(rowSums(X)))
+}
+
+# The items that run the other way have -1. Their correlation with the rest cannot tell, because the
+# rest is mixed itself: with five of ten items reversed it is negative for all ten. So one item after
+# another is turned round, always the one that gains most, until the sum of the items varies as much as
+# it can. The smaller group is then the one that runs the other way.
+directions_of <- function(X) {
+  S <- cov(X)
+  way <- rep(1, ncol(X))
+  for (step in seq_len(20L * ncol(X))) {
+    turned <- S * tcrossprod(way)
+    rest <- rowSums(turned) - diag(S)
+    if (min(rest) >= -1e-10 * sum(diag(S))) break
+    way[[which.min(rest)]] <- -way[[which.min(rest)]]
+  }
+  others <- sum(way < 0)
+  if (2 * others > length(way) || (2 * others == length(way) && way[[1L]] < 0)) -way else way
+}
+
+# An item belongs to the others from a correlation of .30 with them.
+BELONGS <- 0.3
+about_the_items <- function(X) {
+  items <- colnames(X)
+  axes <- fewest_axes(cor(X), nrow(X))
+  if (axes > 1L) note("several_axes", axes)
+  way <- directions_of(X)
+  turned <- sweep(X, 2L, way, "*")
+  for (i in seq_along(items)) {
+    rest <- rowSums(turned[, -i, drop = FALSE])
+    r <- if (is_constant(rest)) 0 else cor(turned[, i], rest)
+    if (r >= BELONGS && way[[i]] < 0) note("reversed_item", items[[i]])
+    # An item of another axis is weakly linked to the rest and still a good item.
+    if (r < BELONGS && axes == 1L) note("weak_item", items[[i]])
+  }
 }
 
 reliability <- function(data) {
@@ -488,8 +582,8 @@ reliability <- function(data) {
       alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_,
       n = n, scale_mean = mean(rest), scale_var = var(rest)
     )
-    if (!is.na(item_r) && item_r < 0.3) note(if (item_r < 0) "reversed_item" else "weak_item", items[[i]])
   }
+  about_the_items(X)
 }
 
 # The items of each axis, then the axes themselves. Items arrive as they enter the axis score, so a
@@ -561,7 +655,7 @@ FEW_USED <- 10
 MANY_LEFT_OUT <- 0.2
 FAR_BOXES <- 10
 # Analyses whose rows are not people, or that say this themselves.
-NO_WORD_ON_FEW <- c("descriptives", "item_table", "answer_signs", "trend_change", "recipes", "choices")
+NO_WORD_ON_FEW <- c("descriptives", "item_table", "answer_signs", "trend_change", "recipes", "choices", if (identical(opts$task, "experts")) "raters")
 SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_predictor", "few_for_factors", "few_people", "few_events",
   "small_known", "tiny_outcome", "small_outcome", "few_shared_cases", "few_twice", "few_places", "people_per_factor", "theory_small_groups",
   "few_in_answer", "small_choice")
@@ -609,7 +703,7 @@ if (mode %in% extras) source("extras.R", encoding = "UTF-8")
 if (mode == "shake") source("shake.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
 if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
-if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
+if (mode %in% c("find_factors", "reliability", "steadiness")) source("factors.R", encoding = "UTF-8")
 if (mode %in% c("raters", "outcomes")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, encoding = "UTF-8")
 if (mode == "mixed_design") for (part in c("models.R", "factorial.R", "mixed_design.R")) source(part, encoding = "UTF-8")

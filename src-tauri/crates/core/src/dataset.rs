@@ -79,6 +79,10 @@ pub struct DatasetSummary {
     pub sheets: Vec<String>,
     /// How the letters of a CSV file were read; `None` for other files.
     pub encoding: Option<String>,
+    /// The column that SPSS counted people by when it saved the file ("Weight cases"). The app does not
+    /// apply it by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weighted_by: Option<String>,
     pub sha256: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
@@ -618,6 +622,7 @@ pub(crate) fn build_dataset(
             sheet: None,
             sheets: vec![],
             encoding: None,
+            weighted_by: None,
             sha256: sha256.clone(),
             rows: grid.len(),
             columns: summaries,

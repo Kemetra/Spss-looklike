@@ -114,6 +114,8 @@ factorial_groups <- function(data) {
     s <- estimate(fit, w)
     put("adjusted_means", row, mean = s$b, se = s$se, ci_low = s$ci_low, ci_high = s$ci_high)
   }
+  # SPSS writes this under its table: the adjusted averages belong to these values.
+  for (v in setdiff(held, opts$categorical)) note("held_at", paste0(v, "|", v, "=", format(mean(data[[v]]), digits = 15)))
   for (i in seq_along(A$levels)) put_mean(A$refs[[i]], mean_of(i))
   for (j in seq_along(B$levels)) put_mean(B$refs[[j]], mean_of(NULL, j))
   if (!is.null(B)) for (i in seq_along(A$levels)) for (j in seq_along(B$levels)) put_mean(paste(A$refs[[i]], B$refs[[j]], sep = "|"), mean_of(i, j))
@@ -135,15 +137,18 @@ factorial_groups <- function(data) {
   if (!is.null(B)) {
     put_pairs(B, function(j) mean_of(NULL, j))
     # Does one column matter inside each group of the other? This reads an interaction.
+    simple <- list()
     inside <- function(row, W) {
       b <- drop(W %*% fit$b)
       f <- sum(b * solve(W %*% fit$V %*% t(W), b, tol = 1e-30)) / nrow(W)
-      put("simple_effects", row, f = f, df1 = nrow(W), df2 = fit$df, p = pf(f, nrow(W), fit$df, lower.tail = FALSE))
+      simple[[length(simple) + 1L]] <<- list("simple_effects", row, f = f, df1 = nrow(W), df2 = fit$df, p = pf(f, nrow(W), fit$df, lower.tail = FALSE))
     }
     last_a <- length(A$levels)
     last_b <- length(B$levels)
     for (j in seq_len(last_b)) inside(paste(A$key, B$refs[[j]], sep = "|"), do.call(rbind, lapply(seq_len(last_a - 1L), function(i) mean_of(i, j) - mean_of(last_a, j))))
     for (i in seq_len(last_a)) inside(paste(B$key, A$refs[[i]], sep = "|"), do.call(rbind, lapply(seq_len(last_b - 1L), function(j) mean_of(i, j) - mean_of(i, last_b))))
+    holm <- p.adjust(vapply(simple, function(s) s$p, 0), "holm")
+    for (i in seq_along(simple)) do.call(put, c(simple[[i]], p_holm = holm[[i]]))
   }
 
   # Holding a column constant means one slope for everyone. Is it the same in every group?

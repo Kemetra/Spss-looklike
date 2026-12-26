@@ -121,12 +121,12 @@ describe("the questions of a committee", () => {
     const result: DataAnalysisResult = {
       ...results.welch,
       rowsUsed: 112,
-      preparation: { codings: [], reversed: [{ name: "Item 7", min: 1, max: 5 }], scores: [{ name: "Ease", items: 4, min: 1, max: 5, minAnswered: 3, partial: 2, unscored: 1 }], excluded: { total: 5, rows: [3, 9], answers: [{ column: "Year", text: "4", count: 3 }] } },
+      preparation: { codings: [], reversed: [{ name: "Item 7", min: 1, max: 5 }], scores: [{ name: "Ease", items: 4, min: 1, max: 5, minAnswered: 0.75, partial: 2, unscored: 1 }], excluded: { total: 5, rows: [3, 9], answers: [{ column: "Year", text: "4", count: 3 }] } },
     };
     const questions = vivaQuestions([item("welch", { result })], null, "en");
     expect(words(by(questions, "missing"))).toContain("112 of the 120 rows");
     expect(words(by(questions, "reversed"))).toBe("“Item 7”: 6 − answer");
-    expect(words(by(questions, "scores"))).toContain("the mean of 4 items, for people who answered at least 3. Scores from fewer than all items: 2.");
+    expect(words(by(questions, "scores"))).toContain("the mean of 4 items, for people who answered at least 75% of them. Scores from fewer than all items: 2.");
     expect(words(by(questions, "excluded"))).toBe("everyone who answered “4” to “Year”: 3\nrows chosen one by one: 2");
   });
 

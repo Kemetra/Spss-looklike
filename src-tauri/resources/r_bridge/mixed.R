@@ -357,7 +357,9 @@ growth <- function(data) {
   here <- which(!is.na(M), arr.ind = TRUE)
   here <- here[order(here[, 1L], here[, 2L]), , drop = FALSE]
   person <- here[, 1L]
-  t <- times[here[, 2L]]
+  # Counted from the first measurement, or the start of everyone would be at time 0, which can lie far
+  # before the study: with years as times, two thousand years before it.
+  t <- times[here[, 2L]] - times[[1L]]
   y <- M[here]
   if (is_constant(y)) fail("constant_column", waves[[1L]])
   R_long <- R[person, , drop = FALSE]
@@ -410,7 +412,7 @@ growth <- function(data) {
   first <- intersect(reasons, opts$categorical)
   ends <- range(times)
   draw <- function(label, r) {
-    at <- vapply(ends, function(u) sum(c(1, u, r, r * u) * fit$b), 0)
+    at <- vapply(ends - times[[1L]], function(u) sum(c(1, u, r, r * u) * fit$b), 0)
     put("growth_lines", label, x_low = ends[[1L]], y_low = at[[1L]], x_high = ends[[2L]], y_high = at[[2L]])
   }
   if (length(first) > 0L) {

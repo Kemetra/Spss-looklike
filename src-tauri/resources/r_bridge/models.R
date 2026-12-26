@@ -108,12 +108,6 @@ warn_about_sample <- function(fit) {
   if (fit$n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
-warn_about_overlap <- function(X) {
-  if (ncol(X) < 2L) return(invisible())
-  vif <- diag(solve(cor(X), tol = 1e-30))
-  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
-}
-
 # Every route from the factor to the result: X -> M1 -> Y, and with mediators in sequence also
 # X -> M1 -> M2 -> Y. A route is the positions of its mediators.
 routes <- function(k, serial) {

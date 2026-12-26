@@ -166,8 +166,8 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     p.scores.map((s) => ({
       item: i,
       text: L(
-        `${quote(s.name)}: the ${s.total ? "sum" : "mean"} of ${s.items} items, for people who answered at least ${s.minAnswered}.${s.partial > 0 ? ` Scores from fewer than all items: ${s.partial}.` : ""}`,
-        `${quote(s.name)}: ${s.total ? "مجموع" : "متوسط"} الفقرات (عددها ${s.items})، لمن أجاب عن ${s.minAnswered} على الأقل.${s.partial > 0 ? ` درجات محسوبة من بعض الفقرات فقط: ${s.partial}.` : ""}`,
+        `${quote(s.name)}: the mean of ${s.items} ${s.total ? "axes" : "items"}, for people who answered ${s.minAnswered < 1 ? `at least ${Math.round(100 * s.minAnswered)}% of them` : "all of them"}.${s.partial > 0 ? ` Scores from fewer than all items: ${s.partial}.` : ""}`,
+        `${quote(s.name)}: متوسط ${s.total ? "المحاور" : "الفقرات"} (عددها ${s.items})، لمن أجاب عن${s.minAnswered < 1 ? ` ${Math.round(100 * s.minAnswered)}% منها على الأقل` : "ها كلها"}.${s.partial > 0 ? ` درجات محسوبة من بعض الفقرات فقط: ${s.partial}.` : ""}`,
       ),
     })),
   );

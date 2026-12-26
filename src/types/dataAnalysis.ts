@@ -223,6 +223,8 @@ export interface DatasetSummary {
   sheets: string[];
   /** How the letters of a CSV file were read; null for other files. */
   encoding: string | null;
+  /** The column that SPSS counted people by when it saved the file. The app does not apply it. */
+  weightedBy?: string;
   sha256: string;
   rows: number;
   columns: DataColumn[];

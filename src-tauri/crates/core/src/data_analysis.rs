@@ -7,7 +7,7 @@ use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1794,6 +1794,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
 fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
     match req.analysis {
         AnalysisKind::Regression
+        | AnalysisKind::Blocks
         | AnalysisKind::Ask
         | AnalysisKind::Checkup
         | AnalysisKind::Factorial => true,
@@ -2209,6 +2210,98 @@ fn resolve(data: &Dataset, constructs: &[Construct], reference: &str) -> ResultL
     }
 }
 
+/// The questions of the file behind a column: a score stands on its items, a total on those of its axes.
+fn questions_behind(data: &Dataset, key: &str, found: &mut BTreeSet<String>) {
+    let from: &[String] = match data.index_of(key).map(|i| &data.summary.columns[i].origin) {
+        Some(Some(Origin::Score { items, .. })) => items,
+        Some(Some(Origin::Pair { from, .. } | Origin::Difference { from, .. })) => from,
+        Some(Some(
+            Origin::Coded { from, .. } | Origin::Theme { from, .. } | Origin::Reversed { from, .. },
+        )) => std::slice::from_ref(from),
+        _ => {
+            found.insert(key.to_string());
+            return;
+        }
+    };
+    for key in from {
+        questions_behind(data, key, found);
+    }
+}
+
+/// Columns whose relationship is asked about although the same answers stand in both, such as an axis and
+/// the total that it is part of. Such a relationship is there with random answers too.
+fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
+    use AnalysisKind as A;
+    let pairs: Vec<(&String, &String)> = match req.analysis {
+        A::Correlation | A::Partial => (req.variables.iter().enumerate())
+            .flat_map(|(i, a)| req.variables[i + 1..].iter().map(move |b| (a, b)))
+            .collect(),
+        A::Outcomes => (req.group.iter())
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
+        A::Regression
+        | A::Blocks
+        | A::Mediation
+        | A::Moderation
+        | A::CauseMap
+        | A::Importance
+        | A::Turning
+        | A::Ask
+        | A::Prediction
+        | A::Factorial
+        | A::Nested
+        | A::MustHave
+        | A::Counts
+        | A::ManyAnswers
+        | A::Logistic => {
+            let model = req.model.as_ref();
+            let between =
+                (model.iter()).flat_map(|m| m.mediators.iter().map(move |b| (&m.focal, b)));
+            let causes: Vec<&String> = (req.variables.iter())
+                .chain(model.iter().flat_map(|m| m.columns()))
+                .chain(&req.further.others)
+                .collect();
+            (req.outcome.iter())
+                .flat_map(|a| causes.iter().map(move |b| (a, *b)))
+                .chain(between)
+                .collect()
+        }
+        _ => vec![],
+    };
+    let behind = |key: &str| {
+        let mut found = BTreeSet::new();
+        questions_behind(data, key, &mut found);
+        found
+    };
+    let is_score = |key: &str| {
+        let origin = data.index_of(key).map(|i| &data.summary.columns[i].origin);
+        matches!(origin, Some(Some(Origin::Score { .. })))
+    };
+    let mut found: Vec<(&str, String)> = vec![];
+    for (a, b) in pairs {
+        let (one, other) = (behind(a), behind(b));
+        if a == b || one.is_disjoint(&other) {
+            continue;
+        }
+        let about = if is_score(a) && other.is_subset(&one) {
+            ("part_of_whole", format!("{b}|{a}"))
+        } else if is_score(b) && one.is_subset(&other) {
+            ("part_of_whole", format!("{a}|{b}"))
+        } else {
+            ("same_answers", format!("{a}|{b}"))
+        };
+        if !found.contains(&about) {
+            found.push(about);
+        }
+    }
+    (found.into_iter())
+        .map(|(code, reference)| ResultNote {
+            code: code.into(),
+            detail: resolve(data, &[], &reference),
+        })
+        .collect()
+}
+
 pub fn run_analysis(
     data: &Dataset,
     req: &DataAnalysisRequest,
@@ -2360,6 +2453,18 @@ pub fn run_analysis(
         app_version: env!("CARGO_PKG_VERSION").into(),
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
+    result.notes = overlapping_columns(data, req);
+    if let Some(name) = &data.summary.weighted_by {
+        if req.analysis != AnalysisKind::Weighted {
+            result.notes.push(ResultNote {
+                code: "file_weight".into(),
+                detail: ResultLabel {
+                    key: name.clone(),
+                    names: vec![name.clone()],
+                },
+            });
+        }
+    }
     for [table, row, col, value] in raw {
         match table.as_str() {
             "_error" => {

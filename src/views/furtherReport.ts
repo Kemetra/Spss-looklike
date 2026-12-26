@@ -39,6 +39,7 @@ export const FURTHER_TABLES: Record<string, Pair> = {
   profile_fit: ["How well each number of groups fits", "ملاءمة كل عدد من الأنواع"],
   profile_test: ["Against one group fewer (bootstrap test)", "مقارنة بنوع أقل (اختبار إعادة المعاينة)"],
   profile_sizes: ["The size of each group", "حجم كل نوع"],
+  profile_answers: ["How each group answered (%)", "كيف أجاب كل نوع (%)"],
   profile_means: ["The averages of each group", "متوسطات كل نوع"],
   profile_z: ["Distance from everyone's average, in standard deviations", "البعد عن متوسط الجميع، بالانحراف المعياري"],
   profile_others: ["Other columns: averages", "أعمدة أخرى: المتوسطات"],
@@ -67,7 +68,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   before: ["Without the factors", "دون العوامل"],
   after: ["With the factors", "مع العوامل"],
   time: ["Time", "الوقت"],
-  start: ["At time 0", "عند الوقت 0"],
+  start: ["At the first measurement", "عند القياس الأول"],
   step: ["Change for each unit of time", "التغير لكل وحدة زمن"],
   leftover: ["Around each person's own line", "حول خط كل شخص"],
   start_step: ["Start and change", "البداية مع التغير"],
@@ -123,7 +124,7 @@ const HEADINGS: Record<string, Pair> = {
 };
 const ROWS: Record<string, Pair> = {
   "places|people": ["All", "الكل"],
-  "growth_coefficients|": ["at time 0", "عند الوقت 0"],
+  "growth_coefficients|": ["at the first measurement", "عند القياس الأول"],
   time: ["change for each unit of time", "التغير لكل وحدة زمن"],
   within: ["inside the place", "داخل المكان"],
   between: ["between places", "بين الأماكن"],
@@ -133,7 +134,7 @@ const ROWS: Record<string, Pair> = {
 
 /** The kind of number in a cell, where the name of its column does not say it. */
 export const furtherFormat = (table: string, column: string) =>
-  table === "profile_shares" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
+  table === "profile_shares" || table === "profile_answers" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
 
 /** Tables with a row for each person or period. */
 export const PERSON_TABLES = ["growth_up", "growth_down", "pulling_people", "signed_people", "disputed_rows", "trend_points"];
@@ -493,6 +494,13 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "Method: latent profile analysis, a normal mixture in which columns are unrelated inside a group and have the same spread in every group. High and low mean at least half a standard deviation from everyone's average, which is a convention.",
       "الطريقة: تحليل البروفايل الكامن (Latent profile analysis)، ويفترض أن الأعمدة غير مرتبطة داخل النوع الواحد وأن تشتتها واحد في كل الأنواع. مرتفع ومنخفض تعني نصف انحراف معياري على الأقل عن متوسط الجميع، وهو حد متعارف عليه.",
     );
+    const counted = result.notes.filter((n) => n.code === "answers_counted").map((n) => n.detail.names[0]);
+    if (counted.length > 0) {
+      foot(
+        `Columns with 7 different answers or fewer enter by the share of each answer in a group, as in latent class analysis, and not by a curve: ${list(counted)}.`,
+        `الأعمدة التي فيها 7 إجابات مختلفة أو أقل تدخل بنسبة كل إجابة داخل النوع، كما في تحليل الفئات الكامنة (Latent class analysis)، وليس بمنحنى: ${list(counted)}.`,
+      );
+    }
     const samples = cell(find("profile_test"), 0, "samples");
     if (samples !== null) foot(`Against one group fewer: a parametric bootstrap with ${samples} samples, seed ${noted("profile_seed")}.`, `المقارنة بنوع أقل: إعادة معاينة بعدد ${ltr(String(samples))} عينة وبداية ثابتة ${ltr(noted("profile_seed"))}.`);
     if (find("profile_differences")) {

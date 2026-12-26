@@ -67,7 +67,13 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
     // SPSS numbers its rows from 1, without a row for the names.
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
-    build_dataset(grid, file_name(path), sha256, false, labels)
+    let mut data = build_dataset(grid, file_name(path), sha256, false, labels)?;
+    // A weight of 1 for everybody changes nothing.
+    data.summary.weighted_by = meta.weight_variable.filter(|weight| {
+        let column = data.summary.columns.iter().position(|c| c.name == *weight);
+        column.is_none_or(|i| data.columns[i].values.iter().any(|v| *v != Some(1.0)))
+    });
+    Ok(data)
 }
 
 /// `None` when the file holds more than the app can open.

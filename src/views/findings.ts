@@ -1,5 +1,6 @@
 import { isMust } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
@@ -194,7 +195,7 @@ export function testKey(result: DataAnalysisResult): string | null {
 
 /** Whether robust standard errors were asked for, in an analysis that uses them. */
 export const isRobust = (result: DataAnalysisResult) =>
-  result.robust === true && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
+  result.robust === true && ["regression", "blocks", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
 
 /** The test behind a result, in words. */
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
@@ -239,6 +240,25 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   const namesOf = (id: string) => find(result, id)?.rows.map((r) => r.label.names.join(" - ")).filter(Boolean) ?? [];
   const higher = (a: string, b: string): [string, string] => [L(`${quote(b)} is higher`, `${quote(b)} أعلى`), L(`${quote(a)} is higher`, `${quote(a)} أعلى`)];
   const effect = cell(find(result, "effect_size"), 0, "value");
+
+  /** One line of a linear model: a quantity, or a group against the group it is compared with. */
+  const oneFactor = (t: ResultTable, i: number) => {
+    const { key, names } = t.rows[i].label;
+    const [name, b] = [names.join(" - "), cell(t, i, "b")];
+    const base = key.includes("=") ? comparedWith(result, key) : undefined;
+    const what = base === undefined ? quote(name) : L(`${quote(name)} against ${quote(base)}`, `${quote(name)} مقابل ${quote(base)}`);
+    const label = base === undefined ? L(`${what} with ${quote(outcome)}`, `${what} مع ${quote(outcome)}`) : `${quote(outcome)}: ${what}`;
+    byP(cell(t, i, "p"), { key: `factor:${key}`, names: [name, outcome], main: false, label: `${label}${L(", the other factors held constant", "، بتثبيت باقي العوامل")}`, sign: signOf(b), directions: base === undefined ? together : higher(names.at(-1)!, base) }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
+  };
+  /** A category with several groups, tested as one factor. */
+  const wholeFactors = (id: string) => {
+    const t = find(result, id);
+    t?.rows.forEach((row, i) => {
+      if ((cell(t, i, "df1") ?? 1) < 2) return;
+      const name = row.label.names.join(" - ");
+      byP(cell(t, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} as a whole with ${quote(outcome)}, the other factors held constant`, `${quote(name)} ككل مع ${quote(outcome)}، بتثبيت باقي العوامل`) }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("sr²", "r2", cell(t, i, "r2_alone")));
+    });
+  };
 
   if (result.analysis === "compare_groups") {
     const groups = namesOf(find(result, "group_stats") ? "group_stats" : "group_ranks");
@@ -288,11 +308,10 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const f = result.robust ? [cell(test, 0, "df1"), cell(test, 0, "df2")] : [cell(test, 0, "df"), cell(test, 1, "df")];
     const factors = t?.rows.filter((r) => r.label.key !== "constant") ?? [];
     byP(cell(test, 0, "p"), { key: "model", names: [outcome, ...factors.flatMap((r) => r.label.names)], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(test, 0, "f"), f), part("R²", "r2", cell(find(result, "model"), 0, "r2")));
+    wholeFactors("factor_shares");
     t?.rows.forEach((row, i) => {
       if (row.label.key === "constant") return;
-      const b = cell(t, i, "b");
-      const name = row.label.names.join(" - ");
-      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
+      oneFactor(t, i);
     });
   }
 
@@ -465,9 +484,18 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       ["times", L("The times, all groups together", "المرات، لكل المجموعات معًا"), false],
       ["groups", L(`The groups of ${quote(by)}, all times together`, `مجموعات ${quote(by)}، لكل المرات معًا`), false],
     ];
+    const differences = find(result, "mixed_differences");
+    const only = differences?.rows.length === 1 ? differences.rows[0].label.names : null;
     for (const [key, label, main] of effects) {
       const i = mixedRow(t, key);
-      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+      const way = main && only ? { sign: signOf(cell(differences, 0, "diff")), directions: [L(`${quote(only[3])} rose more`, `${quote(only[3])} ارتفعت أكثر`), L(`${quote(only[2])} rose more`, `${quote(only[2])} ارتفعت أكثر`)] as [string, string] } : {};
+      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")), main && only ? part("d", "d", cell(differences, 0, "d")) : null);
+    }
+    if (!only) {
+      differences?.rows.forEach((row, i) => {
+        const [from = "", to = "", one = "", other = ""] = row.label.names;
+        byP(cell(differences, i, "p_holm"), { key: `difference:${row.label.key}`, names: [one, other, from, to], main: false, label: L(`${from} to ${to}: the change of ${one} against that of ${other}`, `من ${from} إلى ${to}: تغير ${one} مقابل تغير ${other}`), sign: signOf(cell(differences, i, "diff")), directions: higher(one, other) }, part("t", "t", cell(differences, i, "t"), [cell(differences, i, "df")]), part("d", "d", cell(differences, i, "d")));
+      });
     }
     changes?.rows.forEach((row, i) => {
       const [group = "", from = "", to = ""] = row.label.names;
@@ -487,11 +515,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
         part("ΔR²", "r2", cell(steps, i, "r2_added")),
       );
     });
-    factors.forEach(({ row, i }) => {
-      const name = row.label.names.join(" - ");
-      const b = cell(t, i, "b");
-      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
-    });
+    wholeFactors("block_shares");
+    factors.forEach(({ i }) => oneFactor(t!, i));
   }
 
   if (result.analysis === "partial") {

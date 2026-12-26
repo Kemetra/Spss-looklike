@@ -172,7 +172,12 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     }
   }
   if (state.errors !== null) {
-    if (state.errors) say(`Equal errors: supported too (${cost("errors")}).`, `تساوي الأخطاء: مدعوم أيضًا (${cost("errors")}).`);
+    if (state.errors && !state.intercepts) {
+      say(
+        `Equal errors: making them equal costs little more (${cost("errors")}), but this step stands on the one that was not supported, so it says nothing by itself.`,
+        `تساوي الأخطاء: لا يضيف فرقًا يُذكر (${cost("errors")})، لكن هذه الخطوة مبنية على الخطوة غير المدعومة، فلا معنى لها وحدها.`,
+      );
+    } else if (state.errors) say(`Equal errors: supported too (${cost("errors")}).`, `تساوي الأخطاء: مدعوم أيضًا (${cost("errors")}).`);
     else say(`Equal errors: not supported (${cost("errors")}). Comparing the averages of the axes does not need this step.`, `تساوي الأخطاء: غير مدعوم (${cost("errors")}). ومقارنة متوسطات المحاور لا تحتاج إلى هذه الخطوة.`);
   }
   const missing = noted("fair_step_missing");

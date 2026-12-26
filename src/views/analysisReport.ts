@@ -1,4 +1,5 @@
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
+import { describeFactors } from "./factorWords";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
@@ -97,6 +98,7 @@ const TABLES: Record<string, Pair> = {
   entered: ["Variables Entered/Removed", "العوامل الداخلة في النموذج"],
   model: ["Model Summary", "ملخص النموذج"],
   coefficients: ["Coefficients", "معاملات الانحدار"],
+  factor_shares: ["Each factor as a whole", "كل عامل ككل"],
   robust_test: ["Test of the whole model, robust (HC3)", "اختبار النموذج كله بأخطاء متينة (HC3)"],
   cases: ["Case Processing Summary", "ملخص الحالات"],
   reliability: ["Reliability Statistics", "معامل الثبات"],
@@ -242,6 +244,10 @@ const WORDS: Record<string, Pair> = {
   b: ["B", "معامل الانحدار (B)"],
   beta: ["Beta", "بيتا المعيارية (Beta)"],
   tolerance: ["Tolerance", "التحمل (Tolerance)"],
+  r2_alone: ["Only this factor (sr²)", "نصيبه وحده (sr²)"],
+  r_alone: ["r, simple", "الارتباط البسيط"],
+  r_partial: ["r, partial", "الجزئي (Partial)"],
+  r_part: ["r, part", "شبه الجزئي (Part)"],
   vif: ["VIF", "معامل تضخم التباين (VIF)"],
   scale: ["Axis", "المحور"],
   alpha: ["Cronbach's Alpha", "ألفا كرونباخ"],
@@ -481,6 +487,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     return ltr(/^[<>]/.test(s) ? `p ${s}` : `p = ${s}`, locale);
   };
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
+  const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
+  const noteNames = (code: string) =>
+    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : ["part_of_whole", "same_answers"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -545,6 +554,22 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       } else {
         say(...notEnough("a difference between the two groups", "فرق بين المجموعتين", p));
       }
+    } else if (p === null && find("games_howell")) {
+      // Welch's test needs some spread in every group, and the pairs do not.
+      const post = find("games_howell");
+      const pairs = post?.rows.filter((_, i) => (at(post, i, "p") ?? 1) < 0.05).map((r) => r.label.names.map((x) => L([`“${x}”`, `«${x}»`])).join(L([" and ", " و"]))) ?? [];
+      const still = noteNames("group_without_spread").map((x) => L([`“${x}”`, `«${x}»`])).join(L([", ", "، "]));
+      if (pairs.length > 0) {
+        say(
+          `The average of “${outcome}” is not the same in all groups. The pairs that differ: ${pairs.join("; ")}. Everyone in ${still} has the same value, so this comes from the pairs and not from one test of all the groups.`,
+          `متوسط «${outcome}» ليس متساويًا في كل المجموعات. الأزواج التي بينها فرق: ${pairs.join("، ")}. وبما أن كل القيم في ${still} متساوية، فهذا الحكم من مقارنة الأزواج وليس من اختبار واحد لكل المجموعات.`,
+        );
+      } else {
+        say(
+          `No pair of groups differs clearly in “${outcome}”. Everyone in ${still} has the same value, so there is no single test of all the groups. This does not prove that there is no difference.`,
+          `لا يوجد زوج من المجموعات بينه فرق واضح في «${outcome}». وبما أن كل القيم في ${still} متساوية، فلا يوجد اختبار واحد لكل المجموعات. وهذا لا يثبت عدم وجود فرق.`,
+        );
+      }
     } else if (p !== null) {
       if (p < 0.05) {
         say(
@@ -602,15 +627,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           `ترتبط هذه العوامل معًا بنسبة ${share} من التباين في «${outcome}» (${pText(p)}).`,
         );
         const t = find("coefficients");
-        const names = t?.rows
-          .filter((r, i) => r.label.key !== "constant" && (at(t, i, "p") ?? 1) < 0.05)
-          .map((r) => label(r.label));
-        if (names && names.length > 0) {
-          say(
-            `Factors related to it when the others are held constant: ${names.join("; ")}.`,
-            `العوامل المرتبطة بها مع تثبيت باقي العوامل: ${names.join("، ")}.`,
-          );
-        }
+        if (t) describeFactors(result, t, t.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ label: r.label, i }])), find("factor_shares"), { say, quote: (s) => (locale === "ar" ? `«${s}»` : `“${s}”`), num, pText, ltr: (s) => ltr(s, locale), ar: locale === "ar" });
         say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
       } else {
         say(...notEnough("a relationship between these factors and the result", "علاقة بين هذه العوامل والنتيجة", p));
@@ -622,7 +639,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const alpha = at(find("reliability"), 0, "alpha");
     if (alpha !== null) {
       const a = num("alpha", alpha);
-      if (alpha > HIGH_ALPHA) {
+      if (result.notes.some((n) => n.code === "reversed_item")) {
+        say(
+          `Alpha is ${a}, but some items go against the rest, so this number says little until they are turned round.`,
+          `قيمة ألفا ${a}، لكن بعض الفقرات تسير عكس الباقي، فهذا الرقم لا يدل على شيء يُذكر حتى تُعكس درجاتها.`,
+        );
+      } else if (alpha < 0) {
+        say(
+          `Alpha is ${a}. A value below zero means that these items do not measure one thing together.`,
+          `قيمة ألفا ${a}. والقيمة الأقل من صفر تعني أن هذه الفقرات لا تقيس شيئًا واحدًا معًا.`,
+        );
+      } else if (alpha > HIGH_ALPHA) {
         say(`Alpha is ${a}, which is very high. Some items may repeat each other.`, `قيمة ألفا ${a}، وهي مرتفعة جدًا. قد تكون بعض الفقرات مكررة المعنى.`);
       } else if (alpha >= LOW_ALPHA) {
         say(`Alpha is ${a}, above the usual guideline of 0.70.`, `قيمة ألفا ${a}، وهي أعلى من الحد الإرشادي المعتاد ${ltr("0.70", locale)}.`);
@@ -784,7 +811,33 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     if (close.length > 0) {
       say(`People's answers hardly tell these axes apart (HTMT above 0.90): ${close.join("; ")}.`, `إجابات الناس لا تكاد تفرّق بين هذه المحاور (HTMT أعلى من ${ltr("0.90", locale)}): ${close.join("؛ ")}.`);
     } else if (htmt) {
-      say("The axes are different from one another: every HTMT is at most 0.90.", `المحاور متمايزة عن بعضها: كل قيم HTMT لا تزيد عن ${ltr("0.90", locale)}.`);
+      const both = (names: string[]) => names.map(quote).join(locale === "ar" ? " و" : " and ");
+      const unsure = htmt.rows.flatMap((r, i) => ((at(htmt, i, "boot_high") ?? 0) > HIGH_HTMT ? [both(r.label.names)] : []));
+      // Fornell and Larcker: an axis shares more with its own items than with any other axis.
+      const square = find("fornell_larcker");
+      const own = (square?.rows ?? []).map((r, i) => at(square, i, r.label.key) ?? Infinity);
+      const mixed = (square?.rows ?? []).flatMap((r, i) =>
+        square!.rows.slice(0, i).flatMap((other, j) => (Math.abs(at(square, i, other.label.key) ?? 0) >= Math.min(own[i], own[j]) ? [both([...other.label.names, ...r.label.names])] : [])),
+      );
+      if (unsure.length + mixed.length === 0) {
+        const intervals = htmt.rows.some((_, i) => at(htmt, i, "boot_high") !== null);
+        say(
+          `The axes are different from one another: every HTMT${intervals ? " and its interval" : ""} is at most 0.90${square ? ", and each axis shares more with its own items than with another axis" : ""}.`,
+          `المحاور متمايزة عن بعضها: كل قيم HTMT${intervals ? " وفترات ثقتها" : ""} لا تزيد عن ${ltr("0.90", locale)}${square ? "، وما يشترك فيه كل محور مع فقراته أكبر مما يشترك فيه مع أي محور آخر" : ""}.`,
+        );
+      } else {
+        say(
+          "It is not settled that all the axes are different from one another, although no HTMT is above 0.90.",
+          `ليس محسومًا أن كل المحاور متمايزة عن بعضها، مع أن قيم HTMT كلها لا تزيد عن ${ltr("0.90", locale)}.`,
+        );
+        if (unsure.length > 0) say(`The interval of HTMT goes above 0.90 for: ${unsure.join("; ")}.`, `فترة الثقة لقيمة HTMT تتجاوز ${ltr("0.90", locale)} في: ${unsure.join("؛ ")}.`);
+        if (mixed.length > 0) {
+          say(
+            `These axes share as much with each other as with their own items (Fornell and Larcker): ${mixed.join("; ")}.`,
+            `ما بين هذه المحاور لا يقل عما بين المحور وفقراته (معيار فورنل ولاركر): ${mixed.join("؛ ")}.`,
+          );
+        }
+      }
     }
 
     const r2 = part("r2");
@@ -1019,23 +1072,43 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     }
   }
 
-  const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : n.detail.names[0]) || n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
     ...TEST_NOTES,
     ...PLS_MORE_NOTES,
     ...PREDICT_NOTES,
     ...FURTHER_NOTES,
+    file_weight: (x) => [
+      `SPSS saved this file with a weight, the column “${x}”: a row there can stand for more than one person. This result counts every row once, so its numbers differ from those of SPSS.`,
+      `هذا الملف محفوظ من SPSS بأوزان من عمود «${x}»، أي أن الصف قد يمثل أكثر من شخص. هذه النتيجة تحسب كل صف مرة واحدة، لذلك تختلف أرقامها عن أرقام SPSS.`,
+    ],
+    part_of_whole: (x) => [
+      `The first of each two is a part of the second: ${x}. Part of this relationship is there because the same answers stand in both, and it would appear with random answers too. It describes the scale, not the people.`,
+      `الأول من كل اثنين جزء من الثاني: ${x}. جزء من هذه العلاقة موجود لأن نفس الإجابات داخلة في الاثنين، وكان سيظهر حتى مع إجابات عشوائية. فهي تصف المقياس، وليس الأشخاص.`,
+    ],
+    same_answers: (x) => [
+      `Some of the same answers stand in both of these: ${x}. Part of their relationship comes from that alone.`,
+      `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
+    ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
     most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
     far_value: (x) => [`This value is very far from all the others: ${x}. Check it in your file, because one such value can change the whole result.`, `هذه القيمة بعيدة جدًا عن كل القيم الأخرى: ${x}. راجعها في ملفك، لأن قيمة واحدة كهذه يمكن أن تغيّر النتيجة كلها.`],
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
-    group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
-    reversed_item: (x) => [`These items go against the rest: ${x}. They may be worded in reverse, so check their text.`, `هذه الفقرات تسير عكس باقي الفقرات: ${x}. قد تكون صياغتها عكسية، فراجع نصها.`],
+    reversed_item: (x) => [
+      `These items go against the rest: ${x}. They may be worded in reverse, so check their text. Until such items are turned round, the reliability is lower than it should be.`,
+      `هذه الفقرات تسير عكس باقي الفقرات: ${x}. قد تكون صياغتها عكسية، فراجع نصها. والثبات أقل مما يجب حتى تُعكس درجات هذه الفقرات.`,
+    ],
+    several_axes: (x) => [
+      `These items look like at least ${x} axes and not one. A single coefficient for all of them does not show that they measure one thing, so give each axis its own.`,
+      `يبدو أن هذه الفقرات أكثر من محور واحد (عدد المحاور ${x} على الأقل). ومعامل واحد لها كلها لا يدل على أنها تقيس شيئًا واحدًا، فاحسب معاملًا لكل محور.`,
+    ],
     weak_item: (x) => [`These items are only weakly linked to the rest: ${x}. Review their meaning.`, `هذه الفقرات ارتباطها بالباقي ضعيف: ${x}. راجع معناها.`],
     ...(question || result.analysis === "prediction" ? {} : { reference_group: (x: string): Pair => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`] }),
+    two_answers_only: (x) => [
+      `“${x}” has only two answers. A straight line then gives chances that can fall below 0% or rise above 100%. Logistic regression is made for such a result.`,
+      `«${x}» له إجابتان فقط. الخط المستقيم هنا قد يعطي احتمالات أقل من 0% أو أكبر من 100%. والانحدار اللوجستي هو المخصص لهذه النتيجة.`,
+    ],
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -1047,10 +1120,15 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ];
     NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
   }
-  for (const [code, text] of Object.entries(NOTES)) {
-    const names = noteNames(code);
-    if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
-  }
+  const noteTexts = (codes: string[]) =>
+    codes.flatMap((code) => {
+      const names = noteNames(code);
+      return names.length > 0 ? [L(NOTES[code](names.join(locale === "ar" ? "، " : ", ")))] : [];
+    });
+  // These say how to read everything after them.
+  const before = ["file_weight", "part_of_whole", "same_answers"];
+  paragraphs.unshift(...noteTexts(before));
+  paragraphs.push(...noteTexts(Object.keys(NOTES).filter((code) => !before.includes(code))));
 
   /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
   const filled = (t: ShownTable): ShownTable => {
@@ -1165,6 +1243,16 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     );
   }
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
+  const size = find("effect_size");
+  const etaRow = size?.rows.findIndex((r) => r.label.key === "eta_squared") ?? -1;
+  if (etaRow >= 0 && at(size, etaRow, "ci_low") === 0 && (at(find("anova"), 0, "p") ?? 1) < 0.05) {
+    footnotes.push(
+      L([
+        "The interval of eta squared starts at 0 although the test is clear. This is not a mistake: the test looks at one side only, and the 95% interval at both.",
+        "فترة الثقة لمربع إيتا تبدأ من الصفر مع أن الاختبار واضح. وهذا ليس خطأ: الاختبار ينظر إلى جهة واحدة، وفترة الثقة 95% تنظر إلى الجهتين.",
+      ]),
+    );
+  }
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
@@ -1188,6 +1276,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       L([
         "The standard errors, t, p and intervals of the coefficients are robust (HC3), and allow the spread to differ between people. The analysis of variance table is the usual one.",
         "الأخطاء المعيارية وقيم ت والقيم الاحتمالية وفترات الثقة في جدول المعاملات متينة (HC3)، ولا تفترض تساوي التشتت بين الأشخاص. أما جدول تحليل التباين فهو الجدول المعتاد.",
+      ]),
+    );
+  }
+  if (find("factor_shares") || find("block_shares")) {
+    footnotes.push(
+      L([
+        "Each factor as a whole: its test with all its groups together, and the share of the differences that no other factor explains (sr², the squared part correlation). VIF there counts a category as one factor; in the table of coefficients, the VIF of a group also depends on the group that it is compared with.",
+        "كل عامل ككل: اختباره بكل فئاته معًا، ونصيبه من الاختلاف الذي لا يفسره أي عامل آخر (sr²، وهو مربع الارتباط شبه الجزئي). وقيمة VIF فيه تحسب عمود الفئات عاملًا واحدًا، أما في جدول المعاملات فقيمة VIF لكل فئة تتأثر أيضًا بالفئة المرجعية.",
       ]),
     );
   }

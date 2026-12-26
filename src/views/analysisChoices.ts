@@ -559,7 +559,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: (kind === "correlation" || repeating) && completeRows,
-          robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || factorial) && choices.robust,
+          robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || kind === "blocks" || factorial) && choices.robust,
           ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
           scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
           paired: maybeTwice && choices.askedTwice === true,

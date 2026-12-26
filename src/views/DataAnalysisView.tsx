@@ -536,7 +536,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
 
-            {kind === "regression" && (
+            {(kind === "regression" || kind === "blocks") && (
               <div className="stack" style={{ gap: 4 }}>
                 <label className="da-check">
                   <input type="checkbox" checked={robust} aria-describedby="da-robust" onChange={(e) => change({ robust: e.target.checked })} />
@@ -685,6 +685,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const notices = (
     <>
       {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
+      {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
       {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
       <StrayText columns={columns} />
     </>

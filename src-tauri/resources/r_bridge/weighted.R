@@ -40,6 +40,9 @@ weighted_mean <- function(x, w) {
 weighted <- function(data) {
   raked <- opts$rake
   gv <- opts$group
+  # The groups are compared on averages only.
+  if (!is.null(gv)) for (v in opts$category) note("group_not_used", v)
+  if (length(opts$numeric) == 0L) gv <- NULL
   every <- unique(c(raked, opts$weight, gv, opts$numeric, opts$category))
   data <- data[every]
   known <- stats::complete.cases(data[c(raked, opts$weight, gv)])
@@ -84,20 +87,26 @@ weighted <- function(data) {
     if (sum(!is.na(x)) < 2L) fail("no_values", v)
     if (is_constant(x[!is.na(x)])) fail("constant_column", v)
   }
-  half <- qt(0.975, n - 1)
+  smallest <- Inf
   for (v in opts$numeric) {
     x <- data[[v]]
     enough(v, x)
+    half <- qt(0.975, sum(!is.na(x)) - 1)
     m <- weighted_mean(x, w)
     put("weighted_means", v, n = sum(!is.na(x)), plain_mean = mean(x, na.rm = TRUE), weighted_mean = m$mean, se = m$se,
       ci_low = m$mean - half * m$se, ci_high = m$mean + half * m$se)
-    if (!is.null(gv)) weighted_groups(v, x, data[[gv]], w)
+    if (!is.null(gv)) {
+      weighted_groups(v, x, data[[gv]], w)
+      smallest <- min(smallest, table(data[[gv]][!is.na(x)]))
+    }
   }
+  if (smallest < 5) note("tiny_groups") else if (smallest < 10) note("small_groups")
   for (v in opts$category) {
     x <- data[[v]]
     enough(v, x)
     levels <- sort(unique(x[!is.na(x)]))
     if (length(levels) > 20L) fail("too_many_groups", v)
+    half <- qt(0.975, sum(!is.na(x)) - 1)
     for (l in levels) {
       p <- weighted_mean(as.numeric(x == l), w)
       # On the scale of the logit, so that the interval stays between 0 and 100.

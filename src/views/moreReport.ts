@@ -1,3 +1,4 @@
+import { describeFactors } from "./factorWords";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the analyses of `moreChoices.ts`. */
@@ -25,12 +26,14 @@ export const MORE_TABLES: Record<string, Pair> = {
   mixed_stats: ["The average of each group at each time", "متوسط كل مجموعة في كل مرة"],
   mixed_tests: ["Tests of the groups and the times", "اختبارات المجموعات والمرات"],
   mixed_mauchly: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"],
+  mixed_differences: ["How much more one group changed than another", "الفرق بين تغير كل مجموعتين"],
   mixed_changes: ["The change inside each group", "التغير داخل كل مجموعة"],
   mixed_gaps: ["The gap between the groups at each time", "الفرق بين المجموعات في كل مرة"],
   mixed_levene: ["Levene's test at each time", "اختبار ليفين في كل مرة"],
   block_steps: ["What each step adds", "ما تضيفه كل خطوة"],
   block_models: ["The whole model at each step", "النموذج كله عند كل خطوة"],
   block_coefficients: ["The factors at each step", "العوامل عند كل خطوة"],
+  block_shares: ["Each factor as a whole, at the last step", "كل عامل ككل، في الخطوة الأخيرة"],
   partial_pairs: ["Before and after holding the other columns constant (partial correlation)", "قبل وبعد تثبيت الأعمدة الأخرى (الارتباط الجزئي)"],
   known_stats: ["The averages of the sample", "متوسطات العينة"],
   known_tests: ["One-sample t-test", "اختبار ت لعينة واحدة"],
@@ -49,6 +52,7 @@ const EFFECT: Record<string, Pair> = {
   effect_high: ["Effect size, 95% CI high", "حجم الأثر، فترة الثقة 95%: إلى"],
 };
 const TIMES: [suffix: string, name: Pair][] = [
+  ["welch", ["Welch", "ولش"]],
   ["greenhouse_geisser", ["Greenhouse-Geisser", "جرينهاوس-جيسر"]],
   ["huynh_feldt", ["Huynh-Feldt", "هوين-فيلت"]],
   ["sphericity", ["no correction", "بدون تصحيح"]],
@@ -95,6 +99,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     mauchly_w: ["W", "W"],
     chi2: ["Chi-square", "مربع كاي"],
     diff: ["Difference", "الفرق"],
+    d: ["Cohen's d", "كوهين د"],
   },
   blocks: {
     model_r: ["R", "R"],
@@ -142,11 +147,12 @@ export const moreWords = (result: DataAnalysisResult, locale: Locale): Record<st
 /** Rows whose name joins a step, a group or a time with something else. */
 export function moreRow(id: string, l: ResultLabel, locale: Locale): string | null {
   const ar = locale === "ar";
-  const [a = "", b = "", c = ""] = l.names;
+  const [a = "", b = "", c = "", d = ""] = l.names;
   if (id === "block_steps" || id === "block_models") return `${ar ? "الخطوة" : "Step"} ${l.key.replace("step", "")}`;
   if (id === "block_coefficients") return `${ar ? "الخطوة" : "Step"} ${l.key.split("|")[0].replace("step", "")}: ${l.names.join(" - ") || (ar ? "الثابت" : "constant")}`;
   if (id === "mixed_stats") return l.names.length > 1 ? `${a}: ${b}` : `${ar ? "الجميع" : "Everyone"}: ${a}`;
   if (id === "mixed_changes") return ar ? `${a}: ${c} ناقص ${b}` : `${a}: ${c} minus ${b}`;
+  if (id === "mixed_differences") return ar ? `من ${a} إلى ${b}: ${c} ناقص ${d}` : `${a} to ${b}: ${c} minus ${d}`;
   if (id === "mixed_gaps") return ar ? `${a}: ${b} ناقص ${c}` : `${a}: ${b} minus ${c}`;
   if (id === "mixed_tests") {
     const how = TIMES.find(([suffix]) => l.key.endsWith(`_${suffix}`));
@@ -160,9 +166,9 @@ export function moreRow(id: string, l: ResultLabel, locale: Locale): string | nu
   return null;
 }
 
-/** The row of the test that leads: with more than two times, the one that allows for unequal spreads. */
+/** The row of the test that leads, which allows for unequal spreads: Welch's with two times, Greenhouse-Geisser's with more. */
 export const mixedRow = (t: ResultTable | undefined, test: string) =>
-  t?.rows.findIndex((r) => r.label.key === test || r.label.key === `${test}_greenhouse_geisser`) ?? -1;
+  [`${test}_welch`, `${test}_greenhouse_geisser`, test].map((key) => t?.rows.findIndex((r) => r.label.key === key) ?? -1).find((i) => i >= 0) ?? -1;
 
 /** Common conventions, not laws. */
 const ENOUGH = 0.7;
@@ -269,8 +275,7 @@ function describeOnce({ say, foot, quote, list, find, notes, num, range }: Parts
       `${odd ? "عند مقارنة الفقرات الفردية بالزوجية" : "عند مقارنة النصف الأول من الفقرات بالنصف الثاني"}، معامل سبيرمان-براون هو ${num("r", sb)}، ومعامل جتمان هو ${num("r", at(halves, i, "guttman"))}.`,
     );
   });
-  const [reversed, stuck] = ["reversed_item", "omega_stuck"].map(notes);
-  if (reversed.length > 0) say(`These items go against the others: ${list(reversed.map(quote))}. They may be worded in reverse, and the coefficients are lower than they should be until such items are turned round.`, `هذه الفقرات تسير عكس الباقي: ${list(reversed.map(quote))}. قد تكون صياغتها معكوسة، والمعاملات أقل مما يجب حتى يُعكس تصحيحها.`);
+  const stuck = notes("omega_stuck");
   if (stuck.length > 0) say(`Omega is uncertain here, because the calculation reached its limit at: ${list(stuck.map(quote))}.`, `معامل أوميغا هنا غير مؤكد، لأن الحساب وصل إلى حده عند: ${list(stuck.map(quote))}.`);
   foot("Halves depend on how the items are split, so omega or alpha usually leads.", "نتيجة التجزئة النصفية تتغير حسب طريقة التقسيم، لذلك تُقدَّم أوميغا أو ألفا عادة.");
   if (omega) foot("Omega comes from a model with one axis (maximum likelihood); its interval comes from 1,000 samples drawn from the same people.", "معامل أوميغا من نموذج بمحور واحد (الأرجحية العظمى)، وفترة الثقة من 1000 عينة مسحوبة من نفس الأشخاص.");
@@ -311,14 +316,16 @@ function describeTwice({ say, foot, quote, find, notes, num, pText, range, ltr, 
   foot("ICC: two-way model. “The same score” is absolute agreement, and “the same order” is consistency.", "معامل ICC من نموذج ثنائي الاتجاه. «نفس الدرجة» تعني الاتفاق التام، و«نفس الترتيب» تعني الاتساق.");
 }
 
-function describeMixed({ result, report, say, foot, quote, list, find, num, plain, pText, ltr, ar }: Parts) {
-  const [t, stats, changes, gaps] = ["mixed_tests", "mixed_stats", "mixed_changes", "mixed_gaps"].map(find);
+function describeMixed({ result, report, say, foot, quote, list, find, num, plain, pText, ltr, range, ar }: Parts) {
+  const [t, stats, changes, gaps, differences] = ["mixed_tests", "mixed_stats", "mixed_changes", "mixed_gaps", "mixed_differences"].map(find);
   const by = result.group ?? "";
   const both = stats?.rows.map((r, i) => ({ names: r.label.names, i })).filter((r) => r.names.length > 1) ?? [];
   const groups = [...new Set(both.map((r) => r.names[0]))];
   const times = [...new Set(both.map((r) => r.names[1]))];
-  const numbers = (row: number) =>
-    [ltr(`F(${plain("df", at(t, row, "df1"))}, ${plain("df", at(t, row, "df2"))}) = ${plain("f", at(t, row, "f"))}`), pText(at(t, row, "p") ?? 1), ltr(`ηp² = ${plain("partial_eta2", at(t, row, "partial_eta2"))}`)].join(ar ? "، " : ", ");
+  const numbers = (row: number) => {
+    const eta = at(t, row, "partial_eta2");
+    return [ltr(`F(${plain("df", at(t, row, "df1"))}, ${plain("df", at(t, row, "df2"))}) = ${plain("f", at(t, row, "f"))}`), pText(at(t, row, "p") ?? 1), ...(eta === null ? [] : [ltr(`ηp² = ${plain("partial_eta2", eta)}`)])].join(ar ? "، " : ", ");
+  };
   const main = mixedRow(t, "times_groups");
   const clear = (at(t, main, "p") ?? 1) < 0.05;
   say(
@@ -333,12 +340,26 @@ function describeMixed({ result, report, say, foot, quote, list, find, num, plai
       else say(`${quote(group)}: there is no sufficient evidence of a change from ${quote(from)} to ${quote(to)} (${pText(p)}).`, `${quote(group)}: لا توجد أدلة كافية على تغير من ${quote(from)} إلى ${quote(to)} (${pText(p)}).`);
     }
   }
-  if (times.length === 2 && groups.length === 2 && moved.length === 2) {
-    const more = moved[0].diff - moved[1].diff;
+  // The change of one group minus that of another. Two p-values of two groups do not answer this.
+  const gained = differences?.rows.map((r, i) => ({ names: r.label.names, i, diff: at(differences, i, "diff") ?? 0, p: at(differences, i, "p_holm") ?? 1 })) ?? [];
+  if (gained.length === 1) {
+    const [{ names: [, , one, other], i, diff }] = gained;
+    const size = [range(differences, i, "ci_low", "ci_high", "diff"), ltr(`d = ${plain("d", at(differences, i, "d"))}`)];
     say(
-      `The change of ${quote(moved[0].names[0])} minus the change of ${quote(moved[1].names[0])} is ${num("diff", more)}.`,
-      `تغير ${quote(moved[0].names[0])} ناقص تغير ${quote(moved[1].names[0])} يساوي ${num("diff", more)}.`,
+      `The change of ${quote(one)} minus the change of ${quote(other)} is ${num("diff", diff)}, with a 95% interval of ${size[0]} (${size[1]}).`,
+      `تغير ${quote(one)} ناقص تغير ${quote(other)} يساوي ${num("diff", diff)}، وفترة الثقة 95%: ${size[0]} (${size[1]}).`,
     );
+  } else if (gained.length > 1) {
+    const [found, rest] = [gained.filter((g) => g.p < 0.05), gained.filter((g) => g.p >= 0.05)];
+    for (const { names: [from, to, one, other], diff, p } of found.slice(0, 6)) {
+      const [more, less] = diff > 0 ? [one, other] : [other, one];
+      say(
+        `From ${quote(from)} to ${quote(to)}, the change of ${quote(more)} is above that of ${quote(less)} by ${num("diff", Math.abs(diff))} (${pText(p)}).`,
+        `من ${quote(from)} إلى ${quote(to)}، تغير ${quote(more)} أعلى من تغير ${quote(less)} بمقدار ${num("diff", Math.abs(diff))} (${pText(p)}).`,
+      );
+    }
+    if (found.length === 0) say("No single pair of groups clearly changed differently on its own.", "لكن لا يوجد زوج بعينه من المجموعات بينه فرق واضح في التغير.");
+    else if (rest.length > 0) say(`There is no sufficient evidence for the other pairs of groups (${rest.length}).`, `لا توجد أدلة كافية على فرق في التغير بين باقي أزواج المجموعات (عددها ${rest.length}).`);
   }
   const [time, group] = ["times", "groups"].map((k) => mixedRow(t, k));
   say(
@@ -354,8 +375,8 @@ function describeMixed({ result, report, say, foot, quote, list, find, num, plai
   const start = gaps?.rows.flatMap((r, i) => (r.label.names[0] === times[0] && (at(gaps, i, "p") ?? 1) < 0.05 ? [r.label.names.slice(1).map(quote).join(ar ? " و" : " and ")] : [])) ?? [];
   if (start.length > 0) {
     say(
-      `The groups differed already at ${quote(times[0])}: ${list(start)}. Comparing the last time with the first one held constant (analysis of covariance) is a useful second look.`,
-      `كانت المجموعات مختلفة من البداية عند ${quote(times[0])}: ${list(start)}. ومن المفيد أيضًا مقارنة المرة الأخيرة مع تثبيت المرة الأولى (تحليل التغاير).`,
+      `The groups differed already at ${quote(times[0])}: ${list(start)}. If people were not assigned to the groups by chance, lead with the difference between the changes: holding the first time constant (analysis of covariance) can then show an effect that comes only from this gap.`,
+      `كانت المجموعات مختلفة من البداية عند ${quote(times[0])}: ${list(start)}. إذا لم يكن توزيع الأشخاص عشوائيًا، فاعتمد على الفرق بين التغيرات: لأن تثبيت المرة الأولى (تحليل التغاير) قد يُظهر عندها أثرًا سببه هذا الفرق وحده.`,
     );
   }
   const levene = find("mixed_levene");
@@ -379,12 +400,24 @@ function describeMixed({ result, report, say, foot, quote, list, find, num, plai
       })),
     });
   }
-  if (times.length > 2) foot("The results in words come from the Greenhouse-Geisser row, which allows for unequal spreads of the differences. Huynh-Feldt is in Lecoutre's corrected form.", "النتائج المكتوبة مأخوذة من صف جرينهاوس-جيسر، لأنه يراعي عدم تساوي انتشار الفروق. ومعامل هوين-فيلت بصيغة لوكوتر المصححة.");
-  foot("Changes are paired t-tests, and gaps are Welch's t-tests. The Holm correction counts all the rows of the same table.", "التغير باختبار ت للعينات المرتبطة، والفروق بين المجموعات باختبار ت بطريقة ولش. وتصحيح هولم يحسب كل صفوف نفس الجدول.");
+  if (times.length === 2) {
+    foot(
+      "The main result comes from Welch's test of the change, which does not need the change to be equally spread in the groups. The row without a name is the test that SPSS prints, which needs it.",
+      "النتيجة الأساسية من اختبار ولش للتغير، لأنه لا يشترط أن يكون انتشار التغير متساويًا في المجموعات. أما الصف بلا اسم فهو الاختبار الذي يطبعه SPSS، وهو يشترط ذلك.",
+    );
+    foot(
+      "When people were assigned to the groups by chance, analysis of covariance with the first time held constant finds a real effect more easily.",
+      "إذا كان توزيع الأشخاص على المجموعات عشوائيًا، فإن تحليل التغاير مع تثبيت المرة الأولى أقدر على كشف الأثر الحقيقي.",
+    );
+  } else foot("The results in words come from the Greenhouse-Geisser row, which allows for unequal spreads of the differences. Huynh-Feldt is in Lecoutre's corrected form.", "النتائج المكتوبة مأخوذة من صف جرينهاوس-جيسر، لأنه يراعي عدم تساوي انتشار الفروق. ومعامل هوين-فيلت بصيغة لوكوتر المصححة.");
+  foot(
+    "Changes are paired t-tests; gaps, and differences between changes, are Welch's t-tests. The Holm correction counts all the rows of the same table, and the intervals are not corrected. Cohen's d is in units of the spread of the change.",
+    "التغير باختبار ت للعينات المرتبطة، والفروق بين المجموعات وبين التغيرات باختبار ت بطريقة ولش. وتصحيح هولم يحسب كل صفوف نفس الجدول، أما فترات الثقة فبدون تصحيح. ووحدة كوهين د هي انتشار التغير.",
+  );
   foot("Type III sums of squares. Only people with every time are counted.", "مجموع المربعات من النوع الثالث. ويُحسب فقط من لديهم كل المرات.");
 }
 
-function describeBlocks({ result, say, foot, quote, list, find, plain, pText, ltr, share, ar }: Parts) {
+function describeBlocks({ result, say, foot, quote, list, find, plain, num, pText, ltr, share, ar }: Parts) {
   const [steps, all, b] = ["block_steps", "block_models", "block_coefficients"].map(find);
   const outcome = result.outcome ?? "";
   const rowsOf = (s: number) => b?.rows.map((r, i) => ({ key: r.label.key, names: r.label.names, i })).filter((r) => r.key.startsWith(`step${s}|`) && r.names.length > 0) ?? [];
@@ -397,16 +430,18 @@ function describeBlocks({ result, say, foot, quote, list, find, plain, pText, lt
     const numbers = [ltr(`F(${plain("df1", at(steps, i, "df1"))}, ${plain("df2", at(steps, i, "df2"))}) = ${plain("f", at(steps, i, "f_change"))}`), pText(p)].join(ar ? "، " : ", ");
     const gain = share(100 * (at(steps, i, "r2_added") ?? 0));
     const names = list(added.map(quote));
-    if (s === 1) say(`Step 1, with ${names}, explains ${gain} of the differences in ${quote(outcome)} (${numbers}).`, `الخطوة 1، وفيها ${names}، تفسر ${gain} من الاختلاف في ${quote(outcome)} (${numbers}).`);
+    if (s === 1 && p >= 0.05) say(`Step 1 has ${names}. There is no sufficient evidence that this explains anything in ${quote(outcome)}: it covers ${gain} of the differences (${numbers}).`, `الخطوة 1 فيها ${names}. ولا توجد أدلة كافية على أنها تفسر شيئًا من ${quote(outcome)}: نصيبها ${gain} من الاختلاف (${numbers}).`);
+    else if (s === 1) say(`Step 1, with ${names}, explains ${gain} of the differences in ${quote(outcome)} (${numbers}).`, `الخطوة 1، وفيها ${names}، تفسر ${gain} من الاختلاف في ${quote(outcome)} (${numbers}).`);
     else if (p < 0.05) say(`Step ${s} adds ${names}, and this explains ${gain} more (${numbers}).`, `الخطوة ${s} تضيف ${names}، وهذا يفسر ${gain} إضافية (${numbers}).`);
     else say(`Step ${s} adds ${names}. There is no sufficient evidence that this explains more: it adds ${gain} (${numbers}).`, `الخطوة ${s} تضيف ${names}. ولا توجد أدلة كافية على أنها تفسر أكثر: أضافت ${gain} (${numbers}).`);
   }
   say(`All the factors together explain ${share(100 * (at(steps, last - 1, "r2") ?? 0))} (${pText(at(all, last - 1, "p") ?? 1)}).`, `كل العوامل معًا تفسر ${share(100 * (at(steps, last - 1, "r2") ?? 0))} (${pText(at(all, last - 1, "p") ?? 1)}).`);
-  const clear = rowsOf(last).filter((r) => (at(b, r.i, "p") ?? 1) < 0.05);
-  const told = clear.map((r) => `${quote(r.names.join(" - "))} (${ltr(`B = ${plain("b", at(b, r.i, "b"))}`)}${ar ? "، " : ", "}${pText(at(b, r.i, "p") ?? 1)})`);
-  if (told.length > 0) say(`In the last step, with the other factors held constant, these are related to ${quote(outcome)}: ${list(told)}.`, `في الخطوة الأخيرة، مع تثبيت باقي العوامل، يرتبط بـ${quote(outcome)}: ${list(told)}.`);
-  else say("In the last step, no single factor stands out once the others are held constant.", "في الخطوة الأخيرة، لا يبرز عامل وحده بعد تثبيت باقي العوامل.");
+  if (b) {
+    say("In the last step:", "في الخطوة الأخيرة:");
+    describeFactors(result, b, rowsOf(last).map(({ i }) => ({ label: b.rows[i].label, i })), find("block_shares"), { say, quote, num, pText, ltr, ar });
+  }
   say("The order of the steps was chosen for this study. What a step adds depends on what entered before it.", "ترتيب الخطوات اختيار في هذه الدراسة، وما تضيفه أي خطوة يعتمد على ما دخل قبلها.");
+  if (result.robust) foot("The tests, standard errors and intervals are robust (HC3), and allow the spread to differ between people. R² is the usual one.", "الاختبارات والأخطاء المعيارية وفترات الثقة متينة (HC3)، ولا تفترض تساوي التشتت بين الأشخاص. أما R² فهو المعتاد.");
   foot("Every step uses the same people: those with an answer in all the columns.", "كل الخطوات محسوبة لنفس الأشخاص، وهم من أجابوا في كل الأعمدة.");
 }
 
@@ -480,7 +515,7 @@ function describeShare({ result, say, foot, quote, find, num, share, pText, ltr,
   foot(`Exact binomial test; the interval is Wilson's.${ar ? "" : " The known percentage is treated as exact."}`, "اختبار ذات الحدين الدقيق، وفترة الثقة بطريقة ويلسون. والنسبة المعروفة تُعامل كأنها مؤكدة.");
 }
 
-function describeChoices({ result, say, foot, quote, list, find, notes, num, share, pText }: Parts) {
+function describeChoices({ result, say, foot, quote, list, find, notes, num, share, pText, ltr }: Parts) {
   const [counts, groups, tests] = ["choice_counts", "choice_groups", "choice_tests"].map(find);
   const total = counts!.rows.length - 1;
   const [people, made] = [result.rowsUsed, at(counts, total, "n") ?? 0];
@@ -507,7 +542,12 @@ function describeChoices({ result, say, foot, quote, list, find, notes, num, sha
     if (rest.length > 0) say(`There is no sufficient evidence of a difference between the groups in: ${list(rest)}.`, `لا توجد أدلة كافية على فرق بين المجموعات في: ${list(rest)}.`);
     const small = notes("small_choice");
     if (small.length > 0) foot(`Fisher's exact test is used where few people are expected in a cell: ${list(small.map(quote))}.`, `استُخدم اختبار فيشر الدقيق حيث العدد المتوقع في إحدى الخلايا قليل: ${list(small.map(quote))}.`);
-    foot("Each choice is tested on its own (chi-square), with the Holm correction for the number of choices.", "كل اختيار له اختبار خاص به (مربع كاي)، مع تصحيح هولم لعدد الاختيارات.");
+    const two = names.length === 2;
+    foot(
+      `Each choice is tested on its own (chi-square${two ? " with N - 1" : ""}), with the Holm correction for the number of choices.`,
+      `كل اختيار له اختبار خاص به (مربع كاي${two ? ` بصيغة ${ltr("N - 1")}` : ""})، مع تصحيح هولم لعدد الاختيارات.`,
+    );
+    if (notes("simulation_seed").length > 0) foot("Some exact values come from 100,000 random tables, because this many people and groups cannot be counted one by one.", "بعض القيم الدقيقة محسوبة من 100,000 جدول عشوائي، لأن هذا العدد من الأشخاص والمجموعات لا يمكن حصره.");
   }
   foot("Percentages of the people add up to more than 100%, because a person can choose several answers. Percentages of the choices add up to 100%.", "مجموع نسب الأشخاص أكبر من 100% لأن الشخص يمكن أن يختار أكثر من إجابة. أما نسب الاختيارات فمجموعها 100%.");
 }

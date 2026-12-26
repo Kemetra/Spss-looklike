@@ -139,6 +139,12 @@ repeated_columns <- function(data) {
   data
 }
 
+# Huynh and Feldt's epsilon stands between Greenhouse and Geisser's and 1. At the lowest value there is the
+# two are equal on paper, and rounding may leave this one a hair below; anything else outside becomes 1.
+upper_epsilon <- function(hf, gg) {
+  if (is.finite(hf) && abs(hf - gg) < 1e-9) gg else if (!is.finite(hf) || hf > 1 || hf < gg) 1 else hf
+}
+
 repeated <- function(data) {
   vars <- opts$variables
   data <- repeated_columns(data)
@@ -179,7 +185,7 @@ repeated <- function(data) {
   s <- centre %*% cov(x) %*% centre
   gg <- sum(diag(s))^2 / (df1 * sum(s^2))
   hf <- (n * df1 * gg - 2) / (df1 * (n - 1 - df1 * gg))
-  if (!is.finite(hf) || hf > 1 || hf < gg) hf <- 1
+  hf <- upper_epsilon(hf, gg)
   epsilon <- c(greenhouse_geisser = gg, huynh_feldt = hf, sphericity = 1)
   for (row in names(epsilon)) {
     e <- epsilon[[row]]
@@ -300,6 +306,27 @@ wilson <- function(x, n) {
   c(middle - half, middle + half)
 }
 
+# The same rule wherever two columns of categories are compared. In a table of two by two, chi-square with
+# N - 1 holds its 5% down to expected counts of 1 (Campbell, 2007). In a larger one Fisher's test leads when
+# an expected count is below 1 or more than a fifth of them are below 5 (Cochran).
+table_test <- function(counts) {
+  n <- sum(counts)
+  expected <- outer(rowSums(counts), colSums(counts)) / n
+  square <- length(counts) == 4L
+  low <- 100 * sum(expected < 5) / length(expected)
+  list(
+    n = n, expected = expected, square = square, low = low,
+    df = (nrow(counts) - 1) * (ncol(counts) - 1),
+    chi2 = sum((counts - expected)^2 / expected),
+    exact_leads = any(expected < 1) || (!square && low > 20)
+  )
+}
+
+simulated_fisher <- function(counts) {
+  set.seed(SIMULATION_SEED)
+  fisher.test(counts, simulate.p.value = TRUE, B = SIMULATIONS)$p.value
+}
+
 association <- function(data) {
   rv <- opts$outcome
   cv <- opts$group
@@ -313,36 +340,32 @@ association <- function(data) {
   counts <- unclass(table(factor(data[[rv]], levels[[1L]]), factor(data[[cv]], levels[[2L]])))
   rows <- vapply(levels[[1L]], function(l) level_ref(rv, l), "")
   cols <- vapply(levels[[2L]], function(l) level_ref(cv, l), "")
-  n <- sum(counts)
-  expected <- outer(rowSums(counts), colSums(counts)) / n
+  found <- table_test(counts)
+  n <- found$n
+  expected <- found$expected
   put_counts(counts, rows, cols)
   put_matrix("expected_counts", expected, rows, cols)
 
-  square <- length(counts) == 4L
-  df <- (nrow(counts) - 1) * (ncol(counts) - 1)
-  chi2 <- sum((counts - expected)^2 / expected)
+  square <- found$square
+  df <- found$df
+  chi2 <- found$chi2
   test <- function(row, x) put("chi_square", row, chi2 = x, df = df, p = pchisq(x, df, lower.tail = FALSE))
-  low <- 100 * sum(expected < 5) / length(expected)
   if (square) {
-    fisher_leads <- any(expected < 1)
     test("n_minus_1", chi2 * (n - 1) / n)
     test("pearson_chi2", chi2)
     gap <- abs(counts - expected)
     test("continuity", sum((gap - min(0.5, gap))^2 / expected))
     put("chi_square", "fisher", chi2 = NA_real_, df = NA_real_, p = fisher.test(counts, conf.int = FALSE)$p.value)
   } else {
-    fisher_leads <- low > 20 || any(expected < 1)
     test("pearson_chi2", chi2)
-    if (fisher_leads) {
-      set.seed(SIMULATION_SEED)
-      put("chi_square", "fisher_simulated", chi2 = NA_real_, df = NA_real_,
-        p = fisher.test(counts, simulate.p.value = TRUE, B = SIMULATIONS)$p.value)
+    if (found$exact_leads) {
+      put("chi_square", "fisher_simulated", chi2 = NA_real_, df = NA_real_, p = simulated_fisher(counts))
       note("simulation_seed", SIMULATION_SEED)
     }
     # Which cells stand out: far from 0 means more or fewer people than expected.
     put_matrix("residuals", (counts - expected) / sqrt(expected * outer(1 - rowSums(counts) / n, 1 - colSums(counts) / n)), rows, cols)
   }
-  if (fisher_leads) note("fisher_leads", sprintf("%.1f", low))
+  if (found$exact_leads) note("fisher_leads", sprintf("%.1f", found$low))
   put("effect_size", "cramer_v", value = sqrt(chi2 / (n * (min(dim(counts)) - 1))))
   if (square) {
     each <- rowSums(counts)
