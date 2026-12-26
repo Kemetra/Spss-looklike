@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { api } from "../api/client";
 import { RText } from "../components/RText";
 import { SUGGESTED_LIBRARIES } from "../i18n/scripts";
+import type { DatasetSummary } from "../types/dataAnalysis";
 import type { JobOutcome, ScriptBlock, ScriptResult } from "../types/scripts";
 import { ScriptsView, columnInR, dataInR } from "./ScriptsView";
 import { useScripts } from "./useScripts";
@@ -64,6 +65,17 @@ describe("R scripts", () => {
     first.unmount();
     render(<Page />);
     expect(editor().state.doc.toString()).toBe("mean(1:3)");
+  });
+
+  it("begins with a script that runs as it stands, with a file and without one", () => {
+    const text = () => editor().state.doc.toString();
+    const Opening = ({ data }: { data: DatasetSummary | null }) => <ScriptsView session={useScripts()} onShowOutputs={() => {}} data={data} onOpenData={() => {}} />;
+    const page = render(<Opening data={null} />);
+    // Without a file `data` is a function of R, and its summary says nothing about anybody.
+    expect(text()).toMatch(/^mean\(/m);
+    expect(text()).not.toContain("data");
+    page.rerender(<Opening data={{ fileName: "a.csv", token: "1", columns: [] } as unknown as DatasetSummary} />);
+    expect(text()).toContain("summary(data)");
   });
 
   it("offers the library a script is missing", async () => {

@@ -1,9 +1,5 @@
 import React from "react";
-
-/** A letter that is written from the right: Arabic, Hebrew and their relatives. */
-const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
-/** Arabic with an English word or a number of its own in it still reads from the right: "Q1 الرضا". So does a text that was marked for it. */
-export const directionOf = (text: string): "rtl" | "ltr" => (text.includes("\u200f") || FROM_RIGHT.test(text) ? "rtl" : "ltr");
+import { directionOf } from "../i18n/direction";
 
 let pen: CanvasRenderingContext2D | null | undefined;
 let letters = "sans-serif";

@@ -5,6 +5,7 @@ import { useTerms } from "../views/thesisFiles";
 import { AS_IS, reportWith } from "../views/thesisWords";
 import { BarsFigure } from "./BarsFigure";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
 import { ReportTable } from "./ReportBody";
 import { ReportFigures } from "./ReportFigures";
 
@@ -24,7 +25,7 @@ const Block = React.memo<{ block: ReportBlock }>(({ block }) => {
       </p>
     );
   if (block.type !== "text") return null;
-  const text = <bdi>{block.text}</bdi>;
+  const text = <Mixed>{block.text}</Mixed>;
   return <p className={block.tone === "note" ? "sheet-meta" : undefined}>{block.tone === "strong" ? <strong>{text}</strong> : text}</p>;
 }, (a, b) => a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 

@@ -69,7 +69,7 @@ describe("scores that the file holds", () => {
     const [onAxes, onLook, onMissing, onAnswers] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
     const show = (preparation: Preparation) => <ScoresInFile data={data} preparation={preparation} busy={false} onAxes={onAxes} onLook={onLook} onMissing={onMissing} onAnswers={onAnswers} />;
     const view = render(show(NO_PREPARATION));
-    expect(view.container.textContent).toContain("counts them without turning: \u2068a3\u2069");
+    expect(view.container.textContent).toContain("counts them without turning: \u2066a3\u2069");
     expect(view.container.textContent).toContain("rows 4, 9");
     expect(screen.queryByRole("button", { name: /Take/ })).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Look at “Satisfaction”" })));
@@ -91,7 +91,7 @@ it("offers to leave out the people that SPSS did not count", async () => {
   data.columns.push(chosen);
   const leaveOut = vi.fn();
   const view = render(<FilterNotice data={data} preparation={NO_PREPARATION} busy={false} onLeaveOut={leaveOut} />);
-  expect(view.container.textContent).toContain("30 of 50, chosen by \u2068sex = 1\u2069");
+  expect(view.container.textContent).toContain("30 of 50, chosen by \u2066sex = 1\u2069");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Leave the others out (20)" })));
   expect(leaveOut).toHaveBeenCalledWith([{ type: "answer", column: "V11", text: "Not Selected" }]);
   chosen.answers.shift();

@@ -3,6 +3,7 @@ import { Check, FileSpreadsheet, FileText, ListTodo, Lock, Plus, Send, Waypoints
 import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
 import { AiSend, receiverOf } from "../components/AiSend";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainThesisError } from "../i18n/thesis";
@@ -30,7 +31,7 @@ const FileCard: React.FC<{ icon: LucideIcon; name: string | null; label: string;
     <button type="button" onClick={onPick} disabled={disabled} aria-label={name === null ? label : `${label}: ${name}`}>
       <span className="tm-file-icon">{name === null ? <Plus size={26} aria-hidden="true" /> : <Icon size={26} aria-hidden="true" />}</span>
       <strong>
-        <bdi>{name ?? label}</bdi>
+        <Mixed>{name ?? label}</Mixed>
       </strong>
       <span className="tm-muted">{name === null ? hint : facts}</span>
       {name !== null && (
@@ -235,7 +236,7 @@ export const MapStart: React.FC<{
                     <label key={s.id} className="da-check">
                       <input type="checkbox" checked={plan.ticked.includes(s.id)} disabled={busy} onChange={(e) => map.tick(s.id, e.target.checked)} />
                       <span>
-                        <bdi>{nameOf(s)}</bdi> <span className="tm-muted">{t.sectionWords(s.lines.join(" ").split(/\s+/).length)}</span>
+                        <Mixed>{nameOf(s)}</Mixed> <span className="tm-muted">{t.sectionWords(s.lines.join(" ").split(/\s+/).length)}</span>
                       </span>
                     </label>
                   ))}

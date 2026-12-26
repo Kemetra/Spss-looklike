@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { fileNowText } from "../i18n/fileNow";
 import { mendsText, quoted, readBeside, shortList } from "../i18n/mends";
@@ -49,7 +50,7 @@ export const StrayWords: React.FC<{
             return (
               <tr key={text}>
                 <td>
-                  <bdi>{text}</bdi>
+                  <Mixed>{text}</Mixed>
                 </td>
                 <td className="tabular">{count}</td>
                 <td>
@@ -115,7 +116,7 @@ export const SameWords: React.FC<{ name: string; found: DataCheck["spellings"][n
         {texts.map((text, i) => (
           <label key={text} className="row-wrap">
             <input type="radio" name={`way-${column}-${texts[0]}`} checked={text === to} onChange={() => setChosen(text)} />
-            <bdi>{t.way(text, counts[i])}</bdi>
+            <Mixed>{t.way(text, counts[i])}</Mixed>
           </label>
         ))}
         <button type="button" className="btn btn-sm" disabled={busy} aria-label={t.joinColumn(name, to)} onClick={() => onMend({ type: "same", column, texts, to })}>
@@ -147,7 +148,7 @@ export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; na
         {mends.map((m) => (
           <li key={JSON.stringify(m)}>
             <span>
-              <bdi>{nameOf(m.column)}</bdi>: {said(m)} {kept(m) && <span className="sheet-meta">{t.readAlready}</span>}
+              <Mixed>{nameOf(m.column)}</Mixed>: {said(m)} {kept(m) && <span className="sheet-meta">{t.readAlready}</span>}
             </span>
             {!kept(m) && (
               <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${t.undo}: ${nameOf(m.column)}, ${said(m)}`} onClick={() => onUndo(m)}>

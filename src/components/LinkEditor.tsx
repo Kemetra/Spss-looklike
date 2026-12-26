@@ -10,6 +10,7 @@ import { statesDirection } from "../views/statedDirection";
 import { useItemsShown, useReport, useThesisNames } from "../views/thesisFiles";
 import { sayIn, translated } from "../views/thesisWords";
 import { Disclosure } from "./Disclosure";
+import { Mixed } from "./Mixed";
 
 /** The numbers of a test, on a line of their own. */
 const Stat: React.FC<{ text: string }> = ({ text }) => (
@@ -59,7 +60,7 @@ export const LinkEditor: React.FC<{
     <div className="ch-link stack" role="group" aria-label={name}>
       <div className="ch-linked">
         <button type="button" className="link" onClick={onShow}>
-          <bdi>{name}</bdi>
+          <Mixed>{name}</Mixed>
         </button>
         <button type="button" className="ch-edit" onClick={onRemove} title={t.unlink} aria-label={`${t.unlink}: ${name}`}>
           <Unlink size={15} aria-hidden="true" />
@@ -69,7 +70,7 @@ export const LinkEditor: React.FC<{
       {all.length === 0 && <p className="sheet-meta">{t.noFinding}</p>}
       {all.length === 1 && (
         <p className="sheet-meta">
-          <bdi>{testName(item.result, locale)}</bdi>: <Stat text={all[0].stat} />
+          <Mixed>{testName(item.result, locale)}</Mixed>: <Stat text={all[0].stat} />
         </p>
       )}
       {all.length > 1 && (
@@ -148,7 +149,7 @@ export const LinkEditor: React.FC<{
             <label key={key} className="da-check">
               <input type="checkbox" checked={!link.skip.includes(key)} onChange={(e) => onChange({ ...link, skip: toggle(link.skip, key, !e.target.checked) })} />
               <span>
-                <bdi>{tables[i]?.title}</bdi>
+                <Mixed>{tables[i]?.title}</Mixed>
                 {atEnd[i] && <span className="sheet-meta"> ({t.atEnd})</span>}
               </span>
             </label>

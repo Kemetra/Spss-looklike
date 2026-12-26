@@ -11,9 +11,11 @@ import type { ScriptSession } from "../views/useScripts";
 import { CommandField } from "./CommandField";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Disclosure } from "./Disclosure";
+import { Mixed } from "./Mixed";
 import { RJobProgress } from "./RJobProgress";
 import { RText } from "./RText";
 import { ScriptOutput } from "./ScriptOutput";
+import { isolated } from "../i18n/direction";
 
 interface Props {
   session: ScriptSession;
@@ -55,7 +57,7 @@ const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
             {saved.map((s) => (
               <li key={s.title} className="cs-saved">
                 <button type="button" className="cs-command" onClick={() => setScreen(s)}>
-                  <bdi>{s.title}</bdi>
+                  <Mixed>{s.title}</Mixed>
                   <bdi dir="ltr" className="cs-name">
                     {commandId(s.command)}
                   </bdi>
@@ -176,7 +178,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const incomplete = columns.some((c) => c.missing > 0 && used.includes(c.name));
   const needsFile = !data && code !== null && usesData(values);
   const ready = code !== null && bad.length === 0 && absent.length === 0 && !needsFile && !running;
-  const list = (names: string[]) => names.map((n) => `\u2068${n}\u2069`).join(locale === "ar" ? "، " : ", ");
+  const list = (names: string[]) => names.map((n) => isolated(n, locale)).join(locale === "ar" ? "، " : ", ");
 
   const wasRunning = useRef(running);
   useEffect(() => {

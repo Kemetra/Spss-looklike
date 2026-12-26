@@ -1,6 +1,7 @@
 import React from "react";
 import { Check } from "lucide-react";
 import "../styles/pick.css";
+import { Mixed } from "./Mixed";
 
 export interface Pick {
   id: string;
@@ -26,11 +27,11 @@ export const PickList: React.FC<{
           {picks.map((p) => (
             <li key={p.id}>
               <button type="button" aria-current={p.id === current ? "true" : undefined} onClick={() => onPick(p.id)}>
-                <bdi className="pick-name">{p.name}</bdi>
+                <Mixed className="pick-name">{p.name}</Mixed>
                 {p.state && (
                   <span className={p.done ? "pick-state pick-done" : "pick-state"}>
                     {p.done && <Check size={14} aria-hidden="true" />}
-                    <bdi>{p.state}</bdi>
+                    <Mixed>{p.state}</Mixed>
                   </span>
                 )}
               </button>

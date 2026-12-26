@@ -6,6 +6,7 @@ import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
+import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { RequestBar } from "../components/RequestBar";
 import { ReportTable } from "../components/ReportBody";
@@ -196,7 +197,7 @@ export const MapResults: React.FC<{
               <li key={e.h.id}>
                 <button type="button" aria-pressed={i === at} onClick={() => setChosen(e.h.id)}>
                   <span className="tm-hypothesis">
-                    <bdi>{e.h.text}</bdi>
+                    <Mixed>{e.h.text}</Mixed>
                     {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}
                   </span>
@@ -252,7 +253,7 @@ export const MapResults: React.FC<{
             {pictures > 0 && (
               <Disclosure title={t.tables} hint={String(pictures)}>
                 <LookFrame>
-                  {rest.map((b, i) => (b.type === "table" ? <ReportTable key={i} table={b} /> : b.type === "figure" ? <ReportFigures key={i} figures={[b.figure]} name={b.name} /> : b.type === "text" ? <p key={i} className="sheet-meta"><bdi>{b.text}</bdi></p> : null))}
+                  {rest.map((b, i) => (b.type === "table" ? <ReportTable key={i} table={b} /> : b.type === "figure" ? <ReportFigures key={i} figures={[b.figure]} name={b.name} /> : b.type === "text" ? <p key={i} className="sheet-meta"><Mixed>{b.text}</Mixed></p> : null))}
                 </LookFrame>
               </Disclosure>
             )}

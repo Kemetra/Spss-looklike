@@ -1,10 +1,13 @@
 import React, { useMemo } from "react";
+import { useI18n } from "../i18n";
+import { directionOn } from "../i18n/direction";
 import { listInOrder, setText } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
 import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
 import { useTerms } from "../views/thesisFiles";
 import { reportWith } from "../views/thesisWords";
+import { Mixed } from "./Mixed";
 import { ReportFigures } from "./ReportFigures";
 import { TableScroll } from "./TableScroll";
 
@@ -68,11 +71,12 @@ const HeadingText: React.FC<{ text: string }> = ({ text }) => {
 
 /** `words`: the columns that are read and not compared, so their headings start where the words start. */
 const Headings: React.FC<{ headers: string[]; words: boolean[] }> = ({ headers, words }) => {
+  const { dir } = useI18n();
   let column = 0;
   const groups = sharedHeadings(headers).map((g) => {
     const from = column;
     column += g.parts.length || 1;
-    return { ...g, name: g.parts.length > 0 ? "over" : words[from] ? "words" : undefined };
+    return { ...g, from, name: g.parts.length > 0 ? "over" : words[from] ? "words" : undefined };
   });
   const two = groups.some((g) => g.parts.length > 0);
   return (
@@ -80,7 +84,7 @@ const Headings: React.FC<{ headers: string[]; words: boolean[] }> = ({ headers, 
       <tr>
         {groups.map(({ text, parts, name }, i) => (
           <th key={i} scope={parts.length > 0 ? "colgroup" : "col"} colSpan={parts.length || undefined} rowSpan={two && parts.length === 0 ? 2 : undefined} className={name}>
-            <bdi>
+            <bdi dir={directionOn(dir, text)}>
               <HeadingText text={text} />
             </bdi>
           </th>
@@ -88,9 +92,9 @@ const Headings: React.FC<{ headers: string[]; words: boolean[] }> = ({ headers, 
       </tr>
       {two && (
         <tr>
-          {groups.flatMap(({ parts }, i) =>
+          {groups.flatMap(({ parts, from }, i) =>
             parts.map((part, j) => (
-              <th key={`${i}-${j}`} scope="col">
+              <th key={`${i}-${j}`} scope="col" className={words[from + j] ? "words" : undefined}>
                 <HeadingText text={part} />
               </th>
             )),
@@ -127,11 +131,11 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
                 {row.map((cell, j) =>
                   j === 0 ? (
                     <th key={j} scope="row">
-                      <bdi>{cell}</bdi>
+                      <Mixed>{cell}</Mixed>
                     </th>
                   ) : (
                     <td key={j} className={told[j] ? "told" : words[j] ? undefined : "tabular"}>
-                      <bdi dir={/\p{L}/u.test(cell) ? "auto" : "ltr"}>{cell}</bdi>
+                      <Mixed>{cell}</Mixed>
                     </td>
                   ),
                 )}
@@ -184,7 +188,7 @@ export const HowList: React.FC<{ report: AnalysisReport }> = ({ report }) => (
       <div key={name}>
         <dt>{name}</dt>
         <dd>
-          <bdi>{setText(value)}</bdi>
+          <Mixed>{setText(value)}</Mixed>
         </dd>
       </div>
     ))}

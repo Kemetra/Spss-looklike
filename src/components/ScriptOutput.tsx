@@ -8,6 +8,7 @@ import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { keptScript } from "../views/outputs";
 import type { ShownScript } from "../views/useScripts";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
 import { RText } from "./RText";
 
 /** What a script showed, in the order R produced it. The output list shows the same without the buttons. */
@@ -46,7 +47,7 @@ export const ScriptBody: React.FC<{
                 <tr>
                   {block.headers.map((h, j) => (
                     <th key={j}>
-                      <bdi>{h}</bdi>
+                      <Mixed>{h}</Mixed>
                     </th>
                   ))}
                 </tr>
@@ -56,7 +57,7 @@ export const ScriptBody: React.FC<{
                   <tr key={r}>
                     {row.map((cell, j) => (
                       <td key={j} className="tabular">
-                        <bdi>{cell}</bdi>
+                        <Mixed>{cell}</Mixed>
                       </td>
                     ))}
                   </tr>

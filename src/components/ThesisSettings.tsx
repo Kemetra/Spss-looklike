@@ -7,6 +7,7 @@ import { changeLook, isSameLook, keepForNew, useLook, useNewLook } from "../look
 import { FileLanguagePicker } from "../views/thesisFiles";
 import { Choice } from "./Choice";
 import { LookSettings } from "./LookPicker";
+import { Mixed } from "./Mixed";
 
 /** What the open thesis has of its own, and whether new ones begin like it. */
 export const ThesisSettings: React.FC<{ name: string | null }> = ({ name }) => {
@@ -20,7 +21,7 @@ export const ThesisSettings: React.FC<{ name: string | null }> = ({ name }) => {
     <section className="sheet stack" aria-labelledby="thesis-settings">
       <div>
         <h2 className="sheet-title" id="thesis-settings">
-          <bdi>{t.thesis(name)}</bdi>
+          <Mixed>{t.thesis(name)}</Mixed>
         </h2>
         <p className="sheet-meta">{t.thesisHint}</p>
       </div>

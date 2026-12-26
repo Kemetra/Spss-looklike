@@ -6,12 +6,14 @@ import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
+import { Mixed } from "../components/Mixed";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
 import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
+import { isolated } from "../i18n/direction";
 
 const LISTED = 12;
 
@@ -272,7 +274,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           <h3>{t.severalTitle}</h3>
           {found.several.map(({ column, example }) => (
             <p key={column} className="row-wrap">
-              <span>{t.several(nameOf(column), `\u2068${example}\u2069`)}</span>
+              <span>{t.several(nameOf(column), isolated(example, locale))}</span>
               <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${t.severalGo}: ${nameOf(column)}`} onClick={() => onCount(column)}>
                 {t.severalGo}
               </button>
@@ -315,7 +317,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
             {preparation.missing.map((m) => (
               <li key={`${m.column}:${m.value}`}>
                 <span>
-                  <bdi>{nameOf(m.column)}</bdi>: {ltr(m.value)}
+                  <Mixed>{nameOf(m.column)}</Mixed>: {ltr(m.value)}
                 </span>
                 <button
                   type="button"
@@ -390,7 +392,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                 {empty.map((c) => (
                   <tr key={c.key}>
                     <td>
-                      <bdi>{c.name}</bdi>
+                      <Mixed>{c.name}</Mixed>
                     </td>
                     <td className="tabular">{c.missing}</td>
                     <td className="tabular">{((100 * c.missing) / data.rows).toFixed(1)}</td>
@@ -456,7 +458,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                       : (["below", "above"] as const).flatMap((side) => (e[side] === undefined ? [] : [whoIsOut(nameOf(e.column), { text: String(e[side]), side }, locale)])).join(locale === "ar" ? "، " : ", ");
                 return (
                   <li key={JSON.stringify(e)}>
-                    <bdi>{about}</bdi>
+                    <Mixed>{about}</Mixed>
                     <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${x.undo}: ${about}`} onClick={() => exclude(excluded.filter((o) => o !== e))}>
                       {x.undo}
                     </button>

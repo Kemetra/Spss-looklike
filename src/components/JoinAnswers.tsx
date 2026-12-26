@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { mendsText } from "../i18n/mends";
 import type { DataColumn } from "../types/dataAnalysis";
@@ -39,7 +40,7 @@ export const JoinAnswers: React.FC<{ columns: DataColumn[]; value: Join; used?: 
                 <label key={a.text} className="da-check">
                   <input type="checkbox" checked={texts.includes(a.text)} disabled={used.includes(a.text)} onChange={(e) => tick(a.text, e.target.checked)} />
                   <span>
-                    <bdi>{a.text}</bdi> <span className="tm-muted">({a.count})</span>
+                    <Mixed>{a.text}</Mixed> <span className="tm-muted">({a.count})</span>
                   </span>
                 </label>
               ))}

@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
@@ -154,7 +155,7 @@ const StudyPart: React.FC<{
       <h3>
         <button type="button" aria-expanded={open} aria-controls={body} onClick={() => onOpen(!open)}>
           <ChevronDown size={16} aria-hidden="true" />
-          <bdi>{named}</bdi>
+          <Mixed>{named}</Mixed>
           {!open && <span className="sheet-meta">{verdict ? t.verdicts[verdict] : t.waiting}</span>}
         </button>
       </h3>
@@ -363,12 +364,12 @@ export const PriorStudiesView: React.FC<{
           </button>
         </div>
         <h2 className="pick-title">
-          <bdi>{title}</bdi>
+          <Mixed>{title}</Mixed>
         </h2>
         {!mine ? (
           <>
             <p className="callout callout-warn">{t.gone}</p>
-            {entries.length > 0 && <p><bdi>{entries.map(({ study }) => studyName(study, locale)).join(locale === "ar" ? "، " : ", ")}</bdi></p>}
+            {entries.length > 0 && <p><Mixed>{entries.map(({ study }) => studyName(study, locale)).join(locale === "ar" ? "، " : ", ")}</Mixed></p>}
             <FindingSelect
               label={t.addQuestion}
               items={items}
@@ -381,7 +382,7 @@ export const PriorStudiesView: React.FC<{
           <>
             <div>
               <p>
-                {t.yours}: <strong>{clearText(mine.finding, locale)}</strong> <bdi className="sheet-meta">{mine.finding.stat}</bdi>
+                {t.yours}: <strong>{clearText(mine.finding, locale)}</strong> <Mixed className="sheet-meta">{mine.finding.stat}</Mixed>
               </p>
               <button type="button" className="link" onClick={() => onShowResult(mine.item.id)}>
                 {t.see}

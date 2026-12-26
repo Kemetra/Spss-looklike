@@ -180,6 +180,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - The Rust core writes English. `tb()` turns its sentences into Arabic or plainer English (`src/i18n/backend.ts`); an unknown sentence shows as written, isolated left-to-right.
 - Layout uses CSS logical properties (`margin-inline`, `padding-inline`, `border-inline-start`, `text-align: start`).
 - Code identifiers, file paths, SHA256 hashes, R commands, numeric values, confidence intervals, and ECharts canvases stay explicitly `dir="ltr"` (`unicode-bidi: isolate`) so mixed Arabic/English text never reverses numbers or minus signs.
+- A name or a label that can hold both languages, such as "QU1: المكان هادئ", stands in `<Mixed>`, and inside a sentence it goes through `isolated()` (`src/i18n/direction.ts`). A plain `<bdi>` takes the direction of its first letter, so an Arabic page would show such a name from its end; a test keeps it out of the app.
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
 ### Text size, keyboard and screen readers

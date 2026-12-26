@@ -11,12 +11,14 @@ const DEMO_LABELS: Record<string, { en: string; ar: string }> = {
   "Demo: Custom R Study": { en: "Sleep and burnout", ar: "النوم والإرهاق الوظيفي" },
 };
 
-/** The three ways into the app: your folder, a sample, or preparing a folder for the first time. */
+/** The ways into a study that stands in a folder: open it, try a sample, or prepare the folder first. */
 export const StartPanel: React.FC<{
   demoFixtures: DemoFixture[];
   onRegisterPath: (path: string) => Promise<void>;
+  /** The page for a file with answers, which is what most people have. */
+  onOpenData: () => void;
   onClose?: () => void;
-}> = ({ demoFixtures, onRegisterPath, onClose }) => {
+}> = ({ demoFixtures, onRegisterPath, onOpenData, onClose }) => {
   const { locale, t, tx, tb } = useI18n();
   const [manualPath, setManualPath] = useState("");
   const [showPathBox, setShowPathBox] = useState(false);
@@ -52,11 +54,20 @@ export const StartPanel: React.FC<{
         )}
       </div>
 
+      {!onClose && (
+        <div className="callout row-wrap" style={{ marginTop: 20 }}>
+          <span>{tx("Do you have the answers of a questionnaire in Excel or SPSS? Then you do not need this page.", "معك إجابات استبيان في ملف Excel أو SPSS؟ إذن لا تحتاج إلى هذه الصفحة.")}</span>
+          <button type="button" className="btn btn-sm" onClick={onOpenData}>
+            {tx("Go to My data", "اذهب إلى «بياناتي»")}
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="callout callout-err" role="alert" style={{ marginTop: 20 }}>
           <AlertTriangle size={16} aria-hidden="true" />
           <span>
-            {tx("The study could not be opened.", "تعذّر فتح الدراسة. تأكد أن المجلد يحتوي على ملف manifest.json.")}{" "}
+            {tx("The study could not be opened. If you never used this folder here, prepare it with the last button first.", "تعذّر فتح الدراسة. لو كانت أول مرة تستخدم هذا المجلد هنا، فجهّزه أولًا من آخر زر في الصفحة.")}{" "}
             <bdi dir="auto">{tb(error)}</bdi>
           </span>
         </div>

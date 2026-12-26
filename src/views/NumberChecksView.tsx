@@ -4,6 +4,7 @@ import { api, pickSaveFileDialog } from "../api/client";
 import { SpssTrial } from "../components/SpssTrial";
 import { TableScroll } from "../components/TableScroll";
 import { useI18n } from "../i18n";
+import { Mixed } from "../components/Mixed";
 import { explainError } from "../i18n/dataAnalysis";
 import { numberChecksText } from "../i18n/numberChecks";
 import { useLook } from "../look";
@@ -138,7 +139,7 @@ export const NumberChecksView: React.FC = () => {
                       return (
                         <tr key={i}>
                           <td>
-                            <bdi>{v.label[locale]}</bdi>
+                            <Mixed>{v.label[locale]}</Mixed>
                           </td>
                           <td className="tabular">
                             <bdi dir="ltr">{v.expected}</bdi>

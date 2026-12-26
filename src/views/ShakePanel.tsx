@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Scale } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -89,7 +90,7 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
                     disabled={!debated.includes(f.key) && debated.length >= MOST_FACTORS}
                     onChange={(e) => setMarked(e.target.checked ? [...debated, f.key] : debated.filter((k) => k !== f.key))}
                   />
-                  <bdi>{f.name}</bdi>
+                  <Mixed>{f.name}</Mixed>
                 </label>
               ))}
               <p className="sheet-meta">{t.factorsHelp}</p>

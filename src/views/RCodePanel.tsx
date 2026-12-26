@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Copy, FileDown } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { api, pickSaveFileDialog } from "../api/client";
 import { ARABIC_RUN, RText } from "../components/RText";
 import { useI18n } from "../i18n";
@@ -10,6 +11,7 @@ import { NO_PREPARATION, type Made } from "./analysisChoices";
 import { cleanFileName } from "./outputExport";
 import type { AnalysisItem } from "./outputs";
 import { sameNumbers } from "./repeat";
+import { isolated } from "../i18n/direction";
 
 const askFor = ({ work, request }: Made, locale: "ar" | "en"): RCodeRequest => ({
   path: work.source.type === "file" ? work.source.path : null,
@@ -33,7 +35,7 @@ const CodeText: React.FC<{ code: string }> = ({ code }) =>
         {note && note.search(ARABIC_RUN) >= 0 ? (
           <>
             <RText text={before} />
-            <bdi>{note}</bdi>
+            <Mixed>{note}</Mixed>
           </>
         ) : (
           <RText text={line} />
@@ -72,7 +74,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
     const [marker, code] = (error instanceof Error ? error.message : String(error)).split("|");
     const text = marker === "data_error" ? t.errors[code] : undefined;
     if (!text) return explainError(error, locale);
-    return text.endsWith(":") && ask?.path ? `${text} \u2068${ask.path}\u2069` : text;
+    return text.endsWith(":") && ask?.path ? `${text} ${isolated(ask.path, locale)}` : text;
   };
 
   const save = async () => {

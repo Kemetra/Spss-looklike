@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
 import { useLook } from "../look";
+import { Mixed } from "./Mixed";
 import { TableScroll } from "./TableScroll";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "../views/analysisReport";
@@ -53,7 +54,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                 <tr>
                   {table.headers.map((h, i) => (
                     <th key={i} scope="col">
-                      <bdi>{h}</bdi>
+                      <Mixed>{h}</Mixed>
                     </th>
                   ))}
                 </tr>
@@ -62,7 +63,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                 {table.rows.map((row, i) => (
                   <tr key={i}>
                     <th scope="row">
-                      <bdi>{row.label}</bdi>
+                      <Mixed>{row.label}</Mixed>
                     </th>
                     {row.cells.map((c, j) => (
                       <td key={j} className="tabular">

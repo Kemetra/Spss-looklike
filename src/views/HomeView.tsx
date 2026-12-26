@@ -2,6 +2,7 @@ import React from "react";
 import { BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2, Waypoints } from "lucide-react";
 import { api } from "../api/client";
 import type { MenuId } from "../components/AppShell";
+import { Mixed } from "../components/Mixed";
 import { PageIndex, type IndexEntry } from "../components/PageIndex";
 import { ThesisList } from "../components/ThesisList";
 import { useI18n } from "../i18n";
@@ -73,7 +74,7 @@ export const HomeView: React.FC<{
       <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
         <FileSpreadsheet size={24} aria-hidden="true" />
         <div>
-          <strong><bdi>{file ?? tx("Excel, CSV or SPSS, or a thesis that you saved", "Excel أو CSV أو SPSS، أو رسالة حفظتها من قبل")}</bdi></strong>
+          <strong>{file ? <Mixed>{file}</Mixed> : tx("Excel, CSV or SPSS, or a thesis that you saved", "Excel أو CSV أو SPSS، أو رسالة حفظتها من قبل")}</strong>
           <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.subtitle) : t.sample.hint}</p>
         </div>
         <div className="row-wrap">

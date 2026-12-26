@@ -5,6 +5,7 @@ import { FONT_LETTERS, LOOK_STYLES, SIZES, changeLook, earlierSetups, isNumbered
 import { fixed, formatP } from "../views/analysisReport";
 import { Choice } from "./Choice";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
 
 const FONTS = ["Simplified Arabic", "Traditional Arabic", "Sakkal Majalla", "Times New Roman", "Arial"];
 
@@ -112,7 +113,7 @@ export const LookSettings: React.FC = () => {
           {t.setups}
           {setups.map(({ name, ...setup }, i) => (
             <button key={i} type="button" className="btn btn-sm" title={`${setup.font} ${setup.textSize} / ${setup.tableSize}`} onClick={() => changeLook(setup)}>
-              <bdi>{name}</bdi>
+              <Mixed>{name}</Mixed>
             </button>
           ))}
         </p>

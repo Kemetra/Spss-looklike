@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { detailsText } from "../i18n/details";
 import { SPSS_WAY, detailsAsked, hasDetails, type Choices } from "./analysisChoices";
@@ -69,7 +70,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           {[false, true].map((v) => (
             <label key={String(v)} className="da-check">
               <input type="radio" name="da-samples" checked={choices.manySamples === v} onChange={() => change({ manySamples: v })} />
-              <bdi>{v ? "10,000" : "5,000"}</bdi>
+              <Mixed>{v ? "10,000" : "5,000"}</Mixed>
             </label>
           ))}
           <p className="sheet-meta">{t.samplesHint}</p>

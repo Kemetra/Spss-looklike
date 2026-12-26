@@ -2,7 +2,9 @@ import React, { useMemo } from "react";
 import { ArrowLeft, ArrowRight, Check, FileDown, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
+import { directionOn } from "../i18n/direction";
 import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
@@ -49,7 +51,7 @@ const ThesisTableView: React.FC<{ table: CheckedTable }> = ({ table }) => {
                         <span className="sr-only"> ({t.states[state]})</span>
                       </Mark>
                     ) : (
-                      <bdi>{cell.text}</bdi>
+                      <Mixed>{cell.text}</Mixed>
                     )}
                   </td>
                 );
@@ -110,7 +112,7 @@ export const ThesisView: React.FC<{
     return (
       item && (
         <button type="button" className="link" onClick={() => onShowResult(item.id)}>
-          <bdi>{titleOf(item, locale)}</bdi>
+          <Mixed>{titleOf(item, locale)}</Mixed>
         </button>
       )
     );
@@ -121,9 +123,9 @@ export const ThesisView: React.FC<{
   const finding = (cell: CheckedCell, n: CheckedNumber, key: string, change: ReturnType<typeof changes.get>) => (
     <tr key={key}>
       <td>
-        <bdi>{cell.rowName}</bdi>
+        <Mixed>{cell.rowName}</Mixed>
         {cell.rowName && cell.columnName && " / "}
-        <bdi>{cell.columnName}</bdi>
+        <Mixed>{cell.columnName}</Mixed>
       </td>
       <td className="tabular">
         <bdi dir="ltr">{n.text}</bdi>
@@ -218,7 +220,7 @@ export const ThesisView: React.FC<{
           <>
             <p>
               <strong>
-                <bdi>{thesis.fileName}</bdi>
+                <Mixed>{thesis.fileName}</Mixed>
               </strong>
             </p>
             {numbered.length === 0 ? (
@@ -309,7 +311,7 @@ export const ThesisView: React.FC<{
                     <label className="da-check">
                       <input type="checkbox" disabled={!m.edit} checked={m.edit !== null && picked.has(m.id)} onChange={(e) => pick([m.id], e.target.checked)} />
                       <span>
-                        <bdi>
+                        <bdi dir={directionOn(dir, m.before + m.after)}>
                           {m.before}
                           <mark>
                             <bdi dir="ltr">{m.old}</bdi>

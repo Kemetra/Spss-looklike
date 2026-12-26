@@ -1,5 +1,6 @@
 import React from "react";
 import { ColumnOptions } from "../components/ColumnOptions";
+import { Mixed } from "../components/Mixed";
 import { PathDiagram } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -48,9 +49,10 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
               onChange={() => change({ [field]: place >= 0 ? chosen.filter((k) => k !== c.key) : [...chosen, c.key] })}
             />
             <span>
-              <bdi>{c.name}</bdi>
+              <Mixed>{c.name}</Mixed>
               {field === "mediators" && place >= 0 && chosen.length > 1 && <span className="sheet-meta"> ({place + 1})</span>}
-              {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
+              {" "}
+              <Mixed className="sheet-meta">{besideName(c)}</Mixed>
             </span>
           </label>
         );

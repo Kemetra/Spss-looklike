@@ -1,9 +1,11 @@
 import React, { useMemo } from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { oldFileText } from "../i18n/oldFile";
 import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { ownName } from "./analysisChoices";
 import { FILTER, scoresToTake, takeAll } from "./foundScores";
+import { isolated } from "../i18n/direction";
 
 const MOST_ROWS = 8;
 
@@ -22,7 +24,7 @@ export const ScoresInFile: React.FC<{
   const waiting = useMemo(() => scoresToTake(data, preparation), [data, preparation]);
   const together = useMemo(() => takeAll(data, preparation), [data, preparation]);
   if (waiting.length === 0) return null;
-  const nameOf = new Map(data.columns.map((c) => [c.key, `\u2068${c.name}\u2069`]));
+  const nameOf = new Map(data.columns.map((c) => [c.key, isolated(c.name, locale)]));
   const comma = locale === "ar" ? "، " : ", ";
   const list = (keys: string[]) => keys.map((k) => nameOf.get(k) ?? k).join(comma);
   const added = together.length - preparation.axes.length;
@@ -42,10 +44,10 @@ export const ScoresInFile: React.FC<{
               <div className="stack">
                 <div>
                   <strong>
-                    <bdi>{column.code ? column.name : (column.description ?? column.name)}</bdi>
+                    <Mixed>{column.code ? column.name : (column.description ?? column.name)}</Mixed>
                   </strong>{" "}
                   <span className="sheet-meta">
-                    <bdi>{ownName(column)}</bdi>
+                    <Mixed>{ownName(column)}</Mixed>
                   </span>
                   <p className="sheet-meta">
                     {ofScores ? t.total(list(items)) : (sum ? t.sum : t.mean)(items.length)}
@@ -58,7 +60,7 @@ export const ScoresInFile: React.FC<{
                     <ul>
                       {items.map((k) => (
                         <li key={k}>
-                          <bdi>{nameOf.get(k)}</bdi>
+                          <Mixed>{nameOf.get(k)}</Mixed>
                         </li>
                       ))}
                     </ul>
@@ -111,7 +113,7 @@ export const FilterNotice: React.FC<{ data: DatasetSummary; preparation: Prepara
   const condition = (column.description ?? "").replace(/\s*\(FILTER\)\s*$/i, "").trim();
   return (
     <div className="callout callout-warn row-wrap">
-      <span>{t.filter(condition && `\u2068${condition}\u2069`, inside.count, inside.count + out.count)}</span>
+      <span>{t.filter(condition && isolated(condition, locale), inside.count, inside.count + out.count)}</span>
       <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onLeaveOut([...(preparation.excluded ?? []), { type: "answer", column: column.key, text: out.text }])}>
         {t.filterGo(out.count)}
       </button>

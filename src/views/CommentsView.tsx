@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, FolderOpen, Link2, Plus, Trash2, Waypoints } fro
 import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
@@ -54,12 +55,12 @@ const CardBody: React.FC<{
         <div className="dk-quote">
           {card.quote && (
             <p>
-              <span className="sheet-meta">{t.on}</span> <bdi>{card.quote}</bdi>
+              <span className="sheet-meta">{t.on}</span> <Mixed>{card.quote}</Mixed>
             </p>
           )}
           {card.heading && (
             <p className="sheet-meta">
-              <bdi>{t.under(card.heading)}</bdi>
+              <Mixed>{t.under(card.heading)}</Mixed>
             </p>
           )}
         </div>
@@ -70,9 +71,9 @@ const CardBody: React.FC<{
           <ul className="dk-list">
             {card.replies.map((r, i) => (
               <li key={i}>
-                <bdi>{r.text}</bdi>{" "}
+                <Mixed>{r.text}</Mixed>{" "}
                 <span className="sheet-meta">
-                  <bdi>{r.author}</bdi> <bdi>{date(r.date)}</bdi>
+                  <Mixed>{r.author}</Mixed> <Mixed>{date(r.date)}</Mixed>
                 </span>
               </li>
             ))}
@@ -118,7 +119,7 @@ const CardBody: React.FC<{
               <div key={item.id}>
                 <div className="row-wrap">
                   <button type="button" className="link" onClick={() => onShowResult(item.id)}>
-                    <bdi>{titleOf(item, locale)}</bdi>
+                    <Mixed>{titleOf(item, locale)}</Mixed>
                   </button>
                   {numbers.length > 0 && (
                     <button type="button" className="btn btn-sm" onClick={() => onChange({ reply: [card.reply.trimEnd(), ...numbers].filter(Boolean).join("\n") })}>
@@ -152,7 +153,7 @@ const CardBody: React.FC<{
                 <Link2 size={15} aria-hidden="true" />
                 {t.link}
               </button>
-              <bdi>{titleOf(i, locale)}</bdi>
+              <Mixed>{titleOf(i, locale)}</Mixed>
             </div>
           ))}
         </div>
@@ -300,7 +301,7 @@ export const CommentsView: React.FC<{
         <div role="status">
           {found.lines.map((line) => (
             <p key={line}>
-              <bdi>{line}</bdi>
+              <Mixed>{line}</Mixed>
             </p>
           ))}
         </div>
@@ -396,7 +397,7 @@ export const CommentsView: React.FC<{
         {desk.length > 0 && (
           <section ref={top} className={card ? undefined : "cw-paper"} aria-label={card ? t.open : t.sheet}>
             <PaperHead
-              says={!card ? t.sheet : card.author ? <bdi>{t.of(card.author)}</bdi> : t.typed}
+              says={!card ? t.sheet : card.author ? <Mixed>{t.of(card.author)}</Mixed> : t.typed}
               only={t.only}
               files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
               saving={saving && t.saving}

@@ -3,6 +3,7 @@ import { ChartColumn, FilePlus2 } from "lucide-react";
 import { api, pickResponsesDialog, pickSaveFileDialog } from "../api/client";
 import { BarsFigure } from "../components/BarsFigure";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { clockText, explainResponsesError, responsesText } from "../i18n/responses";
 import type { Added, Addition, Following, Progress } from "../types/responses";
@@ -11,13 +12,14 @@ import { additionTo, daysLeft, fileOf, formName, lastDays, localDay, paceOf, per
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
 import "../styles/papers.css";
+import { isolated } from "../i18n/direction";
 
 const DAYS_SHOWN = 14;
-const quote = (text: string) => `\u2068${text}\u2069`;
 
 /** The responses of a questionnaire that is open: one file of all of them, and how many are still needed. */
 export const ResponsesPanel: React.FC<{ planning: Planning; onAnalyse: (path: string) => void }> = ({ planning, onAnalyse }) => {
   const { locale } = useI18n();
+  const quote = (text: string) => isolated(text, locale);
   const t = responsesText[locale];
   /** null until the saved list was read, so that an empty one never replaces it. */
   const [all, setAll] = useState<Following[] | null>(null);
@@ -199,7 +201,7 @@ export const ResponsesPanel: React.FC<{ planning: Planning; onAnalyse: (path: st
       {now && !(look && look.how.start) && (
         <section className="sheet stack" aria-label={t.progress}>
           <h2 className="sheet-title">
-            {t.progress} <bdi className="sheet-meta">{now.name}</bdi>
+            {t.progress} <Mixed className="sheet-meta">{now.name}</Mixed>
           </h2>
           {missing !== null && (
             <div className="callout callout-err" role="alert">
@@ -359,6 +361,7 @@ const Look: React.FC<{
   onCancel: () => void;
 }> = ({ look: { how, added: a }, name, written, busy, problem, onChange, onEdited, onAdd, onCancel }) => {
   const { locale } = useI18n();
+  const quote = (text: string) => isolated(text, locale);
   const t = responsesText[locale].look;
   const place = useRef<HTMLElement>(null);
   // Newer browsers return a promise here, which must not become the effect's clean-up.
@@ -384,9 +387,9 @@ const Look: React.FC<{
   return (
     <section ref={place} className="sheet stack" aria-label={t.title} aria-busy={waiting}>
       <h2 className="sheet-title">
-        {t.title} <bdi className="sheet-meta">{a.fileName}</bdi>
+        {t.title} <Mixed className="sheet-meta">{a.fileName}</Mixed>
       </h2>
-      {name !== null && <bdi className="sheet-meta">{name}</bdi>}
+      {name !== null && <Mixed className="sheet-meta">{name}</Mixed>}
       <p className="rs-number" role="status">
         {how.start && a.after === a.fileRows ? t.first(a.after) : fresh > 0 ? t.fresh(fresh, a.after) : fresh < 0 ? t.fewer(a.before, a.after) : t.nothing}
       </p>

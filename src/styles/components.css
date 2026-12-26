@@ -2234,7 +2234,9 @@ ul.prose {
   text-align: right;
 }
 
-.main-content .look-app .result-table tr:first-child th.words:not(:first-child) {
+/* A heading of words stands over their start. */
+.main-content .look-app .result-table tr:first-child th.words:not(:first-child),
+.main-content .look-app .result-table thead tr + tr th.words {
   text-align: start;
 }
 

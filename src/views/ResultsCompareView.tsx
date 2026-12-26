@@ -23,6 +23,7 @@ import { Disclosure } from "../components/Disclosure";
 import { EmptyState } from "../components/EmptyState";
 import { EvidenceTable } from "../components/EvidenceTable";
 import { HypothesisFigure, intervalHeadline, readHypotheses } from "../components/HypothesisFigure";
+import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
@@ -396,7 +397,7 @@ const FileList: React.FC<ViewProps> = ({ overview, onNavigate }) => {
                       className="row-button"
                       onClick={() => onNavigate({ section: "results", artifactId: a.id })}
                     >
-                      <bdi>{fileLabel(a.relativePath, locale)}</bdi>
+                      <Mixed>{fileLabel(a.relativePath, locale)}</Mixed>
                     </button>
                   </td>
                   <td>{id ? (shortNameById(id, locale) ?? id) : "—"}</td>

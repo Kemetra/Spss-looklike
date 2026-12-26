@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
@@ -116,7 +117,7 @@ export const ScaleForm: React.FC<{ start: Scale; others: Scale[]; keepAxes?: boo
                 {axis.items.map((item, i) => (
                   <label key={item.text} className="da-check">
                     <input type="checkbox" checked={item.reversed} onChange={() => setAxis(at, { items: axis.items.map((x, j) => (j === i ? { ...x, reversed: !x.reversed } : x)) })} />
-                    <bdi>{item.text}</bdi>
+                    <Mixed>{item.text}</Mixed>
                   </label>
                 ))}
               </details>
@@ -233,7 +234,7 @@ export const ScaleLibraryPanel: React.FC<{ planning: Planning }> = ({ planning }
               <>
                 <div>
                   <strong>
-                    <bdi>{s.name}</bdi>
+                    <Mixed>{s.name}</Mixed>
                   </strong>
                   <p className="sheet-meta">
                     {t.summary(s.axes.length, s.axes.flatMap((a) => a.items).length, s.min, s.max)}
@@ -241,7 +242,7 @@ export const ScaleLibraryPanel: React.FC<{ planning: Planning }> = ({ planning }
                   </p>
                   {s.source && (
                     <p className="sheet-meta">
-                      <bdi>{s.source}</bdi>
+                      <Mixed>{s.source}</Mixed>
                     </p>
                   )}
                 </div>

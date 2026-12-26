@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { LookFrame } from "../components/LookFrame";
+import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
@@ -42,7 +43,7 @@ export const ModelEquation: React.FC<{ lines: ModelLine[] }> = ({ lines }) => {
     <div className="equation" role="group" aria-label={tx("The model", "النموذج")}>
       {lines.map((l) => (
         <p key={l.outcome}>
-          <bdi className="equation-outcome">{l.outcome}</bdi>
+          <Mixed className="equation-outcome">{l.outcome}</Mixed>
           <span className="equation-sign" aria-hidden="true">
             {dir === "rtl" ? "→" : "←"}
           </span>
@@ -50,7 +51,7 @@ export const ModelEquation: React.FC<{ lines: ModelLine[] }> = ({ lines }) => {
           {l.from.map((name, i) => (
             <React.Fragment key={name}>
               {i > 0 && <span className="equation-sign">+</span>}
-              <bdi>{name}</bdi>
+              <Mixed>{name}</Mixed>
             </React.Fragment>
           ))}
         </p>
@@ -70,14 +71,14 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
           <dd>
             {k.term && <span className="key-term" dir="ltr">{k.term}</span>}
             <span className="key-value">
-              <bdi dir={/\p{Script=Arabic}/u.test(k.value) ? "auto" : "ltr"}>{k.value}</bdi>
+              <Mixed>{k.value}</Mixed>
             </span>
             {k.beside && (
               <span className="key-beside">
                 {k.beside.split(" · ").map((part, i) => (
                   <React.Fragment key={part}>
                     {i > 0 && " · "}
-                    <bdi dir={/\p{Script=Arabic}/u.test(part) ? "auto" : "ltr"}>{part}</bdi>
+                    <Mixed>{part}</Mixed>
                   </React.Fragment>
                 ))}
               </span>

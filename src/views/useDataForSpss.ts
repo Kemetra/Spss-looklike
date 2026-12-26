@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useTheses } from "./useTheses";
+import { isolated } from "../i18n/direction";
 
 /** Saving the open data as a file for SPSS, with the columns that were prepared. The person's own file stays as it is. */
 export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnalysis>, { setNotice }: ReturnType<typeof useTheses>) {
@@ -16,7 +17,7 @@ export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnaly
     setNotice(null);
     try {
       await api.saveDataset(data.token, dest);
-      setNotice({ lines: [() => t.savedSpss(`\u2068${dest.split(/[\\/]/).pop() ?? dest}\u2069`)] });
+      setNotice({ lines: [() => t.savedSpss(isolated(dest.split(/[\\/]/).pop() ?? dest, locale))] });
     } catch (e) {
       setNotice({ lines: [() => explainError(e, locale)], wrong: true });
     } finally {

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
@@ -58,7 +59,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
       {scale.axes.map((axis, a) => (
         <table key={axis.name} className="data-table pl-match">
           <caption>
-            <bdi>{axis.name}</bdi>
+            <Mixed>{axis.name}</Mixed>
           </caption>
           <thead>
             <tr>
@@ -70,7 +71,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
             {axis.items.map((item, i) => (
               <tr key={item.text}>
                 <td>
-                  <bdi>{item.text}</bdi>
+                  <Mixed>{item.text}</Mixed>
                   {item.reversed && <span className="sheet-meta"> ({t.reversed})</span>}
                 </td>
                 <td>
@@ -95,7 +96,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
           <legend>{t.answers}</legend>
           {unknown.map((a) => (
             <label key={a.text} className="row-wrap">
-              <bdi>{a.text}</bdi>
+              <Mixed>{a.text}</Mixed>
               <span className="sheet-meta tabular">({a.count})</span>
               <select className="select" value={meanings[a.text] ?? ""} onChange={(e) => setMeanings({ ...meanings, [a.text]: e.target.value })}>
                 <option value="">{t.none}</option>
@@ -238,7 +239,7 @@ export const KeepAsScale: React.FC<{ data: DatasetSummary; preparation: Preparat
           {axes.map((a) => (
             <label key={a.key} className="da-check">
               <input type="checkbox" checked={chosen.includes(a.key)} onChange={() => setChosen(chosen.includes(a.key) ? chosen.filter((k) => k !== a.key) : [...chosen, a.key])} />
-              <bdi>{a.name}</bdi>
+              <Mixed>{a.name}</Mixed>
             </label>
           ))}
           {more && <p className="sheet-meta">{t.keep.differ}</p>}

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { mendsText, quoted } from "../i18n/mends";
@@ -80,7 +81,7 @@ export const OrderAnswers: React.FC<{ data: DatasetSummary; preparation: Prepara
                 <li key={text} data-answer={text}>
                   <span className="tabular">{i + 1}</span>
                   <span>
-                    <bdi>{text}</bdi> <span className="tm-muted">({count.get(text)})</span>
+                    <Mixed>{text}</Mixed> <span className="tm-muted">({count.get(text)})</span>
                   </span>
                   <button type="button" className="btn btn-sm" disabled={busy || i === 0} aria-label={t.orderUp(quoted(text, locale))} onClick={() => move(i, -1)}>
                     <ArrowUp size={15} aria-hidden="true" />

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Ellipsis, type LucideIcon } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { plain } from "../views/catalogue";
 
 /** One thing that a menu does. */
@@ -112,7 +113,7 @@ const ActList: React.FC<{ id: string; label: string; entries: Entry[]; at: { x: 
         }}
       >
         {Icon && <Icon size={16} aria-hidden="true" />}
-        {short ? act.label : <span>{act.own ? <bdi>{act.label}</bdi> : act.label}</span>}
+        {short ? act.label : <span>{act.own ? <Mixed>{act.label}</Mixed> : act.label}</span>}
         {!short && act.keys && <kbd aria-hidden="true">{act.keys}</kbd>}
         {!short && hint && <small>{hint}</small>}
       </button>

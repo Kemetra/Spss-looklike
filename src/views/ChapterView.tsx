@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Link2, Minus, Plus } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
+import { Mixed } from "../components/Mixed";
 import { OldMark } from "../components/OldNumbers";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
@@ -217,7 +218,7 @@ export const ChapterView: React.FC<{
             <label key={h.id} className="da-check">
               <input type="checkbox" checked={!without.includes(h.id)} onChange={(e) => setWithout(e.target.checked ? without.filter((id) => id !== h.id) : [...without, h.id])} />
               <span>
-                <strong>{name}</strong> <bdi>{titleShown(item)}</bdi>
+                <strong>{name}</strong> <Mixed>{titleShown(item)}</Mixed>
               </span>
             </label>
           ))}
@@ -246,7 +247,7 @@ export const ChapterView: React.FC<{
                         checked={link !== undefined}
                         onChange={(e) => change({ before: e.target.checked ? describing.flatMap((x) => chapter.before.find((l) => l.itemId === x.id) ?? (x.id === i.id ? newLink(x.id) : [])) : chapter.before.filter((l) => l !== link) })}
                       />
-                      <bdi>{titleShown(i)}</bdi>
+                      <Mixed>{titleShown(i)}</Mixed>
                     </label>
                   );
                 })}

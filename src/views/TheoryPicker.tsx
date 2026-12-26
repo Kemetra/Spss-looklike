@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { theoriesText } from "../i18n/theories";
 import type { Choices, readChoices } from "./analysisChoices";
@@ -47,7 +48,7 @@ export const TheoryPicker: React.FC<{ form: Form; choices: Choices; change: (pat
                     return (
                       <tr key={id}>
                         <th scope="row">
-                          <bdi>{name}</bdi>
+                          <Mixed>{name}</Mixed>
                         </th>
                         {factors && (
                           <td>
