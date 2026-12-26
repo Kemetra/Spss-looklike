@@ -45,6 +45,7 @@
   border-block-end: 1px solid var(--border-subtle);
   font-family: var(--font-read);
 }
+.col-pick .da-check > input, .an-form .da-role .da-check > input { translate: none; }
 .col-pick .da-check:hover { background: var(--accent-soft); }
 .col-pick .da-check > span:nth-child(2) { flex: 1; min-width: 0; line-height: 1.45; }
 [data-dragging] { user-select: none; cursor: grabbing; }

@@ -303,7 +303,7 @@ const WorkspaceApp: React.FC = () => {
 
   /** My data and Analysis are two sides of one page, so going to either also chooses the side. */
   const { tab, setTab } = dataAnalysis;
-  const analysing = tab === "analyse" && !dataAnalysis.look;
+  const analysing = tab === "analyse" && !dataAnalysis.look && !dataAnalysis.measuring;
   const [dataSide, setDataSide] = useState<"check" | "prepare" | "history">("check");
   if (tab !== "analyse" && tab !== dataSide) setDataSide(tab);
   const [startChooser, setStartChooser] = useState(false);
@@ -328,10 +328,12 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const { data: openData, source: openSource, offer } = dataAnalysis;
+  /** The open data came from several measurements, whose files can change too. */
+  const combined = (openData ? openSource?.type === "file" : offer !== null) ? openEntry(outputs.shelf)?.combined : undefined;
   /** What the results and the open data were read from. */
   const behind = useMemo(
-    () => [...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
-    [outputs.items, openData, openSource, offer],
+    () => [...(combined ? combined.times.map(({ path, sheet, encoding, reading }, i) => ({ source: { type: "file" as const, path }, sheet, encoding, reading, ...combined.read[i] })) : []), ...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
+    [outputs.items, openData, openSource, offer, combined],
   );
   const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
   /** Leads to the panel that calculates results again, which stands on the page of the output. */
@@ -347,7 +349,11 @@ const WorkspaceApp: React.FC = () => {
     setTab("check");
     void (openData ? dataAnalysis.refresh() : dataAnalysis.restore(undefined, true));
   };
-  const aboutData = DATA_SECTIONS.includes(activeSection) && !dataAnalysis.look && !(activeSection === "outputs" && repeat.shown);
+  const combineAgain = () => {
+    openMenu("data");
+    dataAnalysis.measure([], openEntry(outputs.shelf));
+  };
+  const aboutData = DATA_SECTIONS.includes(activeSection) && !dataAnalysis.look && !dataAnalysis.measuring && !(activeSection === "outputs" && repeat.shown);
 
   const openPage = (section: "chapter" | "prior" | "papers") => (section === "papers" ? openPapers("method") : handleNavigate({ section }));
   const theses = useTheses({
@@ -491,7 +497,7 @@ const WorkspaceApp: React.FC = () => {
           error={outputs.error}
           onFindData={() => openMenu("analyse")}
         />
-        {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onOpenNew={openNew} />}
+        {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
           <div className="callout callout-info row-wrap" role="status">
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>

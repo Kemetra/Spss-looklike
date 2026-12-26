@@ -93,6 +93,8 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+/* On the baseline the box would stand too high beside Arabic letters. */
+.da-check > input { translate: 0 3px; }
 
 .da-question {
   padding: var(--sp-4);

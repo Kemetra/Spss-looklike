@@ -2,6 +2,7 @@ import { api } from "../api/client";
 import { samePlace } from "../recentTheses";
 import type { DatasetSummary, Reading, VersionChanges } from "../types/dataAnalysis";
 import { fileColumnNames, type SavedSession } from "./analysisChoices";
+import { measuringOf, timeOf } from "./measurements";
 import { sameReading, type DataEntry, type DataShelf } from "./dataShelf";
 
 /** Data of the thesis that a file under another name could be a newer version of. */
@@ -9,6 +10,8 @@ export interface Older {
   entry: DataEntry;
   /** What differs between the two files; null when the older one cannot be read any more. */
   changes: VersionChanges | null;
+  /** Its people are in the new file too, with other answers: how many of them, and the column that says so. */
+  again: { people: number; by: string } | null;
 }
 
 /** Below this share of columns in common, two files are about two things. */
@@ -33,7 +36,7 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
 }
 
 /** How the newer file is read, so that its columns have the names that the decisions go by. */
-export function readingOf(older: SavedSession, seen: DatasetSummary): Reading | undefined {
+export function readingOf(older: { reading?: Reading | null }, seen: DatasetSummary): Reading | undefined {
   const shortNames = older.reading?.shortNames ?? false;
   return seen.reading || shortNames ? { header: null, decimalComma: false, ...seen.reading, shortNames } : undefined;
 }
@@ -47,14 +50,27 @@ async function compareWith({ work }: DataEntry, path: string, seen: DatasetSumma
   return api.compareVersions(old, { path, sheet: seen.sheet, encoding: seen.encoding, reading: readingOf(work, seen) ?? null }, "", "en").catch(() => null);
 }
 
+/** Looks for the same people, as in a second measurement. A column that only counts the rows is no sign of them. */
+async function sameAgain({ work }: DataEntry, path: string, seen: DatasetSummary): Promise<Older["again"]> {
+  const first = timeOf(work, "1");
+  if (!first) return null;
+  const second = { path, sheet: seen.sheet, encoding: seen.encoding, reading: readingOf(work, seen) ?? null, name: "2", by: null };
+  const found = await api.previewMeasurements(measuringOf([first, second])).catch(() => null);
+  const by = found?.times[0].by;
+  return found && by && found.matched * 2 >= Math.min(...found.times.map((t) => t.rows)) ? { people: found.matched, by } : null;
+}
+
 /** `mayRead`: whether the app may open the older file by itself. */
 export async function lookForOlder(shelf: DataShelf, path: string, seen: DatasetSummary, mayRead: (work: SavedSession) => boolean): Promise<Older | null> {
   const entry = olderOf(shelf, path, seen);
-  return entry ? { entry, changes: mayRead(entry.work) ? await compareWith(entry, path, seen) : null } : null;
+  if (!entry) return null;
+  if (!mayRead(entry.work)) return { entry, changes: null, again: null };
+  const older = { entry, changes: await compareWith(entry, path, seen), again: null };
+  return seemsNewer(older) ? older : { ...older, again: await sameAgain(entry, path, seen) };
 }
 
 /** Whether most people of the older file are here with their answers. The same people asked again answer in another way. */
-export function seemsNewer({ entry, changes }: Older): boolean {
+export function seemsNewer({ entry, changes }: Pick<Older, "entry" | "changes">): boolean {
   if (!changes) return false;
   const { old, matched, changed, columnsRemoved } = changes;
   const cells = changed.reduce((n, c) => n + c.cells, 0);

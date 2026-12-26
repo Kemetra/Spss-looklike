@@ -27,7 +27,7 @@ const within = (node: React.ReactNode, now: FileNow | null, preparedNow: DataTod
     <DataTodayContext.Provider value={{ files: () => now, old: old as DataToday["old"], preparedNow, again }}>{node}</DataTodayContext.Provider>
   </I18nProvider>
 );
-const notice = (data: string, items: AnalysisItem[], now: FileNow | null) => within(<DataNotice analysis={open(data)} onCheck={false} onOpenNew={onOpenNew} />, now, undefined, items.filter((i) => now && i.result.fileSha256 !== now.sha256));
+const notice = (data: string, items: AnalysisItem[], now: FileNow | null) => within(<DataNotice analysis={open(data)} onCheck={false} onCombine={vi.fn()} onOpenNew={onOpenNew} />, now, undefined, items.filter((i) => now && i.result.fileSha256 !== now.sha256));
 const buttons = () => screen.queryAllByRole("button").map((b) => b.textContent);
 
 it("first offers the new version of the file, and then to calculate the results from before", () => {

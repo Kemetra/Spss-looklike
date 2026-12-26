@@ -617,6 +617,20 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|v| json!(v))
                 .map_err(|e| e.to_string())
         }
+        "preview_measurements" => {
+            let how = serde_json::from_value(args["how"].clone()).map_err(|e| e.to_string())?;
+            svc.preview_measurements(&how)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
+        "combine_measurements" => {
+            let how = serde_json::from_value(args["how"].clone()).map_err(|e| e.to_string())?;
+            let seen: Vec<String> =
+                serde_json::from_value(args["seen"].clone()).map_err(|e| e.to_string())?;
+            svc.combine_measurements(&how, &req_s("dest")?, &seen)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
         other => Err(format!("Unknown bridge command: {other}")),
     };
     out
