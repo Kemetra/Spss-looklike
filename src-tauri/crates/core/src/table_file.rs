@@ -44,9 +44,9 @@ pub(crate) fn content<'a>(extension: &str, bytes: &'a [u8]) -> CoreResult<Conten
 /// UTF-16 without the mark at its start: one byte of each pair is zero in plain letters, digits and line
 /// ends, and always the same one. Together they are text and no other bytes.
 pub(crate) fn unmarked_utf16(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
-    let pairs = || bytes.chunks_exact(2).take(4096);
+    let pairs = || bytes.as_chunks::<2>().0.iter().take(4096);
     let is_text = |unit: u16| unit >= 0x20 || matches!(unit, 9 | 10 | 13);
-    let read = |unit: fn([u8; 2]) -> u16| pairs().all(|p| is_text(unit([p[0], p[1]])));
+    let read = |unit: fn([u8; 2]) -> u16| pairs().all(|&p| is_text(unit(p)));
     match (pairs().any(|p| p[0] == 0), pairs().any(|p| p[1] == 0)) {
         (false, true) if read(u16::from_le_bytes) => Some(encoding_rs::UTF_16LE),
         (true, false) if read(u16::from_be_bytes) => Some(encoding_rs::UTF_16BE),
