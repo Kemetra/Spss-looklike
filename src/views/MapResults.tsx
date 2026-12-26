@@ -202,7 +202,7 @@ export const MapResults: React.FC<{
                   </span>
                   {verdict ? (
                     <>
-                      <MiniResult result={first.item.result} />
+                      <MiniResult result={first.item.result} about={first.chosen.flatMap((f) => f.names)} />
                       <span className={verdict.yes ? "tm-verdict tm-yes" : "tm-verdict"}>
                         {verdict.text && (
                           <strong>

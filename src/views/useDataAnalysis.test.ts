@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest, Reading } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { DEFAULT_LOOK, changeLook } from "../look";
 import type { Combined, Place } from "../types/measurements";
@@ -706,6 +706,34 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading });
 });
 
+it("turns a table round as a new one, and goes back to how it was read before", async () => {
+  const { s, list } = await withList();
+  const preview = vi.mocked(api.previewDataset);
+  const look = async (token: string, reading: Reading | null, act_: () => Promise<unknown>) => {
+    preview.mockResolvedValueOnce({ ...file(token), fileName: "f.csv", reading, noticed: PLAIN });
+    await act(async () => void (await act_()));
+    return s.current.look!.summary;
+  };
+  const use = async (token: string, reading: Reading | null) => {
+    vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce({ ...file(token), fileName: "f.csv", reading });
+    await act(() => s.current.openLooked());
+  };
+  const [before, turned]: Reading[] = [{ header: 4, decimalComma: true }, { header: 2, decimalComma: true, turned: true }];
+  const first = await look("t", before, () => s.current.lookAt("/f.csv"));
+  await use("t", before);
+  // The row with the names was one of the table as it stood.
+  const other = await look("u", turned, () => s.current.turnRound("/f.csv", first));
+  expect(preview.mock.lastCall![1]!.reading).toMatchObject({ turned: true, header: null, decimalComma: true, answerOrder: 1, propose: true });
+  await look("t", before, () => s.current.turnRound("/f.csv", other));
+  expect(preview.mock.lastCall![1]!.reading).toEqual(before);
+  await look("u", turned, () => s.current.turnRound("/f.csv", first));
+  await use("u", turned);
+  expect(list().all.map((e) => e.work.reading)).toEqual([before, turned]);
+  // The table that is open now is the turned one, and its other side is still the first.
+  await look("t", before, () => s.current.turnRound("/f.csv", other));
+  expect(preview.mock.lastCall![1]!.reading).toEqual(before);
+});
+
 it("calls the columns by their questions or by their short names, and keeps the work with them", async () => {
   const { s, list } = await withList();
   const codes = ["a", "b", "c"];
@@ -909,6 +937,9 @@ it("puts two measurements into one new file, where what was decided about the fi
   act(() => s.current.measure(["before", "after"]));
   expect(s.current.measuring?.how.times.map((t) => [t.path, t.name])).toEqual([["/pre.csv", "before"]]);
   const how = { ...s.current.measuring!.how, times: [{ ...s.current.measuring!.how.times[0], by: "a" }, await s.current.timeFrom("/post.csv", null, "after", null)] };
+  // Two files of one study stand the same way.
+  await act(async () => void (await s.current.timeFrom("/post.csv", null, "after", { header: null, decimalComma: false, turned: true })));
+  expect(vi.mocked(api.previewDataset).mock.lastCall?.[1]?.reading).toMatchObject({ turned: true, propose: true });
 
   const each = (n: string, t: number): Place => ({ name: `${n} (${["before", "after"][t]})`, from: [n, n], time: t });
   const columns: Place[] = [{ name: "a", from: ["a", "a"], time: null }, each("b", 0), each("c", 0), each("b", 1), each("c", 1)];

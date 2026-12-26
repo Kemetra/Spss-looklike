@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
 import { describingLines } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
@@ -7,21 +7,26 @@ import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { quoted, shortList } from "../i18n/mends";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import { isScale, type Unfit } from "./axesInText";
+import { namesAsked } from "./mapNames";
 import { Answer, StepEditor } from "./MapParts";
 import { recordOf } from "./PlanPanel";
 import { leftOut } from "./planText";
 import { guessRange, itemColumns, questionName } from "./questionnaire";
+import { NameQuestions } from "./NameQuestions";
 import { NumberQuestions } from "./StepQuestions";
-import { formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
+import { analysesIn, formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
 import type { OutputItem } from "./outputs";
 import type { MapSession, ThesisMap } from "./useThesisMap";
 
 /** The columns of the steps: axes filled, plain columns outlined. */
 const Chips: React.FC<{ data: DatasetSummary; steps: MapStep[] }> = ({ data, steps }) => {
-  const keys = [...new Set(steps.flatMap((s) => keysOf(s.choices)))];
+  // Of an analysis that several hypotheses share, a hypothesis shows its own columns.
+  const keys = [...new Set(steps.flatMap((s) => keysOf((s.alone ?? s).choices)))];
   return (
     <ul className="tm-chips">
       {keys.map((key) => {
@@ -47,7 +52,8 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   const [low, high] = guessRange(all.filter((c) => axis.items.includes(c.key)));
   // An item that was unticked stays on the list, so that it can come back.
   const [seen, setSeen] = useState(axis.items);
-  const free = all.filter((c) => !seen.includes(c.key));
+  // An item with 99 among its answers would give the axis a range that no scale has.
+  const free = all.filter((c) => !seen.includes(c.key) && isScale([...all.filter((o) => axis.items.includes(o.key)), c]));
   return (
     <fieldset className="tm-axis-card">
       <legend>
@@ -168,7 +174,15 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
 };
 
 /** The map itself: every hypothesis with its columns, its analysis and, after the approval, its result. */
-export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: OutputItem[]; busy: boolean }> = ({ session, map, items, busy }) => {
+export const MapBoard: React.FC<{
+  session: MapSession;
+  map: ThesisMap;
+  items: OutputItem[];
+  busy: boolean;
+  onCheck: () => void;
+  /** Prepares the data without these answers, and gives back what went wrong. */
+  onNoAnswer: (answers: Unfit) => Promise<unknown>;
+}> = ({ session, map, items, busy, onCheck, onNoAnswer }) => {
   const { locale } = useI18n();
   const { map: t, results } = thesisMapText[locale];
   const { kinds } = dataAnalysisText[locale];
@@ -182,6 +196,25 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const whole = rows.filter((r) => r.steps.length > 0 && r.steps.every((s) => isReady(data, s, { ...answers, once: answers.once ?? true })));
   const missing = open ? leftOut(map.sections, [...rows.map((r) => r.text), ...map.removed.map((r) => r.row.text)]) : [];
   const waiting = (questions?.open ?? 0) > 0;
+  const shared = questions?.shared ?? [];
+  const nameOf = (key: string) => data.columns.filter((c) => c.key === key).map((c) => quoted(questionName(data, c), locale))[0] ?? "";
+  const unfit = map.unfit ?? [];
+  const [settling, setSettling] = useState(false);
+  const [notSettled, setNotSettled] = useState<unknown>(null);
+  const settle = async () => {
+    setSettling(true);
+    setNotSettled(null);
+    const error = await onNoAnswer(unfit);
+    setNotSettled(error);
+    if (error !== null) setSettling(false);
+  };
+  const free = !busy && session.busy === null;
+  useEffect(() => {
+    if (!settling || !stale || !free) return;
+    setSettling(false);
+    void session.redraw(words);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Drawn once, when the decision is in the data.
+  }, [settling, stale, free]);
   const coded = data.columns.flatMap((c) => (c.origin?.type === "coded" && map.codings.some((x) => x.columns.includes(c.origin?.type === "coded" ? c.origin.from : "")) ? [c.origin] : []));
   const scales = [...new Map(coded.map((o) => [JSON.stringify(o.answers), o.answers])).values()];
 
@@ -191,12 +224,21 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const gapOf = (row: MapRow) => (row.lacks ? t.lacks(row.lacks) : row.missing ? t.notFound(row.missing) : row.guess ? t.partRead : t.noStep);
 
   /** The analyses of the hypotheses that run, or that will once the questions are answered. */
-  const count = waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length;
+  const count = waiting ? analysesIn(whole.flatMap((r) => r.steps)).length : ready.length;
+  /** What the person said about the names of the plan belongs to the plan that is approved. */
+  const asked = namesAsked(map);
+  const measured = asked.flatMap(({ name, key }) => {
+    const items = map.axes.find((a) => a.key === key)?.items ?? [];
+    const names = [key, ...items].flatMap((k) => data.columns.filter((c) => c.key === k).map((c) => questionName(data, c)));
+    return key === undefined ? [] : [t.names.record(name, names[0] ?? null, names.slice(1))];
+  });
   const approve = () =>
     session.approve({
       record: [
         recordOf(rows.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, reason: reasonOf(s) })) })), data, items, locale, proposedBy),
         ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
+        ...(shared.length > 0 ? ["", ...shared.map((s) => t.shared.recorded(nameOf(s.outcome), s.answer === true ? t.shared.together : t.shared.alone))] : []),
+        ...(measured.length > 0 ? ["", t.names.recorded, ...measured.map((line) => `   ${line}`)] : []),
       ].join("\n"),
       title: assistantText[locale].plan.recordTitle,
       words,
@@ -205,7 +247,8 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const stateOf = (step: MapStep) => {
     if (step.state === "done") {
       const item = items.find((i) => i.id === step.itemId);
-      return item?.kind === "analysis" ? <MiniResult result={item.result} /> : <Check size={16} aria-hidden="true" />;
+      const about = step.alone && keysOf(step.alone.choices).flatMap((k) => data.columns.filter((c) => c.key === k).map((c) => c.name));
+      return item?.kind === "analysis" ? <MiniResult result={item.result} about={about} /> : <Check size={16} aria-hidden="true" />;
     }
     if (step.state === "failed") return <span className="tm-failed">{`${t.failed}: ${explainError(step.error, locale)}`}</span>;
     if (step.state === "running")
@@ -215,6 +258,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         </span>
       );
     if (!open) return <span className="tm-muted">{t.next}</span>;
+    if (shared.some((s) => s.answer === null && s.outcome === step.choices.outcome && step.choices.kind === "regression")) return <span className="tm-muted">{t.waitsAnswer}</span>;
     const fits = isReady(data, step, answers);
     return <span className="tm-muted">{fits ? t.waits : answers.once === false || !waiting ? t.cannot : t.waitsAnswer}</span>;
   };
@@ -314,11 +358,11 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         <div>
           <h1 className="page-title">{thesisMapText[locale].title}</h1>
           <p className="page-subtitle" role="status">
-            {t.summary(rows.length, whole.length)} {open && waiting && t.questionsLeft(questions!.open)}
+            {t.summary(rows.length, whole.length, asked.filter((n) => n.key === undefined).length)} {open && waiting && t.questionsLeft(questions!.open)}
           </p>
         </div>
         {open ? (
-          <button type="button" className="btn btn-primary btn-large" disabled={busy || stale || waiting || ready.length === 0} onClick={approve}>
+          <button type="button" className="btn btn-primary btn-large" disabled={busy || session.busy !== null || stale || waiting || ready.length === 0} onClick={approve}>
             <Play size={17} aria-hidden="true" />
             {t.approve(count && count + session.before.length)}
           </button>
@@ -329,9 +373,9 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         )}
       </div>
 
-      {session.error !== null && (
+      {(session.error ?? notSettled) !== null && (
         <p className="callout callout-err" role="alert">
-          {explainError(session.error, locale)}
+          {explainError(session.error ?? notSettled, locale)}
         </p>
       )}
       {stale && (
@@ -339,6 +383,20 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
           <span>{t.stale}</span>
           <button type="button" className="btn btn-sm" disabled={busy || session.busy !== null} onClick={() => session.redraw(words)}>
             {t.redraw}
+          </button>
+        </div>
+      )}
+      {open && !stale && unfit.length > 0 && (
+        <div className="callout callout-warn row-wrap" role="status">
+          <span>{t.unfit(shortList(data.columns.flatMap((c) => {
+            const values = unfit.filter((u) => u.column === c.key).map((u) => `\u2066${u.value}\u2069`);
+            return values.length > 0 ? [t.unfitOne(quoted(questionName(data, c), locale), shortList(values, locale))] : [];
+          }), locale))}</span>
+          <button type="button" className="btn btn-sm" disabled={!free || settling} onClick={() => void settle()}>
+            {t.unfitNone}
+          </button>
+          <button type="button" className="link" onClick={onCheck}>
+            {t.unfitLook}
           </button>
         </div>
       )}
@@ -350,6 +408,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         </p>
       )}
 
+      {open && session.file && <NameQuestions session={session} map={map} file={session.file} />}
       {open && questions && (questions.turn.length > 0 || questions.once || questions.twice.length > 0) && (
         <div className="tm-questions">
           {questions.turn.map(({ axis, item, answer }) => (
@@ -365,6 +424,31 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
           ))}
         </div>
       )}
+      {shared.map(({ outcome, rows: of, apart, answer }) => (
+        <Answer key={outcome} name={`tm-shared-${outcome}`} question={t.shared.question(of.length, nameOf(outcome))} value={answer} yes={t.shared.together} no={t.shared.alone} onChange={(v) => session.setTogether(outcome, v)}>
+          <div className="tm-means">
+            {answer !== false && (
+              <p>
+                <strong>{t.shared.together}:</strong> {t.shared.togetherMeans}
+              </p>
+            )}
+            {answer !== true && (
+              <p>
+                <strong>{t.shared.alone}:</strong> {t.shared.aloneMeans}
+              </p>
+            )}
+            {answer === true && apart.length > 0 && <p className="tm-muted">{t.shared.apart(apart.map(nameOf))}</p>}
+            {map.says ? (
+              <figure>
+                <figcaption>{t.shared.says(quoted(map.says.section, locale))}</figcaption>
+                <blockquote dir="auto">{map.says.text}</blockquote>
+              </figure>
+            ) : (
+              answer === null && <p className="tm-muted">{t.shared.unsure}</p>
+            )}
+          </div>
+        </Answer>
+      ))}
       {open && questions && (questions.askRole.length > 0 || questions.suspects.length > 0) && (
         <div className="sheet stack">
           <NumberQuestions name="tm" form={questions} choices={answers} change={({ roles, noAnswer }) => session.answer({ ...(roles && { roles }), ...(noAnswer && { noAnswer }) })} />

@@ -713,6 +713,28 @@ fn the_check_names_the_rows_as_the_spreadsheet_does() {
 }
 
 #[test]
+fn a_common_code_does_not_hide_a_mistake_in_typing() {
+    let mut text = "a1,a2,a3,a4,a5,a6\n".to_string();
+    for p in 0..60usize {
+        let answer = |i: usize| match (p, i) {
+            (0..=11, 1 | 4) => 99,
+            (30, 2) => 44,
+            _ => 1 + (p * 7 + i * (p % 4 + 1)) % 5,
+        };
+        let row: Vec<_> = (0..6).map(|i| answer(i).to_string()).collect();
+        text += &(row.join(",") + "\n");
+    }
+    let odd = |text: &str| -> Vec<(String, f64, &'static str)> {
+        let found = check(&open(text)).odd.into_iter();
+        found.map(|o| (o.column, o.value, o.reason)).collect()
+    };
+    let codes = [("V2".into(), 99.0, "code"), ("V5".into(), 99.0, "code")];
+    assert_eq!(odd(&text)[..2], codes);
+    assert_eq!(odd(&text)[2..], [("V3".into(), 44.0, "scale")]);
+    assert_eq!(odd(&text.replace("44", "4")), codes);
+}
+
+#[test]
 fn repeated_answers_are_found_in_spite_of_a_time_stamp() {
     let mut text = "time".to_string();
     for i in 1..=9 {

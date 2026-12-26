@@ -5,9 +5,11 @@ import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysi
 import type { Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, withDescription, withHypotheses, type Hypothesis } from "./chapter";
 import { describingLeft, type Describing } from "./chapterNeeds";
+import { saidBefore, withName, type Meaning } from "./mapNames";
 import type { OutputItem } from "./outputs";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
-import { NO_ANSWERS, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
+import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
+import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -38,6 +40,10 @@ export interface ThesisMap extends Drawing {
   describe: boolean;
   /** The descriptions that were approved, with what came of them. */
   before: DescribingStep[];
+  /** By outcome: whether its hypotheses are tested together, in one analysis. The answer can change what the data say, so nothing runs without it. */
+  together: Record<string, boolean>;
+  /** Where the plan itself says so. */
+  says: ReturnType<typeof saysTogether>;
   /** Rows that the person took out, to bring them back. */
   removed: { row: MapRow; at: number }[];
 }
@@ -59,7 +65,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const [plan, setPlan] = useState<PlanText | null>(null);
   const [questionnaire, setQuestionnaire] = useState<QuestionnaireText | null>(null);
   const [map, setMap] = useState<ThesisMap | null>(null);
-  const [busy, setBusy] = useState<"reading" | "drawing" | null>(null);
+  const [busy, setBusy] = useState<"reading" | "drawing" | "naming" | null>(null);
   const [error, setError] = useState<unknown>(null);
   /** The person wants to draw another map although the chapter has hypotheses already. */
   const [again, setAgain] = useState(false);
@@ -75,7 +81,13 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     if (now.current?.id === id) put(change(now.current));
   };
   /** A change by the person, possible until the approval. */
-  const edit = (change: (map: ThesisMap) => Partial<ThesisMap>) => map?.state === "open" && patch(map.id, (m) => ({ ...m, ...change(m) }));
+  const edit = (change: (map: ThesisMap) => Partial<ThesisMap>) =>
+    map?.state === "open" &&
+    patch(map.id, (m) => {
+      const next = { ...m, ...change(m) };
+      // Another hypothesis or another item can change which factors stand together.
+      return Object.keys(next.together).length > 0 ? { ...next, rows: withShared(next, next.together) } : next;
+    });
 
   // A map names the columns of one file.
   const file = data ? `${data.sha256}|${data.sheet}` : null;
@@ -111,13 +123,19 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const tick = (id: number, on: boolean) => plan && setPlan({ ...plan, ticked: on ? [...plan.ticked, id] : plan.ticked.filter((x) => x !== id) });
   const chosen = plan?.sections.filter((s) => plan.ticked.includes(s.id)) ?? [];
 
-  const draw = async (source: MapSource, sections: PlanSection[], words: Preparation["words"], describe = true) => {
+  const look = (p: Preparation) => api.tryPreparation(data!.token, p);
+  const against = (p: Preparation) => api.itemDirections(data!.token, p);
+  const draw = async (source: MapSource, sections: PlanSection[], words: Preparation["words"], describe = true, before: ThesisMap | null = null) => {
     if (!data) return;
     setBusy("drawing");
     setError(null);
     try {
-      const drawing = await drawMap(data, preparation, source, words, (p) => api.tryPreparation(data.token, p), (p) => api.itemDirections(data.token, p));
-      put({ ...drawing, id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], removed: [] });
+      let drawing = await drawMap(data, preparation, source, words, look, against);
+      for (const [name, means] of before ? saidBefore(before, drawing) : []) drawing = { ...drawing, ...(await withName(data, preparation, drawing, name, means, words, look, against)) };
+      // The columns of the new map can have other keys, and the names stay.
+      const said = new Map(before?.data.columns.flatMap((c) => (c.key in before.together ? [[c.name, before.together[c.key]]] : [])));
+      const together = Object.fromEntries(drawing.data.columns.flatMap((c) => (said.has(c.name) ? [[c.key, said.get(c.name)!]] : [])));
+      put({ ...drawing, rows: withShared(drawing, together), id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], together, says: saysTogether(plan?.sections ?? sections), removed: [] });
       setAgain(false);
     } catch (e) {
       setError(e);
@@ -130,14 +148,34 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   /** The app reads the hypotheses itself, and looks for the axes in the questionnaire and in the whole plan. */
   const drawAlone = (words: Preparation["words"]) => draw(sourceOfPlan(chosen, fileName, [...(questionnaire?.lines ?? []), ...(plan?.sections.flatMap((s) => [s.title, ...s.lines]) ?? [])]), chosen, words);
   /** The same reply for data that were prepared in another way since. Nothing is sent again. */
-  const redraw = (words: Preparation["words"]) => map && draw(map.source, map.sections, words, map.describe);
+  const redraw = (words: Preparation["words"]) => map && draw(map.source, map.sections, words, map.describe, map);
+  /** What a name of the plan is in the file. The hypotheses that speak of it are read again. */
+  const sayName = async (name: string, means: Meaning, words: Preparation["words"]) => {
+    setBusy("naming");
+    setError(null);
+    try {
+      for (let from = now.current; data && from?.state === "open"; from = now.current) {
+        const next = await withName(data, from.base, { ...from, rows: eachAlone(from.rows) }, name, means, words, look, against);
+        // The person may have changed the map meanwhile, and then it is done again.
+        if (now.current !== from) continue;
+        put({ ...from, ...next, rows: withShared(next, from.together) });
+        break;
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const editRow = (id: string, change: (row: MapRow) => Partial<MapRow>) => edit((m) => ({ rows: m.rows.map((r) => (r.id === id ? { ...r, ...change(r) } : r)) }));
   const editAxis = (key: string, change: (axis: MapAxis) => Partial<MapAxis>) => edit((m) => ({ axes: m.axes.map((a) => (a.key === key ? { ...a, ...change(a) } : a)) }));
 
-  const questions = map ? questionsOf(map, map.answers) : null;
+  const asked = map ? questionsOf(map, map.answers) : null;
+  const shared = map?.state === "open" ? sharedOutcomes(map).map((s) => ({ ...s, answer: map.together[s.outcome] ?? null })) : [];
+  const questions = asked && { ...asked, shared, open: asked.open + shared.filter((s) => s.answer === null).length };
   const steps = map?.rows.flatMap((r) => r.steps) ?? [];
-  const ready = map ? steps.filter((s) => isReady(map.data, s, map.answers)) : [];
+  const ready = map ? analysesIn(steps.filter((s) => isReady(map.data, s, map.answers))) : [];
   /** What describes the study of these steps, without what the chapter has already. */
   const describing = (of: ThesisMap, columns: DatasetSummary): DescribingStep[] => {
     const wanted = of.rows.flatMap((r) => r.steps).filter((s) => isReady(columns, s, { ...of.answers, once: of.answers.once ?? true }));
@@ -175,9 +213,10 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       return patch(id, (m) => ({ ...m, state: "open" }));
     }
     outputs.addText(record, title);
-    const places: { row: MapRow | null; step: MapStep }[] = [
-      ...first.map(({ step }) => ({ row: null, step })),
-      ...map.rows.flatMap((row) => row.steps.filter((s) => ready.includes(s)).map((step) => ({ row, step }))),
+    // Hypotheses with the same analysis share its one result.
+    const places: { rows: MapRow[]; step: MapStep }[] = [
+      ...first.map(({ step }) => ({ rows: [], step })),
+      ...ready.map((step) => ({ rows: map.rows.filter((r) => r.steps.some((s) => sameChoices(s.choices, step.choices))), step })),
     ];
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
@@ -187,29 +226,31 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       const own = chapter.hypotheses.length === 0 ? { ...chapter, feminine: map.sections.some((s) => /فرضي/.test(s.title)) || (chapter.feminine && !map.sections.some((s) => /فروض|فرض/.test(s.title))) } : chapter;
       return missing.length > 0 ? withHypotheses(own, missing, items) : own;
     });
-    const set = (step: MapStep, change: Partial<MapStep>) => {
-      const next = (s: MapStep) => (s.choices === step.choices ? { ...s, ...change } : s);
-      patch(id, (m) => ({ ...m, before: m.before.map((d) => ({ ...d, step: next(d.step) })), rows: m.rows.map((r) => ({ ...r, steps: r.steps.map(next) })) }));
+    const set = ({ rows, step }: (typeof places)[number], change: Partial<MapStep>) => {
+      if (rows.length === 0) return patch(id, (m) => ({ ...m, before: m.before.map((d) => (d.step.choices === step.choices ? { ...d, step: { ...d.step, ...change } } : d)) }));
+      patch(id, (m) => ({ ...m, rows: m.rows.map((r) => ({ ...r, steps: r.steps.map((s) => (sameChoices(s.choices, step.choices) ? { ...s, ...change } : s)) })) }));
     };
     await session.runSteps(
       places.map(({ step }) => answered(step.choices, answers)),
       {
         stopped: () => stopping.current,
-        start: (n) => set(places[n].step, { state: "running" }),
+        start: (n) => set(places[n], { state: "running" }),
         end: (n, outcome) => {
-          const { row, step } = places[n];
-          if ("error" in outcome) return set(step, { state: "failed", error: outcome.error });
+          const { rows, step } = places[n];
+          if ("error" in outcome) return set(places[n], { state: "failed", error: outcome.error });
           const { itemId } = outcome;
-          set(step, { state: "done", itemId });
+          set(places[n], { state: "done", itemId });
           if (!itemId) return;
-          if (!row) return outputs.changeChapter((chapter, items) => withDescription(chapter, itemId, items));
+          if (rows.length === 0) return outputs.changeChapter((chapter, items) => withDescription(chapter, itemId, items));
           outputs.changeChapter((chapter, items) => {
             const itemOf = (key: string) => items.find((i) => i.id === key);
-            const link = { ...newLink(itemId), expected: directionOf(row.text, step.choices.kind) };
             return {
               ...chapter,
-              // An older answer to the same question gives way. It stays in Output.
-              hypotheses: chapter.hypotheses.map((h) => (sameHypothesis(h.text, row.text) ? { ...h, results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), link] } : h)),
+              hypotheses: chapter.hypotheses.map((h) => {
+                const row = rows.find((r) => sameHypothesis(h.text, r.text));
+                // An older answer to the same question gives way. It stays in Output.
+                return row ? { ...h, results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), { ...newLink(itemId), expected: directionOf(row.text, step.choices.kind) }] } : h;
+              }),
             };
           });
         },
@@ -219,21 +260,25 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   return {
+    /** The open file as it is, without what the map would add to it. */
+    file: data,
     plan, questionnaire, map, busy, error, again, chosen, questions, ready, stale, offered, before,
-    readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, approve,
+    readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
     answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
+    /** Whether the hypotheses about this outcome are tested together. */
+    setTogether: (outcome: string, on: boolean) => edit((m) => ({ together: { ...m.together, [outcome]: on } })),
     turn: (item: string, answer: boolean) => edit((m) => ({ axes: m.axes.map((a) => (!a.own && item in a.turn ? { ...a, turn: { ...a.turn, [item]: answer } } : a)) })),
     setItems: (axis: string, items: string[]) => editAxis(axis, () => ({ items })),
-    /** Puts a step in the place of another, or after the others. Without choices the step goes. */
+    /** Puts a step in the place of another, or after the others. Without choices the step goes. The app does not read this hypothesis again. */
     setStep: (row: string, at: number | null, choices: Choices | null) =>
-      editRow(row, (r) => ({ steps: at === null ? [...r.steps, ...(choices ? [newStep(choices)] : [])] : r.steps.flatMap((s, i) => (i === at ? (choices ? [newStep(choices)] : []) : [s])) })),
+      editRow(row, (r) => ({ own: true, missing: undefined, steps: at === null ? [...r.steps, ...(choices ? [newStep(choices)] : [])] : r.steps.flatMap((s, i) => (i === at ? (choices ? [{ ...newStep(choices), ...(s.alone && { apart: true as const }) }] : []) : [s])) })),
     addRow: ({ text, kind, section }: FoundHypothesis) =>
       edit((m) => {
         const found = { text, kind, section, lacks: "" };
-        return { rows: [...m.rows, m.source.from === "app" ? rowRead(m.data, found) : newRow(found)] };
+        return { rows: [...m.rows, m.source.from === "app" ? rowRead(m.data, found, m.names) : newRow(found)] };
       }),
     removeRow: (id: string) =>
       edit((m) => {

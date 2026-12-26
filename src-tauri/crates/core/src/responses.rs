@@ -188,6 +188,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         sheet,
         None,
         false,
+        false,
         cell_text_with_time,
     )?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.

@@ -183,6 +183,19 @@ fn a_score_that_forgot_the_turned_copy_says_so() {
 }
 
 #[test]
+fn a_code_that_the_score_left_out_is_not_said_to_count() {
+    let mut rows = people(6000, 6);
+    (0..36).for_each(|i| rows[i * 20 + 1][2] = Some(99.0));
+    let without = |r: &[Option<f64>]| r.iter().map(|v| v.filter(|v| *v < 9.0)).collect::<Vec<_>>();
+    let data = with_scores(rows, &["A"], |r| vec![mean(&without(r))]);
+    let a = score(&data, "A").unwrap();
+    assert_eq!(
+        (a.differing_total, a.differing.len(), a.codes_counted),
+        (36, 30, 0)
+    );
+}
+
+#[test]
 fn a_code_for_no_answer_that_counts_in_the_score_is_noticed() {
     let mut rows = people(60, 6);
     rows[4][2] = Some(99.0);

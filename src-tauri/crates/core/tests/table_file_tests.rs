@@ -40,6 +40,7 @@ const NEW: Option<Reading> = Some(Reading {
     answer_order: thesis_studio_core::order::LATEST,
     arabic_letters: false,
     label_names: true,
+    turned: false,
     propose: true,
 });
 
@@ -593,4 +594,196 @@ fn a_name_stays_whole_where_the_short_one_says_too_little() {
         assert_eq!(names(&data).join(","), heads, "{why}");
         assert_eq!((noticed.under_one_question, data.summary.reading), (0, None), "{why}");
     }
+}
+
+/// Questions in rows and people in columns, as a person writes it who thinks of the questions first. The
+/// questions can have numbers before them, and empty columns can stand before all that.
+fn on_its_side(numbered: bool, empty: usize) -> Vec<u8> {
+    let people = |cell: &dyn Fn(usize) -> String| (0..14).map(cell).collect::<Vec<_>>();
+    let marks = |n: usize| people(&|i| (1 + i * n % 5).to_string());
+    let rows = [
+        ("", "نتائج الاستبيان", vec![]),
+        ("م", "العبارة", people(&|i| format!("مبحوث {}", i + 1))),
+        ("1", "العمر", people(&|i| (20 + i).to_string())),
+        (
+            "2",
+            "النوع",
+            people(&|i| ["ذكر", "أنثى"][i % 2].to_string()),
+        ),
+        ("", "القسم الثاني", vec![]),
+        ("3", "أشعر بالرضا عن عملي", marks(2)),
+        ("5", "راتبي مناسب لجهدي", marks(3)),
+        ("6", "أفكر في ترك العمل", marks(4)),
+    ];
+    let rows = rows.iter().map(|(number, question, answers)| {
+        let mut row = vec![""; empty];
+        row.extend(numbered.then_some(*number));
+        row.push(question);
+        row.extend(answers.iter().map(String::as_str));
+        row
+    });
+    let rows: Vec<Vec<&str>> = rows.collect();
+    sheet(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>())
+}
+
+#[test]
+fn a_table_on_its_side_is_seen_and_turned_when_the_person_says_so() {
+    let table = file("t.xlsx", on_its_side(false, 0));
+    let (data, noticed) = look(&table);
+    assert!(noticed.on_its_side);
+    assert_eq!(data.summary.rows, 5 + 1);
+
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (data, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert!(!noticed.on_its_side);
+    assert!(data.summary.reading.as_ref().unwrap().turned);
+    assert_eq!(data.summary.rows, 14);
+    assert_eq!(
+        names(&data),
+        [
+            "الشخص",
+            "العمر",
+            "النوع",
+            "أشعر بالرضا عن عملي",
+            "راتبي مناسب لجهدي",
+            "أفكر في ترك العمل"
+        ]
+    );
+    assert_eq!(data.summary.columns[1].kind, ColumnKind::Numeric);
+    assert_eq!(data.summary.columns[2].kind, ColumnKind::Text);
+    // The first person stands in column B, which is the second.
+    assert_eq!((noticed.names_row, noticed.top[1].number), (Some(1), 2));
+    assert_eq!(noticed.top[1].cells[0], "مبحوث 1");
+
+    // The same people when the work is opened again.
+    let again = open(&table, data.summary.reading);
+    assert_eq!((names(&again), again.summary.rows), (names(&data), 14));
+}
+
+#[test]
+fn numbers_before_the_questions_do_not_become_their_names() {
+    let table = file("t.xlsx", on_its_side(true, 0));
+    assert!(look(&table).1.on_its_side);
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (data, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!(noticed.names_row, Some(2));
+    assert_eq!((data.summary.rows, names(&data)[1]), (14, "العمر"));
+    // Excel counts the empty columns too.
+    let table = file("t.xlsx", on_its_side(true, 2));
+    let (_, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!((noticed.names_row, noticed.top[1].number), (Some(4), 5));
+}
+
+#[test]
+fn a_usual_table_is_not_said_to_stand_on_its_side() {
+    let mut text = "الرقم,النوع,العمر,س1,س2,س3\n".to_string();
+    (1..=20).for_each(|i| {
+        text += &format!(
+            "{i},{},{},{},{},3\n",
+            ["ذكر", "أنثى"][i % 2],
+            20 + i,
+            1 + i % 5,
+            1 + i % 4
+        )
+    });
+    let table = file("t.csv", &text);
+    assert!(!look(&table).1.on_its_side);
+    assert!(!open(&table, None).summary.reading.is_some_and(|r| r.turned));
+}
+
+/// What the file holds of cells without a result: the column, the error, how many, and the first rows.
+fn without_result(noticed: &Noticed) -> Vec<(&str, &str, usize, &[usize])> {
+    let cells = noticed.without_result.iter();
+    cells
+        .map(|c| (c.column.as_str(), c.error.as_str(), c.cells, &c.rows[..]))
+        .collect()
+}
+
+/// Answers of ten people, and a mean in each row. `results` is what Excel wrote for the means.
+fn with_formulas(results: impl Fn(u32) -> &'static str) -> File {
+    use rust_xlsxwriter::{Formula, Workbook};
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.write_row(0, 0, ["age", "q1", "q2", "mean"]).unwrap();
+    for r in 1..=10 {
+        for c in 0..3 {
+            sheet
+                .write_number(r, c, f64::from(r + u32::from(c)))
+                .unwrap();
+        }
+        let mean = Formula::new(format!("=AVERAGE(B{0}:C{0})", r + 1));
+        sheet
+            .write_formula(r, 3, mean.set_result(results(r)))
+            .unwrap();
+    }
+    file("t.xlsx", book.save_to_buffer().unwrap())
+}
+
+#[test]
+fn an_error_that_excel_wrote_is_named_with_its_rows() {
+    let wrong = with_formulas(|r| if r % 2 == 0 { "#DIV/0!" } else { "2.5" });
+    let (data, noticed) = look(&wrong);
+    assert_eq!(
+        without_result(&noticed),
+        [("mean", "#DIV/0!", 5, &[3, 5, 7][..])]
+    );
+    assert_eq!(data.summary.columns[3].missing, 5);
+    assert!(look(&with_formulas(|_| "2.5")).1.without_result.is_empty());
+}
+
+#[test]
+fn formulas_that_nobody_calculated_are_told_from_empty_answers() {
+    // A program that is not Excel writes the formula alone, or an empty value beside it.
+    for nothing in ["", "<v></v>", "<v/>"] {
+        let File(_dir, path) = with_formulas(|_| "2.5");
+        let mut book = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut parts = vec![];
+        for i in 0..book.len() {
+            let mut part = book.by_index(i).unwrap();
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+            parts.push((
+                part.name().to_string(),
+                text.replace("<v>2.5</v>", nothing).into_bytes(),
+            ));
+        }
+        let parts: Vec<(&str, &[u8])> = parts.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+        let (data, noticed) = look(&file("t.xlsx", zip(&parts)));
+        assert_eq!(without_result(&noticed), [("mean", "", 10, &[2, 3, 4][..])]);
+        assert_eq!(data.summary.columns[3].valid, 0);
+    }
+    // A formula can give an empty text, as `=IF(A2="","",A2)` does.
+    assert!(look(&with_formulas(|_| "")).1.without_result.is_empty());
+}
+
+#[test]
+fn errors_go_with_their_column_when_the_table_is_turned() {
+    use rust_xlsxwriter::{Formula, Workbook};
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.write(0, 1, "Survey").unwrap();
+    for (r, question) in ["Age", "Score"].iter().enumerate() {
+        sheet.write(r as u32 + 1, 1, *question).unwrap();
+        for c in 2..9 {
+            sheet.write(r as u32 + 1, c, f64::from(c)).unwrap();
+        }
+    }
+    let wrong = Formula::new("=1/0").set_result("#DIV/0!");
+    sheet.write_formula(2, 4, wrong).unwrap();
+    let table = file("t.xlsx", book.save_to_buffer().unwrap());
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (_, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!(
+        without_result(&noticed),
+        [("Score", "#DIV/0!", 1, &[5][..])]
+    );
 }

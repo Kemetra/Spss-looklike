@@ -33,7 +33,7 @@ export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
 /** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "arabicLetters", "answerOrder"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "arabicLetters", "answerOrder"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
@@ -48,9 +48,9 @@ export function entryFor(shelf: DataShelf, file: FilePlace): DataEntry | undefin
   return all.find((e) => e.id === shelf.open) ?? all.find((e) => e.from === null) ?? all[0];
 }
 
-/** What was opened of a file before, whichever way it was read: the open entry, else the one that was added last. */
-export const readBefore = (shelf: DataShelf, path: string, sheet: string | null | undefined): DataEntry | undefined => {
-  const all = shelf.all.filter(({ from, work }) => from === null && work.source.type === "file" && samePlace(work.source.path, path) && (!sheet || work.sheet === sheet));
+/** What was opened of a file before, whichever way it was read or only on the side of `turned`: the open entry, else the one that was added last. */
+export const readBefore = (shelf: DataShelf, path: string, sheet: string | null | undefined, turned?: boolean): DataEntry | undefined => {
+  const all = shelf.all.filter(({ from, work }) => from === null && work.source.type === "file" && samePlace(work.source.path, path) && (!sheet || work.sheet === sheet) && (turned === undefined || (work.reading?.turned ?? false) === turned));
   return all.find((e) => e.id === shelf.open) ?? all.at(-1);
 };
 

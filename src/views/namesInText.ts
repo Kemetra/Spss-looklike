@@ -1,7 +1,6 @@
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { ownName } from "./analysisChoices";
-import { FILTER, olderScores } from "./foundScores";
-import { plainText } from "./questionnaire";
+import { olderScores, spareColumns } from "./foundScores";
+import { isUsualAnswer, plainText } from "./questionnaire";
 
 /** Finds the columns of a file in a sentence, in Arabic and in English, from their names and their answers. What could be two columns is neither. */
 
@@ -112,10 +111,25 @@ const GENDER = KNOWN_WORDS[0];
 const sameWord = (a: NameWord, b: NameWord) => a.some((x) => b.includes(x));
 const sameName = (a: NameWord[], b: NameWord[]) => a.length === b.length && a.every((w, i) => sameWord(w, b[i]));
 
+/** The words of a name that tell what it is about, each with its readings. */
+export const telling = (name: string): string[][] => nameWords(name).filter((w) => !w.some((s) => NEEDS_MORE.has(s)));
+
+/** What the person said about a name of the plan: the column that measures it, or null when the file has nothing for it. */
+export interface Named {
+  name: string;
+  key: string | null;
+}
+/** Whether two texts name one thing: "بالرضا الوظيفي" and "الرضا الوظيفي". */
+export const isSameName = (a: string, b: string) => plainText(a) === plainText(b) || sameName(nameWords(a), nameWords(b));
+
 /** A column with the names that a sentence may give it. */
 export interface Candidate {
   column: DataColumn;
   score: boolean;
+  /** Its answers go up in steps, although they are words. */
+  ordered: boolean;
+  /** The names that the person gave it. They win over every other column with such a name. */
+  given: NameWord[][];
   own: NameWord[][];
   other: NameWord[][];
   /** The words of its answers that tell them apart, for a column with a few answers. */
@@ -151,26 +165,27 @@ function namesOf(name: string): string[] {
 /** Every name that the file has for a column. A short name of one or two letters is too little to look for in a sentence. */
 const textsOf = ({ name, description, code }: DataColumn) => [name, description ?? "", code && code.length > 2 ? code : ""].filter(Boolean);
 
-/** The columns that a hypothesis can speak of: the scores of the axes, and what is not an item of one. */
-export function candidatesOf(data: DatasetSummary): Candidate[] {
+/** The columns that a hypothesis can speak of: the scores of the axes, what is not an item of one, and those that the person named. */
+export function candidatesOf(data: DatasetSummary, names: Named[] = []): Candidate[] {
   const items = new Set(data.columns.flatMap((c) => (c.origin?.type === "score" ? c.origin.items : [])));
   const from = (c: DataColumn) => (c.origin?.type === "reversed" || c.origin?.type === "coded" ? c.origin.from : null);
   // An axis takes the place of the score that somebody made of the same items, and a turned copy in the file is an item too.
   const older = olderScores(data);
-  for (const c of data.columns) if (ownName(c) === FILTER) items.add(c.key);
-  for (const { column } of [...(data.found?.copies ?? []), ...[...older.values()].map((c) => ({ column: c.key }))]) items.add(column);
+  for (const key of spareColumns(data)) items.add(key);
   for (const c of data.columns) if (items.has(c.key) && from(c)) items.add(from(c)!);
   // An item that was turned round came from its numbers, and those from its words.
   for (const c of data.columns) if (items.has(c.key) && from(c)) items.add(from(c)!);
   return data.columns.flatMap((column) => {
     const score = column.origin?.type === "score";
-    if ((column.origin !== null && !score) || items.has(column.key) || column.valid === 0 || column.distinct < 2) return [];
+    const given = names.filter((n) => n.key === column.key).map((n) => nameWords(n.name));
+    if ((given.length === 0 && ((column.origin !== null && !score) || items.has(column.key))) || column.valid === 0 || column.distinct < 2) return [];
     if (column.kind === "text" && column.answers.length === 0) return [];
     const own = [column, older.get(column.key)].flatMap((c) => (c ? textsOf(c) : [])).flatMap(namesOf).map(nameWords).filter((n) => n.length > 0);
     const first = (name: NameWord[], phrase: NameWord[]) => name.length > phrase.length && (phrase.every((w, i) => sameWord(w, name[i])) || phrase.every((w, i) => sameWord(w, name[name.length - phrase.length + i])));
     const known = score ? undefined : KNOWN_WORDS.find((k) => k.names.some((phrase) => own.some((name) => sameName(name, phrase)))) ?? KNOWN_WORDS.find((k) => column.kind === "text" && k.names.some((phrase) => !(phrase.length === 1 && phrase[0].some((w) => NEEDS_MORE.has(w))) && own.some((name) => first(name, phrase))));
     const group = !score && column.distinct <= FEW && (column.kind === "text" || column.labelled || column.distinct === 2 || (known?.groups ?? false));
-    return [{ column, score, own, other: known?.names ?? [], answers: !group ? [] : known === GENDER ? KINDS.map((kind) => [kind.map(stem)]) : answersOf(column), group }];
+    const ordered = given.length > 0 && column.distinct > 2 && (data.columns.some((c) => c.origin?.type === "coded" && c.origin.from === column.key) || (column.labelled && column.answers.every((a) => isUsualAnswer(a.text))));
+    return [{ column, score, ordered, given, own, other: known?.names ?? [], answers: !group ? [] : known === GENDER ? KINDS.map((kind) => [kind.map(stem)]) : answersOf(column), group }];
   });
 }
 
@@ -199,9 +214,9 @@ function nameAt(words: Word[], start: number, name: NameWord[], free: (i: number
 
 /** Every column that the sentence names in full. `cue`: words that build the sentence, and name a column only with others. */
 export function namedIn(words: Word[], candidates: Candidate[], cue: (i: number) => boolean): Place[] {
-  const found: (Place & { size: number; own: boolean })[] = [];
+  const found: (Place & { size: number; own: number })[] = [];
   for (const candidate of candidates)
-    for (const [own, names] of [[true, candidate.own], [false, candidate.other]] as const)
+    for (const [own, names] of [[3, candidate.given], [1, candidate.own], [0, candidate.other]] as const)
       for (const name of names)
         for (let from = 0; from < words.length; from++) {
           const to = nameAt(words, from, name, () => true);
@@ -209,8 +224,8 @@ export function namedIn(words: Word[], candidates: Candidate[], cue: (i: number)
           if (name.length === 1 && (cue(from) || (name[0].some((n) => NEEDS_MORE.has(n)) && goesOn(words, to, cue)))) continue;
           found.push({ candidate, from, to, lead: leadOf(words[from], says(words[from], name[0])!), size: name.length, own });
         }
-  // The longest name first; of two that are as long, the column that has the name itself, and then an axis.
-  const rank = (p: (typeof found)[number]) => p.size * 4 + Number(p.own) * 2 + Number(p.candidate.score);
+  // The longest name first; of two that are as long, the one that the person gave, then the column that has the name itself, and then an axis.
+  const rank = (p: (typeof found)[number]) => p.size * 8 + p.own * 2 + Number(p.candidate.score);
   found.sort((a, b) => rank(b) - rank(a) || a.from - b.from);
   const places: Place[] = [];
   const taken = new Set<number>();

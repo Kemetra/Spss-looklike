@@ -50,6 +50,7 @@ pub mod spss_trial;
 pub mod spv_file;
 pub mod table_file;
 mod table_shape;
+mod table_side;
 pub mod themes;
 pub mod thesis_file;
 

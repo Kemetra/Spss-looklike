@@ -546,6 +546,7 @@ const WorkspaceApp: React.FC = () => {
             onCode={showCode}
             onChapter={showChapter}
             onData={() => openMenu("data")}
+            onCheck={() => { openMenu("data"); setTab("check"); }}
             onSettings={() => openMenu("settings")}
             onAsk={ask}
             onQuestion={askResults}

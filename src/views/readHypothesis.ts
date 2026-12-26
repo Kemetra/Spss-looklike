@@ -7,7 +7,7 @@ import type { StepForm } from "./thesisMap";
 /** Reads what a hypothesis asks for from its own words, without an assistant. It proposes only what the words say plainly; the rest is the person's to choose. */
 
 /** Why the app proposes an analysis; the page has the words for it. */
-export type Why = "relation" | "groups" | "amount" | "categories" | "effect" | "effectGroups" | "twoAnswers" | "mediator" | "moderator" | "together" | "beforeAfter" | "level";
+export type Why = "relation" | "groups" | "amount" | "categories" | "effect" | "effectGroups" | "twoAnswers" | "mediator" | "moderator" | "together" | "beforeAfter" | "level" | "held";
 export type ReadStep = StepForm & { why: Why };
 export interface Reading {
   steps: ReadStep[];
@@ -46,7 +46,9 @@ const CUES: [Cue, string][] = [
   // Who acts on what.
   ["AFFECTED", `${YT}تاثر(?:ون)?|متاثره?|(?:is|are|was|were|be|been)(?: \\p{L}+ly)? (?:affected|influenced|predicted|explained|determined|driven|shaped|improved|reduced)|(?:depends?|dependent)(?= (?:up)?on )|${YT}(?:عتمد|توقف)(?= علي )`],
   ["PREDICTING", `${J}تنب(?:ؤ|و|وء|ا)|predicting|prediction`],
-  ["AFFECT", `${J}(?:اثرا?|اثار|تاثيرا?|تاثيرات|اسهاما?|مساهمه|دورا?|فاعليه|فعاليه|انعكاسا?)|${YT}(?:ؤثر|وثر|ؤثرون|ؤثران|سهم|سهمان|ساهم|فسر|ؤدي|ودي|عزز|حسن|زيد|قلل|خفض|رفع|نمي|لعب|تنبا|نبئ|دعم|نعكس|ضعف)|منبئا?|منبئه`],
+  ["AFFECT", `${J}(?:اثرا?|اثار|تاثيرا?|تاثيرات|اسهاما?|مساهمه|فاعليه|فعاليه|انعكاسا?)|${YT}(?:ؤثر|وثر|ؤثرون|ؤثران|سهم|سهمان|ساهم|فسر|ؤدي|ودي|عزز|حسن|زيد|قلل|خفض|رفع|نمي|لعب|تنبا|نبئ|دعم|نعكس|ضعف)|منبئا?|منبئه`],
+  // "وضوح الدور" and "صراع الدور" are names.
+  ["AFFECT", `[وف]?[بلك]?دورا?|${J}دور(?= الذي)`],
   ["AFFECT", `${YT}(?:قلل|زيد|رفع|حسن|عزز|حد|خفف|خفض) من`],
   ["AFFECT", "effects?|affects?|impacts?|influences?|predicts?|predictors?|determines?|determinants?|improves?|increases?|decreases?|reduces?|enhances?|contributes?|contributions?|leads?|roles?|explains?|drives?|shapes?|promotes?|strengthens?|weakens?|fosters?"],
   ["RELATE", `${J}(?:علاقه|علاقات(?= .*بين)|ارتباطا?|ارتباطيه|مرتبطه?|اقتران|صله)|${YT}رتبطا?|كلما|relationships?|relations?|related|relates?|associat(?:ed|ion|ions|e|es)|correlat(?:ed|ion|ions|e|es)|link(?:ed|s)?|connect(?:ed|ion)`],
@@ -77,6 +79,8 @@ const NOTHING = new Set(
     .split(" ")
     .map(plainText),
 );
+/** Of these, the ones that begin a name when another word follows: "study pressure", "positive thinking". */
+const BEGINS = new Set(["study", "group", "personal", "positive", "negative"]);
 const COMPILED = CUES.map(([cue, words]) => [cue, new RegExp(`(?<=^| )(?:${words})(?= |$)`, "gu")] as const);
 
 interface Node {
@@ -110,6 +114,8 @@ function cuesOf(words: Word[], taken: Set<number>): (Cue | null)[] {
   return cues;
 }
 
+/** Words that begin with "و" themselves. In every other one it is "and": "وجودة النوم". */
+const OWN_AND = /^و(?:ظيف|ظائف|عي|عود|قت|قائ|لاء|لاي|لاد|سائل|سيل|سط|سيط|سم|اقع|اجب|اعي|اضح|احد|الد|حد|حيد|زن|زار|زير|ضوح|ضع|جدان|جود$|جه|ثوق|ثائق|ثيق|رش|راث|رق|طن|فاء|فير|فاه|صول|صف|كال|كيل|تير|باء|بائ|د[يو]|شا|هم|هن)/;
 const LEADS: Record<string, Cue> = { و: "AND", ف: "AND", ب: "BY", ل: "OF" };
 const lead = (letters: string): Cue[] => [...letters].flatMap((l) => LEADS[l] ?? []);
 
@@ -136,8 +142,10 @@ function sketchOf(text: string, candidates: Candidate[]): Sketch {
     said.push(`#${same >= 0 ? same : nodes.push(n) - 1}`);
   };
   let run: number[] = [];
+  /** Words of which the first letter is "and". */
+  const joinedTo = new Set<number>();
   const close = () => {
-    if (run.length > 0) node({ place: null, text: [bare(words[run[0]]), ...words.slice(run[0] + 1, run.at(-1)! + 1).map((w) => w.raw)].join(" ") });
+    if (run.length > 0) node({ place: null, text: [joinedTo.has(run[0]) ? words[run[0]].raw.slice(1) : bare(words[run[0]]), ...words.slice(run[0] + 1, run.at(-1)! + 1).map((w) => w.raw)].join(" ") });
     run = [];
   };
   for (let i = 0; i < words.length; i++) {
@@ -174,16 +182,23 @@ function sketchOf(text: string, candidates: Candidate[]): Sketch {
       continue;
     }
     // "الإيجابي" says nothing about an effect, but it is a part of "التفكير الإيجابي".
-    if ((NOTHING.has(plain) && !(run.length > 0 && plain.startsWith("ال"))) || (isEmptyWord(plain) && run.length === 0)) {
+    const next = words[i + 1];
+    const begins = BEGINS.has(plain) && next && !words[i].ends && !taken.has(i + 1) && cues[i + 1] === null && !NOTHING.has(next.plain) && !isEmptyWord(next.plain);
+    if ((NOTHING.has(plain) && !begins && !(run.length > 0 && plain.startsWith("ال"))) || (isEmptyWord(plain) && run.length === 0)) {
       // "وعدد" and "بعدد" still join what follows.
       const letters = leadOf(words[i], [...words[i].stems].at(-1)!);
       if (letters && isEmptyWord(plain) && !NOTHING.has(plain)) said.push(...lead(letters));
       continue;
     }
     const joined = /^(?:وال|فال)/.test(plain) ? "و" : /^(?:بال|وبال)/.test(plain) ? "ب" : /^(?:لل|ولل)/.test(plain) ? "ل" : "";
-    if (joined) {
+    // A name without "ال" may be joined too, and only what stands before it can tell.
+    const and = !joined && (run.length > 0 || said.at(-1)?.startsWith("#")) && /^و\p{L}{3}/u.test(plain) && !OWN_AND.test(plain);
+    // "يرتبط التحصيل الدراسي بدخل الأسرة": after a word with "ال", one without it begins another name.
+    const by = !joined && !and && /^ب\p{L}{3}/u.test(plain) && /RELATE|AFFECTED/.test(said.join(" ")) && !said.some((s) => /^(?:BETWEEN|BY|WITH)$/.test(s)) && (run.length > 0 ? /^[وفبلك]?ال/.test(words[i - 1].plain) : said.at(-1)?.startsWith("#"));
+    if (and || by) joinedTo.add(i);
+    if (joined || and || by) {
       close();
-      said.push(...lead(joined));
+      said.push(...lead(joined || (and ? "و" : "ب")));
     }
     run.push(i);
   }
@@ -246,7 +261,7 @@ function ends(said: string): [number[], number[]] | null {
   return between ? [ids(between[0]), ids(between[1])] : directed(said.includes("AFFECT") ? said : said.replace("MEDIATE", "AFFECT"));
 }
 
-const isMeasure = (c: Candidate) => c.score || (c.column.kind === "numeric" && !c.group);
+const isMeasure = (c: Candidate) => c.score || c.ordered || (c.column.kind === "numeric" && !c.group);
 /** Numbers of which each can be counted as a group, such as codes without names. */
 const canGroup = (c: Candidate) => !c.score && (c.group || c.column.distinct <= 12);
 const FEW_STEPS = 8;
@@ -334,7 +349,7 @@ export function readHypothesis(data: DatasetSummary, text: string, kind: Hypothe
     return read(
       results.flatMap((r): ReadStep[] => {
         const others = factors.filter((f) => f !== r);
-        if (isMeasure(r)) return others.length > 0 && others.every((f) => f.group) ? compared([r], others, "effectGroups") : [step("regression", "effect", { outcome: r, variables: others })];
+        if (isMeasure(r)) return others.length > 0 && others.every((f) => f.group && !f.ordered) ? compared([r], others, "effectGroups") : [step("regression", "effect", { outcome: r, variables: others })];
         if (r.column.distinct === 2) return [step("logistic", "twoAnswers", { outcome: r, variables: others })];
         return compared([r], others.filter((f) => f.group), "categories");
       }),
