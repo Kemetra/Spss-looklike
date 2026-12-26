@@ -4,6 +4,7 @@ import { I18nProvider } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { unitsIn } from "./drawingRoom";
 import { ReportFigures } from "./ReportFigures";
+import { StructureDiagram } from "./StructureDiagram";
 
 const { svgFile } = vi.hoisted(() => ({ svgFile: vi.fn(async (svg: SVGSVGElement) => svg.getAttribute("viewBox")!) }));
 vi.mock("./pictureFile", async (real) => ({ ...(await real<typeof import("./pictureFile")>()), svgFile, keepPicture: async () => "a.svg" }));
@@ -65,4 +66,11 @@ describe("a drawing in the place that it has", () => {
     expect(unitsIn(660, 1)).toBe(660);
     expect(unitsIn(660, 1.5)).toBe(440);
   });
+});
+
+it("writes a long name of an axis in smaller letters before it cuts it", () => {
+  const names = ["Trust", "Demand forecasting accuracy"];
+  render(<I18nProvider initialLocale="en"><StructureDiagram label="Model" constructs={names.map((name) => ({ name, note: "R² = 0.433" }))} paths={[{ from: 0, to: 1, text: "0.366", clear: true }]} /></I18nProvider>);
+  const lines = [...document.querySelectorAll(".path-construct text:not(.path-note)")].map((x) => [...x.querySelectorAll("tspan")].map((l) => l.textContent).join(" "));
+  expect(lines).toEqual(names);
 });

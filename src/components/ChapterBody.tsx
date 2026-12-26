@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Pencil } from "lucide-react";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
+import { setText } from "../look";
 import { useTerms } from "../views/thesisFiles";
 import { AS_IS, reportWith } from "../views/thesisWords";
 import { BarsFigure } from "./BarsFigure";
@@ -25,7 +26,7 @@ const Block = React.memo<{ block: ReportBlock }>(({ block }) => {
       </p>
     );
   if (block.type !== "text") return null;
-  const text = <Mixed>{block.text}</Mixed>;
+  const text = <Mixed>{setText(block.text)}</Mixed>;
   return <p className={block.tone === "note" ? "sheet-meta" : undefined}>{block.tone === "strong" ? <strong>{text}</strong> : text}</p>;
 }, (a, b) => a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 

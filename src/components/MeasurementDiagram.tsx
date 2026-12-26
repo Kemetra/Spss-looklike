@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { inLines, Words } from "./Words";
+import { inLines, sizeOfName, Words } from "./Words";
 
 type Measurement = Extract<ReportFigure, { type: "measurement" }>;
 
@@ -77,7 +77,7 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
           ))}
           <g className="path-box path-construct">
             <rect x={box(left, AXIS.w) + 1} y={middle[k] - AXIS.h / 2 + 1} width={AXIS.w - 2} height={AXIS.h - 2} rx={28} />
-            <Words text={c.name} x={box(left, AXIS.w) + AXIS.w / 2} y={middle[k]} room={AXIS.w - 26} size={14} />
+            <Words text={c.name} x={box(left, AXIS.w) + AXIS.w / 2} y={middle[k]} {...sizeOfName(c.name, AXIS.w - 26)} />
           </g>
         </React.Fragment>
       ))}

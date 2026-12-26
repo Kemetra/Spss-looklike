@@ -100,6 +100,7 @@ interface Fit {
 
 const ROW_WORDS: Record<string, string[]> = {
   total: ["المجموع", "الكلي", "الإجمالي", "total"],
+  valid_total: ["مجموع المجيبين", "total valid"],
   constant: ["الثابت", "constant"],
   between: ["بين المجموعات", "between groups"],
   within: ["داخل المجموعات", "within groups"],
@@ -278,6 +279,9 @@ function headingKeys(heading: string, count: number): (string[] | null)[] {
   return [statistics(heading)];
 }
 
+/** The two ends of an interval, where they stand as "from" and "to" under its heading. */
+const ENDS: Record<string, string> = { من: "ci lower", الي: "ci upper", from: "ci lower", to: "ci upper" };
+
 const isPlain = (heading: string) => isPlainHeading(heading) || (!statistics(heading)?.includes("ci") && headingParts(heading).every(isPlainHeading));
 
 /** Splits the table into units and gives every number its heading. */
@@ -311,10 +315,12 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       order = null;
       inHead = true;
     }
-    if (inHead && (found.length === 0 || (counted && order === null))) {
+    // The answers 5, 4, 3, 2 and 1 over "number" and "%" are headings too.
+    const answers = inHead && found.length > 0 && r + 1 < cells.length && startsPart(r + 1);
+    if (inHead && (found.length === 0 || answers || (counted && order === null))) {
       if (shown.length === 1 && head.length > 0) section = shown[0].text;
       else head.push(r);
-      if (counted) order = found.map((c) => c.column);
+      if (counted && !answers) order = found.map((c) => c.column);
       continue;
     }
     if (inHead) {
@@ -323,7 +329,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       serial = new Set();
       for (let c = 0; c < width; c++) {
         const below = cells.slice(r).flatMap((row) => (row[c] && numbersOf.has(row[c]!) ? numbersOf.get(row[c]!)!.map((n) => n.value) : []));
-        if (isSerial(head.length > 0 ? text[head[head.length - 1]][c] : "", below)) serial.add(c);
+        if (isSerial(head.map((h) => text[h][c]).filter(Boolean).pop() ?? "", below)) serial.add(c);
       }
     }
     if (found.length === 0) {
@@ -353,9 +359,11 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       const numbers = numbersOf.get(cell)!;
       const joined = titles.join(" ");
       const several = numbers.length > 1 ? titles.find((t) => headingKeys(t, numbers.length).every(Boolean)) : undefined;
-      const ownHeading = several ?? (statistics(joined) && titles.length > 1 && !titles.some((t) => statistics(t)) ? joined : [...titles].reverse().find((t) => statistics(t)));
+      const interval = numbers.length === 1 ? titles.find((t) => statistics(t)?.[0] === "ci") : undefined;
+      const end = interval && titles.map((t) => ENDS[words(t).join(" ")]).find(Boolean);
+      const ownHeading = several ?? end ?? (statistics(joined) && titles.length > 1 && !titles.some((t) => statistics(t)) ? joined : [...titles].reverse().find((t) => statistics(t)));
       let keys = headingKeys(ownHeading ?? "", numbers.length);
-      let groupTitles = titles.filter((t) => t !== ownHeading && !(ownHeading === joined));
+      let groupTitles = titles.filter((t) => t !== ownHeading && t !== interval && !(ownHeading === joined || (end && ENDS[words(t).join(" ")])));
       let names = rowNames;
       let group = groupTitles.join("|");
       if (!ownHeading && rowStatistic) {

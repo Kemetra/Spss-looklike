@@ -116,7 +116,11 @@ export function words(text: string): string[] {
 type Rule = readonly [keys: string[], names: string[], exact?: string[]];
 /** In order: the first rule that fits decides. An empty key list means "known, but the app has no such number". */
 const RULES: Rule[] = [
-  [[], ["جدوليه", "critical value", "فرضي", "hypothetical", "tolerance", "تراكمي", "تراكميه", "cumulative", "متوسط الرتب", "مجموع الرتب", "mean rank", "sum of ranks"]],
+  [[], ["جدوليه", "critical value", "فرضي", "hypothetical", "متوسط الرتب", "مجموع الرتب", "mean rank", "sum of ranks"]],
+  [["cum_percent"], ["تراكمي", "تراكميه", "cumulative"]],
+  [["tolerance"], ["tolerance", "التحمل"]],
+  [["scale_mean"], ["scale mean", "متوسط المجموع", "متوسط المقياس"]],
+  [["scale_var"], ["scale variance", "تباين المجموع", "تباين المقياس"]],
   [["alpha_if_deleted"], ["عند حذف", "اذا حذف", "اذا حذفت", "بعد حذف", "حاله حذف", "if item deleted", "if deleted"]],
   [["item_total_r"], ["corrected item", "الارتباط المصحح", "الارتباط الكلي المصحح"]],
   [["alpha_std"], ["standardized alpha", "standardised alpha", "الفا المعياريه", "based on standardized items"]],
@@ -130,7 +134,7 @@ const RULES: Rule[] = [
   [["ci_low", "boot_low", "min"], ["الحد الادني"]],
   [["ci_high", "boot_high", "max"], ["الحد الاعلي"]],
   [["ci"], ["confidence interval", "فتره الثقه", "فترات الثقه", "ci"]],
-  [["se", "boot_se"], ["std error", "standard error", "الخطا المعياري", "خطا معياري"], ["se", "s.e", "boot se"]],
+  [["se", "boot_se", "se_diff"], ["std error", "standard error", "الخطا المعياري", "خطا معياري"], ["se", "s.e", "boot se"]],
   [["sd"], ["الانحراف المعياري", "انحراف معياري", "std deviation", "standard deviation", "std dev"], ["sd", "s.d", "std", "ع"]],
   [["ms"], ["mean square", "متوسط المربعات", "متوسط مجموع المربعات"]],
   [["ss"], ["sum of squares", "مجموع المربعات"], ["ss"]],
@@ -140,13 +144,13 @@ const RULES: Rule[] = [
   [["min"], ["minimum", "اقل قيمه", "ادني قيمه", "اصغر قيمه"], ["min"]],
   [["max"], ["maximum", "اعلي قيمه", "اكبر قيمه"], ["max"]],
   [["weight"], ["الوزن النسبي", "الوزن المئوي", "الاهميه النسبيه", "relative weight"]],
+  [["df1"], ["df1"]],
+  [["df2"], ["df2"]],
   [["df"], ["درجات الحريه", "درجه الحريه", "degrees of freedom"], ["df", "د.ح", "د ح"]],
-  [["df1"], [], ["df1"]],
-  [["df2"], [], ["df2"]],
   [["p_holm"], ["holm", "هولم"]],
   [["p_bonferroni"], ["bonferroni", "بونفيروني", "adj sig"]],
   [["p", "p_holm", "p_exact", "p_approx", "p_bonferroni"], ["sig", "p value", "الدلاله", "دلاله", "الاحتماليه", "significance"], ["p", "الدلاله"]],
-  [["f"], ["قيمه ف", "النسبه الفائيه", "f value", "ف المحسوبه"], ["f", "ف"]],
+  [["f"], ["قيمه ف", "النسبه الفائيه", "f value", "ف المحسوبه", "levene statistic", "احصائي ليفين"], ["f", "ف", "statistic", "الاحصائي"]],
   [["t"], ["قيمه ت", "t value", "ت المحسوبه", "t test"], ["t"]],
   [["t", "n", "count"], [], ["ت"]],
   [["vif"], ["vif", "تضخم التباين"]],
@@ -160,7 +164,7 @@ const RULES: Rule[] = [
   [["rank"], ["الترتيب", "ranking"], ["rank", "الرتبه"]],
   [["valid_percent"], ["valid percent", "النسبه الصحيحه"]],
   [["percent", "valid_percent"], ["percent", "percentage", "النسبه المئويه"], ["النسبه", "نسبه"]],
-  [["n", "count"], ["حجم العينه", "التكرار", "التكرارات", "frequency", "sample size"], ["n", "ن", "ك", "العدد", "عدد", "count", "freq", "عدد الافراد"]],
+  [["n", "count"], ["حجم العينه", "التكرار", "التكرارات", "frequency", "sample size", "العدد n"], ["n", "ن", "ك", "العدد", "عدد", "count", "freq", "عدد الافراد"]],
 ];
 const SPLIT = RULES.map(([keys, names, exact]) => ({ keys, names: names.map((n) => words(n)), exact: (exact ?? []).map((n) => words(n).join(" ")) }));
 /** "HC3 SE" and "OLS SE" are both an SE; which one is asked with `namesRobustErrors`. */

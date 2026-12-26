@@ -585,7 +585,7 @@ export const ChangeView: React.FC<{
                 <StepEditor
                   data={effect?.data ?? data}
                   text={first?.text ?? t.editor}
-                  from={null}
+                  from={first && draft.tried ? formOf(draft.tried) : null}
                   onKeep={(choices) => {
                     session.add({ id: id(), type: "test", hypothesis: first?.id ?? null, text: first?.text ?? sentenceOf(data, choices, locale), choices, reason: "" });
                     setAdding(false);

@@ -246,9 +246,21 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("What the test says: whether one side tends to have higher answers, not how far apart the averages are.", "ما يقوله الاختبار: هل تميل إجابات طرف إلى أن تكون أعلى، وليس مقدار الفرق بين المتوسطات."),
     ],
   );
+  const within = has("paired_test", "repeated_anova", "wilcoxon", "friedman", "mcnemar");
+  const inPairs = (r: DataAnalysisResult) => Boolean(r.preparation.joined);
+  method(
+    "same_unit",
+    (r) => within(r) && inPairs(r),
+    L("Why did you compare the two people of one unit as a pair?", "لماذا قارنت الشخصين في كل وحدة كزوج؟"),
+    stats,
+    [
+      L("Each row holds one unit, with the answers of both people.", "كل صف فيه وحدة واحدة، ومعها إجابات الشخصين."),
+      L("Both answered about the same unit, so their answers go together. A test for independent groups does not allow for that.", "الاثنان أجابا عن الوحدة نفسها، فإجاباتهما مرتبطة. واختبار المجموعات المستقلة لا يراعي ذلك."),
+    ],
+  );
   method(
     "same_people",
-    has("paired_test", "repeated_anova", "wilcoxon", "friedman", "mcnemar"),
+    (r) => within(r) && !inPairs(r),
     L("Why did you treat these measurements as belonging to the same people?", "لماذا تعاملت مع هذه القياسات على أنها لنفس الأشخاص؟"),
     stats,
     [

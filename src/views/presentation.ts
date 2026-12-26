@@ -183,10 +183,13 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
   // Each result of a model has its share explained.
   if (result.structure) {
     const table = report.tables.find((t) => t.of?.id === "pls_r2" || t.of?.id === "sem_r2");
-    for (const [i, row] of (table?.rows ?? []).entries()) {
-      const r2 = table!.of!.columns.indexOf("r2");
-      if (r2 >= 0 && row[r2 + 1]) keys.push({ name: L([`Explained of ${table!.rows[i][0]}`, `المفسَّر من ${table!.rows[i][0]}`]), term: "R²", value: row[r2 + 1] });
-    }
+    const r2 = table?.of?.columns.indexOf("r2") ?? -1;
+    const explained = (table?.rows ?? []).filter((row) => r2 >= 0 && row[r2 + 1]);
+    // Where there is no room for all, what the model leads to in the end comes before what stands on the way.
+    const { constructs, paths } = result.structure;
+    const onTheWay = (row: string[]) => Number(paths.some(([from]) => constructs[from].name === row[0]));
+    if (keys.length + explained.length > MOST_KEYS) explained.sort((a, b) => onTheWay(a) - onTheWay(b));
+    for (const row of explained) keys.push({ name: L([`Explained of ${row[0]}`, `المفسَّر من ${row[0]}`]), term: "R²", value: row[r2 + 1] });
   }
   if (result.analysis === "factorial") keys.unshift(...effectsOf(result, report));
   if (keys.length === 0) {

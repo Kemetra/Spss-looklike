@@ -168,6 +168,12 @@ describe("an English hypothesis", () => {
   ])("says what it did not find: %s", (text, wanted) => expect(said(firm, text)).toEqual(wanted));
 });
 
+it("asks when a measure of the sentence is neither the factor nor the result", () => {
+  const branches = file([groups("V1", "Role", ["Manager", "Deputy"]), score("S1", "Decision freedom"), score("S2", "Service quality")]);
+  expect(said(branches, "Decision freedom of the manager affects service quality of the deputy")).toEqual(["? regression S2 < S1"]);
+  expect(said(branches, "Decision freedom affects service quality")).toEqual(["regression S2 < S1"]);
+});
+
 it("knows women and men from the name of the column, whatever its answers are called", () => {
   const letters = file([groups("V1", "Gender", ["m", "f"]), score("S1", "Job satisfaction")]);
   const numbers = file([column("V1", "النوع", { distinct: 2 }), score("S1", "الرضا الوظيفي")]);

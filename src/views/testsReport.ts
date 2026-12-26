@@ -7,10 +7,20 @@ type Pair = readonly [en: string, ar: string];
 const SMALL_R = 0.1;
 const SMALL_D = 0.2;
 
+/** Who stands in one row: the same person, or the two people of one unit such as a branch. */
+export const inOneRow = ({ preparation }: DataAnalysisResult): Pair => {
+  const unit = preparation.joined?.unit;
+  return unit ? [`the same “${unit}”`, `نفس «${unit}»`] : ["the same people", "نفس الأشخاص"];
+};
+
 export const TEST_TITLES: Record<string, Pair> = {
-  repeated: ["Comparison for the same people", "المقارنة لنفس الأشخاص"],
   association: ["Relationship between two categories", "العلاقة بين تصنيفين"],
-  change: ["Change in the answers of the same people", "التغير في إجابات نفس الأشخاص"],
+};
+/** Titles that say who was measured more than once. */
+export const pairedTitle = (result: DataAnalysisResult): Pair | null => {
+  const [en, ar] = inOneRow(result);
+  if (result.tables.some((t) => t.id === "share_change")) return [`Change in the answers of ${en}`, `التغير في إجابات ${ar}`];
+  return result.analysis === "repeated" ? [`Comparison for ${en}`, `المقارنة ل${ar}`] : null;
 };
 
 export const TEST_TABLES: Record<string, Pair> = {
@@ -128,6 +138,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const noted = (code: string) => result.notes.find((n) => n.code === code)?.detail.key;
   const percent = (v: number | null) => ltr(`${num("percent", v).replace(/\u200e/g, "")}%`);
   const names = (id: string) => find(id)?.rows.map((r) => label(r.label)) ?? [];
+  const [sameEn, sameAr] = inOneRow(result);
   const pairsThatDiffer = (id: string) => {
     const t = find(id);
     if (!describePairs(t, { say, num, pText, ltr })) say("No single pair differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
@@ -186,8 +197,8 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
     if (pairedT < 0.05) {
       const by = num("diff", Math.abs(diff));
       say(
-        `For the same people, the average of “${a}” is ${diff > 0 ? "higher" : "lower"} than that of “${b}” by ${by}, and the difference is statistically significant (${pText(pairedT)}).`,
-        `عند نفس الأشخاص، متوسط «${a}» ${diff > 0 ? "أعلى" : "أقل"} من متوسط «${b}» بمقدار ${by}، والفرق دال إحصائيًا (${pText(pairedT)}).`,
+        `For ${sameEn}, the average of “${a}” is ${diff > 0 ? "higher" : "lower"} than that of “${b}” by ${by}, and the difference is statistically significant (${pText(pairedT)}).`,
+        `عند ${sameAr}، متوسط «${a}» ${diff > 0 ? "أعلى" : "أقل"} من متوسط «${b}» بمقدار ${by}، والفرق دال إحصائيًا (${pText(pairedT)}).`,
       );
       if (effect !== null && Math.abs(effect) < SMALL_D) smallDifference();
     } else notEnough("a difference between the two measurements", "فرق بين القياسين", pairedT);
@@ -200,7 +211,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const anova = value("repeated_anova", "p", "greenhouse_geisser");
   if (anova !== null) {
     if (anova < 0.05) {
-      say(`For the same people, the averages of the measurements are not all equal (${pText(anova)}).`, `عند نفس الأشخاص، متوسطات القياسات ليست كلها متساوية (${pText(anova)}).`);
+      say(`For ${sameEn}, the averages of the measurements are not all equal (${pText(anova)}).`, `عند ${sameAr}، متوسطات القياسات ليست كلها متساوية (${pText(anova)}).`);
       pairsThatDiffer("repeated_pairs");
     } else notEnough("a difference between the measurements", "فرق بين القياسات", anova);
     foot(
@@ -215,8 +226,8 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
     const [up, down, same] = ["first_higher", "second_higher", "same_value"].map((r) => num("n", value("signed_ranks", "n", r)));
     if (wilcoxon < 0.05) {
       say(
-        `For the same people, “${a}” tends to be ${effect > 0 ? "higher" : "lower"} than “${b}”, and the difference is statistically significant (${pText(wilcoxon)}).`,
-        `عند نفس الأشخاص، «${a}» ${effect > 0 ? "أعلى" : "أقل"} في الغالب من «${b}»، والفرق دال إحصائيًا (${pText(wilcoxon)}).`,
+        `For ${sameEn}, “${a}” tends to be ${effect > 0 ? "higher" : "lower"} than “${b}”, and the difference is statistically significant (${pText(wilcoxon)}).`,
+        `عند ${sameAr}، «${a}» ${effect > 0 ? "أعلى" : "أقل"} في الغالب من «${b}»، والفرق دال إحصائيًا (${pText(wilcoxon)}).`,
       );
       if (Math.abs(effect) < SMALL_R) smallDifference();
     } else notEnough("a difference between the two measurements", "فرق بين القياسين", wilcoxon);
@@ -232,7 +243,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const friedman = value("friedman", "p");
   if (friedman !== null) {
     if (friedman < 0.05) {
-      say(`For the same people, the measurements are not all at the same level (${pText(friedman)}).`, `عند نفس الأشخاص، القياسات ليست كلها في نفس المستوى (${pText(friedman)}).`);
+      say(`For ${sameEn}, the measurements are not all at the same level (${pText(friedman)}).`, `عند ${sameAr}، القياسات ليست كلها في نفس المستوى (${pText(friedman)}).`);
       pairsThatDiffer("signed_rank_pairs");
     } else notEnough("a difference between the measurements", "فرق بين القياسات", friedman);
     if (find("friedman_dunn")) {
@@ -292,7 +303,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
     const [a, b] = change.rows[0].label.names;
     const answer = label(change.subject);
     if (p !== null) {
-      if (p < 0.05) say(`The answers of the same people changed, and the change is statistically significant (${pText(p)}).`, `تغيرت إجابات نفس الأشخاص، والتغير دال إحصائيًا (${pText(p)}).`);
+      if (p < 0.05) say(`The answers of ${sameEn} changed, and the change is statistically significant (${pText(p)}).`, `تغيرت إجابات ${sameAr}، والتغير دال إحصائيًا (${pText(p)}).`);
       else notEnough("a change", "تغير", p);
       say(
         `“${answer}” is ${percent(value("share_change", "first_percent"))} in “${a}” and ${percent(value("share_change", "second_percent"))} in “${b}”.`,

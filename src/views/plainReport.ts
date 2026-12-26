@@ -3,6 +3,7 @@ import { buildReport, fixed } from "./analysisReport";
 import { cell, find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
+import { inOneRow } from "./testsReport";
 
 type Locale = "ar" | "en";
 
@@ -95,8 +96,9 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
   } else if (analysis === "repeated") {
     const id = find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians";
     const names = find(result, id)?.rows.map((r) => quote(r.label.names.join(" - "))) ?? [];
-    ask = L(`Do the same people differ between ${names.join(comma)}?`, `هل تختلف درجات الأشخاص أنفسهم بين ${names.join(comma)}؟`);
-    compared(id, id === "repeated_stats" ? "mean" : "median", id === "repeated_stats" ? average : middle, L("of the same people in each", "كل منها للأشخاص أنفسهم"));
+    const [en, own] = inOneRow(result);
+    ask = L(`Do the answers of ${en} differ between ${names.join(comma)}?`, `هل تختلف درجات ${own} بين ${names.join(comma)}؟`);
+    compared(id, id === "repeated_stats" ? "mean" : "median", id === "repeated_stats" ? average : middle, L(`of ${en} in each`, `كل منها ل${own}`));
   } else if (analysis === "correlation") {
     const names = [...new Set(main.flatMap((f) => f.names))].map(quote);
     ask = names.length === 2 ? L(`Do ${names[0]} and ${names[1]} go together?`, `هل يرتبط ${names[0]} بـ${names[1]}؟`) : L(`Which of these go together: ${names.join(comma)}?`, `أي من هذه يرتبط بعضه ببعض: ${names.join(comma)}؟`);

@@ -11,7 +11,7 @@ use rust_xlsxwriter::{
 };
 
 /// The Excel format under which a number looks like `text`, the way the screen shows it.
-fn number_format(text: &str) -> String {
+fn number_format(text: &str, value: f64) -> String {
     // "< .001" is shown as it is; the cell still holds the exact value.
     if text.starts_with(['<', '>']) {
         return format!("\"{text}\"");
@@ -30,10 +30,15 @@ fn number_format(text: &str) -> String {
         "" => String::new(),
         _ => format!("\"{}\"", after.replace('"', "")),
     };
-    match digits.split_once('.') {
+    let shown = match digits.split_once('.') {
         Some((_, decimals)) => format!("{whole}.{}{after}", "0".repeat(decimals.len())),
         None => format!("0{after}"),
+    };
+    // A value just below zero has no sign on the screen. The second part is for such values, and Excel adds none there.
+    if value < 0.0 && !text.starts_with('-') {
+        return format!("{shown};{shown}");
     }
+    shown
 }
 
 /// Text that a cell can hold: Excel refuses more than 32,767 UTF-16 units, and signs that nobody sees.
@@ -296,7 +301,7 @@ fn put_table(
                 .filter(|(i, _)| value(*i).is_some());
             let most = others.filter_map(|(_, row)| row.get(column).map(|t| after(t)));
             let missing = most.max().unwrap_or(0) - after(text);
-            let mut shown = number_format(text);
+            let mut shown = number_format(text, n);
             // "_0" leaves the room of one digit, and "_." that of the point.
             if missing > 0 && !shown.contains('E') {
                 let point = if after(text) == 0 { "_." } else { "" };
@@ -568,16 +573,17 @@ mod tests {
 
     #[test]
     fn a_number_looks_in_excel_as_it_does_on_the_screen() {
-        for (text, format) in [
-            ("1.250", "0.000"),
-            ("-.05", ".00"),
-            ("12", "0"),
-            ("< .001", "\"< .001\""),
-            ("40.0%", "0.0\"%\""),
-            (".283ᵃ", ".000\"ᵃ\""),
-            ("1.234E-005", "0.0E+00"),
+        for (text, value, format) in [
+            ("1.250", 1.25, "0.000"),
+            ("-.05", -0.05, ".00"),
+            ("0.000", -0.00002, "0.000;0.000"),
+            ("12", 12.0, "0"),
+            ("< .001", 0.0002, "\"< .001\""),
+            ("40.0%", 40.0, "0.0\"%\""),
+            (".283ᵃ", 0.283, ".000\"ᵃ\""),
+            ("1.234E-005", 1.234e-5, "0.0E+00"),
         ] {
-            assert_eq!(number_format(text), format, "{text}");
+            assert_eq!(number_format(text, value), format, "{text}");
         }
     }
 }
