@@ -230,6 +230,23 @@ fn saves_only_what_the_script_made() {
     assert!(app.service.save_script_file("../script.R", dest).is_err());
 }
 
+/// A disk that fills up while a file is copied over an older one would destroy the older one.
+#[test]
+fn an_older_file_is_whole_until_the_new_one_is() {
+    let Some(app) = app() else { return };
+    app.run("cat('new', file = 'notes.txt')", None);
+    let older = app.dir.path().join("notes.txt");
+    fs::write(&older, "older").unwrap();
+    // A second name for the same bytes on the disk shows whether they were written over.
+    let same = app.dir.path().join("same.txt");
+    fs::hard_link(&older, &same).unwrap();
+    app.service
+        .save_script_file("notes.txt", older.to_str().unwrap())
+        .unwrap();
+    assert_eq!(fs::read_to_string(&older).unwrap(), "new");
+    assert_eq!(fs::read_to_string(&same).unwrap(), "older");
+}
+
 #[test]
 fn stop_ends_r_and_what_it_started() {
     let Some(app) = app() else { return };
