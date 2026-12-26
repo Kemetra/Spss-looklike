@@ -37,10 +37,10 @@ One rule changes: parts of the research plan can now be sent. Only the sections 
 ## The parts
 
 - `crates/core/src/plan_file.rs` reads a Word file as lines in the order of the text, with the level of each heading and with the rows of tables. The file is only read.
-- `src/views/planText.ts` finds the sections (aims, hypotheses, questions, variables, tools) by their headings, in both languages, also when a heading is only a short bold line.
+- `src/views/planText.ts` finds the sections (aims, hypotheses, questions, variables, tools) by their headings, in both languages, also when a heading is only a short bold line. In a whole thesis, hypotheses such as "H1a." stand one by one between the paragraphs, so they are gathered into one section that keeps the heading of each. The sections of the results and the summary in the other language are not ticked.
 - `Task::Map` in `crates/ai` is one request: the ticked sections as numbered paragraphs, the questionnaire, the columns and the analyses. The reply names hypotheses, axes and steps.
 - `AppService::try_preparation` answers what the data would look like with the new axes, without changing the open data.
-- `src/views/thesisMap.ts` turns the reply into a plan that fits the form, and `usePlan.ts` runs it as it runs every other plan.
+- `src/views/thesisMap.ts` turns the reply into a plan that fits the form, and `runSteps` in `useDataAnalysis.ts` runs it as it runs every other plan.
 - The map after the run is drawn from the chapter and the saved results, so it is the same tomorrow and it also shows hypotheses that were typed by hand.
 
 ## What the app checks in the reply
@@ -57,4 +57,4 @@ A direction in a hypothesis ("positive", "عكسية") is read by the app from i
 
 ## Not checked yet
 
-The quality of the reading with a real service and a real plan. The tests use a server that stands in for it.
+The quality of the reading with a real service. The tests use a server that stands in for it. The part that the app does alone, finding the sections and the hypotheses, was tried on a whole thesis of 47,000 words.
