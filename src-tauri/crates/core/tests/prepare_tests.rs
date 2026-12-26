@@ -717,3 +717,27 @@ fn a_clean_file_raises_no_alarm() {
     assert!(found.spellings.is_empty() && found.small_groups.is_empty());
     assert!(found.incomplete.is_empty() && found.repeated.is_empty());
 }
+
+#[test]
+fn trying_a_preparation_leaves_the_open_data_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.csv");
+    std::fs::write(&path, "a,b\n1,5\n2,4\n3,3\n").unwrap();
+    let svc = thesis_studio_core::AppService::open_in_memory(None).unwrap();
+    let open = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let wanted = Preparation {
+        axes: vec![axis("S1", "المجموع", &["V1", "V2"], &["V2"], 5)],
+        ..Default::default()
+    };
+    let tried = svc.try_preparation(&open.token, &wanted).unwrap();
+    assert!(tried.columns.iter().any(|c| c.key == "S1"));
+    // The token still names the open data, and preparing them works as before.
+    let prepared = svc.prepare_dataset(&open.token, &wanted).unwrap();
+    assert_eq!(prepared.columns.len(), tried.columns.len());
+    assert_eq!(
+        error(svc.try_preparation(&open.token, &wanted)).0,
+        "file_changed"
+    );
+}

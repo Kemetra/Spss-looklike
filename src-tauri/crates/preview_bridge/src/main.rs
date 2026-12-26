@@ -403,18 +403,20 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
-        "prepare_dataset" => {
+        "prepare_dataset" | "try_preparation" => {
             let preparation: Preparation = serde_json::from_value(
                 args.get("preparation")
                     .cloned()
                     .ok_or("Missing preparation")?,
             )
             .map_err(|e| e.to_string())?;
-            serde_json::to_value(
-                svc.prepare_dataset(&req_s("token")?, &preparation)
-                    .map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())
+            let token = req_s("token")?;
+            let summary = if cmd == "try_preparation" {
+                svc.try_preparation(&token, &preparation)
+            } else {
+                svc.prepare_dataset(&token, &preparation)
+            };
+            serde_json::to_value(summary.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
         }
         "written_answers" => serde_json::to_value(
             svc.written_answers(&req_s("token")?, &req_s("column")?)
@@ -466,6 +468,10 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "read_plan" => {
+            serde_json::to_value(svc.read_plan(&req_s("path")?).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
         "read_comments" => serde_json::to_value(
             svc.read_comments(&req_s("path")?)
                 .map_err(|e| e.to_string())?,
