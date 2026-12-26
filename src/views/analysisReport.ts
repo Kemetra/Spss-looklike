@@ -1,6 +1,6 @@
 import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
-import { columnOf, describeFactors } from "./factorWords";
+import { OTHERS, columnOf, describeFactors } from "./factorWords";
 import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
@@ -434,6 +434,15 @@ function pairWords(result: DataAnalysisResult, locale: Locale): Record<string, s
 export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale, table = "") =>
   moreRow(table, l, locale) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
+/** The axes of a model in its title: all of a small one, and the first of a large one, whose title would else fill half a page. */
+const MOST_IN_TITLE = 5;
+function axesNamed(names: string[], locale: Locale): string {
+  const ar = locale === "ar";
+  if (names.length <= MOST_IN_TITLE) return names.join(ar ? "، " : ", ");
+  const [first, left] = [names.slice(0, 3), names.length - 3];
+  return ar ? `${first.join("، ")} و${left} ${left > 10 ? "محورًا آخر" : "محاور أخرى"}` : `${first.join(", ")} and ${left} more axes`;
+}
+
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
   /** Numbers typed from a published study, not calculated from a file. */
@@ -628,7 +637,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `«${a}» و«${b}» ${r > 0 ? "يميلان إلى الزيادة معًا" : "يميل أحدهما إلى الزيادة كلما نقص الآخر"} (${ltr(`${symbol} = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
       );
     });
-    if (found.length > 8) say("The rest are in the table.", "والباقي في الجدول.");
+    if (found.length > 8) say(...OTHERS);
     if (found.length === 0) say(...notEnough("a relationship", "علاقة"));
     else say("A relationship does not mean that one causes the other.", "وجود علاقة لا يعني أن أحدهما سبب للآخر.");
     if (col === "p_holm") {
@@ -894,10 +903,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     }
 
     const r2 = part("r2");
-    r2?.rows.slice(0, 5).forEach((row, i) => {
-      const share = ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale);
-      say(`The model accounts for ${share} of the differences in ${quote(label(row.label))}.`, `يفسّر النموذج ${share} من التباين في ${quote(label(row.label))}.`);
-    });
+    const explained = (r2?.rows ?? []).map((row, i) => ({ name: quote(label(row.label)), share: ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale) }));
+    // A large model says the same in fewer sentences, and leaves nothing out.
+    if (explained.length > 5) {
+      say(
+        `The share of the differences that the model accounts for: ${explained.map((x) => `${x.name} ${x.share}`).join(", ")}.`,
+        `نسبة التباين التي يفسّرها النموذج: ${explained.map((x) => `${x.name} ${x.share}`).join("، ")}.`,
+      );
+    } else explained.forEach(({ name, share }) => say(`The model accounts for ${share} of the differences in ${name}.`, `يفسّر النموذج ${share} من التباين في ${name}.`));
 
     const direct = part("paths");
     const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p"), low: at(direct, i, "boot_low"), high: at(direct, i, "boot_high") })) ?? [];
@@ -905,7 +918,18 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     // repeated samples does not suffer from that, so it decides wherever there is one.
     const bySamples = (a: (typeof arrows)[number]) => sem && a.low !== null && a.high !== null;
     const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
-    clear.slice(0, 8).forEach((x) => {
+    const route = (names: string[]) => (locale === "ar" ? "\u200f" : "\u200e") + names.join(arrow);
+    const many = clear.length > 8;
+    if (many) {
+      for (const [word, wordAr, all] of [
+        ["positive", "موجبة", clear.filter((a) => a.b > 0)],
+        ["negative", "سالبة", clear.filter((a) => a.b <= 0)],
+      ] as const) {
+        const each = all.map((a) => `${route(a.names)} (${num("b", a.b)})`);
+        if (each.length > 0) say(`There is evidence of a ${word} relationship here: ${each.join("; ")}.`, `توجد أدلة على علاقة ${wordAr} هنا: ${each.join("؛ ")}.`);
+      }
+    }
+    (many ? [] : clear).forEach((x) => {
       const [[a, b], value] = [x.names, x.b];
       const sure = bySamples(x) ? L([`95% interval ${num("b", x.low)} to ${num("b", x.high)}`, `فترة الثقة 95% من ${num("b", x.low)} إلى ${num("b", x.high)}`]) : pText(x.p!);
       say(
@@ -913,7 +937,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `علاقة ${quote(a)} بـ${quote(b)} ${value > 0 ? "موجبة" : "سالبة"} (${num("b", value)}، ${sure}).`,
       );
     });
-    const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => (locale === "ar" ? "‏" : "‎") + a.names.join(arrow));
+    const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => route(a.names));
     if (unclear.length > 0) {
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
       say(e, r);
@@ -1638,7 +1662,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   );
 
   const about = furtherAbout(result, locale) ?? (structure
-    ? structure.constructs.map((c) => c.name).join(comma)
+    ? axesNamed(structure.constructs.map((c) => c.name), locale)
     : map
       ? [map.nodes[map.focal].name, outcome].join(comma)
       : model

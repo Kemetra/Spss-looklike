@@ -121,6 +121,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
         </tbody>
       </table>
     </div>
+    {table.note && <p className="muted report-table-note">{table.note}</p>}
   </div>
 );
 

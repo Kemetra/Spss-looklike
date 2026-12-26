@@ -13,6 +13,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { hasAnswers } from "./outputExport";
 import { plainTitle } from "./presentation";
+import { onPaper } from "./paper";
 import { PRESETS, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { FilePreview, useThesisFiles } from "./thesisFiles";
@@ -55,7 +56,10 @@ export const PublishView: React.FC<{
     return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
   };
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
-  const page = useMemo(() => numberTables(publication(whole, choice), look), [whole, choice, look]);
+  const page = useMemo(() => {
+    const made = numberTables(publication(whole, choice), look);
+    return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)) };
+  }, [whole, choice, look]);
   const offered = tablesIn(whole, choice.preset);
   const answers = hasAnswers(result);
   const single = offered.some((t) => t.table.people && isIn(choice, t));

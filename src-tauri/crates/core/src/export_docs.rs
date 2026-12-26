@@ -1110,6 +1110,9 @@ pub struct SimpleTable {
     /// What the marks mean.
     #[serde(default)]
     pub legend: String,
+    /// Words right under the table: what its numbered columns stand for.
+    #[serde(default)]
+    pub note: String,
     /// A matrix of many small numbers, drawn lightly.
     #[serde(default)]
     pub grid: bool,
@@ -1246,6 +1249,9 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             look.word_table(table, rtl),
             table.rows.len(),
         ));
+        if !table.note.is_empty() {
+            body.push_str(&w_p(&table.note, "Note", rtl, false, false));
+        }
         // Word joins two tables that touch.
         body.push_str(&w_p("", "Note", rtl, false, false));
     };

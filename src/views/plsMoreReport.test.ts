@@ -42,7 +42,7 @@ describe("what matters most", () => {
     const shown = text(model(0.5, 0.02));
     expect(shown).toContain("10 more points out of 100 in “B” go with 6.2 more in “Y”, the most of all axes");
     // C has the lowest level, but nothing shows that it matters.
-    expect(shown).toContain("Most room for improvement in “Y”: “A”.");
+    expect(shown).toContain("If a higher “Y” is wanted, there is most room in: “A”.");
     expect(shown).toContain("lowest and highest answers that people gave for: A");
     const figure = buildReport(model(0.5, 0.02), "en").figures!.find((f) => f.type === "priorities")!;
     expect(figure.type === "priorities" && figure.points.map((p) => p.clear)).toEqual([true, true, false]);
