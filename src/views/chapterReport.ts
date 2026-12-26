@@ -4,6 +4,7 @@ import { getLook, keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
+import { disagreeing, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -236,7 +237,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     heading(2, d.methods);
     say(d.methodsIntro);
     tests.forEach((name) => say(`• ${name}.`));
-    if (parts.length > 0) say(d.level);
+    const many = testedTogether(parts);
+    if (parts.length > 0) say(many > 0 ? `${d.level} ${d.many(many)}` : d.level);
   }
 
   if (before.length > 0) {
@@ -284,7 +286,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     say(d.says(kind, h.text.trim()));
     if (later.has(h.id)) say(d.addedLater(kind));
     else if (other.has(h.id)) say(d.otherAnalysis);
-    if (linked.length === 0) say(d.toTest);
+    if (linked.length === 0) say(h.lacks ? d.lacks(h.lacks) : d.toTest);
 
     for (const one of linked) {
       const { item, all, chosen } = one;
@@ -292,6 +294,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       const test = testName(item.result, locale);
       if (test) say(joined(d.usedFor(test, shown.where), shown.details));
       else if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
+      const planned = plannedFor(chapter, item, locale);
+      if (planned) say(d.planned(planned));
       if (item.why?.trim()) say(d.why(item.why.trim()));
       shown.put();
       // The sentences about pairs are chosen for this hypothesis. The others describe the whole result, so they stand once.
@@ -302,12 +306,14 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? inThesisVoice(f.label, locale) : d.result}: ${numbersOf([f.stat, f.size, f.interval])}${comma}${f.clear ? d.clear : d.unclear}.`);
     }
 
+    disagreeing(linked, d, locale).forEach((sentence) => say(sentence));
     const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
       say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
       summary.push(decisionRow(name, h, linked, locale, d));
     }
     const own = h.comment.split("\n").filter((line) => line.trim());
+    if (rereadOf(h, chapter, items, locale)?.words) say(d.olderWords);
     if (own.length > 0) own.forEach((line) => say(line.trim()));
     else say(d.toWrite);
   }

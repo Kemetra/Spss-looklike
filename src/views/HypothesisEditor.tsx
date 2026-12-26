@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowDown, ArrowUp, CircleHelp, Link2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleHelp, Link2, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
 import { Mixed, NameOption } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
+import { disagreeing, plannedFor, rereadOf } from "./chapterCautions";
 import type { ChapterEntry } from "./chapterEntries";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
@@ -36,6 +37,10 @@ export const HypothesisEditor: React.FC<{
   const free = items.filter((i): i is AnalysisItem => i.kind === "analysis" && !h.results.some((l) => l.itemId === i.id));
   const suggested = linked.length === 0 ? suggest(h.text, h.results, items) : [];
   const others = disagreements(linked, items, locale);
+  const own = disagreeing(linked, d, locale);
+  const planned = [...new Set(linked.map((l) => plannedFor(chapter, l.item, locale)).filter(Boolean))];
+  const again = rereadOf(h, chapter, items, locale);
+  const now = () => new Date().toISOString();
   const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
   const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
   return (
@@ -115,6 +120,22 @@ export const HypothesisEditor: React.FC<{
           ))}
         </div>
       )}
+      {own.length > 0 && (
+        <div className="callout callout-warn">
+          {own.map((sentence) => (
+            <p key={sentence}>
+              <Mixed>{sentence}</Mixed>
+            </p>
+          ))}
+          <p>{t.linkedDisagree}</p>
+        </div>
+      )}
+      {planned.map((names) => (
+        <p key={names} className="callout">
+          {t.planned(names)}
+        </p>
+      ))}
+      {linked.length === 0 && h.lacks && <p className="callout callout-warn">{t.lacks(h.lacks)}</p>}
       {h.kind !== "question" && (
         <p role="status" className="ch-decision">
           {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
@@ -129,9 +150,18 @@ export const HypothesisEditor: React.FC<{
           <span className="sheet-meta">{t.whichHint}</span>
         </p>
       )}
+      {again && (
+        <div className="callout callout-warn row-wrap">
+          <span>{[again.decision && t.rereadDecision, again.words && t.reread].filter(Boolean).join(" ")}</span>
+          <button type="button" className="btn btn-sm" onClick={() => onEdit({ seen: now() })}>
+            <Check size={15} aria-hidden="true" />
+            {t.looked}
+          </button>
+        </div>
+      )}
       <label className="da-field">
         <span>{t.comment}</span>
-        <textarea className="textarea ch-comment" rows={4} dir={h.comment ? "auto" : undefined} placeholder={t.commentHint} value={h.comment} onChange={(e) => onEdit({ comment: e.target.value })} />
+        <textarea className="textarea ch-comment" rows={4} dir={h.comment ? "auto" : undefined} placeholder={t.commentHint} value={h.comment} onChange={(e) => onEdit({ comment: e.target.value, ...(!again && { seen: now() }) })} />
       </label>
       <div className="cw-foot">
         {next && (

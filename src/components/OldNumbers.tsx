@@ -16,6 +16,20 @@ function useChanged(item: OutputItem): Changed[] {
   return useMemo(() => (now && isStep(item) ? changedSince(item.made, now) : []), [now, item]);
 }
 
+/** The entries whose numbers are from before their file, or what was decided about it, changed. */
+export function useOldOnes(items: OutputItem[]): OutputItem[] {
+  const { old, preparedNow } = useDataToday();
+  return useMemo(
+    () =>
+      items.filter((i) => {
+        if (old.some((o) => o.id === i.id)) return true;
+        const now = isStep(i) ? preparedNow(i.made) : null;
+        return now !== null && isStep(i) && changedSince(i.made, now).length > 0;
+      }),
+    [items, old, preparedNow],
+  );
+}
+
 /** Marks a result with old numbers in the list, so that nobody has to open them all to find it. */
 export const OldMark: React.FC<{ item: OutputItem }> = ({ item }) => {
   const { locale } = useI18n();

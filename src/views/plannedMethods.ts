@@ -73,6 +73,7 @@ const METHODS = {
   moderation: { words: /تحليل (?:ال)?(?:متغير (?:ال)?معدل|تفاعل)|انحدار(?: \S+){0,2} (?:ال)?تفاعلي|\bmoderation analys[ei]s\b|\bmoderated regressions?\b/, is: ["moderation"], near: ["pls"] },
   pls: { words: /(?:المعادلات (?:ال)?(?:بنائيه|هيكليه)(?: \S+){0,3} )?(?:ب?المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b)|\bstructural equations?(?: \S+){0,4} (?:pls|partial least squares)\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
   sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار|\bstructural equations?\b|\bamos\b|\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
+  correction: { words: /بون?فيرون|بونفرون|(?<!\p{L})(?:ب|ل|لل)?هولم(?!\p{L})|تصحيح(?: \S+){0,3} (?:ال)?(?:متعدده|تعدد)|\bbonferroni\b|\bholm\b|\bbenjamini\b|\bfalse discovery rate\b|\b(?:correct|adjust)\S*(?: \S+){0,3} multiple (?:tests|testing|comparisons)\b/u, is: [], near: ["corrected"] },
 } satisfies Record<string, Method>;
 export type MethodId = keyof typeof METHODS;
 /** In the order of a results chapter. */
@@ -156,10 +157,13 @@ export function methodsIn(sections: PlanSection[]): Named[] {
   return METHOD_IDS.flatMap((id) => found.get(id) ?? []);
 }
 
+/** Whether the p-values of several tests in one result were adjusted for their number. */
+export const isCorrected = (result: DataAnalysisResult) => result.tables.some((t) => t.columns.some((c) => c.key === "p_holm"));
+
 /** What a result is, by the keys of the methods. */
 export function keysOfResult(result: DataAnalysisResult): string[] {
   const key = testKey(result);
-  return [...(key ? [key] : []), ...(result.details?.shape ? ["shape"] : []), ...(key === "multiple" || key === "blocks" ? ["vif"] : [])];
+  return [...(key ? [key] : []), ...(result.details?.shape ? ["shape"] : []), ...(key === "multiple" || key === "blocks" ? ["vif"] : []), ...(isCorrected(result) ? ["corrected"] : [])];
 }
 
 /** What the result of these choices will be, before R has run. */
@@ -196,6 +200,12 @@ export const compareMethods = (named: Named[], keys: ReadonlySet<string>): Compa
     const state = is.some((k) => keys.has(k)) ? "there" : instead.length > 0 ? "other" : "missing";
     return { ...n, state, instead: state === "other" ? instead : [], ...(extra && { extra }) };
   });
+
+/** The methods that the plan names for the question of this result, where the result is another one that answers it. */
+export function plannedInstead(named: Named[], result: DataAnalysisResult): MethodId[] {
+  const compared = compareMethods(named.filter((n) => !n.off), new Set([testKey(result) ?? ""]));
+  return compared.some((m) => m.state === "there") ? [] : compared.flatMap((m) => (m.state === "other" ? [m.id] : []));
+}
 
 /** The descriptions that the plan names and that are not there, without those that the person took off. */
 export const extrasOf = (named: Named[], keys: ReadonlySet<string>): Set<Extra> => new Set(compareMethods(named, keys).flatMap((m) => (m.off || m.state === "there" ? [] : (m.extra ?? []))));
