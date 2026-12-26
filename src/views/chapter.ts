@@ -1,5 +1,5 @@
-import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { isObject } from "./analysisChoices";
+import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
+import { isObject, readPreparation } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fit, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -49,6 +49,38 @@ export interface Chapter {
   /** Results that stand before the hypotheses, such as the description of the sample. */
   before: LinkedResult[];
   hypotheses: Hypothesis[];
+  /** In the order they were made. */
+  changes?: ChapterChange[];
+}
+
+/** What was changed after the first results were seen: for the sentences of the chapter, and for the way back. */
+export interface ChapterChange {
+  id: string;
+  at: string;
+  /** The working copy of the data that it changed, by its place in the list of files. */
+  data: string | null;
+  /** The words of the person or of the supervisor. */
+  request: string;
+  /** The reason, for the chapter. */
+  why: string;
+  /** Whether results of these data had been seen before it. */
+  seen: boolean;
+  people: { before: number; after: number };
+  out: { column: string; text: string; side?: "below" | "above"; count: number }[];
+  /** Columns whose people came back. */
+  back: string[];
+  scales: { name: string; added: string[]; removed: string[] }[];
+  /** Hypotheses that came with it. */
+  added: string[];
+  /** Hypotheses that got another analysis, with the results they had. */
+  replaced: { hypothesis: string; results: LinkedResult[] }[];
+  /** Results that describe the data and came with it. */
+  described: string[];
+  /** Results that were made again. */
+  again: string[];
+  /** How the data were prepared before and after. */
+  before: Preparation;
+  after: Preparation;
 }
 
 export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [] };
@@ -68,11 +100,42 @@ function readLinks(raw: unknown): LinkedResult[] {
 }
 
 /** A saved chapter. What cannot be read is left out: it must never keep the results of the list from opening. */
+const isTexts = (x: unknown): x is string[] => Array.isArray(x) && x.every(isText);
+const isCount = (x: unknown): x is number => Number.isInteger(x) && Number(x) >= 0;
+/** A change that cannot be read is left out: the results stand without it. */
+function readChange(raw: unknown): ChapterChange[] {
+  if (!isObject(raw) || !isText(raw.id) || !isText(raw.at) || !isObject(raw.people) || !isCount(raw.people.before) || !isCount(raw.people.after)) return [];
+  const list = (x: unknown) => (Array.isArray(x) ? x.filter(isObject) : []);
+  const texts = (x: unknown) => (isTexts(x) ? x : []);
+  return [
+    {
+      id: raw.id,
+      at: raw.at,
+      data: isText(raw.data) ? raw.data : null,
+      request: isText(raw.request) ? raw.request : "",
+      why: isText(raw.why) ? raw.why : "",
+      seen: raw.seen !== false,
+      people: { before: raw.people.before, after: raw.people.after },
+      out: list(raw.out).flatMap(({ column, text, side, count }) => (isText(column) && isText(text) && isCount(count) ? [{ column, text, count, ...((side === "below" || side === "above") && { side }) }] : [])),
+      back: texts(raw.back),
+      scales: list(raw.scales).flatMap((s) => (isText(s.name) ? [{ name: s.name, added: texts(s.added), removed: texts(s.removed) }] : [])),
+      added: texts(raw.added),
+      replaced: list(raw.replaced).flatMap((r) => (isText(r.hypothesis) ? [{ hypothesis: r.hypothesis, results: readLinks(r.results) }] : [])),
+      described: texts(raw.described),
+      again: texts(raw.again),
+      before: readPreparation(raw.before),
+      after: readPreparation(raw.after),
+    },
+  ];
+}
+
 export function readChapter(raw: unknown): Chapter | null {
   if (!isObject(raw) || !Array.isArray(raw.hypotheses)) return null;
   const kinds: HypothesisKind[] = ["research", "null", "question"];
   const ids = new Set<string>();
+  const changes = (Array.isArray(raw.changes) ? raw.changes : []).flatMap(readChange);
   return {
+    ...(changes.length > 0 && { changes }),
     title: isText(raw.title) ? raw.title : "",
     number: isText(raw.number) ? raw.number : NEW_CHAPTER.number,
     feminine: raw.feminine === true,

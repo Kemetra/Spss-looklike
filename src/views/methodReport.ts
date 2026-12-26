@@ -1,3 +1,4 @@
+import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
@@ -76,7 +77,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       say(L(`The analyses used the answers of ${n} people.`, `عدد الأشخاص الذين استُخدمت إجاباتهم في التحليلات: ${n}.`));
     }
     if (excluded) {
-      const parts = excluded.answers.map((a) => `${quote(a.column)} = ${a.text} (${a.count})`);
+      const parts = excluded.answers.map((a) => `${whoIsOut(quote(a.column), a, locale)} (${a.count})`);
       if (excluded.rows.length > 0) parts.push(L(`rows chosen one by one (${excluded.rows.length})`, `صفوف محددة بأرقامها (${excluded.rows.length})`));
       say(
         L(`People left out of every analysis: ${excluded.total}. They are: ${parts.join(comma)}.`, `عدد من استُبعدوا من كل التحليلات: ${excluded.total}، وهم: ${parts.join(comma)}.`),

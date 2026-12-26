@@ -156,6 +156,24 @@ export function documentText(locale: "ar" | "en", f: boolean) {
       tables ? L(`Test used: ${tests}. The results are shown in ${tables}.`, `الاختبار المستخدم: ${tests}. وتظهر النتائج في ${tables}.`) : L(`Test used: ${tests}.`, `الاختبار المستخدم: ${tests}.`),
     shownIn: (tables: string) => L(`The results are shown in ${tables}.`, `تظهر النتائج في ${tables}.`),
     why: (reason: string) => L(`Reason for choosing it: ${reason}`, `سبب اختياره: ${reason}`),
+    changes: L("Changes after the first results", "تعديلات بعد الاطلاع على النتائج الأولى"),
+    changedPeople: (before: number, after: number, who: string) =>
+      L(`After the first results were seen, people were left out of the analyses: ${who}. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، استُبعد من التحليلات من ينطبق عليه ما يلي، والعدد بين القوسين: ${who}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
+    changedBack: (before: number, after: number, columns: string) =>
+      L(`After the first results were seen, people who had been left out by ${columns} came back into the analyses. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، عاد إلى التحليلات أشخاص كانوا مستبعدين حسب: ${columns}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
+    changedScale: (name: string, removed: string, added: string) =>
+      [
+        removed && L(`After the first results were seen, these items were taken out of the scale “${name}”: ${removed}.`, `بعد الاطلاع على النتائج الأولى، حُذفت من محور «${name}» هذه الفقرات: ${removed}.`),
+        added && L(`After the first results were seen, these items were added to the scale “${name}”: ${added}.`, `بعد الاطلاع على النتائج الأولى، أُضيفت إلى محور «${name}» هذه الفقرات: ${added}.`),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    changedWhy: (reason: string) => (reason ? L(`The reason: ${reason}`, `وسبب ذلك: ${reason}`) : L("[Write the reason for this change here]", "[اكتب هنا سبب هذا التعديل]")),
+    addedLater: (kind: "hypothesis" | "question") =>
+      kind === "question"
+        ? L("This question was added after the first results were seen, so its answer is exploratory.", "أُضيف هذا السؤال بعد الاطلاع على النتائج الأولى، لذلك تُعد إجابته استكشافية.")
+        : L("This hypothesis was added after the first results were seen, so its result is exploratory.", f ? "أُضيفت هذه الفرضية بعد الاطلاع على النتائج الأولى، لذلك تُعد نتيجتها استكشافية." : "أُضيف هذا الفرض بعد الاطلاع على النتائج الأولى، لذلك تُعد نتيجته استكشافية."),
+    otherAnalysis: L("The analysis for it was changed after the first results were seen.", "تغيّر التحليل المستخدم هنا بعد الاطلاع على النتائج الأولى."),
     result: L("Test result", "نتيجة الاختبار"),
     clear: L("statistically significant", "دالة إحصائيًا"),
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),

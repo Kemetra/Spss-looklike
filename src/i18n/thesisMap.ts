@@ -8,13 +8,13 @@ export function arabicCount(n: number, [one, two, few, many, hundred]: Forms): s
   const last = n % 100;
   return `${n} ${last >= 3 && last <= 10 ? few : last >= 11 ? many : hundred}`;
 }
-const people = (n: number) => arabicCount(n, ["شخص واحد", "شخصان", "أشخاص", "شخصًا", "شخص"]);
+export const people = (n: number) => arabicCount(n, ["شخص واحد", "شخصان", "أشخاص", "شخصًا", "شخص"]);
 const columns = (n: number) => arabicCount(n, ["عمود واحد", "عمودان", "أعمدة", "عمودًا", "عمود"]);
 const hypotheses = (n: number) => arabicCount(n, ["فرضية واحدة", "فرضيتان", "فرضيات", "فرضية", "فرضية"]);
-const analyses = (n: number) => arabicCount(n, ["تحليل واحد", "تحليلان", "تحليلات", "تحليلًا", "تحليل"]);
+export const analyses = (n: number) => arabicCount(n, ["تحليل واحد", "تحليلان", "تحليلات", "تحليلًا", "تحليل"]);
 const axes = (n: number) => arabicCount(n, ["محور واحد", "محوران", "محاور", "محورًا", "محور"]);
 const items = (n: number) => arabicCount(n, ["فقرة واحدة", "فقرتين", "فقرات", "فقرة", "فقرة"]);
-const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+export const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 const en = {
   nav: "Thesis map",

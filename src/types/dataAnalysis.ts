@@ -129,13 +129,14 @@ export type ColumnOrigin =
   /** The first person of a unit minus the second. */
   | { type: "difference"; from: [string, string]; absolute: boolean };
 
-/** Whole people left out: rows of the file, or everyone who gave one answer. */
-export type Exclusion = { type: "rows"; rows: number[] } | { type: "answer"; column: string; text: string };
+/** Whole people left out: rows of the file, everyone who gave one answer, or everyone past a limit. */
+export type Exclusion = { type: "rows"; rows: number[] } | { type: "answer"; column: string; text: string } | { type: "range"; column: string; below?: number; above?: number };
 
 export interface ExcludedPeople {
   total: number;
   rows: number[];
-  answers: { column: string; text: string; count: number }[];
+  /** With `side`, the text is the limit that these people are past. */
+  answers: { column: string; text: string; count: number; side?: "below" | "above" }[];
 }
 
 /** Two people who answered about one unit, in one row. Mirrors `join.rs`. */

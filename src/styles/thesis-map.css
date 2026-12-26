@@ -61,7 +61,7 @@
 .tm-question { display: grid; align-content: space-between; gap: 10px; min-width: 0; margin: 0; padding: 16px 20px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--surface-paper); box-shadow: var(--shadow-card); }
 .tm-question legend { float: inline-start; width: 100%; padding: 0; font-weight: 600; line-height: 1.7; }
 .tm-options { display: flex; flex-wrap: wrap; gap: 8px; clear: both; }
-.tm-options label { display: inline-flex; align-items: center; min-height: 38px; padding: 4px 18px; border: 1px solid var(--border-button); border-radius: var(--r-md); background: var(--surface-paper); cursor: pointer; }
+.tm-options label { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 4px 18px; border: 1px solid var(--border-button); border-radius: var(--r-md); background: var(--surface-paper); cursor: pointer; }
 .tm-options label:hover { border-color: var(--accent); }
 .tm-options label.tm-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tm-options label:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
@@ -174,4 +174,58 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-running svg { animation: none; }
+}
+
+/* A request, and what it would change */
+.rq-bar { display: flex; align-items: flex-end; gap: 12px; padding: 9px 12px 9px 18px; border: 1.5px solid var(--accent); border-radius: 16px; background: var(--surface-paper); box-shadow: var(--shadow-lift); }
+[dir="rtl"] .rq-bar { padding: 9px 18px 9px 12px; }
+.rq-bar:focus-within { outline: 2px solid var(--border-focus); outline-offset: 0; }
+.rq-bar > svg { flex: none; margin-block-end: 9px; color: var(--accent); }
+.rq-bar > textarea { flex: 1; min-width: 0; padding: 6px 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; line-height: 1.6; resize: none; max-height: 11rem; overflow-y: auto; }
+.rq-bar > textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rq-bar > textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.rq-bar > button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 11px; background: var(--accent); color: var(--text-on-accent); cursor: pointer; }
+.rq-bar > button:disabled { background: var(--surface-subtle); color: var(--text-muted); cursor: default; }
+/* The page goes away under it, so that no half line stands below. */
+.rq-foot { position: sticky; z-index: 5; bottom: calc(-1 * var(--page-end)); margin-block-end: calc(-1 * var(--page-end)); padding-block: 26px 18px; background: linear-gradient(transparent, var(--surface-canvas) 40%); pointer-events: none; }
+.rq-foot > * { pointer-events: auto; }
+.rq-top { position: relative; flex: none; }
+@media (max-width: 1280px) {
+  :root:not([data-large-text]) .rq-top .top-language > span { display: none; }
+}
+@media (max-width: 1180px) {
+  :root:not([data-large-text]) .topbar-end .find { width: 210px; }
+  /* The button beside it says that the thesis is not saved yet. */
+  :root:not([data-large-text]) .top-state:has(+ .top-save) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.rq-pop { position: absolute; z-index: 30; inset-block-start: calc(100% + 8px); inset-inline-end: 0; display: grid; gap: 8px; width: min(34rem, 86vw); padding: 14px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-paper); color: var(--text-primary); box-shadow: var(--shadow-list); }
+.rq-pop .rq-bar { box-shadow: none; }
+.ch-request { display: flex; gap: 16px; }
+.ch-request > svg { flex: none; margin-block-start: 3px; color: var(--accent); }
+.ch-request > div { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.ch-words { font-family: var(--font-read); font-size: 1.08rem; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.ch-title { font-size: 1.2rem; font-weight: 700; }
+.ch-split { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+.ch-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.ch-line { display: flex; gap: 14px; padding-block: 14px; }
+.ch-line + .ch-line { border-top: 1px solid var(--border-subtle); }
+.ch-line > svg { flex: none; margin-block-start: 3px; color: var(--accent); }
+.ch-line > div { flex: 1; display: grid; gap: 6px; min-width: 0; }
+.ch-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.ch-head strong { flex: 1 1 16rem; min-width: 0; font-weight: 650; line-height: 1.6; overflow-wrap: anywhere; }
+.ch-actions { display: flex; gap: 14px; font-size: var(--text-sm); }
+.ch-editor { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-subtle); }
+.ch-editor .tm-editor, .sheet-inset .tm-editor { margin: 0; padding: 0; }
+.sheet-inset { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-subtle); }
+.ch-editor .da-field > .input, .ch-editor .da-field > .select { display: block; width: 100%; margin-block-start: 4px; }
+.ch-limit { flex: 1 1 10rem; }
+.ch-cannot { display: grid; gap: 4px; }
+.ch-cannot ul { margin: 0; padding-inline-start: 20px; }
+.ch-honest { display: grid; gap: 4px; }
+.ch-last { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.ch-last > svg { flex: none; color: var(--accent); }
+.ch-last > div { flex: 1 1 20rem; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.tm-verdict .ch-was { padding-inline-start: 0; color: var(--state-warn-fg); font-weight: 600; }
+@container (max-width: 60rem) {
+  .ch-split { grid-template-columns: minmax(0, 1fr); }
 }
