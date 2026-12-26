@@ -53,7 +53,7 @@
 .col-kind { display: flex; flex: none; align-items: center; gap: 8px; color: var(--text-muted); font-size: 0.75rem; }
 
 /* What the numbers of a column are: one line for each. */
-.an-form .da-role { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-block-end: 1px solid var(--border-subtle); }
+.an-form .da-role { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .an-form .da-role > bdi { flex: 1; min-width: 0; font-family: var(--font-read); font-size: var(--text-base); line-height: 1.4; }
 .an-form .da-role[role="radiogroup"] .da-check {
   position: relative;

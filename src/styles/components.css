@@ -5,7 +5,6 @@
   min-width: 6.5rem;
   min-height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--shell-line);
   border-radius: var(--r-md);
   background: none;
   color: var(--text-primary);
@@ -168,7 +167,6 @@
   width: calc(256px * var(--text-scale, 1));
   padding: 18px 12px;
   overflow-y: auto;
-  border-inline-end: 1px solid var(--border-subtle);
   background: var(--surface-paper);
   scrollbar-width: thin;
 }
@@ -190,7 +188,6 @@
   display: grid;
   gap: 2px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .outline-group {
@@ -580,7 +577,6 @@
 .sheet {
   min-width: 0;
   padding-block-start: 20px;
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 .sheet-header {
@@ -613,7 +609,6 @@
 }
 
 .choices > .choice + .choice {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .choice-label {
@@ -653,7 +648,6 @@
 
 .settings-new {
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .settings-found {
@@ -1177,7 +1171,6 @@ details:not([open]) > summary::before {
 
 /* ---------- Disclosure ---------- */
 .disclosure {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .disclosure + .disclosure {
@@ -1425,7 +1418,6 @@ details:not([open]) > summary::before {
   max-width: 820px;
   margin: 20px 0 0;
   padding: 0;
-  border-block: 1px solid var(--border-subtle);
   list-style: none;
 }
 
@@ -1438,7 +1430,6 @@ details:not([open]) > summary::before {
 }
 
 .start-choices li + li {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .start-choices h2 {
@@ -1486,7 +1477,6 @@ details:not([open]) > summary::before {
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 0 12px;
   padding: 14px 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .gate-item:first-child {
@@ -1669,13 +1659,11 @@ details:not([open]) > summary::before {
   flex-direction: column;
   justify-content: center;
   height: 63px;
-  border-top: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
   line-height: 1.5;
 }
 
 .forest-col > div:last-child {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .forest-col strong {
@@ -1823,7 +1811,6 @@ details:not([open]) > summary::before {
   width: 100%;
   height: 66vh;
   min-height: 420px;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
   background: var(--sheet);
 }
@@ -1844,7 +1831,6 @@ details:not([open]) > summary::before {
   width: 100%;
   padding: 10px 4px;
   border: 0;
-  border-top: 1px solid var(--border-subtle);
   background: none;
   text-align: start;
   cursor: pointer;
@@ -2144,7 +2130,6 @@ ul.prose {
     width: auto;
     max-height: 30%;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--border-subtle);
   }
 
   .writing-group {
@@ -2171,7 +2156,6 @@ ul.prose {
     width: auto;
     max-height: 34%;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--border-subtle);
   }
 }
 

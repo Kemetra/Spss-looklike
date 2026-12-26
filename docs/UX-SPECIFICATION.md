@@ -8,15 +8,15 @@
 - **Evidence basis:** No fabricated user interviews, surveys, or satisfaction scores. Flows are derived directly from the R3 master mandate and tested through deterministic task-based walkthroughs on fictional fixtures.
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
-## 2. Visual Direction: paper, ink and one instrument colour
-The work is on flat white paper that stands edge to edge with the menu and the bar, divided by thin lines. Grey stands only around a page that will be saved, and behind the choices beside a result. Teal is kept for what matters: the main button of a page and the chosen entry.
+## 2. Visual Direction: navy, two tones and one colour for evidence
+The head of a page stands on the page tone across the window and the rest on the ground tone. No line divides them; lines are only in tables, charts and fields. A navy frame on top holds the file and, under it, the stages of the thesis. Navy is for the main button and the chosen entry; the burnt orange `--mark` is only for evidence.
 
 - For a study in a folder, the outline beside the page lists the study's own path with one state icon per analysis, so the page itself never repeats status.
 - A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
-- A section (`.sheet`) is a heading under a thin line, without a card, a shadow or a colour of its own. Boxes are for what is typed in, and for a warning (`.callout`).
+- A section (`.sheet`) is a heading with space above it, without a card, a shadow or a colour of its own. Boxes are for what is typed in, and for a warning (`.callout`).
 - A list of pages or steps is an index (`PageIndex.tsx`): the name, one line on what it is for, and how far it is. What it says about the state comes from the work itself (`thesisProgress.ts`), never from a visit.
-- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are white with a thin border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
-- Tabs of a page and switches of a view are one kind of control: a grey track with the chosen one in white.
+- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are a flat tone without a border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
+- Tabs of a page and switches of a view are one kind of control: a track with a line under the chosen one.
 - Lists, ticks, dots and the arrows of folded parts are drawn by the app, and by Windows itself in its high contrast mode.
 - Movement is short (at most 180 ms), says what changed, and stops when Windows asks for less movement.
 - There is no success green, and no colour for a small or a large p: a p below .05 is bold and nothing more. Green and red belong to usual guides, with a sign and the name of the guide. Confirmed is a filled mark, anything awaiting review stays hollow, and estimates in figures follow the same rule.

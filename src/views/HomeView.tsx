@@ -3,6 +3,7 @@ import { BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, 
 import { api } from "../api/client";
 import type { MenuId } from "../components/AppShell";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageIndex, type IndexEntry } from "../components/PageIndex";
 import { ThesisList } from "../components/ThesisList";
 import { useI18n } from "../i18n";
@@ -66,10 +67,7 @@ export const HomeView: React.FC<{
 
   return (
     <div className="stack home">
-      <div>
-        <h1 className="page-title">{file ? tx("Continue where you stopped", "أكمل من حيث توقفت") : tx("Start with your data file", "ابدأ بملف بياناتك")}</h1>
-        <p className="page-subtitle">{file ? t.work.saved : t.subtitle}</p>
-      </div>
+      <PageHeader title={file ? tx("Continue where you stopped", "أكمل من حيث توقفت") : tx("Start with your data file", "ابدأ بملف بياناتك")} subtitle={file ? t.work.saved : t.subtitle} />
 
       <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
         <FileSpreadsheet size={24} aria-hidden="true" />

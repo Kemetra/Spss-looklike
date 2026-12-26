@@ -80,7 +80,6 @@
   overflow-y: auto;
   margin-top: var(--sp-2);
   padding: var(--sp-3);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -399,7 +398,6 @@
   max-width: 640px;
   margin-top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
-  border-inline-start: 3px solid var(--accent-tint);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -413,7 +411,6 @@
 /* Models of constructs */
 .da-construct {
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -428,7 +425,6 @@
   gap: var(--sp-1) var(--sp-4);
 }
 
-.da-leading { border-bottom: 1px solid var(--border-subtle); }
 .da-leading > summary { padding: 7px 0; cursor: pointer; font-size: var(--text-sm); }
 .da-leading > .da-role { padding: 2px 0 12px; }
 
@@ -505,7 +501,6 @@
 
 .ask-answer {
   padding-top: var(--sp-4);
-  border-top: 1px solid var(--border-subtle);
 }
 
 .line-figure .change-number {
@@ -566,7 +561,6 @@
 }
 
 .published-arrows fieldset {
-  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   margin: 0;
   min-width: 0;
@@ -690,7 +684,6 @@
   gap: var(--sp-4);
   align-items: flex-start;
   padding-block: var(--sp-3);
-  border-top: 1px solid var(--border-subtle);
 }
 
 .hist-step > time {
@@ -769,7 +762,7 @@
 .main-content > .an-page > .cat { flex: 1; }
 .an-answer .page-tabs { flex-wrap: wrap; }
 .an-answer .sheet { border-top: 0; padding-top: 4px; }
-.an-answer > .sheet + .sheet { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
+.an-answer > .sheet + .sheet { padding-top: 18px; }
 .an-answer [hidden] { display: none; }
 html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-title { font-size: var(--text-lg); }
@@ -783,7 +776,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
 .an-form .da-question { padding: 0; background: none; }
 .an-form .da-question legend { font-size: var(--text-sm); }
-.an-form .da-run { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--border-subtle); background: var(--pane); }
+.an-form .da-run { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px 12px; background: var(--pane); }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }

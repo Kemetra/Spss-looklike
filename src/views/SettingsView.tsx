@@ -3,6 +3,7 @@ import { Copy } from "lucide-react";
 import type { AdapterSummary, EnvironmentAuditReport, RuntimeSnapshot, Workspace } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
 import { rSetupText, shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
 import type { ClaudeLinkSession } from "./useClaudeLink";
@@ -107,7 +108,7 @@ export const SettingsView: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <h1 className="page-title">{text.title}</h1>
+      <PageHeader title={text.title} />
 
       <section className="sheet stack" aria-labelledby="screen-settings">
         <h2 className="sheet-title" id="screen-settings">

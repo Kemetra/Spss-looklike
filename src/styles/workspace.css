@@ -89,7 +89,6 @@
   width: 40px;
   padding: 14px 0;
   border: 0;
-  border-inline-end: 1px solid var(--pane-line);
   background: var(--pane);
   color: var(--text-secondary);
   font: inherit;
@@ -120,6 +119,5 @@
 .panes[data-stacked], .panes[data-stacked]:is([data-folded], [data-place]) { grid-template: auto / minmax(0, 1fr); }
 .panes[data-stacked] > .pane-line { display: none; }
 .panes[data-stacked] > :is(.pane-setup, .pane-main) { overflow: visible; }
-.panes[data-stacked] > .pane-setup { border-block-end: 1px solid var(--pane-line); }
-.panes[data-stacked] > .pane-strip { flex-direction: row; width: 100%; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--pane-line); }
+.panes[data-stacked] > .pane-strip { flex-direction: row; width: 100%; padding: 8px 16px; border-inline-end: 0; }
 .panes[data-stacked] > .pane-strip span { writing-mode: horizontal-tb; }

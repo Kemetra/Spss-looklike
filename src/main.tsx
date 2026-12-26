@@ -9,6 +9,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/frame.css";
+import "./styles/areas.css";
 import { App } from "./App";
 import { applyTextSize, savedTextSize } from "./textSize";
 import { startTheme } from "./theme";

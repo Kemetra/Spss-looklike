@@ -12,7 +12,6 @@
 
 .ch-link {
   padding-block-start: 10px;
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 .ch-linked {
@@ -103,8 +102,6 @@
 .panes[data-alone] .cw-outline { max-width: 52rem; margin-inline: auto; padding: 24px 24px 40px; font-size: inherit; }
 .panes[data-alone] .cw-outline .page-title { font-size: var(--text-xl); }
 .cw-first { margin-block-start: 6px; }
-.cw-parts { border-block: 1px solid var(--pane-line); }
-.cw-part + .cw-part, .cw-parts > * + .cw-part, .cw-parts > * + .cw-undo { border-block-start: 1px solid var(--pane-line); }
 .cw-part { scroll-margin-block: 8px; }
 .cw-part > h2 { font-size: inherit; font-weight: inherit; }
 .cw-part > h2 > button {
@@ -149,13 +146,12 @@
 .cw-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-start: 6px; }
 .cw-order { display: flex; gap: 6px; margin-inline-start: auto; }
 .cw-undo { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: var(--state-info-bg); color: var(--state-info-fg); }
-.cw-ready { min-width: 0; margin: 0; padding: 12px 14px 14px; border: 0; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); }
+.cw-ready { min-width: 0; margin: 0; padding: 12px 14px 14px; border: 0; background: var(--accent-soft); }
 .cw-ready legend { float: inline-start; width: 100%; padding: 0; font-weight: 650; }
 
 /* The papers one under another, and what each needs under them */
-.cw-outline .page-tabs[aria-orientation="vertical"] { display: grid; gap: 0; padding: 0; border-block: 1px solid var(--pane-line); border-radius: 0; background: none; }
+.cw-outline .page-tabs[aria-orientation="vertical"] { display: grid; gap: 0; padding: 0; border-radius: 0; background: none; }
 .cw-outline [aria-orientation="vertical"] .page-tab { min-height: 42px; padding: 6px 10px; border-radius: 0; font-size: inherit; text-align: start; }
-.cw-outline [aria-orientation="vertical"] .page-tab + .page-tab { border-block-start: 1px solid var(--border-subtle); }
 .cw-outline [aria-orientation="vertical"] .page-tab:hover { background: var(--surface-hover); }
 .cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"] { background: var(--surface-paper); box-shadow: inset 3px 0 0 var(--accent); }
 [dir="rtl"] .cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--accent); }
@@ -165,7 +161,7 @@
 
 /* The page beside them */
 .cw-paper { min-height: 100%; background: var(--surface-canvas); }
-.cw-head { position: sticky; z-index: 5; top: 0; display: grid; gap: 4px; padding: 10px 20px; border-block-end: 1px solid var(--border-subtle); background: var(--surface-paper); }
+.cw-head { position: sticky; z-index: 5; top: 0; display: grid; gap: 4px; padding: 10px 20px; background: var(--surface-paper); }
 .cw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .cw-says { flex: 1 1 6rem; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }

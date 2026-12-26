@@ -22,7 +22,6 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .qn-list > li > :first-child {
@@ -44,7 +43,6 @@
   margin: 0;
   padding: var(--sp-3) 0;
   border: 0;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .mend-ways > .row-wrap {
@@ -94,7 +92,6 @@
   max-height: 420px;
   margin-top: var(--sp-2);
   overflow-y: auto;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -107,7 +104,6 @@
 }
 
 .qn-item + .qn-item {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .qn-reversed {
@@ -150,7 +146,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -163,7 +158,6 @@
 }
 
 .qn-order > li + li {
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 .qn-order > li > span:first-child {
@@ -176,7 +170,6 @@
   padding: 0;
   list-style: none;
   background: var(--surface-paper);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -189,7 +182,6 @@
 }
 
 .oa-list > li + li {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .oa-text {
@@ -210,7 +202,6 @@
   padding: var(--sp-1) var(--sp-3);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
   cursor: pointer;
 }

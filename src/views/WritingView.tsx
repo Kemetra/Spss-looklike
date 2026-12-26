@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { FileSearch, FileText, Files, Languages, Library, MessageCircleQuestion, MessageSquareText, MessagesSquare, Presentation } from "lucide-react";
 import { loadAiSettings } from "../ai";
+import { PageHeader } from "../components/PageHeader";
 import { PageIndex, type IndexEntry } from "../components/PageIndex";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
@@ -57,10 +58,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
   ];
   return (
     <div className="stack writing">
-      <div>
-        <h1 className="page-title">{tx("Thesis", "الرسالة")}</h1>
-        <p className="page-subtitle">{tx("What comes after the analysis. It works on your results in Output.", "كل ما تحتاجه بعد التحليل، ويعمل على نتائجك في المخرجات.")}</p>
-      </div>
+      <PageHeader title={tx("Thesis", "الرسالة")} subtitle={tx("What comes after the analysis. It works on your results in Output.", "كل ما تحتاجه بعد التحليل، ويعمل على نتائجك في المخرجات.")} />
       {!some && (
         <div className="callout callout-info qn-hint">
           <span>{tx("Some of these need a saved result. Run an analysis first.", "بعض هذه الأدوات يحتاج إلى نتيجة محفوظة. شغّل تحليلًا أولًا.")}</span>
