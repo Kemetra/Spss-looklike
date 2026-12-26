@@ -8,6 +8,14 @@ html {
   font-size: calc(16px * var(--text-scale, 1));
 }
 
+/* Markazi Text draws Arabic small: rules that use --font-say multiply their size by this. */
+:root {
+  --say-scale: 1;
+}
+:lang(ar) {
+  --say-scale: 1.2;
+}
+
 html,
 body,
 #root {

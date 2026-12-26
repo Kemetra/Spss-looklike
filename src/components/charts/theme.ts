@@ -14,7 +14,7 @@ export const CHART = {
 export const CHART_SERIES = [CHART.accent, CHART.amber, "#5b7276", CHART.tint];
 
 /** Single quotes: ECharts copies this into SVG attributes, and double quotes would break every saved picture. */
-export const CHART_FONT = "'Alexandria Variable', 'Segoe UI', Tahoma, sans-serif";
+export const CHART_FONT = "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif";
 
 export const CHART_TEXT = { fontFamily: CHART_FONT, color: CHART.ink, fontSize: 12 };
 

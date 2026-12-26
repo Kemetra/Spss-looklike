@@ -127,12 +127,13 @@ The foot of the menu always says that files stay local and whether R was found. 
 - **Menu and bar:** `--shell` and its ink, line, hover and field colours; nothing else sets their colours
 - **Teal ink:** `--frame: #00525A`
 - **Surfaces:** `--surface-canvas: #F3F7F7`, `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
-- **Text:** `--text-primary: #10292C`, `--text-secondary: #3D5659`, `--text-muted: #51676A`
-- **Lines:** `--border-subtle: #DFE8E8`, `--border-button: #C5D4D5`, `--border-strong: #6F8A8D` (fields), `--border-focus: #00747D` (white on the band of Start)
-- **Accent:** `--accent: #00747D`, `--accent-hover: #00525A`, `--accent-soft: #E3F1F1`, `--accent-tint: #B5D9DA`
-- **States (always with an icon and words):** warning `#674500` on `#FDF4DE`, error `#8F2F1C` on `#FBEEEA`, information `#00525A` on `#E3F1F1`; confirmed and finished use ordinary ink.
-- **Type:** Alexandria (bundled, one family for Arabic and Latin), Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
-- **Shape:** radii 7, 10 and 16 px. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
+- **Text:** `--text-primary: #141E30`, `--text-secondary: #2F3C54`, `--text-muted: #43516A`
+- **Lines:** `--border-subtle: #C9D4E4`, `--border-button: #A3B4CE`, `--border-strong: #5C7092` (fields), `--border-focus` = `--mark`
+- **Accent:** `--accent: #17294A`, `--accent-hover: #0E1C36`, `--accent-soft: #CBD8EA`, `--accent-tint: #A3B4CE`
+- **Evidence:** `--mark: #B23A12` for estimates, intervals and bars only (and the focus ring); a dark theme has its own value of every name
+- **States (always with an icon and words):** warning `#5E4100` on `#FBEFCF`, error `#8C1530` on `#FAE6EA` (crimson, so that it is not the mark); confirmed and finished use ordinary ink.
+- **Type:** IBM Plex Sans Arabic for the interface and reading; Markazi Text with Source Serif 4 (`--font-say`) for page titles, questions and claims; all bundled. Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
+- **Shape:** radius 3 px. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
 - Charts repeat these colours in `src/components/charts/theme.ts`, because ECharts cannot read CSS variables.
 
 ## 6. Component & State Contract Map
@@ -170,7 +171,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - A drawing asks `useWidth(least, most)` how wide to be. `least` is what its names, numbers and scale need. In files, and on the page that shows what will be saved, the answer is always `most`.
 
 ### Text of a result
-- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. Alexandria is for the interface and page titles.
+- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. It is also the interface font; `--font-say` is only for titles, questions and claims.
 - Sizes: answer 1.125 rem, explanation 1.0625, title of a drawing or table 1, English name and cells 0.875, headings and notes 0.8125. No others.
 - More space before a title (32 px) than between it and its table (8 px). Lines stay near 80 letters and are never justified.
 - Order: answer, explanation, drawing, how to read it, tables, notes, and last the line that says where the numbers come from.
