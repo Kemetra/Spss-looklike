@@ -125,7 +125,7 @@ def main():
             form = check.get_by_role("form", name="اجمع فئات من «المؤهل» في فئة واحدة")
             expect(form.locator("input:checked")).to_have_count(2)
             name = form.get_by_label("اسم الفئة")
-            expect(name).to_have_value("دكتوراه وماجستير")
+            expect(name).to_have_value("ماجستير ودكتوراه")
             name.fill("بكالوريوس")
             expect(form).to_contain_text("في العمود إجابة بهذا الاسم")
             expect(form.get_by_role("button", name="اجعلها فئة واحدة")).to_be_disabled()
@@ -133,7 +133,7 @@ def main():
             assert not wide()
             shot("3-groups")
             form.get_by_role("button", name="اجعلها فئة واحدة").click()
-            expect(check).to_contain_text("«دكتوراه»، «ماجستير» أصبحت «دراسات عليا»")
+            expect(check).to_contain_text("«ماجستير»، «دكتوراه» أصبحت «دراسات عليا»")
 
             # 4. The numbers are those of the file, and the result says what was done.
             shell.pick(page, "descriptives")
@@ -156,7 +156,7 @@ def main():
             said = run()
             for group in degrees:
                 assert f"{statistics.mean(group):.3f}" in said and f"{statistics.stdev(group):.3f}" in said, said
-            assert "جُمعت في «المؤهل» هذه الإجابات في فئة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»" in said, said
+            assert "جُمعت في «المؤهل» هذه الإجابات في فئة واحدة باسم «دراسات عليا»: «ماجستير»، «دكتوراه»" in said, said
 
             # 5. The thesis keeps it, and the file of the person was not touched.
             page.evaluate("(p) => { window.pick.save = p; }", str(thesis))
