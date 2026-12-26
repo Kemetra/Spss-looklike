@@ -546,6 +546,28 @@ describe("the comments of a supervisor", () => {
     expect(ran()).toEqual([]);
   });
 
+  it("do not read as settled when what was found does not fit the file, or has no change", async () => {
+    await commented(true);
+    ask.mockResolvedValue({
+      type: "comments",
+      comments: [
+        { ...nothing, number: 1, steps: [step(2, "compare_groups", { outcome: "V99", group: "V1" })] },
+        { ...nothing, number: 2 },
+        { ...nothing, number: 3, cannot: ["the font"] },
+      ],
+    });
+    await press("See what the 3 open comments ask for");
+    await press("Send, and show what they ask for");
+    fireEvent.click(screen.getByRole("button", { name: /^Test the second hypothesis.*look at it yourself/ }));
+    expect(screen.getByText("The assistant suggested a change that does not fit your file, so we left it.")).toBeInTheDocument();
+    expect(screen.queryByText(/found nothing to calculate/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose changes for it yourself" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^This sentence is too long.*nothing to calculate/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Add ease by gender.*look at it yourself/ }));
+    expect(screen.getByText("the font")).toBeInTheDocument();
+    expect(screen.queryByText(/found nothing to calculate/)).toBeNull();
+  });
+
   it("go from the change to a linked reply, on to the next one, and back", async () => {
     await commented(true);
     await press("See what the 3 open comments ask for");

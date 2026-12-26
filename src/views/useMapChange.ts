@@ -278,11 +278,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     setDraft((d) => (d?.id === change.id ? { ...d, state: "finished" } : d));
   };
 
-  /** How many changes that fit the study a comment asks for. Null when it was not read for these data, or when its changes were made. */
-  const asks = (card: CommentCard): number | null => {
+  /** What was found in a comment, held against the study as it is. Null when it was not read for these data, or when its changes were made. */
+  const foundIn = (card: CommentCard) => {
     const reading = card.answers ? null : readingOf(card, file);
-    return reading && data && changesOfReply(changesNow(reading, chapter ?? NEW_CHAPTER), data, preparation, chapter?.hypotheses ?? [], () => "", "en").changes.length;
+    return reading && data && changesOfReply(changesNow(reading, chapter ?? NEW_CHAPTER), data, preparation, chapter?.hypotheses ?? [], () => "", "en");
   };
+  /** How many changes that fit the study a comment asks for. */
+  const asks = (card: CommentCard): number | null => foundIn(card)?.changes.length ?? null;
+  /** How many were found that do not fit it. */
+  const misfits = (card: CommentCard): number => foundIn(card)?.dropped ?? 0;
 
   const latest = chapter?.changes?.at(-1) ?? null;
   /** The way back is open while the data are prepared as that change left them. */
@@ -323,7 +327,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   return {
-    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going, file, asks,
+    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going, file, asks, misfits,
     begin, beginComment, receive, approve, goBack,
     /** What the chapter still needs, as a list to approve. */
     complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
