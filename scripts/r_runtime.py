@@ -1,7 +1,7 @@
 """Puts R and the libraries that scripts use most into one folder, for the Windows installer.
 
-    python scripts/r_runtime.py src-tauri/r-runtime
-    python scripts/r_runtime.py --choose 4.6.2 2026-12-24     # writes r_runtime.json again
+    python scripts/r_runtime.py src-tauri/r-runtime [--keep FOLDER]    # FOLDER: downloads for the next time
+    python scripts/r_runtime.py --choose 4.6.2 2026-12-24              # writes r_runtime.json again
 
 What goes in stands in r_runtime.json beside this file: the version of R, the day of the libraries, and the
 SHA-256 of every file. A file that is not the same stops the build, so the installer never holds
@@ -27,10 +27,12 @@ import zipfile
 from pathlib import Path
 
 LIST = Path(__file__).with_name("r_runtime.json")
-R_PLACES = (
-    "https://cran.r-project.org/bin/windows/base/R-{0}-win.exe",
-    "https://cran.r-project.org/bin/windows/base/old/{0}/R-{0}-win.exe",
-)
+# A version moves to "old" when the next one comes. The first two are copies of the third, which is not always within reach.
+R_PLACES = [
+    f"https://{site}/bin/windows/base/{folder}R-{{0}}-win.exe"
+    for site in ("cloud.r-project.org", "cran.rstudio.com", "cran.r-project.org")
+    for folder in ("", "old/{0}/")
+]
 # A copy of CRAN as it was on one day. CRAN itself removes the files of a library when a newer one comes.
 LIBRARIES = "https://packagemanager.posit.co/cran/{day}/bin/windows/contrib/{series}/"
 # Programs of Windows that do not know long paths stop at 260 letters, and the folder of the app comes before these.
@@ -51,22 +53,34 @@ Libraries, as they were on CRAN on {day}. Sources: https://cran.r-project.org/pa
 
 
 def download(*addresses: str) -> bytes:
-    problem: Exception | None = None
-    for address in addresses:
-        for attempt in range(4):
+    problems = {}
+    for attempt in range(4):
+        for address in addresses:
             try:
-                with urllib.request.urlopen(address, timeout=120) as answer:
+                with urllib.request.urlopen(address, timeout=60) as answer:
                     return answer.read()
             except OSError as e:
-                problem = e
-                if getattr(e, "code", None) in (403, 404):
-                    break
-                time.sleep(2**attempt)
-    sys.exit(f"Could not download {addresses}: {problem}")
+                problems[address] = str(e)
+        time.sleep(5 * attempt)
+    sys.exit("Could not download:\n" + "\n".join(f"{address}: {problem}" for address, problem in problems.items()))
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def the_file(digest: str, keep: Path | None, *addresses: str) -> bytes:
+    """The file with this SHA-256, from the folder of earlier downloads or from one of the addresses."""
+    kept = keep / digest if keep else None
+    if kept and kept.is_file() and sha256(data := kept.read_bytes()) == digest:
+        return data
+    data = download(*addresses)
+    if sha256(data) != digest:
+        sys.exit(f"{addresses[0]} is not the file in {LIST.name}: {sha256(data)}")
+    if kept:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(data)
+    return data
 
 
 def series(version: str) -> str:
@@ -149,18 +163,13 @@ def choose(version: str, day: str) -> None:
     LIST.write_text(text.replace('"libraries": []', f'"libraries": [\n{lines}\n  ]') + "\n", encoding="utf-8", newline="\n")
 
 
-def build(folder: Path) -> None:
+def build(folder: Path, keep: Path | None) -> None:
     wanted = json.loads(LIST.read_text(encoding="utf-8"))
     version, day = wanted["r"]["version"], wanted["day"]
-    program = download(*(p.format(version) for p in R_PLACES))
-    if sha256(program) != wanted["r"]["sha256"]:
-        sys.exit(f"R {version} is not the file in {LIST.name}: {sha256(program)}")
-    unpack_r(program, folder)
+    unpack_r(the_file(wanted["r"]["sha256"], keep, *(p.format(version) for p in R_PLACES)), folder)
     base = LIBRARIES.format(day=day, series=series(version))
     for one in wanted["libraries"]:
-        data = download(f"{base}{one['name']}_{one['version']}.zip")
-        if sha256(data) != one["sha256"]:
-            sys.exit(f"{one['name']} {one['version']} is not the file in {LIST.name}: {sha256(data)}")
+        data = the_file(one["sha256"], keep, f"{base}{one['name']}_{one['version']}.zip")
         with zipfile.ZipFile(io.BytesIO(data)) as packed:
             if any(not n.startswith(one["name"] + "/") or ".." in n for n in packed.namelist()):
                 sys.exit(f"{one['name']} would write outside its own folder")
@@ -192,11 +201,12 @@ def check(folder: Path, wanted: dict) -> None:
 if __name__ == "__main__":
     ask = argparse.ArgumentParser()
     ask.add_argument("folder", nargs="?", type=Path)
+    ask.add_argument("--keep", type=Path)
     ask.add_argument("--choose", nargs=2, metavar=("R", "DAY"))
     given = ask.parse_args()
     if given.choose:
         choose(*given.choose)
     elif given.folder:
-        build(given.folder.resolve())
+        build(given.folder.resolve(), given.keep)
     else:
         ask.error("Name the folder, or choose the versions")
