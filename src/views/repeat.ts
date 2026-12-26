@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Mend, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Mend, OnlyGroup, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -230,6 +230,12 @@ export function answersIn({ made, result }: Pick<Asked, "made" | "result">, choi
 
 const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
 
+/** A group is called as its answer is written after these decisions. */
+export const groupNow = (only: OnlyGroup, mends: Mend[] = []): OnlyGroup => ({
+  ...only,
+  text: mends.reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text),
+});
+
 /** What is kept of a run, so that it can be made again. A version of the app that knows no groups finds the same people by their rows. */
 export function ofRun(request: DataAnalysisRequest, result: DataAnalysisResult): Pick<Made, "request" | "leaveOut"> {
   const leaveOut = request.only ? result.leftOut : request.leaveOut;
@@ -332,12 +338,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
-  if (asked.only) {
-    const { only } = asked;
-    // The group is called as its answer is written now.
-    const text = (wanted.mends ?? []).reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text);
-    asked.only = { ...only, text };
-  }
+  if (asked.only) asked.only = groupNow(asked.only, wanted.mends);
 
   const mendsOf = (p: Preparation) => p.mends ?? [];
   const [was, is] = [mendsOf(mine), mendsOf(wanted)];

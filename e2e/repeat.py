@@ -29,7 +29,7 @@ def table(seed, header, order, extra=""):
 
 
 def ask_everything(page, button):
-    """Every ready example on the made-up questionnaire, and three questions about a regression. Returns how many results there are."""
+    """Every ready example on the made-up questionnaire, a regression for each of two groups, and three questions about it. Returns how many results there are."""
     settled = lambda: expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=60000)
     shell.go(page, "analyse")
     button("جرّب استبيانًا جاهزًا").click()
@@ -50,6 +50,10 @@ def ask_everything(page, button):
         role.locator("input").first.check()
     button("شغّل التحليل").click()
     settled()
+    page.locator("details > summary", has_text="لكل مجموعة على حدة").click()
+    page.get_by_label("أي عمود فيه المجموعات؟").select_option(label="النوع")
+    button("شغّل التحليل لكل مجموعة (العدد 2)").click()
+    page.get_by_text("النتائج التي حُسبت: 2 من 2").wait_for(timeout=60000)
     shell.about(page, "اسأل النتيجة")
     ask = page.locator(".ask")
     ask.get_by_label("من", exact=True).fill("2")
@@ -59,7 +63,7 @@ def ask_everything(page, button):
     shell.about(page, "أشخاص جدد")
     button("اختبره").click()
     page.get_by_role("region", name="هل يتوقع نتائج أشخاص جدد؟", exact=True).locator(".line-figure circle").first.wait_for()
-    return len(names) + 3
+    return len(names) + 5
 
 
 def every_kind(page, button, nav, shot):
