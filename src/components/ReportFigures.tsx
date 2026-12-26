@@ -811,7 +811,6 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     },
     [measure],
   );
-  const page = useContext(DrawingRoom) === "paper";
   const [full, setFull] = useState(false);
   const atFull = <T,>(read: (svg: SVGSVGElement) => T): T => {
     // Both changes come before the window is painted again, and the drawing is copied between them.
@@ -829,7 +828,7 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     <>
       <Titled title={title} figure={figure} atFull={atFull} />
       <div ref={hold}>
-        <DrawingRoom.Provider value={page ? "paper" : full || !room?.w ? null : unitsIn(room.w, scale)}>
+        <DrawingRoom.Provider value={full || !room?.w ? null : unitsIn(room.w, scale)}>
           <Drawing figure={figure} />
         </DrawingRoom.Provider>
       </div>
@@ -841,6 +840,8 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
 export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; tools?: boolean }> = ({ figures = [], name, tools = true }) => {
   const { locale } = useI18n();
   const terms = useTerms(locale);
+  // A page that is shown as it will be saved has no buttons either.
+  const onScreen = useContext(DrawingRoom) !== "paper" && tools;
   return (
     <>
       {figures.map((f, i) => {
@@ -849,7 +850,7 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; 
         const heading = listInOrder(name ? `${name}: ${title}` : title, locale);
         return (
           <figure key={i} className="da-figure">
-            {tools ? (
+            {onScreen ? (
               <OnScreen title={heading} figure={figure} />
             ) : (
               <>

@@ -21,6 +21,7 @@ function ratioTicks(low: number, high: number): number[] {
 const MARKS = /[\u200e\u200f\u2066-\u2069]/g;
 const NAME = 13;
 const HEAD = 12.5;
+const LINES = 3;
 const GAP = 16;
 /** The least that a scale needs to be read. */
 const SCALE = 180;
@@ -40,7 +41,8 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
   const wide = useWidth(Math.min(longest, TIGHT) + numbers + GAP * 1.5 + SCALE);
   const names = Math.min(longest, Math.max(wide < FULL ? TIGHT : ROOMY, Math.min(250, wide - numbers - 260)));
   const plot = { from: names + GAP, to: wide - numbers - GAP / 2 };
-  const tall = rows.some((r) => inLines(r.name, names, 2, NAME, weightOf(r)).length > 1) ? 46 : 34;
+  const lines = Math.max(...rows.map((r) => inLines(r.name, names, LINES, NAME, weightOf(r)).length));
+  const tall = 34 + 13 * (lines - 1);
   const head = heads.length > 0 ? 28 : 4;
   const bottom = head + rows.length * tall + 4;
   // In Arabic the names stand on the right. The scale of numbers runs from left to right in both languages.
@@ -86,7 +88,7 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
               <title>{r.text}</title>
             </rect>
             {i > 0 && <line x1={0} x2={wide} y1={y - tall / 2} y2={y - tall / 2} stroke="var(--border-subtle)" />}
-            <Words className="forest-name" text={r.name} x={side(0)} y={y} room={names} size={NAME} weight={weightOf(r)} side={ar ? "right" : "left"} />
+            <Words className="forest-name" text={r.name} x={side(0)} y={y} room={names} most={LINES} size={NAME} weight={weightOf(r)} side={ar ? "right" : "left"} />
             {cells[i].map((text, c) => (
               <text key={c} className="forest-cell" x={centre[c]} y={y + 4.5} textAnchor="middle" direction="ltr" style={{ fontSize: NAME, fontWeight: weightOf(r) }}>
                 {text}
