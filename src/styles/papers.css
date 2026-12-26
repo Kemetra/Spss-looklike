@@ -205,3 +205,5 @@
 .pp-definitions .result-table th:first-child {
   width: 3rem;
 }
+
+.sheet > .field-over { max-width: 28rem; }

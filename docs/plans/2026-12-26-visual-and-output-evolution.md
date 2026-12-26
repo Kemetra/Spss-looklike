@@ -43,6 +43,8 @@ Three working screens were built first, with made-up data, and compared with the
 - The choices stand beside the result. The line between them can be moved, the choices fold to a strip, and they fold by themselves when a small window has no room for the first result.
 - "Result only" hides the menu and the choices. Esc brings them back.
 - One list for columns, which can also be dragged to the outcome.
+- A section is a heading under a thin line, and never a card. A list of pages or steps says how far each one is.
+- A page of the thesis has its list at the side and the open part beside it. It opens on the first part that still needs work. A comment, a study or a result that is taken out there can be brought back.
 - Numbers stand in one width, from left to right, in both languages.
 - A result never gets wider than its pane. What changes with the width of a page (`@container`) is measured in `rem`, so that large letters ask for the layout of a smaller window.
 
