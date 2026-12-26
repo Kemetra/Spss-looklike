@@ -58,3 +58,20 @@ it("keeps a model of a few steps from side to side", () => {
   expect(boxes[0][0]).toBeLessThan(boxes[1][0]);
   expect(boxes[0][1]).toBe(boxes[2][1]);
 });
+
+it("draws the same model from side to side on a slide, with larger letters than from top to bottom and every number free", () => {
+  // The room of a slide under its title, with the words that go with the drawing.
+  const scale = ({ width, height }: { width: number; height: number }) => Math.min(890 / width, 228 / height);
+  for (const fromRight of [false, true]) {
+    const wide = drawStructure(12, large, fromRight, true);
+    expect(scale(wide)).toBeGreaterThan(1.6 * scale(drawStructure(12, large, fromRight)));
+    for (const { from, to } of large) expect(wide.boxes[to][0] > wide.boxes[from][0]).toBe(!fromRight);
+    wide.numbers.forEach(([x, y], i) => {
+      wide.numbers.slice(i + 1).forEach(([u, v]) => expect(Math.abs(x - u) >= 40 || Math.abs(y - v) >= 14).toBe(true));
+      wide.boxes.forEach(([bx, by]) => expect(Math.abs(x - bx) < 80 && Math.abs(y - by) < 33).toBe(false));
+    });
+  }
+  // A small model is drawn in the same way everywhere.
+  const small = [{ from: 0, to: 1 }, { from: 1, to: 2 }];
+  expect(drawStructure(3, small, false, true)).toEqual(drawStructure(3, small, false));
+});

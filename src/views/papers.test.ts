@@ -146,6 +146,34 @@ describe("the papers of a thesis", () => {
     expect(slides.at(-2)).toMatchObject({ title: "What the results mean", lines: [`${explain(regression.result, "en").ask} - a clear answer`, "[What this means for the field, and its limits]"] });
   });
 
+  it("puts what questions a result beside its answer, and in the words of a thesis", () => {
+    const welch = items[results.findIndex(([n]) => n === "welch")];
+    const detail = (names: string[]) => ({ key: "", names });
+    const pairs = { ...welch, result: { ...welch.result, notes: [...welch.result.notes, { code: "matched_rows", detail: detail(["Branch"]) }, { code: "small_groups", detail: detail([]) }] } } as AnalysisItem;
+    const lines = (i: AnalysisItem, locale: "ar" | "en") => buildDeck([i], NO_PAPERS, locale).slides[2].lines;
+    expect(lines(pairs, "en")).toEqual([expect.stringMatching(/^These rows go together by “Branch”.*this test does not allow for that\.$/), ...lines(welch, "en")]);
+    expect(lines(pairs, "ar")).toEqual([expect.stringMatching(/^هذه الصفوف مرتبطة ببعضها حسب «Branch».*وهذا الاختبار لا يراعي ذلك\.$/), ...lines(welch, "ar")]);
+    // A result with a table of numbers has it over the table, or under it where nothing is drawn. The slide still has room for both.
+    for (const locale of LOCALES)
+      for (const i of items) {
+        const doubted = { ...i, result: { ...i.result, notes: [...i.result.notes, { code: "few_people_used", detail: detail(["12"]) }] } } as AnalysisItem;
+        const [first] = buildDeck([doubted], NO_PAPERS, locale).slides.slice(2);
+        expect(first.lines[0], i.result.analysis).toContain("12");
+        if (first.table) expect(first.table.rows.length).toBeLessThanOrEqual(7);
+      }
+  });
+
+  it("says once what each result says, and names the test where two results answer the same question", () => {
+    const model = items.find((i) => i.result.analysis === "sem")!;
+    const other = { ...model, id: "again", result: items.find((i) => i.result.analysis === "pls")!.result };
+    const said = (chosen: AnalysisItem[]) => buildDeck(chosen, NO_PAPERS, "en").slides.at(-2)!.lines.slice(0, -1);
+    expect(said([model, { ...model, id: "copy" }])).toHaveLength(1);
+    const same = explain(model.result, "en").ask === explain(other.result, "en").ask;
+    const both = said([model, other]);
+    expect(new Set(both).size).toBe(both.length);
+    expect(both.every((line) => /SEM\)/.test(line))).toBe(same);
+  });
+
   it("puts long decisions on several slides", () => {
     const many = items[results.findIndex(([n]) => n === "regression")];
     const chapter = { ...NEW_CHAPTER, hypotheses: Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, text: `The factors of this study are related to mean satisfaction, as the earlier studies of number ${i} say.`, kind: "research" as const, results: [newLink(many.id)], comment: "" })) };
@@ -160,7 +188,7 @@ describe("the papers of a thesis", () => {
     for (const locale of LOCALES)
       for (const i of items) {
         const { bars, ask } = explain(i.result, locale);
-        const own = buildDeck([i], NO_PAPERS, locale).slides.slice(2, -2);
+        const own = buildDeck([i], NO_PAPERS, locale).slides.slice(2, -2).filter((s) => !/^(What limits the results|ما يحد من النتائج)/.test(s.title));
         expect(own.some((s) => s.drawing)).toBe(!bars && (buildReport(i.result, locale).figures ?? []).some((f) => !f.again));
         expect(own.every((s) => !(s.drawing && (s.bars || s.table)))).toBe(true);
         expect(own[0].title).toBe(ask);

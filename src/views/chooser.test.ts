@@ -37,4 +37,20 @@ describe("the question tree", () => {
     expect(follow([])).toBe(CHOOSER);
     expect(follow([1, 2, 3])).toMatchObject({ kind: "association", set: { askedTwice: true } });
   });
+
+  it("leads answers with an order to ranks, and says that they need numbers first", () => {
+    const ordered = all.filter(({ answers }) => {
+      const before = follow(answers.slice(0, -1));
+      return !isAdvice(before) && /One answer with an order|answers from low to high/.test(before.options[answers[answers.length - 1]].text[0]);
+    });
+    expect(ordered.map(({ advice }) => [advice.kind, advice.set?.ranks ?? advice.set?.method])).toEqual([["compare_groups", true], ["repeated", true], ["correlation", "spearman"]]);
+    for (const { advice } of ordered) expect(advice.also?.[0]).toContain("give them numbers in their order first");
+  });
+
+  it("names what else could be defended, and never lets the result decide", () => {
+    const said = (kind: string, set: object = {}) => all.find(({ advice }) => advice.kind === kind && Object.entries(set).every(([k, v]) => advice.set?.[k as "ranks"] === v))!.advice.also?.[0] ?? "";
+    expect(said("compare_groups", { ranks: false })).toContain("before you see the results");
+    expect(said("regression")).toMatch(/for each factor alone, answer two different questions.*before you see the results/);
+    expect(said("repeated", { ranks: false })).toContain("would lose the link between them");
+  });
 });

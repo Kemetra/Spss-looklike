@@ -365,7 +365,7 @@ describe("a map", () => {
     await drawn([correlation, groups]);
     fireEvent.click(screen.getByLabelText("Yes"));
     await press("Approve, and run 2 analyses");
-    expect(await screen.findByText(/One analysis is complete/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hypotheses with a result: 1 of 3/)).toBeInTheDocument();
     expect(screen.getByText(/Not tested, because the analysis did not run/)).toBeInTheDocument();
     // Its form opens as it was approved, not empty.
     await press("Choose the analysis: Hypothesis 1");
@@ -411,7 +411,7 @@ describe("the results of a map", () => {
     await drawn([correlation, groups]);
     fireEvent.click(screen.getByLabelText("Yes"));
     await press("Approve, and run 2 analyses");
-    await screen.findByText(/2 analyses are complete/);
+    await screen.findByText(/Hypotheses with a result: 2 of 3/);
   };
 
   it("show the road of the number that is pressed, with its table and its code", async () => {
@@ -442,7 +442,7 @@ describe("the results of a map", () => {
     await screen.findByRole("table", { name: "Thesis map" });
     alone();
     await press("Approve, and run the analysis");
-    await screen.findByText(/2 analyses are complete/);
+    await screen.findByText(/Hypotheses with a result: 2 of 3/);
     const { hypotheses } = now.outputs.chapter!;
     expect(hypotheses.map((h) => [h.text, h.results.length])).toEqual([[TEXTS[0], 1], [TEXTS[1], 1], [TEXTS[2], 0]]);
     expect(hypotheses[0].results[0].itemId).toBe(now.outputs.items.at(-1)!.id);
@@ -456,7 +456,7 @@ describe("what the chapter still needs", () => {
     await drawn([correlation, groups]);
     fireEvent.click(screen.getByLabelText("Yes"));
     await press("Approve, and run 2 analyses");
-    await screen.findByText(/2 analyses are complete/);
+    await screen.findByText(/Hypotheses with a result: 2 of 3/);
     vi.mocked(api.runDataAnalysis).mockClear().mockImplementation(async (r: DataAnalysisRequest) => ({ ...results.correlation, analysis: r.analysis }));
   };
 

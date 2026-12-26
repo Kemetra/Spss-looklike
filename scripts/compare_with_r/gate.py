@@ -1,0 +1,385 @@
+"""Decides whether the app and the packages agree. Needs only Python itself, so that its tests run anywhere.
+
+Silence is never agreement. `expected.json` says for every made-up file what has to be there: how many numbers of
+which kind, which analyses refuse and why, and where neither side has a number. Anything else is a failure: a file
+or an analysis that was not run, a number that one side or both sides lack, a reference value that nobody gave a
+place, another file than the one that was asked for, a sign the wrong way round, and every difference that is
+larger than the kind of number allows. Only OPEN names differences that are known and wait for a decision, and says so each time.
+"""
+import csv, fnmatch, hashlib, json, math, re
+from collections import Counter, defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+EXPECTED = HERE / "expected.json"
+
+# How far apart two numbers may be: it is enough to be within the absolute or within the relative distance.
+# Both sides work these out from the same formula, so only rounding is left between them.
+TOLERANCE = {"count": (0, 0), "p": (1e-9, 1e-7), "error": (1e-9, 1e-8), "interval": (1e-9, 1e-8), "number": (1e-9, 1e-8)}
+# These are searched for step by step, and the two sides stop at different digits.
+SEARCHED = {"count": (0, 0), "p": (1e-6, 1e-4), "error": (1e-6, 1e-5), "interval": (1e-6, 1e-5), "number": (1e-6, 1e-5)}
+SEARCHES = {
+    "logit": "glm() stops searching earlier than the app",
+    "cnt": "glm.nb() searches the spread and the slopes in turn",
+    "nested": "lmer() searches the spread between places",
+    "grow": "lmer() searches the spreads of the lines",
+    "ordr": "clm() searches the thresholds and slopes",
+    "nom": "multinom() searches with a general method",
+    "wait": "coxph() stops searching earlier than the app",
+    "omega": "lavaan searches the loadings",
+    "cfa": "lavaan searches the loadings and arrows",
+    "fair": "lavaan searches the loadings of each group",
+    "p[0-9]*": "metafor searches the spread between studies",
+    "pls": "the app stops when no weight moves by a ten-millionth",
+    "plsb": "the app stops when no weight moves by a ten-millionth",
+    "plsg": "the app stops when no weight moves by a ten-millionth",
+    "prof": "mclust searches the groups step by step",
+    "lca": "poLCA searches the groups step by step",
+    "period": "gls() searches how strongly the errors remember",
+}
+# One number that is looser than its kind, and why.
+LOOSER = {
+    ("the[goa]", "theory_support/*/chance"): (1e-4, 5e-5, "a percentage of the same volumes"),
+    ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
+    ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
+    ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
+    ("prof", "profile_[!f]*"): (1e-4, 1e-4, "the search moves slowly where groups overlap, and the app stops when the fit rises by less than a billionth"),
+    ("prof", "profile_fit/*/entropy"): (1e-4, 1e-4, "the same search: how sure the groups are hangs on every person"),
+    ("lca", "profile_[!f]*"): (1e-4, 1e-4, "the same search, for questions with a few answers"),
+}
+# Numbers whose sign nobody can fix: turning an axis round is the same answer. Only these are compared without it.
+FREE_SIGN = {}
+# Where the app follows another rule than the package does by itself. The reference then follows the app's rule, and
+# `plain` keeps what the package says by itself, so that the difference is counted and never mistaken for agreement.
+CONVENTIONS = {
+    ("wait", "m[12]"): "The median is the first time when half or fewer are left (SPSS); survival takes the middle when exactly half are left for a while.",
+    ("ordr", "s[xg]"): "Standard errors come from the expected information (SPSS); ordinal uses the observed one.",
+    ("cfa", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
+    ("cfa", "*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
+    ("efa", "h*"): "The search stops when the shares move by less than .001 (SPSS); psych goes on longer.",
+    ("aov", "effect_size/eta_squared/ci_*"): "The interval of eta squared divides by the number of people (Steiger, 2004); effectsize divides by the degrees of freedom.",
+    ("known", "known_tests/*/effect_*"): "effectsize searches for the ends of the interval and can stop too early, and R's own non-central t loses its digits for large effects; the reference solves the same definition.",
+    ("*pair*", "effect_size/cohen_dz/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition.",
+    ("t", "effect_size/cohen_d/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition.",
+    ("outc", "outcome_tests/*/effect_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition.",
+    ("cnt", "count_fit/negative_binomial/pearson_df"): "The spread counts as one more number that was estimated; glm.nb() leaves it out of the count.",
+    ("wgt", "se"): "People without an answer are a part of the sample that is not looked at (Lumley, 2010); a plain svydesign() drops them.",
+    ("wgt", "s[0-9]"): "People without an answer are a part of the sample that is not looked at (Lumley, 2010); a plain svydesign() drops them.",
+    ("pls", "pls_cvpat*/[tp]"): "The spread is taken over the errors of all ten divisions and the count is the number of people (SmartPLS); a paired test on the average error of each person says a little less or more.",
+    ("the[oa]", "theory_factors/*/se"): "What stays unexplained is divided by the degrees of freedom, as in every regression of the app; bain divides by the number of people.",
+    ("the[goa]", "theory_support/*"): "bain draws its volumes at random; the app and mvtnorm work them out.",
+    ("prof", "profile_test/*/p"): "mclustBootstrapLRT() searches once and can miss the best groups, in the file and in its clouds; the reference searches 20 times.",
+    ("test*", "test_*/kr20*"): "A question that everybody has right stays one of the questions; psych and SPSS take it out.",
+    ("test*", "test_scale/*/ci_*"): "Follows from this reliability.",
+    ("rep", "mp"): "Mauchly's p follows the published formula; mauchly.test() and car put the number of times into one term where the number of differences belongs (a gap below .00001).",
+}
+
+# Differences that are found, understood and not repaired: they wait for a decision. They are counted by themselves,
+# never as agreement. A number can say how large they may be, and when one of them is gone the comparison fails until
+# it is taken out of this list.
+ANY = math.inf
+OPEN = {
+    ("prof", "13"): (ANY, "The app finishes the 12 most promising of 60 starts and misses a split with a higher likelihood: one of its groups has 2 people. No groups fit best in this file."),
+    ("prof", "15"): (ANY, "The same for three groups, one of them with 1 person. No groups fit best in this file."),
+    ("prof", "20"): (ANY, "The same for three groups, one of them with 2 people. No groups fit best in this file."),
+    ("prof", "26"): (5e-4, "The app stops when the fit rises by less than a billionth. In this file the groups overlap and the fourth digit still moves then: 14.315% instead of 14.321%."),
+    ("lca", "31"): (ANY, "The same as in file 13 for two groups of answers among 51 people. No groups fit best in this file."),
+}
+
+
+def look_up(rules, case, key):
+    """The first rule for this number; a rule may hold * and [0-9]."""
+    return next((v for (c, k), v in rules.items() if fnmatch.fnmatchcase(case, c) and fnmatch.fnmatchcase(key, k)), None)
+
+
+def kind_of(column):
+    if column in ("n", "used", "shown", "chosen", "unknowns", "items", "parameters", "first_n"):
+        return "count"
+    if column == "p" or column.startswith("p_") or column.endswith("_p"):
+        return "p"
+    if column == "se" or column.startswith(("se_", "boot_se")):
+        return "error"
+    if column.startswith(("ci_", "boot_low", "boot_high")):
+        return "interval"
+    return "number"
+
+
+def allowed(case, key, column):
+    kind = kind_of(column)
+    loose = look_up(LOOSER, case, key)
+    if loose:
+        return kind, loose[:2]
+    return kind, (SEARCHED if any(fnmatch.fnmatchcase(case, c) for c in SEARCHES) else TOLERANCE)[kind]
+
+
+def apart(app, reference, limit):
+    """None when the two agree, or why they do not."""
+    near = lambda a, b: abs(a - b) <= max(limit[0], limit[1] * abs(b))
+    if near(app, reference):
+        return None
+    return "turned round" if near(-app, reference) else "different"
+
+
+def number(text):
+    try:
+        return float(text)
+    except ValueError:
+        return math.nan
+
+
+def digest(path, how="sha256"):
+    return hashlib.new(how, Path(path).read_bytes()).hexdigest()
+
+
+def rows_of(path):
+    with open(path, newline="", encoding="utf-8") as h:
+        return list(csv.reader(h))
+
+
+def read_app(path):
+    """{case: {(table, row or its place, column): value}}, the reasons for refusing, and what was written twice."""
+    found, refused = defaultdict(dict), {}
+    for _, case, table, place, row, column, value in rows_of(path):
+        if table == "_error":
+            refused[case] = row
+            continue
+        table = table.split("@")[0] if case in ("fair", "cfa") else table
+        found[case][table, row, column] = found[case][table, int(place), column] = number(value)
+    return found, refused
+
+
+def read_reference(path):
+    """{case: {key: (value, plain, within)}}, the packages that failed, and keys that were written twice."""
+    found, failed, twice = defaultdict(dict), {}, []
+    for _, case, key, value, plain, within in rows_of(path)[1:]:
+        if key == "_failed":
+            failed[case] = plain
+        elif key in found[case]:
+            twice.append((case, key))
+        else:
+            found[case][key] = (number(value), number(plain), number(within))
+    return found, failed, twice
+
+
+def groups(expected):
+    """What is expected of each file: {file: {case: what}}."""
+    out = defaultdict(dict)
+    for case, ways in expected["cases"].items():
+        for way in ways:
+            for file in way["files"]:
+                out[file][case] = way
+    return out
+
+
+class Comparison:
+    """What one or more files gave: the problems, and what agreed."""
+
+    def __init__(self):
+        self.problems, self.about, self.furthest = [], {}, {}
+        self.same, self.refused = defaultdict(Counter), defaultdict(Counter)
+        self.conventions, self.nowhere = Counter(), Counter()
+        self.open = Counter()
+        self.shown, self.compared, self.stopped = defaultdict(set), defaultdict(set), defaultdict(Counter)
+
+    def wrong(self, why, file="", case="", key="", **more):
+        self.problems.append({"why": why, "file": file, "case": case, "key": key, **more})
+
+    def file(self, work, file, place, wanted, sha256):
+        """Every number of one made-up file."""
+        names = [f"{side}_{file}.{end}" for side in ("app", "ref") for end in ("csv", "json")]
+        absent = [name for name in [f"d{file}.csv", *names] if not (work / name).exists()]
+        if absent:
+            return self.wrong("not run", file, missing=absent)
+        data = work / f"d{file}.csv"
+        made, used = (json.loads((work / f"{side}_{file}.json").read_text(encoding="utf-8")) for side in ("app", "ref"))
+        self.about[file] = {"app": made, "reference": used}
+        if digest(data) != sha256:
+            self.wrong("another file", file, app=digest(data), reference=sha256)
+        if made.get("sha256") != digest(data):
+            self.wrong("the app read another file", file, app=made.get("sha256"), reference=digest(data))
+        if used.get("md5") != digest(data, "md5"):
+            self.wrong("the packages read another file", file, app=digest(data, "md5"), reference=used.get("md5"))
+        app, refused = read_app(work / f"app_{file}.csv")
+        reference, failed, twice = read_reference(work / f"ref_{file}.csv")
+        for case, key in twice:
+            self.wrong("written twice", file, case, key)
+        for case in sorted((set(app) | set(refused) | set(reference) | set(failed)) - set(wanted)):
+            self.wrong("nothing is expected here", file, case)
+        for case, way in wanted.items():
+            if self.can_compare(file, case, way, case in app, refused.get(case), failed.get(case)):
+                self.case(file, case, way, place, app[case], reference.get(case, {}))
+
+    def can_compare(self, file, case, way, ran, refused, failed):
+        """Did both sides do what is expected of them? A case that the app refuses has no numbers to compare."""
+        if failed is not None and not failed.startswith(way.get("failed") or "\0"):
+            self.wrong("the package failed", file, case, reference=failed)
+        if failed is not None:
+            self.stopped[case][failed] += 1
+        if way.get("failed") and failed is None:
+            self.wrong("the package was expected to fail", file, case)
+        if refused is None and "refused" not in way:
+            if not ran:
+                self.wrong("not run", file, case)
+            return ran
+        if refused == way.get("refused"):
+            self.refused[case][refused] += 1
+        else:
+            self.wrong("the app refused" if refused else "the app was expected to refuse", file, case, app=refused, reference=way.get("refused"))
+        return False
+
+    def case(self, file, case, way, place, mine, reference):
+        count, empty = Counter(), []
+        self.shown[case] |= {(t.split("@")[0], c) for (t, _, c), v in mine.items() if t[0] != "_" and math.isfinite(v)}
+        for key, (value, plain, within) in reference.items():
+            where = place(case, key)
+            if where is None:
+                self.wrong("no place for this number", file, case, key, reference=value)
+                continue
+            self.compared[case].add((where[0].split("@")[0], where[2]))
+            here = mine.get(tuple(where), math.nan)
+            if math.isfinite(here) != math.isfinite(value):
+                self.wrong("the package has no number" if math.isfinite(here) else "the app has no number", file, case, key, app=here, reference=value)
+            elif math.isfinite(value):
+                kind, limit = allowed(case, key, where[2]) if math.isnan(within) else ("by chance", (within, 0))
+                count[kind] += 1
+                self.number(file, case, key, kind, limit, here, value, plain)
+            else:
+                empty.append(key)
+        if (case, file) in OPEN and not self.open[case, file]:
+            self.wrong("this difference is gone, take it out of OPEN", file, case)
+        if sorted(empty) != sorted(way.get("none", [])):
+            self.wrong("no number on both sides", file, case, ", ".join(sorted(set(empty) ^ set(way.get("none", [])))))
+        if dict(count) != way.get("numbers", {}):
+            self.wrong("other numbers than expected", file, case, app=dict(count), reference=way.get("numbers", {}))
+        self.nowhere[case] += len(empty)
+
+    def number(self, file, case, key, kind, limit, mine, value, plain):
+        free = look_up(FREE_SIGN, case, key)
+        why = apart(abs(mine), abs(value), limit) if free else apart(mine, value, limit)
+        if why and abs(mine - value) <= OPEN.get((case, file), (0,))[0] * abs(value):
+            self.open[case, file] += 1
+            return
+        if why:
+            return self.wrong(why, file, case, key, app=mine, reference=value, allowed=limit)
+        self.same[case][kind] += 1
+        gap = abs(mine - value) / max(abs(value), limit[0] / limit[1] if limit[1] else 1)
+        if kind != "by chance" and gap >= self.furthest.get((case, kind), (0,))[0]:
+            self.furthest[case, kind] = (gap, key, file)
+        if math.isfinite(plain) and apart(value, plain, limit):
+            if look_up(CONVENTIONS, case, key):
+                self.conventions[case] += 1
+            else:
+                self.wrong("another rule than the package, and nobody says why", file, case, key, app=mine, reference=plain)
+
+    def versions(self):
+        """What made the numbers. It has to be the same for all files."""
+        for name in {k for a in self.about.values() for k in a["app"]} - {"sha256", "file", "people"}:
+            # A file whose only analysis refuses names no version.
+            if len({a["app"].get(name) for a in self.about.values()} - {None}) > 1:
+                self.wrong(f"the app changed between the files: {name}")
+        packages = defaultdict(set)
+        for a in self.about.values():
+            for name, version in {"R": a["reference"]["r"], **a["reference"]["packages"]}.items():
+                packages[name].add(version)
+        for name, found in packages.items():
+            if len(found) > 1:
+                self.wrong(f"the packages changed between the files: {name}")
+        first = next(iter(self.about.values()), {"app": {}})["app"]
+        return {k: v for k, v in first.items() if k not in ("sha256", "file", "people")}, {k: " or ".join(sorted(v)) for k, v in sorted(packages.items())}
+
+
+def rules_of(case):
+    return sorted({w for (c, _), w in CONVENTIONS.items() if fnmatch.fnmatchcase(case, c)})
+
+
+def check(work, place, expected, files=None, cases=None):
+    """The whole comparison as one dictionary. It passed only when `problems` is empty."""
+    wanted, found = groups(expected), Comparison()
+    files = [str(f) for f in (files if files is not None else expected["files"])]
+    if not files:
+        found.wrong("no file was asked for")
+    for file in files:
+        if file not in expected["files"]:
+            found.wrong("nothing is expected of this file", file)
+            continue
+        want = {c: w for c, w in wanted[file].items() if cases is None or c in cases}
+        found.file(Path(work), file, place, want, expected["files"][file]["sha256"])
+    app, packages = found.versions()
+    left = {c: sorted(f"{table}: {column}" for table, column in found.shown[c] - found.compared[c]) for c in sorted(found.shown)}
+    return {
+        "passed": not found.problems,
+        "files": {f: expected["files"].get(f, {}) for f in files},
+        "app": app,
+        "packages": packages,
+        "numbers": sum(sum(k.values()) for k in found.same.values()),
+        "same": {c: dict(k) for c, k in sorted(found.same.items())},
+        "refused_as_expected": {c: dict(k) for c, k in sorted(found.refused.items())},
+        "the_package_stopped_as_expected": {c: dict(k) for c, k in sorted(found.stopped.items())},
+        "no_number_on_both_sides_as_expected": {c: n for c, n in sorted(found.nowhere.items()) if n},
+        "follows_another_rule_on_purpose": {c: {"numbers": n, "why": rules_of(c)} for c, n in sorted(found.conventions.items())},
+        "differences_that_wait_for_a_decision": {f"{c} {f}": {"numbers": n, "why": OPEN[c, f][1]} for (c, f), n in sorted(found.open.items())},
+        "furthest_apart": {f"{c} {k}": {"relative": g[0], "key": g[1], "file": g[2]} for (c, k), g in sorted(found.furthest.items())},
+        "shown_but_not_compared": {c: names for c, names in left.items() if names},
+        "problems": found.problems,
+    }
+
+
+def expect(work, place, files, seeds):
+    """What `work` holds, written as what has to be there from now on. A difference is never written down as expected."""
+    work = Path(work)
+    out = {"files": {}, "cases": {}}
+    ways = defaultdict(list)
+    for file in map(str, files):
+        app, refused = read_app(work / f"app_{file}.csv")
+        reference, failed, _ = read_reference(work / f"ref_{file}.csv")
+        about = json.loads((work / f"app_{file}.json").read_text(encoding="utf-8"))
+        out["files"][file] = {"sha256": digest(work / f"d{file}.csv"), "people": about["people"], "seed": seeds.get(file)}
+        for case in sorted(set(app) | set(refused) | set(reference) | set(failed)):
+            way = {}
+            if case in failed:
+                way["failed"] = failed[case]
+            if case in refused:
+                way["refused"] = refused[case]
+            else:
+                count, none = Counter(), []
+                for key, (value, _, within) in reference.get(case, {}).items():
+                    where = place(case, key)
+                    if where is None:
+                        continue
+                    if math.isfinite(value):
+                        count["by chance" if math.isfinite(within) else kind_of(where[2])] += 1
+                    elif not math.isfinite(app[case].get(tuple(where), math.nan)):
+                        none.append(key)
+                way["numbers"] = dict(count)
+                if none:
+                    way["none"] = sorted(none)
+            old = next((w for w in ways[case] if {k: v for k, v in w.items() if k != "files"} == way), None)
+            if old:
+                old["files"].append(file)
+            else:
+                ways[case].append({"files": [file], **way})
+    out["cases"] = dict(sorted(ways.items()))
+    found = check(work, place, out)
+    return out, found["problems"]
+
+
+def write_expected(expected, path=EXPECTED):
+    text = json.dumps(expected, ensure_ascii=False, indent=1)
+    # One line for each file and each way, so that a change can be read in a review.
+    text = re.sub(r"\{\n\s+([^{}\[\]]*?)\n\s+\}", lambda m: "{" + re.sub(r"\n\s+", " ", m.group(1)) + "}", text)
+    text = re.sub(r"\[\n\s+([^{}\[\]]*?)\n\s+\]", lambda m: "[" + re.sub(r"\n\s+", " ", m.group(1)) + "]", text)
+    Path(path).write_text(text + "\n", encoding="utf-8")
+
+
+def tell(found):
+    print("The same:", found["numbers"], {c: sum(k.values()) for c, k in found["same"].items()})
+    print("The app refused, as expected:", found["refused_as_expected"])
+    print("The package stopped, as expected:", found["the_package_stopped_as_expected"])
+    print("No number on both sides, as expected:", found["no_number_on_both_sides_as_expected"])
+    for case, rule in found["follows_another_rule_on_purpose"].items():
+        print("Another rule on purpose:", case, rule["numbers"], "numbers.", *rule["why"])
+    for where, left in found["differences_that_wait_for_a_decision"].items():
+        print("DIFFERENT, waits for a decision:", where, left["numbers"], "numbers.", left["why"])
+    for p in found["problems"][:200]:
+        print("PROBLEM", p["why"], "| file", p["file"], p["case"], p["key"], {k: v for k, v in p.items() if k not in ("why", "file", "case", "key")})
+    print("PASSED" if found["passed"] else f"FAILED: {len(found['problems'])} problems")

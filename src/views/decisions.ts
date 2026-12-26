@@ -44,6 +44,24 @@ function axisNow(before: Axis, then: ReturnType<typeof byName>, now: ReturnType<
   return axis.name === before.name || is.filter((i) => was.includes(i)).length * 2 >= Math.max(is.length, was.length) ? axis : undefined;
 }
 
+const CHECKS: readonly string[] = ["reliability", "steadiness"];
+/** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
+const checked = (axis: Axis) => axis.items.map((k) => (axis.reversed.includes(k) ? `R${k.slice(1)}` : k));
+
+/**
+ * The columns that a check of an axis is about today, when the axis has other items than it was made for; null for every
+ * other result. Such a check names only the items, but in the thesis it speaks for the axis.
+ */
+export function checkNow({ request, work }: Made, now: SavedSession): { axis: Axis; items: string[] } | null {
+  if (!CHECKS.includes(request.analysis)) return null;
+  const before = work.preparation?.axes.find((a) => text(sorted(checked(a))) === text(sorted(request.variables)));
+  const [then, today] = [byName(work), byName(now)];
+  const axis = before && axisNow(before, then, today);
+  if (!axis) return null;
+  const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
+  return about(before, then) === about(axis, today) ? null : { axis, items: checked(axis) };
+}
+
 /** What was decided in another way since a result was calculated, as far as it touches the result. `now`: the same data as they are prepared today. */
 export function changedSince(made: Made, now: SavedSession): Changed[] {
   const [then, today] = [byName(made.work), byName(now)];
@@ -61,6 +79,8 @@ export function changedSince(made: Made, now: SavedSession): Changed[] {
     if (!axis) found.push({ what: "axis_gone", name: before.name });
     else if (text(then.axis(before)) !== text(today.axis(axis))) found.push({ what: "axis", name: axis.name });
   }
+  const check = checkNow(made, now);
+  if (check) found.push({ what: "axis", name: check.axis.name });
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });

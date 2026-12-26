@@ -74,6 +74,18 @@ describe("the hypotheses of a plan", () => {
     ]);
   });
 
+  it("may be as short as three words, and a short heading between them is none", () => {
+    const short = sectionsOf([
+      line("فرضيات البحث", 1),
+      line("أولا الفروق الفردية"),
+      line("يؤثر المناخ المدرسي"),
+      line("الضغط يخفض الرضا."),
+      line("H3: Stress predicts burnout"),
+      line("Group differences test"),
+    ]);
+    expect(hypothesesIn(short).map((h) => h.text)).toEqual(["يؤثر المناخ المدرسي", "الضغط يخفض الرضا.", "Stress predicts burnout"]);
+  });
+
   it("give way to the questions when there are none", () => {
     expect(hypothesesIn(sectionsOf([line("أسئلة البحث", 1), line("ما علاقة المناخ برضا المعلمين")]))).toEqual([{ text: "ما علاقة المناخ برضا المعلمين", kind: "question", section: "أسئلة البحث" }]);
   });

@@ -9,6 +9,7 @@ use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
+use thesis_studio_core::evidence_pack::{self, PackFile};
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::export_pptx::Deck;
 use thesis_studio_core::file_now::{FileNow, KnownFile};
@@ -536,6 +537,18 @@ fn written_answers(
 }
 
 #[tauri::command(async)]
+fn look_at_columns(
+    state: State<'_, AppState>,
+    token: String,
+    columns: Vec<String>,
+) -> Result<thesis_studio_core::column_look::ColumnsLook, String> {
+    state
+        .service
+        .look_at_columns(&token, &columns)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn check_dataset(state: State<'_, AppState>, token: String) -> Result<DataCheck, String> {
     state.service.check_dataset(&token).map_err(Into::into)
 }
@@ -700,6 +713,18 @@ fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<Pla
 }
 
 #[tauri::command(async)]
+fn groups_apart(
+    state: State<'_, AppState>,
+    request: DataAnalysisRequest,
+    column: String,
+) -> Result<Vec<thesis_studio_core::apart::GroupApart>, String> {
+    state
+        .service
+        .groups_apart(&request, &column)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
@@ -826,6 +851,16 @@ fn save_r_code(
         .service
         .save_r_code(&ask, &dest_path)
         .map_err(Into::into)
+}
+
+/// A pack of evidence: the files that the page made, with their checksums, in one ZIP.
+#[tauri::command(async)]
+fn save_evidence_pack(
+    dest_path: String,
+    files: Vec<PackFile>,
+    locale: String,
+) -> Result<(), String> {
+    evidence_pack::save(std::path::Path::new(&dest_path), &files, &locale).map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -1082,6 +1117,7 @@ pub fn run() {
             try_preparation,
             item_directions,
             written_answers,
+            look_at_columns,
             check_dataset,
             save_analysis_session,
             load_analysis_session,
@@ -1108,6 +1144,7 @@ pub fn run() {
             plan_sample_size,
             rehearse_study,
             run_data_analysis,
+            groups_apart,
             analyse_published,
             start_script,
             start_library_job,
@@ -1122,6 +1159,7 @@ pub fn run() {
             write_script_file,
             r_code,
             save_r_code,
+            save_evidence_pack,
             export_reports,
             export_slides,
             compare_versions,

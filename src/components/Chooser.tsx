@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, HelpCircle } from "lucide-react";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { GuideFacts } from "../views/CataloguePanel";
 import { follow, isAdvice, type Advice } from "../views/chooser";
 import "../styles/papers.css";
 
 const words = {
-  en: { open: "Which analysis do I need?", title: "Which analysis do I need?", close: "Close", answers: "Your answers", change: "Change this answer", fits: "This one fits", use: "Use this analysis", again: "Start over", then: "Nothing runs yet. You choose the columns next." },
-  ar: { open: "أي تحليل أحتاج؟", title: "أي تحليل أحتاج؟", close: "أغلق", answers: "إجاباتك", change: "غيّر هذه الإجابة", fits: "هذا هو المناسب", use: "استخدم هذا التحليل", again: "ابدأ من جديد", then: "لن يعمل شيء الآن. بعدها تختار الأعمدة." },
+  en: { open: "Which analysis do I need?", title: "Which analysis do I need?", close: "Close", answers: "Your answers", change: "Change this answer", fits: "This one fits", use: "Use this analysis", again: "Start over", then: "Nothing runs yet. You choose the columns next.", blind: "These questions do not look at your data or your results. They know only what you answered. If your plan names another method, follow the plan or ask your supervisor.", none: "None of these is your question? Do not take the nearest one. Close this and look through the list of analyses, or ask your supervisor which method is meant." },
+  ar: { open: "أي تحليل أحتاج؟", title: "أي تحليل أحتاج؟", close: "أغلق", answers: "إجاباتك", change: "غيّر هذه الإجابة", fits: "هذا هو المناسب", use: "استخدم هذا التحليل", again: "ابدأ من جديد", then: "لن يعمل شيء الآن. بعدها تختار الأعمدة.", blind: "هذه الأسئلة لا تنظر إلى بياناتك ولا إلى نتائجك، ولا تعرف إلا ما أجبت به. وإذا كانت خطتك تذكر طريقة أخرى فالتزم بالخطة أو اسأل المشرف.", none: "لا يوجد بينها سؤالك؟ لا تختر الأقرب. أغلق هذه الأسئلة وابحث في قائمة التحليلات، أو اسأل المشرف عن الطريقة المقصودة." },
 };
 
 /** Plain questions that end at an analysis, with the reason. It only fills in the choice; it never runs anything. */
@@ -72,6 +73,7 @@ export const Chooser: React.FC<{ /** Open from the start. */ start?: boolean; on
         <>
           <p>{at.why[n]}</p>
           {at.also && <p className="sheet-meta">{at.also[n]}</p>}
+          <p className="sheet-meta">{w.blind}</p>
           <div className="row-wrap">
             <button
               type="button"
@@ -90,6 +92,7 @@ export const Chooser: React.FC<{ /** Open from the start. */ start?: boolean; on
             </button>
           </div>
           <p className="sheet-meta">{w.then}</p>
+          <GuideFacts kind={at.kind} />
         </>
       ) : (
         <div className="pp-options">
@@ -99,6 +102,7 @@ export const Chooser: React.FC<{ /** Open from the start. */ start?: boolean; on
               {o.example && <span className="sheet-meta">{o.example[n]}</span>}
             </button>
           ))}
+          <p className="sheet-meta">{w.none}</p>
         </div>
       )}
     </section>

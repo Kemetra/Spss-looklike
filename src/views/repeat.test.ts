@@ -256,6 +256,15 @@ describe("with the decisions of today", () => {
     expect(notices).toEqual([{ code: "own_decisions", detail: "Axis" }]);
   });
 
+  it("checks the items that an axis has today, and the items that it had where the person wants that", async () => {
+    const check = step({ kind: "reliability", chosen: ["V1", "V2", "V3"] }, { ...NO_PREPARATION, axes: [{ ...axis, items: ["V1", "V2", "V3"] }] }, withScore("old"));
+    expect(check.made.request.variables).toEqual(["V1", "V2", "V3"]);
+    const again = async (whole: boolean) => (await repeatStep(check, await reopen(source, {}), {}, { today: { work: today({ ...NO_PREPARATION, axes: [axis] }), whole } })).made;
+    expect([(await again(true)).request.variables, run.mock.lastCall![0].variables]).toEqual([["V2", "V3"], ["V2", "V3"]]);
+    expect((await again(true)).work.choices.chosen).toEqual(["V2", "V3"]);
+    expect((await again(false)).request.variables).toEqual(["V1", "V2", "V3"]);
+  });
+
   it("counts a number such as 99 as the person does today", async () => {
     now = { ...now, columns: now.columns.map((c) => (c.key === "V1" ? { ...c, suspectCodes: [99] } : c)) };
     await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), true);
@@ -275,6 +284,20 @@ it("opens for the results that were asked for elsewhere, and reads their own fil
   expect([r.current.shown, r.current.asked, r.current.file]).toEqual([false, null, null]);
   await act(async () => void (await r.current.show()));
   expect([r.current.shown, r.current.asked, r.current.file]).toEqual([true, null, null]);
+});
+
+it("calculates at once what was asked for so, as everything is decided today, and asks when a column has another name", async () => {
+  now = old;
+  const done: string[] = [];
+  const { result: r } = renderHook(() => useRepeat((id) => done.push(id)));
+  const steps = ["a", "b"].map((id) => ({ ...step({}), id }));
+  run.mockClear().mockImplementation(async (q) => answerTo(q));
+  await act(async () => void (await r.current.show(steps, (s) => s.id)));
+  expect([r.current.state, r.current.job?.asNow, r.current.job?.inPlace, done]).toEqual(["finished", true, true, ["a", "b"]]);
+  act(() => r.current.close());
+  now = file(["Age", "score"], "new");
+  await act(async () => void (await r.current.show(steps, (s) => s.id)));
+  expect([r.current.state, r.current.job, r.current.file?.summary.sha256, run.mock.calls.length]).toEqual(["idle", null, "new", 2]);
 });
 
 it("knows the columns behind a score", () => {

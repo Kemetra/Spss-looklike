@@ -93,9 +93,11 @@ interface Tools {
 export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, format }: Tools) {
   const paragraphs: string[] = [];
   const footnotes: string[] = [];
-  if (result.analysis !== "fairness") return { paragraphs, footnotes };
+  const cautions: string[] = [];
+  if (result.analysis !== "fairness") return { paragraphs, footnotes, cautions };
   const ar = locale === "ar";
   const say = (en: string, arabic: string) => void paragraphs.push(ar ? arabic : en);
+  const warn = (en: string, arabic: string) => (say(en, arabic), void cautions.push(ar ? arabic : en));
   const foot = (en: string, arabic: string) => void footnotes.push(ar ? arabic : en);
   const quote = (n: string) => (ar ? `«${n}»` : `“${n}”`);
   const list = (names: string[]) => names.map(quote).join(ar ? "، " : ", ");
@@ -213,7 +215,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     );
   }
   if (released.length > 0) {
-    say(
+    warn(
       `These items may differ between the groups, so the comparison rests on the others: ${list(released)}. Report this, because items chosen after seeing the data make the result look better than it is.`,
       `هذه الفقرات مسموح لها بالاختلاف بين المجموعات، فالمقارنة تعتمد على باقي الفقرات: ${list(released)}. اذكر ذلك، لأن اختيار الفقرات بعد رؤية البيانات يجعل النتيجة تبدو أفضل من حقيقتها.`,
     );
@@ -237,7 +239,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
         }
       }
     } else {
-      say(
+      warn(
         "The table of averages is shown for completeness. Do not draw a conclusion from it before the steps above are supported.",
         "جدول المتوسطات معروض للاكتمال فقط. لا تستنتج منه شيئًا قبل أن تُدعم الخطوات السابقة.",
       );
@@ -245,15 +247,15 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   }
 
   const small = result.notes.filter((n) => n.code === "small_fair_group").map((n) => groupName(n.detail));
-  if (small.length > 0) say(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
+  if (small.length > 0) warn(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
 
   foot(
     "Guides for a step (Cheung and Rensvold, 2002; Chen, 2007): CFI falls by 0.010 at most, and RMSEA rises by 0.015 at most. A step is not supported when both are passed, and not clear when only one is. They are guides and not laws, made for groups of about 300 and more; in smaller groups they are often passed by chance. The chi-square test of a step finds even small differences in large samples.",
     `الحدود الإرشادية لكل خطوة (Cheung & Rensvold, 2002؛ Chen, 2007): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. تكون الخطوة غير مدعومة إذا تجاوزت الحدين معًا، وغير واضحة إذا تجاوزت واحدًا فقط. هذه إرشادات وليست قوانين، وُضعت لمجموعات من 300 شخص تقريبًا فأكثر، وفي المجموعات الأصغر يكثر تجاوزها بالصدفة. واختبار مربع كاي للخطوة يكشف حتى الفروق الصغيرة في العينات الكبيرة.`,
   );
   foot(
-    "Method: multi-group confirmatory factor analysis with averages, by maximum likelihood. Chi-square uses the number of people, and RMSEA is multiplied by the square root of the number of groups.",
-    `الطريقة: التحليل العاملي التوكيدي متعدد المجموعات مع المتوسطات، بالأرجحية العظمى (Maximum likelihood). يستخدم مربع كاي عدد الأشخاص، ويُضرب ${ltr("RMSEA")} في الجذر التربيعي لعدد المجموعات.`,
+    "Method: multi-group confirmatory factor analysis with averages, by maximum likelihood. Chi-square uses the number of people, and RMSEA is multiplied by the square root of the number of groups. The groups are taken for different people: the same people at two times, or the two people of a pair, are no such groups.",
+    `الطريقة: التحليل العاملي التوكيدي متعدد المجموعات مع المتوسطات، بالأرجحية العظمى (Maximum likelihood). يستخدم مربع كاي عدد الأشخاص، ويُضرب ${ltr("RMSEA")} في الجذر التربيعي لعدد المجموعات. وتُعتبر المجموعات أشخاصًا مختلفين، فالأشخاص أنفسهم في مرتين، أو شخصا الزوج الواحد، ليسوا مجموعتين بهذا المعنى.`,
   );
   if (find("fair_items_loadings") || find("fair_items_intercepts")) {
     foot(
@@ -267,5 +269,5 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       "متوسطات المحاور تساوي صفرًا في المجموعة الأولى، بوحدة أول فقرة في كل محور. وهي محسوبة من الخطوة الثالثة.",
     );
   }
-  return { paragraphs, footnotes };
+  return { paragraphs, footnotes, cautions };
 }

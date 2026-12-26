@@ -65,6 +65,8 @@ function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; re
     }
     case "stacked":
     case "boxes":
+    case "histogram":
+    case "cloud":
     case "dots":
       return { title: figure.title ?? "", reading: own };
     case "forest": {

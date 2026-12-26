@@ -69,6 +69,8 @@ describe("the methods that a plan names", () => {
     ["Binary logistic regression", ["logistic"]],
     ["A mediation analysis with bootstrap intervals", ["mediation"]],
     ["Structural equation modelling in AMOS", ["sem"]],
+    ["يُستخدم تصحيح بونفيروني لمستوى الدلالة", ["correction"]],
+    ["A Bonferroni correction of the level", ["correction"]],
   ];
   it.each(each)("%s", (text, expected) => expect(ids(text)).toEqual(expected));
 

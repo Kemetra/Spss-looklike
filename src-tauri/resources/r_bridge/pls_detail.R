@@ -80,6 +80,11 @@ pls_gaps <- function(R, implied) {
 
 pls_distance <- function(R, implied, n) {
   p <- nrow(R)
+  # With fewer people than items the correlations hold no more than some of them, and a logarithm of what
+  # is left after rounding would stand here as a large number that says nothing.
+  if (min(eigen(R, symmetric = TRUE, only.values = TRUE)$values) < 1e-10) {
+    return(replace(c(pls_gaps(R, implied), chi2 = NA_real_, nfi = NA_real_), "d_g", NA_real_))
+  }
   size <- function(M) determinant(M, logarithm = TRUE)
   inverse <- tryCatch(solve(implied, tol = 1e-30), error = function(e) NULL)
   whole <- size(R)

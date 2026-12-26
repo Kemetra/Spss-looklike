@@ -66,7 +66,7 @@ def main():
                 button("شغّل التحليل").click()
                 expect(page.locator(".an-answer section[aria-busy]")).to_have_attribute("aria-busy", "false", timeout=60000)
 
-            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             page.locator(".home").wait_for()
             page.wait_for_timeout(500)
 

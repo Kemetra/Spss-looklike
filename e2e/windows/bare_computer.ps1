@@ -20,3 +20,6 @@ Clear-DnsClientCache
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
 New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name 'thesis-studio.exe' -Value '--remote-debugging-port=9222' | Out-Null
+
+# Windows allows a path of 260 letters on a person's computer. On GitHub's machine that limit is lifted.
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 0

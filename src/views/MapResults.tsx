@@ -9,6 +9,7 @@ import { MiniResult } from "../components/MiniResult";
 import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { RequestBar } from "../components/RequestBar";
+import { OldMark } from "../components/OldNumbers";
 import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
@@ -102,7 +103,7 @@ export const MapResults: React.FC<{
   }, [entry, shown, locale]);
   // The list says the hypothesis itself, and the small print goes with the tables that it is about.
   const said = entry && d.says(entry.h.kind === "question" ? "question" : "hypothesis", entry.h.text.trim());
-  const texts = blocks.flatMap((b) => (b.type === "text" && b.tone !== "note" && b.text !== said && b.text !== d.toWrite && b.text !== d.toTest ? [{ ...b, pieces: piecesOf(setText(b.text), places) }] : []));
+  const texts = blocks.flatMap((b) => (b.type === "text" && b.tone !== "note" && b.text !== said && b.text !== d.toWrite && b.text !== d.toTest && b.text !== d.lacks(entry.h.lacks ?? "") ? [{ ...b, pieces: piecesOf(setText(b.text), places) }] : []));
   const numbers = texts.flatMap((b) => b.pieces.filter((p) => p.place));
   const [picked, setPicked] = useState<{ of: string; block: number; piece: number } | null>(null);
   const road = useRef<HTMLDivElement>(null);
@@ -140,7 +141,7 @@ export const MapResults: React.FC<{
         <div>
           <h1 className="page-title">{thesisMapText[locale].title}</h1>
           <p className="page-subtitle">
-            {t.summary(new Set(tested.flatMap((e) => e.linked.map((l) => l.item.id))).size)}{" "}
+            {t.summary(tested.length, entries.length)}{" "}
             {needs > 0 && (
               <button type="button" className="link" onClick={() => document.getElementById("chapter-needs")?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
                 {chapterNeedsText[locale].count(needs)}
@@ -200,6 +201,9 @@ export const MapResults: React.FC<{
                 <button type="button" aria-pressed={i === at} onClick={() => setChosen(e.h.id)}>
                   <span className="tm-hypothesis">
                     <Mixed>{e.h.text}</Mixed>
+                    {e.linked.map((l) => (
+                      <OldMark key={l.item.id} item={l.item} />
+                    ))}
                     {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}
                   </span>

@@ -491,7 +491,26 @@ export interface DataAnalysisRequest {
   more?: More;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
+  /** This run looks at one group of the people alone. */
+  only?: OnlyGroup;
   details?: Details;
+}
+
+/** The people who gave this answer in this column. Mirrors `apart.rs`. */
+export interface OnlyGroup {
+  /** The key of the column in a request, and its name in a result. */
+  column: string;
+  text: string;
+  /** For how many groups the same analysis was asked, one after another. */
+  groups: number;
+}
+
+/** One group before anything is calculated. */
+export interface GroupApart {
+  text: string;
+  people: number;
+  /** Those who answered every column of the analysis. */
+  answered: number;
 }
 
 /** Numbers typed from the tables of a published study. Mirrors `published.rs`. */
@@ -599,6 +618,8 @@ export interface DataAnalysisResult {
   more?: More | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
+  /** The one group that this result is about, with the name of its column. `leftOut` then has the rows of everybody else. */
+  only?: OnlyGroup;
   /** Missing in results of an older version. */
   details?: Details;
   /** Regression only; missing in results of an older version. */
@@ -660,8 +681,8 @@ export interface AnalysisReport {
     legend?: string;
     /** Words right under the table on paper: what its numbered columns stand for. */
     note?: string;
-    /** Which table of the result this is, with the names of its columns and rows, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
-    of?: { id: string; columns: string[]; rows: string[] };
+    /** Which table of the result this is, with the names of its columns and rows, and which number each cell holds, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
+    of?: { id: string; columns: string[]; rows: string[]; kinds?: string[][] };
   }[];
   footnotes: string[];
   /** Those of the footnotes that repeat the words of single cells, which the optional AI does not get. */
@@ -739,6 +760,8 @@ export type ReportFigure = Drawing & {
   again?: boolean;
   /** The table that it was drawn from, by `tableName`. */
   drawnFrom?: string;
+  /** Single people can be seen in it, so it stays on the screen and is not saved as a picture. */
+  people?: boolean;
 };
 
 /** A number of a drawing with its text, as the table writes it. */
@@ -763,6 +786,8 @@ type Drawing =
       paths: { from: number; to: number; text: string; clear: boolean }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
+      /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
+      wide?: boolean;
     }
   | {
       type: "measurement";
@@ -770,6 +795,8 @@ type Drawing =
       constructs: { name: string; items: { name: string; text: string }[] }[];
       /** Correlations, by places in `constructs`. */
       joined: { from: number; to: number; text: string; clear: boolean }[];
+      /** For a printed page, where many axes stand in two columns. */
+      onPage?: boolean;
     }
   | {
       type: "lines";
@@ -901,6 +928,28 @@ type Drawing =
       /** The names of the two columns. */
       keys: [first: string, second: string];
       points: { name: string; x: number; y: number; second: boolean; clear: boolean }[];
+    }
+  | {
+      /** How many people gave numbers of each size: bars that touch, from `start` in steps of one width. */
+      type: "histogram";
+      caption: string;
+      x: string;
+      y: string;
+      start: number;
+      step: number;
+      bars: number[];
+      /** The middle half of the people under the bars, on the same scale. */
+      box: { low: number; q1: number; median: number; q3: number; high: number };
+    }
+  | {
+      /** People by two columns of numbers. A larger circle stands for more people. */
+      type: "cloud";
+      caption: string;
+      x: string;
+      y: string;
+      xRange: [number, number];
+      yRange: [number, number];
+      cells: { x: number; y: number; n: number }[];
     }
   | {
       /** A trend before and after a change. `change`: how many periods lie before it. */
@@ -1087,6 +1136,8 @@ export interface RCodeRequest {
   request: DataAnalysisRequest;
   /** The language of the comments and headings in the script. */
   locale: "ar" | "en";
+  /** For a pack of evidence: whether the answers of people may be in it. */
+  answers?: boolean;
 }
 
 export interface RCode {
@@ -1098,6 +1149,8 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
+  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. */
+  pack?: { data: string | null; dataSha256: string; written: string[] };
 }
 
 /** Mirrors `file_now.rs`: how a file stands on the disk. `table` is missing for contents that were named as known, and where the table is no longer there. */

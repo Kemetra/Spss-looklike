@@ -163,6 +163,10 @@ def main():
             plan.get_by_role("button", name="اعرض النتيجة").first.click()
             order = page.locator(".sidepanel .outline-item:not(.out-table)").all_inner_texts()
             assert "خطة التحليل" in order[0] and len(order) == 3, order
+            page.locator(".sidepanel .outline-item:not(.out-table)").first.click()
+            for line in ("قرارات اتُّخذت مع هذه الخطة، قبل تشغيل تحليلاتها:", "من يُحسب:", "الإجابات الفارغة:", "مستوى الدلالة:", "حسب عدد الفرضيات"):
+                expect(page.get_by_text(line).first).to_be_attached()
+            shot("2b-record", page.get_by_text("قرارات اتُّخذت مع هذه الخطة، قبل تشغيل تحليلاتها:").first)
 
             # 2. The chapter has the hypotheses with their results, and is checked for claims that are too large.
             shell.thesis(page, "اكتب فصل النتائج")

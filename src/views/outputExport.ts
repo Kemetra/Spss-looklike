@@ -46,8 +46,11 @@ export function titleOf(item: OutputItem, locale: Locale): string {
   return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
 }
 
+/** Windows keeps these names for devices, also with an ending: a result called "CON" could not be saved as "CON.docx". */
+const DEVICES = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(?= *(\.|$))/i;
 /** A title as the name of a file, on Windows too; empty when nothing of it can be used. */
-export const cleanFileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+export const cleanFileName = (name: string) =>
+  [...name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim()].slice(0, 80).join("").replace(/[. ]+$/, "").replace(DEVICES, "$1_");
 
 // eslint-disable-next-line no-control-regex
 const TERMINAL_COLOURS = /\u001b\[[0-9;]*m/g;

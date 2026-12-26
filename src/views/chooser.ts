@@ -123,13 +123,23 @@ const tool: Question = {
   ],
 };
 
+/** Said wherever an average and a rank could both be defended. */
+const EITHER: Pair = [
+  "Averages and ranks can both be defended here. Choose before you see the results, and say why in the thesis.",
+  "يمكن الدفاع هنا عن المقارنة بالمتوسطات وعن المقارنة بالرتب. اختر قبل أن ترى النتائج، واذكر السبب في الرسالة.",
+];
+const ORDER_NEEDS_NUMBERS: Pair = [
+  "If the answers are words, give them numbers in their order first, in step 1 of “Prepare the questionnaire”. The score of an axis with several items is usually compared by its average instead.",
+  "إذا كانت الإجابات كلمات، فأعطها أولًا أرقامًا حسب ترتيبها من الخطوة 1 في «جهّز الاستبيان». أما درجة محور من عدة فقرات فالمعتاد أن تُقارن بمتوسطها.",
+];
+
 const howGrouped: Question = {
   ask: ["What divides the people into groups?", "ما الذي يقسم الأشخاص إلى مجموعات؟"],
   options: [
     {
       text: ["One column", "عمود واحد"],
       example: ["Men and women, or three faculties", "ذكور وإناث، أو ثلاث كليات"],
-      next: { kind: "compare_groups", set: { paired: false, ranks: false }, why: ["It compares averages, with a method that does not need the groups to be equally spread or equally large.", "يقارن المتوسطات بطريقة لا تشترط تساوي التشتت ولا تساوي الأعداد في المجموعات."] },
+      next: { kind: "compare_groups", set: { paired: false, ranks: false }, why: ["It compares averages, with a method that does not need the groups to be equally spread or equally large.", "يقارن المتوسطات بطريقة لا تشترط تساوي التشتت ولا تساوي الأعداد في المجموعات."], also: EITHER },
     },
     {
       text: ["One column, but the groups are small and a few values are extreme", "عمود واحد، لكن المجموعات صغيرة وفيها قيم متطرفة"],
@@ -147,6 +157,11 @@ const howGrouped: Question = {
     },
   ],
 };
+
+const PAIRS_IN_ONE_ROW: Pair = [
+  "Each person or pair needs one row, with the measurements side by side. If two people who belong together stand in two rows, step 3 of “Prepare the questionnaire” joins them. To compare them as two separate groups would lose the link between them.",
+  "يجب أن يكون لكل شخص أو زوج صف واحد فيه القياسات متجاورة. وإذا كان الشخصان المرتبطان في صفين، فالخطوة 3 في «جهّز الاستبيان» تجمعهما. ومقارنتهما كمجموعتين منفصلتين تُضيع الصلة بينهما.",
+];
 
 const difference: Question = {
   ask: ["Who do you compare?", "بين من تقارن؟"],
@@ -167,6 +182,11 @@ const difference: Question = {
             example: ["Do more women than men say yes?", "هل تقول «نعم» نسبة أكبر من الإناث؟"],
             next: { kind: "association", set: { askedTwice: false }, why: ["Words have no average. It compares percentages instead (chi-square, or Fisher when counts are small).", "الكلمات ليس لها متوسط، لذلك يقارن النسب (مربع كاي، أو فيشر عندما تكون الأعداد صغيرة)."] },
           },
+          {
+            text: ["One answer with an order, from low to high", "إجابة واحدة لها ترتيب، من الأقل إلى الأعلى"],
+            example: ["Never, sometimes, always", "أبدًا، أحيانًا، دائمًا"],
+            next: { kind: "compare_groups", set: { paired: false, ranks: true }, why: ["Nobody knows whether the steps between the answers are equal, so it compares their order (Mann-Whitney, Kruskal-Wallis).", "لا نعرف هل المسافات بين الإجابات متساوية، لذلك يقارن ترتيبها (مان ويتني، وكروسكال واليس)."], also: ORDER_NEEDS_NUMBERS },
+          },
         ],
       },
     },
@@ -181,10 +201,11 @@ const difference: Question = {
       next: {
         ask: ["What was measured each time?", "ما الذي قيس في كل مرة؟"],
         options: [
-          { text: ["A number: did it change?", "رقم: هل تغير؟"], next: { kind: "repeated", set: { ranks: false }, why: ["Each person is compared with themselves, so differences between people do not get in the way.", "يقارن كل شخص بنفسه، فلا تؤثر الاختلافات بين الأشخاص."] } },
+          { text: ["A number: did it change?", "رقم: هل تغير؟"], next: { kind: "repeated", set: { ranks: false }, why: ["Each person is compared with themselves, so differences between people do not get in the way.", "يقارن كل شخص بنفسه، فلا تؤثر الاختلافات بين الأشخاص."], also: PAIRS_IN_ONE_ROW } },
           { text: ["A number, with few people or extreme values", "رقم، مع عدد قليل أو قيم متطرفة"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares ranks for the same people (Wilcoxon, Friedman), so one extreme value cannot pull the answer.", "يقارن الرتب عند نفس الأشخاص (ويلكوكسون، وفريدمان)، فلا تغير قيمة متطرفة واحدة النتيجة."] } },
           { text: ["A number, three times or more: who went up, and why?", "رقم، ثلاث مرات أو أكثر: من ارتفع؟ ولماذا؟"], next: { kind: "growth", why: ["It gives every person a line of their own, and shows what goes with a steeper one.", "يعطي كل شخص خطًا خاصًا به، ويعرض ما يرتبط بالارتفاع الأسرع."] } },
           { text: ["Yes or no", "نعم أو لا"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
+          { text: ["One answer with an order, from low to high", "إجابة واحدة لها ترتيب، من الأقل إلى الأعلى"], example: ["Never, sometimes, always", "أبدًا، أحيانًا، دائمًا"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares the order of the answers of the same people (Wilcoxon, Friedman), because the steps between answers may not be equal.", "يقارن ترتيب إجابات نفس الأشخاص (ويلكوكسون، وفريدمان)، لأن المسافات بين الإجابات قد لا تكون متساوية."], also: ORDER_NEEDS_NUMBERS } },
         ],
       },
     },
@@ -207,6 +228,11 @@ const difference: Question = {
   ],
 };
 
+const TOGETHER: Pair = [
+  "One analysis with all factors, and one analysis for each factor alone, answer two different questions. Alone, a factor also carries what belongs to the others. Decide which one your hypothesis asks before you see the results.",
+  "تحليل واحد يجمع كل العوامل، وتحليل منفصل لكل عامل، يجيبان عن سؤالين مختلفين. فالعامل وحده يحمل معه ما يعود إلى غيره. حدد أيهما تسأل عنه فرضيتك قبل أن ترى النتائج.",
+];
+
 const severalFactors: Question = {
   ask: ["What is the result like?", "ما شكل النتيجة؟"],
   options: [
@@ -216,7 +242,7 @@ const severalFactors: Question = {
       next: {
         ask: ["Which of these describes your question best?", "أي وصف أقرب إلى سؤالك؟"],
         options: [
-          { text: ["How each factor goes with the result, the others held constant", "ما علاقة كل عامل بالنتيجة مع تثبيت الباقي؟"], next: { kind: "regression", why: ["Multiple regression looks at all factors at once, so that each one is not credited with the work of another.", "الانحدار المتعدد ينظر إلى العوامل معًا، فلا يُنسب إلى عامل ما يعود إلى عامل آخر."] } },
+          { text: ["How each factor goes with the result, the others held constant", "ما علاقة كل عامل بالنتيجة مع تثبيت الباقي؟"], next: { kind: "regression", why: ["Multiple regression looks at all factors at once, so that each one is not credited with the work of another.", "الانحدار المتعدد ينظر إلى العوامل معًا، فلا يُنسب إلى عامل ما يعود إلى عامل آخر."], also: TOGETHER } },
           { text: ["What my factors add to what is known already", "ماذا تضيف عواملي إلى ما هو معروف من قبل؟"], example: ["Age and gender first, then my factors", "العمر والنوع أولًا، ثم عواملي"], next: { kind: "blocks", why: ["Hierarchical regression lets the factors in by steps and shows what each step adds.", "الانحدار الهرمي يُدخل العوامل على خطوات، ويعرض ما تضيفه كل خطوة."] } },
           { text: ["Which factor matters most", "أي العوامل أهم؟"], next: { kind: "importance", why: ["It shares what the factors explain together among them, and says how sure the order is.", "يوزع ما تفسره العوامل معًا عليها، ويوضح مدى الثقة في الترتيب."] } },
           { text: ["What a high result cannot do without", "ما الذي لا تظهر النتيجة العالية من دونه؟"], example: ["Is enough training a must for high performance?", "هل التدريب الكافي شرط للأداء العالي؟"], next: { kind: "must_have", why: ["It looks for an empty corner: high results that nobody reached without enough of a factor.", "يبحث عن ركن خالٍ: نتيجة عالية لم يصل إليها أحد من دون قدر كافٍ من العامل."] } },
@@ -283,7 +309,7 @@ const relationship: Question = {
         ask: ["What do the numbers look like?", "ما شكل الأرقام؟"],
         options: [
           { text: ["Ordinary amounts or scores", "كميات أو درجات عادية"], next: { kind: "correlation", set: { method: "pearson" }, why: ["Pearson's correlation shows how closely two amounts follow a straight line.", "ارتباط بيرسون يوضح مدى اقتراب العلاقة بين كميتين من خط مستقيم."] } },
-          { text: ["Ranks, or a few extreme values", "رتب، أو فيها قيم متطرفة"], next: { kind: "correlation", set: { method: "spearman" }, why: ["Spearman's correlation uses the order only, so extreme values cannot pull it.", "ارتباط سبيرمان يعتمد على الترتيب فقط، فلا تؤثر فيه القيم المتطرفة."] } },
+          { text: ["Ranks, answers from low to high, or a few extreme values", "رتب، أو إجابات من الأقل إلى الأعلى، أو فيها قيم متطرفة"], next: { kind: "correlation", set: { method: "spearman" }, why: ["Spearman's correlation uses the order only, so extreme values cannot pull it.", "ارتباط سبيرمان يعتمد على الترتيب فقط، فلا تؤثر فيه القيم المتطرفة."], also: ORDER_NEEDS_NUMBERS } },
           { text: ["A third thing may be behind both", "قد يكون وراءهما شيء ثالث"], example: ["Do the two go together among people of the same age?", "هل يرتبطان عند من لهم نفس العمر؟"], next: { kind: "partial", why: ["Partial correlation shows the relationship that is left among people who are alike in the third thing.", "الارتباط الجزئي يعرض العلاقة الباقية بين أشخاص متشابهين في الشيء الثالث."] } },
         ],
       },

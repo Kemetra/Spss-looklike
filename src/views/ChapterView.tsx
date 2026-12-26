@@ -81,10 +81,14 @@ export const ChapterView: React.FC<{
 
   const [part, setPart] = useState<string | null>(() => at ?? (offered ? null : firstToDo(entries)));
   /** What to bring into sight once this part stands open: the part itself, the place to write in it, and its place on the page of the chapter. */
-  const goal = useRef<{ id: string; write?: boolean; page?: boolean } | null>(null);
-  const open = (id: string | null, to: { write?: boolean; page?: boolean } = { page: true }) => {
+  const goal = useRef<{ id: string; write?: boolean; page?: boolean; keys?: boolean } | null>(null);
+  const [, look] = useState(0);
+  /** `keys`: the keyboard goes along, for someone who comes from the page beside it. */
+  const open = (id: string | null, to: { write?: boolean; page?: boolean; keys?: boolean } = { page: true }) => {
     goal.current = id === null ? null : { id, ...to };
     setPart(id);
+    // The part can stand open already, out of sight.
+    look((n) => n + 1);
   };
   useEffect(() => {
     if (at === null) return;
@@ -101,6 +105,7 @@ export const ChapterView: React.FC<{
     const above = pane !== null && box.getBoundingClientRect().top < pane.getBoundingClientRect().top;
     box.scrollIntoView?.({ block: above || to.write ? "start" : "nearest" });
     if (to.write) box.querySelector<HTMLElement>(".ch-asked select, .ch-comment")?.focus({ preventScroll: true });
+    if (to.keys) box.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
     // Under one another, the page would take the part out of sight.
     if (to.page && !box.closest("[data-stacked]")) document.querySelector(`.cw-paper [data-part="${CSS.escape(part)}"]`)?.scrollIntoView?.({ block: "start" });
   });
@@ -365,7 +370,7 @@ export const ChapterView: React.FC<{
   return (
     <div className="stack stack-page an-page ch-page">
       <WorkPanes setupLabel={t.outline} setup={setup} strip={t.outline} place="chapter" alone={entries.length === 0}>
-        {entries.length > 0 && <ChapterPaper chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, {})} />}
+        {entries.length > 0 && <ChapterPaper chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, { keys: true })} />}
       </WorkPanes>
     </div>
   );
