@@ -282,6 +282,8 @@ export function termsFor(words: ThesisWords, locale: Locale, names: Iterable<str
 
 /** These say how a part looks or what it points at, not what it says. */
 const PLAN = new Set(["type", "locale", "tone", "id", "style"]);
+/** The names that the app itself gives to the columns and rows of a table. */
+const isNames = (key: string, value: unknown) => key === "of" && isObject(value) && "columns" in value;
 /** A drawing in the supervisor's words, or anything else that is ready to be shown. */
 export function withTerms<T>(value: T, say: Say): T {
   if (say === AS_IS) return value;
@@ -291,7 +293,7 @@ export function withTerms<T>(value: T, say: Say): T {
     if (!isObject(x)) return x;
     // Code, pictures and the sources of a method are not the app's words. A drawing gets them when it is drawn.
     if (x.type === "code" || x.type === "image" || x.type === "source" || x.type === "figure") return x;
-    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, PLAN.has(k) ? v : walk(v)]));
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, PLAN.has(k) || isNames(k, v) ? v : walk(v)]));
   };
   return walk(value) as T;
 }

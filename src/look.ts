@@ -190,14 +190,16 @@ export const isSameLook = (a: Look, b: Look) => JSON.stringify(forNew(a)) === JS
 
 export const isNumbered = (look: { style: LookStyle }) => look.style === "apa" || look.style === "thesis";
 
-/** The report with the number of each table in its title. `before`: how many tables stand before it. A title of two lines has its number in the first. */
+/** The report with the number of each table in its title. `before`: how many tables stand before it. A title of two lines has its number in the first. A table about single people has none, because files leave it out. */
 export function numberTables(report: AnalysisReport, look: Look, before = 0): AnalysisReport {
   if (!isNumbered(look)) return report;
   const word = report.locale === "ar" ? "جدول" : "Table";
+  let n = look.firstTable + before - 1;
   return {
     ...report,
-    tables: report.tables.map((table, i) => {
-      const n = look.firstTable + before + i;
+    tables: report.tables.map((table) => {
+      if (table.people) return table;
+      n += 1;
       return { ...table, title: look.style === "apa" ? `${word} ${n}\n${table.title}` : `${word} (${n}): ${table.title}` };
     }),
   };
@@ -205,7 +207,7 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 
 /** Keeps "p < .001" and "t(111.71) = -0.213" on one line: cut in two in Arabic text, they read as if the sign were turned round. */
 export const keepTogether = (text: string) =>
-  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/(\(\d[\d.]*), (?=\d[\d.]*\))/g, "$1,\u00a0").replace(/95% CI /g, "95%\u00a0CI\u00a0");
+  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/95% CI /g, "95%\u00a0CI\u00a0");
 
 /** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. */
 export const setText = (text: string) =>

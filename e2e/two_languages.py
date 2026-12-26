@@ -65,6 +65,7 @@ def main():
             context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1280, "height": 860})
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
+            shell.reads_tables(page)
             page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -78,13 +79,15 @@ def main():
             entries = page.locator(".sidepanel .outline-item:not(.out-table)")
 
             def drag(column, place, let_go=True):
-                chip = page.locator(".tray-column:not(.tray-flying)", has_text=column).first.bounding_box()
+                chip = page.locator(".tray-column:not(.tray-flying), .da-columns[data-drags] .da-check", has_text=column).first.bounding_box()
                 page.mouse.move(chip["x"] + 10, chip["y"] + 8)
                 page.mouse.down()
                 box = page.locator(f'[data-drop="{place}"]').bounding_box()
                 page.mouse.move(box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 60), steps=8)
                 if let_go:
                     page.mouse.up()
+
+            tick = lambda column: page.locator(".da-columns").get_by_label(column, exact=True).check()
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             page.locator(".home").wait_for()
@@ -122,13 +125,19 @@ def main():
             # 3. The next steps lead to the tab and to the chapter.
             steps = page.locator(".an-answer .next-steps li")
             expect(steps).to_have_count(3)
+            shell.answer(page)
             page.locator(".next-steps").first.scroll_into_view_if_needed()
             shot("steps")
             page.locator('.next-steps [data-step="shake"] button').click()
-            expect(page.locator('.an-answer [role=tab][aria-selected=true]')).to_have_text("رج النتيجة")
+            expect(page.locator('.an-answer [role=tab][aria-selected=true]')).to_have_text("الفحوص والأدلة")
+            expect(page.locator(".check-row > button[aria-expanded=true]")).to_contain_text("رج النتيجة")
+            # The list of columns gives its names to the other places of the form too.
+            shell.pick(page, "regression")
+            drag("العمر", "outcome")
+            expect(page.locator("#da-outcome")).to_have_value("V3")
             shell.pick(page, "correlation")
-            drag("الدرجة", "chosen")
-            drag("العمر", "chosen")
+            tick("الدرجة")
+            tick("العمر")
             expect(page.locator(".da-columns input:checked")).to_have_count(2)
             button("شغّل التحليل").click()
             settled()
@@ -174,7 +183,7 @@ def main():
             drag_files("drop", two)
             button("استخدم هذا الملف").click()
             shell.pick(page, "descriptives")
-            drag("mark", "chosen")
+            tick("mark")
             button("شغّل التحليل").click()
             settled()
             shell.go(page, "home")

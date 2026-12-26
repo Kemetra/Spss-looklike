@@ -26,6 +26,13 @@
   --surface-subtle: #f1f6f6;
   --surface-hover: #e3f1f1;
 
+  /* The choices beside a result, and the line between the two */
+  --pane: #f8fbfb;
+  --pane-line: #d5e0e0;
+
+  /* An arrow of a model below zero, beside the accent for one above it */
+  --minus: #a8481a;
+
   /* Ink */
   --text-primary: #10292c;
   --text-secondary: #3d5659;
@@ -130,6 +137,9 @@
   --surface-paper: #162527;
   --surface-subtle: #1c2e31;
   --surface-hover: #1d3a3d;
+  --pane: #132123;
+  --pane-line: #2f4447;
+  --minus: #f0a07c;
 
   --text-primary: #e9f1f1;
   --text-secondary: #c4d2d3;

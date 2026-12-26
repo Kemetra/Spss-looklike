@@ -156,11 +156,13 @@ export interface SixReport {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 /** Gives the cells of a result by name, and collects sentences in one language. */
 function writer(result: DataAnalysisResult, locale: Locale) {
-  const report: SixReport = { paragraphs: [], footnotes: [], figures: [] };
+  const report: SixReport = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   const find = (id: string) => result.tables.find((t) => t.id === id);
   return {
     report,
@@ -168,6 +170,7 @@ function writer(result: DataAnalysisResult, locale: Locale) {
     L: (pair: Pair) => pair[locale === "ar" ? 1 : 0],
     say: (en: string, ar: string) => void report.paragraphs.push(locale === "ar" ? ar : en),
     foot: (en: string, ar: string) => void report.footnotes.push(locale === "ar" ? ar : en),
+    warn: (en: string, ar: string) => void (report.paragraphs.push(locale === "ar" ? ar : en), report.cautions.push(locale === "ar" ? ar : en)),
     note: (code: string) => result.notes.find((n) => n.code === code)?.detail.key,
     value: (id: string, row: string | number, col: string): number | null => {
       const t = find(id);
@@ -363,7 +366,7 @@ function importance(result: DataAnalysisResult, w: Writer, { label, pText, forma
 }
 
 function turning(result: DataAnalysisResult, w: Writer, { num, pText }: Tools) {
-  const { say, foot, value, note } = w;
+  const { say, warn, foot, value, note } = w;
   const y = result.outcome ?? "";
   const x = result.model?.focal ?? "";
   const p = value("turning_point", 0, "p");
@@ -411,7 +414,7 @@ function turning(result: DataAnalysisResult, w: Writer, { num, pText }: Tools) {
     tell("whole_line", "On the whole", "إجمالًا");
   }
   if (note("small_for_turn") !== undefined) {
-    say("Finding a turning point needs many people. With fewer than 100, a real one is easy to miss.", "البحث عن نقطة تحول يحتاج إلى عدد كبير. مع أقل من 100 شخص، قد توجد النقطة ولا تظهر.");
+    warn("Finding a turning point needs many people. With fewer than 100, a real one is easy to miss.", "البحث عن نقطة تحول يحتاج إلى عدد كبير. مع أقل من 100 شخص، قد توجد النقطة ولا تظهر.");
   }
   say("This compares different people. It does not show that stopping at this point is enough for one person.", "هذه مقارنة بين أشخاص مختلفين، ولا تثبت أن التوقف عند هذه النقطة يكفي لشخص بعينه.");
   foot(

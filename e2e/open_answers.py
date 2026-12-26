@@ -45,6 +45,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -104,8 +105,8 @@ def main():
             button("عدّ الأفكار").click()
             button("شغّل التحليل").click()
             settled()
-            result.get_by_text(re.compile(r"من\s\W*30\W* إجابة مقروءة")).wait_for()
-            result.get_by_text(re.compile(r"«السعر» \W*15")).first.wait_for()
+            expect(result).to_contain_text(re.compile(r"من\s\W*30\W* إجابة مقروءة"))
+            expect(result).to_contain_text(re.compile(r"«السعر» \W*15"))
             shot("2-counts", result)
             shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
@@ -129,8 +130,8 @@ def main():
             button("قارن القارئين").click()
             button("شغّل التحليل").click()
             settled()
-            result.get_by_text("90.0%").first.wait_for()
-            result.get_by_text("0.800").first.wait_for()
+            expect(result).to_contain_text("90.0%")
+            expect(result).to_contain_text("0.800")
             shot("3-readers", result)
             shot("3-readers-form", page.locator(".an-form"))
 
@@ -139,7 +140,7 @@ def main():
             page.goto(url)
             shell.resume(page)
             settled()
-            result.get_by_text("0.800").first.wait_for()
+            expect(result).to_contain_text("0.800")
 
             # 5. The same results on another file: what nobody has read yet is said.
             nav("المخرجات")
@@ -163,7 +164,7 @@ def main():
             nav("التحليل")
             page.locator("[data-language-switch]").click()
             page.set_viewport_size({"width": 1024, "height": 680})
-            page.get_by_text("How far the two people agree").first.wait_for()
+            expect(page.locator("section[aria-label='Result']")).to_contain_text("How far the two people agree")
             shot("4-english", page.locator("section[aria-label='Result']"))
             shell.side(page, "Prepare the questionnaire")
             button("Continue reading").click()

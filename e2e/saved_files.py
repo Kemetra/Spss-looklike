@@ -58,6 +58,7 @@ def browse(browser, file):
     """The page as a person uses it: from the menu to a card, its tabs, a search, a row, a copy, the dark and the paper."""
     context = browser.new_context(viewport={"width": 1280, "height": 860}, permissions=["clipboard-read", "clipboard-write"])
     page = context.new_page()
+    shell.reads_tables(page)
     errors, asked = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: m.type == "error" and errors.append(m.text))
@@ -134,6 +135,7 @@ def model_page(page, work):
 
 def model_browse(browser, file):
     page = browser.new_page(viewport={"width": 1024, "height": 860})
+    shell.reads_tables(page)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(file.as_uri())
@@ -165,6 +167,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860})
+            shell.reads_tables(page)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)

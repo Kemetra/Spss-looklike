@@ -52,6 +52,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 1500}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             expect.set_options(timeout=15000)
             errors = []

@@ -60,8 +60,8 @@ export const NumberQuestions: React.FC<{ name: string; form: Form; choices: Pick
               <bdi>{c.name}</bdi>
               {(["amount", "code"] as Role[]).map((role) => (
                 <label key={role} className="da-check">
-                  <input type="radio" name={`${name}-role-${c.key}`} checked={roles[c.key] === role} onChange={() => setRoles([c], role)} />
-                  <span>{t[role]}</span>
+                  <input type="radio" name={`${name}-role-${c.key}`} checked={roles[c.key] === role} aria-label={t[role]} title={t[role]} onChange={() => setRoles([c], role)} />
+                  <span>{t.roleShort[role]}</span>
                 </label>
               ))}
             </div>

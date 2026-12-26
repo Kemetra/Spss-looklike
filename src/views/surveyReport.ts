@@ -219,11 +219,13 @@ export interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 /** What the sentences of a report need: numbers, names and notes, in the language of the page. */
 export function writer(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools) {
-  const report: Report = { paragraphs: [], footnotes: [], figures: [] };
+  const report: Report = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   const ar = locale === "ar";
   const plain = (key: string, v: number | null) => num(key, v).replace(/\u200e/g, "");
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
@@ -231,6 +233,7 @@ export function writer(result: DataAnalysisResult, { locale, label, num, pText, 
     result, report, locale, ar, label, num, pText, ltr, plain, quote,
     say: (en: string, arabic: string) => void report.paragraphs.push(ar ? arabic : en),
     foot: (en: string, arabic: string) => void report.footnotes.push(ar ? arabic : en),
+    warn: (en: string, arabic: string) => void (report.paragraphs.push(ar ? arabic : en), report.cautions.push(ar ? arabic : en)),
     L: (en: string, arabic: string) => (ar ? arabic : en),
     list: (names: string[], most = 12) => names.slice(0, most).map(quote).join(ar ? "، " : ", ") + (names.length > most ? (ar ? "، وغيرها" : ", and others") : ""),
     percent: (v: number | null) => ltr(`${plain("percent", v)}%`),
@@ -354,7 +357,7 @@ function describePreferences({ report, say, foot, find, notes, plain, pText, per
   }
 }
 
-function describeMap({ result, report, say, foot, find, notes, plain, pText, percent, quote, list, label, ltr, L, ar }: Writer) {
+function describeMap({ result, report, say, warn, foot, find, notes, plain, pText, percent, quote, list, label, ltr, L, ar }: Writer) {
   const [test, axes, rows, columns, cells] = ["crossmap_test", "crossmap_axes", "crossmap_rows", "crossmap_columns", "crossmap_cells"].map(find);
   const [a, b] = [result.outcome ?? "", result.group ?? ""];
   const p = at(test, 0, "p") ?? 1;
@@ -372,7 +375,7 @@ function describeMap({ result, report, say, foot, find, notes, plain, pText, per
   const hidden = places.filter((x) => !x.clear).map((x) => x.name);
   if (hidden.length > 0) say(`The map shows less than half of what sets these apart: ${list(hidden)}.`, `الخريطة تظهر أقل من نصف ما يميز هذه الإجابات: ${list(hidden)}.`);
   const [small] = notes("small_expected");
-  if (small !== undefined) say(`Many cells expect fewer than 5 people (${percent(Number(small))}), so the p-value is approximate.`, `كثير من الخلايا يُتوقع فيها أقل من 5 أشخاص (${percent(Number(small))})، لذلك القيمة الاحتمالية تقريبية.`);
+  if (small !== undefined) warn(`Many cells expect fewer than 5 people (${percent(Number(small))}), so the p-value is approximate.`, `كثير من الخلايا يُتوقع فيها أقل من 5 أشخاص (${percent(Number(small))})، لذلك القيمة الاحتمالية تقريبية.`);
   foot("Correspondence analysis, with principal coordinates for both columns.", "تحليل المراسلات (Correspondence analysis)، بالإحداثيات الرئيسية للعمودين.");
   foot("Adjusted residuals, with Holm's correction for the number of cells.", "البواقي المعدلة، مع تصحيح هولم لعدد الخلايا.");
   const axis = (i: number) => `${L("Axis", "المحور")} ${i + 1} (${plain("percent", at(axes, i, "percent"))}%)`;
@@ -389,7 +392,7 @@ function describeMap({ result, report, say, foot, find, notes, plain, pText, per
   });
 }
 
-function describeTrend({ result, report, say, foot, find, notes, num, plain, pText, range, quote, ltr, L, ar }: Writer) {
+function describeTrend({ result, report, say, warn, foot, find, notes, num, plain, pText, range, quote, ltr, L, ar }: Writer) {
   const [model, t, gap, points] = ["trend_model", "trend_coefficients", "trend_gap", "trend_points"].map(find);
   const y = quote(result.outcome ?? "");
   const row = (key: string) => rowOf(t, key);
@@ -412,7 +415,7 @@ function describeTrend({ result, report, say, foot, find, notes, num, plain, pTe
   );
   say("Anything else that began at the same time would give the same picture.", "أي شيء آخر بدأ في نفس الوقت يعطي نفس الصورة.");
   const [[short], [averaged], [missing]] = ["short_side", "averaged_periods", "missing_periods"].map(notes);
-  if (short) say(`One side has only ${short} periods. With fewer than 8, the numbers are uncertain.`, `أحد الجانبين فيه ${ltr(short)} فترات فقط. ومع أقل من 8 تكون الأرقام غير مؤكدة.`);
+  if (short) warn(`One side has only ${short} periods. With fewer than 8, the numbers are uncertain.`, `أحد الجانبين فيه ${ltr(short)} فترات فقط. ومع أقل من 8 تكون الأرقام غير مؤكدة.`);
   if (averaged) say(`Several rows share a period, so the average of each period was used (${averaged} periods).`, `يوجد أكثر من صف لنفس الفترة، لذلك تم استخدام متوسط كل فترة (عدد الفترات ${ltr(averaged)}).`);
   if (missing) say(`Periods that are missing between the others: ${missing}.`, `فترات ناقصة بين باقي الفترات، وعددها ${ltr(missing)}.`);
   const phi = at(model, 0, "phi");

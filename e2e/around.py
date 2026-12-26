@@ -50,6 +50,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(10000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -172,10 +173,10 @@ def main():
             nav("التحليل")
             for name in ("الدرجة", "العمر"):
                 shell.pick(page, "compare_groups")
-                page.locator(".da-run input[type=checkbox]").uncheck()
                 page.locator("#da-outcome").select_option(label=name)
                 page.locator("#da-group").select_option(label="النوع")
                 page.locator("input[name=da-paired]").first.click()
+                page.locator(".da-run input[type=checkbox]").uncheck()
                 page.get_by_role("button", name="شغّل التحليل").click()
                 finished()
             nav("المخرجات")

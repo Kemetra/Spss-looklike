@@ -35,6 +35,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 1400}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             expect.set_options(timeout=20000)
             errors = []
@@ -57,7 +58,7 @@ def main():
                     button("شغّل التحليل").click()
                 for text in texts:
                     expect(result).to_contain_text(text)
-                inside = result.inner_text()
+                inside = result.text_content()
                 assert not [x for x in ("undefined", "NaN", "route1", "at_mean", "mauchly_w") if x in inside], inside
                 assert not page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
                 result.screenshot(path=SHOTS / f"{shot}.png")

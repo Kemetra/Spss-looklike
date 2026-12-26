@@ -36,7 +36,7 @@ export function figureTitle(name: string, n: number, look: Look, locale: "ar" | 
 export const lookFor = (ext: FileKind, look: Look): Look => (ext === "html" ? { ...look, style: "app" } : look);
 
 /** A page in a browser and a workbook have room for everything; what is printed keeps to what a thesis shows. */
-const hasRoom = (dest: string) => /\.(html|xlsx)$/i.test(dest);
+export const hasRoom = (dest: string) => /\.(html|xlsx)$/i.test(dest);
 function withMore({ more, printout, ...report }: AnalysisReport, dest: string): AnalysisReport {
   if (!more || !hasRoom(dest)) return report;
   return {
@@ -90,7 +90,7 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     const answer = tables.length > 0 && isAnswer(report.paragraphs);
     const inOrder = (lines: string[]) => lines.map((l) => listInOrder(l, report.locale));
     // A browser shows the numbers as they are written, and reads no others.
-    const written = page ? tables.map(({ numbers: _, ...t }) => t) : tables;
+    const written = tables.map(({ of: _, numbers, ...t }) => (page ? t : { ...t, numbers }));
     files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map(withHeads), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);

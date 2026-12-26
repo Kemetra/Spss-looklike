@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import { KINDS } from "./analysisChoices";
-import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, rememberKind, search, type GroupId } from "./catalogue";
+import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, rememberKind, search, starredKinds, type GroupId } from "./catalogue";
+import { GUIDE } from "./catalogueGuide";
 import { CataloguePanel } from "./CataloguePanel";
 
 beforeEach(() => localStorage.clear());
@@ -44,9 +45,9 @@ describe("the list of analyses", () => {
     expect(search("زرافة")).toEqual([]);
   });
 
-  it("remembers the last three, the newest first", () => {
-    for (const k of ["regression", "pls", "regression", "sem", "raters"] as const) rememberKind(k);
-    expect(recentKinds()).toEqual(["raters", "sem", "regression"]);
+  it("remembers the last five, the newest first", () => {
+    for (const k of ["regression", "pls", "regression", "sem", "raters", "descriptives", "reliability"] as const) rememberKind(k);
+    expect(recentKinds()).toEqual(["reliability", "descriptives", "raters", "sem", "regression"]);
     localStorage.setItem("thesis-studio-recent-analyses", '["gone","pls"]');
     expect(recentKinds()).toEqual(["pls"]);
     localStorage.setItem("thesis-studio-recent-analyses", "{broken");
@@ -57,7 +58,7 @@ describe("the list of analyses", () => {
     const onPick = vi.fn();
     render(<I18nProvider initialLocale="ar"><CataloguePanel onPick={onPick} /></I18nProvider>);
     const survey = screen.getByRole("region", { name: "الاستبيان والمحكمون" });
-    fireEvent.click(within(survey).getByRole("button", { name: /ثبات الاستبيان/ }));
+    fireEvent.click(within(survey).getByRole("button", { name: /^ثبات الاستبيان/ }));
     expect(onPick).toHaveBeenLastCalledWith("reliability");
     const box = screen.getByRole("searchbox", { name: "ابحث عن تحليل" });
     fireEvent.change(box, { target: { value: "anova" } });
@@ -66,5 +67,23 @@ describe("the list of analyses", () => {
     expect(onPick).toHaveBeenLastCalledWith(search("anova")[0]);
     fireEvent.change(box, { target: { value: "زرافة" } });
     expect(screen.getByRole("status")).toHaveTextContent("لا يوجد تحليل بهذا الاسم");
+  });
+
+  it("keeps what was starred at the top, and lets it go again", () => {
+    const { unmount } = render(<I18nProvider initialLocale="en"><CataloguePanel onPick={vi.fn()} /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Favourite: Factors and one result" }));
+    expect(starredKinds()).toEqual(["regression"]);
+    unmount();
+    render(<I18nProvider initialLocale="en"><CataloguePanel onPick={vi.fn()} /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Favourite: Factors and one result", pressed: true }));
+    expect(starredKinds()).toEqual([]);
+  });
+
+  it("says of every analysis what it needs and gives, in both languages", () => {
+    for (const kind of KINDS) {
+      const [en, ar] = [0, 1].map((at) => Object.values(GUIDE[kind]).map((pair) => pair[at]));
+      expect(en.every((x) => x.trim() && !/[\u0600-\u06ff]/.test(x)), kind).toBe(true);
+      expect(ar.every((x) => /[\u0600-\u06ff]/.test(x)), kind).toBe(true);
+    }
   });
 });

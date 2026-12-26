@@ -24,7 +24,7 @@ const contrast = (a: string, b: string) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-const PAGES = ["--surface-canvas", "--surface-paper", "--surface-subtle", "--surface-raised", "--surface-field"];
+const PAGES = ["--surface-canvas", "--surface-paper", "--surface-subtle", "--surface-raised", "--surface-field", "--pane"];
 /** What is read, on everything that it stands on. */
 const READ: [string, string[]][] = [
   ["--text-primary", [...PAGES, "--surface-hover", "--button", "--button-hover", "--track-chosen"]],
@@ -41,7 +41,7 @@ const READ: [string, string[]][] = [
 ];
 /** What is seen: lines of drawings, the frame of a field, the ring of the keyboard. */
 const SEEN: [string, string[]][] = [
-  ...["--line-1", "--step-2", "--border-strong", "--border-focus"].map((n): [string, string[]] => [n, ["--surface-paper", "--surface-canvas"]]),
+  ...["--line-1", "--step-2", "--minus", "--border-strong", "--border-focus"].map((n): [string, string[]] => [n, ["--surface-paper", "--surface-canvas"]]),
 ];
 
 describe("the two themes", () => {

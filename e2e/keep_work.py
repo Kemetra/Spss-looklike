@@ -41,6 +41,7 @@ def main():
             context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1280, "height": 860})
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
+            shell.reads_tables(page)
             page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -85,7 +86,7 @@ def main():
             page.locator("#da-group").select_option("V3")
             if page.locator("input[name=da-paired]:checked").count() == 0:
                 page.locator("input[name=da-paired]").first.check()
-            expect(page.locator(".an-result-title")).to_contain_text("القسم", timeout=60000)
+            expect(page.locator(".rw-name")).to_contain_text("القسم", timeout=60000)
             settled()
             button("شغّل التحليل").click()
             settled()

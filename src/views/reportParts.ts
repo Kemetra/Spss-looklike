@@ -281,8 +281,6 @@ const GUIDED: Record<string, string[]> = {
   reliability: ["alpha"],
   coefficients: ["vif"],
 };
-/** Tables whose p-values are about the relationships themselves. In others, such as a test of normality, a low one is no good news. */
-const EFFECTS = /^(pls|sem)_(paths|indirect|total|total_indirect|loadings|weights|item_weights|joined|axes)(_boot|_robust)?$/;
 const NAMES: Record<string, Pair> = {
   loading: ["loading", "التشبع"],
   rho_c: ["rho_C", "rho_C"],
@@ -302,6 +300,16 @@ const NAMES: Record<string, Pair> = {
   rmsea: ["RMSEA", "RMSEA"],
   rmsea_robust: ["RMSEA", "RMSEA"],
 };
+
+/** What is usually asked of one number of a table, in words: "usual guide: 0.70 or more". Null where there is no such custom. */
+export function usualGuide(table: string, key: string, locale: "ar" | "en"): string | null {
+  const ar = locale === "ar";
+  if (key === "f2") return ar ? "كوهين: 0.02 صغير، 0.15 متوسط، 0.35 كبير" : "Cohen: 0.02 small, 0.15 medium, 0.35 large";
+  const known = table === "sem_loadings" && key === "beta" ? "loading" : key;
+  if (!(GUIDED[table] ?? []).includes(known)) return null;
+  const limit = (LOWEST[known] ?? HIGHEST[known]).toFixed(known === "vif" ? 0 : 2);
+  return ar ? `الحد المعتاد: ${limit} ${known in LOWEST ? "فأكثر" : "فأقل"}` : `usual guide: ${limit} or ${known in LOWEST ? "more" : "less"}`;
+}
 
 export interface Marks {
   marks?: (CellMark | null)[][];
@@ -337,7 +345,6 @@ export const sameSide = (key: string, size: number, shown: number) => (GUIDES[ke
 /** Marks for the numbers of one table, and what they mean. `keys` says what kind of number each cell holds. */
 export function marksOf(id: string, numbers: (number | null)[][], keys: string[][], isP: (key: string) => boolean, locale: "ar" | "en"): Marks {
   const guided = GUIDED[id] ?? [];
-  const effects = EFFECTS.test(id);
   const seen = new Set<string>();
   const kinds = new Set<CellMark>();
   const mark = (key: string, kind: CellMark) => (seen.add(key), kinds.add(kind), kind);
@@ -345,7 +352,8 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
     row.map((v, c): CellMark | null => {
       const key = guideKey(id, keys[r][c]);
       if (v === null) return null;
-      if (isP(key)) return v < 0.05 ? mark("p", effects ? "good" : "clear") : effects ? mark("p", "unclear") : null;
+      // Bold, never green or red: a small p is no success, and a large one no failure.
+      if (isP(key)) return v < 0.05 ? mark("p", "clear") : null;
       if (!guided.includes(key) || !(key in LOWEST || key in HIGHEST)) return null;
       if (v < (LOWEST[key] ?? -Infinity)) return mark(key, "low");
       if (v > (HIGHEST[key] ?? Infinity)) return mark(key, "high");
@@ -359,7 +367,7 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
   const outside = kinds.has("low") || kinds.has("high");
   const legend = [
     ...(guides.length > 0 ? [ar ? `الأخضر يحقق الحد المعتاد (${limits})${outside ? "، والأحمر ومعه ▾ أو ▴ خارج الحد" : ""}.` : `Green meets the usual guide (${limits})${outside ? "; red with ▾ or ▴ lies outside it" : ""}.`] : []),
-    ...(seen.has("p") ? [effects ? (ar ? "القيمة الاحتمالية: الأخضر أقل من \u200e0.05\u200e، والأحمر أكبر." : "p-value: green is below 0.05, red is above.") : ar ? "الخط الغامق: القيمة الاحتمالية أقل من \u200e0.05\u200e." : "Bold: p below 0.05."] : []),
+    ...(seen.has("p") ? [ar ? "الخط الغامق: القيمة الاحتمالية أقل من \u200e0.05\u200e." : "Bold: p below 0.05."] : []),
   ].join(" ");
   return { marks, legend };
 }

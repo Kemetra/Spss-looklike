@@ -31,6 +31,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -57,7 +58,7 @@ def main():
             button("جرّب استبيانًا جاهزًا").click()
             shell.example(page, "هل مقارنة الذكور والإناث في المحاور الثلاثة عادلة؟")
             settled()
-            result.get_by_text("تساوي التشبعات:").first.wait_for()
+            expect(result).to_contain_text("تساوي التشبعات:")
             assert not overflow()
             shot("1-sample", result)
 
@@ -81,9 +82,9 @@ def main():
             page.locator("#da-fair-group").select_option(label="school")
             button("شغّل التحليل").click()
             settled()
-            result.get_by_text("المقارنة عادلة جزئيًا").wait_for()
-            result.get_by_text("أكثر الفقرات اختلافًا: «belong3»").wait_for()
-            result.get_by_text("لا تستنتج منه شيئًا").wait_for()
+            expect(result).to_contain_text("المقارنة عادلة جزئيًا")
+            expect(result).to_contain_text("أكثر الفقرات اختلافًا: «belong3»")
+            expect(result).to_contain_text("لا تستنتج منه شيئًا")
             shot("2-not-fair", result)
 
             # 3. That item may differ; the averages can then be compared.
@@ -97,8 +98,8 @@ def main():
                 released.get_by_role("checkbox", name=name, exact=True).uncheck()
             button("شغّل التحليل").click()
             settled()
-            result.get_by_text("المقارنة عادلة: الفقرات تعمل").wait_for()
-            result.get_by_text("«الانتماء»: «South» أعلى من «North»").wait_for()
+            expect(result).to_contain_text("المقارنة عادلة: الفقرات تعمل")
+            expect(result).to_contain_text("«الانتماء»: «South» أعلى من «North»")
             assert not overflow()
             shot("3-fair", result)
             shot("3-form", page.locator(".an-form"))
@@ -119,7 +120,7 @@ def main():
             # 5. English, in a small window.
             page.locator("[data-language-switch]").click()
             page.set_viewport_size({"width": 1024, "height": 680})
-            result.get_by_text("the comparison is fair: the items work alike").wait_for()
+            expect(result).to_contain_text("the comparison is fair: the items work alike")
             assert not overflow()
             shot("4-english", result)
             assert not errors, errors

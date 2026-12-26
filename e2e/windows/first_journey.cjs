@@ -84,6 +84,12 @@ async function installR() {
   let { browser, page } = await windowOfApp();
   const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
   const button = (name) => page.getByRole("button", { name, exact: true });
+  /** Waits for the result and opens its tables. */
+  const openTables = async () => {
+    await page.locator("section[aria-label='النتيجة'][aria-busy=false]").waitFor({ timeout: 90000 });
+    await page.getByRole("tab", { name: "التفاصيل العلمية", exact: true }).click();
+    await page.locator("section[aria-label='النتيجة'] table").first().waitFor();
+  };
   await page.locator(".r-setup").waitFor();
   await shot("2-start-without-R");
 
@@ -112,7 +118,7 @@ async function installR() {
 
   // 5. The result, and its table in Word.
   await button("شغّل التحليل").click();
-  await page.locator("section[aria-label='النتيجة'][aria-busy=false] table").first().waitFor({ timeout: 90000 });
+  await openTables();
   await shot("6-result");
   const shown = await page.locator("section[aria-label='النتيجة']").innerText();
   for (const mean of means) need(shown.includes(mean), `The average ${mean} is not on the page`);
@@ -133,7 +139,7 @@ async function installR() {
   if (!running()) spawn(app, { detached: true, stdio: "ignore" }).unref();
   ({ browser, page } = await windowOfApp());
   await button("أكمل التحليل").click();
-  await page.locator("section[aria-label='النتيجة'][aria-busy=false] table").first().waitFor({ timeout: 90000 });
+  await openTables();
   need((await page.locator(".r-setup").count()) === 0, "The app asks for R again");
   await shot("9-continued");
   say("the work continued after installing over the first install");

@@ -133,6 +133,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
@@ -205,7 +206,7 @@ def main():
                 assert [r[1:] for r in table(f"متوسط كل فقرة وترتيبها: {name}")] == items, (items, table(f"متوسط كل فقرة وترتيبها: {name}"))
                 wholes.append(whole)
             assert [[*r[1:5], r[6]] for r in summary] == wholes, (summary, wholes)
-            assert "أرقام الإجابات" in result.inner_text() and "الرضا [أجد الموقع مربكًا] (معكوسة)" in result.inner_text()
+            assert "أرقام الإجابات" in result.text_content() and "الرضا [أجد الموقع مربكًا] (معكوسة)" in result.text_content()
             shot("5-table")
 
             # 5. Reliability of the axis uses the turned item.
@@ -304,7 +305,7 @@ def main():
             page.get_by_text("ارجع أولًا إلى صف لكل شخص").wait_for()
             shell.go(page, shell.ANALYSIS)
             shell.pick(page, "descriptives")
-            button("مسح").click()
+            expect(button("مسح")).to_be_disabled()
             want = paired_scores(people)
             order = [("الكل", want["both"][2]), (f"الكل ({PEOPLE[0]})", want[PEOPLE[0]][2]), (f"الكل ({PEOPLE[1]})", want[PEOPLE[1]][2]), ("ST", want["both"][1])]
             for name, _ in order:
@@ -316,7 +317,7 @@ def main():
             for name, scores in order:
                 for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
                     assert figure in shown[name], (name, figure, shown)
-            assert "عدد الوحدات: 27" in clean(result.inner_text())
+            assert "عدد الوحدات: 27" in clean(result.text_content())
             shot("11-joined-result")
             page.wait_for_timeout(900)
             before = result.locator("table").all_inner_texts()
@@ -355,7 +356,8 @@ def main():
             want = paired_scores([r for i, r in enumerate(people) if i not in out])
             page.get_by_text(f"كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: {len(want['both'][0])}").wait_for()
             shell.go(page, shell.ANALYSIS)
-            button("مسح").click()
+            if button("مسح").is_enabled():
+                button("مسح").click()
             gap = [b - a for a, b in zip(want[PEOPLE[0]][2], want[PEOPLE[1]][2])]
             order = [("الكل (الفرق)", gap), ("الكل (حجم الفرق)", [abs(g) for g in gap])]
             for name, _ in order:
@@ -367,7 +369,7 @@ def main():
             for name, scores in order:
                 for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
                     assert figure in shown[name], (name, figure, shown)
-            note = clean(result.inner_text()).replace("\u00a0", " ")
+            note = clean(result.text_content()).replace("\u00a0", " ")
             assert f"وعددهم {len(out)}: {codes[0]} = {low} - {WORDS[low]} ({by_answer})" in note and f"الفرق هنا = {PEOPLE[1]} ناقص {PEOPLE[0]}" in note, note
             shot("13-difference")
             assert not errors, errors
