@@ -209,4 +209,6 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 `e2e/same_everywhere.py` runs every ready example, writes the results as Word, Excel, PDF, HTML and slides in both languages and for each purpose of a file, and compares each row, caution and note of the files with the report on the page.
 
+`e2e/pack_rehearsal.py` saves the pack of evidence of a made-up study, deletes the study, unpacks the ZIP in an empty folder, checks its sums and runs every script with a plain R. After a supervisor's comment changes who is in the study, it saves a second pack and shows what changed under each hypothesis.
+
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.
