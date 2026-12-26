@@ -141,11 +141,14 @@ export const CommentAsks: React.FC<{ card: CommentCard; change: ChangeSession; o
   const n = change.asks(card);
   const read = readingOf(card, change.file)?.changes;
   const nothing = n === 0;
+  const misfits = change.misfits(card);
   return (
     <div className="stack">
       {read && (
         <div>
-          {n !== null && <p>{nothing ? t.asked.asksNothing : t.asked.asks(n)}</p>}
+          {n !== null && n > 0 && <p>{t.asked.asks(n)}</p>}
+          {misfits > 0 && <p>{t.asked.misfit(misfits)}</p>}
+          {nothing && misfits === 0 && read.cannot.length === 0 && <p>{t.asked.asksNothing}</p>}
           {read.note && (
             <p className="sheet-meta">
               {mapChangeText[locale].note} <Mixed>{read.note}</Mixed>

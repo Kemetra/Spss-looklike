@@ -293,7 +293,10 @@ export const CommentsView: React.FC<{
   const current = sending ? SENDING : (card?.id ?? SHEET);
   const wants = (c: CommentCard) => {
     const n = isOpen(c) ? session.asks(c) : null;
-    return n === null ? "" : n === 0 ? t.asked.shortNone : t.asked.short(n);
+    if (n === null) return "";
+    if (n > 0) return t.asked.short(n);
+    // Something was found that has no change here. That is not the same as nothing.
+    return session.misfits(c) > 0 || (c.read?.changes.cannot.length ?? 0) > 0 ? t.asked.shortUnsure : t.asked.shortNone;
   };
 
   const remove = (gone: CommentCard) => {
