@@ -7,6 +7,7 @@ import { isTold, type Chapter, type ChapterChange } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { changeInWords } from "./chapterReport";
 import { peopleOf } from "./findings";
+import { PERSON_TABLES } from "./furtherReport";
 import { packPage } from "./evidencePackPage";
 import { reportsOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -107,6 +108,16 @@ function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
   return found;
 }
 
+/** Tables where a row tells what one row of the file holds: a person, a period, or a point of a drawing that stands where one person is. The core has the same list for the scripts. */
+export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve"];
+const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
+
+/** A value far from all the others is the answer of one person. The caution stays, without the value. */
+const withoutFarValue = (item: AnalysisItem, hidden: string): AnalysisItem => ({
+  ...item,
+  result: { ...item.result, notes: item.result.notes.map((n) => (n.code === "far_value" ? { ...n, detail: { ...n.detail, names: [n.detail.names[0], hidden] } } : n)) },
+});
+
 /** More different answers than a person would choose from. */
 const MOST_ANSWERS = 15;
 
@@ -142,11 +153,10 @@ function wordsOf({ result, made }: AnalysisItem, { clear, written }: Known): { c
 
 const tablesOf = (report: AnalysisReport) => [...tablesIn(report, "evidence").map((t) => t.table), ...(report.printout?.tables ?? [])];
 
-/** Without the tables, the cautions and the drawings that repeat one of `words`. */
+/** Without the tables that tell what single rows of the file hold, and without the tables, the cautions and the drawings that repeat one of `words`. */
 function without(report: AnalysisReport, words: string[]): AnalysisReport {
-  if (words.length === 0) return report;
   const tells = (text: string) => words.some((w) => (w.length > 2 ? text.includes(w) : text === w));
-  const keep = (tables: ReportTable[]) => tables.filter((t) => ![t.title, ...t.headers, ...t.rows.flat()].some(tells));
+  const keep = (tables: ReportTable[]) => tables.filter((t) => !tellsOne(t) && ![t.title, ...t.headers, ...t.rows.flat()].some(tells));
   return {
     ...report,
     title: tells(report.title) ? report.title.split(": ")[0] : report.title,
@@ -257,21 +267,21 @@ function hypothesesOf({ items, chapter, locale }: PackAsk, results: PackedResult
 }
 
 /** What the pack does without, in words. */
-function leftOut(ask: PackAsk, people: string[], columns: string[]): string[] {
+function leftOut(ask: PackAsk, single: string[], columns: string[]): string[] {
   const p = evidencePackText[ask.locale].page;
   const list = (names: string[]) => [...new Set(names)].join(ask.locale === "ar" ? "، " : ", ");
   const [scripts, spss] = (["script", "spss"] as const).map((kind) => ask.items.filter((i) => i.kind === kind).length);
   const earlier = analysesIn(ask.items).reduce((n, i) => n + (i.earlier?.length ?? 0), 0);
   return [
     ...(ask.answers ? [] : [p.leftAnswers]),
-    ...(people.length > 0 ? [p.leftPeople(list(people))] : []),
+    ...(single.length > 0 ? [p.leftPeople(list(single))] : []),
     ...(columns.length > 0 ? [p.leftWritten(list(columns))] : []),
     p.leftNames,
     p.leftWords,
     ...(scripts ? [p.leftScripts(scripts)] : []),
     ...(spss ? [p.leftSpss(spss)] : []),
     ...(earlier ? [p.leftEarlier(earlier)] : []),
-    ...(ask.answers ? [] : [p.rows]),
+    ...(ask.answers ? [] : [p.small, p.rows]),
   ];
 }
 
@@ -282,12 +292,11 @@ export function packFiles(ask: PackAsk): PackFile[] {
   const known = knownColumns(analyses, codes);
   const own = analyses.map((item) => (answers ? { columns: [], words: [] } : wordsOf(item, known)));
   // The looks that number their tables or round more are for the thesis; here every number is told as the app shows it.
-  const reports = (people: boolean) => reportsOf(analyses, locale, DEFAULT_LOOK, 0, true, people);
-  const [some, all] = [reports(answers), reports(true)];
-  const people = answers ? [] : all.flatMap((r) => tablesOf(r).filter((t) => t.people).map((t) => t.title));
+  const reports = reportsOf(answers ? analyses : analyses.map((i) => withoutFarValue(i, evidencePackText[locale].page.hidden)), locale, DEFAULT_LOOK, 0, true, true);
+  const single = answers ? [] : reports.flatMap((r) => tablesOf(r).filter(tellsOne).map((t) => t.title));
 
   const results = analyses.map((item, i): PackedResult => {
-    const report = without(some[i], own[i].words);
+    const report = answers ? reports[i] : without(reports[i], own[i].words);
     const code = codes.get(item.id) ?? { why: "failed" };
     return { n: String(i + 1).padStart(2, "0"), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [] };
   });
@@ -296,7 +305,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     results,
     hypotheses: hypothesesOf(ask, results, own.flatMap((o) => o.words)),
     changes: changesOf(ask, known),
-    left: leftOut(ask, people, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
+    left: leftOut(ask, single, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
   };
   return [
     { name: "README.html", text: packPage(facts, locale) },

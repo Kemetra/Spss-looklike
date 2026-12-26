@@ -113,13 +113,19 @@ pub struct Packed {
     pub written: Vec<String>,
 }
 
-/// Tables with a row for each person. The numbers in them stay out of a pack without answers.
-const PERSON_TABLES: [&str; 5] = [
+/// Tables where a row tells what one row of the file holds. Their numbers stay out of a pack without
+/// answers. `src/views/evidencePack.ts` has the same list for the tables of the pack, and a test
+/// compares the two.
+pub const ROW_TABLES: [&str; 9] = [
     "growth_up",
     "growth_down",
     "pulling_people",
     "signed_people",
     "disputed_rows",
+    "trend_points",
+    "must_steps",
+    "must_cells",
+    "waiting_curve",
 ];
 
 pub fn template(name: &str) -> Option<&'static str> {
@@ -1205,7 +1211,7 @@ impl<'a> Writer<'a> {
         let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
         let private = self.ask.answers == Some(false);
         for table in &self.result.tables {
-            if private && PERSON_TABLES.contains(&table.id.as_str()) {
+            if private && ROW_TABLES.contains(&table.id.as_str()) {
                 continue;
             }
             let id = if table.subject.is_some() {

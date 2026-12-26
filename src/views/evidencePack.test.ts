@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { evidencePackText } from "../i18n/evidencePack";
-import type { DataAnalysisResult, RCode } from "../types/dataAnalysis";
+import core from "../../src-tauri/crates/core/src/r_code.rs?raw";
+import type { DataAnalysisResult, RCode, ResultTable } from "../types/dataAnalysis";
 import type { Made } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
-import { packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 
 /** Real results of the app on invented answers. */
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const HASH = "ab".repeat(32);
+
+/** What R writes, so that a table for each person that is added there is looked at here. */
+const written = import.meta.glob("../../src-tauri/resources/r_bridge/{pls,sem}*.R", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const personTables = (model: string) => Object.values(written).flatMap((text) => text.split("\n")).filter((line) => /^\s*rows\(|, (rows = )?people[),]/.test(line)).flatMap((line) => new RegExp(`"(${model}_\\w+)"`).exec(line)?.[1] ?? []);
 
 /** Words that a pack without answers must never hold, in every place where the app keeps such a word. */
 const SECRETS = ["Zahraa", "Mirfat", "C:\\Users\\zz-home", "zz-file", "zz-sheet", "zz-plan", "zz-thesis", "zz-note", "zz-why", "zz-comment", "zz-draft", "zz-request", "zz-reason", "zz-script", "zz-spss", "zz-lacks", "zz-section", "zz-earlier"];
@@ -92,6 +97,53 @@ describe("a pack of evidence", () => {
       // Tables about single people are named and not shown.
       expect(all).not.toMatch(/"?,?(signed_people|pulling_people|disputed_rows)/);
       expect(page(files).body.textContent).toContain(evidencePackText[locale].page.leftScripts(1));
+    }
+  }, 20_000);
+
+  it("holds no table that tells what one row of the file holds, in any kind of analysis", () => {
+    // The app names such a row by its place in the file. A pack with the answers has them.
+    const rows = (answers: boolean) => {
+      const items = Object.keys(results).map((id) => item(id));
+      return packFiles(ask(items, { answers })).filter((f) => f.name.endsWith("tables.csv")).flatMap((f) => f.text.match(/,(?:row|period)\d+,/g) ?? []);
+    };
+    expect(rows(true).length).toBeGreaterThan(40);
+    expect(rows(false)).toEqual([]);
+    // The scripts are written by the core, which has to leave out the same tables.
+    const list = /ROW_TABLES: \[&str; \d+\] = \[([^\]]*)\]/.exec(core)![1];
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual([...ROW_TABLES].sort());
+  }, 20_000);
+
+  it("holds no answer of a person from everything behind a model, or from the periods of a trend", () => {
+    // No two answers are the same, also with the three decimals of a printout, so each can be looked for.
+    let next = 0;
+    const own: string[] = [];
+    const answer = () => {
+      const value = Number(`${7 + Math.floor(next / 100)}.${String(next++ % 100).padStart(2, "0")}7`);
+      own.push(String(value));
+      return value;
+    };
+    const person = (id: string): ResultTable =>
+      ({ id, subject: null, columns: ["V4", "V5"].map((key) => ({ key, names: [key] })), rows: [2, 3, 4].map((n) => ({ label: { key: `row${n}`, names: [`${n}`] }, cells: [answer(), answer()] })) });
+    // The scores of a model by covariances are written once for each of three ways.
+    const [pls, sem] = ["pls", "sem"].map((model) => personTables(model).flatMap((id) => (id.endsWith("_") ? ["thurstone", "bartlett", "berge"].map((way) => id + way) : [id])).map(person));
+    expect([pls.length, sem.length]).toEqual([11, 4]);
+    const trend = results.trend_change;
+    const periods = trend.tables.find((t) => t.id === "trend_points")!;
+    const items = [
+      item("pls", { result: { ...item("pls").result, printout: pls } }),
+      item("sem", { result: { ...item("sem").result, printout: sem } }),
+      item("trend_change", { result: { ...trend, tables: trend.tables.map((t) => (t === periods ? { ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v) => (v === null ? null : answer())) })) } : t)) } }),
+      item("correlation", { result: { ...results.correlation, notes: [{ code: "far_value", detail: { key: "V3|V3=1", names: ["Score", String(answer())] } }] } }),
+    ];
+    for (const locale of ["en", "ar"] as const) {
+      const text = (answers: boolean) => packFiles(ask(items, { answers, locale, codes: new Map(items.map((i) => [i.id, ran(i, answers)])) })).map((f) => f.text).join("\n");
+      const [whole, bare] = [text(true), text(false)];
+      const [all, some] = [whole, bare].map((x) => new Set(x.match(/\d+\.\d+/g)));
+      expect(own.filter((a) => !all.has(a))).toEqual([]);
+      expect(own.filter((a) => some.has(a))).toEqual([]);
+      // The reader is told which tables are missing, and still warned of the value.
+      expect(bare).toContain(locale === "en" ? "Answers of each person" : "إجابات كل شخص");
+      expect(bare).toContain(`Score: ${evidencePackText[locale].page.hidden}`);
     }
   });
 

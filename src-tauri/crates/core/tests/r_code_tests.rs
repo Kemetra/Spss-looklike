@@ -3,9 +3,12 @@
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
-use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::data_analysis::{
+    run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultRow,
+};
+use thesis_studio_core::dataset::{load_built_in_csv, Column, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
-use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest};
+use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest, ROW_TABLES};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::themes::written_answers;
 use thesis_studio_core::AppService;
@@ -52,6 +55,18 @@ fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bo
         .flatten()
         .count();
     assert_eq!(code.numbers, cells);
+    // A table with a row for each row of the file is one that a pack without answers does without.
+    for table in &code.result.tables {
+        let of_one = |key: &str| {
+            let place = key.strip_prefix("row").or(key.strip_prefix("period"));
+            place.is_some_and(|n| n.parse::<usize>().is_ok())
+        };
+        if table.rows.iter().any(|r| of_one(&r.label.key))
+            || table.rows.len() >= data.row_numbers.len()
+        {
+            assert!(ROW_TABLES.contains(&table.id.as_str()), "{}", table.id);
+        }
+    }
     assert!(!code.code.contains("#use") && !code.code.contains("<<ا"));
     code
 }
@@ -634,4 +649,205 @@ fn a_pack_without_answers_tells_nothing_about_single_people() {
     // A list of names is a table of names.
     let both = json!({"analysis": "descriptives", "variables": ["V1", "V2"]});
     assert_eq!(pack(nothing(), both, false).pack.unwrap().written, ["V1"]);
+}
+
+/// The smallest and the largest value of each column. They are statistics of it, and the page of a pack says so.
+fn ends(data: &Dataset) -> Vec<f64> {
+    let of =
+        |c: &Column, pick: fn(f64, f64) -> f64| c.values.iter().flatten().copied().reduce(pick);
+    (data.columns.iter())
+        .flat_map(|c| [of(c, f64::min), of(c, f64::max)])
+        .flatten()
+        .collect()
+}
+
+#[test]
+fn a_script_without_answers_holds_none_of_them() {
+    let Some(rscript) = rscript() else {
+        return;
+    };
+    // Six items of two axes, a time and a value. No two answers are the same, so each can be looked for.
+    let mut csv = String::from("A1,A2,A3,B1,B2,B3,Month,Sales\n");
+    let mut own = vec![];
+    for i in 0..60_usize {
+        let (a, b) = ((i * 7 % 60) as f64 / 6.0, (i * 11 % 60) as f64 / 6.0);
+        let mut cells: Vec<String> = (0..6_usize)
+            .map(|item| {
+                let axis = if item < 3 { a } else { 0.6 * a + 0.4 * b };
+                let noise = ((i * (item + 3) * 13) % 29) as f64 / 10.0;
+                format!("{:.4}7", axis + noise + (i * 6 + item) as f64 / 10_000.0)
+            })
+            .collect();
+        let sales = 200.0 + 3.0 * i as f64 + ((i * 17) % 23) as f64 + i as f64 / 1_000.0;
+        cells.extend([(i + 1).to_string(), format!("{sales:.3}7")]);
+        own.extend(cells[..6].iter().chain(&cells[7..]).cloned());
+        csv += &format!("{}\n", cells.join(","));
+    }
+    assert_eq!(
+        own.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        own.len()
+    );
+    let data = Arc::new(load_built_in_csv("Answers.csv", csv.as_bytes()).unwrap());
+    // What each level of a result needs is a table that a thesis prints, and rests on few people.
+    let needed = |result: &DataAnalysisResult| -> Vec<f64> {
+        let tables = result.tables.iter().filter(|t| t.id == "must_levels");
+        (tables.flat_map(|t| &t.rows).flat_map(|r| &r.cells))
+            .flatten()
+            .copied()
+            .collect()
+    };
+    let construct = |name: &str, items: [&str; 3]| json!({"name": name, "items": items});
+    let structure = json!({"constructs": [construct("A", ["V1", "V2", "V3"]), construct("B", ["V4", "V5", "V6"])], "paths": [[0, 1]]});
+    for (request, table) in [
+        (
+            json!({"analysis": "pls", "variables": [], "structure": structure}),
+            "pls_answers",
+        ),
+        (
+            json!({"analysis": "sem", "variables": [], "structure": structure}),
+            "sem_answers",
+        ),
+        (
+            json!({"analysis": "trend_change", "outcome": "V8", "group": "V7", "variables": [], "more": {"task": "none", "number": 31}}),
+            "trend_points",
+        ),
+        (
+            json!({"analysis": "must_have", "outcome": "V4", "variables": ["V1"], "more": {"task": "low"}}),
+            "must_steps",
+        ),
+    ] {
+        let mut ask = ask(nothing(), request.clone(), "en");
+        ask.answers = Some(false);
+        let bare = thesis_studio_core::r_code::r_code(&data, &ask, &rscript)
+            .unwrap_or_else(|e| panic!("{request}: {e}"));
+        // The result itself has them: it is the pack that does without.
+        let of_people = bare
+            .result
+            .tables
+            .iter()
+            .chain(&bare.result.printout)
+            .find(|t| t.id == table);
+        assert!(of_people.is_some_and(|t| t.rows.len() > 2), "{table}");
+        assert_eq!(bare.same, bare.numbers);
+        let told = [ends(&data), needed(&bare.result)].concat();
+        let numbers: std::collections::BTreeSet<&str> = (bare.code)
+            .split(|c: char| !c.is_ascii_digit() && c != '.')
+            .collect();
+        let found: Vec<_> = (own.iter())
+            .filter(|a| numbers.contains(a.as_str()) && !told.contains(&a.parse().unwrap()))
+            .collect();
+        assert!(found.is_empty(), "{table}: {found:?}");
+    }
+}
+
+/// In every kind of analysis that takes numbers: a table that lists the answers of single people is one
+/// that a pack without answers does without.
+#[test]
+fn a_table_that_lists_answers_is_known() {
+    let Some(rscript) = rscript() else {
+        return;
+    };
+    let mut csv = String::from("A,B,C,D,E,Sex,Class,Place,Month,Event,Time,Count\n");
+    for i in 0..90_usize {
+        let base = (i * 37 % 90) as f64 / 9.0;
+        let mut cells: Vec<String> = (0..5_usize)
+            .map(|c| {
+                let noise = ((i + 3) * (c + 5) * 17 % 83) as f64 / 14.0;
+                format!(
+                    "{:.5}",
+                    10.0 + base * 0.5 + noise + (i * 5 + c) as f64 / 100_000.0
+                )
+            })
+            .collect();
+        cells.extend(
+            [
+                1 + i % 2,
+                1 + i * 7 % 3,
+                1 + i % 10,
+                i + 1,
+                usize::from(i * 11 % 5 > 1),
+            ]
+            .map(|n| n.to_string()),
+        );
+        cells.push(format!(
+            "{:.5}",
+            3.0 + (i * 53 % 90) as f64 / 3.0 + i as f64 / 100_000.0
+        ));
+        cells.push(((i * 29 % 11) + i % 2).to_string());
+        csv += &format!("{}\n", cells.join(","));
+    }
+    let data = load_built_in_csv("Answers.csv", csv.as_bytes()).unwrap();
+    let (ends, mut found) = (ends(&data), vec![]);
+    for parts in [
+        json!({"analysis": "descriptives", "variables": ["V1", "V2", "V6"], "details": {"shape": true}}),
+        json!({"analysis": "compare_groups", "outcome": "V1", "group": "V6"}),
+        json!({"analysis": "compare_groups", "outcome": "V1", "group": "V7", "robust": true}),
+        json!({"analysis": "correlation", "variables": ["V1", "V2", "V3"]}),
+        json!({"analysis": "repeated", "variables": ["V1", "V2", "V3"]}),
+        json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]}),
+        json!({"analysis": "reliability", "variables": ["V1", "V2", "V3"]}),
+        json!({"analysis": "mediation", "outcome": "V1", "variables": [], "model": {"focal": "V2", "mediators": ["V3"]}}),
+        json!({"analysis": "moderation", "outcome": "V1", "variables": [], "model": {"focal": "V2", "moderator": "V3"}}),
+        json!({"analysis": "agreement", "outcome": "V1", "variables": [], "model": {"focal": "V2", "moderator": "V3"}}),
+        json!({"analysis": "importance", "outcome": "V1", "variables": ["V2", "V3"]}),
+        json!({"analysis": "turning", "outcome": "V1", "variables": [], "model": {"focal": "V2"}}),
+        json!({"analysis": "prediction", "outcome": "V1", "variables": ["V2", "V3"]}),
+        json!({"analysis": "logistic", "outcome": "V6", "event": 2, "variables": ["V1", "V2"]}),
+        json!({"analysis": "factorial", "outcome": "V1", "group": "V7", "second": "V6", "variables": ["V2"]}),
+        json!({"analysis": "find_factors", "variables": ["V1", "V2", "V3", "V4", "V5"], "factoring": {}}),
+        json!({"analysis": "checkup", "outcome": "V1", "variables": ["V2", "V3"]}),
+        json!({"analysis": "outcomes", "group": "V6", "variables": ["V1", "V2", "V3"]}),
+        json!({"analysis": "steadiness", "variables": ["V1", "V2"], "more": {"task": "twice"}}),
+        json!({"analysis": "mixed_design", "group": "V6", "variables": ["V1", "V2", "V3"]}),
+        json!({"analysis": "blocks", "outcome": "V1", "variables": ["V2", "V3"], "more": {"steps": [1, 2]}}),
+        json!({"analysis": "partial", "variables": ["V1", "V2"], "further": {"others": ["V3"]}}),
+        json!({"analysis": "known_number", "variables": ["V1", "V2"], "more": {"task": "mean", "number": 14}}),
+        json!({"analysis": "many_answers", "outcome": "V7", "variables": ["V1"], "more": {"task": "ordered", "order": [1, 3, 2]}}),
+        json!({"analysis": "counts", "outcome": "V12", "variables": ["V1", "V2"], "further": {}}),
+        json!({"analysis": "waiting", "outcome": "V11", "group": "V6", "event": 1, "variables": ["V1"], "further": {"others": ["V10"]}}),
+        json!({"analysis": "weighted", "variables": ["V1"], "more": {"task": "column"}, "further": {"others": ["V2"]}}),
+        json!({"analysis": "trend_change", "outcome": "V1", "group": "V9", "variables": [], "more": {"task": "none", "number": 46}}),
+        json!({"analysis": "clusters", "variables": ["V1", "V2", "V3"], "further": {"count": 3}}),
+        json!({"analysis": "profiles", "variables": ["V1", "V2"], "further": {"count": 2}}),
+        json!({"analysis": "must_have", "outcome": "V1", "variables": ["V2", "V3"], "more": {"task": "low"}}),
+        json!({"analysis": "recipes", "outcome": "V1", "variables": ["V2", "V3"], "more": {"task": "high", "sets": [{"column": "V1", "marks": [11, 14, 17]}, {"column": "V2", "marks": [11, 14, 17]}, {"column": "V3", "marks": [11, 14, 17]}], "cut": 0.6}}),
+        json!({"analysis": "nested", "outcome": "V1", "group": "V8", "variables": ["V2"], "further": {"split": true}}),
+        json!({"analysis": "growth", "variables": ["V1", "V2", "V3"], "further": {"times": [0, 1, 3]}}),
+    ] {
+        let mut parts = parts;
+        parts["token"] = json!(data.summary.token);
+        let request: DataAnalysisRequest = serde_json::from_value(parts).unwrap();
+        let result = run_analysis(&data, &request, &rscript).unwrap();
+        for table in &result.tables {
+            let name = format!("{:?} {}", request.analysis, table.id);
+            // How many answers of the same person stand in a row. A name can be an answer too.
+            let own = |row: &ResultRow| {
+                let mut numbers: Vec<f64> = row.cells.iter().flatten().copied().collect();
+                numbers.extend(row.label.names.iter().filter_map(|n| n.parse::<f64>().ok()));
+                let known = |v: &f64| v.fract() != 0.0 && numbers.contains(v) && !ends.contains(v);
+                let of = |i: usize| {
+                    (data.columns.iter())
+                        .filter(|c| c.values[i].is_some_and(|v| known(&v)))
+                        .count()
+                };
+                (0..data.row_numbers.len()).map(of).max().unwrap_or(0)
+            };
+            let rows: Vec<usize> = table.rows.iter().map(own).collect();
+            let single = rows.iter().filter(|n| **n > 0).count();
+            // A median or the ends of a group are statistics; a long list of answers is not.
+            let tells = rows.iter().any(|n| *n > 1) || (rows.len() > 5 && 2 * single > rows.len());
+            // What each level of a result needs is a table that a thesis prints. Its last level is that of the
+            // person with the highest result, and the page says that such values can come from one person.
+            if table.id != "must_levels" {
+                assert!(
+                    !tells || ROW_TABLES.contains(&table.id.as_str()),
+                    "{name}: {rows:?}"
+                );
+            }
+            found.extend(tells.then(|| table.id.clone()));
+        }
+    }
+    for id in ["trend_points", "must_steps", "must_cells", "waiting_curve"] {
+        assert!(found.iter().any(|f| f == id), "{id}: {found:?}");
+    }
 }
