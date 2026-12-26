@@ -16,7 +16,8 @@
   white-space: nowrap;
 }
 
-.th-match {
+.th-match,
+.th-missing {
   background: var(--surface-subtle);
 }
 

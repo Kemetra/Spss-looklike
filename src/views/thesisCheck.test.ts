@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { sharedHeadings } from "../components/ReportBody";
-import type { DataAnalysisResult, ResultTable, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import { DEFAULT_LOOK } from "../look";
+import type { DataAnalysisResult, ReportTable, ResultTable, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { NEW_CHAPTER, newLink } from "./chapter";
+import { buildChapter } from "./chapterReport";
 import type { AnalysisItem } from "./outputs";
+import { blocksOnPaper } from "./paper";
 import sample from "./testData/sampleResults.json";
 import { checkThesis } from "./thesisCheck";
 import { agrees, readNumbers, statistics, usesDecimalComma } from "./thesisNumbers";
+import { itemsIn, NO_WORDS, sayIn, termsFor, withTerms, type ThesisWords } from "./thesisWords";
 
 // Every name and number here is invented.
 type Row = [key: string, names: string[], cells: (number | null)[]];
@@ -54,6 +59,25 @@ const check = (t: ThesisTable, items: AnalysisItem[], data: Parameters<typeof ch
   const thesis: ThesisFile = { fileName: "رسالة.docx", sha256: "s", tables: [t], paragraphs: [] };
   return checkThesis(thesis, items, data)[0];
 };
+const kept = sample as unknown as Record<string, DataAnalysisResult>;
+/** A table as the Word file has it once it is read again. */
+const inWord = (t: ReportTable, index = 0): ThesisTable => {
+  const heads = sharedHeadings(t.headers);
+  const two = heads.some((h) => h.parts.length > 0);
+  let column = 0;
+  const top = heads.map(({ text, parts }) => ({ text, column: (column += Math.max(1, parts.length)) - Math.max(1, parts.length), span: Math.max(1, parts.length), merged: false }));
+  const under = heads.flatMap(({ text, parts }) => (parts.length > 0 ? parts.map((p) => ({ text: p, merged: false })) : [{ text, merged: true }])).map((c, column) => ({ ...c, column, span: 1 }));
+  // The file closes each comma between Arabic and English with marks of direction.
+  return { index, before: [t.title], after: t.note?.replaceAll("، ", "\u200f،\u200f ") ?? null, rows: [top, ...(two ? [under] : []), ...t.rows.map((r) => r.map((text, column) => ({ text: text ?? "", column, span: 1, merged: false })))] };
+};
+/** The chapter that the app writes from these results, read again and checked beside them. */
+function checkChapter(names: string[], locale: "ar" | "en", thesisWords = NO_WORDS) {
+  const items = names.map((id): AnalysisItem => ({ ...saved({}), id, result: kept[id] }));
+  const chapter = buildChapter({ ...NEW_CHAPTER, before: names.map(newLink) }, itemsIn(items, thesisWords, locale), DEFAULT_LOOK, locale);
+  const page = withTerms(blocksOnPaper(chapter, locale), termsFor(thesisWords, locale, thesisWords.names.map((n) => sayIn(thesisWords, locale)(n.name))));
+  const tables = page.blocks!.flatMap((b) => (b.type === "table" ? [b] : [])).map(inWord);
+  return { items, tables, checked: checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, null, undefined, thesisWords) };
+}
 /** The states as a small picture of the table. */
 const LETTERS = { match: "=", differs: "x", old: "o", unknown: "?" };
 const picture = (t: ReturnType<typeof check>) => t.rows.map((r) => r.map((c) => c.numbers.map((n) => LETTERS[n.state]).join("") || ".").join(" "));
@@ -213,6 +237,13 @@ it("reads frequencies with several questions in one table", () => {
   expect(picture(t).slice(1)).toEqual([". . = =", ". . = =", ". . = =", ". . = x"]);
 });
 
+it("reads a question that is named beside its first answer only, as the sample is usually described", () => {
+  const counts = (key: string, name: string, answers: [string, number, number][]) => table("frequencies", ["n", "valid_percent"], answers.map(([a, n, p], i) => [`${key}=${i}`, [a], [n, p]]), name);
+  const f = saved({ tables: [counts("V2", "النوع", [["ذكر", 48, 40], ["أنثى", 72, 60]]), counts("V4", "المستوى", [["الأول", 40, 33.3333], ["الثاني", 40, 33.3333], ["الثالث", 40, 33.3333]])] });
+  const t = check(word([["المتغير", "الإجابة", "التكرار", "النسبة %"], ["النوع", "ذكر", "48", "40.0"], ["", "أنثى", "72", "60.0"], ["المستوى", "الأول", "40", "33.3"], ["", "الثاني", "40", "33.3"], ["", "الثالث", "40", "35.5"]]), [f]);
+  expect(picture(t).slice(1)).toEqual([". . = =", ". . = =", ". . = =", ". . = =", ". . = x"]);
+});
+
 describe("the tables that the app itself writes", () => {
   const groups = compare("الرضا", { tables: [table("group_stats", ["n", "mean", "sd", "ci_low", "ci_high"], [["V2=1", ["ذكر"], [48, 3.2145, 0.7011, 3.0109, 3.4181]], ["V2=2", ["أنثى"], [72, 3.5443, 0.7102, 3.3774, 3.7112]]])] });
   it.each([
@@ -230,17 +261,58 @@ describe("the tables that the app itself writes", () => {
   it.each(["ar", "en"] as const)("are never called different from their own results, in %s", (locale) => {
     const results = sample as unknown as Record<string, DataAnalysisResult>;
     const items = ["descriptives", "shape", "three_levels", "correlation", "regression", "welch", "reliability"].map((name) => ({ ...saved({}), id: name, result: results[name] }));
-    const tables = items.flatMap((i) => buildReport(i.result, locale).tables).map((t, index): ThesisTable => {
-      const heads = sharedHeadings(t.headers);
-      let column = 0;
-      const top = heads.map(({ text, parts }) => ({ text, column: (column += Math.max(1, parts.length)) - Math.max(1, parts.length), span: Math.max(1, parts.length), merged: false }));
-      const under = heads.flatMap(({ text, parts }) => (parts.length > 0 ? parts.map((p) => ({ text: p, merged: false })) : [{ text, merged: true }])).map((c, column) => ({ ...c, column, span: 1 }));
-      return { index, before: [`${locale === "ar" ? "جدول" : "Table"} (${index + 1}): ${t.title}`], after: null, rows: [top, under, ...t.rows.map((r) => r.map((text, column) => ({ text: text ?? "", column, span: 1, merged: false })))] };
-    });
+    const tables = items.flatMap((i) => buildReport(i.result, locale).tables).map((t, index) => inWord({ ...t, title: `${locale === "ar" ? "جدول" : "Table"} (${index + 1}): ${t.title}` }, index));
     const checked = checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, null);
     const count = (state: "match" | "differs" | "unknown") => checked.reduce((n, t) => n + t.counts[state], 0);
     expect(checked.filter((t) => t.counts.differs > 0).map((t) => t.title)).toEqual([]);
-    expect(count("match")).toBeGreaterThan(3 * count("unknown"));
+    expect(count("match")).toBeGreaterThan(300);
+    expect(count("unknown")).toBe(0);
+  });
+  // Half of these numbers were once said to have no source, because only some headings were known.
+  it.each(["ar", "en"] as const)("have a source for every number of a chapter, whatever the analysis, in %s", { timeout: 60_000 }, (locale) => {
+    const all = Object.keys(kept).flatMap((name) => {
+      const { checked } = checkChapter([name], locale);
+      return checked.filter((t) => t.counts.unknown + t.counts.differs + t.counts.old > 0).map((t) => `${name}: ${t.title}`);
+    });
+    expect(all).toEqual([]);
+  });
+  it("tell a wrong number at its place, also where the headings are numbers with a key under the table", () => {
+    const { tables, items } = checkChapter(["shape", "whole_factor"], "ar");
+    for (const [title, from, to, column] of [["الالتواء والتفرطح", /^-?\d\.\d{3}$/, "0.777", "الالتواء"], ["اختبارات التوزيع الطبيعي", /^0\.\d{3}$/, "0.555", "كولموجوروف"], ["كل متغير مستقل ككل", /^\d+\.\d{3}$/, "7.654", "قيمة ف"]] as const) {
+      const table = structuredClone(tables.find((t) => t.before[0].includes(title))!);
+      expect(table, title).toBeDefined();
+      const cell = table.rows.flat().find((c) => c.column > 0 && from.test(c.text))!;
+      cell.text = to;
+      const t = check(table, items);
+      expect({ ...t.counts, match: t.counts.match > 0 }, title).toEqual({ match: true, differs: 1, old: 0, unknown: 0 });
+      const wrong = t.rows.flat().find((c) => c.numbers[0]?.state === "differs")!;
+      expect(wrong.text).toBe(to);
+      expect(wrong.columnName).toContain(column);
+    }
+  });
+  it("are not taken for those of another study with the same rows and columns", () => {
+    const { tables } = checkChapter(["shape"], "en");
+    const table = structuredClone(tables.find((t) => t.before[0].includes("Skewness"))!);
+    table.before = ["Table 9: The second study"];
+    for (const c of table.rows.slice(1).flat()) if (/^-?\d\.\d{3}$/.test(c.text)) c.text = (Number(c.text) + 0.313).toFixed(3);
+    const counts = check(table, [{ ...saved({}), id: "shape", result: kept.shape }]).counts;
+    expect([counts.match, counts.differs]).toEqual([0, 0]);
+  });
+  it("are old when the data changed, with the new number beside the old one", () => {
+    const { tables } = checkChapter(["shape"], "en");
+    const table = tables.find((t) => t.before[0].includes("Skewness"))!;
+    const later = structuredClone(kept.shape);
+    const row = later.tables.find((t) => t.id === "shape")!.rows[0].cells;
+    row[0] = 0.4321;
+    const item: AnalysisItem = { ...saved({}), id: "shape", result: { ...later, ranAt: "2030-01-01T00:00:00Z" }, earlier: [{ result: kept.shape, made: null, aiDraft: null, replacedAt: "2030-01-01T00:00:00Z" }] };
+    const old = check(table, [item]).rows.flat().flatMap((c) => c.numbers).filter((n) => n.state === "old");
+    expect(old.map((n) => [n.saved, n.change?.text])).toEqual([[[0.4321], "0.432"]]);
+  });
+  it("are found under the names and words that the person chose for the files", () => {
+    const names: ThesisWords = { ...NO_WORDS, names: [{ name: "Mean satisfaction", ar: "الرضا عن الخدمة", en: "Contentment" }], terms: [{ from: "Mean", to: "Average" }] };
+    const { checked } = checkChapter(["welch", "regression"], "en", names);
+    expect(checked.some((t) => t.rows.flat().some((c) => c.text === "Average"))).toBe(true);
+    expect(checked.flatMap((t) => (t.counts.unknown + t.counts.differs > 0 ? [t.title] : []))).toEqual([]);
   });
   it("have a name of their own for what is left without an item", () => {
     for (const [heading, key] of [["متوسط المجموع عند حذف الفقرة", "scale_mean"], ["Scale Variance if Item Deleted", "scale_var"], ["ألفا عند حذف الفقرة", "alpha_if_deleted"], ["النسبة التراكمية %", "cum_percent"], ["درجات الحرية 1\ndf1", "df1"], ["إحصائي ليفين", "f"]]) expect(statistics(heading)?.[0], heading).toBe(key);

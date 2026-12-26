@@ -446,6 +446,19 @@ impl AppService {
         crate::themes::written_answers(&data, column)
     }
 
+    /// The picture and the few numbers of one column, or of two side by side, as the data are today.
+    pub fn look_at_columns(
+        &self,
+        token: &str,
+        columns: &[String],
+    ) -> CoreResult<crate::column_look::ColumnsLook> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        crate::column_look::look(&data, columns)
+    }
+
     pub fn check_dataset(&self, token: &str) -> CoreResult<DataCheck> {
         let data = self.open_data()?;
         if data.summary.token != token {

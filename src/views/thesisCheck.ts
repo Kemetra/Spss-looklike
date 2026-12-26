@@ -3,12 +3,14 @@ import { LATER_TITLES } from "./laterReport";
 import { MORE_TITLES } from "./moreReport";
 import { DRAWN_ONLY, STRONGER_TITLES } from "./strongerReport";
 import { SURVEY_POINTS, SURVEY_TITLES } from "./surveyReport";
+import { ownTables, sameText, type OwnTable } from "./ownTables";
+import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import type { FilesNow } from "./filesNow";
 import { renamed } from "./repeat";
 import { P_KEYS, rewrite } from "./thesisUpdate";
-import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
+import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
 /**
  * match: the saved result has this number.
@@ -124,9 +126,19 @@ const ERROR_KEYS = new Set(["p", "p_holm", "p_bonferroni", "se", "t", "f", "ci_l
 const labelNames = (l: ResultLabel): string[][][] =>
   l.names.length > 0 ? l.names.map((n) => [words(n)]).filter(([w]) => w.length > 0) : ROW_WORDS[l.key] ? [ROW_WORDS[l.key].map(words)] : [];
 
+/** Every version of every entry; `later` is the same version with the names of today. */
+function versionsOf(items: OutputItem[]): { item: AnalysisItem; result: DataAnalysisResult; version: number; later: DataAnalysisResult }[] {
+  const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
+  return [
+    ...analyses.map((item) => ({ item, result: item.result, version: 0, later: item.result })),
+    // The thesis has the names of that time; the newer result has those of today.
+    ...analyses.flatMap((item) => (item.earlier ?? []).map((e, i, all) => ({ item, result: e.result, version: i + 1, later: all.slice(i).reduce((r, x) => renamed(r, x.names ?? {}), e.result) }))),
+  ];
+}
+
 function savedLines(items: OutputItem[]): Line[] {
   const lines: Line[] = [];
-  const add = (item: AnalysisItem, result: DataAnalysisResult, version: number, later: DataAnalysisResult) => {
+  for (const { item, result, version, later } of versionsOf(items)) {
     result.tables.forEach((table, t) => {
       if (NOT_A_SOURCE.has(table.id)) return;
       const outcome = table.id === "group_stats" || !["descriptives", "correlation", "reliability", "item_table"].includes(result.analysis) ? result.outcome : null;
@@ -166,16 +178,42 @@ function savedLines(items: OutputItem[]): Line[] {
         }
       });
     });
-  };
-  const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
-  for (const item of analyses) add(item, item.result, 0, item.result);
-  for (const item of analyses) {
-    item.earlier?.forEach((e, i, all) => {
-      // The thesis has the names of that time; the newer result has those of today.
-      add(item, e.result, i + 1, all.slice(i).reduce((r, x) => renamed(r, x.names ?? {}), e.result));
-    });
   }
   return lines;
+}
+
+/** A table that the app writes, with a line of saved numbers for each of its rows. A row that has one statistic twice has two lines. */
+interface Written {
+  own: OwnTable;
+  lines: Line[][];
+}
+function writtenTables(items: OutputItem[], names: ThesisWords): Written[] {
+  return versionsOf(items).flatMap(({ item, result, version, later }) => {
+    const today = later === result ? null : ownTables(later, names);
+    return ownTables(result, names).map((own, t): Written => {
+      const now = today?.[t]?.names.length === own.names.length ? today[t] : own;
+      const what = JSON.stringify([result.analysis, result.method, result.outcome, result.group, result.robust === true, result.completeRows, own.id, own.titles[0], own.names]);
+      const lines = own.cells.map((row, r) => {
+        const cells: Map<string, number>[] = [];
+        for (const n of row.flat()) (cells[n.at] ??= new Map()).set(n.key, n.value);
+        return cells.map((c, at): Line => ({
+          item,
+          result,
+          isEarlier: version > 0,
+          place: JSON.stringify([item.id, own.id, now.titles[0], now.names[r], r, at]),
+          tableKey: `${item.id}/${own.id}/${version}`,
+          tableId: own.id,
+          rowKey: `${r}|${at}`,
+          names: [],
+          about: own.about,
+          group: [],
+          cells: c,
+          signature: `${what}/${r}/${at}`,
+        }));
+      });
+      return { own, lines };
+    });
+  });
 }
 
 /** Whether a text of the thesis carries this name, whole or shortened. */
@@ -242,7 +280,9 @@ const isNewer = (a: Line, b: Line) => a.result.ranAt > b.result.ranAt;
 
 const emptyCheck = (text: string): CheckedNumber => ({ text, state: "unknown", saved: [], key: null, itemId: null, tableId: null, hintItemId: null, change: null });
 
-/** The table as text by row and column; a merged cell repeats its text. */
+const isLetters = (s: string) => /\p{L}/u.test(s);
+
+/** The table as text by row and column; a merged cell repeats its text, and so does an empty name before the next answer to the same question. */
 interface Grid {
   cells: (CheckedCell | null)[][];
   text: string[][];
@@ -260,11 +300,27 @@ function toGrid(rows: CheckedCell[][]): Grid {
       const shown = cell.merged && r > 0 ? text[r - 1][cell.column] : cell.text;
       for (let c = cell.column; c < cell.column + cell.span; c++) text[r][c] = shown;
     }
+    const [name, answer] = text[r];
+    if (r > 0 && name === "" && answer && isLetters(answer) && isLetters(text[r - 1][0]) && isLetters(text[r - 1][1] ?? "")) text[r][0] = text[r - 1][0];
   });
   return { cells, text };
 }
 
-const isLetters = (s: string) => /\p{L}/u.test(s);
+/** Whether these cells only count their columns: 1, 2, 3. */
+const countsColumns = (found: CheckedCell[], numbersOf: Map<CheckedCell, ThesisNumber[]>) =>
+  found.length > 1 && found.every((c, i) => c.text.trim() === numbersOf.get(c)![0].text && numbersOf.get(c)![0].value === i + 1);
+
+/** A wide table has numbers for its headings and says under it what they stand for: "1 = N, 2 = Mean". The names then take their places. */
+function nameColumns({ cells, text }: Grid, numbersOf: Map<CheckedCell, ThesisNumber[]>, after: string | null) {
+  const key = new Map([...plain(after ?? "").matchAll(/(\d+) = (.+?)(?=[،,] \d+ = |\.?$)/g)].map((m) => [Number(m[1]), m[2]]));
+  const head = cells.map((row) => row.filter((c): c is CheckedCell => c !== null && numbersOf.has(c))).find((row) => row.length > 0);
+  if (!head || !countsColumns(head, numbersOf) || head.some((_, i) => !key.has(i + 1))) return;
+  const r = cells.findIndex((row) => row.includes(head[0]));
+  head.forEach((c, i) => {
+    text[r][c.column] = key.get(i + 1)!;
+    numbersOf.delete(c);
+  });
+}
 
 const headingParts = (heading: string) => heading.split(/[()[\]±/]+/).filter((p) => p.trim());
 
@@ -309,7 +365,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
     if (shown.length === 0) continue;
     const found = shown.filter((c) => numbersOf.has(c));
     // Correlation tables often number their columns 1, 2, 3 instead of naming them again.
-    const counted = found.length > 1 && found.every((c, i) => c.text.trim() === numbersOf.get(c)![0].text && numbersOf.get(c)![0].value === i + 1);
+    const counted = countsColumns(found, numbersOf);
     if (!inHead && startsPart(r)) {
       head = [];
       order = null;
@@ -402,10 +458,10 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
   return units;
 }
 
-type Saved = { names: string[][]; lines: Line[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
+type Saved = { names: string[][]; lines: Line[]; written: Written[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
 
-function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1], files?: FilesNow): Saved {
-  const lines = savedLines(items);
+/** For a line of an earlier time: the same line of today. */
+function newerOf(lines: Line[]): Map<Line, Line> {
   const latest = new Map<string, Line>();
   for (const line of lines) {
     if (line.isEarlier) continue;
@@ -424,9 +480,16 @@ function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1
     const [a, b] = [last.result, line.result];
     if (a.fileSha256 !== b.fileSha256 && a.fileName === b.fileName && a.sheet === b.sheet) newer.set(line, last);
   }
+  return newer;
+}
+
+function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1], files: FilesNow | undefined, thesisNames: ThesisWords): Saved {
+  const lines = savedLines(items);
+  const written = writtenTables(items, thesisNames);
+  const newer = new Map([...newerOf(lines), ...newerOf(written.flatMap((w) => w.lines.flat()))]);
   const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
   const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
-  return { names: [...names.values()], lines, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
+  return { names: [...names.values()], lines, written, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
 }
 
 const SIGNED = new Set(["t", "diff", "cohen_d", "ci_low", "ci_high"]);
@@ -509,6 +572,116 @@ function settle(f: Fit, saved: Saved) {
   };
   f.hits.forEach((h) => put(h, true));
   f.misses.forEach((m) => put(m, false));
+}
+
+/** A table of the thesis laid over one that the app writes. */
+interface Overlay {
+  hits: { slot: Slot; key: string; line: Line }[];
+  misses: Overlay["hits"];
+  evidence: number;
+  /** The title is that of the app's table, and it says what the table is about. */
+  called: boolean;
+  titled: boolean;
+  /** Numbers that name a row or a column, such as the answer 5. */
+  labels: CheckedCell[];
+  newest: string;
+}
+
+/** For each row of the thesis, the row of the app's table with the same name. A name that comes again, such as "N", goes on from the row before. */
+function rowsAt(names: string[], own: string[]): number[] {
+  let last = -1;
+  return names.map((name) => {
+    const next = own.indexOf(name, last + 1);
+    const at = next >= 0 ? next : own.indexOf(name) === own.lastIndexOf(name) ? own.indexOf(name) : -1;
+    if (at >= 0) last = at;
+    return at;
+  });
+}
+
+/** What a table of the thesis is compared by; read once, because a long thesis is laid over many saved tables. */
+interface Laid {
+  grid: Grid;
+  slotsOf: Map<CheckedCell, Slot[]>;
+  /** The first row, after a title inside the table. */
+  top: number;
+  /** The headings when one row of them stands above the numbers, and when two do. */
+  heads: [string[], string[]];
+  names: string[];
+  /** The columns with numbers under one row of headings, and under two. */
+  filled: [number[], number[]];
+  /** The words around the table. */
+  said: string[];
+}
+
+function layOut(grid: Grid, units: Unit[], around: string[]): Laid {
+  const slotsOf = new Map<CheckedCell, Slot[]>();
+  for (const slot of units.flatMap((u) => u.slots)) slotsOf.set(slot.cell, [...(slotsOf.get(slot.cell) ?? []), slot]);
+  const { cells, text } = grid;
+  const top = Math.max(0, text.findIndex((r) => new Set(r).size > 1));
+  const columns = (text[0] ?? []).map((_, c) => c);
+  const heads = (tall: number) => columns.map((c) => sameText([...new Set(text.slice(top, top + tall).map((r) => r[c]))].join(" ")));
+  const filled = (tall: number) => columns.filter((c) => c > 0 && cells.slice(top + tall).some((r) => r[c] && slotsOf.has(r[c])));
+  return { grid, slotsOf, top, heads: [heads(1), heads(2)], names: text.map((r) => sameText(r[0])), filled: [filled(1), filled(2)], said: words(around.join(" ")) };
+}
+
+function overlay({ grid, slotsOf, top, heads, names, filled, said }: Laid, { own, lines }: Written): Overlay | null {
+  const [head, start] = [heads[own.tall - 1], top + own.tall];
+  const columns: [here: number, there: number][] = [];
+  for (const c of filled[own.tall - 1]) {
+    const at = own.heads.findIndex((h, i) => i > 0 && h === head[c] && !columns.some(([, there]) => there === i));
+    if (at > 0) columns.push([c, at]);
+  }
+  const unknown = filled[own.tall - 1].length - columns.length;
+  // A table such as that of the factors in a model has no numbers but the name of its row.
+  const onlyNames = columns.length === 0 && own.cells.every((row) => row.every((c) => c.length === 0));
+  if (onlyNames ? unknown > 0 : unknown >= columns.length) return null;
+  const rows = rowsAt(names.slice(start), own.names);
+  const called = own.titles.some((t) => hasWords(said, t));
+  const found: Overlay = { hits: [], misses: [], evidence: 0, called, titled: called && (!own.vague || (own.about.length > 0 && own.about.every((n) => hasWords(said, n)))), labels: [], newest: "" };
+  const label = (cell: CheckedCell | null) => cell && slotsOf.has(cell) && found.labels.push(cell);
+  rows.forEach((there, i) => {
+    if (there < 0) return;
+    const row = grid.cells[start + i];
+    label(row[0]);
+    for (const [c, at] of columns) {
+      const slots = row[c] ? slotsOf.get(row[c]) : undefined;
+      const numbers = own.cells[there][at];
+      if (slots?.length !== numbers.length) continue;
+      slots.forEach((slot, k) => {
+        const { key, at: which } = numbers[k];
+        const line = lines[there][which];
+        found.newest = line.result.ranAt;
+        const hit = agreesAt(slot, line, key);
+        (hit ? found.hits : found.misses).push({ slot, key, line });
+        if (hit) found.evidence += weight(slot.number, key);
+      });
+    }
+  });
+  if (onlyNames) return called && rows.every((r) => r >= 0) ? { ...found, titled: true } : null;
+  if (found.hits.length === 0) return null;
+  grid.cells.slice(0, start).flat().forEach(label);
+  return found;
+}
+
+/** Whether the numbers show that the table is this one. Without its title it takes more of them, because another study can have the same rows and columns. */
+const isWritten = ({ hits, misses, evidence, called, titled }: Overlay) =>
+  misses.length === 0 ? titled || evidence >= 2 || (called && hits.length >= 2) : titled ? hits.length >= misses.length : evidence >= 6 && hits.length >= 2 * misses.length;
+
+/** A table that the app wrote is known by its headings and the names of its rows, so each of its numbers has its place, whatever the analysis. */
+function checkWritten(laid: Laid, saved: Saved) {
+  const worth = (o: Overlay) => o.evidence + (o.titled ? 4 : 0) - 2 * o.misses.length;
+  let best: Overlay | null = null;
+  for (const w of saved.written) {
+    const found = overlay(laid, w);
+    if (found && isWritten(found) && (!best || worth(found) > worth(best) || (worth(found) === worth(best) && found.newest > best.newest))) best = found;
+  }
+  if (!best) return;
+  for (const cell of best.labels) {
+    laid.slotsOf.get(cell)!.forEach((s) => (s.done = true));
+    cell.numbers = [];
+  }
+  for (const h of best.hits) settle({ line: h.line, hits: [h], misses: [], evidence: 0, ...UNNAMED }, saved);
+  for (const m of best.misses) settle({ line: m.line, hits: [], misses: [m], evidence: 0, ...UNNAMED }, saved);
 }
 
 function checkUnits(units: Unit[], saved: Saved): boolean {
@@ -647,14 +820,18 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
     if (numbers) numbersOf.set(cell, numbers);
   }
   const title = titleOf(table);
-  const allDiffer = checkUnits(toUnits(toGrid(rows), isTitle(title) ? [title] : table.before, numbersOf), saved);
+  const grid = toGrid(rows);
+  nameColumns(grid, numbersOf, table.after);
+  const units = toUnits(grid, isTitle(title) ? [title] : table.before, numbersOf);
+  checkWritten(layOut(grid, units, [...table.before, table.after ?? ""]), saved);
+  const allDiffer = checkUnits(units, saved);
   const counts = { match: 0, differs: 0, old: 0, unknown: 0 };
   for (const n of rows.flat().flatMap((c) => c.numbers)) counts[n.state]++;
   return { title, rows, counts, allDiffer };
 }
 
 /** Compares every number in the tables of a thesis with the saved results. */
-export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Parameters<typeof prepare>[1], files?: FilesNow): CheckedTable[] {
-  const saved = prepare(items, data, files);
+export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Parameters<typeof prepare>[1], files?: FilesNow, names: ThesisWords = NO_WORDS): CheckedTable[] {
+  const saved = prepare(items, data, files, names);
   return thesis.tables.map((t) => checkTable(t, saved));
 }

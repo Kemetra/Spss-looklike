@@ -6,7 +6,7 @@
 - The thesis file is only read. Nothing from it is stored, logged or sent anywhere.
 - "No source found" is not "wrong", and the page says so. The page never writes that a thesis is correct.
 - A number is compared only after its place is known. Equal digits alone (".45" is everywhere) prove nothing: such a number stays "no source found", with a hint where the same number stands.
-- Tables only. The page says that numbers in running text are not read.
+- Tables first. The text was added later, by rules of its own (below).
 - Rounding in the thesis is accepted: 3.412 may be written 3.41. So is ".000" and "< .001".
 
 ## Approaches
@@ -31,4 +31,29 @@
 - [x] `src/views/ThesisView.tsx`, opened from **Output**
 - [x] Browser test with an invented thesis, Arabic and English
 
-Not included: running text, PDF and .doc files, results of the person's own scripts, writing corrected numbers into a copy.
+Not included: PDF and .doc files, results of the person's own scripts, writing corrected numbers into a copy.
+
+## The tables that the app wrote itself
+A chapter of the app is the first thing a researcher tries here, and half of its numbers once had "no source": the check knew only the headings in a list of its own. It now also lays each table of the thesis over the tables that the app writes from the saved results (`ownTables.ts`, made by the same report as every file, in both languages, with the names and words of the person). A table is known by its headings, the names of its rows, its title and its numbers. So every number has its place, whatever the analysis, and a wrong one is called different there. How near a number must be to its result did not change.
+
+- A wide table whose headings are 1, 2, 3 is read with the key under it.
+- An empty name under a question means the same question, as the description of a sample is usually written.
+- A number that names a row, such as model 1 or the answer 5, is a name and not a number to check.
+- Another study can have the same rows and columns. Without its title, a table needs far more fitting numbers than others before a difference is claimed.
+
+`thesisCheck.test.ts` writes a chapter from every kind of saved result in both languages and reads it again. `e2e/own_chapter.py` does it with the ready example through Word.
+
+## What the text says
+The same page also reads the sentences under the headings of the file (`thesisSentences.ts`): abstract, method, results, discussion and conclusion. Introductions, earlier studies, references, rows of tables and sentences with a citation say nothing about these results and are left out. Everything is decided by rules on this computer, and nothing is sent.
+
+| What is compared | When it is a remark | When it is not decided |
+|---|---|---|
+| A decision on a hypothesis (`thesisVerdicts.ts`) | It is not the decision of the results chapter. If the results before the last change gave it, it is called old | The file never writes the number and the text of the hypothesis together; a part such as H1a; two decisions about one hypothesis; "not rejected" about a research hypothesis |
+| The size of the sample | No result has this number of people, and the next two paragraphs do not lead from it to today's number | Pilot samples, populations, groups and shares are not read as samples |
+| The tests that the method names (`plannedMethods.ts`) | A result answers the same question by another test, or no result uses it | - |
+| Words of cause | The sentence names both columns of a correlation, no other analysis covers the two, and it is no doubt, aim, question or denial | - |
+| t, F, r, B, d and η² in a sentence | The number is one of an earlier result, or the same test (columns and degrees of freedom) has another number | No saved result gives it: it may come from another program |
+
+Each remark names the heading, the sentence, the result it rests on and the reason. Nothing is changed in the file. A sentence that can be read in two ways stands in a list of its own. `thesisWording.test.ts` holds a thesis without a fault in each language, which gets no remark, the chapter that the app writes itself, which gets none either, and twenty planted faults, which are all found. `e2e/thesis_whole.py` does the same through the page.
+
+Not included: the meaning of a sentence without a hypothesis or a number, p-values in sentences, alpha and means in sentences, footnotes, and changing the words of the thesis.

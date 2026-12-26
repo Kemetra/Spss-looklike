@@ -1298,7 +1298,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ...(t.subject ? { about: label(t.subject) } : {}),
       ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
-      of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key) },
+      of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key), kinds: keys },
     };
   });
   const tables = written(inSpssOrder(result));

@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { ThesisEdit, ThesisFile } from "../types/dataAnalysis";
+import { keepPlace } from "../keepPlace";
+import type { PlanLine, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
 
 /** The thesis that is open for checking. It lives only as long as the app is open. */
 export function useThesis() {
   const [thesis, setThesis] = useState<ThesisFile | null>(null);
+  /** The same file with its headings; null when its text could not be read. */
+  const [lines, setLines] = useState<PlanLine[] | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -15,10 +18,13 @@ export function useThesis() {
   const read = useCallback(async (file: string) => {
     if (reading.current) return;
     reading.current = true;
+    const back = keepPlace();
     setBusy(true);
     setError(null);
     try {
-      setThesis(await api.readThesis(file));
+      const [read, text] = await Promise.all([api.readThesis(file), api.readPlan(file).catch(() => null)]);
+      setThesis(read);
+      setLines(text?.lines ?? null);
       setPath(file);
       setPicked(new Set());
       setCopy(null);
@@ -27,6 +33,7 @@ export function useThesis() {
     } finally {
       reading.current = false;
       setBusy(false);
+      back();
     }
   }, []);
 
@@ -44,6 +51,7 @@ export function useThesis() {
   const writeCopy = async (dest: string, edits: ThesisEdit[]) => {
     if (reading.current || !path || !thesis) return;
     reading.current = true;
+    const back = keepPlace();
     setBusy(true);
     setError(null);
     setCopy(null);
@@ -55,16 +63,18 @@ export function useThesis() {
     } finally {
       reading.current = false;
       setBusy(false);
+      back();
     }
   };
 
   const close = () => {
     setThesis(null);
+    setLines(null);
     setPath(null);
     setPicked(new Set());
     setCopy(null);
     setError(null);
   };
 
-  return { close, thesis, path, busy, error, read, picked, pick, copy, writeCopy };
+  return { close, thesis, lines, path, busy, error, read, picked, pick, copy, writeCopy };
 }

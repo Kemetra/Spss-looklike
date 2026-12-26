@@ -1,5 +1,6 @@
 pub mod adapters;
 pub mod archive;
+pub mod column_look;
 pub mod comments_file;
 pub mod comparison;
 pub mod data_analysis;
@@ -10,6 +11,7 @@ pub mod directions;
 mod drawing;
 pub mod error;
 pub mod evidence;
+pub mod evidence_pack;
 pub mod explainer;
 pub mod export_docs;
 pub mod export_html;

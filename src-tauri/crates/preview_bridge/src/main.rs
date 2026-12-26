@@ -417,6 +417,15 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                     .map_err(|e| e.to_string())
             }
         }
+        "save_evidence_pack" => {
+            let files = serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
+                .map_err(|e| e.to_string())?;
+            let dest = req_s("destPath")?;
+            let files: Vec<thesis_studio_core::evidence_pack::PackFile> = files;
+            thesis_studio_core::evidence_pack::save(Path::new(&dest), &files, &req_s("locale")?)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,
@@ -447,6 +456,13 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "look_at_columns" => {
+            let columns = args.get("columns").cloned().unwrap_or_default();
+            let columns: Vec<String> =
+                serde_json::from_value(columns).map_err(|e| e.to_string())?;
+            let look = svc.look_at_columns(&req_s("token")?, &columns);
+            serde_json::to_value(look.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        }
         "check_dataset" => serde_json::to_value(
             svc.check_dataset(&req_s("token")?)
                 .map_err(|e| e.to_string())?,

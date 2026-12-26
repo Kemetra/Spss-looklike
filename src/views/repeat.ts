@@ -106,7 +106,7 @@ export function keysOf(request: DataAnalysisRequest, preparation: Preparation): 
   return keys;
 }
 
-const numberOf = (key: string) => /^[VCRTU](\d+)(?:x\d+)?[abdg]?$/.exec(key)?.[1];
+export const numberOf = (key: string) => /^[VCRTU](\d+)(?:x\d+)?[abdg]?$/.exec(key)?.[1];
 
 /** The columns of the file that a result needs, by name. */
 export function columnsOf({ request, work }: Made): string[] {

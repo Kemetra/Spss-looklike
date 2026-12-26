@@ -8,12 +8,13 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
+import { keepPlace } from "../keepPlace";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { hasAnswers } from "./outputExport";
 import { plainTitle } from "./presentation";
-import { onPaper } from "./paper";
+import { drawnOnPaper, onPaper } from "./paper";
 import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
@@ -55,7 +56,7 @@ export const PublishView: React.FC<{
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => {
     const made = numberTables(publication(whole, choice), look);
-    return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)) };
+    return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)), figures: made.figures?.map(drawnOnPaper) };
   }, [whole, choice, look]);
   const offered = tablesIn(whole, choice.preset);
   const answers = hasAnswers(result);
@@ -63,6 +64,7 @@ export const PublishView: React.FC<{
   const more = choice.preset === "evidence" && (result.printout?.length ?? 0) > 0;
 
   const save = async (ext: FileKind) => {
+    const back = keepPlace();
     setState({ saving: ext });
     try {
       const written = await files.save({
@@ -80,6 +82,8 @@ export const PublishView: React.FC<{
       if (written) onSaved?.();
     } catch (error) {
       setState({ error });
+    } finally {
+      back();
     }
   };
   const tick = (label: string, on: boolean, change: (on: boolean) => void) => (

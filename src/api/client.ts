@@ -35,6 +35,7 @@ import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer
 import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
+import type { ColumnsLook } from "../types/columnLook";
 import type { Combined, Combining } from "../types/measurements";
 import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
@@ -185,6 +186,7 @@ export const api = {
   itemDirections: (token: string, preparation: Preparation) => callBackend<Record<string, string[]>>("item_directions", { token, preparation }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
+  lookAtColumns: (token: string, columns: string[]) => callBackend<ColumnsLook>("look_at_columns", { token, columns }),
   saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
@@ -227,6 +229,8 @@ export const api = {
   rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
   /** Saves the script and its data beside it; gives the name of the data file. */
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
+  /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
+  saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
   analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
