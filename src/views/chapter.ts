@@ -49,6 +49,8 @@ export interface Chapter {
   /** Results that stand before the hypotheses, such as the description of the sample. */
   before: LinkedResult[];
   hypotheses: Hypothesis[];
+  /** The supporting tables stand at the end. Missing for a chapter of an earlier version, whose tables keep their places and numbers. */
+  appendix?: boolean;
   /** In the order they were made. */
   changes?: ChapterChange[];
 }
@@ -85,7 +87,7 @@ export interface ChapterChange {
   after: Preparation;
 }
 
-export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [] };
+export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [], appendix: true };
 
 const isText = (x: unknown): x is string => typeof x === "string";
 const texts = (x: unknown): string[] => (Array.isArray(x) ? x.filter(isText) : []);
@@ -143,6 +145,7 @@ export function readChapter(raw: unknown): Chapter | null {
     number: isText(raw.number) ? raw.number : NEW_CHAPTER.number,
     feminine: raw.feminine === true,
     before: readLinks(raw.before),
+    ...(typeof raw.appendix === "boolean" && { appendix: raw.appendix }),
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);

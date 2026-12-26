@@ -266,7 +266,7 @@ describe("the chapter", () => {
     ]);
     expect(text.slice(text.indexOf("Question 1"), text.indexOf("Hypothesis 5")).join()).not.toContain("Decision:");
     expect(text).toContain("[No result is linked to this hypothesis yet]");
-    const summary = tablesOf(buildChapter(full, items, look, "en")).at(-1)!;
+    const summary = tablesOf(buildChapter(full, items, look, "en")).find((t) => t.title.includes("Decisions on the hypotheses"))!;
     expect(summary.rows.map((r) => r.at(-1))).toEqual(["Supported", "No sufficient evidence", "No sufficient evidence", "No sufficient evidence", "Not tested yet"]);
   });
 
@@ -330,8 +330,10 @@ describe("a saved chapter", () => {
     expect(readChapter(JSON.parse(JSON.stringify(chapterOf([found]))))?.hypotheses).toEqual([found]);
     expect(readChapter({ hypotheses: [{ ...hypothesis("b", []), source: { file: 3 }, lacks: 4 }] })?.hypotheses).toEqual([hypothesis("b", [])]);
     expect(readChapter({ hypotheses: [{ id: "1", text: "ok", kind: "other", results: [{ itemId: 3 }, { itemId: "a", expected: 7 }] }, { text: 5 }] })).toEqual(
-      chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }]),
+      // A chapter of an earlier version keeps its tables where they were.
+      chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }], { appendix: undefined }),
     );
+    expect(readChapter({ hypotheses: [], appendix: "yes" })?.appendix).toBeUndefined();
     expect(isLinked(chapter, "y")).toBe(true);
     expect(isLinked(chapter, "z")).toBe(false);
     expect(isLinked(null, "x")).toBe(false);

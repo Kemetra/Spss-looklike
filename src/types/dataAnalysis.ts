@@ -673,6 +673,8 @@ export type ReportFigure = Drawing & {
   title?: string;
   /** It shows once more what another drawing of the result says already. A chapter leaves it out. */
   again?: boolean;
+  /** The table that it was drawn from, by `tableName`. */
+  drawnFrom?: string;
 };
 
 /** A number of a drawing with its text, as the table writes it. */

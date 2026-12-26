@@ -13,6 +13,10 @@ const en = {
   numberHint: "Tables are numbered from it, such as Table 4-1.",
   word: "Your university says",
   words: { masculine: "الفرض", feminine: "الفرضية" },
+  details: "Detailed tables",
+  detailsHint: "Such as the statistics of each item and the steps of a calculation.",
+  detailsPlaces: { end: "At the end of the chapter", beside: "Each with its result" },
+  atEnd: "at the end of the chapter",
   before: "Before the hypotheses",
   beforeHint: "Results that describe the sample or the questionnaire, such as counts and reliability.",
   addTitle: "Add your hypotheses",
@@ -77,6 +81,10 @@ const ar: typeof en = {
   numberHint: "تُرقَّم الجداول به، مثل جدول (4-1).",
   word: "جامعتك تكتب",
   words: { masculine: "الفرض", feminine: "الفرضية" },
+  details: "الجداول التفصيلية",
+  detailsHint: "مثل إحصاءات كل فقرة وخطوات الحساب.",
+  detailsPlaces: { end: "في آخر الفصل", beside: "كل جدول مع نتيجته" },
+  atEnd: "في آخر الفصل",
   before: "قبل الفروض",
   beforeHint: "نتائج تصف العينة أو الاستبيان، مثل الأعداد والثبات.",
   addTitle: "أضف فروضك",
@@ -136,13 +144,16 @@ const ORDINALS = {
   feminine: ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة", "الحادية عشرة", "الثانية عشرة", "الثالثة عشرة", "الرابعة عشرة", "الخامسة عشرة", "السادسة عشرة", "السابعة عشرة", "الثامنة عشرة", "التاسعة عشرة", "العشرون"],
 };
 
+export type ChapterWords = ReturnType<typeof documentText>;
+
 /** The words inside the Word file. `f`: whether Arabic says الفرضية. */
 export function documentText(locale: "ar" | "en", f: boolean) {
   const ar = locale === "ar";
   const L = (english: string, arabic: string) => (ar ? arabic : english);
   const it = f ? "الفرضية" : "الفرض";
   const level = L("at the 0.05 level", "عند مستوى دلالة \u200e0.05\u200e");
-  const share = ({ good, total }: Decision) => L(`${good} of ${total}`, `${good} من ${total}`);
+  // A line never ends inside it.
+  const share = ({ good, total }: Decision) => L(`${good} of ${total}`, `${good} من ${total}`).replaceAll(" ", "\u00a0");
   return {
     title: L("Results", "نتائج الدراسة"),
     methods: L("Statistical methods", "الأساليب الإحصائية"),
@@ -159,6 +170,24 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     usedFor: (tests: string, tables: string) =>
       tables ? L(`Test used: ${tests}. The results are shown in ${tables}.`, `الاختبار المستخدم: ${tests}. وتظهر النتائج في ${tables}.`) : L(`Test used: ${tests}.`, `الاختبار المستخدم: ${tests}.`),
     shownIn: (tables: string) => L(`The results are shown in ${tables}.`, `تظهر النتائج في ${tables}.`),
+    detailsIn: (tables: string) => L(`The details are in ${tables}, at the end of the chapter.`, `وترد التفاصيل في ${tables} في آخر الفصل.`),
+    withDrawings: (tables: string, drawings: string) => (tables && drawings ? L(`${tables}, and in ${drawings}`, `${tables}، وفي ${drawings}`) : tables || drawings),
+    /** Before the last of several. */
+    and: L(" and ", " و"),
+    /** Headings of the results that describe the data. */
+    sample: L("Characteristics of the sample", "خصائص العينة"),
+    answers: L("Distribution of the answers", "توزيع الإجابات"),
+    variables: L("The study variables", "متغيرات الدراسة"),
+    figures: L("Descriptive statistics", "الوصف الإحصائي"),
+    items: L("Answers to the items of the questionnaire", "الإجابات عن فقرات الاستبيان"),
+    reliability: L("Reliability of the questionnaire", "ثبات الاستبيان"),
+    details: L("Detailed tables", "الجداول التفصيلية"),
+    sampleTable: L("Distribution of the sample", "توزيع العينة حسب خصائصها"),
+    answersTable: L("Distribution of the answers", "توزيع الإجابات"),
+    reliabilityTable: L("Reliability of the axes", "ثبات محاور الاستبيان"),
+    column: L("Variable", "المتغير"),
+    answer: L("Answer", "الإجابة"),
+    axis: L("Axis", "المحور"),
     why: (reason: string) => L(`Reason for choosing it: ${reason}`, `سبب اختياره: ${reason}`),
     changes: L("Changes after the first results", "تعديلات بعد الاطلاع على النتائج الأولى"),
     changedPeople: (before: number, after: number, who: string) =>
@@ -189,7 +218,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     toTest: L("[No result is linked to this hypothesis yet]", "[لم تُربط نتيجة بهذا الجزء بعد]"),
     summary: L("Summary of the decisions", "ملخص القرارات"),
     summaryTable: L("Decisions on the hypotheses", f ? "القرارات الخاصة بالفرضيات" : "القرارات الخاصة بالفروض"),
-    range: (from: string, to: string) => L(`Tables ${from} to ${to}`, `الجداول من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
+    range: (from: string, to: string, drawings = false) => L(`${drawings ? "Figures" : "Tables"} ${from} to ${to}`, `${drawings ? "الأشكال" : "الجداول"} من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
     summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
     notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
     decision: (d: Decision): string => {

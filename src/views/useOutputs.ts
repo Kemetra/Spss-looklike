@@ -380,11 +380,12 @@ export function useOutputs() {
           const early = now.current;
           put({
             ...kept,
-            items: [...kept.items, ...early.items],
+            // Reading the list twice must not put everything in it twice.
+            items: [...kept.items, ...early.items.filter((i) => !kept.items.some((k) => k.id === i.id))],
             chapter: early.chapter ?? kept.chapter,
             viva: { ...kept.viva, ...early.viva },
             papers: early.papers === NO_PAPERS ? kept.papers : early.papers,
-            comments: [...kept.comments, ...early.comments],
+            comments: [...kept.comments, ...early.comments.filter((c) => !kept.comments.some((k) => k.id === c.id))],
             prior: early.prior === NO_BOARD ? kept.prior : early.prior,
             words: early.words === NO_WORDS ? kept.words : early.words,
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),

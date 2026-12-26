@@ -1273,11 +1273,18 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     for picture in &doc.pictures {
         put_picture(&mut body, plots, picture);
     }
+    let is_note = |n: usize| matches!(doc.blocks.get(n), Some(SimpleBlock::Text { tone, .. }) if *tone == Tone::Note);
     for table in &doc.tables {
         put_table(&mut body, table, rtl);
     }
-    for block in &doc.blocks {
+    for (n, block) in doc.blocks.iter().enumerate() {
         match block {
+            // The last note under a table stands a little away from the words that follow it.
+            SimpleBlock::Text { text, tone } if *tone == Tone::Note && !is_note(n + 1) => {
+                let letters = if rtl { "" } else { "<w:i/><w:iCs/>" };
+                let room = r#"<w:spacing w:after="200"/>"#;
+                body.push_str(&w_line(text, "Note", rtl, room, letters));
+            }
             SimpleBlock::Text { text, tone } => {
                 let (strong, note) = (*tone == Tone::Strong, *tone == Tone::Note);
                 // Arabic letters have no italics.
