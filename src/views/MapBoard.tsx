@@ -19,13 +19,14 @@ import { leftOut } from "./planText";
 import { guessRange, itemColumns, questionName } from "./questionnaire";
 import { NameQuestions } from "./NameQuestions";
 import { NumberQuestions } from "./StepQuestions";
-import { formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
+import { analysesIn, formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
 import type { OutputItem } from "./outputs";
 import type { MapSession, ThesisMap } from "./useThesisMap";
 
 /** The columns of the steps: axes filled, plain columns outlined. */
 const Chips: React.FC<{ data: DatasetSummary; steps: MapStep[] }> = ({ data, steps }) => {
-  const keys = [...new Set(steps.flatMap((s) => keysOf(s.choices)))];
+  // Of an analysis that several hypotheses share, a hypothesis shows its own columns.
+  const keys = [...new Set(steps.flatMap((s) => keysOf((s.alone ?? s).choices)))];
   return (
     <ul className="tm-chips">
       {keys.map((key) => {
@@ -195,6 +196,8 @@ export const MapBoard: React.FC<{
   const whole = rows.filter((r) => r.steps.length > 0 && r.steps.every((s) => isReady(data, s, { ...answers, once: answers.once ?? true })));
   const missing = open ? leftOut(map.sections, [...rows.map((r) => r.text), ...map.removed.map((r) => r.row.text)]) : [];
   const waiting = (questions?.open ?? 0) > 0;
+  const shared = questions?.shared ?? [];
+  const nameOf = (key: string) => data.columns.filter((c) => c.key === key).map((c) => quoted(questionName(data, c), locale))[0] ?? "";
   const unfit = map.unfit ?? [];
   const [settling, setSettling] = useState(false);
   const [notSettled, setNotSettled] = useState<unknown>(null);
@@ -221,7 +224,7 @@ export const MapBoard: React.FC<{
   const gapOf = (row: MapRow) => (row.lacks ? t.lacks(row.lacks) : row.missing ? t.notFound(row.missing) : row.guess ? t.partRead : t.noStep);
 
   /** The analyses of the hypotheses that run, or that will once the questions are answered. */
-  const count = waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length;
+  const count = waiting ? analysesIn(whole.flatMap((r) => r.steps)).length : ready.length;
   /** What the person said about the names of the plan belongs to the plan that is approved. */
   const asked = namesAsked(map);
   const measured = asked.flatMap(({ name, key }) => {
@@ -234,6 +237,7 @@ export const MapBoard: React.FC<{
       record: [
         recordOf(rows.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, reason: reasonOf(s) })) })), data, items, locale, proposedBy),
         ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
+        ...(shared.length > 0 ? ["", ...shared.map((s) => t.shared.recorded(nameOf(s.outcome), s.answer === true ? t.shared.together : t.shared.alone))] : []),
         ...(measured.length > 0 ? ["", t.names.recorded, ...measured.map((line) => `   ${line}`)] : []),
       ].join("\n"),
       title: assistantText[locale].plan.recordTitle,
@@ -243,7 +247,8 @@ export const MapBoard: React.FC<{
   const stateOf = (step: MapStep) => {
     if (step.state === "done") {
       const item = items.find((i) => i.id === step.itemId);
-      return item?.kind === "analysis" ? <MiniResult result={item.result} /> : <Check size={16} aria-hidden="true" />;
+      const about = step.alone && keysOf(step.alone.choices).flatMap((k) => data.columns.filter((c) => c.key === k).map((c) => c.name));
+      return item?.kind === "analysis" ? <MiniResult result={item.result} about={about} /> : <Check size={16} aria-hidden="true" />;
     }
     if (step.state === "failed") return <span className="tm-failed">{`${t.failed}: ${explainError(step.error, locale)}`}</span>;
     if (step.state === "running")
@@ -253,6 +258,7 @@ export const MapBoard: React.FC<{
         </span>
       );
     if (!open) return <span className="tm-muted">{t.next}</span>;
+    if (shared.some((s) => s.answer === null && s.outcome === step.choices.outcome && step.choices.kind === "regression")) return <span className="tm-muted">{t.waitsAnswer}</span>;
     const fits = isReady(data, step, answers);
     return <span className="tm-muted">{fits ? t.waits : answers.once === false || !waiting ? t.cannot : t.waitsAnswer}</span>;
   };
@@ -418,6 +424,31 @@ export const MapBoard: React.FC<{
           ))}
         </div>
       )}
+      {shared.map(({ outcome, rows: of, apart, answer }) => (
+        <Answer key={outcome} name={`tm-shared-${outcome}`} question={t.shared.question(of.length, nameOf(outcome))} value={answer} yes={t.shared.together} no={t.shared.alone} onChange={(v) => session.setTogether(outcome, v)}>
+          <div className="tm-means">
+            {answer !== false && (
+              <p>
+                <strong>{t.shared.together}:</strong> {t.shared.togetherMeans}
+              </p>
+            )}
+            {answer !== true && (
+              <p>
+                <strong>{t.shared.alone}:</strong> {t.shared.aloneMeans}
+              </p>
+            )}
+            {answer === true && apart.length > 0 && <p className="tm-muted">{t.shared.apart(apart.map(nameOf))}</p>}
+            {map.says ? (
+              <figure>
+                <figcaption>{t.shared.says(quoted(map.says.section, locale))}</figcaption>
+                <blockquote dir="auto">{map.says.text}</blockquote>
+              </figure>
+            ) : (
+              answer === null && <p className="tm-muted">{t.shared.unsure}</p>
+            )}
+          </div>
+        </Answer>
+      ))}
       {open && questions && (questions.askRole.length > 0 || questions.suspects.length > 0) && (
         <div className="sheet stack">
           <NumberQuestions name="tm" form={questions} choices={answers} change={({ roles, noAnswer }) => session.answer({ ...(roles && { roles }), ...(noAnswer && { noAnswer }) })} />
