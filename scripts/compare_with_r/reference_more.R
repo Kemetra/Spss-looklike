@@ -1,0 +1,108 @@
+# Reference values for the analyses that came after the first round, on the same made-up files. Read by reference.R.
+#
+# A package gives the number wherever one exists. "By hand" means that the published rule is written out here once
+# more, on its own and mostly the slow way (really leaving a person out, trying every place), without a line of the
+# app. Where chance is a part of an analysis there are two ways. `same_draws` repeats the random draws with the seed
+# that the app writes beside its result, and the numbers have to be equal. Otherwise `within` says how far two runs
+# with other draws may lie apart: four standard errors of that difference.
+
+# By hand: the regression really is fitted again without the hidden people.
+more_prediction <- function() {
+  d <- cc("y", "x1", "x2", "g3"); d <- d[order(d$y, d$x1, d$x2, d$g3 == "kb", d$g3 == "kc", d$g3 == "kd", d$g3 == "ke"), ]; n <- nrow(d); f <- y ~ x1 + x2 + g3; m <- lm(f, d)
+  score <- function(row, e, a) put("predict", "prediction", row, r2 = 1 - sum(e^2) / sum(a^2), mae = mean(abs(e)), rmse = sqrt(mean(e^2)))
+  score("same_people", resid(m), d$y - mean(d$y))
+  away <- function(out) { r <- lm(f, d[!out, ]); if (anyNA(coef(r)) || !all(d$g3[out] %in% d$g3[!out])) NULL else list(e = d$y[out] - predict(r, d[out, ]), a = d$y[out] - mean(d$y[!out])) }
+  one <- lapply(seq_len(n), function(i) away(seq_len(n) == i)); e <- vapply(one, `[[`, 0, "e"); a <- vapply(one, `[[`, 0, "a"); score("new_people", e, a); score("average_only", a, a)
+  half <- vapply(seq_len(n), function(i) { p <- predict(lm(f, d[-i, ]), d[i, ], interval = "prediction"); (p[3] - p[2]) / 2 }, 0); put("predict", "prediction_range", "one_person", half_width = mean(half), inside = 100 * mean(abs(e) <= half))
+  set.seed(20251225); rounds <- list()
+  while (length(rounds) < 20) { part <- sample(rep_len(1:10, n)); each <- lapply(1:10, function(k) away(part == k)); if (any(vapply(each, is.null, NA))) next; e <- unlist(lapply(each, `[[`, "e")); a <- unlist(lapply(each, `[[`, "a")); rounds[[length(rounds) + 1]] <- c(1 - sum(e^2) / sum(a^2), mean(abs(e)), sqrt(mean(e^2))) }
+  r <- colMeans(do.call(rbind, rounds)); put("predict", "prediction", "new_tenths", r2 = r[1], mae = r[2], rmse = r[3])
+}
+
+# Which people a rule leaves out, and each way with the package that has it.
+beyond <- function(x, times) { q <- quantile(x, c(.25, .75), type = 6); x < q[1] - times * diff(q) | x > q[2] + times * diff(q) }
+rules_that_count <- function(rules) rules[!duplicated(lapply(rules, unname))]
+
+more_shake <- list(shk = function() {
+  d <- cc("y", "x1", "x2", "g3"); m <- lm(y ~ x1 + x2 + g3, d); far <- rstudent(m); pull <- cooks.distance(m)
+  rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_residual = abs(far) <= 3, no_pull = pull <= 4 / nrow(d)))
+  for (set in c("", "without|x2")) for (rule in names(rules)) {
+    # HC3 has no answer when someone alone has a group; the app then leaves the whole way out. So it does
+    # when nobody stays of the group that the others are compared with.
+    r <- lm(if (set == "") y ~ x1 + x2 + g3 else y ~ x1 + g3, droplevels(d[rules[[rule]], ]))
+    lost <- anyNA(coef(r)) || !levels(d$g3)[1] %in% d$g3[rules[[rule]]]; for (how in c("usual", "hc3")) { V <- if (how == "usual") vcov(r) else sandwich::vcovHC(r, type = "HC3"); w <- lmtest::coeftest(r, vcov. = V)["x1", ]; h <- if (lost) NA else qt(.975, r$df.residual) * w[[2]]; put("shk", "shake", paste(c(how, rule, if (nzchar(set)) set), collapse = "|"), estimate = if (is.finite(h)) w[[1]] else NA, ci_low = w[[1]] - h, ci_high = w[[1]] + h, p = if (lost) NA else w[[4]], n = nobs(r)) }
+  }
+}, shg = function() {
+  d <- cc("y", "g2"); rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_extreme = !as.logical(ave(d$y, d$g2, FUN = function(x) beyond(x, 3))), no_far = !as.logical(ave(d$y, d$g2, FUN = function(x) beyond(x, 1.5)))))
+  for (rule in names(rules)) {
+    k <- d[rules[[rule]], ]
+    for (how in c("welch", "equal")) { w <- t.test(y ~ g2, k, var.equal = how == "equal"); put("shg", "shake", paste(how, rule, sep = "|"), estimate = -diff(w$estimate)[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, n = nrow(k)) }
+    # Hodges and Lehmann by hand: the middle of all differences, and the ones that the rank test still allows.
+    a <- k$y[k$g2 == "aa"]; b <- k$y[k$g2 == "bb"]; gaps <- sort(round(outer(a, b, "-"), 9)); N <- nrow(k); ties <- table(k$y); spread <- length(a) * length(b) / 12 * (N + 1 - sum(ties^3 - ties) / (N * (N - 1))); at <- max(1, floor(length(gaps) / 2 - qnorm(.975) * sqrt(spread)))
+    p <- if (N <= 50) coin::pvalue(coin::wilcox_test(y ~ g2, k, distribution = "exact")) else wilcox.test(y ~ g2, k, exact = FALSE, correct = FALSE)$p.value
+    put("shg", "shake", paste("ranks", rule, sep = "|"), estimate = median(gaps), ci_low = gaps[at], ci_high = rev(gaps)[at], p = p, n = N)
+  }
+}, shc = function() {
+  d <- cc("y", "x1"); rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_extreme = !(beyond(d$y, 3) | beyond(d$x1, 3)), no_far = !(beyond(d$y, 1.5) | beyond(d$x1, 1.5))))
+  for (rule in names(rules)) { k <- d[rules[[rule]], ]; n <- nrow(k); for (how in c("kendall", "pearson", "spearman")) {
+    w <- cor.test(k$y, k$x1, method = how, exact = FALSE); r <- w$estimate[[1]]; p <- if (how == "spearman") cor.test(rank(k$y), rank(k$x1))$p.value else w$p.value
+    e <- switch(how, pearson = 1 / sqrt(n - 3), spearman = sqrt((1 + r^2 / 2) / (n - 3)), kendall = sqrt(.437 / (n - 4))); put("shc", "shake", paste(how, rule, sep = "|"), estimate = r, ci_low = tanh(atanh(r) - qnorm(.975) * e), ci_high = tanh(atanh(r) + qnorm(.975) * e), p = p, n = n) } }
+})
+
+# By hand: a regression for every place where the line may bend.
+more_turning <- function() {
+  d <- cc("y", "x1", "x2"); n <- nrow(d); x <- d$x1; enough <- max(10, ceiling(.1 * n)); v <- sort(unique(x)); low <- max(sort(x)[enough], v[2]); high <- min(sort(x)[n - enough + 1], v[length(v) - 1]); own <- v[v >= low & v <= high]
+  places <- sort(unique(c(own[unique(round(seq(1, length(own), length.out = min(length(own), 100))))], seq(low, high, length.out = 101)))); set.seed(20251225); straight <- lm(y ~ x1 + x2, d); e <- resid(straight)
+  flips <- matrix(sample(c(-1, 1), n * 2000, TRUE), n) * e; best <- rep(Inf, 2000); rss <- numeric()
+  for (at in places) { X <- cbind(1, x, d$x2, pmax(x - at, 0)); rss <- c(rss, sum(lm.fit(X, d$y)$residuals^2)); best <- pmin(best, colSums(lm.fit(X, flips)$residuals^2)) }
+  df <- n - 5; stat <- function(all, bent) (all - bent) / (bent / df); null <- colSums(lm.fit(cbind(1, x, d$x2), flips)$residuals^2); i <- which.min(rss); at <- places[i]; f <- stat(deviance(straight), rss[i]); close <- places[(rss - rss[i]) / (rss[i] / df) <= qf(.95, 1, df)]
+  put("turn", "turning_point", "x1", value = at, ci_low = min(close), ci_high = max(close), f = f, p = (sum(stat(null, best) >= f * (1 - 1e-9)) + 1) / 2001)
+  slope <- function(row, b, se, df, n) put("turn", "turning_slopes", row, n = n, b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = b - qt(.975, df) * se, ci_high = b + qt(.975, df) * se)
+  a <- coef(summary(straight))["x1", ]; slope("whole_line", a[[1]], a[[2]], n - 3, n)
+  bent <- lm(y ~ x1 + pmax(x1 - at, 0) + x2, d); b <- coef(bent); J <- model.matrix(~ x1 + pmax(x1 - at, 0) + I(-b[3] * (x1 > at)) + x2, d)
+  if (qr(J)$rank == 5) { V <- solve(crossprod(J)) * deviance(bent) / df; slope("before_turn", b[[2]], sqrt(V[2, 2]), df, sum(x <= at)); slope("after_turn", b[[2]] + b[[3]], sqrt(sum(V[2:3, 2:3])), df, sum(x > at)) }
+  put("turn", "turning_fit", "straight", r2 = summary(straight)$r.squared); put("turn", "turning_fit", "bent", r2 = summary(bent)$r.squared)
+}
+
+# emmeans: averages of the other factors, categories at the shares of their groups.
+more_ask <- function() {
+  d <- cc("y", "x1", "x2", "g3"); m <- lm(y ~ x1 + x2 + g3, d); e <- emmeans::emmeans(m, ~x1, at = list(x1 = 0:1), weights = "proportional"); s <- summary(e, infer = TRUE); w <- summary(emmeans::contrast(e, list(d = c(-1, 1))), infer = TRUE)
+  put("ask", "answer", "difference", diff = w$estimate, se = w$SE, t = w$t.ratio, p = w$p.value, ci_low = w$lower.CL, ci_high = w$upper.CL); for (i in 1:2) put("ask", "expected", c("from", "to")[i], expected = s$emmean[i], se = s$SE[i], ci_low = s$lower.CL[i], ci_high = s$upper.CL[i])
+}
+
+more_readers <- function() {
+  d <- cc("i1", "i2"); T <- table(factor(d$i1, 1:5), factor(d$i2, 1:5)); T <- T[rowSums(T) + colSums(T) > 0, rowSums(T) + colSums(T) > 0]; k <- psych::cohen.kappa(T); se <- sqrt(k$var.kappa)
+  put("read", "readers", "i1", n = nrow(d), agreed = 100 * mean(d$i1 == d$i2), kappa = k$kappa, se = se, ci_low = k$kappa - qnorm(.975) * se, ci_high = k$kappa + qnorm(.975) * se)
+  for (a in rownames(T)) for (b in colnames(T)) put("read", "readers_counts@i1", a, setNames(T[a, b], paste0("count|", b)))
+}
+
+more_ticks <- function() {
+  v <- I[1:3]; P <- as.data.frame(lapply(D[v], function(x) !is.na(x) & x >= 4)); keep <- rowSums(P) > 0 & !is.na(D$g3); P <- P[keep, ]; g <- droplevels(D$g3[keep]); n <- nrow(P); lead <- c()
+  for (i in v) { x <- sum(P[[i]]); w <- prop.test(x, n, correct = FALSE)$conf.int; put("ticks", "choice_counts", i, n = x, answers_percent = 100 * x / sum(P), people_percent = 100 * x / n, low_percent = 100 * w[1], high_percent = 100 * w[2]) }
+  for (k in 1:3) if (any(rowSums(P) == k)) put("ticks", "choice_sizes", paste0("chose", k), n = sum(rowSums(P) == k), people_percent = 100 * mean(rowSums(P) == k))
+  for (i in v) { T <- table(P[[i]], g); if (nrow(T) < 2) next; w <- suppressWarnings(chisq.test(T, correct = FALSE)); f <- fisher.test(T, workspace = 2e7)$p.value; four <- length(T) == 4; chi <- w$statistic[[1]] * if (four) (n - 1) / n else 1; p <- pchisq(chi, w$parameter, lower.tail = FALSE)
+    lead[i] <- if (any(w$expected < 1) || (!four && mean(w$expected < 5) > .2)) f else p; put("ticks", "choice_tests", i, chi2 = chi, df = w$parameter[[1]], p = p, p_exact = f); for (l in levels(g)) put("ticks", "choice_groups", i, setNames(T["TRUE", l], paste0("count|", l)), setNames(100 * T["TRUE", l] / sum(g == l), paste0("percent|", l))) }
+  for (i in names(lead)) put("ticks", "choice_tests", i, p_holm = p.adjust(lead, "holm")[[i]])
+}
+
+# By hand: the empty corner as many thin columns, each up to the best result with that much of the factor or less.
+more_must <- function() {
+  d <- cc("y", "x1", "i1"); y <- d$y; same_draws(20261225); shuffles <- if (2 * nrow(d) > 3000) 1999 else 9999; ps <- c(); steps <- list()
+  area <- function(x, y) { v <- sort(unique(x)); top <- vapply(v, function(a) max(y[x <= a]), 0); up <- c(TRUE, diff(top) > 0); box <- diff(range(x)) * diff(range(y)); cx <- v[up]; cy <- top[up]; line <- 0
+    if (length(cx) > 1) { l <- coef(lm(cy ~ cx)); h <- function(a) max(y) - pmin(max(y), pmax(min(y), l[[1]] + l[[2]] * a)); cuts <- sort(unique(c(range(x), Filter(function(a) a > min(x) && a < max(x), (range(y) - l[[1]]) / l[[2]])))); line <- sum(diff(cuts) * (h(head(cuts, -1)) + h(tail(cuts, -1))) / 2) / box }
+    list(steps = sum(diff(v) * (max(y) - head(top, -1))) / box, line = line, x = cx, y = cy) }
+  for (v in c("x1", "i1")) {
+    x <- d[[v]]; own <- steps[[v]] <- area(x, y); chance <- vapply(seq_len(shuffles), function(i) quick_area(sort(x), y[sample.int(length(y))], y), c(0, 0)); share <- function(i, own) (1 + sum(chance[i, ] >= own - 1e-9)) / (shuffles + 1); ps[v] <- share(1, own$steps)
+    gone <- vapply(seq_along(own$x), function(i) { o <- which(x == own$x[i] & y == own$y[i]); if (length(o) == 1 && diff(range(x[-o])) > 0 && diff(range(y[-o])) > 0) area(x[-o], y[-o])$steps else NA }, 0)
+    put("must", "must_effects", v, steps_d = own$steps, line_d = own$line, p = ps[[v]], line_p = share(2, own$line), without_one = if (all(is.na(gone))) own$steps else gone[which.max(abs(gone - own$steps))])
+  }
+  for (v in names(ps)) put("must", "must_effects", v, p_holm = p.adjust(ps, "holm")[[v]])
+  for (i in 0:10) { w <- min(y) + i / 10 * diff(range(y)); for (v in names(ps)) { s <- steps[[v]]; j <- which(s$y >= w - 1e-9)[1]; if (j > 1) put("must", "must_levels", paste0("level", 10 * i), setNames(s$x[j], v)) } }
+}
+# The same two areas for a shuffled result, for people in the order of their factor.
+quick_area <- function(x, y, all) {
+  last <- c(diff(x) != 0, TRUE); v <- x[last]; top <- cummax(y)[last]; k <- length(v); lo <- min(all); hi <- max(all); box <- (v[k] - v[1]) * (hi - lo); up <- c(TRUE, diff(top) > 0); a <- v[up]; b <- top[up]; if (length(a) < 2) return(c(0, 0))
+  s <- cov(a, b) / var(a); c0 <- mean(b) - s * mean(a); from <- max(v[1], (lo - c0) / s); to <- min(v[k], (hi - c0) / s)
+  # Full height left of where the line leaves the floor, then a triangle or trapezium up to where it meets the top.
+  c(sum(diff(v) * (hi - top[-k])) / box, ((from - v[1]) * (hi - lo) + if (to > from) (to - from) * ((hi - c0 - s * from) + (hi - c0 - s * to)) / 2 else 0) / box)
+}
