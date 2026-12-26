@@ -76,6 +76,9 @@ export function sectionsOf(lines: PlanLine[]): PlanSection[] {
 /** Text that was pasted instead of a file. One line without a heading is still worth reading. */
 export const linesOfText = (text: string): PlanLine[] => text.split(/\r?\n/).flatMap((line) => (line.trim() ? [{ text: line.trim(), level: null, bold: false, table: false }] : []));
 
+/** Whether two texts are one hypothesis: a full stop or a vowel sign makes no other one. */
+export const sameHypothesis = (a: string, b: string) => plainText(a) === plainText(b);
+
 export interface FoundHypothesis {
   text: string;
   kind: HypothesisKind;

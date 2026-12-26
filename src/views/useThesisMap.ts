@@ -5,7 +5,7 @@ import type { PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { newLink, withHypotheses, type Hypothesis } from "./chapter";
 import type { OutputItem } from "./outputs";
-import { SENT_FIRST, linesOfText, sectionsOf, type FoundHypothesis, type PlanSection } from "./planText";
+import { SENT_FIRST, linesOfText, sameHypothesis, sectionsOf, type FoundHypothesis, type PlanSection } from "./planText";
 import { NO_ANSWERS, answered, directionOf, drawMap, isReady, newRow, newStep, preparationOf, questionsOf, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -149,7 +149,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     const places = map.rows.flatMap((row) => row.steps.filter((s) => ready.includes(s)).map((step) => ({ row, step })));
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
-        .filter((r) => !chapter.hypotheses.some((h) => h.text.trim() === r.text.trim()))
+        .filter((r) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)))
         .map((r): Pick<Hypothesis, "text" | "kind" | "source" | "lacks"> => ({ text: r.text, kind: r.kind, ...(r.section && { source: { file: source.file, section: r.section } }), ...(r.lacks && { lacks: r.lacks }) }));
       // A new chapter says الفرضية or الفرض as the plan does.
       const own = chapter.hypotheses.length === 0 ? { ...chapter, feminine: map.sections.some((s) => /فرضي/.test(s.title)) || (chapter.feminine && !map.sections.some((s) => /فروض|فرض/.test(s.title))) } : chapter;
@@ -174,7 +174,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
             return {
               ...chapter,
               // An older answer to the same question gives way. It stays in Output.
-              hypotheses: chapter.hypotheses.map((h) => (h.text.trim() === row.text.trim() ? { ...h, results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), link] } : h)),
+              hypotheses: chapter.hypotheses.map((h) => (sameHypothesis(h.text, row.text) ? { ...h, results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), link] } : h)),
             };
           });
         },

@@ -21,8 +21,9 @@ export const ThesisMapView: React.FC<{
   onSettings: () => void;
 }> = ({ map, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings }) => {
   const { chapter, items } = outputs;
-  const drawn = map.map && map.map.state !== "finished" ? map.map : null;
   const tested = chapter?.hypotheses.some((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))) ?? false;
+  // A map of which nothing ran stays, because it says why.
+  const drawn = map.map && (map.map.state !== "finished" || !tested) ? map.map : null;
   return (
     <>
       {rSetup}

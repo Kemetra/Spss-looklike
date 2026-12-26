@@ -284,6 +284,9 @@ describe("a saved chapter", () => {
     const chapter = chapterOf([hypothesis("a", [link("x", { findings: ["groups"], expected: -1, skip: ["t"] })], { comment: "c" })], { title: "T", feminine: true, before: [link("y")] });
     expect(readChapter(JSON.parse(JSON.stringify(chapter)))).toEqual(chapter);
     expect(readChapter(undefined)).toBeNull();
+    const found = { ...hypothesis("b", []), source: { file: "plan.docx", section: "Hypotheses" }, lacks: "income" };
+    expect(readChapter(JSON.parse(JSON.stringify(chapterOf([found]))))?.hypotheses).toEqual([found]);
+    expect(readChapter({ hypotheses: [{ ...hypothesis("b", []), source: { file: 3 }, lacks: 4 }] })?.hypotheses).toEqual([hypothesis("b", [])]);
     expect(readChapter({ hypotheses: [{ id: "1", text: "ok", kind: "other", results: [{ itemId: 3 }, { itemId: "a", expected: 7 }] }, { text: 5 }] })).toEqual(
       chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }]),
     );

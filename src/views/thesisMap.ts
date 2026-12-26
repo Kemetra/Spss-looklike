@@ -102,7 +102,8 @@ export function sourceOfPlan(sections: PlanSection[], file: string): MapSource {
 const codedOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.origin?.type === "coded" && c.origin.from === key)?.key;
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
-export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: crypto.randomUUID(), ...h, steps: [] });
+/** The chapter puts its own full stop after a hypothesis. */
+export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: crypto.randomUUID(), ...h, text: h.text.replace(/[\s.،,؛;]+$/, ""), steps: [] });
 export const newStep = (choices: Choices, reason = ""): MapStep => ({ choices, reason, state: "waiting", itemId: null, error: null });
 
 function toAxis(data: DatasetSummary, { key, name, items, turn }: MapAxis): Axis {

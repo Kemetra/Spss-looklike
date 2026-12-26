@@ -13,24 +13,25 @@ interface Line {
 const [WIDTH, ROW, EDGE] = [180, 14, 8];
 
 /** Where a result has a value with its interval. The first table that is there speaks for the result. */
-const SOURCES: { table: string; value: string; low: string; high: string; none: number | null }[] = [
+const SOURCES: { table: string; value: string; low: string; high: string; none: number | null; most?: number }[] = [
   { table: "correlation_pairs", value: "r", low: "ci_low", high: "ci_high", none: 0 },
   { table: "outcome_relations", value: "r", low: "ci_low", high: "ci_high", none: 0 },
   { table: "indirect", value: "b", low: "boot_low", high: "boot_high", none: 0 },
-  { table: "t_test", value: "diff", low: "ci_low", high: "ci_high", none: 0 },
+  // The same difference by two tests: the first one is the one that the text reports.
+  { table: "t_test", value: "diff", low: "ci_low", high: "ci_high", none: 0, most: 1 },
   { table: "group_ranges", value: "mean", low: "ci_low", high: "ci_high", none: null },
   { table: "group_stats", value: "mean", low: "ci_low", high: "ci_high", none: null },
   { table: "coefficients", value: "b", low: "ci_low", high: "ci_high", none: 0 },
 ];
 
 export function miniLines(result: DataAnalysisResult): { none: number | null; lines: Line[] } | null {
-  for (const { table, value, low, high, none } of SOURCES) {
+  for (const { table, value, low, high, none, most = 5 } of SOURCES) {
     const t = find(result, table);
     const lines = t?.rows.flatMap((r, i): Line[] => {
       const [v, a, b] = [value, low, high].map((key) => cell(t, i, key));
       return v === null || a === null || b === null || r.label.key === "constant" || r.label.key === "total" ? [] : [{ name: r.label.names.join(" - "), value: v, low: a, high: b }];
     });
-    if (lines && lines.length > 0) return { none, lines: lines.slice(0, 5) };
+    if (lines && lines.length > 0) return { none, lines: lines.slice(0, most) };
   }
   return null;
 }

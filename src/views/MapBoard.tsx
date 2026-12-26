@@ -189,7 +189,7 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
 /** The map itself: every hypothesis with its columns, its analysis and, after the approval, its result. */
 export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: OutputItem[]; busy: boolean }> = ({ session, map, items, busy }) => {
   const { locale } = useI18n();
-  const t = thesisMapText[locale].map;
+  const { map: t, results } = thesisMapText[locale];
   const { kinds } = dataAnalysisText[locale];
   const { words } = questionnaireText[locale];
   const [editing, setEditing] = useState<{ row: string; at: number | null } | null>(null);
@@ -239,7 +239,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
             {Text}
             <div role="cell" className="tm-wide">
               <div className={`callout ${row.lacks ? "callout-warn" : "callout-info"} tm-missing`}>
-                <span>{row.lacks ? t.lacks(row.lacks) : t.noStep}</span>
+                <span>{open ? (row.lacks ? t.lacks(row.lacks) : t.noStep) : row.lacks ? results.notTestedLacks(row.lacks) : t.left}</span>
                 {open && !editor && (
                   <span className="row-wrap">
                     <button type="button" className="btn btn-sm" onClick={() => setEditing({ row: row.id, at: null })}>
@@ -326,8 +326,8 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
             {t.approve(waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length)}
           </button>
         ) : (
-          <button type="button" className="btn btn-large" onClick={session.stop}>
-            {t.stop}
+          <button type="button" className="btn btn-large" onClick={map.state === "running" ? session.stop : session.restart}>
+            {map.state === "running" ? t.stop : t.restart}
           </button>
         )}
       </div>

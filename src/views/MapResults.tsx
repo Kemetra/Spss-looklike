@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Check, FileDown, Minus } from "lucide-react";
 import { api } from "../api/client";
 import { Disclosure } from "../components/Disclosure";
@@ -17,6 +17,7 @@ import { decide, resolve, type Chapter, type Decision, type Hypothesis, type Lin
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { testName } from "./findings";
 import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
+import { sameHypothesis } from "./planText";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { reportWith, itemsIn } from "./thesisWords";
 import { useTerms } from "./thesisFiles";
@@ -50,6 +51,28 @@ function verdictOf({ decision, linked }: Entry, feminine: boolean, locale: Local
   return { yes, text: documentText(locale, feminine).short(decision) };
 }
 
+/** A statistic breaks between its parts, not inside one. */
+const unbroken = (stat: string) => stat.replace(/ ([=<>≤≥]) /g, "\u00a0$1\u00a0").replace(/\((\d+), /g, "($1,\u00a0");
+
+/** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
+const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
+  <span
+    role="button"
+    tabIndex={0}
+    className="tm-press"
+    aria-pressed={pressed}
+    aria-label={label}
+    onClick={onPress}
+    onKeyDown={(e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onPress();
+    }}
+  >
+    {text}
+  </span>
+);
+
 /** The road of one number: the hypothesis, the data, the analysis and the table. */
 const Trace: React.FC<{ number: string; place: NumberPlace; entry: Entry; item: AnalysisItem; onTable: () => void; onCode: () => void }> = ({ number, place, entry, item, onTable, onCode }) => {
   const { locale } = useI18n();
@@ -59,11 +82,12 @@ const Trace: React.FC<{ number: string; place: NumberPlace; entry: Entry; item: 
   const axes = scores.filter((s) => !s.total);
   const model = result.model ? [result.model.focal, ...result.model.mediators, result.model.moderator ?? ""] : [];
   const names = new Set([result.outcome ?? "", result.group ?? "", result.second ?? "", ...model, ...result.tables.filter((x) => ["correlation_pairs", "coefficients"].includes(x.id)).flatMap((x) => x.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names))].filter(Boolean));
-  const samples = result.notes.find((n) => n.code === "boot_samples")?.detail.names[0] ?? "";
+  const drawn = result.notes.find((n) => n.code === "boot_samples")?.detail;
+  const samples = drawn?.names[0] || drawn?.key || "";
   const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
     { what: entry.name, more: entry.h.source ? <bdi>{t.fromPlan(entry.h.source.file, entry.h.source.section)}</bdi> : t.typed },
     { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
-    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: `${t.people(result.rowsUsed, samples)}` },
+    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
     {
       what: <bdi>{place.table}</bdi>,
       more: (
@@ -83,9 +107,7 @@ const Trace: React.FC<{ number: string; place: NumberPlace; entry: Entry; item: 
   ];
   return (
     <section className="tm-trace" aria-live="polite" aria-label={t.where(number)}>
-      <h3>
-        {t.where("\u2066" + number + "\u2069")}
-      </h3>
+      <h3>{t.where(`\u2066${number}\u2069`)}</h3>
       <ol>
         {steps.map(({ what, more }, i) => (
           <li key={i}>
@@ -144,20 +166,33 @@ export const MapResults: React.FC<{
     const own = entry?.linked.map((l) => l.item.id) ?? [];
     return numberPlaces(shown.filter((i): i is AnalysisItem => i.kind === "analysis" && own.includes(i.id)), locale);
   }, [entry, shown, locale]);
-  const texts = blocks.flatMap((b) => (b.type === "text" && b.text !== d.toWrite && b.text !== d.toTest ? [{ ...b, pieces: piecesOf(b.text, places) }] : []));
+  // The list says the hypothesis itself, and the small print goes with the tables that it is about.
+  const said = entry && d.says(entry.h.kind === "question" ? "question" : "hypothesis", entry.h.text.trim());
+  const texts = blocks.flatMap((b) => (b.type === "text" && b.tone !== "note" && b.text !== said && b.text !== d.toWrite && b.text !== d.toTest ? [{ ...b, pieces: piecesOf(b.text, places) }] : []));
   const numbers = texts.flatMap((b) => b.pieces.filter((p) => p.place));
   const [picked, setPicked] = useState<{ of: string; block: number; piece: number } | null>(null);
+  const road = useRef<HTMLDivElement>(null);
+  const press = (block: number, piece: number) => {
+    setPicked({ of: entry.h.id, block, piece });
+    // Its road stands under the text, perhaps below the edge of the window.
+    requestAnimationFrame(() => {
+      road.current?.scrollIntoView?.({ block: "nearest" });
+    });
+  };
   const valid = picked && picked.of === entry?.h.id ? texts[picked.block]?.pieces[picked.piece] : undefined;
   // Before the first press, the number that the decision rests on shows what a press does.
   const now = valid?.place ? valid : (texts.find((b) => b.text.startsWith(d.result))?.pieces.find((p) => p.place) ?? numbers[0]);
   const source = now?.place && shown.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === now.place!.itemId);
-  const rest = blocks.filter((b) => b.type === "table" || b.type === "figure");
+  const rest = blocks.filter((b) => b.type === "table" || b.type === "figure" || (b.type === "text" && b.tone === "note"));
+  const pictures = rest.filter((b) => b.type !== "text").length;
   const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data)));
 
   const whyNot = ({ h }: Entry): React.ReactNode => {
-    const failed = map?.rows.find((r) => r.text.trim() === h.text.trim())?.steps.find((s) => s.state === "failed");
+    const row = map?.rows.find((r) => sameHypothesis(r.text, h.text));
+    const failed = row?.steps.find((s) => s.state === "failed");
     if (failed) return `${t.notTestedFailed} ${explainError(failed.error, locale)}`;
-    return h.lacks ? t.notTestedLacks(h.lacks) : t.notTested;
+    const lacks = row?.lacks || h.lacks;
+    return lacks ? t.notTestedLacks(lacks) : t.notTested;
   };
 
   return (
@@ -206,7 +241,7 @@ export const MapResults: React.FC<{
                             {verdict.yes ? <Check size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />} {verdict.text}
                           </strong>
                         )}
-                        {stat && <small dir="ltr">{stat}</small>}
+                        {stat && <small dir="ltr">{unbroken(stat)}</small>}
                       </span>
                     </>
                   ) : (
@@ -227,9 +262,7 @@ export const MapResults: React.FC<{
                   <bdi>
                     {block.pieces.map((piece, p) =>
                       piece.place ? (
-                        <button key={p} type="button" className="tm-press" aria-pressed={piece === now} aria-label={t.source(piece.text)} onClick={() => setPicked({ of: entry.h.id, block: b, piece: p })}>
-                          {piece.text}
-                        </button>
+                        <PressNumber key={p} text={piece.text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
                       ) : (
                         <React.Fragment key={p}>{piece.text}</React.Fragment>
                       ),
@@ -237,18 +270,18 @@ export const MapResults: React.FC<{
                   </bdi>
                 );
                 return (
-                  <p key={b} className={block.tone === "note" ? "sheet-meta" : undefined}>
+                  <p key={b}>
                     {block.tone === "strong" ? <strong>{content}</strong> : content}
                   </p>
                 );
               })}
               {entry.linked.length === 0 && <p>{whyNot(entry)}</p>}
             </div>
-            {now?.place && source && <Trace number={now.text} place={now.place} entry={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}
-            {rest.length > 0 && (
-              <Disclosure title={t.tables} hint={String(rest.length)}>
+            <div ref={road}>{now?.place && source && <Trace number={now.text} place={now.place} entry={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}</div>
+            {pictures > 0 && (
+              <Disclosure title={t.tables} hint={String(pictures)}>
                 <LookFrame>
-                  {rest.map((b, i) => (b.type === "table" ? <ReportTable key={i} table={b} /> : b.type === "figure" ? <ReportFigures key={i} figures={[b.figure]} name={b.name} /> : null))}
+                  {rest.map((b, i) => (b.type === "table" ? <ReportTable key={i} table={b} /> : b.type === "figure" ? <ReportFigures key={i} figures={[b.figure]} name={b.name} /> : b.type === "text" ? <p key={i} className="sheet-meta"><bdi>{b.text}</bdi></p> : null))}
                 </LookFrame>
               </Disclosure>
             )}

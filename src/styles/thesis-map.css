@@ -140,9 +140,9 @@
 
 .tm-chapter { display: grid; gap: 12px; }
 .tm-text { display: grid; gap: 8px; font-family: var(--font-read); font-size: 1.03rem; line-height: 1.95; }
-.tm-text .sheet-meta { font-family: var(--font-read); line-height: 1.8; }
 .tm-press {
-  padding: 0 3px;
+  margin-inline: -1px;
+  padding: 0 2px;
   border: 0;
   border-bottom: 1.5px dotted var(--accent);
   border-radius: 4px 4px 0 0;
