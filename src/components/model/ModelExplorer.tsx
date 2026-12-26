@@ -572,11 +572,13 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             </select>
           </label>
         )}
-        <SaveDrawing name={name} take={take} drawing={() => drawing.current} units={frame.w} />
-        <button type="button" className="btn btn-sm" title={large ? undefined : tx("Whole window", "ملء النافذة")} onClick={() => (setLarge(!large), setZoom(null))}>
-          {large ? <Shrink size={15} aria-hidden="true" /> : <Expand size={15} aria-hidden="true" />}
-          <span>{large ? tx("Back to the page", "ارجع إلى الصفحة") : tx("Whole window", "ملء النافذة")}</span>
-        </button>
+        <div className="xp-acts">
+          <SaveDrawing name={name} take={take} drawing={() => drawing.current} units={frame.w} />
+          <button type="button" className="btn btn-sm" title={large ? undefined : tx("Whole window", "ملء النافذة")} onClick={() => (setLarge(!large), setZoom(null))}>
+            {large ? <Shrink size={15} aria-hidden="true" /> : <Expand size={15} aria-hidden="true" />}
+            <span>{large ? tx("Back to the page", "ارجع إلى الصفحة") : tx("Whole window", "ملء النافذة")}</span>
+          </button>
+        </div>
       </div>
       <div className="xp-body">
         {canvas}

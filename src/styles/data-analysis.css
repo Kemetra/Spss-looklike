@@ -425,6 +425,10 @@
   gap: var(--sp-1) var(--sp-4);
 }
 
+.da-leading { border-bottom: 1px solid var(--border-subtle); }
+.da-leading > summary { padding: 7px 0; cursor: pointer; font-size: var(--text-sm); }
+.da-leading > .da-role { padding: 2px 0 12px; }
+
 .path-item rect {
   stroke-width: 1;
 }

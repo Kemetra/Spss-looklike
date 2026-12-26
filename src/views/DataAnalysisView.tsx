@@ -67,7 +67,7 @@ import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
-import { suggestCodings } from "./questionnaire";
+import { suggestAxes, suggestCodings } from "./questionnaire";
 import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
@@ -218,6 +218,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const range: [number, number] | null = o?.type === "score" ? [o.min, o.max] : null;
     return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items, range }] : [];
   });
+  // How far their answers may go is not known from a name, so nothing is said about it.
+  const found = useMemo(() => (data ? suggestAxes(data, preparation).map(({ name, items }) => ({ name, items, range: null })) : []), [data, preparation]);
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -491,7 +493,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
-            {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
+            {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} found={found} />}
             {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (

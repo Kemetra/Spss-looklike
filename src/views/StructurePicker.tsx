@@ -7,6 +7,15 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Construct } from "../types/dataAnalysis";
 import { MAX_CONSTRUCTS, leadsTo, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
 
+/** An axis that can go into the model as it is. */
+interface Ready {
+  name: string;
+  items: string[];
+  range: [number, number] | null;
+}
+/** With more axes than this, what leads to each one is folded into a line. */
+const MOST_OPEN = 5;
+
 type Form = NonNullable<ReturnType<typeof readChoices>["structure"]>;
 
 /** Two numbers that count only together. Saved when the person leaves a box. */
@@ -56,14 +65,35 @@ const ItemList: React.FC<{ empty: boolean; summary: string; children: React.Reac
   );
 };
 
+/** What leads to one axis. In a large model it is one line that says what is chosen, and opens. */
+const Leading: React.FC<{ name: string; folded: boolean; chosen: string; children: React.ReactNode }> = ({ name, folded, chosen, children }) => {
+  const group = (
+    <div className="da-role" role="group" aria-label={name}>
+      {!folded && <span>{name}</span>}
+      {children}
+    </div>
+  );
+  if (!folded) return group;
+  return (
+    <details className="da-leading">
+      <summary>
+        <span>{name}</span> <bdi className="sheet-meta">{chosen}</bdi>
+      </summary>
+      {group}
+    </details>
+  );
+};
+
 /** The constructs of a PLS-SEM or CB-SEM model, the items of each, and what leads to what. */
 export const StructurePicker: React.FC<{
   form: Form;
   choices: Choices;
   change: (patch: Partial<Choices>) => void;
   /** Axes from the preparation, so nobody enters them twice. */
-  axes: { name: string; items: string[]; range: [number, number] | null }[];
-}> = ({ form, choices, change, axes }) => {
+  axes: Ready[];
+  /** Axes that the names of the columns point to. */
+  found: Ready[];
+}> = ({ form, choices, change, axes, found }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const s = t.structure;
@@ -71,7 +101,14 @@ export const StructurePicker: React.FC<{
   const nameOf = (i: number) => constructs[i].name.trim() || s.unnamed(i + 1);
   const edit = (i: number, patch: Partial<Construct>) => change({ constructs: constructs.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const owner = (key: string) => constructs.findIndex((c) => c.items.includes(key));
-  const missingAxes = axes.filter((a) => !constructs.some((c) => c.name.trim() === a.name) && a.items.every((k) => owner(k) < 0));
+  const isNew = (a: Ready) => !constructs.some((c) => c.name.trim() === a.name) && a.items.every((k) => owner(k) < 0);
+  const missingAxes = axes.filter(isNew);
+  const prepared = new Set(axes.flatMap((a) => a.items));
+  const suggested = found.filter((a) => isNew(a) && a.items.every((k) => !prepared.has(k) && form.options.some((o) => o.key === k)));
+  const room = MAX_CONSTRUCTS - constructs.length;
+  const put = (list: Ready[]) => change({ constructs: [...constructs, ...list.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) });
+  const comma = locale === "ar" ? "، " : ", ";
+  const sources = (to: number) => paths.filter(([, b]) => b === to).map(([from]) => nameOf(from));
 
   return (
     <>
@@ -142,17 +179,21 @@ export const StructurePicker: React.FC<{
             {s.add}
           </button>
           {missingAxes.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() =>
-                change({ constructs: [...constructs, ...missingAxes.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) })
-              }
-            >
+            <button type="button" className="btn btn-sm" onClick={() => put(missingAxes)}>
               {s.useAxes(missingAxes.length)}
             </button>
           )}
+          {suggested.length > 0 && room > 0 && (
+            <button type="button" className="btn btn-sm" aria-describedby="da-found-axes" onClick={() => put(suggested)}>
+              {s.findAxes(Math.min(suggested.length, room))}
+            </button>
+          )}
         </div>
+        {suggested.length > 0 && room > 0 && (
+          <p id="da-found-axes" className="sheet-meta">
+            {s.findAxesHint(suggested.slice(0, room).map((a) => a.name).join(comma))}
+          </p>
+        )}
       </fieldset>
 
       {!form.fair && constructs.length > 1 && (
@@ -160,8 +201,7 @@ export const StructurePicker: React.FC<{
           <legend className="field-label">{s.arrows}</legend>
           <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
           {constructs.map((_, to) => (
-            <div key={to} className="da-role" role="group" aria-label={s.leadsTo(nameOf(to))}>
-              <span>{s.leadsTo(nameOf(to))}</span>
+            <Leading key={to} name={s.leadsTo(nameOf(to))} folded={constructs.length > MOST_OPEN} chosen={sources(to).join(comma) || s.noArrow}>
               {constructs.map((_, from) => {
                 if (from === to) return null;
                 const at = paths.findIndex(([a, b]) => a === from && b === to);
@@ -179,7 +219,7 @@ export const StructurePicker: React.FC<{
                   </label>
                 );
               })}
-            </div>
+            </Leading>
           ))}
         </fieldset>
       )}
@@ -220,7 +260,7 @@ export const StructurePicker: React.FC<{
           </div>
         </details>
       )}
-      {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(locale === "ar" ? "، " : ", "))}</p>}
+      {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
 
       {!form.sem && paths.length > 0 && form.groups.length > 0 && (
         <div className="da-field stack">
@@ -241,7 +281,7 @@ export const StructurePicker: React.FC<{
 
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
-      {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(locale === "ar" ? "، " : ", "))}</p>}
+      {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
       {!form.fair && paths.length > 0 && (
         <figure className="da-figure" aria-label={t.model.preview}>
           <StructureDiagram constructs={constructs.map((_, i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from, to, text: "", clear: true }))} label={t.model.preview} />

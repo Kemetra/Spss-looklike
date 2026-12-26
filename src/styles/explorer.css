@@ -9,7 +9,7 @@
 .xp-switch :focus-visible + span { outline: 2px solid var(--border-focus); }
 .xp-written { position: relative; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
 .xp-written .select { min-height: 34px; padding-block: 3px; font-size: var(--text-sm); }
-.xp-bar-top .save-drawing { margin-inline-start: auto; }
+.xp-acts { display: flex; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
 
 .xp-body { display: grid; grid-template-columns: minmax(0, 1fr); border-block: 1px solid var(--pane-line); }
 .xp-canvas {
