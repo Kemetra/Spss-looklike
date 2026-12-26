@@ -548,6 +548,8 @@ const WorkspaceApp: React.FC = () => {
             onData={() => openMenu("data")}
             onCheck={() => { openMenu("data"); setTab("check"); }}
             onSettings={() => openMenu("settings")}
+            empty={!theses.hasWork}
+            onOwn={() => void theses.start()}
             onAsk={ask}
             onQuestion={askResults}
             answers={talk.answers.length}

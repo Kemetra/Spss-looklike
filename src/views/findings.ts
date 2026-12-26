@@ -207,6 +207,9 @@ export function testKey(result: DataAnalysisResult): string | null {
 export const isRobust = (result: DataAnalysisResult) =>
   result.robust === true && ["regression", "blocks", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
 
+/** A test in words, by its key. */
+export const nameOfTest = (key: string, locale: Locale): string => TESTS[key]?.[locale === "ar" ? 1 : 0] ?? "";
+
 /** The test behind a result, in words. */
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
   const key = testKey(result);

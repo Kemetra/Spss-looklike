@@ -38,6 +38,14 @@ describe("the axes of a questionnaire", () => {
     expect(found(["Section 1: School climate", "The mood of our school helps me to work well", "The management treats me with respect", "Section 2: Pride", "I am proud of my work", "People admire this school"], file([item("V1", "The mood of our school helps me to work"), item("V2", "Management treats me with respect"), item("V3", "I am proud of my work"), item("V4", "My colleagues help me")]))).toEqual(["School climate: V1 V2"]);
   });
 
+  it("knows a short statement behind the code that the file puts before it", () => {
+    const coded = (code: (i: number) => string) => file([...CLIMATE, ...PRIDE].map((q, i) => item(`V${i + 1}`, `${code(i + 1)}${q}`)));
+    const short = ["المحور الأول: المناخ", ...CLIMATE.map((q, i) => `${i + 1}. ${q}`), "المحور الثاني: الانتماء", ...PRIDE];
+    for (const code of [(i: number) => `المناخ ${i}: `, (i: number) => `Q${i}. `, (i: number) => `SCH_${i} - `, (i: number) => `سؤال ${i}) `]) expect(found(short, coded(code))).toEqual(["المناخ: V1 V2 V3", "الانتماء: V4 V5"]);
+    // Two columns with one statement are still neither, or the axis of the first would take the answers of the second.
+    expect(found(short, file([...CLIMATE.map((q, i) => item(`V${i + 1}`, `Q${i + 1}. ${q}`)), item("V8", `Q8. ${CLIMATE[0]}`), ...PRIDE.map((q, i) => item(`V${i + 4}`, q))]))).toEqual(["المناخ: V2 V3", "الانتماء: V4 V5"]);
+  });
+
   it("takes the labels of an SPSS file", () => {
     expect(found(["المحور الأول: المناخ المدرسي", ...CLIMATE], file(CLIMATE.map((q, i) => item(`V${i + 1}`, `A${i + 1}`, { description: q }))))).toEqual(["المناخ المدرسي: V1 V2 V3"]);
   });

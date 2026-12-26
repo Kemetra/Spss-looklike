@@ -275,6 +275,7 @@ export const MapResults: React.FC<{
         onAsk={asks ? change.begin : null}
         onReason={change.explain}
         onWrite={(h) => onChapter(h.id)}
+        onNotNeeded={change.notNeeded}
         onData={onData}
       />
       <div className="row-wrap">

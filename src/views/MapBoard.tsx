@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
 import { describingLines } from "../components/ChapterNeeds";
+import { PlanSays, PlannedMethods } from "../components/PlannedMethods";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
 import { Mixed } from "../components/Mixed";
@@ -106,8 +107,8 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
   const list = open ? session.offered : map.before;
   if (list.length === 0) return null;
   const on = !open || map.describe;
-  const axes = list.filter((d) => d.kind !== "sample").flatMap((d) => d.names);
-  const chips = [...list.filter((d) => d.kind === "sample").flatMap((d) => d.names).map((name) => ({ name, axis: false })), ...[...new Set(axes)].map((name) => ({ name, axis: true }))];
+  const isAxis = (name: string) => map.data.columns.some((c) => c.name === name && c.origin?.type === "score");
+  const chips = [...new Set(list.flatMap((d) => d.names))].map((name) => ({ name, axis: isAxis(name) }));
   const stateOf = (steps: MapStep[]) => {
     const failed = steps.find((s) => s.state === "failed");
     if (failed) return <span className="tm-failed">{`${m.failed}: ${explainError(failed.error, locale)}`}</span>;
@@ -440,10 +441,7 @@ export const MapBoard: React.FC<{
             )}
             {answer === true && apart.length > 0 && <p className="tm-muted">{t.shared.apart(apart.map(nameOf))}</p>}
             {map.says ? (
-              <figure>
-                <figcaption>{t.shared.says(quoted(map.says.section, locale))}</figcaption>
-                <blockquote dir="auto">{map.says.text}</blockquote>
-              </figure>
+              <PlanSays {...map.says} />
             ) : (
               answer === null && <p className="tm-muted">{t.shared.unsure}</p>
             )}
@@ -497,6 +495,7 @@ export const MapBoard: React.FC<{
           </ul>
         </section>
       )}
+      {open && <PlannedMethods methods={session.methods} onTurn={session.turnMethod} />}
       {(map.axes.length > 0 || scales.length > 0) && (
         <Disclosure title={t.axes} hint={t.axesHint(map.axes.length)}>
           <div className="tm-axes">
