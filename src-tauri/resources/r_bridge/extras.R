@@ -85,7 +85,7 @@ agreement <- function(data) {
     w <- c(1, at, at[[1L]]^2, prod(at), at[[2L]]^2, others)
     put("surface", sprintf("square%d_%d", i, j), first_says = x1, second_says = x2, expected = if (near) sum(w * full$b) else NA_real_)
   }
-  note("shared_middle", formatC(middle, digits = 4, format = "g"))
+  note("shared_middle", level_text(signif(middle, 4L)))
   warn_about_sample(full)
 }
 

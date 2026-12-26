@@ -1,6 +1,6 @@
 import type { AnalysisReport, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
-import { resolve, type Chapter } from "./chapter";
+import { needsDirection, resolve, type Chapter } from "./chapter";
 import type { Desk } from "./comments";
 import type { OutputItem } from "./outputs";
 import type { Papers } from "./papers";
@@ -118,7 +118,11 @@ export function chapterIn(chapter: Chapter, items: OutputItem[], words: ThesisWo
     title: say(chapter.title),
     before: links(chapter.before),
     hypotheses: chapter.hypotheses.map((h) => {
-      const settled = h.results.map((l) => (l.findings ? l : { ...l, findings: resolve([l], items, h.text, locale)[0]?.chosen.map((f) => f.key) ?? null }));
+      const settled = h.results.map((l) => {
+        const [found] = resolve([l], items, h.text, locale);
+        // The translated text may not show that the hypothesis names a direction.
+        return { ...l, findings: l.findings ?? found?.chosen.map((f) => f.key) ?? null, ...(found && needsDirection(found, h.text) && { asked: true as const }) };
+      });
       return { ...h, text: say(h.text), comment: say(h.comment), results: links(settled) };
     }),
   };

@@ -1,3 +1,5 @@
+import { comparedWith, readableStep, stepText } from "./factorWords";
+import { byNewRules } from "./engineRules";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for a result with many answers, a count, a waiting time, and a weighted sample. */
@@ -188,6 +190,17 @@ function tools(result: DataAnalysisResult, { locale, num, pText, ltr }: Tools) {
       return from === null || to === null ? null : ltr(`[${plain(low, from)}${unit}, ${plain(high, to)}${unit}]`);
     },
     find: (id: string) => result.tables.find((t) => t.id === id),
+    /** A ratio with its interval, for a step that is large enough to show it. */
+    ratio: (t: ResultTable | undefined, i: number, key: string, low: string, high: string, group: boolean) => {
+      const [value, from, to] = [key, low, high].map((c) => at(t, i, c));
+      const found = group ? { step: 1, ratio: value, low: from, high: to } : readableStep(value, from, to);
+      return { step: stepText(found.step), shown: num(key, found.ratio), interval: ltr(`[${plain(low, found.low)}, ${plain(high, found.high)}]`) };
+    },
+    /** The group that a group is compared with, by its name where it is known. */
+    against: (key: string) => {
+      const base = comparedWith(result, key);
+      return base === undefined ? (ar ? "الفئة المرجعية" : "the reference group") : quote(base);
+    },
     notes: (code: string) => result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key),
   };
 }
@@ -209,7 +222,7 @@ function aboutFactors({ say }: Parts, shown: number, all: number, together: numb
 const factorCount = (t: ResultTable | undefined) => new Set((t?.rows ?? []).filter((r) => !r.label.key.endsWith("constant")).map((r) => r.label.key.split("|").find((k) => !k.includes("=")))).size;
 
 function describeAnswers(p: Parts) {
-  const { say, foot, quote, list, find, notes, num, pText, range, share, outcome, ar, report } = p;
+  const { say, foot, quote, list, find, notes, num, pText, share, outcome, ar, report } = p;
   const answers = find("answer_counts")?.rows.map((r) => r.label) ?? [];
   const names = answers.map((l) => quote(l.names[0] ?? l.key));
   const ordered = find("ordered_coefficients");
@@ -233,14 +246,15 @@ function describeAnswers(p: Parts) {
     const held = alone ? [", with the other factors held constant", "، مع تثبيت باقي العوامل"] : ["", ""];
     for (const { row, i, group } of clear.slice(0, MOST_FACTORS)) {
       const name = quote(laterRow(ordered.id, row.label, ar ? "ar" : "en") ?? row.label.names.join(" - "));
-      const [odds, interval, chance] = [num("odds", at(ordered, i, "odds")), range(ordered, i, "odds_low", "odds_high"), pText(at(ordered, i, "p") ?? 1)];
+      const { step, shown: odds, interval } = p.ratio(ordered, i, "odds", "odds_low", "odds_high", group);
+      const [chance, base] = [pText(at(ordered, i, "p") ?? 1), p.against(row.label.key)];
       say(
         group
-          ? `${name}${held[0]}: the odds of a higher answer are ${odds} times those of the reference group (95% interval ${interval}, ${chance}).`
-          : `${name}${held[0]}: each step of 1 multiplies the odds of a higher answer by ${odds} (95% interval ${interval}, ${chance}).`,
+          ? `${name}${held[0]}: the odds of a higher answer are ${odds} times those of ${base} (95% interval ${interval}, ${chance}).`
+          : `${name}${held[0]}: each step of ${step} multiplies the odds of a higher answer by ${odds} (95% interval ${interval}, ${chance}).`,
         group
-          ? `${name}${held[1]}: أرجحية إجابة أعلى تساوي ${odds} من أرجحيتها في الفئة المرجعية (فترة الثقة 95% ${interval}، ${chance}).`
-          : `${name}${held[1]}: كل زيادة بمقدار 1 تضرب أرجحية إجابة أعلى في ${odds} (فترة الثقة 95% ${interval}، ${chance}).`,
+          ? `${name}${held[1]}: أرجحية إجابة أعلى تساوي ${odds} من أرجحيتها عند ${base} (فترة الثقة 95% ${interval}، ${chance}).`
+          : `${name}${held[1]}: كل زيادة بمقدار ${step} تضرب أرجحية إجابة أعلى في ${odds} (فترة الثقة 95% ${interval}، ${chance}).`,
       );
       if (!group) inChances(row.label.key, answers[answers.length - 1]);
     }
@@ -265,14 +279,15 @@ function describeAnswers(p: Parts) {
     for (const { row, i, group } of all.slice(0, MOST_FACTORS)) {
       const [answer = "", ...factor] = row.label.names;
       const name = quote(factor.join(": "));
-      const [odds, interval, chance] = [num("odds", at(t, i, "odds")), range(t, i, "odds_low", "odds_high"), pText(at(t, i, "p") ?? 1)];
+      const { step, shown: odds, interval } = p.ratio(t, i, "odds", "odds_low", "odds_high", group);
+      const [chance, other] = [pText(at(t, i, "p") ?? 1), p.against(row.label.key)];
       say(
         group
-          ? `${name}: the odds of ${quote(answer)} rather than ${base} are ${odds} times those of the reference group (95% interval ${interval}, ${chance}).`
-          : `${name}: each step of 1 multiplies the odds of ${quote(answer)} rather than ${base} by ${odds} (95% interval ${interval}, ${chance}).`,
+          ? `${name}: the odds of ${quote(answer)} rather than ${base} are ${odds} times those of ${other} (95% interval ${interval}, ${chance}).`
+          : `${name}: each step of ${step} multiplies the odds of ${quote(answer)} rather than ${base} by ${odds} (95% interval ${interval}, ${chance}).`,
         group
-          ? `${name}: أرجحية ${quote(answer)} بدلًا من ${base} تساوي ${odds} من أرجحيتها في الفئة المرجعية (فترة الثقة 95% ${interval}، ${chance}).`
-          : `${name}: كل زيادة بمقدار 1 تضرب أرجحية ${quote(answer)} بدلًا من ${base} في ${odds} (فترة الثقة 95% ${interval}، ${chance}).`,
+          ? `${name}: أرجحية ${quote(answer)} بدلًا من ${base} تساوي ${odds} من أرجحيتها عند ${other} (فترة الثقة 95% ${interval}، ${chance}).`
+          : `${name}: كل زيادة بمقدار ${step} تضرب أرجحية ${quote(answer)} بدلًا من ${base} في ${odds} (فترة الثقة 95% ${interval}، ${chance}).`,
       );
       if (!group) inChances(row.label.key.split("|")[1], answers.find((l) => l.key === row.label.key.split("|")[0]) ?? answers[0]);
     }
@@ -296,8 +311,8 @@ function describeAnswers(p: Parts) {
   foot("Odds are a chance divided by the chance of the rest, so an odds ratio is not a ratio of chances. Expected chance: the average over these people if all of them had this value and kept their other answers. Low and high are the 16th and 84th percentiles.", "الأرجحية هي الاحتمال مقسومًا على احتمال الباقي، لذلك فنسبة الأرجحية ليست نسبة بين احتمالين. الاحتمال المتوقع: المتوسط عند هؤلاء الأشخاص لو كانت لهم جميعًا هذه القيمة مع بقاء باقي إجاباتهم. منخفض ومرتفع هما المئينان 16 و84.");
 }
 
-function describeCounts(p: Parts) {
-  const { say, foot, quote, find, notes, num, pText, range, share, outcome, ar, report } = p;
+function describeCounts(p: Parts, result: DataAnalysisResult) {
+  const { say, foot, quote, find, notes, num, pText, share, outcome, ar, report } = p;
   const t = find("count_coefficients");
   const model = at(find("count_model"), 0, "p");
   const wide = notes("leads_negative_binomial").length > 0;
@@ -311,14 +326,15 @@ function describeCounts(p: Parts) {
   const expected = find("count_scenes");
   for (const { row, i, group } of clear.slice(0, MOST_FACTORS)) {
     const name = quote(laterRow(t!.id, row.label, ar ? "ar" : "en") ?? row.label.names.join(" - "));
-    const [ratio, interval, chance] = [num("rate_ratio", at(t, i, "rate_ratio")), range(t, i, "ratio_low", "ratio_high"), pText(at(t, i, "p") ?? 1)];
+    const { step, shown: ratio, interval } = p.ratio(t, i, "rate_ratio", "ratio_low", "ratio_high", group);
+    const [chance, base] = [pText(at(t, i, "p") ?? 1), p.against(row.label.key)];
     say(
       group
-        ? `${name}${held[0]}: the expected count is ${ratio} times that of the reference group (95% interval ${interval}, ${chance}).`
-        : `${name}${held[0]}: each step of 1 multiplies the expected count by ${ratio} (95% interval ${interval}, ${chance}).`,
+        ? `${name}${held[0]}: the expected count is ${ratio} times that of ${base} (95% interval ${interval}, ${chance}).`
+        : `${name}${held[0]}: each step of ${step} multiplies the expected count by ${ratio} (95% interval ${interval}, ${chance}).`,
       group
-        ? `${name}${held[1]}: العدد المتوقع يساوي ${ratio} من العدد في الفئة المرجعية (فترة الثقة 95% ${interval}، ${chance}).`
-        : `${name}${held[1]}: كل زيادة بمقدار 1 تضرب العدد المتوقع في ${ratio} (فترة الثقة 95% ${interval}، ${chance}).`,
+        ? `${name}${held[1]}: العدد المتوقع يساوي ${ratio} من العدد عند ${base} (فترة الثقة 95% ${interval}، ${chance}).`
+        : `${name}${held[1]}: كل زيادة بمقدار ${step} تضرب العدد المتوقع في ${ratio} (فترة الثقة 95% ${interval}، ${chance}).`,
     );
     const [from, to] = ["p16", "p84"].map((q) => expected?.rows.findIndex((r) => r.label.key === `${row.label.key}|${q}`) ?? -1);
     if (from >= 0 && to >= 0) {
@@ -341,8 +357,8 @@ function describeCounts(p: Parts) {
   if (few) say(`The sample is small for this many factors. A common rule of thumb asks for about ${few} people.`, `العينة صغيرة بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} شخصًا تقريبًا.`);
   if (model !== null && model < 0.05) report.paragraphs.push(ar ? NOT_CAUSE[1] : NOT_CAUSE[0]);
   foot(
-    wide ? "Negative binomial regression (NB2) with a log link, by maximum likelihood; its spread is estimated from the data. Errors come from the expected information." : "Poisson regression with a log link, by maximum likelihood. The counts do not spread more than it allows, so the negative binomial model would be the same.",
-    wide ? "انحدار ذي الحدين السالب (NB2) برابط لوغاريتمي بطريقة الإمكان الأعظم، والتشتت مقدّر من البيانات. الأخطاء المعيارية من المعلومات المتوقعة." : "انحدار بواسون برابط لوغاريتمي بطريقة الإمكان الأعظم. تشتت العدد ليس أكبر مما يسمح به، لذلك يعطي نموذج ذي الحدين السالب نفس النتيجة.",
+    wide ? `Negative binomial regression (NB2) with a log link, by maximum likelihood; its spread is estimated from the data.${byNewRules(result) ? " Errors come from the observed information." : ""}` : "Poisson regression with a log link, by maximum likelihood. The counts do not spread more than it allows, so the negative binomial model would be the same.",
+    wide ? `انحدار ذي الحدين السالب (NB2) برابط لوغاريتمي بطريقة الإمكان الأعظم، والتشتت مقدّر من البيانات.${byNewRules(result) ? " الأخطاء المعيارية من المعلومات المشاهدة (observed information)." : ""}` : "انحدار بواسون برابط لوغاريتمي بطريقة الإمكان الأعظم. تشتت العدد ليس أكبر مما يسمح به، لذلك يعطي نموذج ذي الحدين السالب نفس النتيجة.",
   );
   foot("A rate ratio of 1.20 means a count 20% larger. Expected count: the average over these people if all of them had this value and kept their other answers. Low and high are the 16th and 84th percentiles.", "نسبة المعدلين 1.20 تعني عددًا أكبر بنسبة 20%. العدد المتوقع: المتوسط عند هؤلاء الأشخاص لو كانت لهم جميعًا هذه القيمة مع بقاء باقي إجاباتهم. منخفض ومرتفع هما المئينان 16 و84.");
 }
@@ -383,16 +399,16 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
   const held = count > 1 ? [", with the other factors held constant", "، مع تثبيت باقي العوامل"] : ["", ""];
   for (const { row, i, group } of clear.slice(0, MOST_FACTORS)) {
     const name = quote(laterRow(t!.id, row.label, ar ? "ar" : "en") ?? row.label.names.join(" - "));
-    const ratio = at(t, i, "hazard_ratio") ?? 1;
-    const sooner = ratio > 1;
-    const [shown, interval, chance] = [num("hazard_ratio", ratio), range(t, i, "hazard_low", "hazard_high"), pText(at(t, i, "p") ?? 1)];
+    const sooner = (at(t, i, "hazard_ratio") ?? 1) > 1;
+    const { step, shown, interval } = p.ratio(t, i, "hazard_ratio", "hazard_low", "hazard_high", group);
+    const [chance, base] = [pText(at(t, i, "p") ?? 1), p.against(row.label.key)];
     say(
       group
-        ? `${name}${held[0]}: it comes ${sooner ? "sooner" : "later"} than in the reference group. At any moment, the rate at which it happens is ${shown} times as large (95% interval ${interval}, ${chance}).`
-        : `${name}${held[0]}: it comes ${sooner ? "sooner" : "later"} when this is higher. Each step of 1 multiplies the rate at which it happens by ${shown} (95% interval ${interval}, ${chance}).`,
+        ? `${name}${held[0]}: it comes ${sooner ? "sooner" : "later"} than for ${base}. At any moment, the rate at which it happens is ${shown} times as large (95% interval ${interval}, ${chance}).`
+        : `${name}${held[0]}: it comes ${sooner ? "sooner" : "later"} when this is higher. Each step of ${step} multiplies the rate at which it happens by ${shown} (95% interval ${interval}, ${chance}).`,
       group
-        ? `${name}${held[1]}: يحدث ${sooner ? "أسرع" : "أبطأ"} من الفئة المرجعية. في أي لحظة، معدل حدوثه يساوي ${shown} من معدلها (فترة الثقة 95% ${interval}، ${chance}).`
-        : `${name}${held[1]}: كلما زاد حدث الأمر ${sooner ? "أسرع" : "أبطأ"}. كل زيادة بمقدار 1 تضرب معدل حدوثه في ${shown} (فترة الثقة 95% ${interval}، ${chance}).`,
+        ? `${name}${held[1]}: يحدث ${sooner ? "أسرع" : "أبطأ"} مما عند ${base}. في أي لحظة، معدل حدوثه يساوي ${shown} من معدلها (فترة الثقة 95% ${interval}، ${chance}).`
+        : `${name}${held[1]}: كلما زاد حدث الأمر ${sooner ? "أسرع" : "أبطأ"}. كل زيادة بمقدار ${step} تضرب معدل حدوثه في ${shown} (فترة الثقة 95% ${interval}، ${chance}).`,
     );
   }
   aboutFactors(p, clear.length, count, at(find("cox_model"), 0, "p"));
@@ -465,8 +481,12 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
       `الإجابة الأكثر شيوعًا في ${about} هي ${top.name}: ${share(top.now)} بالأوزان (فترة الثقة 95% ${range(t, top.i, "low_percent", "high_percent", "%")})، و${share(at(t, top.i, "sample_percent"))} في العينة.`,
     );
   }
+  const alone = notes("group_not_used");
+  if (alone.length > 0) say(`The groups are compared on averages only, so this column of categories is shown for everyone together: ${list(alone.map(quote))}.`, `المقارنة بين المجموعات للمتوسطات فقط، لذلك تظهر هذه الفئات للجميع معًا: ${list(alone.map(quote))}.`);
   const [heavy] = notes("heavy_weights");
   if (heavy) say(`The heaviest weight is ${heavy} times the average one, so a few people carry much of the result. Joining small groups makes the weights more even.`, `أكبر وزن يساوي ${heavy} من متوسط الأوزان، أي أن أشخاصًا قليلين يؤثرون كثيرًا في النتيجة. دمج المجموعات الصغيرة يجعل الأوزان أقرب إلى بعضها.`);
+  const [zero] = notes("zero_weights");
+  if (zero) say(`People with a weight of zero, who do not count here: ${zero}.`, `من وزنهم صفر ولا يدخلون في الحساب: ${zero}.`);
   const [lost] = notes("excluded_rows");
   if (lost) say(`Left out, because a column behind the weights or the groups is empty: ${lost}.`, `تم استبعاد من لديهم خانة فارغة في أعمدة الأوزان أو المجموعات، وعددهم ${lost}.`);
   say("Weights correct only what is known about the population. People who took part can still differ from the others in ways that nobody measured.", "الأوزان تصحح فقط ما نعرفه عن المجتمع. وقد يختلف من شاركوا عن غيرهم في أشياء لم يقسها أحد.");
@@ -479,7 +499,7 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
 export function describeLater(result: DataAnalysisResult, given: Tools): Report {
   const parts = tools(result, given);
   if (result.analysis === "many_answers") describeAnswers(parts);
-  else if (result.analysis === "counts") describeCounts(parts);
+  else if (result.analysis === "counts") describeCounts(parts, result);
   else if (result.analysis === "waiting") describeWaiting(parts, result);
   else if (result.analysis === "weighted") describeWeighted(parts, result);
   return parts.report;

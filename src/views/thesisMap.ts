@@ -5,6 +5,7 @@ import { needsOf, partsOf, stepChoices } from "./assistantPlan";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
 import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
+import { statedSign } from "./statedDirection";
 
 /** From a plan to a drawing: each hypothesis with its columns and its analysis. Nothing here changes the open data. */
 
@@ -261,14 +262,11 @@ export function preparationOf(base: Preparation, map: Drawing, words: Preparatio
   return preparationWith(base, { data: map.data, codings, axes }, words);
 }
 
-const TOGETHER = /طردي|[إا]يجابي|موجب|\b(positiv\w*|increases?)\b/i;
-const APART = /عكسي|سلبي|سالب|\b(negativ\w*|invers\w*|decreases?)\b/i;
 const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation"];
 
-/** The direction that a hypothesis states in words. With both or none of the words, the person says it in the chapter. */
+/** The direction that a hypothesis states in words. Where they leave a doubt, the person says it in the chapter. */
 export function directionOf(text: string, kind: AnalysisKind): 1 | -1 | null {
-  const [up, down] = [TOGETHER.test(text), APART.test(text)];
-  return !DIRECTED.includes(kind) || up === down ? null : up ? 1 : -1;
+  return DIRECTED.includes(kind) ? statedSign(text) : null;
 }
 
 /** An empty form of an analysis, and what may stand in each of its places. */

@@ -1,8 +1,9 @@
 //! What a chosen file really is, and where the table inside it begins. A file can carry the wrong
 //! ending, come packed in a zip, have titles above the names of its columns, or have no names at all.
 
-use crate::dataset::{file_name, is_missing, parse_number, Commas, Grid, MAX_FILE_BYTES};
+use crate::dataset::{file_name, is_missing, Grid, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
+use crate::written_numbers::{alone, shows_decimal_comma};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::{Cursor, Read};
@@ -329,7 +330,7 @@ fn are_names(row: &[String], below: &[&(usize, Vec<String>)]) -> bool {
 }
 
 fn is_number(cell: &str) -> bool {
-    parse_number(cell, Commas::No).is_some()
+    alone(cell).is_some()
 }
 
 /// Whether the names seem to be missing, so that the first person would be taken for them.
@@ -342,9 +343,7 @@ fn starts_with_person(grid: &Grid) -> bool {
     if below.is_empty() || filled(first) < 2 {
         return false;
     }
-    let numbers: Vec<f64> = (first.iter())
-        .filter_map(|c| parse_number(c, Commas::No))
-        .collect();
+    let numbers: Vec<f64> = (first.iter()).filter_map(|c| alone(c)).collect();
     // Questions can be named by their numbers: 1, 2, 3.
     if numbers.len() > 2 && numbers.windows(2).all(|w| w[1] - w[0] == 1.0) {
         return false;
@@ -388,21 +387,6 @@ fn total_row(rows: &Grid) -> Option<usize> {
     WORDS.contains(&word).then_some(*number)
 }
 
-/// A comma that cannot part the thousands, because other than three digits follow it.
-fn is_decimal_comma(cell: &str) -> bool {
-    let after = cell.split([',', '،']).nth(1).map(|a| a.chars().count());
-    after.is_some_and(|n| n != 3) && parse_number(cell, Commas::Any).is_some()
-}
-
-/// The commas of one column. Where the person said that a comma is the point, it is one in the columns that
-/// show it. "1,234" alone can be a thousand, and is left as it is written.
-pub(crate) fn commas_of(cells: &[String], file: Commas, decimal_comma: bool) -> Commas {
-    match decimal_comma && cells.iter().any(|c| is_decimal_comma(c)) {
-        true => Commas::Any,
-        false => file,
-    }
-}
-
 /// A column in which every number is clear once a comma may stand for the point. A comma before three
 /// digits can also part the thousands, so such numbers alone prove nothing.
 fn with_comma(names: &[String], rows: &Grid) -> Option<WithComma> {
@@ -413,8 +397,7 @@ fn with_comma(names: &[String], rows: &Grid) -> Option<WithComma> {
             let Some(cell) = row.get(i).filter(|c| !is_missing(c)) else {
                 continue;
             };
-            parse_number(cell, Commas::Any)?;
-            if example.is_none() && is_decimal_comma(cell) {
+            if shows_decimal_comma(cell)? && example.is_none() {
                 example = Some(cell.clone());
             }
         }

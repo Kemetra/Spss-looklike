@@ -62,6 +62,7 @@ without_factor <- function(f, i) {
 
 # The first factor that is enough on its own to leave no estimate, if there is one.
 name_of_separation <- function(f, fits) {
+  stop_at_overlap(f$X)
   alone <- vapply(f$names, function(v) is.null(fits(standardise(f$parts[[v]], f$parts[v]))), NA)
   fail("separated", if (any(alone)) f$names[[which(alone)[[1L]]]] else "")
 }

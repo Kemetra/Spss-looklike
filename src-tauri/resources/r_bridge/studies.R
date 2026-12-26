@@ -38,9 +38,13 @@ published_studies <- function(data) {
       i2 = 100 * t2 / (t2 + usual_error(v[-i])))
   }
   # Do small studies say something else than large ones? With few studies the question has no answer.
-  if (k >= 10L && !is_constant(v)) {
-    e <- summary(lm(y ~ sqrt(v), weights = 1 / v))$coefficients
-    put("meta_small", "egger", slope = e[2L, 1L], se = e[2L, 2L], t = e[2L, 3L], df = k - 2L, p = e[2L, 4L])
+  # The error of a difference in standard deviations, and of an odds ratio, contains the effect itself.
+  # The usual test would then find a link in studies of any size, so it takes the sizes instead.
+  size <- effects$size
+  if (is.null(size)) size <- list(test = "egger", x = sqrt(v), w = 1 / v)
+  if (k >= 10L && !is_constant(size$x)) {
+    e <- summary(lm(y ~ size$x, weights = size$w))$coefficients
+    put("meta_small", size$test, slope = e[2L, 1L], se = e[2L, 2L], t = e[2L, 3L], df = k - 2L, p = e[2L, 4L])
   }
 }
 
@@ -55,7 +59,9 @@ study_effects <- function(data) {
     if (any(pooled == 0)) fail("no_spread")
     # Hedges' correction for small studies.
     g <- (d[[1L]] - d[[4L]]) / pooled * exp(lgamma(df / 2) - log(sqrt(df / 2)) - lgamma((df - 1) / 2))
-    return(list(y = g, v = 1 / d[[3L]] + 1 / d[[6L]] + g^2 / (2 * (d[[3L]] + d[[6L]])), back = same))
+    alone <- 1 / d[[3L]] + 1 / d[[6L]]
+    # Pustejovsky and Rodgers (2019).
+    return(list(y = g, v = alone + g^2 / (2 * (d[[3L]] + d[[6L]])), back = same, size = list(test = "sizes", x = sqrt(alone), w = 1 / alone)))
   }
   if (kind == "correlations") return(list(y = atanh(d[[1L]]), v = 1 / (d[[2L]] - 3), back = tanh))
   if (kind == "events") {
@@ -63,10 +69,14 @@ study_effects <- function(data) {
     # Nobody or everybody in both groups says nothing about the difference.
     empty <- (cells[, 1L] == 0 & cells[, 3L] == 0) | (cells[, 2L] == 0 & cells[, 4L] == 0)
     if (any(empty)) fail("study_says_nothing", paste0("study", which(empty)[[1L]]))
+    # Peters and others (2006): one over the number of people, weighted by the events and the rest.
+    people <- rowSums(cells)
+    events <- cells[, 1L] + cells[, 3L]
+    size <- list(test = "peters", x = 1 / people, w = events * (people - events) / people)
     zero <- rowSums(cells == 0) > 0
     if (any(zero)) note("half_added", sum(zero))
     cells[zero, ] <- cells[zero, ] + 0.5
-    return(list(y = log(cells[, 1L] * cells[, 4L] / (cells[, 2L] * cells[, 3L])), v = rowSums(1 / cells), back = exp))
+    return(list(y = log(cells[, 1L] * cells[, 4L] / (cells[, 2L] * cells[, 3L])), v = rowSums(1 / cells), back = exp, size = size))
   }
   ratio <- kind == "ratios"
   scale <- if (ratio) log else same

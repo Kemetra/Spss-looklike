@@ -106,6 +106,7 @@ logistic <- function(data) {
   if (rank$rank < k) fail("overlapping_predictors", colnames(X)[[rank$pivot[[rank$rank + 1L]]]])
   fit <- fit_logit(y, X)
   if (is.null(fit)) {
+    stop_at_overlap(X)
     # The first factor that is enough on its own, if there is one.
     alone <- vapply(parts, function(part) is.null(fit_logit(y, part)), NA)
     fail("separated", if (any(alone)) xs[[which(alone)[[1L]]]] else "")

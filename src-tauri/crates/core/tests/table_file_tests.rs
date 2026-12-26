@@ -197,6 +197,11 @@ fn numbers_with_a_comma_are_read_only_after_the_person_agrees() {
     );
     let (data, noticed) = look(&book);
     assert_eq!(data.summary.columns[1].kind, ColumnKind::Text);
+    // Three digits after each comma: these are thousands, and the person is told how one was read.
+    let people = [Some(1234.0), Some(5000.0), Some(7120.0)];
+    assert_eq!(data.columns[2].values, people);
+    let told = data.summary.columns[2].doubtful_number.as_ref().unwrap();
+    assert_eq!((told.text.as_str(), told.value), ("1,234", 1234.0));
     let found = noticed.with_comma.unwrap();
     assert_eq!(
         (found.column.as_str(), found.example.as_str()),
@@ -214,7 +219,9 @@ fn numbers_with_a_comma_are_read_only_after_the_person_agrees() {
     );
     assert_eq!(data.summary.reading, agreed);
     // The people of a town do not become a thousand times fewer.
-    assert_eq!(data.summary.columns[2].kind, ColumnKind::Text);
+    assert_eq!(data.columns[2].values, people);
+    // Two answers of one person are not a number.
+    assert_eq!(data.summary.columns[3].kind, ColumnKind::Text);
     // A comma that parts the thousands proves nothing.
     let (_, noticed) = look(&file(
         "b.csv",

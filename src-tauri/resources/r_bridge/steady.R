@@ -71,11 +71,12 @@ one_time <- function(data) {
       Y <- X[sample.int(n, replace = TRUE), , drop = FALSE]
       if (any(apply(Y, 2L, is_constant))) NULL else omega_of(cov(Y))$omega
     }))
-    put_model(o, if (length(again) >= 0.9 * OMEGA_SAMPLES) quantile(again, c(0.025, 0.975), names = FALSE) else c(NA_real_, NA_real_))
+    put_model(o, if (length(again) >= 0.9 * OMEGA_SAMPLES) quantile(again, c(0.025, 0.975), type = 6, names = FALSE) else c(NA_real_, NA_real_))
+    if (length(again) < OMEGA_SAMPLES) note("boot_dropped", OMEGA_SAMPLES - length(again))
     for (i in seq_len(k)) put("omega_items", items[[i]], loading = o$loadings[[i]])
-    for (v in items[o$loadings < 0]) note("reversed_item", v)
     for (v in items[o$stuck]) note("omega_stuck", v)
   }
+  about_the_items(X)
 }
 
 given_twice <- function(data) {

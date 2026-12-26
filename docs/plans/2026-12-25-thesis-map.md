@@ -53,7 +53,7 @@ One rule changes: parts of the research plan can now be sent. Only the sections 
 | An analysis with its columns | Must fit the form that a person fills in. Otherwise the row has no analysis yet. |
 | Nothing about a sentence in the section of the hypotheses | Lists the sentence under the map, with a button that adds it. |
 
-A direction in a hypothesis ("positive", "عكسية") is read by the app from its words, so a clear result in the opposite direction is not counted as support.
+A direction in a hypothesis ("positive", "عكسية") is read by the app from its words, so a clear result in the opposite direction is not counted as support. Where the words leave a doubt ("a positive effect on reducing anxiety"), the person says the direction in the chapter, and there is no decision before that (`statedDirection.ts`).
 
 ## Not checked yet
 

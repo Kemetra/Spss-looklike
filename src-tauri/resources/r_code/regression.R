@@ -41,3 +41,27 @@ result("coefficients", "<<أثر كل عامل|Each factor>>", data.frame(
   b = b, se = se, beta = c(NA, b[-1] * apply(X, 2, sd) / sd(outcome)), t = b / se, p = 2 * pt(-abs(b / se), n - p - 1),
   ci_low = b - half, ci_high = b + half, vif = c(NA, vif), tolerance = c(NA, 1 / vif), row.names = c("<<الثابت|Constant>>", colnames(X))
 ))
+
+# <<كل عامل ككل: العمود الذي فيه فئات له أكثر من معامل، فنختبر معاملاته معًا|Each factor as a whole: a category has several coefficients, so they are tested together>>
+of <- attr(model.matrix(model), "assign")[-1]
+if (p > 1 && length(unique(of)) > 1) {
+  r2_with <- function(columns) summary(lm(outcome ~ X[, columns]))$r.squared
+  size <- function(columns) det(cor(X)[columns, columns, drop = FALSE])
+  shares <- lapply(unique(of), function(factor) {
+    own <- which(of == factor)
+    rest <- which(of != factor)
+    slopes <- b[-1][own]
+    f <- sum(slopes * solve(V[-1, -1][own, own], slopes, tol = 1e-30)) / length(own)
+    # <<ما يضيفه العامل وحده إلى التباين المفسر بعد باقي العوامل|What the factor alone adds to R squared after the others>>
+    alone <- report$r.squared - r2_with(rest)
+    one <- length(own) == 1
+    data.frame(
+      f = f, df1 = length(own), df2 = n - p - 1, p = pf(f, length(own), n - p - 1, lower.tail = FALSE), r2_alone = alone,
+      r_alone = if (one) cor(X[, own], outcome) else NA,
+      r_partial = if (one) sign(slopes) * sqrt(alone / (alone + 1 - report$r.squared)) else NA,
+      r_part = if (one) sign(slopes) * sqrt(alone) else NA,
+      vif = (size(own) * size(rest) / size(seq_len(p)))^(1 / length(own)), row.names = names(predictors)[[factor]]
+    )
+  })
+  result("factor_shares", "<<كل عامل ككل|Each factor as a whole>>", do.call(rbind, shares))
+}

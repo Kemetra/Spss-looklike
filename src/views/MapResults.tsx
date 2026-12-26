@@ -156,7 +156,7 @@ export const MapResults: React.FC<{
     return chapter.hypotheses.map((h): Entry => {
       const kind = h.kind === "question" ? "question" : "hypothesis";
       const linked = resolve(h.results, items, h.text, locale);
-      return { h, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked) };
+      return { h, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked, h.text) };
     });
     // The names follow from the language and the word of the chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +169,7 @@ export const MapResults: React.FC<{
       const now = entries.find((e) => e.h.id === h.id);
       const linked = resolve(h.results, was!.items, h.text, locale);
       if (!now || now.linked.length === 0 || linked.length === 0) continue;
-      const before = verdictOf({ ...now, linked, decision: decide(h.kind, linked) }, chapter.feminine, locale).text;
+      const before = verdictOf({ ...now, linked, decision: decide(h.kind, linked, h.text) }, chapter.feminine, locale).text;
       if (before && before !== verdictOf(now, chapter.feminine, locale).text) answers.set(h.id, before);
     }
     return answers;

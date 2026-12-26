@@ -158,4 +158,13 @@ it("reads a direction only when the hypothesis states one", () => {
   expect(directionOf("There is a negative relationship", "regression")).toBe(-1);
   expect(directionOf("توجد علاقة إيجابية أو سلبية", "correlation")).toBeNull();
   expect(directionOf("توجد فروق إيجابية", "compare_groups")).toBeNull();
+  // The sign belongs to the relationship, and not to what is measured.
+  expect(directionOf("توجد علاقة بين التفكير الإيجابي والرضا", "correlation")).toBeNull();
+  expect(directionOf("كلما زاد التفكير الإيجابي قل القلق", "correlation")).toBeNull();
+  expect(directionOf("يوجد أثر إيجابي للتدريب في خفض القلق", "regression")).toBeNull();
+  expect(directionOf("يوجد أثر إيجابي للتدريب على الرضا", "regression")).toBe(1);
+  expect(directionOf("يؤثر التدريب إيجابًا في الرضا", "regression")).toBe(1);
+  expect(directionOf("There is a positive effect of training on the reduction of anxiety", "regression")).toBeNull();
+  expect(directionOf("Positive thinking is related to satisfaction", "correlation")).toBeNull();
+  expect(directionOf("Training has a positive effect on satisfaction", "regression")).toBe(1);
 });

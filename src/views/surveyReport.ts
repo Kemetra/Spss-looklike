@@ -39,7 +39,7 @@ export const SURVEY_TABLES: Record<string, Pair> = {
   meta_common: ["If the true effect were the same in every study", "لو كان الأثر الحقيقي واحدًا في كل الدراسات"],
   meta_spread: ["How much the studies differ", "مدى اختلاف الدراسات"],
   meta_without: ["The answer without each study", "النتيجة بدون كل دراسة"],
-  meta_small: ["Do small studies say something else? (Egger's test)", "هل تقول الدراسات الصغيرة شيئًا مختلفًا؟ (اختبار إيجر)"],
+  meta_small: ["Do small studies say something else?", "هل تقول الدراسات الصغيرة شيئًا مختلفًا؟"],
 };
 /** Points of a drawing: they say nothing that the other tables do not. */
 export const SURVEY_POINTS = ["trend_points"];
@@ -145,6 +145,8 @@ const WORDS: Record<string, Record<string, Pair>> = {
     common: ["Together (common effect)", "معًا (نموذج الأثر الواحد)"],
     between: ["Between the studies", "بين الدراسات"],
     egger: ["Egger's test", "اختبار إيجر"],
+    sizes: ["Egger's test, by the sizes of the groups", "اختبار إيجر حسب حجم المجموعات"],
+    peters: ["Peters' test", "اختبار بيترز"],
     new_low: ["A new study, from", "دراسة جديدة: من"],
     new_high: ["A new study, to", "دراسة جديدة: إلى"],
     z: ["z", "z"],
@@ -504,6 +506,10 @@ function describeStudies({ result, report, say, foot, find, notes, plain, pText,
     const numbers = `${ltr(`t(${plain("df", at(small, 0, "df"))}) = ${plain("t", at(small, 0, "t"))}`)}${comma}${pText(e)}`;
     if (e < 0.05) say(`Small studies give other effects than large ones (${numbers}). Small studies without a result may have stayed unpublished.`, `الدراسات الصغيرة تعطي آثارًا تختلف عن الكبيرة (${numbers}). وقد توجد دراسات صغيرة بلا نتيجة لم تُنشر.`);
     else say(`There is no sufficient evidence that small studies give other effects than large ones (${numbers}).`, `لا توجد أدلة كافية على أن الدراسات الصغيرة تعطي آثارًا تختلف عن الكبيرة (${numbers}).`);
+    const by = small.rows[0]?.label.key;
+    if (by === "sizes") foot("The error of a difference in standard deviations contains the difference itself, so the usual test of Egger finds a link where there is none. Here the sizes of the groups take its place.", "الخطأ المعياري للفرق بالانحراف المعياري يدخل فيه الفرق نفسه، لذلك قد يجد اختبار إيجر المعتاد ارتباطًا غير موجود. هنا حل محله حجم المجموعات.");
+    else if (by === "peters") foot("The error of an odds ratio contains the ratio itself, so the test of Peters is used: it compares the effects with the number of people.", "الخطأ المعياري لنسبة الأرجحية يدخل فيه النسبة نفسها، لذلك تم استخدام اختبار بيترز الذي يقارن الآثار بعدد الأشخاص.");
+    else if (e < 0.05 && kindOf(result) !== EFFECTS.correlations) foot("If these numbers are differences in standard deviations or odds ratios, this test can find a link where there is none, because the error contains the effect itself.", "إذا كانت هذه الأرقام فروقًا بالانحراف المعياري أو نسب أرجحية، فقد يجد هذا الاختبار ارتباطًا غير موجود، لأن الخطأ المعياري يدخل فيه الأثر نفسه.");
   } else say("Unpublished studies cannot be looked for with fewer than 10 studies.", "لا يمكن البحث عن أثر الدراسات غير المنشورة بأقل من 10 دراسات.");
   const [half] = notes("half_added");
   if (half) say(`Studies with a zero, where half a person was added to each cell: ${half}.`, `دراسات فيها صفر وأضيف نصف شخص إلى كل خلية فيها، وعددها ${ltr(half)}.`);

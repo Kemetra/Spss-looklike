@@ -57,13 +57,14 @@ fit_ols <- function(y, X) {
   df <- n - p - 1L
   ss_total <- sum((y - mean(y))^2)
   # What is left is rounding error, so tests on it would be noise.
-  if (sum(e^2) <= 1e-20 * ss_total) fail("perfect_fit")
+  if (sum(e^2) <= ROUNDING_ONLY * ss_total) fail("perfect_fit")
   XX <- chol2inv(qr.R(fit$qr))
   if (identical(opts$errors, "hc3")) {
     h <- hatvalues(fit)
     if (any(h > 1 - 1e-8)) fail("robust_unavailable")
     D <- cbind(1, X) * (e / (1 - h))
     V <- XX %*% crossprod(D) %*% XX
+    stop_without_errors(V, X, y)
   } else {
     V <- XX * sum(e^2) / df
   }
@@ -108,12 +109,6 @@ warn_about_sample <- function(fit) {
   if (fit$n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
-warn_about_overlap <- function(X) {
-  if (ncol(X) < 2L) return(invisible())
-  vif <- diag(solve(cor(X), tol = 1e-30))
-  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
-}
-
 # Every route from the factor to the result: X -> M1 -> Y, and with mediators in sequence also
 # X -> M1 -> M2 -> Y. A route is the positions of its mediators.
 routes <- function(k, serial) {
@@ -127,11 +122,16 @@ routes <- function(k, serial) {
 path_slopes <- function(S, k, serial) {
   q <- ncol(S)
   use <- seq_len(q - 1L)
+  x <- q - k - 1L
+  # A small group of a held factor can be missing from a sample. Its column then says nothing, and the
+  # rest of the equations stand without it.
+  held <- seq_len(x - 1L)[-1L]
+  empty <- held[(diag(S) - S[1L, ]^2 / S[1L, 1L])[held] <= 1e-10 * diag(S)[held]]
+  if (length(empty) > 0L) return(path_slopes(S[-empty, -empty, drop = FALSE], k, serial))
   R <- suppressWarnings(tryCatch(chol(S[use, use, drop = FALSE]), error = function(e) NULL))
   # A predictor that the others explain completely in this sample has no slope of its own. The
   # result may be explained completely: its slopes are still known.
   if (is.null(R) || any(diag(R)^2 < 1e-10 * diag(S)[use])) return(NULL)
-  x <- q - k - 1L
   m <- x + seq_len(k)
   before <- function(j) seq_len(if (serial) j - 1L else x)
   slopes <- matrix(0, q, k + 1L)
@@ -396,6 +396,7 @@ ask <- function(data) {
     e <- estimate(fit, points[[i]])
     put("expected", c("from", "to")[[i]], expected = e$b, se = e$se, ci_low = e$ci_low, ci_high = e$ci_high)
   }
+  warn_about_exact(fit$r2, y)
   warn_about_overlap(fit$X)
   warn_about_sample(fit)
 }

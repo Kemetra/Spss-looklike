@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
 
@@ -265,9 +266,12 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
     );
   }
   if (find("pls_power")) {
+    const sides = byNewRules(result)
+      ? [", for tests to both sides like all the tests here. SmartPLS prints the numbers for one side, which are smaller: its 5% level is the 10% level of a test to both sides", "، لاختبار من الاتجاهين مثل كل الاختبارات هنا. برنامج SmartPLS يعرض أرقام الاتجاه الواحد، وهي أقل: مستوى 5% فيه يساوي مستوى 10% في اختبار الاتجاهين"]
+      : [", for a test to one side", "، لاختبار من اتجاه واحد"];
     note(
-      "Power and the number needed use the inverse square root method (Kock & Hadaya, 2018). Power that is calculated from the same result says little more than its p-value. For a new study, use the number needed.",
-      "القوة الإحصائية والعدد المطلوب بطريقة الجذر التربيعي العكسي (Kock & Hadaya, 2018). القوة المحسوبة من نفس النتيجة لا تضيف كثيرًا إلى قيمتها الاحتمالية، والعدد المطلوب يفيد في التخطيط لدراسة جديدة.",
+      `Power and the number needed use the inverse square root method (Kock & Hadaya, 2018)${sides[0]}. Power that is calculated from the same result says little more than its p-value. For a new study, use the number needed.`,
+      `القوة الإحصائية والعدد المطلوب بطريقة الجذر التربيعي العكسي (Kock & Hadaya, 2018)${sides[1]}. القوة المحسوبة من نفس النتيجة لا تضيف كثيرًا إلى قيمتها الاحتمالية، والعدد المطلوب يفيد في التخطيط لدراسة جديدة.`,
     );
   }
   if (find("pls_items_seen")) {

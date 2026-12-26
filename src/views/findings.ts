@@ -1,9 +1,11 @@
 import { isMust } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
 import { mixedRow } from "./moreReport";
+import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { words } from "./thesisNumbers";
 
 /** What a saved result says about one question: the numbers that a decision about a hypothesis rests on. */
@@ -24,6 +26,12 @@ export interface Finding {
   about: string;
   /** Used when the text of the hypothesis does not point at another one. */
   main: boolean;
+  /** The size of the effect, such as "d = -0.040", where the statistic alone does not tell it. */
+  size?: string;
+  /** The 95% interval of the difference, the relationship or the slope. */
+  interval?: string;
+  /** For three groups or more: who they are, and every pair of them. */
+  groups?: { all: { key: string; name: string }[]; pairs: PairFound[] };
 }
 
 type Locale = "ar" | "en";
@@ -194,7 +202,7 @@ export function testKey(result: DataAnalysisResult): string | null {
 
 /** Whether robust standard errors were asked for, in an analysis that uses them. */
 export const isRobust = (result: DataAnalysisResult) =>
-  result.robust === true && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
+  result.robust === true && ["regression", "blocks", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
 
 /** The test behind a result, in words. */
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
@@ -203,6 +211,19 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
   const at = locale === "ar" ? 1 : 0;
   return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : "");
 }
+
+/** The letters that stand for the effect sizes of the tests. */
+const SIZES: Record<string, string> = {
+  cohen_d: "d",
+  cohen_dz: "dz",
+  eta_squared: "η²",
+  partial_eta_squared: "ηp²",
+  epsilon_squared: "ε²",
+  rank_biserial: "r_rb",
+  matched_rank_biserial: "r_rb",
+  kendall_w: "W",
+  cramer_v: "V",
+};
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);
 
@@ -230,24 +251,62 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   const byP = (p: number | null, f: Omit<Parameters<typeof add>[0], "clear" | "stat">, ...parts: (string | null)[]) => {
     if (p !== null) add({ ...f, clear: p < 0.05, stat: stat(...parts, pPart(p)) });
   };
-  const byInterval = (t: ResultTable, i: number, low: string, high: string, f: Omit<Parameters<typeof add>[0], "clear" | "stat" | "sign">, size: "b" | "beta" = "b") => {
+  /** "95% CI [-0.346, 0.279]", with the name and the value of what it belongs to where the statistic does not hold them. */
+  const ci = (t: ResultTable | undefined, row: number | string, key: string, of: { name: string; column: string } | null = null, [low, high] = ["ci_low", "ci_high"]) => {
+    const [from, to, value] = [cell(t, row, low), cell(t, row, high), of && cell(t, row, of.column)];
+    if (from === null || to === null) return {};
+    const range = ltr(`95% CI [${formatNumber(key, from)}, ${formatNumber(key, to)}]`);
+    return { interval: of && value !== null ? `${of.name} ${ltr(formatNumber(key, value))}${L(", ", "، ")}${range}` : range };
+  };
+  const gap = { name: L("difference", "الفرق"), column: "diff" };
+  /** The effect size of the main test, from its own table. */
+  const mainSize = (): { size?: string } => {
+    const t = find(result, "effect_size");
+    const texts = t?.rows.flatMap(({ label }, i) => {
+      const v = cell(t, i, "value");
+      return v === null || !SIZES[label.key] ? [] : [`${SIZES[label.key]} = ${formatNumber(label.key, v)}`];
+    });
+    return texts && texts.length > 0 ? { size: ltr(texts.join(", ")) } : {};
+  };
+  const several = (all: { key: string; name: string }[], pairs: PairFound[]) => (all.length > 2 && pairs.length > 0 ? { groups: { all, pairs } } : {});
+  const groupsOf = (id: string) => find(result, id)?.rows.filter((r) => r.label.names.length > 0).map((r) => ({ key: r.label.key, name: r.label.names.join(" - ") })) ?? [];
+  const byInterval = (t: ResultTable, i: number, low: string, high: string, f: Omit<Parameters<typeof add>[0], "clear" | "stat" | "sign">, size: "b" | "beta" | "r" = "b") => {
     const [b, from, to] = [size, low, high].map((c) => cell(t, i, c));
     if (b === null || from === null || to === null) return;
     const range = `[${formatNumber("b", from)}, ${formatNumber("b", to)}]`;
-    add({ ...f, sign: signOf(b), clear: from > 0 || to < 0, stat: ltr(`${size === "b" ? "B" : "β"} = ${formatNumber("b", b)}, 95% CI ${range}`) });
+    add({ ...f, sign: signOf(b), clear: from > 0 || to < 0, stat: ltr(`${{ b: "B", beta: "β", r: "r" }[size]} = ${formatNumber("b", b)}, 95% CI ${range}`) });
   };
   const namesOf = (id: string) => find(result, id)?.rows.map((r) => r.label.names.join(" - ")).filter(Boolean) ?? [];
   const higher = (a: string, b: string): [string, string] => [L(`${quote(b)} is higher`, `${quote(b)} أعلى`), L(`${quote(a)} is higher`, `${quote(a)} أعلى`)];
   const effect = cell(find(result, "effect_size"), 0, "value");
 
+  /** One line of a linear model: a quantity, or a group against the group it is compared with. `spare`: the degrees of freedom of its t. */
+  const oneFactor = (t: ResultTable, i: number, spare: number | null) => {
+    const { key, names } = t.rows[i].label;
+    const [name, b] = [names.join(" - "), cell(t, i, "b")];
+    const base = key.includes("=") ? comparedWith(result, key) : undefined;
+    const what = base === undefined ? quote(name) : L(`${quote(name)} against ${quote(base)}`, `${quote(name)} مقابل ${quote(base)}`);
+    const label = base === undefined ? L(`${what} with ${quote(outcome)}`, `${what} مع ${quote(outcome)}`) : `${quote(outcome)}: ${what}`;
+    byP(cell(t, i, "p"), { key: `factor:${key}`, names: [name, outcome], main: false, label: `${label}${L(", the other factors held constant", "، بتثبيت باقي العوامل")}`, sign: signOf(b), directions: base === undefined ? together : higher(names.at(-1)!, base), ...ci(t, i, "b") }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [spare]));
+  };
+  /** A category with several groups, tested as one factor. */
+  const wholeFactors = (id: string) => {
+    const t = find(result, id);
+    t?.rows.forEach((row, i) => {
+      if ((cell(t, i, "df1") ?? 1) < 2) return;
+      const name = row.label.names.join(" - ");
+      byP(cell(t, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} as a whole with ${quote(outcome)}, the other factors held constant`, `${quote(name)} ككل مع ${quote(outcome)}، بتثبيت باقي العوامل`) }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("sr²", "r2", cell(t, i, "r2_alone")));
+    });
+  };
+
   if (result.analysis === "compare_groups") {
     const groups = namesOf(find(result, "group_stats") ? "group_stats" : "group_ranks");
     const [a = "", b = ""] = groups;
-    const two = { key: "groups", names: [outcome, result.group ?? "", ...groups], label: L(`${outcome}: ${a} against ${b}`, `${outcome}: ${a} مقابل ${b}`), directions: higher(a, b) };
-    const many = { key: "groups", names: [outcome, result.group ?? "", ...groups], label: L(`${outcome} by ${result.group}`, `${outcome} حسب ${result.group}`) };
+    const two = { key: "groups", names: [outcome, result.group ?? "", ...groups], label: L(`${outcome}: ${a} against ${b}`, `${outcome}: ${a} مقابل ${b}`), directions: higher(a, b), ...mainSize() };
+    const many = { key: "groups", names: [outcome, result.group ?? "", ...groups], label: L(`${outcome} by ${result.group}`, `${outcome} حسب ${result.group}`), ...mainSize(), ...several(groupsOf(find(result, "group_stats") ? "group_stats" : "group_ranks"), pairsOf(pairsTable(result))) };
     const [t, welch, ranks, kruskal] = ["t_test", "welch_anova", "mann_whitney", "kruskal"].map((id) => find(result, id));
-    if (t) byP(cell(t, 0, "p"), { ...two, sign: signOf(cell(t, 0, "diff")) }, part("t", "t", cell(t, 0, "t"), [cell(t, 0, "df")]));
-    if (welch) byP(cell(welch, 0, "p"), many, part("F", "f", cell(welch, 0, "f"), [cell(welch, 0, "df1"), cell(welch, 0, "df2")]));
+    if (t) byP(cell(t, 0, "p"), { ...two, sign: signOf(cell(t, 0, "diff")), ...ci(t, 0, "diff", gap) }, part("t", "t", cell(t, 0, "t"), [cell(t, 0, "df")]));
+    if (welch) byP(cell(welch, 0, "p"), { ...many, ...ci(find(result, "effect_size"), 0, "eta_squared") }, part("F", "f", cell(welch, 0, "f"), [cell(welch, 0, "df1"), cell(welch, 0, "df2")]));
     if (ranks) byP(cell(ranks, 0, "p_exact") ?? cell(ranks, 0, "p"), { ...two, sign: signOf(effect) }, part("U", "u", cell(ranks, 0, "u")), part("Z", "z", cell(ranks, 0, "z")));
     if (kruskal) byP(cell(kruskal, 0, "p"), many, part("H", "h", cell(kruskal, 0, "h"), [cell(kruskal, 0, "df")]));
   }
@@ -255,10 +314,10 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   if (result.analysis === "repeated") {
     const names = namesOf(find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians");
     const [a = "", b = ""] = names;
-    const two = { key: "same_people", names, label: L(`${a} against ${b}, the same people`, `${a} مقابل ${b} عند نفس الأشخاص`), directions: higher(a, b) };
-    const many = { key: "same_people", names, label: L(`${names.join(", ")}, the same people`, `${names.join("، ")} عند نفس الأشخاص`) };
+    const two = { key: "same_people", names, label: L(`${a} against ${b}, the same people`, `${a} مقابل ${b} عند نفس الأشخاص`), directions: higher(a, b), ...mainSize() };
+    const many = { key: "same_people", names, label: L(`${names.join(", ")}, the same people`, `${names.join("، ")} عند نفس الأشخاص`), ...mainSize(), ...several(groupsOf(find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians"), pairsOf(pairsTable(result))) };
     const [paired, anova, wilcoxon, friedman] = ["paired_test", "repeated_anova", "wilcoxon", "friedman"].map((id) => find(result, id));
-    if (paired) byP(cell(paired, 0, "p"), { ...two, sign: signOf(cell(paired, 0, "diff")) }, part("t", "t", cell(paired, 0, "t"), [cell(paired, 0, "df")]));
+    if (paired) byP(cell(paired, 0, "p"), { ...two, sign: signOf(cell(paired, 0, "diff")), ...ci(paired, 0, "diff", gap) }, part("t", "t", cell(paired, 0, "t"), [cell(paired, 0, "df")]));
     const gg = "greenhouse_geisser";
     if (anova) byP(cell(anova, gg, "p"), many, part("F", "f", cell(anova, gg, "f"), [cell(anova, gg, "df1"), cell(anova, gg, "df2")]));
     if (wilcoxon) byP(cell(wilcoxon, 0, "p_exact") ?? cell(wilcoxon, 0, "p"), { ...two, sign: signOf(effect) }, part("Z", "z", cell(wilcoxon, 0, "z")));
@@ -270,16 +329,16 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, "chi_square") ?? find(result, "mcnemar");
     const change = find(result, "share_change")?.rows[0]?.label.names;
     const names = change ?? [outcome, result.group ?? ""];
-    if (row) byP(cell(t, row, "p"), { key: "categories", names, label: names.map(quote).join(" × ") }, part("χ²", "chi2", cell(t, row, "chi2"), [cell(t, row, "df")]));
+    if (row) byP(cell(t, row, "p"), { key: "categories", names, label: names.map(quote).join(" × "), ...mainSize() }, part("χ²", "chi2", cell(t, row, "chi2"), [cell(t, row, "df")]));
   }
 
   if (result.analysis === "correlation") {
     const t = find(result, "correlation_pairs");
     const col = t?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
     t?.rows.forEach((row, i) => {
-      const r = cell(t, i, "r");
+      const [r, n] = [cell(t, i, "r"), cell(t, i, "n")];
       const names = row.label.names;
-      byP(cell(t, i, col), { key: row.label.key, names, about: ["correlation", ...[...names].sort()].join("|"), label: names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part(result.method === "kendall" ? "τb" : "r", "r", r));
+      byP(cell(t, i, col), { key: row.label.key, names, about: ["correlation", ...[...names].sort()].join("|"), label: names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together, ...ci(t, i, "r") }, part({ kendall: "τb", spearman: "ρ" }[result.method as string] ?? "r", "r", r, n === null || result.method === "kendall" ? [] : [n - 2]), result.method === "kendall" ? part("n", "n", n) : null);
     });
   }
 
@@ -288,11 +347,10 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const f = result.robust ? [cell(test, 0, "df1"), cell(test, 0, "df2")] : [cell(test, 0, "df"), cell(test, 1, "df")];
     const factors = t?.rows.filter((r) => r.label.key !== "constant") ?? [];
     byP(cell(test, 0, "p"), { key: "model", names: [outcome, ...factors.flatMap((r) => r.label.names)], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(test, 0, "f"), f), part("R²", "r2", cell(find(result, "model"), 0, "r2")));
+    wholeFactors("factor_shares");
     t?.rows.forEach((row, i) => {
       if (row.label.key === "constant") return;
-      const b = cell(t, i, "b");
-      const name = row.label.names.join(" - ");
-      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
+      oneFactor(t, i, f[1]);
     });
   }
 
@@ -305,7 +363,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const ends = [result.model?.focal ?? "", outcome];
     for (const [key, label] of [["total_effect", L("Total relationship", "العلاقة الكلية")], ["direct_effect", L("Direct relationship", "العلاقة المباشرة")]] as const) {
       const b = cell(effects, key, "b");
-      byP(cell(effects, key, "p"), { key, names: ends, main: false, about: `mediation|${key}|${ends.join("|")}`, label: `${label}: ${route(ends)}`, sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(effects, key, "t")));
+      byP(cell(effects, key, "p"), { key, names: ends, main: false, about: `mediation|${key}|${ends.join("|")}`, label: `${label}: ${route(ends)}`, sign: signOf(b), directions: together, ...ci(effects, key, "b") }, part("B", "b", b), part("t", "t", cell(effects, key, "t")));
     }
   }
 
@@ -319,7 +377,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const [direct, indirect, groups] = ["pls_paths", "pls_indirect", "pls_group_paths"].map((id) => find(result, id));
     direct?.rows.forEach((row, i) => {
       const b = cell(direct, i, "b");
-      byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
+      byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together, ...ci(direct, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
     });
     indirect?.rows.forEach((row, i) =>
       byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }),
@@ -333,7 +391,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const [direct, indirect, joined] = ["sem_paths", "sem_indirect", "sem_joined"].map((id) => find(result, id));
     direct?.rows.forEach((row, i) => {
       const beta = cell(direct, i, "beta");
-      byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(beta), directions: together }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
+      const path = { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), directions: together };
+      // The interval from repeated samples holds for answers that are not normal, and the usual P does not.
+      const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(direct, i, c));
+      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(direct, i, "boot_low", "boot_high", path, "beta");
+      else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ["boot_low", "boot_high"]) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
     });
     // The intervals belong to the standardised values.
     indirect?.rows.forEach((row, i) =>
@@ -343,7 +406,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");
       // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
-      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+      const pair = { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), directions: together };
+      const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(joined, i, c));
+      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(joined, i, "boot_low", "boot_high", pair, "r");
+      else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ["boot_low", "boot_high"]) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
   }
 
@@ -368,7 +435,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     byP(overall, { key: "model", names, main: !read, label: L(`${quote(a)} and ${quote(b)} together with ${quote(outcome)}`, `${quote(a)} و${quote(b)} معًا مع ${quote(outcome)}`) }, part("F", "f", cell(tests, "both_people", "f"), [cell(tests, "both_people", "df1"), cell(tests, "both_people", "df2")]), part("R²", "r2", cell(tests, "both_people", "r2")));
     const line = (key: string, label: string, directions: [string, string], about = names, main = false) => {
       const v = cell(lines, key, "b");
-      byP(cell(lines, key, "p"), { key, names: about, main, about: `agreement|${key}|${about.join("|")}`, label, sign: signOf(v), directions }, part("B", "b", v), part("t", "t", cell(lines, key, "t")));
+      byP(cell(lines, key, "p"), { key, names: about, main, about: `agreement|${key}|${about.join("|")}`, label, sign: signOf(v), directions, ...ci(lines, key, "b") }, part("B", "b", v), part("t", "t", cell(lines, key, "t")));
     };
     if (read) {
       line("differ_curve", L(`${quote(outcome)} as ${quote(a)} and ${quote(b)} move apart`, `${quote(outcome)} كلما ابتعد ${quote(a)} عن ${quote(b)}`), [L("It is lower: agreement is better", "يقل: الاتفاق أفضل"), L("It is higher: agreement is worse", "يزيد: الاتفاق أسوأ")], names, true);
@@ -390,7 +457,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const parts: [string, string][] = bent ? [["before_turn", L("before the point", "قبل النقطة")], ["after_turn", L("after the point", "بعد النقطة")]] : [["whole_line", L("on the whole", "إجمالًا")]];
     for (const [key, where] of parts) {
       const b = cell(slopes, key, "b");
-      byP(cell(slopes, key, "p"), { key, names, main: false, about: `turning|${key}|${names.join("|")}`, label: L(`${quote(x)} with ${quote(outcome)}, ${where}`, `${quote(x)} مع ${quote(outcome)}، ${where}`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(slopes, key, "t")));
+      byP(cell(slopes, key, "p"), { key, names, main: false, about: `turning|${key}|${names.join("|")}`, label: L(`${quote(x)} with ${quote(outcome)}, ${where}`, `${quote(x)} مع ${quote(outcome)}، ${where}`), sign: signOf(b), directions: together, ...ci(slopes, key, "b") }, part("B", "b", b), part("t", "t", cell(slopes, key, "t")));
     }
   }
 
@@ -412,7 +479,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const directions: [string, string] = [L(`${quote(event)} is less likely`, `احتمال ${quote(event)} أقل`), L(`${quote(event)} is more likely`, `احتمال ${quote(event)} أكبر`)];
       byP(
         cell(t, i, "p"),
-        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}، بتثبيت باقي العوامل`), ...(b !== null && { sign: signOf(b), directions }) },
+        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}، بتثبيت باقي العوامل`), ...(b !== null && { sign: signOf(b), directions }), ...ci(t, i, "odds", null, ["odds_low", "odds_high"]) },
         part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
         part(L("odds ratio", "نسبة الأرجحية"), "odds", odds),
       );
@@ -435,7 +502,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
         : own
           ? L(`${outcome} by ${names[0]}${constant}`, `${outcome} حسب ${names[0]}${constant}`)
           : L(`${quote(names[0])} with ${quote(outcome)}, inside the same group`, `${quote(names[0])} مع ${quote(outcome)} داخل المجموعة نفسها`);
-      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+      const pairs = own && !both ? pairsOf(pairsTable(result)).filter((x) => x.higher.key.startsWith(`${row.label.key}=`)) : [];
+      const all = groupsOf("adjusted_means").filter((g) => g.key.startsWith(`${row.label.key}=`));
+      const [a, b] = all;
+      const way = all.length === 2 && pairs.length === 1 ? { sign: pairs[0].higher.key === a.key ? (1 as const) : (-1 as const), directions: higher(a.name, b.name) } : several(all, pairs);
+      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
     });
   }
 
@@ -453,7 +524,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, "twice");
     const names = t?.rows[0]?.label.names ?? [];
     const r = cell(t, 0, "r");
-    byP(cell(t, 0, "p"), { key: "twice", names, label: L(`${names.map(quote).join(" with ")}, the same people twice`, `${names.map(quote).join(" مع ")}، نفس الأشخاص مرتين`), sign: signOf(r), directions: together }, part("r", "r", r));
+    byP(cell(t, 0, "p"), { key: "twice", names, label: L(`${names.map(quote).join(" with ")}, the same people twice`, `${names.map(quote).join(" مع ")}، نفس الأشخاص مرتين`), sign: signOf(r), directions: together, ...ci(t, 0, "r") }, part("r", "r", r, [(cell(t, 0, "n") ?? 2) - 2]));
   }
 
   if (result.analysis === "mixed_design") {
@@ -465,13 +536,22 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       ["times", L("The times, all groups together", "المرات، لكل المجموعات معًا"), false],
       ["groups", L(`The groups of ${quote(by)}, all times together`, `مجموعات ${quote(by)}، لكل المرات معًا`), false],
     ];
+    const differences = find(result, "mixed_differences");
+    const only = differences?.rows.length === 1 ? differences.rows[0].label.names : null;
     for (const [key, label, main] of effects) {
       const i = mixedRow(t, key);
-      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+      const way = main && only ? { sign: signOf(cell(differences, 0, "diff")), directions: [L(`${quote(only[3])} rose more`, `${quote(only[3])} ارتفعت أكثر`), L(`${quote(only[2])} rose more`, `${quote(only[2])} ارتفعت أكثر`)] as [string, string] } : {};
+      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")), main && only ? part("d", "d", cell(differences, 0, "d")) : null);
+    }
+    if (!only) {
+      differences?.rows.forEach((row, i) => {
+        const [from = "", to = "", one = "", other = ""] = row.label.names;
+        byP(cell(differences, i, "p_holm"), { key: `difference:${row.label.key}`, names: [one, other, from, to], main: false, label: L(`${from} to ${to}: the change of ${one} against that of ${other}`, `من ${from} إلى ${to}: تغير ${one} مقابل تغير ${other}`), sign: signOf(cell(differences, i, "diff")), directions: higher(one, other) }, part("t", "t", cell(differences, i, "t"), [cell(differences, i, "df")]), part("d", "d", cell(differences, i, "d")));
+      });
     }
     changes?.rows.forEach((row, i) => {
       const [group = "", from = "", to = ""] = row.label.names;
-      byP(cell(changes, i, "p_holm"), { key: `change:${row.label.key}`, names: [group, from, to], main: false, label: L(`${group}: ${to} against ${from}`, `${group}: ${to} مقابل ${from}`), sign: signOf(cell(changes, i, "diff")), directions: higher(to, from) }, part("t", "t", cell(changes, i, "t"), [cell(changes, i, "df")]));
+      byP(cell(changes, i, "p_holm"), { key: `change:${row.label.key}`, names: [group, from, to], main: false, label: L(`${group}: ${to} against ${from}`, `${group}: ${to} مقابل ${from}`), sign: signOf(cell(changes, i, "diff")), directions: higher(to, from), ...ci(changes, i, "diff", gap) }, part("t", "t", cell(changes, i, "t"), [cell(changes, i, "df")]));
     });
   }
 
@@ -487,11 +567,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
         part("ΔR²", "r2", cell(steps, i, "r2_added")),
       );
     });
-    factors.forEach(({ row, i }) => {
-      const name = row.label.names.join(" - ");
-      const b = cell(t, i, "b");
-      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
-    });
+    wholeFactors("block_shares");
+    factors.forEach(({ i }) => oneFactor(t!, i, cell(steps, last - 1, "df2")));
   }
 
   if (result.analysis === "partial") {
@@ -500,7 +577,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     t?.rows.forEach((row, i) => {
       const names = row.label.names;
       const r = cell(t, i, "r_partial");
-      byP(cell(t, i, "p_holm") ?? cell(t, i, "p"), { key: `pair:${row.label.key}`, names, label: L(`${names.map(quote).join(" with ")}, ${held} held constant`, `${names.map(quote).join(" مع ")}، بتثبيت ${held}`), sign: signOf(r), directions: together }, part(result.method === "spearman" ? "ρ" : "r", "r", r, [cell(t, i, "df")]));
+      byP(cell(t, i, "p_holm") ?? cell(t, i, "p"), { key: `pair:${row.label.key}`, names, label: L(`${names.map(quote).join(" with ")}, ${held} held constant`, `${names.map(quote).join(" مع ")}، بتثبيت ${held}`), sign: signOf(r), directions: together, ...ci(t, i, "r") }, part(result.method === "spearman" ? "ρ" : "r", "r", r, [cell(t, i, "df")]));
     });
   }
 
@@ -510,17 +587,18 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     means?.rows.forEach((row, i) => {
       const name = row.label.names[0] ?? row.label.key;
       const known = String(cell(means, i, "known"));
-      byP(cell(means, i, "p_holm") ?? cell(means, i, "p"), { key: `known:${row.label.key}`, names: [name], label: L(`${name} against ${known}`, `${name} مقابل ${known}`), sign: signOf(cell(means, i, "diff")), directions: sides }, part("t", "t", cell(means, i, "t"), [cell(means, i, "df")]));
+      byP(cell(means, i, "p_holm") ?? cell(means, i, "p"), { key: `known:${row.label.key}`, names: [name], label: L(`${name} against ${known}`, `${name} مقابل ${known}`), sign: signOf(cell(means, i, "diff")), directions: sides, ...ci(means, i, "diff", gap), size: stat(part("d", "cohen_d", cell(means, i, "cohen_d"))) }, part("t", "t", cell(means, i, "t"), [cell(means, i, "df")]));
     });
     if (share) {
       const answer = share.rows[0].label.names.join(" - ");
       const [here, known] = ["share_percent", "known_percent"].map((c) => cell(share, 0, c) ?? 0);
-      byP(cell(share, 0, "p"), { key: "known_share", names: [outcome, answer], label: L(`${quote(answer)} in ${quote(outcome)} against ${formatNumber("percent", known)}%`, `${quote(answer)} في ${quote(outcome)} مقابل ${formatNumber("percent", known)}%`), sign: signOf(here - known), directions: sides }, `${formatNumber("percent", here)}%`);
+      byP(cell(share, 0, "p"), { key: "known_share", names: [outcome, answer], label: L(`${quote(answer)} in ${quote(outcome)} against ${formatNumber("percent", known)}%`, `${quote(answer)} في ${quote(outcome)} مقابل ${formatNumber("percent", known)}%`), sign: signOf(here - known), directions: sides, ...ci(share, 0, "percent", null, ["low_percent", "high_percent"]) }, `${formatNumber("percent", here)}%`);
     }
   }
 
   /** One finding for each line of a table of coefficients, but for the constant. */
   const factorsOf = (id: string, ratio: string, ratioName: string, directions: [string, string], say: (name: string) => string) => {
+    const limits: [string, string] = { odds: ["odds_low", "odds_high"], rate_ratio: ["ratio_low", "ratio_high"], hazard_ratio: ["hazard_low", "hazard_high"] }[ratio] as [string, string];
     const t = find(result, id);
     t?.rows.forEach((row, i) => {
       if (row.label.key.endsWith("constant")) return;
@@ -528,7 +606,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const name = laterRow(id, row.label, locale) ?? row.label.names.join(" - ");
       byP(
         cell(t, i, "p"),
-        { key: `factor:${row.label.key}`, names: [...row.label.names, outcome], main: false, label: say(name), ...(b !== null && { sign: signOf(b), directions }) },
+        { key: `factor:${row.label.key}`, names: [...row.label.names, outcome], main: false, label: say(name), ...(b !== null && { sign: signOf(b), directions }), ...ci(t, i, ratio, null, limits) },
         part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
         part(ratioName, ratio, cell(t, i, ratio)),
       );
@@ -583,7 +661,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     });
     gaps?.rows.forEach((row, i) => {
       const [name = "", a = "", b = ""] = row.label.names;
-      byP(cell(gaps, i, "p_holm") ?? cell(gaps, i, "p"), { key: `gap:${row.label.key}`, names: [name, by, a, b], main: false, label: L(`${name}: ${a} against ${b}, with weights`, `${name}: ${a} مقابل ${b}، بالأوزان`), sign: signOf(cell(gaps, i, "diff")), directions: higher(a, b) }, part(L("difference", "الفرق"), "diff", cell(gaps, i, "diff")));
+      byP(cell(gaps, i, "p_holm") ?? cell(gaps, i, "p"), { key: `gap:${row.label.key}`, names: [name, by, a, b], main: false, label: L(`${name}: ${a} against ${b}, with weights`, `${name}: ${a} مقابل ${b}، بالأوزان`), sign: signOf(cell(gaps, i, "diff")), directions: higher(a, b), ...ci(gaps, i, "diff") }, part(L("difference", "الفرق"), "diff", cell(gaps, i, "diff")));
     });
   }
 
@@ -676,13 +754,13 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const y = row.label.names[0] ?? row.label.key;
       const f = { key: `outcome:${row.label.key}`, names: [y, by] };
       const p = cell(tests, i, "p_holm");
-      if (cell(tests, i, "t") !== null) byP(p, { ...f, label: L(`${y}: ${a} against ${b}`, `${y}: ${a} مقابل ${b}`), sign: signOf(cell(tests, i, "diff")), directions: higher(a, b) }, part("t", "t", cell(tests, i, "t"), [cell(tests, i, "df")]));
-      else byP(p, { ...f, label: L(`${y} by ${by}`, `${y} حسب ${by}`) }, part("F", "f", cell(tests, i, "f"), [cell(tests, i, "df1"), cell(tests, i, "df2")]));
+      if (cell(tests, i, "t") !== null) byP(p, { ...f, label: L(`${y}: ${a} against ${b}`, `${y}: ${a} مقابل ${b}`), sign: signOf(cell(tests, i, "diff")), directions: higher(a, b), size: stat(part("d", "cohen_d", cell(tests, i, "cohen_d"))), ...ci(tests, i, "diff", gap) }, part("t", "t", cell(tests, i, "t"), [cell(tests, i, "df")]));
+      else byP(p, { ...f, label: L(`${y} by ${by}`, `${y} حسب ${by}`), size: stat(part("η²", "eta_squared", cell(tests, i, "eta_squared"))) }, part("F", "f", cell(tests, i, "f"), [cell(tests, i, "df1"), cell(tests, i, "df2")]));
     });
     relations?.rows.forEach((row, i) => {
       const y = row.label.names[0] ?? row.label.key;
       const r = cell(relations, i, "r");
-      byP(cell(relations, i, "p_holm"), { key: `outcome:${row.label.key}`, names: [by, y], label: L(`${quote(by)} with ${quote(y)}`, `${quote(by)} مع ${quote(y)}`), sign: signOf(r), directions: together }, part("r", "r", r, [(cell(relations, i, "n") ?? 2) - 2]));
+      byP(cell(relations, i, "p_holm"), { key: `outcome:${row.label.key}`, names: [by, y], label: L(`${quote(by)} with ${quote(y)}`, `${quote(by)} مع ${quote(y)}`), sign: signOf(r), directions: together, ...ci(relations, i, "r") }, part("r", "r", r, [(cell(relations, i, "n") ?? 2) - 2]));
     });
     adjusted(out);
   }
@@ -695,7 +773,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const b = cell(t, i, "b");
       const name = row.label.names.join(" - ");
       const where = side === "within" ? L(", inside a place", "، داخل المكان") : side === "between" ? L(", between places", "، بين الأماكن") : "";
-      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, about: [result.analysis, side ?? "", name, outcome].join("|"), label: `${L(`${quote(name)} with ${quote(outcome)}`, `${quote(name)} مع ${quote(outcome)}`)}${where}${held}`, sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [cell(t, i, "df")]));
+      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, about: [result.analysis, side ?? "", name, outcome].join("|"), label: `${L(`${quote(name)} with ${quote(outcome)}`, `${quote(name)} مع ${quote(outcome)}`)}${where}${held}`, sign: signOf(b), directions: together, ...ci(t, i, "b") }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [cell(t, i, "df")]));
     });
 
   if (result.analysis === "nested") {

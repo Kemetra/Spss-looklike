@@ -361,6 +361,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("predictors", vars);
             let steps: Vec<String> = more.steps.iter().map(usize::to_string).collect();
             asked.push("steps", &steps);
+            if req.robust {
+                asked.push("errors", &["hc3"]);
+            }
             asked.push_categories(vars.iter())?;
         }
         AnalysisKind::Partial => {

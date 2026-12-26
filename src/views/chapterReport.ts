@@ -32,6 +32,9 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const d = documentText(locale, chapter.feminine);
   const comma = locale === "ar" ? "، " : ", ";
   const voice = (text: string) => keepTogether(inThesisVoice(text, locale));
+  /** Numbers one after the other. Where the next one begins with a word of Arabic, so does its comma. */
+  const numbersOf = (texts: (string | undefined)[]) =>
+    keepTogether(texts.filter(Boolean).reduce((all: string, x) => (all ? `${all}${/^\p{Script=Arabic}/u.test(x!) ? "، " : ", "}${x}` : x!), ""));
   const blocks: ReportBlock[] = [];
   const heading = (level: 2 | 3, text: string) => blocks.push({ type: "heading", level, text });
   const say = (text: string, tone?: "strong" | "note") => {
@@ -154,13 +157,16 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
       if (picked || !said.has(item.id)) sentences(item.result, picked ? chosen.map((f) => f.key) : null, locale).forEach((p) => say(voice(p)));
       said.add(item.id);
       // With one test, the sentence above holds its answer already; here are the numbers behind it.
-      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? f.label : d.result}: ${keepTogether(f.stat)}${comma}${f.clear ? d.clear : d.unclear}.`);
+      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? inThesisVoice(f.label, locale) : d.result}: ${numbersOf([f.stat, f.size, f.interval])}${comma}${f.clear ? d.clear : d.unclear}.`);
     }
 
-    const decision = decide(h.kind, linked);
+    const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
       say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
-      const stats = linked.flatMap((l) => l.chosen.map((f) => (l.chosen.length + linked.length > 2 ? `${f.label}: ${f.stat}` : f.stat)));
+      const stats = linked.flatMap((l) => l.chosen.map((f) => {
+        const numbers = numbersOf([f.stat, f.size]);
+        return l.chosen.length + linked.length > 2 ? `${inThesisVoice(f.label, locale)}: ${numbers}` : numbers;
+      }));
       summary.push([`${name}: ${h.text.trim()}`, [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(comma), stats.join(locale === "ar" ? "؛ " : "; "), d.short(decision)]);
     }
     const own = h.comment.split("\n").filter((line) => line.trim());

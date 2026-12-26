@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
+import { describePairs } from "./pairs";
 
 /** Words and sentences for the rank tests, the tests for the same people, and the tests for categories. */
 type Pair = readonly [en: string, ar: string];
@@ -126,10 +127,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const names = (id: string) => find(id)?.rows.map((r) => label(r.label)) ?? [];
   const pairsThatDiffer = (id: string) => {
     const t = find(id);
-    const col = t?.columns.findIndex((c) => c.key === "p_holm") ?? -1;
-    const pairs = t?.rows.filter((r) => (r.cells[col] ?? 1) < 0.05).map((r) => label(r.label)) ?? [];
-    if (pairs.length > 0) say(`The pairs that differ: ${pairs.join("; ")}.`, `الأزواج التي بينها فرق: ${pairs.join("، ")}.`);
-    else say("No single pair differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
+    if (!describePairs(t, { say, num, pText, ltr })) say("No single pair differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
     foot("The sentence about pairs uses the p-values adjusted for the number of comparisons (Holm).", "جملة الأزواج تعتمد على القيم الاحتمالية المعدلة حسب عدد المقارنات (هولم).");
     if (t?.columns.some((c) => c.key === "p_bonferroni")) {
       foot(

@@ -307,5 +307,6 @@ fn weights_bring_the_sample_to_the_shares_of_the_population() {
             "design_effect"
         ) > 1.0
     );
-    assert_eq!(code(by_column("V4")).0, "weight_not_positive");
+    // Its people with a weight of zero do not count.
+    assert!(value(&by_column("V4").unwrap(), "weight_summary", "weights", "n") < 100.0);
 }

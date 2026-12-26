@@ -70,13 +70,7 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         if from > done {
             found.push((all[done..from].iter().collect(), false));
         }
-        // "(p = .002)" is not cut at the end of a line.
-        let part = all[from..to].iter().collect::<String>();
-        let part = match part.contains(['=', '<', '>']) && part.chars().count() <= 60 {
-            true => part.replace(' ', "\u{a0}"),
-            false => part,
-        };
-        found.push((part, true));
+        found.push((whole_numbers(&all[from..to]), true));
         (done, at) = (to, to);
     }
     if done < all.len() {
@@ -85,9 +79,37 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     for (part, left) in &mut found {
         if !*left {
             *part = part.replace(ARROW, "\u{200f}←\u{200f}");
+            // Between two parts that are read from the left, a comma alone would join them into one.
+            if part.contains('،') && !part.chars().any(char::is_alphanumeric) {
+                *part = part.replace('،', "\u{200f}،\u{200f}");
+            }
         }
     }
     found
+}
+
+/// Numbers such as "(p = .002)" are not cut at the end of a line. A long row of them, such as
+/// "t(111.71) = -0.213, p = .831, d = -0.039", may go on after a comma, or a narrow column would
+/// cut it in the middle of a number.
+fn whole_numbers(part: &[char]) -> String {
+    if !part.iter().any(|c| ['=', '<', '>'].contains(c)) {
+        return part.iter().collect();
+    }
+    let long = part.len() > 24;
+    // Inside brackets that stand around all of it, a comma is still one between two numbers.
+    let around = i32::from(part[0] == '(' && part[part.len() - 1] == ')');
+    let mut open = 0_i32;
+    let mut out = String::new();
+    for (i, &c) in part.iter().enumerate() {
+        match c {
+            '(' | '[' => open += 1,
+            ')' | ']' => open -= 1,
+            _ => {}
+        }
+        let next = long && open == around && i > 0 && part[i - 1] == ',';
+        out.push(if c == ' ' && !next { '\u{a0}' } else { c });
+    }
+    out
 }
 
 /// The letters of a text without its marks. Inside a bracket of numbers, such as
@@ -454,6 +476,16 @@ mod tests {
         assert_eq!(with_marks(&format!("\u{200f}{route}")), route);
         assert_eq!(left("المسار: EASE ← الرضا ← STAY."), ["EASE", "STAY"]);
         assert_eq!(pieces("فرق (p = .643).")[1].0, "(p\u{a0}=\u{a0}.643)");
+        // A long row of numbers goes on after a comma, never inside a number or a bracket.
+        let parts =
+            pieces("الفرق: F(2, 76.772) = 6.960, p = .002، حجمه 95% [0.066, 0.934]، p = .020");
+        let row = "F(2,\u{a0}76.772)\u{a0}=\u{a0}6.960, p\u{a0}=\u{a0}.002";
+        assert_eq!(parts[1].0, row);
+        // Two parts that are read from the left stay two, one after the other from the right.
+        assert!(
+            parts.iter().any(|p| p.0 == "\u{200f}،\u{200f} " && !p.1),
+            "{parts:?}"
+        );
     }
 
     #[test]

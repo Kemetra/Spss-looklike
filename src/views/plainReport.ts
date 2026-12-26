@@ -63,10 +63,12 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     const known = rows.filter((r): r is { name: string; value: number } => r.value !== null).sort((a, b) => b.value - a.value);
     if (known.length < 2) return;
     const [high, low] = [known[0], known.at(-1)!];
+    /** Everyone who has this value: two groups can share the highest or the lowest one. */
+    const sharing = (value: number) => known.filter((r) => number(r.value) === number(value)).map((r) => quote(r.name)).join(L(" and ", " و"));
     if (clear) {
       say.push(L("There is a clear difference.", "يوجد فرق واضح."), chance);
       // Two middle values can be equal although the people differ.
-      if (high.value > low.value) say.push(L(`The highest is ${quote(high.name)} (${number(high.value)}), and the lowest is ${quote(low.name)} (${number(low.value)}).`, `الأعلى ${quote(high.name)} (${number(high.value)})، والأقل ${quote(low.name)} (${number(low.value)}).`));
+      if (number(high.value) !== number(low.value)) say.push(L(`Highest: ${sharing(high.value)} (${number(high.value)}). Lowest: ${sharing(low.value)} (${number(low.value)}).`, `الأعلى: ${sharing(high.value)} (${number(high.value)}). والأقل: ${sharing(low.value)} (${number(low.value)}).`));
       if (known.length > 2) say.push(L("This does not mean that each of them differs from every other.", "وهذا لا يعني أن كل واحد منها يختلف عن كل الباقين."));
     } else say.push(unclear);
   };

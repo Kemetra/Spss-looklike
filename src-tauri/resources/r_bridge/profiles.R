@@ -2,10 +2,12 @@
 # uses the helpers of both.
 #
 # Latent profile analysis: a mixture of normal distributions in which the columns are unrelated
-# inside a group and each column has one spread in all groups, fitted by the EM algorithm. The
+# inside a group and each column has one spread in all groups, fitted by the EM algorithm. Columns with
+# few different answers enter by the share of each answer, as in latent class analysis. The
 # comparison with other columns allows for the uncertainty about who belongs where, by the method of
 # Bolck, Croon and Hagenaars (2004) with the corrections of Vermunt (2010). The bootstrap test is
-# that of McLachlan (1987). Written from the published formulas.
+# that of McLachlan (1987). The algorithm is slow where groups overlap, so three of its steps are
+# drawn out into one longer step (Varadhan and Roland, 2008). Written from the published formulas.
 
 PROFILE_SEED <- 20251225L
 MOST_PROFILES <- 6L
@@ -13,61 +15,138 @@ MOST_PROFILES <- 6L
 ENOUGH_FOR_PROFILES <- 500L
 SMALLEST_SHARE <- 0.05
 
+# A column with few different answers, such as one question from 1 to 5, is described by the share of
+# each answer in a group. A curve could shrink onto a single answer there, and groups would appear that
+# do not exist.
+FEW_ANSWERS <- 7L
+
+# The columns as the algorithm needs them. X holds the curves, A one 0/1 column for each answer of the
+# others, and all of them as numbers are only used to choose where to start. Every curve keeps at least
+# the spread that rounding alone gives to a value: a twelfth of the squared step between two answers.
+profile_data <- function(all, few, least = NULL, answers = lapply(which(few), function(j) sort(unique(all[, j])))) {
+  X <- all[, !few, drop = FALSE]
+  A <- do.call(cbind, c(list(matrix(0, nrow(all), 0L)), Map(function(j, l) outer(all[, j], l, "=="), which(few), answers)))
+  if (is.null(least)) least <- apply(X, 2L, function(x) stats::median(diff(sort(unique(x))))^2 / 12)
+  list(n = nrow(all), all = all, all2 = all^2, X = X, X2 = X^2, A = A + 0, answers = answers, of = rep(seq_along(answers), lengths(answers)), few = few, least = least, size = nrow(all) * (ncol(X) + ncol(A)))
+}
+
+# What the steps have cost so far: people times groups, columns included. The number of samples depends
+# on this and not on a clock, so that the same file gives the same numbers on every computer.
+profile_cost <- 0
+# About half a minute, so that a slow computer still ends within the two minutes that the app waits.
+MOST_PROFILE_COST <- 6e9
+
 # Densities of each person in each group, as logs, up to the same constant for everyone.
-profile_step <- function(X, X2, fit) {
+profile_step <- function(D, fit) {
+  profile_cost <<- profile_cost + length(fit$share) * (8 * D$n + D$size)
   w <- 1 / fit$v
-  n <- nrow(X)
-  e <- X %*% (t(fit$m) * w) + rep(log(fit$share) - as.vector(fit$m^2 %*% w) / 2, each = n)
+  n <- D$n
+  e <- D$X %*% (t(fit$m) * w) + rep(log(fit$share) - as.vector(fit$m^2 %*% w) / 2, each = n)
+  if (ncol(D$A) > 0L) e <- e + D$A %*% t(log(pmax(fit$q, 1e-12)))
   top <- e[seq_len(n) + n * (max.col(e, ties.method = "first") - 1L)]
   P <- exp(e - top)
   sums <- rowSums(P)
-  loglik <- sum(top + log(sums)) - sum(colSums(X2) * w) / 2 - n / 2 * sum(log(2 * pi * fit$v))
+  loglik <- sum(top + log(sums)) - sum(colSums(D$X2) * w) / 2 - n / 2 * sum(log(2 * pi * fit$v))
   list(P = P / sums, loglik = loglik)
 }
 
-profile_update <- function(X, X2, P) {
+profile_update <- function(D, P) {
   size <- colSums(P)
-  m <- crossprod(P, X) / size
-  list(share = size / nrow(X), m = m, v = colMeans(X2) - as.vector(crossprod(m^2, size)) / nrow(X))
+  m <- crossprod(P, D$X) / size
+  list(share = size / D$n, m = m, v = colMeans(D$X2) - as.vector(crossprod(m^2, size)) / D$n, q = crossprod(P, D$A) / size)
 }
 
-profile_run <- function(X, X2, P, steps, tol) {
-  loglik <- -Inf
-  for (i in seq_len(steps)) {
-    fit <- profile_update(X, X2, P)
-    # A group that vanished, or that holds one value only, is not a solution.
-    if (any(fit$share * nrow(X) < 1) || any(fit$v < 1e-6)) return(NULL)
-    now <- profile_step(X, X2, fit)
-    P <- now$P
-    if (now$loglik - loglik < tol) break
-    loglik <- now$loglik
+# A group that vanished, or a curve that shrank onto one answer, is not a solution.
+profile_lost <- function(D, fit) any(fit$share * D$n < 1) || any(fit$v < pmax(D$least, 1e-6))
+
+# From the numbers of three steps, further along the same way. Shares and spreads as logs stay above zero.
+profile_further <- function(D, a, b, c) {
+  flat <- function(f) c(log(f$share), f$m, log(f$v), log(pmax(f$q, 1e-12)))
+  one <- flat(b) - flat(a)
+  two <- flat(c) - flat(b) - one
+  far <- sqrt(sum(one^2) / sum(two^2))
+  if (!is.finite(far) || far <= 1) return(NULL)
+  x <- flat(a) + 2 * far * one + far^2 * two
+  k <- length(a$share)
+  part <- split(x, factor(rep(1:4, c(k, length(a$m), length(a$v), length(a$q))), 1:4))
+  whole <- function(s) exp(s - max(s)) / sum(exp(s - max(s)))
+  q <- a$q
+  if (length(q) > 0L) {
+    q[] <- part[["4"]]
+    for (j in unique(D$of)) q[, D$of == j] <- t(apply(q[, D$of == j, drop = FALSE], 1L, whole))
   }
-  c(fit, list(P = P, loglik = now$loglik))
+  list(share = whole(part[["1"]]), m = matrix(as.numeric(part[["2"]]), k, ncol(a$m)), v = exp(as.numeric(part[["3"]])), q = q)
+}
+
+profile_run <- function(D, P, steps, tol) {
+  fit <- profile_update(D, P)
+  if (profile_lost(D, fit)) return(NULL)
+  now <- profile_step(D, fit)
+  done <- 1L
+  while (done < steps) {
+    before <- now$loglik
+    first <- profile_update(D, now$P)
+    if (profile_lost(D, first)) return(NULL)
+    middle <- profile_step(D, first)
+    second <- profile_update(D, middle$P)
+    if (profile_lost(D, second)) return(NULL)
+    new <- profile_further(D, fit, first, second)
+    far <- if (!is.null(new) && !profile_lost(D, new)) profile_step(D, new)
+    done <- done + 3L
+    # The longer step counts only when it is better than the ordinary ones.
+    if (is.null(far) || !is.finite(far$loglik) || far$loglik < middle$loglik) {
+      new <- second
+      far <- profile_step(D, second)
+    }
+    fit <- new
+    now <- far
+    if (now$loglik - before < tol) break
+  }
+  c(fit, now)
 }
 
 # The best of many random starts: short runs first, then the most promising to the end.
-fit_profiles <- function(X, k, starts = 60L, finish = 12L, steps = 3000L, tol = 1e-9) {
-  X2 <- X^2
-  n <- nrow(X)
+fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 1e-9) {
+  n <- D$n
   if (k == 1L) {
-    fit <- profile_update(X, X2, matrix(1, n, 1L))
-    return(c(fit, profile_step(X, X2, fit), found = 1L))
+    fit <- profile_update(D, matrix(1, n, 1L))
+    return(c(fit, profile_step(D, fit), found = 1L))
   }
   tries <- lapply(seq_len(starts), function(i) {
-    centres <- X[sample.int(n, k), , drop = FALSE]
-    away <- outer(rowSums(X2), rowSums(centres^2), "+") - 2 * tcrossprod(X, centres)
+    centres <- D$all[sample.int(n, k), , drop = FALSE]
+    away <- outer(rowSums(D$all2), rowSums(centres^2), "+") - 2 * tcrossprod(D$all, centres)
     P <- matrix(0, n, k)
     P[cbind(seq_len(n), max.col(-away, ties.method = "first"))] <- 1
-    profile_run(X, X2, P, 15L, 0)
+    # Shares of answers cannot leave zero, so nobody starts as wholly in or out.
+    if (ncol(D$A) > 0L) P <- 0.9 * P + 0.1 / k
+    profile_run(D, P, 15L, 0)
   })
   tries <- tries[!vapply(tries, is.null, NA)]
   if (length(tries) == 0L) return(NULL)
   best <- order(-vapply(tries, `[[`, 0, "loglik"))[seq_len(min(finish, length(tries)))]
-  ends <- lapply(tries[best], function(f) profile_run(X, X2, f$P, steps, tol))
+  # Which starts reach the same solution shows long before the last digits are settled, so only the best
+  # one is followed to the very end.
+  ends <- lapply(tries[best], function(f) profile_run(D, f$P, steps, max(tol, 1e-6)))
   ends <- ends[!vapply(ends, is.null, NA)]
   if (length(ends) == 0L) return(NULL)
   logs <- vapply(ends, `[[`, 0, "loglik")
-  c(ends[[which.max(logs)]], found = sum(logs > max(logs) - 1e-3))
+  top <- ends[[which.max(logs)]]
+  if (tol < 1e-6) {
+    last <- profile_run(D, top$P, steps, tol)
+    if (!is.null(last)) top <- last
+  }
+  c(top, found = sum(logs > max(logs) - 1e-3))
+}
+
+# In a large file the groups are looked for among some of the people, and settled with everyone.
+MANY_FOR_PROFILES <- 5000L
+find_profiles <- function(D, k) {
+  if (D$n <= MANY_FOR_PROFILES || k == 1L) return(fit_profiles(D, k))
+  some <- sort(sample.int(D$n, MANY_FOR_PROFILES))
+  part <- fit_profiles(profile_data(D$all[some, , drop = FALSE], D$few, D$least, D$answers), k, 30L, 8L, tol = 1e-6)
+  if (is.null(part)) return(NULL)
+  all <- profile_run(D, profile_step(D, part)$P, 3000L, 1e-9 * D$n)
+  if (!is.null(all)) c(all, found = part$found)
 }
 
 # 1 when everyone clearly belongs to one group, 0 when nobody does.
@@ -77,19 +156,27 @@ profile_entropy <- function(P) {
 }
 
 # Is one group more than k - 1 better than chance would make it?
-profile_bootstrap <- function(X, smaller, larger, k) {
-  samples <- if (nrow(X) > 5000L) 0L else if (nrow(X) > 1500L) 49L else 99L
-  if (samples == 0L) return(NULL)
+profile_bootstrap <- function(D, smaller, larger, k) {
   observed <- 2 * (larger$loglik - smaller$loglik)
-  n <- nrow(X)
-  gain <- vapply(seq_len(samples), function(i) {
+  n <- D$n
+  gain <- vapply(seq_len(99L), function(i) {
+    if (profile_cost > MOST_PROFILE_COST) return(NA_real_)
     group <- sample.int(k - 1L, n, replace = TRUE, prob = smaller$share)
-    Y <- smaller$m[group, , drop = FALSE] + matrix(rnorm(length(X)), n) * rep(sqrt(smaller$v), each = n)
+    Y <- D$all
+    Y[, !D$few] <- smaller$m[group, , drop = FALSE] + matrix(rnorm(length(D$X)), n) * rep(sqrt(smaller$v), each = n)
+    for (j in seq_along(D$answers)) {
+      # The answer where a random height falls among the shares of the person's group.
+      up <- t(apply(smaller$q[, D$of == j, drop = FALSE], 1L, cumsum))
+      Y[, which(D$few)[[j]]] <- D$answers[[j]][pmin(1L + rowSums(runif(n) > up[group, , drop = FALSE]), ncol(up))]
+    }
+    Y <- profile_data(Y, D$few, D$least)
     a <- fit_profiles(Y, k - 1L, 8L, 2L, 300L, 1e-3)
     b <- fit_profiles(Y, k, 16L, 3L, 300L, 1e-3)
     if (is.null(a) || is.null(b)) NA_real_ else 2 * (b$loglik - a$loglik)
   }, 0)
   gain <- gain[!is.na(gain)]
+  # Fewer cannot show a p below .05 with any certainty.
+  if (length(gain) < 39L) return(NULL)
   list(chi2 = observed, samples = length(gain), p = (1 + sum(gain >= observed)) / (1 + length(gain)))
 }
 
@@ -127,19 +214,28 @@ profiles <- function(data) {
   for (v in vars) if (is_constant(data[[v]])) fail("constant_column", v)
   if (n < ENOUGH_FOR_PROFILES) note("profiles_small", ENOUGH_FOR_PROFILES)
   raw <- as.matrix(data)
-  X <- scale(raw) * sqrt(n / (n - 1))
-  units <- n * sum(log(attr(scale(raw), "scaled:scale") * sqrt((n - 1) / n)))
-  d <- ncol(X)
+  few <- vapply(vars, function(v) length(unique(raw[, v])) <= FEW_ANSWERS, NA)
+  for (v in vars[few]) note("answers_counted", v)
+  D <- profile_data(scale(raw) * sqrt(n / (n - 1)), few)
+  units <- n * sum(log(apply(raw[, !few, drop = FALSE], 2L, sd) * sqrt((n - 1) / n)))
+  curves <- sum(!few)
+  free_shares <- sum(lengths(D$answers) - 1L)
   set.seed(PROFILE_SEED)
   wanted <- as.integer(opts$count)
   most <- max(min(MOST_PROFILES, n %/% 25L), wanted)
-  fits <- lapply(seq_len(most), function(k) fit_profiles(X, k))
+  fits <- vector("list", most)
   bic <- rep(Inf, most)
   for (k in seq_len(most)) {
-    f <- fits[[k]]
+    # The search for groups that do not exist takes longest. Twice worse in a row ends it.
+    if (k > max(3L, wanted) && bic[[k - 1L]] > bic[[k - 2L]] && bic[[k - 2L]] > bic[[k - 3L]]) {
+      note("profiles_stopped", k - 1L)
+      break
+    }
+    f <- find_profiles(D, k)
     if (is.null(f)) next
+    fits[[k]] <- f
     loglik <- f$loglik - units
-    parameters <- (k - 1L) + k * d + d
+    parameters <- (k - 1L) + k * curves + curves + k * free_shares
     bic[[k]] <- parameters * log(n) - 2 * loglik
     members <- tabulate(max.col(f$P, ties.method = "first"), k)
     put("profile_fit", paste0("groups", k), loglik = loglik, parameters = parameters, aic = 2 * parameters - 2 * loglik, bic = bic[[k]],
@@ -153,8 +249,8 @@ profiles <- function(data) {
   if (is.null(fit)) fail("profiles_not_found")
   if (k == 1L) return(invisible())
   if (fit$found < 2L) note("profiles_unsure")
-  test <- if (!is.null(fits[[k - 1L]])) profile_bootstrap(X, fits[[k - 1L]], fit, k)
-  if (!is.null(test)) do.call(put, c(list("profile_test", "one_fewer"), test))
+  test <- if (!is.null(fits[[k - 1L]])) profile_bootstrap(D, fits[[k - 1L]], fit, k)
+  if (is.null(test)) note("profiles_untested") else do.call(put, c(list("profile_test", "one_fewer"), test))
 
   o <- order(-fit$share)
   P <- fit$P[, o, drop = FALSE]
@@ -172,6 +268,13 @@ profiles <- function(data) {
   row_of <- function(table, v, values) do.call(put, c(list(table, v), setNames(as.list(values), names)))
   for (v in vars) row_of("profile_means", v, in_units[, v])
   for (v in vars) row_of("profile_z", v, (in_units[, v] - centre[[v]]) / spread[[v]])
+
+  for (j in seq_along(D$answers)) {
+    v <- vars[few][[j]]
+    q <- fit$q[o, D$of == j, drop = FALSE]
+    levels <- sort(unique(raw[, v]))
+    for (l in seq_along(levels)) row_of("profile_answers", level_ref(v, levels[[l]]), 100 * q[, l])
+  }
 
   tests <- list()
   for (v in others) {

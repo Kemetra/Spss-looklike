@@ -20,7 +20,7 @@ const chapterOf = (hypotheses: Hypothesis[], patch: Partial<Chapter> = {}): Chap
 const look = DEFAULT_LOOK;
 const textOf = (r: AnalysisReport) => r.blocks!.flatMap((b) => ("text" in b ? [b.text] : []));
 const tablesOf = (r: AnalysisReport) => r.blocks!.filter((b): b is Extract<ReportBlock, { type: "table" }> => b.type === "table");
-const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"));
+const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);
 
 describe("reading hypotheses", () => {
   it("drops the numbering and tells a null hypothesis and a question apart", () => {
@@ -68,6 +68,15 @@ describe("findings", () => {
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
       // Correlations between the axes stand in a table and a drawing, without a sentence for each.
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
+      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table.
+      if (r.analysis === "sem") {
+        const paths = r.tables.find((t) => t.id === "sem_paths")!;
+        const [b, low, high] = ["beta", "boot_low", "boot_high"].map((k) => paths.columns.findIndex((c) => c.key === k));
+        const clear = paths.rows.filter(({ cells }) => cells[low]! * cells[high]! > 0);
+        const lines = clear.map(({ cells }) => [b, low, high].map((i) => cells[i]!.toFixed(3)));
+        for (const [size, from, to] of lines) expect(buildReport(r, "en").paragraphs.join(" "), name).toContain(`${size}, 95% interval ${from} to ${to}`);
+        continue;
+      }
       // Without a clear sign that agreement matters, its sentence says so in words.
       if (r.analysis === "agreement") {
         expect(buildReport(r, "en").paragraphs[0]).toMatch(/^There is no sufficient evidence that agreement/);
