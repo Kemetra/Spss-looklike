@@ -12,6 +12,7 @@ use std::time::Duration;
 use thesis_studio_ai::{Assistant, Connection, Provider, Task};
 use thesis_studio_core::data_analysis::DataAnalysisRequest;
 use thesis_studio_core::export_docs::SimpleDoc;
+use thesis_studio_core::file_now::KnownFile;
 use thesis_studio_core::look::Look;
 use thesis_studio_core::models::{
     ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
@@ -393,6 +394,12 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "files_now" => {
+            let files: Vec<KnownFile> =
+                serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(svc.files_now(&files)).map_err(|e| e.to_string())
+        }
         "r_code" | "save_r_code" => {
             let ask = serde_json::from_value(args.get("ask").cloned().ok_or("Missing ask")?)
                 .map_err(|e| e.to_string())?;

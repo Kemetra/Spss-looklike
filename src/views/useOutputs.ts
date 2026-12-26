@@ -255,6 +255,15 @@ export function useOutputs() {
     [edit],
   );
 
+  /** A newer file took the place of the one behind some results. They keep their numbers until they are calculated again. */
+  const moveWork = useCallback(
+    (move: (work: SavedSession) => SavedSession) => {
+      const isMoved = (i: OutputItem) => i.kind === "analysis" && i.made !== null && move(i.made.work) !== i.made.work;
+      if (now.current.items.some(isMoved)) edit((all) => all.map((i) => (i.kind === "analysis" && i.made ? { ...i, made: { ...i.made, work: move(i.made.work) } } : i)));
+    },
+    [edit],
+  );
+
   /** Which data are open, and what waits in the others. Opening another one is no change of the thesis. Preparing it is. */
   const changeShelf = useCallback(
     (change: (shelf: DataShelf) => DataShelf, touched = false): DataShelf => {
@@ -415,6 +424,6 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
   };
 }

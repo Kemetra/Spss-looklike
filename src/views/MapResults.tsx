@@ -18,6 +18,7 @@ import type { DatasetSummary, ReportBlock } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision, type Hypothesis, type Linked } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { testName } from "./findings";
+import { useDataToday } from "./filesNow";
 import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
 import { sameHypothesis } from "./planText";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
@@ -151,6 +152,7 @@ export const MapResults: React.FC<{
   const c = mapChangeText[locale];
   const look = useLook();
   const { files, save, saving, saved } = useChapterFile(chapter, items);
+  const today = useDataToday();
   const d = documentText(locale, chapter.feminine);
 
   const entries = useMemo(() => {
@@ -211,7 +213,7 @@ export const MapResults: React.FC<{
   const source = now?.place && shown.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === now.place!.itemId);
   const rest = blocks.filter((b) => b.type === "table" || b.type === "figure" || (b.type === "text" && b.tone === "note"));
   const pictures = rest.filter((b) => b.type !== "text").length;
-  const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data)));
+  const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
 
   const whyNot = ({ h }: Entry): React.ReactNode => {
     const row = map?.rows.find((r) => sameHypothesis(r.text, h.text));

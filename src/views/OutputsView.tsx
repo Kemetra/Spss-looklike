@@ -22,7 +22,7 @@ import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { setName } from "./thesisWords";
 import { tablesBefore, titleOf } from "./outputExport";
-import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
+import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
@@ -33,6 +33,7 @@ import { isLinked } from "./chapter";
 import type { StepPage } from "./nextSteps";
 import type { useTheses } from "./useTheses";
 import "../styles/ease.css";
+import { OldNumbers } from "../components/OldNumbers";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -145,17 +146,18 @@ export const OutputsView: React.FC<{
   analysis: ReturnType<typeof useDataAnalysis>;
   repeat: ReturnType<typeof useRepeat>;
   onAnalyse: () => void;
+  /** The page where the answers are checked and mended. */
+  onData: () => void;
   onVersions: () => void;
   onPage: (page: StepPage) => void;
   theses: ReturnType<typeof useTheses>;
   code: CodeShown;
   /** Opens a thesis or an SPSS output that was saved before. */
   onOpenFile: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onVersions, onPage, theses, code, onOpenFile }) => {
+}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, error, work, unread } = outputs;
-  const [repeating, setRepeating] = useState(repeat.state !== "idle");
   const [effects, setEffects] = useState(false);
   /** The work whose data file was not found. Another thesis has work of its own. */
   const [missing, setMissing] = useState<typeof work>(null);
@@ -208,7 +210,7 @@ export const OutputsView: React.FC<{
 
   const more: Entry[] = [
     { id: "effects", label: t.effects.open, icon: ChartNoAxesGantt, run: () => setEffects(true) },
-    { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => setRepeating(true) },
+    { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => void repeat.show() },
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
   ];
   const otherData = work && analysis.data?.sha256 !== work.sha256;
@@ -276,7 +278,7 @@ export const OutputsView: React.FC<{
       )}
 
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
-      {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
+      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>
@@ -333,7 +335,7 @@ export const OutputsView: React.FC<{
             <SpssOutputBody output={selected.output} tableId={(i) => tableId(selected, i)} />
           ) : (
             <>
-              {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              <OldNumbers item={selected} data={analysis.data} />
               {report && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
               <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />
               {/* This one has its reason already, written before its numbers. */}

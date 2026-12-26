@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, FileDown, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { explainOutputError } from "../i18n/outputs";
@@ -14,7 +15,7 @@ import { saveReports } from "./saveReports";
 import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
 import { boardIn, itemsIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
-import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { agreementSentence, buildPrior, clearText, sizeSentences, studyName } from "./priorReport";
 import { FOUND, choicesFor, currentComparison, fromChapter, judge, mineOf, newEntry, newQuestion, readComparison, sizeOf, sizeRequest, subjectOf, type Mine, type PriorEntry, type PriorQuestion, type PriorStudy } from "./priorStudies";
 import type { useOutputs } from "./useOutputs";
@@ -315,7 +316,7 @@ export const PriorStudiesView: React.FC<{
                     {t.see}
                   </button>
                 </div>
-                {isItemOutOfDate(mine.item, data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+                <OldNumbers item={mine.item} data={data} />
                 {mine.changed && (
                   <div className="callout callout-warn row-wrap">
                     <span>{t.changed}</span>

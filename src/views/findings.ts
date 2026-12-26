@@ -849,16 +849,19 @@ function forms(word: string): string[] {
 }
 
 const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-/** The words of a name that count, and which of them a text has. */
-function found(text: string, name: string) {
+/** The words of a name that count, and which of them a text has. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */
+function found(text: string, name: string, plain: boolean) {
   const said = words(text).flatMap(forms);
-  const wanted = words(name).filter((w) => !FILLERS.has(w) && w.length > 1);
-  return { wanted, had: wanted.filter((w) => said.some((s) => same(s, w))) };
+  const isSaid = (w: string) => said.some((s) => same(s, w));
+  const all = words(name).filter((w) => w.length > 1);
+  const own = all.filter((w) => !FILLERS.has(w));
+  const wanted = own.length === 0 && plain && all.every(isSaid) ? all : own;
+  return { wanted, had: wanted.filter(isSaid) };
 }
 
-/** How much of a name a text mentions, from 0 to 1. */
-export function mentions(text: string, name: string): number {
-  const { wanted, had } = found(text, name);
+/** How much of a name a text mentions, from 0 to 1. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */
+export function mentions(text: string, name: string, plain = false): number {
+  const { wanted, had } = found(text, name, plain);
   return wanted.length === 0 ? 0 : had.length / wanted.length;
 }
 const HALF = 0.5;
@@ -867,19 +870,23 @@ const HALF = 0.5;
  * How much of each name a text mentions, when the names stand beside one another. In "leadership and job performance",
  * the word "job" belongs to "job performance", which is there as a whole, so it does not speak of "job satisfaction".
  */
-export function mentioned(text: string, names: string[]): (name: string) => number {
-  const all = new Map([...new Set(names)].map((name) => [name, { ...found(text, name), share: mentions(text, name) }]));
+export function mentioned(text: string, names: string[], plain = false): (name: string) => number {
+  const all = new Map([...new Set(names)].map((name) => [name, { ...found(text, name, plain), share: mentions(text, name, plain) }]));
   const taken = (name: string) => {
     const { had, share } = all.get(name)!;
     return share < 1 && had.length > 0 && [...all.values()].some((other) => other.share > share && had.every((w) => other.had.some((o) => same(o, w))));
   };
-  return (name) => (!all.has(name) ? mentions(text, name) : taken(name) ? 0 : all.get(name)!.share);
+  return (name) => (!all.has(name) ? mentions(text, name, plain) : taken(name) ? 0 : all.get(name)!.share);
 }
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(all: Finding[], text: string): Finding[] {
-  const share = mentioned(text, all.flatMap((f) => f.names));
-  const named = all.length > 1 ? all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF)) : [];
+  const namedBy = (plain: boolean) => {
+    const share = mentioned(text, all.flatMap((f) => f.names), plain);
+    return all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF));
+  };
+  // "Score" is in the text about many things, so it counts only where no other name is meant.
+  const named = all.length < 2 ? [] : namedBy(false).length > 0 ? namedBy(false) : namedBy(true);
   // The route through a third column says more than the two ends of it.
   const longest = Math.max(0, ...named.map((f) => f.names.length));
   const exact = named.filter((f) => f.names.length === longest);
@@ -918,12 +925,15 @@ function fit(result: DataAnalysisResult, text: string): number {
   const columns = findingsOf(result, "en").map((f) => f.names);
   if (columns.length === 0) return 0;
   const groups = result.group ? (find(result, "group_stats") ?? find(result, "group_ranks"))?.rows.flatMap((r) => r.label.names) ?? [] : [];
-  const share = mentioned(text, columns.flat().filter((n) => !groups.includes(n)));
-  const score = (names: string[]) => {
+  const share = (plain: boolean) => mentioned(text, columns.flat().filter((n) => !groups.includes(n)), plain);
+  const [named, plainly] = [share(false), share(true)];
+  const score = (names: string[], plain: boolean) => {
     const distinct = [...new Set(names)].filter((n) => !groups.includes(n));
-    const parts = distinct.map((n) => (n === result.group ? Math.max(share(n), ...groups.map((g) => mentions(text, g))) : share(n)));
+    const of = plain ? plainly : named;
+    const parts = distinct.map((n) => (n === result.group ? Math.max(of(n), ...groups.map((g) => mentions(text, g))) : of(n)));
     // Every column must be mentioned, at least in part.
     return parts.length > 0 && parts.every((v) => v >= HALF) ? parts.reduce((a, b) => a + b, 0) : 0;
   };
-  return Math.max(...columns.map(score));
+  const best = (plain: boolean) => Math.max(...columns.map((names) => score(names, plain)));
+  return best(false) || best(true) / 2;
 }

@@ -135,6 +135,21 @@ pub fn sha256_bytes(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
+/// The digest of many texts, each with its length, so that "a", "bc" is not "ab", "c".
+#[derive(Default)]
+pub struct Contents(Sha256);
+
+impl Contents {
+    pub fn add(&mut self, text: &str) {
+        self.0.update((text.len() as u64).to_le_bytes());
+        self.0.update(text.as_bytes());
+    }
+
+    pub fn done(self) -> String {
+        hex::encode(self.0.finalize())
+    }
+}
+
 /// Validate worker count within 1..=max_allowed.
 pub fn validate_worker_count(workers: u32, max_allowed: u32) -> CoreResult<u32> {
     if workers < 1 || workers > max_allowed {

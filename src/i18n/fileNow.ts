@@ -1,0 +1,96 @@
+import type { Changed } from "../views/decisions";
+import type { Decided } from "../views/replay";
+import { quoted, shortList } from "./mends";
+
+/** Texts for a data file that changed after the app read it, for the results from before, and for decisions that changed since. */
+const en = {
+  newer: (file: string) => `“${file}” was changed after the app read it.`,
+  rows: (now: number, had: number | null) => (had === null ? `It has ${now} rows now.` : now === had ? `It has ${now} rows, as before.` : `It had ${had} rows, and now it has ${now}.`),
+  open: "Open the new version",
+  keeps: "Your decisions and choices stay.",
+  oldOnes: (n: number) => (n === 1 ? "1 saved result is from the older version of the data file." : `${n} saved results are from the older version of the data file.`),
+  again: "Calculate again",
+  lookFirst: "Look through the new answers here first.",
+  later: "Not now",
+  goneColumns: (names: string) => `Columns that are no longer in the file: ${names}.`,
+  lost: (steps: string) => `These decisions do not fit the file as it is now, so they were left out: ${steps}.`,
+  lostWords: "Say what the new words mean in “Check the data”, and the rest comes back by itself.",
+  old: "The data file changed after this result, so its numbers are old.",
+  since: (what: string) => `Since this result you decided in another way about: ${what}.`,
+  sinceHint: "Its numbers are from before that.",
+  keptNumbers: (words: string) => `The numbers that you gave before are in their places. New: ${words}.`,
+  isNewer: (file: string) => `Is this a newer version of “${file}”?`,
+  sameColumns: "It has the same columns.",
+  sameAnswers: "It has the same columns and exactly the same answers.",
+  found: (had: number, here: number, added: number, changed: number) => `Rows in the older file: ${had}. Of these here: ${here}${changed > 0 ? `, with ${changed} answers changed` : ""}. New: ${added}.`,
+  likely: (isNewer: boolean): string => (isNewer ? "So it is most likely a newer version." : "So it is most likely another file."),
+  whatNewer: "A newer version takes the place of the older file with all your decisions, and one button then calculates the saved results again. Another file, such as a second measurement or another group, stands beside it on its own.",
+  yesNewer: "Yes, a newer version",
+  noOther: "No, another file",
+};
+type Texts = typeof en;
+const ar: Texts = {
+  newer: (file) => `تغيّر ملف «${file}» بعد أن قرأه البرنامج.`,
+  rows: (now, had) => (had === null ? `عدد صفوفه الآن ${now}.` : now === had ? `عدد صفوفه ${now} كما كان.` : `كان عدد صفوفه ${had}، وأصبح ${now}.`),
+  open: "افتح النسخة الجديدة",
+  keeps: "قراراتك واختياراتك تبقى كما هي.",
+  oldOnes: (n) => `${n === 1 ? "نتيجة محفوظة واحدة" : n === 2 ? "نتيجتان محفوظتان" : n <= 10 ? `${n} نتائج محفوظة` : `${n} نتيجة محفوظة`} من النسخة القديمة من ملف البيانات.`,
+  again: "أعد الحساب",
+  lookFirst: "راجع الإجابات الجديدة هنا أولًا.",
+  later: "ليس الآن",
+  goneColumns: (names) => `أعمدة لم تعد في الملف: ${names}.`,
+  lost: (steps) => `هذه القرارات لا تناسب الملف كما هو الآن، فتركناها: ${steps}.`,
+  lostWords: "حدّد معنى الكلام الجديد في «راجع البيانات»، ويرجع الباقي وحده.",
+  old: "تغيّر ملف البيانات بعد هذه النتيجة، فأرقامها قديمة.",
+  since: (what) => `بعد هذه النتيجة غيّرت قرارك في: ${what}.`,
+  sinceHint: "أرقامها من قبل هذا التغيير.",
+  keptNumbers: (words) => `الأرقام التي كتبتها من قبل في مكانها. الجديد: ${words}.`,
+  isNewer: (file) => `هل هذا نسخة أحدث من «${file}»؟`,
+  sameColumns: "أعمدة الملفين واحدة.",
+  sameAnswers: "أعمدة الملفين واحدة، والإجابات هي نفسها تمامًا.",
+  found: (had, here, added, changed) => `صفوف الملف القديم: ${had}. الموجود منها هنا: ${here}${changed > 0 ? `، وعدد ما تغيّر من إجاباتها: ${changed}` : ""}. الجديد: ${added}.`,
+  likely: (isNewer) => (isNewer ? "فالأغلب أنه نسخة أحدث." : "فالأغلب أنه ملف آخر."),
+  whatNewer: "النسخة الأحدث تأخذ مكان الملف القديم ومعها كل قراراتك، ثم تعيد حساب النتائج المحفوظة بزر واحد. أما الملف الآخر، مثل قياس بعدي أو مجموعة أخرى، فيبقى وحده بجانب القديم.",
+  yesNewer: "نعم، نسخة أحدث",
+  noOther: "لا، ملف آخر",
+};
+export const fileNowText = { en, ar };
+
+type Locale = "ar" | "en";
+const list = (names: string[], locale: Locale) => shortList(names.map((n) => quoted(n, locale)), locale);
+
+/** Names a decision in the middle of a sentence. */
+export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale): string {
+  const [where, isArabic] = [list(names, locale), locale === "ar"];
+  switch (what) {
+    case "words": return isArabic ? `أرقام الكلام في ${where}` : `the numbers for the words in ${where}`;
+    case "ways": return isArabic ? `أشكال كتابة ${quoted(detail, locale)} في ${where}` : `the ways of writing ${quoted(detail, locale)} in ${where}`;
+    case "group": return isArabic ? `مجموعة ${quoted(detail, locale)} في ${where}` : `the group ${quoted(detail, locale)} in ${where}`;
+    case "rows": return isArabic ? `استبعاد الصفوف ${detail}، لأن أرقام الصفوف قد تتغير في ملف جديد` : `leaving out rows ${detail.split("، ").join(", ")}, because rows can have other numbers in a new file`;
+    case "answer": return isArabic ? `استبعاد من إجابته ${quoted(detail, locale)} في ${where}` : `leaving out those who answered ${quoted(detail, locale)} in ${where}`;
+    case "range": return isArabic ? `استبعاد أشخاص بحد في ${where}` : `leaving out people by a limit in ${where}`;
+    case "missing": return isArabic ? `أن ${detail} في ${where} تعني بلا إجابة` : `that ${detail} in ${where} means no answer`;
+    case "numbers": return isArabic ? `أرقام الإجابات في ${where}` : `the numbers of the answers in ${where}`;
+    case "written": return isArabic ? `أفكار الإجابات المكتوبة في ${where}` : `the ideas in the written answers of ${where}`;
+    case "axis": return isArabic ? `محور ${where}` : `the axis ${where}`;
+    case "pairs": return isArabic ? "جمع كل شخصين في صف واحد" : "two people in one row";
+  }
+}
+
+/** Names what was decided in another way since a result. */
+export function sayChanged(changed: Changed[], locale: Locale): string {
+  const isArabic = locale === "ar";
+  const of = (what: Changed["what"]) => changed.filter((c) => c.what === what).map((c) => c.name);
+  const parts: [string[], string, string][] = [
+    [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
+    [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],
+    [of("groups"), "الإجابات التي جمعتها في", "the answers you put together in"],
+    [of("numbers"), "أرقام الإجابات في", "the numbers of the answers in"],
+    [of("missing"), "ما يعني بلا إجابة في", "what means no answer in"],
+    [of("written"), "أفكار الإجابات المكتوبة في", "the ideas in the written answers of"],
+  ];
+  const said = parts.filter(([names]) => names.length > 0).map(([names, inArabic, inEnglish]) => `${isArabic ? inArabic : inEnglish} ${list(names, locale)}`);
+  if (changed.some((c) => c.what === "people")) said.push(isArabic ? "من استبعدتهم" : "the people you left out");
+  if (changed.some((c) => c.what === "pairs")) said.push(isArabic ? "جمع كل شخصين في صف" : "two people in one row");
+  return said.join(isArabic ? "، و" : "; ");
+}

@@ -293,6 +293,8 @@ export interface DatasetSummary {
   /** Rows under the table that are not people, and that were left out. */
   leftBelow?: number[];
   sha256: string;
+  /** The same for two savings of one table, although their files differ. */
+  contents?: string;
   rows: number;
   columns: DataColumn[];
   /** Set when a row stands for a unit with two people. */
@@ -1018,6 +1020,7 @@ export interface RCodeRequest {
   encoding: string | null;
   reading: Reading | null;
   sha256: string;
+  contents?: string;
   preparation: Preparation;
   request: DataAnalysisRequest;
   /** The language of the comments and headings in the script. */
@@ -1033,6 +1036,12 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
+}
+
+/** Mirrors `file_now.rs`: how a file stands on the disk. `table` is missing for contents that were named as known, and where the table is no longer there. */
+export interface FileOnDisk {
+  sha256: string;
+  table: { contents: string; rows: number } | null;
 }
 
 /** Mirrors `versions.rs`. A file without a path is the sample. */

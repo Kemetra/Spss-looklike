@@ -4,24 +4,38 @@ import { api, pickDataFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
+import { documentText } from "../i18n/chapter";
 import { explainError } from "../i18n/dataAnalysis";
+import { sayChanged } from "../i18n/fileNow";
 import { repeatText } from "../i18n/repeat";
 import { fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
+import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
+import { changedSince } from "./decisions";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
-import { byFile, isOwnFile, questionsFor, type useRepeat } from "./useRepeat";
+import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
 
 type Repeat = ReturnType<typeof useRepeat>;
 
 /** Runs the analyses of the output list again on another file, and shows the old and new numbers. */
-export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClose: () => void }> = ({ items, repeat, onClose }) => {
+export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapter: Chapter | null; onData: () => void; onChapter: () => void }> = ({ items, repeat, chapter, onData, onChapter }) => {
   const { locale } = useI18n();
   const t = repeatText[locale];
-  const { file, job, done, at, state, error } = repeat;
+  const { file, job, done, at, state, error, asked } = repeat;
   const groups = useMemo(() => byFile(items.filter(isStep)), [items]);
   const [place, setPlace] = useState("");
   const [off, setOff] = useState<string[]>([]);
+  // The results that were asked for on another page are ticked, and no others.
+  const [ticked, setTicked] = useState<typeof asked>(null);
+  if (ticked !== asked) {
+    setTicked(asked);
+    const of = asked && groups.find((g) => g.some((s) => asked.includes(s.id)));
+    if (of) {
+      setPlace(placeOf(of[0].made.work));
+      setOff(of.filter((s) => !asked.includes(s.id)).map((s) => s.id));
+    }
+  }
   const [path, setPath] = useState("");
   const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
@@ -35,17 +49,22 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
     if (ended) outcome.current?.focus();
   }, [ended]);
 
+  // Someone who asked on another page looks for the panel, which can stand below a long list.
+  const top = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    top.current?.scrollIntoView({ block: "start" });
+    top.current?.focus({ preventScroll: true });
+  }, [asked]);
+
   const header = (
-    <div className="out-head">
-      <h2 className="sheet-title out-grow">{t.title}</h2>
+    <div className="out-head" ref={top} tabIndex={-1}>
+      <h2 className="sheet-title out-grow">{asked ? t.againTitle : t.title}</h2>
       <button
         type="button"
         className="btn btn-sm"
         disabled={busy}
-        onClick={() => {
-          repeat.close();
-          onClose();
-        }}
+        onClick={repeat.close}
       >
         <X size={15} aria-hidden="true" />
         {t.close}
@@ -61,7 +80,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
   if (job) {
     const title = job.steps[at]?.title ?? "";
     return (
-      <section className="sheet stack" aria-label={t.title}>
+      <section className="sheet stack" aria-label={asked ? t.againTitle : t.title}>
         {header}
         {state === "running" && (
           <div className="row-wrap" role="status">
@@ -74,29 +93,44 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
         )}
         {ended && (
           <div ref={outcome} tabIndex={-1} className={`callout ${state === "finished" ? "" : "callout-warn"}`} role="status">
-            {state === "finished" ? (
-              <p>{t.finished(done.length)}</p>
-            ) : error === null ? (
-              <p>{t.stoppedByYou(done.length)}</p>
-            ) : (
-              <>
-                <p>{t.stopped(title)}</p>
-                <p>{reason(error)}</p>
-                <p>{t.keptSoFar(done.length)}</p>
-              </>
-            )}
-            {state === "stopped" && (
-              <div className="row-wrap">
-                <button type="button" className="btn btn-sm" onClick={() => repeat.goOn(false)}>
-                  {error === null ? t.goOn : t.again}
-                </button>
-                {error !== null && (
-                  <button type="button" className="btn btn-sm" onClick={() => repeat.goOn(true)}>
-                    {t.skip}
+            <div className="callout-lines stack">
+              {state === "finished" ? (
+                <p>{(asked ? t.finishedAgain : t.finished)(done.length)}</p>
+              ) : error === null ? (
+                <p>{t.stoppedByYou(done.length)}</p>
+              ) : (
+                <>
+                  <p>{t.stopped(title)}</p>
+                  <p>{reason(error)}</p>
+                  <p>{t.keptSoFar(done.length)}</p>
+                </>
+              )}
+              {state === "stopped" && (
+                <div className="row-wrap">
+                  <button type="button" className="btn btn-sm" onClick={() => repeat.goOn(false)}>
+                    {error === null ? t.goOn : t.again}
                   </button>
-                )}
-              </div>
-            )}
+                  {error !== null && (
+                    <button type="button" className="btn btn-sm" onClick={() => repeat.goOn(true)}>
+                      {t.skip}
+                    </button>
+                  )}
+                  {error !== null && file && job.steps[at] && isOwnFile(job.steps[at].step, file) && (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={onData} title={t.toDataHint}>
+                      {t.toData}
+                    </button>
+                  )}
+                </div>
+              )}
+              {chapter && job.inPlace && <InChapter chapter={chapter} items={items} done={done} isAll={state === "finished"} />}
+              {state === "finished" && chapter && done.some((r) => isLinked(chapter, r.id)) && (
+                <div>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={onChapter}>
+                    {t.toChapter}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
         {done.map((r) => (
@@ -115,7 +149,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
 
   if (!group) {
     return (
-      <section className="sheet stack" aria-label={t.title}>
+      <section className="sheet stack" aria-label={asked ? t.againTitle : t.title}>
         {header}
         <p>{t.nothing}</p>
         {notRepeated}
@@ -127,10 +161,10 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
   const chosen = group.filter((s) => !off.includes(s.id));
   const openPath = (p: string) => repeat.open({ type: "file", path: p }, { sheet, reading: proposed(reading) });
   return (
-    <section className="sheet stack" aria-label={t.title}>
+    <section className="sheet stack" aria-label={asked ? t.againTitle : t.title}>
       {header}
-      <p>{t.intro}</p>
-      {groups.length > 1 && (
+      {!asked && <p>{t.intro}</p>}
+      {groups.length > 1 && !asked && (
         <label className="row-wrap">
           {t.from}
           <select className="select" value={placeOf(group[0].made.work)} disabled={busy} onChange={(e) => setPlace(e.target.value)}>
@@ -146,17 +180,17 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
         </label>
       )}
       <fieldset className="da-field">
-        <legend>{t.which}</legend>
+        <legend>{asked ? t.whichAgain : t.which}</legend>
         {group.map((s) => (
           <label key={s.id} className="da-check">
             <input type="checkbox" checked={!off.includes(s.id)} disabled={busy} onChange={() => setOff((all) => (all.includes(s.id) ? all.filter((x) => x !== s.id) : [...all, s.id]))} />
             <bdi>{titleOf(s, locale)}</bdi>
           </label>
         ))}
-        {notRepeated}
+        {!asked && notRepeated}
       </fieldset>
       <div className="row-wrap">
-        {api.isTauri() ? (
+        {asked ? null : api.isTauri() ? (
           <button
             type="button"
             className="btn btn-primary"
@@ -183,10 +217,12 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
             </button>
           </form>
         )}
-        <button type="button" className="btn" disabled={busy} onClick={() => repeat.open(source, { sheet, encoding, reading }, group[0].made.work)}>
-          <RotateCcw size={15} aria-hidden="true" />
-          {t.sameFile}
-        </button>
+        {(!asked || error !== null) && (
+          <button type="button" className="btn" disabled={busy} onClick={() => repeat.open(source, { sheet, encoding, reading }, group[0].made.work)}>
+            <RotateCcw size={15} aria-hidden="true" />
+            {t.sameFile}
+          </button>
+        )}
         {state === "opening" && <span role="status">{t.opening}</span>}
       </div>
       {error !== null && (
@@ -196,6 +232,30 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
       )}
       {file && <Settle key={`${file.summary.token} ${chosen.map((s) => s.id).join()}`} steps={chosen} file={file} repeat={repeat} />}
     </section>
+  );
+};
+
+/** What the new numbers mean for the results chapter: decisions that are others now, and words of the person that stand beside other numbers. */
+const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeated[]; isAll: boolean }> = ({ chapter, items, done, isAll }) => {
+  const { locale } = useI18n();
+  const t = repeatText[locale].inChapter;
+  const d = documentText(locale, chapter.feminine);
+  const other = done.filter((r) => !sameNumbers(r.before, r.after));
+  const all = reconsidered(chapter, items, new Map(other.map((r) => [r.id, r.before])), locale);
+  const nameOf = ({ hypothesis: { kind }, n }: Reconsidered) => (kind === "question" ? d.question(n) : d.hypothesis(n));
+  const changed = all.filter((x) => x.before.kind !== x.now.kind);
+  const written = all.filter((x) => x.hypothesis.comment.trim() !== "");
+  if (all.length === 0) return null;
+  return (
+    <>
+      {changed.map((x) => (
+        <p key={x.hypothesis.id}>
+          <strong>{t.changed(nameOf(x))}</strong> {t.now(d.decision(x.now))} {t.before(d.decision(x.before))}
+        </p>
+      ))}
+      {changed.length > 0 ? <p>{t.say}</p> : isAll && all.some((x) => x.now.kind !== "question") && <p>{t.same}</p>}
+      {written.length > 0 && <p>{t.words(written.map(nameOf).join(locale === "ar" ? "، " : ", "))}</p>}
+    </>
   );
 };
 
@@ -209,6 +269,15 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
   const [agreed, setAgreed] = useState(false);
   const own = steps.every((s) => isOwnFile(s, file));
   const [inPlace, setInPlace] = useState(own);
+  const [asNow, setAsNow] = useState(true);
+  /** What was decided in another way since. Words that were mended count either way. */
+  const changed = useMemo(() => {
+    const all = own ? steps.flatMap((s) => {
+      const now = repeat.todayOf(s.made);
+      return now ? changedSince(s.made, now).filter((c) => c.what !== "words") : [];
+    }) : [];
+    return all.filter((c, i) => all.findIndex((x) => x.what === c.what && x.name === c.name) === i);
+  }, [own, steps, repeat]);
   const matched = Object.fromEntries(Object.entries(renames).filter(([, to]) => to));
   const possible = steps.filter((s) => columnsOf(s.made).every((n) => !gone.includes(n) || matched[n]));
   const lost = steps.filter((s) => !possible.includes(s));
@@ -282,6 +351,20 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
           )}
         </div>
       )}
+      {changed.length > 0 && (
+        <fieldset className="da-field">
+          <legend>{t.decisions}</legend>
+          <p className="sheet-meta">
+            {t.differs} {sayChanged(changed, locale)}. {t.mendsStay}
+          </p>
+          {[true, false].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="repeat-decisions" checked={asNow === v} onChange={() => setAsNow(v)} />
+              <span>{v ? t.asNow : t.asThen}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <fieldset className="da-field">
         <legend>{t.where}</legend>
         {[true, false].map((v) => (
@@ -296,10 +379,10 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
           type="button"
           className="btn btn-primary"
           disabled={possible.length === 0 || (needsYes && !agreed)}
-          onClick={() => repeat.start({ steps: possible.map((step) => ({ step, title: titleOf(step, locale) })), renames: matched, inPlace })}
+          onClick={() => repeat.start({ steps: possible.map((step) => ({ step, title: titleOf(step, locale) })), renames: matched, inPlace, asNow: own && asNow })}
         >
           <Play size={16} aria-hidden="true" />
-          {t.start(possible.length)}
+          {repeat.asked ? t.startAgain(possible.length) : t.start(possible.length)}
         </button>
       </div>
     </>

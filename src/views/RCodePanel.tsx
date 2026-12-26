@@ -18,6 +18,7 @@ const askFor = ({ work, request }: Made, locale: "ar" | "en"): RCodeRequest => (
   encoding: work.encoding,
   reading: work.reading ?? null,
   sha256: work.sha256,
+  contents: work.contents,
   preparation: work.preparation ?? NO_PREPARATION,
   request,
   locale,

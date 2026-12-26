@@ -3,7 +3,7 @@ import { resultForAi } from "../ai";
 import { DEFAULT_LOOK } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { NEW_CHAPTER, decide, disagreements, isLinked, mixesVersions, parseHypotheses, readChapter, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
+import { NEW_CHAPTER, decide, disagreements, isLinked, mixesVersions, parseHypotheses, readChapter, reconsidered, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import { findingsFor, findingsOf, mentioned, mentions, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -162,6 +162,15 @@ describe("findings", () => {
     // Of a name that stands alone, one word is still enough.
     expect(mentioned("توجد علاقة بين القيادة والأداء", ["القيادة التحويلية", "الرضا الوظيفي"])("القيادة التحويلية")).toBe(0.5);
   });
+
+  it("know a column whose name is nothing but a word such as score, where no other column is meant", () => {
+    expect([mentions("تختلف الدرجة الكلية باختلاف النوع", "الدرجة الكلية"), mentions("تختلف الدرجة الكلية باختلاف النوع", "الدرجة الكلية", true), mentions("تختلف الدرجة باختلاف النوع", "الدرجة الكلية", true)]).toEqual([0, 1, 0]);
+    const named = (key: string, ...names: string[]) => ({ ...findingsOf(results.correlation, "en")[0], key, names, main: true });
+    const all = [named("score-age", "الدرجة الكلية", "العمر"), named("score-years", "الدرجة الكلية", "الخبرة"), named("age-years", "العمر", "الخبرة"), named("ease-age", "السهولة", "العمر")];
+    const keys = (text: string) => findingsFor(all, text).map((f) => f.key);
+    expect(keys("توجد علاقة بين الدرجة الكلية والعمر")).toEqual(["score-age"]);
+    expect(keys("توجد علاقة بين الدرجة الكلية للسهولة والعمر")).toEqual(["ease-age"]);
+  });
 });
 
 describe("suggesting results", () => {
@@ -180,6 +189,14 @@ describe("suggesting results", () => {
     expect(first("يوجد أثر ل ease في satisfaction")).toBe("regression");
     expect(first("Satisfaction differs between study years")).toBe("anova");
     expect(first("Interaction mediates the relationship between ease and satisfaction")).toBe("mediation");
+  });
+
+  it("finds a column called only the score, after those with a name of their own", () => {
+    const called = (id: string, name: string) => item(id, { result: JSON.parse(JSON.stringify(results.welch).replaceAll(results.welch.outcome!, name)) });
+    const all = [called("score", "Total score"), called("trust", "Trust")];
+    const sex = results.welch.group!;
+    expect(suggest(`The total score differs by ${sex}`, [], all).map((i) => i.id)).toEqual(["score"]);
+    expect(suggest(`The total score of trust differs by ${sex}`, [], all).map((i) => i.id)).toEqual(["trust", "score"]);
   });
 });
 
@@ -204,6 +221,15 @@ describe("the decision", () => {
     expect(disagreements(linked, items, "en")).toEqual([]);
     expect(disagreements(linked, [...items, item("x", { result: other })], "en").map((i) => i.id)).toEqual(["x"]);
     expect(disagreements(linked, [item("x", { result: { ...other, fileSha256: "other" } })], "en")).toEqual([]);
+  });
+
+  it("tells what became of it when results were calculated again", () => {
+    const chapter = chapterOf([hypothesis("Is there one?", [link("anova")], { kind: "question" }), hypothesis("Satisfaction differs", [link("welch")]), hypothesis("Other", [link("anova")]), hypothesis("Satisfaction differs again", [link("welch")])]);
+    const was = structuredClone(results.welch);
+    was.tables.find((t) => t.id === "t_test")!.rows.forEach((r) => (r.cells = r.cells.map((c) => (typeof c === "number" && c > 0 && c < 1 ? 0.001 : c))));
+    const found = reconsidered(chapter, items, new Map([["welch", was]]), "en");
+    expect(found.map((x) => [x.hypothesis.text, x.n, x.before.kind, x.now.kind])).toEqual([["Satisfaction differs", 1, "supported", "unsupported"], ["Satisfaction differs again", 3, "supported", "unsupported"]]);
+    expect(reconsidered(chapter, items, new Map(), "en")).toEqual([]);
   });
 
   it("notices results from two versions of one file", () => {
