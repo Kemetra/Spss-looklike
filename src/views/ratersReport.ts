@@ -1,3 +1,4 @@
+import { OTHERS } from "./factorWords";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the agreement of raters, and for one question asked of many results. */
@@ -429,7 +430,7 @@ function describeOutcomes({ result, say, warn, foot, quote, list, find, notes, l
         say(`${quote(r.name)}: the average of ${quote(more)} is higher by ${num("diff", Math.abs(r.diff))} (${numbers}).`, `${quote(r.name)}: متوسط ${quote(more)} أعلى بمقدار ${num("diff", Math.abs(r.diff))} (${numbers}).`);
       } else say(`${quote(r.name)}: the averages of the groups are not all the same (${numbers}).`, `${quote(r.name)}: متوسطات المجموعات ليست كلها متساوية (${numbers}).`);
     }
-    if (clear.length > MOST) say("The table shows the others.", "والباقي في الجدول.");
+    if (clear.length > MOST) say(...OTHERS);
     if (!relation && !two) say("Which groups differ is a question for a comparison of that result alone.", "أما أي المجموعات تختلف فيحتاج إلى مقارنة خاصة بهذه النتيجة وحدها.");
   }
   if (lost.length > 0) {

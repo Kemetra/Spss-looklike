@@ -54,7 +54,7 @@ const TITLE = "out-title";
 const toTitle = () =>
   // A result that was only chosen now is on the page by then.
   setTimeout(() => {
-    const title = document.getElementById(TITLE) as HTMLInputElement | null;
+    const title = document.getElementById(TITLE) as HTMLTextAreaElement | null;
     title?.focus();
     title?.select();
   }, 0);
@@ -281,17 +281,22 @@ export const OutputsView: React.FC<{
       {selected && (
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>
           <div className="out-head">
-            <input
+            {/* A long title takes the lines that it needs; it is still one line of text. */}
+            <textarea
               id={TITLE}
               className="input out-title"
+              rows={1}
               aria-label={t.rename}
               defaultValue={terms(shownTitle)}
               key={terms(shownTitle)}
               onBlur={(e) => {
-                if (e.target.value !== terms(shownTitle)) rename(selected, e.target.value);
+                const title = e.target.value.replace(/\s*\n\s*/g, " ");
+                if (title !== terms(shownTitle)) rename(selected, title);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                e.currentTarget.blur();
               }}
             />
             <div className="out-acts">

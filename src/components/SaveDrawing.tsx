@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
-import { forDocument, keepPicture, pngFile, sizedSvg, smallestLetters } from "./pictureFile";
+import { forDocument, keepPicture, pngFile, sizedSvg } from "./pictureFile";
 import "../styles/figure-tools.css";
 
 /** Widths that journals and theses ask for, in centimetres. */
@@ -14,9 +14,9 @@ const READABLE = 6;
 
 /**
  * Saves one drawing as a file: the size it has on paper is chosen first, then the kind of the file.
- * `take`: the drawing as an SVG file. `drawing` and `units`: what is on the screen, and how wide it is in its own units.
+ * `take`: the drawing as an SVG file. `letters`: how large its smallest letters are, as a share of its width.
  */
-export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; drawing: () => SVGSVGElement | null; units?: number; brief?: boolean }> = ({ name, take, drawing, units, brief = false }) => {
+export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; letters: () => number | null; brief?: boolean }> = ({ name, take, letters: smallest, brief = false }) => {
   const { tx, locale } = useI18n();
   const group = useId();
   const menu = useRef<HTMLDetailsElement | null>(null);
@@ -37,8 +37,7 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
   const opened = () => {
     setCm(lastWidth);
     setState(null);
-    const svg = drawing();
-    setLetters(svg ? smallestLetters(svg, units) : null);
+    setLetters(smallest());
     menu.current?.querySelector<HTMLElement>("input:checked")?.focus();
   };
   const save = async (kind: "svg" | "png" | "pdf", dpi = 300) => {

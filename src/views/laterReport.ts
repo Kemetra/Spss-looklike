@@ -1,4 +1,4 @@
-import { comparedWith, readableStep, stepText } from "./factorWords";
+import { OTHERS, comparedWith, readableStep, stepText } from "./factorWords";
 import { byNewRules } from "./engineRules";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
@@ -375,7 +375,8 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
   if (notes("happened_to_all").length > 0) say(`It happened (${event}) to all ${n} people.`, `حدث الأمر (${event}) لكل الأشخاص، وعددهم ${n}.`);
   else say(`It happened (${event}) to ${happened} of ${n} people. The others count up to the time they were last followed.`, `حدث الأمر (${event}) لـ ${happened} من ${n} شخصًا. والباقون محسوبون حتى آخر وقت لمتابعتهم.`);
   const rows = people?.rows.map((r, i) => ({ name: r.label.names[0] ?? "", i })) ?? [];
-  for (const { name, i } of rows.length > 1 ? rows.filter((r) => r.i !== all).slice(0, MOST_FACTORS) : rows) {
+  const groups = rows.length > 1 ? rows.filter((r) => r.i !== all) : rows;
+  for (const { name, i } of groups.slice(0, MOST_FACTORS)) {
     const half = at(people, i, "median");
     const who = name ? [`In ${quote(name)}, `, `في ${quote(name)}، `] : ["", ""];
     if (half === null) say(`${who[0]}${name ? "it" : "It"} happened to fewer than half in the time they were followed, so there is no median.`, `${who[1]}حدث لأقل من النصف خلال فترة المتابعة، لذلك لا يوجد وسيط.`);
@@ -385,6 +386,7 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
       say(`${who[0]}${name ? "it" : "It"} had happened to half by ${num("median", half)}${interval ? ` (95% interval ${interval})` : ""}.`, `${who[1]}حدث لنصف الأشخاص حتى المدة ${num("median", half)}${interval ? ` (فترة الثقة 95% ${interval})` : ""}.`);
     }
   }
+  if (groups.length > MOST_FACTORS) say(...OTHERS);
   const by = quote(result.group ?? "");
   const test = at(find("logrank"), 0, "p");
   if (test !== null) {
@@ -462,6 +464,7 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
       `متوسط ${quote(r.label.names[0] ?? "")} هو ${num("mean", at(means, i, "weighted_mean"))} بالأوزان (فترة الثقة 95% ${range(means, i, "ci_low", "ci_high")})، و${num("mean", at(means, i, "plain_mean"))} بدونها.`,
     ),
   );
+  if ((means?.rows.length ?? 0) > MOST_FACTORS) say(...OTHERS);
   const [tests, gaps] = ["weighted_tests", "weighted_gaps"].map(find);
   const by = quote(result.group ?? "");
   tests?.rows.forEach((r, i) => {
@@ -476,7 +479,8 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
     }) ?? [];
     say(`With weights, the average of ${name} differs between the groups of ${by} (${pText(chance)})${clear.length > 0 ? `: ${list(clear, 6)}` : ""}.`, `بعد الأوزان يختلف متوسط ${name} بين مجموعات ${by} (${pText(chance)})${clear.length > 0 ? `: ${list(clear, 6)}` : ""}.`);
   });
-  for (const t of result.tables.filter((x) => x.id === "weighted_shares").slice(0, MOST_FACTORS)) {
+  const asked = result.tables.filter((x) => x.id === "weighted_shares");
+  for (const t of asked.slice(0, MOST_FACTORS)) {
     const top = t.rows.map((r, i) => ({ name: quote(r.label.names[0] ?? r.label.key), i, now: at(t, i, "weighted_percent") ?? 0 })).sort((a, b) => b.now - a.now)[0];
     const about = quote(t.subject?.names[0] ?? "");
     say(
@@ -484,6 +488,7 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
       `الإجابة الأكثر شيوعًا في ${about} هي ${top.name}: ${share(top.now)} بالأوزان (فترة الثقة 95% ${range(t, top.i, "low_percent", "high_percent", "%")})، و${share(at(t, top.i, "sample_percent"))} في العينة.`,
     );
   }
+  if (asked.length > MOST_FACTORS) say("The tables show the others.", "والباقي في الجداول.");
   const alone = notes("group_not_used");
   if (alone.length > 0) say(`The groups are compared on averages only, so this column of categories is shown for everyone together: ${list(alone.map(quote))}.`, `المقارنة بين المجموعات للمتوسطات فقط، لذلك تظهر هذه الفئات للجميع معًا: ${list(alone.map(quote))}.`);
   const [heavy] = notes("heavy_weights");

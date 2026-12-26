@@ -3,6 +3,7 @@ import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
+import { DrawingRoom } from "../components/drawingRoom";
 import { ReportBody } from "../components/ReportBody";
 import { useRoom } from "../components/useRoom";
 import { useI18n } from "../i18n";
@@ -13,7 +14,8 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { hasAnswers } from "./outputExport";
 import { plainTitle } from "./presentation";
-import { PRESETS, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
+import { onPaper } from "./paper";
+import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { FilePreview, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
@@ -51,11 +53,14 @@ export const PublishView: React.FC<{
   };
   const inLanguage = (l: "ar" | "en", all = false) => {
     const say = sayIn(files.words, l);
-    const report = buildReport(translated(result, say), l, all);
+    const report = asHandedIn(buildReport(translated(result, say), l, all));
     return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
   };
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
-  const page = useMemo(() => numberTables(publication(whole, choice), look), [whole, choice, look]);
+  const page = useMemo(() => {
+    const made = numberTables(publication(whole, choice), look);
+    return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)) };
+  }, [whole, choice, look]);
   const offered = tablesIn(whole, choice.preset);
   const answers = hasAnswers(result);
   const single = offered.some((t) => t.table.people && isIn(choice, t));
@@ -197,7 +202,9 @@ export const PublishView: React.FC<{
             {/* The whole page becomes smaller, so that its lines break where they will break in the file. */}
             <article className="publish-page on-paper" style={{ width: PAGE, zoom: Math.min(1, (room?.w ?? PAGE) / PAGE) }} aria-label={tx("The page as it will be saved", "الصفحة كما ستُحفظ")}>
               <h2>{page.title}</h2>
-              <ReportBody report={page} />
+              <DrawingRoom.Provider value="paper">
+                <ReportBody report={page} />
+              </DrawingRoom.Provider>
             </article>
           </FilePreview>
         </div>

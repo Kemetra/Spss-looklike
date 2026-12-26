@@ -8,7 +8,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
 import type { OutputItem, ScriptItem, SpssItem } from "./outputs";
-import { withoutPeople } from "./publication";
+import { asHandedIn, withoutPeople } from "./publication";
 
 type Locale = "ar" | "en";
 
@@ -128,14 +128,14 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     }
     if (item.kind === "script") return scriptReport(item, title, locale);
     if (item.kind === "spss") return spssReport(item, title, locale);
-    const built = buildReport(item.result, locale, all);
+    const built = asHandedIn(buildReport(item.result, locale, all));
     const report = numberTables(people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     const sources = all && sourcesOf(item.result);
     return {
       ...report,
-      title,
+      title: item.title || report.title,
       // A result that the person has named keeps what it is about under its name.
       ...(item.title ? { heading: { name: item.title, about: report.title } } : {}),
       paragraphs: [...report.paragraphs, ...draft],

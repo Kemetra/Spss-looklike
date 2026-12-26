@@ -174,7 +174,7 @@ def main():
                 expect(page.locator("[role=status]", has_text=f".{ending}")).to_be_visible()
                 with zipfile.ZipFile(target) as z:
                     inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
-                missing = [x for x in ("differ_curve", "undefined", "NaN") if x in inside] + [x for x in ("Turning point", "The share of each factor", "ساعات المذاكرة") if x not in inside]
+                missing = [x for x in ("differ_curve", "undefined", "NaN") if x in inside] + [x for x in ("Turning point", "The share of each predictor", "ساعات المذاكرة") if x not in inside]
                 assert not missing, missing
                 if os.environ.get("KEEP"):
                     (Path(os.environ["KEEP"]) / target.name).write_bytes(target.read_bytes())

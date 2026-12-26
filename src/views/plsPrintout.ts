@@ -179,8 +179,8 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
       figure: {
         type: "priorities",
         caption: L([
-          `Which items matter most for “${target}”. The dashed lines are the averages of the items, and the shaded corner is where improvement matters most.`,
-          `أي الفقرات أهم بالنسبة إلى «${target}». الخطوط المتقطعة هي متوسطات الفقرات، والركن المظلل هو مكان أكبر فرصة للتحسين.`,
+          `Which items matter most for “${target}”. The dashed lines are the averages of the items, and the shaded corner is where there is most room to raise it: important, and still low.`,
+          `أي الفقرات أهم بالنسبة إلى «${target}». الخطوط المتقطعة هي متوسطات الفقرات، والركن المظلل فيه أكبر مجال لزيادته: أهمية عالية ومستوى ما زال منخفضًا.`,
         ]),
         x: L(["Importance (total effect)", "الأهمية (الأثر الكلي)"]),
         y: L(["Level out of 100", "المستوى من 100"]),
