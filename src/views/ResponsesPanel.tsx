@@ -3,7 +3,7 @@ import { ChartColumn, FilePlus2 } from "lucide-react";
 import { api, pickResponsesDialog, pickSaveFileDialog } from "../api/client";
 import { BarsFigure } from "../components/BarsFigure";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { clockText, explainResponsesError, responsesText } from "../i18n/responses";
 import type { Added, Addition, Following, Progress } from "../types/responses";
@@ -173,9 +173,7 @@ export const ResponsesPanel: React.FC<{ planning: Planning; onAnalyse: (path: st
                 }}
               >
                 {all.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
+                  <NameOption key={f.id} value={f.id}>{f.name}</NameOption>
                 ))}
               </select>
             </label>
@@ -317,7 +315,7 @@ const Reached: React.FC<{ following: Following; progress: Progress; calculated: 
             <select className="select rs-select" value={p.groupColumns.includes(f.group) ? f.group : ""} onChange={(e) => onChange({ group: e.target.value })}>
               <option value="">{t.noGroup}</option>
               {p.groupColumns.map((c) => (
-                <option key={c}>{c}</option>
+                <NameOption key={c} value={c}>{c}</NameOption>
               ))}
             </select>
           </label>
@@ -424,9 +422,7 @@ const Look: React.FC<{
           {t.person}
           <select className="select rs-select" value={value} disabled={waiting} onChange={(e) => onChange({ ...how, person: personOf(e.target.value) })}>
             {a.personColumns.map((c) => (
-              <option key={c} value={`c:${c}`}>
-                {t.byColumn(c)}
-              </option>
+              <NameOption key={c} value={`c:${c}`}>{t.byColumn(c)}</NameOption>
             ))}
             <option value="answers">{t.byAnswers}</option>
             <option value="nobody">{t.nobody}</option>

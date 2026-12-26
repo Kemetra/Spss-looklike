@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Mixed } from "./Mixed";
+import { Mixed, NameOption } from "./Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { mendsText, quoted } from "../i18n/mends";
@@ -68,9 +68,7 @@ export const OrderAnswers: React.FC<{ data: DatasetSummary; preparation: Prepara
           <select className="select" value={column ? key : ""} onChange={(e) => show(e.target.value)}>
             <option value="">{t.pick}</option>
             {columns.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
         </label>

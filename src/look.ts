@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { signsInPlace } from "./i18n/direction";
 import type { AnalysisReport } from "./types/dataAnalysis";
 
 export const LOOK_STYLES = ["app", "spss", "apa", "thesis"] as const;
@@ -217,4 +218,4 @@ export const setText = (text: string) =>
 
 /** An English line may begin with an Arabic name or list some: the names then still follow one another from left to right, and each keeps its own quotation marks. */
 export const listInOrder = (text: string, locale: "ar" | "en") =>
-  locale === "en" ? text.replace(/(\p{Script=Arabic}), /gu, "$1,\u200e ").replace(/(\p{Script=Arabic}[^“”A-Za-z]*”)(?!\u200e)/gu, "$1\u200e") : text;
+  locale === "en" ? text.replace(/(\p{Script=Arabic}), /gu, "$1,\u200e ").replace(/(\p{Script=Arabic}[^“”A-Za-z]*”)(?!\u200e)/gu, "$1\u200e") : signsInPlace(text);

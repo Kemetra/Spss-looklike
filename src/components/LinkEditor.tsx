@@ -10,7 +10,7 @@ import { statesDirection } from "../views/statedDirection";
 import { useItemsShown, useReport, useThesisNames } from "../views/thesisFiles";
 import { sayIn, translated } from "../views/thesisWords";
 import { Disclosure } from "./Disclosure";
-import { Mixed } from "./Mixed";
+import { Mixed, NameOption } from "./Mixed";
 
 /** The numbers of a test, on a line of their own. */
 const Stat: React.FC<{ text: string }> = ({ text }) => (
@@ -119,9 +119,7 @@ export const LinkEditor: React.FC<{
             >
               {way === "" && !order && <option value="">{t.pickDirection}</option>}
               {groups.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.name}
-                </option>
+                <NameOption key={g.key} value={g.key}>{g.name}</NameOption>
               ))}
               <option value="0">{t.noDirection}</option>
             </select>
@@ -134,9 +132,7 @@ export const LinkEditor: React.FC<{
                 {groups
                   .filter((g) => g.key !== order.higher)
                   .map((g) => (
-                    <option key={g.key} value={g.key}>
-                      {g.name}
-                    </option>
+                    <NameOption key={g.key} value={g.key}>{g.name}</NameOption>
                   ))}
               </select>
             </label>

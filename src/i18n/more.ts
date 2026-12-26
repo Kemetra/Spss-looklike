@@ -17,6 +17,7 @@ const en = {
   keyFill: "Fill in",
   keyHint: "In the order of the items below, with a space between answers, such as: b a d c",
   keyWrong: (n: number) => `This key does not fit. It needs ${n} answers, written as they are in the file.`,
+  pickQuestion: "Choose the columns of a question:",
   rightNeed: (n: number) => `Items still without a right answer: ${n}`,
   list: {
     mixed_design: "The same measure at each time, one column each, in order",
@@ -137,6 +138,7 @@ const ar: typeof en = {
   keyFill: "املأ",
   keyHint: "بترتيب الأسئلة بالأسفل، ومسافة بين كل إجابة والأخرى، مثل: ب أ د ج",
   keyWrong: (n) => `هذا المفتاح غير مناسب. المطلوب ${n} من الإجابات، مكتوبة كما هي في الملف.`,
+  pickQuestion: "اختر أعمدة سؤال:",
   rightNeed: (n) => `أسئلة لم تحدد إجابتها الصحيحة بعد: ${n}`,
   list: {
     mixed_design: "نفس القياس في كل مرة، كل مرة في عمود، بالترتيب",

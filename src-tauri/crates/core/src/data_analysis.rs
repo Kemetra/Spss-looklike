@@ -2524,6 +2524,20 @@ pub fn run_analysis(
     name_rows(data, &mut result.printout);
     let notes = result.notes.iter_mut().map(|n| &mut n.detail);
     more::name_parts(data, req, &mut result.tables, notes)?;
+    // The rows have the names of the choices alone, so the question stands over them.
+    if req.analysis == AnalysisKind::ManyChoices && req.more.task == "ticks" {
+        if let Some((question, choices)) = more::shared_question(data, &req.variables) {
+            let columns = choices.iter().map(|(key, _)| column_name(data, key));
+            result.notes.push(ResultNote {
+                code: "choices_of".into(),
+                detail: ResultLabel {
+                    key: question.clone(),
+                    names: columns.collect(),
+                },
+            });
+            result.outcome = Some(question);
+        }
+    }
     if matches!(
         req.analysis,
         AnalysisKind::Reliability | AnalysisKind::Steadiness

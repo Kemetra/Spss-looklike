@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
@@ -495,9 +495,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
             <select className="select" value="" onChange={(e) => setByHand(e.target.value)}>
               <option value="">{q.coding.undecided}</option>
               {others.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.name}
-                </option>
+                <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
               ))}
             </select>
           </label>

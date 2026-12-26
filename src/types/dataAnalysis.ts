@@ -117,6 +117,8 @@ export interface DataColumn {
   answers: { value: number; text: string; count: number }[];
   /** How the app made this column; null for the columns of the file. */
   origin: ColumnOrigin | null;
+  /** A survey program wrote it about the reply itself, such as its number or its time. */
+  aboutReply?: boolean;
 }
 
 export interface CodedAnswer {
@@ -265,6 +267,8 @@ export interface Reading {
   answerOrder?: number;
   /** Each question of the file stands in a row and each person in a column, so the table is turned round. */
   turned?: boolean;
+  /** The names stand in two rows, the first of which is `header`: a question, and under it what each of its columns asks. */
+  twoRows?: boolean;
   /** An old SPSS file that does not say which letters it uses has Arabic ones. */
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */

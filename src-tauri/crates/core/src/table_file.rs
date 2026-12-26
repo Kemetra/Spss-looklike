@@ -3,6 +3,7 @@
 
 use crate::dataset::{file_name, is_missing, Grid, NoResult, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
+use crate::table_heads;
 use crate::written_numbers::{alone, shows_decimal_comma};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -34,6 +35,10 @@ pub struct Reading {
     /// Each question of the file stands in a row and each person in a column, so the table is turned round.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub turned: bool,
+    /// The names stand in two rows, the first of which is `header`: a question, and under it what each of
+    /// its columns asks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub two_rows: bool,
     /// An SPSS file that does not say which letters it uses has Arabic ones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arabic_letters: bool,
@@ -234,8 +239,8 @@ fn is_import_row(row: &[String]) -> bool {
     cells.peek().is_some() && cells.all(|c| c.starts_with("{\"ImportId\""))
 }
 
-/// Takes the names from their row. What stands above them is not part of the table.
-pub(crate) fn split(mut grid: Grid, header: Option<usize>) -> CoreResult<Table> {
+/// Takes the names from their row, or from two. What stands above them is not part of the table.
+pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> CoreResult<Table> {
     grid.retain(|(_, row)| filled(row) > 0);
     let empty = || CoreError::data("file_empty", "");
     let first = grid.first().ok_or_else(empty)?.0;
@@ -254,7 +259,10 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>) -> CoreResult<Table> 
                 .position(|(n, _)| *n >= wanted)
                 .ok_or_else(empty)?;
             let mut rows = grid.split_off(place);
-            let (number, names) = rows.remove(0);
+            let (number, mut names) = rows.remove(0);
+            if two_rows && rows.len() > 1 {
+                names = table_heads::joined(&names, &rows.remove(0).1);
+            }
             let before = rows.len();
             if header.is_some() {
                 while rows.first().is_some_and(|(_, r)| is_import_row(r)) {
@@ -474,8 +482,11 @@ fn rows_below(rows: &Grid) -> usize {
 /// The columns of a form that stand under a question they share, as in "Rate these [The site is clear]": which
 /// column it is, the question, and what is said of this column alone. Only where that says enough: "Facebook"
 /// or "Monday" means nothing without its question, and two columns cannot have one name.
+///
+/// `codes`: Q1 or س1 says enough too.
 pub(crate) fn short_names<'a>(
     names: impl Iterator<Item = &'a str>,
+    codes: bool,
 ) -> Vec<(usize, String, String)> {
     let names: Vec<&str> = names.map(str::trim).collect();
     let parts = |name: &&'a str| {
@@ -490,9 +501,12 @@ pub(crate) fn short_names<'a>(
         }
     }
     let words = |item: &str| item.split_whitespace().count();
+    let code = |item: &str| codes && table_heads::is_code(item);
     grids.retain(|_, items| {
-        let sentences = items.iter().filter(|(_, item)| words(item) > 2).count();
-        items.len() > 1 && sentences * 2 >= items.len() && items.iter().all(|(_, i)| words(i) > 1)
+        let clear = |(_, item): &&(usize, &str)| words(item) > 2 || code(item);
+        let enough = |(_, item): &(usize, &str)| words(item) > 1 || code(item);
+        let sentences = items.iter().filter(clear).count();
+        items.len() > 1 && sentences * 2 >= items.len() && items.iter().all(enough)
     });
     let mut called = names.clone();
     grids
@@ -725,7 +739,7 @@ fn with_comma(names: &[String], rows: &Grid) -> Option<WithComma> {
 }
 
 /// `asks`: nobody has said yet what a comma means here.
-pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool) -> Noticed {
+pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool, two_rows: bool) -> Noticed {
     let rows = || grid.iter().filter(|(_, r)| filled(r) > 0);
     let first = rows().next().map(|(n, _)| *n);
     let shown = |row: &[String]| -> Vec<String> {
@@ -743,7 +757,7 @@ pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool) -> Noticed {
     Noticed {
         top: rows().take(TOP_ROWS).map(as_row).collect(),
         names_row: table.header.or(first),
-        starts_with_person: table.header.is_none() && starts_with_person(grid),
+        starts_with_person: table.header.is_none() && !two_rows && starts_with_person(grid),
         with_comma: asks
             .then(|| with_comma(&table.names, &table.rows))
             .flatten(),

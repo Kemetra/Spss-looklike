@@ -87,6 +87,7 @@ import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
+import { tickQuestions } from "./tickQuestions";
 import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { stillToDo } from "./stillToDo";
@@ -273,6 +274,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
+  const ticks = useMemo(() => tickQuestions(data?.columns ?? []), [data]);
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
   /** What somebody calculated in the file before it came here. */
@@ -600,6 +602,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     {axes.map((a) => (
                       <button key={a.key} type="button" className="btn btn-sm" onClick={() => change({ chosen: a.items })}>
                         {a.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {form.more?.task === "ticks" && ticks.length > 0 && (
+                  <div className="row-wrap sheet-meta">
+                    <span>{moreText[locale].pickQuestion}</span>
+                    {ticks.map(({ question, keys, accepted }) => (
+                      <button key={question} type="button" className="btn btn-sm" onClick={() => change({ chosen: keys, accepted })}>
+                        <Mixed>{question}</Mixed> ({keys.length})
                       </button>
                     ))}
                   </div>

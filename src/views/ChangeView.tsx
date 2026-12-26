@@ -4,7 +4,7 @@ import { loadAiSettings } from "../ai";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
@@ -162,9 +162,7 @@ const OutEditor: React.FC<{ data: DatasetSummary; change: ChangeOf<"leave_out">;
         >
           <option value="">{t.pick}</option>
           {columns.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-            </option>
+            <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
           ))}
         </select>
       </label>
@@ -210,9 +208,7 @@ const ScaleEditor: React.FC<{ data: DatasetSummary; preparation: Preparation; ch
         <span>{t.scaleOpen}</span>
         <select className="select" value={change.key} onChange={(e) => onChange({ key: e.target.value, turn: {}, remove: [] })}>
           {[...(axis ? [axis] : []), ...free].map((a) => (
-            <option key={a.key} value={a.key}>
-              {a.name}
-            </option>
+            <NameOption key={a.key} value={a.key}>{a.name}</NameOption>
           ))}
         </select>
       </label>

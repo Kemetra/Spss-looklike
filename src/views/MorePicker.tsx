@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { moreText } from "../i18n/more";
@@ -17,7 +17,7 @@ const Select: React.FC<{ id: string; label: string; value: string; options: Data
     <label className="field-label" htmlFor={id}>{label}</label>
     <select id={id} className="select" value={value} onChange={(e) => onPick(e.target.value)}>
       <option value="">{empty}</option>
-      {options.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+      {options.map((c) => <NameOption key={c.key} value={c.key}>{c.name}</NameOption>)}
     </select>
   </div>
 );
@@ -215,7 +215,7 @@ const RightAnswers: React.FC<Part> = ({ form, columns, choices, change }) => {
             <Mixed>{columns.find((c) => c.key === key)?.name ?? key}</Mixed>
             <select className="select" value={form.right[i]} onChange={(e) => change({ right: { ...choices.right, [key]: e.target.value } })}>
               <option value="">{dataAnalysisText[locale].choose}</option>
-              {answers.map((a) => <option key={a.value} value={a.value}>{a.text}</option>)}
+              {answers.map((a) => <NameOption key={a.value} value={a.value}>{a.text}</NameOption>)}
             </select>
           </label>
         ))}
@@ -246,7 +246,7 @@ const Sets: React.FC<Part> = ({ form, columns, choices, change }) => {
                   <span>{t.member}</span>
                   <select className="select" value={member === null ? "" : String(member)} onChange={(e) => change({ members: { ...choices.members, [key]: e.target.value } })}>
                     <option value="">{dataAnalysisText[locale].choose}</option>
-                    {answers.map((a) => <option key={a.value} value={a.value}>{a.text}</option>)}
+                    {answers.map((a) => <NameOption key={a.value} value={a.value}>{a.text}</NameOption>)}
                   </select>
                 </label>
               ) : (

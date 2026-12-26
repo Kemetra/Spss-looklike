@@ -7,6 +7,12 @@ const en = {
   namesIn: "The column names are in",
   wrongNames: "Column names wrong?",
   row: (number: number, words: string) => `Row ${number}: ${words}`,
+  twoRows: (first: string, second: string, turned: boolean) => `${turned ? "Columns" : "Rows"} ${first} and ${second} together`,
+  inTwoRows: (first: string, second: string, turned: boolean) => {
+    const place = turned ? "column" : "row";
+    return `The column names stand in two ${place}s: the question or the heading in ${place} ${first}, and what each column under it asks in ${place} ${second}. The app joined them.`;
+  },
+  secondIsPerson: (second: string, turned: boolean) => `${turned ? "Column" : "Row"} ${second} is a person, count it`,
   comma: (column: string, example: string, read: string) => `The column “${column}” holds numbers with a comma, such as ${example}. Read it as ${read}?`,
   commaYes: "Yes, read them as numbers",
   commaOn: "Numbers with a comma are read as decimals: 60,5 is 60.5.",
@@ -53,6 +59,7 @@ const en = {
   next: (step: string) => `Next: ${step}`,
   made: "Axes",
   own: "Columns of the file",
+  aboutReply: "About the reply itself, such as its number and time",
 };
 
 const ar: typeof en = {
@@ -63,6 +70,12 @@ const ar: typeof en = {
   namesIn: "أسماء الأعمدة في",
   wrongNames: "أسماء الأعمدة غير صحيحة؟",
   row: (number, words) => `الصف ${number}: ${words}`,
+  twoRows: (first, second, turned) => `${turned ? "العمودان" : "الصفان"} ${first} و${second} معًا`,
+  inTwoRows: (first, second, turned) =>
+    turned
+      ? `أسماء الأعمدة في عمودين: السؤال أو العنوان في العمود ${first}، وما يخص كل عمود تحته في العمود ${second}. جمعهما البرنامج.`
+      : `أسماء الأعمدة في صفين: السؤال أو العنوان في الصف ${first}، وما يخص كل عمود تحته في الصف ${second}. جمعهما البرنامج.`,
+  secondIsPerson: (second, turned) => `${turned ? "العمود" : "الصف"} ${second} شخص، احسبه`,
   comma: (column, example, read) => `في عمود «${column}» أرقام مكتوبة بفاصلة، مثل ${example}. هل نقرؤها ${read}؟`,
   commaYes: "نعم، اقرأها أرقامًا",
   commaOn: "الأرقام المكتوبة بفاصلة تُقرأ أرقامًا عشرية: 60,5 تعني 60.5.",
@@ -108,6 +121,7 @@ const ar: typeof en = {
   next: (step) => `التالي: ${step}`,
   made: "المحاور",
   own: "أعمدة الملف",
+  aboutReply: "عن الرد نفسه، مثل رقمه ووقته",
 };
 
 export const importText = { en, ar };

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, FileDown, FolderOpen, Link2, Plus, 
 import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { commentsText, explainCommentsError } from "../i18n/comments";
 import { explainOutputError } from "../i18n/outputs";
@@ -157,9 +157,7 @@ const CardBody: React.FC<{
           <select className="select" value="" onChange={(e) => link(e.target.value)}>
             <option value="">{t.chooseResult}</option>
             {free.map((i) => (
-              <option key={i.id} value={i.id}>
-                {titleOf(i, locale)}
-              </option>
+              <NameOption key={i.id} value={i.id}>{titleOf(i, locale)}</NameOption>
             ))}
           </select>
         </label>

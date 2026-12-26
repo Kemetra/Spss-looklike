@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Check } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
@@ -29,9 +29,7 @@ const Items: React.FC<{ file: DatasetSummary; base: Preparation; name: string; o
       <select className="select" value={ends[which]} onChange={(e) => setEnds({ ...ends, [which]: e.target.value })}>
         <option value="">{pick}</option>
         {all.map((c) => (
-          <option key={c.key} value={c.key}>
-            {questionName(file, c)}
-          </option>
+          <NameOption key={c.key} value={c.key}>{questionName(file, c)}</NameOption>
         ))}
       </select>
     </label>
@@ -101,9 +99,7 @@ export const NameQuestions: React.FC<{ session: MapSession; map: ThesisMap; file
             list.length > 0 && (
               <optgroup label={title}>
                 {list.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {label(c)}
-                  </option>
+                  <NameOption key={c.key} value={c.key}>{label(c)}</NameOption>
                 ))}
               </optgroup>
             );

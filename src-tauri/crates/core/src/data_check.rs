@@ -1,7 +1,7 @@
 //! Looks for problems in the answers before any analysis. It only counts and points; nothing is
 //! changed or left out here.
 
-use crate::dataset::{ColumnKind, Dataset};
+use crate::dataset::{ColumnKind, ColumnSummary, Dataset};
 use crate::more::holds_choices;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +21,8 @@ const MAX_PEOPLE: usize = 2_000;
 #[serde(rename_all = "camelCase")]
 pub struct DataCheck {
     pub token: String,
-    /// People who left many cells empty. Columns that most people left empty are not counted.
+    /// People who left many cells empty. Columns that most people left empty are not counted, and neither are
+    /// those of one answer or about the reply itself.
     pub incomplete: Vec<IncompleteRow>,
     pub incomplete_total: usize,
     pub counted_columns: usize,
@@ -311,8 +312,11 @@ pub fn check(data: &Dataset) -> DataCheck {
     let rows = data.summary.rows;
     let value = |i: usize, row: usize| data.columns[i].values[row];
 
+    // Where all have one and the same answer, an empty cell is a choice that was not ticked.
+    let asks =
+        |about: &ColumnSummary| about.valid * 2 > rows && about.distinct > 1 && !about.about_reply;
     let counted: Vec<usize> = (0..columns)
-        .filter(|i| data.summary.columns[*i].valid * 2 > rows)
+        .filter(|i| asks(&data.summary.columns[*i]))
         .collect();
     let mut incomplete: Vec<IncompleteRow> = (0..rows)
         .map(|row| IncompleteRow {

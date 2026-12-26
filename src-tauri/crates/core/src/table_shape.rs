@@ -50,7 +50,8 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         }
         let (mut from, mut to) = (at, at + 1);
         for (i, &c) in all.iter().enumerate().skip(at) {
-            if is_arabic(c) || c == '\n' || c == ARROW {
+            // The marks of an Arabic quotation close the name: in "«A» (5%)" the bracket stands outside it.
+            if is_arabic(c) || "\n«»".contains(c) || c == ARROW {
                 break;
             }
             if strong(c) {
@@ -70,6 +71,10 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         // A bracket opened inside is closed inside, and the other way round.
         while let Some((start, end)) = bracket(&all, done, from, to) {
             (from, to) = (start, end);
+        }
+        // Questions of a survey in English are names too: "How old are you?".
+        while to < all.len() && "?!".contains(all[to]) {
+            to += 1;
         }
         // In "عددها 5 (n = 220)" the number belongs to the Arabic words before it: in one part
         // with the bracket it would stand after it.
@@ -93,6 +98,10 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
             *part = part.replace(ARROW, "\u{200f}←\u{200f}");
             if part == " " {
                 *part = "\u{200f} ".into();
+            }
+            // So would the marks of a quotation: "«A» (5%)", "«A» «B»".
+            if part.contains(['«', '»']) && !part.chars().any(char::is_alphanumeric) {
+                *part = format!("\u{200f}{part}\u{200f}");
             }
             // Between two parts that are read from the left, a comma alone would join them into one.
             if part.contains('،') && !part.chars().any(char::is_alphanumeric) {
@@ -715,11 +724,28 @@ mod tests {
             ),
             ("الأول - الثالث", vec![]),
             ("«متوسط» 3.458.", vec!["3.458"]),
+            (
+                "الفرق في «How old are you?» واضح.",
+                vec!["How old are you?"],
+            ),
+            (
+                "العمر: How old are you (in years)?",
+                vec!["How old are you (in years)?"],
+            ),
         ] {
             assert_eq!(left(text), expected, "{text}");
         }
         assert_eq!(with_marks("قيمة (Sig.)"), "قيمة \u{200e}(Sig.)\u{200e}");
         assert_eq!(with_marks("برنامج SPSS"), "برنامج SPSS");
+        // A name in Arabic quotation marks ends at them, whatever follows.
+        assert_eq!(
+            left("الأكثر: «Facebook» (78.9%)، «TikTok» (36.8%)."),
+            ["Facebook", "(78.9%)", "TikTok", "(36.8%)"]
+        );
+        assert_eq!(
+            with_marks("بين «A» (5%)"),
+            "بين «A\u{200f}» \u{200f}\u{200e}(5%)\u{200e}"
+        );
         // Without marks at its sides, an arrow between two English names would turn round.
         let route = "EASE \u{200f}←\u{200f} USE \u{200f}←\u{200f} STAY";
         assert_eq!(with_marks("EASE ← USE ← STAY"), route);

@@ -67,7 +67,9 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
     <dl className="keys" aria-label={tx("The main numbers", "أهم الأرقام")}>
       {keys.map((k) => (
         <div key={`${k.name}${k.term ?? ""}`}>
-          <dt>{k.name}</dt>
+          <dt>
+            <Mixed>{k.name}</Mixed>
+          </dt>
           <dd>
             {k.term && <span className="key-term" dir="ltr">{k.term}</span>}
             <span className="key-value">

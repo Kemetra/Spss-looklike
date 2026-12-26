@@ -6,6 +6,7 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { AnalysisQuestion, DataAnalysisResult, Factor } from "../types/dataAnalysis";
 import { useReport } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
+import { NameOption } from "../components/Mixed";
 
 /** Usual values to start from: the middle half of the people, or the first two groups. */
 function usual({ range, groups }: Factor): [number, number] {
@@ -59,9 +60,7 @@ export const AskPanel: React.FC<{ factors: Factor[]; result: DataAnalysisResult;
         ) : (
           <select className="select" value={text} onChange={(e) => type(end, e.target.value)}>
             {groups.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.text}
-              </option>
+              <NameOption key={g.value} value={g.value}>{g.text}</NameOption>
             ))}
           </select>
         )}
@@ -82,9 +81,7 @@ export const AskPanel: React.FC<{ factors: Factor[]; result: DataAnalysisResult;
             <span>{t.start(result.outcome ?? "")}</span>
             <select className="select" value={factor.key} onChange={(e) => setChosen(e.target.value)}>
               {factors.map((f) => (
-                <option key={f.key} value={f.key}>
-                  {f.name}
-                </option>
+                <NameOption key={f.key} value={f.key}>{f.name}</NameOption>
               ))}
             </select>
           </label>

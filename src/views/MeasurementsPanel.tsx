@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainMeasuring, measurementsText, type MeasurementsText } from "../i18n/measurements";
 import { shortList } from "../i18n/mends";
@@ -276,13 +276,13 @@ const Who: React.FC<{ found: Combined; times: Time[]; off: boolean; isSure: bool
       {likely.length > 0 && (
         <optgroup label={t.likely}>
           {likely.map((c) => (
-            <option key={c}>{c}</option>
+            <NameOption key={c} value={c}>{c}</NameOption>
           ))}
         </optgroup>
       )}
       <optgroup label={t.others}>
         {columns.filter((c) => !likely.includes(c)).map((c) => (
-          <option key={c}>{c}</option>
+          <NameOption key={c} value={c}>{c}</NameOption>
         ))}
       </optgroup>
     </>

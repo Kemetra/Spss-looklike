@@ -932,6 +932,36 @@ pub(crate) fn part_names(
     ours.then(|| Design::read(data, req).ok()?.names(key))?
 }
 
+/// "Which do you use? [Phone]" and "Which do you use?/Phone", as survey programs name the column of a choice.
+fn question_and_choice(name: &str) -> Option<(&str, &str)> {
+    let name = name.trim();
+    let (question, choice) = match name.strip_suffix(']') {
+        Some(open) => open.rsplit_once('[')?,
+        None => name.rsplit_once('/')?,
+    };
+    let (question, choice) = (question.trim(), choice.trim());
+    (!question.is_empty() && !choice.is_empty()).then_some((question, choice))
+}
+
+/// The question that all these columns are choices of, and what each column calls its choice.
+pub(crate) fn shared_question(
+    data: &Dataset,
+    keys: &[String],
+) -> Option<(String, Vec<(String, String)>)> {
+    let mut question = None;
+    let mut choices: Vec<(String, String)> = Vec::new();
+    for key in keys {
+        let column = data.summary.columns.iter().find(|c| c.key == *key)?;
+        let (asked, choice) = question_and_choice(&column.name)?;
+        let known = question.get_or_insert_with(|| asked.to_string());
+        if known != asked || choices.iter().any(|(_, c)| c == choice) {
+            return None;
+        }
+        choices.push((key.clone(), choice.to_string()));
+    }
+    question.filter(|_| choices.len() > 1).map(|q| (q, choices))
+}
+
 /// R knows the choices of a list by their place; people know their names.
 pub(crate) fn name_parts<'a>(
     data: &Dataset,
@@ -949,7 +979,16 @@ pub(crate) fn name_parts<'a>(
         }
         return Ok(());
     }
-    if req.analysis != AnalysisKind::ManyChoices || req.more.task != "list" {
+    if req.analysis != AnalysisKind::ManyChoices {
+        return Ok(());
+    }
+    if req.more.task == "ticks" {
+        let choices = shared_question(data, &req.variables).map_or(vec![], |(_, c)| c);
+        for label in rows.chain(notes) {
+            if let Some((_, choice)) = choices.iter().find(|(key, _)| *key == label.key) {
+                label.names = vec![choice.clone()];
+            }
+        }
         return Ok(());
     }
     let parts = parts_of(data, req)?;

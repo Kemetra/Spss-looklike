@@ -9,6 +9,20 @@ export const directionOf = (text: string): "rtl" | "ltr" => (text.includes("\u20
  */
 export const directionOn = (page: "rtl" | "ltr", text: string): "rtl" | "ltr" | "auto" => (directionOf(text) === "ltr" || page === "rtl" ? directionOf(text) : "auto");
 
+/**
+ * For a line that is read from the right, with English names in it. A question keeps its question mark at its end, where
+ * the line would else show "?How old are you", and a name keeps both of its quotation marks before a bracket: «A» (5%).
+ */
+export const signsInPlace = (text: string): string =>
+  text
+    .replace(/([A-Za-z0-9][)\]]*[?!]+)(?![?!\u200e]|[\s([]*[A-Za-z0-9])/g, "$1\u200e")
+    // Only where English or a number comes next, or before: Arabic letters keep the marks in place by themselves.
+    .replace(/(?<=[A-Za-z0-9][^\p{L}\p{N}»]*)«(?=[A-Za-z0-9])/gu, "\u200f«")
+    .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9])/gu, "»\u200f");
+
 const MARK = { ltr: "\u2066", rtl: "\u2067", auto: "\u2068" };
 /** A name inside a sentence of the page, which keeps its own direction. Only for text on the screen. */
-export const isolated = (text: string, locale: "ar" | "en"): string => `${MARK[directionOn(locale === "ar" ? "rtl" : "ltr", text)]}${text}\u2069`;
+export const isolated = (text: string, locale: "ar" | "en"): string => {
+  const dir = directionOn(locale === "ar" ? "rtl" : "ltr", text);
+  return `${MARK[dir]}${dir === "rtl" ? signsInPlace(text) : text}\u2069`;
+};
