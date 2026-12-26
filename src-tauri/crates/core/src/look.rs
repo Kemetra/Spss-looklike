@@ -2,7 +2,7 @@
 //! never touches a number.
 
 use crate::export_docs::{w_line, xml_escape, SimpleTable};
-use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, PAGE, SIDE};
+use crate::table_shape::{has_two_rows, one_letter, plain, sentences, shape, term_of, PAGE, SIDE};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder};
 use std::fmt::Write as _;
 
@@ -393,6 +393,7 @@ impl Look {
             }
             xml.push_str("</w:tr>");
         }
+        let told = sentences(table);
         for (r, row) in table.rows.iter().enumerate() {
             let _ = write!(xml, "{START}</w:trPr>");
             for column in 0..columns {
@@ -417,6 +418,9 @@ impl Look {
                         &own,
                     ),
                     None if column == 0 => w_line(&one_letter(text), "CellName", rtl, "", &own),
+                    None if told.get(column) == Some(&true) => {
+                        w_line(text, "CellName", rtl, "", &own)
+                    }
                     None => w_line(text, "Cell", rtl, "", &own),
                 };
                 cell(&mut xml, at, 1, "", &inside);

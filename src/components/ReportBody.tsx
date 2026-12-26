@@ -94,36 +94,42 @@ const Headings: React.FC<{ headers: string[] }> = ({ headers }) => {
   );
 };
 
-export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => (
-  <div id={id} className="report-table">
-    <TableTitle title={table.title} term={table.term} />
-    <div className="table-scroll">
-      <table className={`data-table result-table${table.headers.length > 9 ? " many" : ""}`}>
-        <thead>
-          <Headings headers={table.headers} />
-        </thead>
-        <tbody>
-          {table.rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) =>
-                j === 0 ? (
-                  <td key={j}>
-                    <bdi>{cell}</bdi>
-                  </td>
-                ) : (
-                  <td key={j} className="tabular">
-                    <bdi dir={/\p{L}/u.test(cell) ? "auto" : "ltr"}>{cell}</bdi>
-                  </td>
-                ),
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+/** Sentences, such as the items of a questionnaire, are read from the side where the row starts. The saved files do the same. */
+const isTold = (rows: string[][], column: number) => rows.some((r) => /\p{L}/u.test(r[column] ?? "") && r[column].split("\n").some((line) => line.length > 40));
+
+export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => {
+  const told = table.headers.map((_, column) => isTold(table.rows, column));
+  return (
+    <div id={id} className="report-table">
+      <TableTitle title={table.title} term={table.term} />
+      <div className="table-scroll">
+        <table className={`data-table result-table${table.headers.length > 9 ? " many" : ""}`}>
+          <thead>
+            <Headings headers={table.headers} />
+          </thead>
+          <tbody>
+            {table.rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) =>
+                  j === 0 ? (
+                    <td key={j}>
+                      <bdi>{cell}</bdi>
+                    </td>
+                  ) : (
+                    <td key={j} className={told[j] ? "told" : "tabular"}>
+                      <bdi dir={/\p{L}/u.test(cell) ? "auto" : "ltr"}>{cell}</bdi>
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {table.note && <p className="muted report-table-note">{table.note}</p>}
     </div>
-    {table.note && <p className="muted report-table-note">{table.note}</p>}
-  </div>
-);
+  );
+};
 
 /** A sentence that only describes one column, and stands beside such sentences about others. */
 const DESCRIBES = /^(The average of “[^”]*” is|The most frequent answers? to|متوسط «[^»]*» هو|أكثر إجاب(ة|تين) في)/;

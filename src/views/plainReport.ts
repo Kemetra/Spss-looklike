@@ -2,6 +2,7 @@ import type { AnalysisReport, Bars, DataAnalysisResult, ReportBlock } from "../t
 import { buildReport, fixed } from "./analysisReport";
 import { cell, find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
+import { scaleOf } from "./scaleName";
 
 type Locale = "ar" | "en";
 
@@ -18,6 +19,13 @@ export interface Plain {
   clear: boolean | null;
   /** `say` only tells that nothing short can be said. */
   silent: boolean;
+}
+
+/** Whether the items of an axis go together as far as is usually asked. */
+function agreement(result: DataAnalysisResult) {
+  const table = result.analysis === "reliability" ? find(result, "reliability") : undefined;
+  const alpha = cell(table, 0, "alpha");
+  return alpha === null ? null : { axis: scaleOf(result)?.name ?? null, items: cell(table, 0, "items"), enough: alpha >= USUAL_ALPHA };
 }
 
 /** No symbols, no p-values and no causes. What cannot be said plainly without losing its meaning says so. */
@@ -93,11 +101,21 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     const names = [...new Set(main.flatMap((f) => f.names))].map(quote);
     ask = names.length === 2 ? L(`Do ${names[0]} and ${names[1]} go together?`, `هل يرتبط ${names[0]} بـ${names[1]}؟`) : L(`Which of these go together: ${names.join(comma)}?`, `أي من هذه يرتبط بعضه ببعض: ${names.join(comma)}؟`);
     const found = main.filter((f) => f.clear);
-    for (const f of found.slice(0, MOST)) {
+    // One sentence for all that go with the same axis in the same way.
+    const kinds = new Map<string, { first: string; up: boolean; others: string[] }>();
+    for (const f of found) {
       const [a, b] = f.names.map(quote);
-      say.push(f.sign < 0 ? L(`People who are higher in ${a} tend to be lower in ${b}.`, `الأعلى في ${a} يميل إلى أن يكون أقل في ${b}.`) : L(`People who are higher in ${a} tend to be higher in ${b} too.`, `الأعلى في ${a} يميل إلى أن يكون أعلى في ${b} أيضًا.`));
+      const kind = `${f.sign < 0 ? "-" : "+"}${a}`;
+      if (!kinds.has(kind)) kinds.set(kind, { first: a, up: f.sign >= 0, others: [] });
+      kinds.get(kind)!.others.push(b);
     }
-    if (found.length > MOST) say.push(L(`Other pairs that go together: ${found.length - MOST}.`, `أزواج أخرى ترتبط ببعضها: ${found.length - MOST}.`));
+    const told = [...kinds.values()].slice(0, MOST);
+    for (const { first, up, others } of told) {
+      const all = others.length > 1 ? `${others.slice(0, -1).join(comma)}${L(" and ", " و")}${others.at(-1)}` : others[0];
+      say.push(up ? L(`People who are higher in ${first} tend to be higher in ${all} too.`, `الأعلى في ${first} يميل إلى أن يكون أعلى في ${all} أيضًا.`) : L(`People who are higher in ${first} tend to be lower in ${all}.`, `الأعلى في ${first} يميل إلى أن يكون أقل في ${all}.`));
+    }
+    const left = found.length - told.reduce((n, k) => n + k.others.length, 0);
+    if (left > 0) say.push(L(`Other pairs that go together: ${left}.`, `أزواج أخرى ترتبط ببعضها: ${left}.`));
     if (found.length === 0) say.push(unclear);
     else {
       if (main.length > found.length) say.push(L(`Pairs where the answers show nothing clear: ${main.length - found.length}.`, `أزواج لا تُظهر الإجابات فيها شيئًا واضحًا: ${main.length - found.length}.`));
@@ -137,14 +155,13 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     if (rest.length > 0) say.push(L(`The answers show nothing clear for: ${rest.map((f) => quote(f.names[0])).join(comma)}.`, `لا تُظهر الإجابات شيئًا واضحًا عن: ${rest.map((f) => quote(f.names[0])).join(comma)}.`));
     if (found.length > 0) say.push(together);
   } else if (analysis === "reliability") {
-    ask = L("Do the items of the questionnaire agree with one another?", "هل تتفق فقرات الاستبيان مع بعضها؟");
-    const alpha = cell(find(result, "reliability"), 0, "alpha");
-    const items = cell(find(result, "reliability"), 0, "items");
-    if (alpha !== null) {
+    const agree = agreement(result);
+    ask = agree?.axis ? L(`Do the items of ${quote(agree.axis)} agree with one another?`, `هل تتفق فقرات ${quote(agree.axis)} مع بعضها؟`) : L("Do the items of the questionnaire agree with one another?", "هل تتفق فقرات الاستبيان مع بعضها؟");
+    if (agree) {
       say.push(
-        alpha >= USUAL_ALPHA
-          ? L(`Yes, as far as is usually asked. People who score high on one of the ${items} items tend to score high on the others.`, `نعم، بالقدر المطلوب عادة. فمن يرتفع في إحدى الفقرات، وعددها ${items}، يميل إلى الارتفاع في باقيها.`)
-          : L(`Less than is usually asked. The average of these ${items} items is therefore less dependable.`, `أقل من القدر المطلوب عادة. ولذلك فمتوسط هذه الفقرات، وعددها ${items}، أقل دقة.`),
+        agree.enough
+          ? L(`Yes, as far as is usually asked. People who score high on one of the ${agree.items} items tend to score high on the others.`, `نعم، بالقدر المطلوب عادة. فمن يرتفع في إحدى الفقرات، وعددها ${agree.items}، يميل إلى الارتفاع في باقيها.`)
+          : L(`Less than is usually asked. The average of these ${agree.items} items is therefore less dependable.`, `أقل من القدر المطلوب عادة. ولذلك فمتوسط هذه الفقرات، وعددها ${agree.items}، أقل دقة.`),
       );
     }
   } else if (analysis === "descriptives" || analysis === "item_table") {
@@ -219,7 +236,21 @@ export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale
   const people = Math.max(0, ...chosen.filter((i) => i.result.analysis !== "published").map((i) => i.result.rowsTotal));
   if (people > 0) say(L(`People who took part: ${people}.`, `عدد المشاركين: ${people}.`));
   say(L("[Why this study matters, in one or two sentences]", "[أهمية هذه الدراسة في جملة أو جملتين]"));
+  // One question for all axes, not the same question once for each of them.
+  const axes = chosen.flatMap(({ result }) => {
+    const agree = agreement(result);
+    return agree?.axis ? [{ ...agree, result }] : [];
+  });
+  const gathered = axes.length > 1 ? axes : [];
   for (const { result } of chosen) {
+    if (gathered.some((g) => g.result === result)) {
+      if (gathered[0].result !== result) continue;
+      const names = (enough: boolean) => gathered.filter((g) => g.enough === enough).map((g) => L(`“${g.axis}” (${g.items} items)`, `«${g.axis}» (عدد فقراته ${g.items})`)).join(L(", ", "، "));
+      blocks.push({ type: "heading", level: 2, text: L("Do the items of each axis agree with one another?", "هل تتفق فقرات كل محور مع بعضها؟") });
+      if (names(true)) say(L(`Yes, as far as is usually asked, in: ${names(true)}. People who score high on one of the items of an axis tend to score high on its others.`, `نعم، بالقدر المطلوب عادة، في: ${names(true)}. فمن يرتفع في إحدى فقرات المحور يميل إلى الارتفاع في باقيها.`));
+      if (names(false)) say(L(`Less than is usually asked, in: ${names(false)}. The average of such an axis is therefore less dependable.`, `أقل من القدر المطلوب عادة، في: ${names(false)}. ولذلك فمتوسط المحور أقل دقة.`));
+      continue;
+    }
     const plain = explain(result, locale);
     blocks.push({ type: "heading", level: 2, text: plain.ask });
     if (plain.bars) blocks.push({ type: "bars", ...plain.bars });

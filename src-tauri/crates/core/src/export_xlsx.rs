@@ -3,7 +3,9 @@
 
 use crate::export_docs::{Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
 use crate::look::{excel_color, head_rows, Down, Look, Place};
-use crate::table_shape::{has_two_rows, lowest_heads, plain, term_of, width, with_marks};
+use crate::table_shape::{
+    has_two_rows, lowest_heads, plain, sentences, term_of, width, with_marks,
+};
 use rust_xlsxwriter::{Format, FormatAlign, Image, Workbook, Worksheet, XlsxError};
 
 /// The Excel format under which a number looks like `text`, the way the screen shows it.
@@ -250,6 +252,7 @@ fn put_table(
         let text = plain(text);
         text.find('.').map_or(0, |p| text[p..].chars().count())
     };
+    let told = sentences(table);
     for (r, row) in table.rows.iter().enumerate() {
         at += 1;
         let mut high = 1.0_f64;
@@ -277,6 +280,7 @@ fn put_table(
                 let base = formats.plain.clone().set_text_wrap();
                 let base = match column {
                     0 => base,
+                    _ if told.get(column) == Some(&true) => base,
                     _ => base.set_align(FormatAlign::Center),
                 };
                 sheet.write_string_with_format(at, c, formats.text(text), &styled(base))?;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AnalysisReport, DataAnalysisResult, DataColumn, DatasetSummary, VersionChanges } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, VersionChanges } from "../types/dataAnalysis";
 import { DEFAULT_LOOK } from "../look";
 import { NO_CHOICES, NO_PREPARATION, type Made } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, type Hypothesis } from "./chapter";
@@ -32,6 +32,9 @@ describe("rows that are not people", () => {
     expect(method("trend_change")).toContain("The data file held 36 measurements over time.");
     expect(method("trend_change")).not.toContain("36 people");
     expect(method("studies_means")).toContain("k = 4");
+    // A method has room for every name, and says how many samples stand behind an interval.
+    expect(method("three_levels")).not.toMatch(/ more( |\.|$)/m);
+    expect(method("mediation")).toContain("The bootstrap intervals rest on 5000 random samples with the seed ");
     expect(JSON.stringify(buildDeck([item(byName("trend_change"))], NO_PAPERS, "en"))).not.toContain("People:");
   });
 });
@@ -71,6 +74,21 @@ describe("the papers of a thesis", () => {
     for (const locale of LOCALES)
       for (const i of items)
         for (const report of [buildMethod([i], locale), buildPlain([i], "", locale)]) for (const text of textsOf(report)) expect(text, i.result.analysis).not.toMatch(TO_THE_PERSON);
+  });
+
+  it("asks once whether the items of the axes agree, and names each axis", () => {
+    const axis = (name: string, alpha: number) => {
+      const i = structuredClone(byName("reliability"));
+      const table = i.tables.find((t) => t.id === "reliability")!;
+      table.rows[0].label = { key: "scale", names: [name] };
+      table.rows[0].cells[table.columns.findIndex((c) => c.key === "alpha")] = alpha;
+      return item(i);
+    };
+    expect(explain(axis("Trust", 0.8).result, "en").ask).toBe("Do the items of “Trust” agree with one another?");
+    const texts = textsOf(buildPlain([axis("Trust", 0.8), axis("Ease", 0.9), axis("Risk", 0.5)], "", "en"));
+    expect(texts.filter((t) => t.includes("agree with one another"))).toEqual(["Do the items of each axis agree with one another?"]);
+    expect(texts.join(" ")).toMatch(/Yes, as far as is usually asked, in: “Trust” \(\d+ items\), “Ease” \(\d+ items\)\./);
+    expect(texts.join(" ")).toMatch(/Less than is usually asked, in: “Risk” \(\d+ items\)\./);
   });
 
   it("explains without symbols, probabilities or causes", () => {
@@ -199,6 +217,17 @@ describe("the table of definitions", () => {
       expect(text).toMatch(/18.*61/);
       expect(text).toContain("Female");
     }
+  });
+  it("tells the answers of an axis once when all its items share them", () => {
+    const answers = [{ value: 1, text: "Disagree", count: 30 }, { value: 2, text: "Agree", count: 30 }];
+    const items = (second: typeof answers) => ({ columns: [column("V1", "I like it", { labelled: true, distinct: 2, answers }), column("V2", "I use it", { labelled: true, distinct: 2, answers: second })] }) as unknown as DatasetSummary;
+    const axis = { ...NO_PREPARATION, axes: [{ key: "A1", name: "Use", items: ["V1", "V2"], reversed: [], min: 1, max: 2, minAnswered: 0.8 }] } as unknown as Preparation;
+    const [table, note] = buildDefinitions(items(answers), axis, "en").blocks!;
+    expect(table).toMatchObject({ headers: ["No.", "Meaning"], rows: [["1", "I like it"], ["2", "I use it"]] });
+    expect(note).toMatchObject({ text: "Answers to every item: 1 = Disagree, 2 = Agree." });
+    const [other, score] = buildDefinitions(items([{ ...answers[0], text: "Never" }, answers[1]]), axis, "en").blocks!;
+    expect(other).toMatchObject({ rows: [["1", "I like it", "1 = Disagree, 2 = Agree"], ["2", "I use it", "1 = Never, 2 = Agree"]] });
+    expect(score).toMatchObject({ text: expect.stringMatching(/^Score of the axis/) });
   });
 });
 

@@ -4,7 +4,9 @@
 
 use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
-use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, with_marks, SIDE};
+use crate::table_shape::{
+    has_two_rows, one_letter, plain, sentences, shape, term_of, with_marks, SIDE,
+};
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 use typst::diag::{FileError, FileResult};
@@ -242,6 +244,7 @@ impl Writer<'_> {
             }
         }
         code.push_str("),\n");
+        let told = sentences(table);
         for (r, row) in table.rows.iter().enumerate() {
             for column in 0..columns {
                 let text = row.get(column).map_or("", String::as_str);
@@ -265,6 +268,9 @@ impl Writer<'_> {
                     ),
                     None if column == 0 => {
                         ("start", format!("text({})", words(&one_letter(text), rtl)))
+                    }
+                    None if told.get(column) == Some(&true) => {
+                        ("start", format!("text({})", words(text, rtl)))
                     }
                     None => ("center", format!("text({})", words(text, rtl))),
                 };

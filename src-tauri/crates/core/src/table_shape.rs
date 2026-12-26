@@ -342,6 +342,22 @@ fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers>
     (column > 0 && found * 2 > cells.len()).then_some(all)
 }
 
+/// Whether each column holds sentences, such as the items of a questionnaire. They are read from the
+/// side where the row starts; short answers and names stand in the middle.
+pub(crate) fn sentences(table: &SimpleTable) -> Vec<bool> {
+    const LONG: usize = 40;
+    let long = |cell: &String| {
+        cell.lines().any(|l| l.chars().count() > LONG) && cell.contains(char::is_alphabetic)
+    };
+    (0..table.headers.len())
+        .map(|c| {
+            c > 0
+                && numbers_of(table, c, false).is_none()
+                && (table.rows.iter().filter_map(|row| row.get(c))).any(long)
+        })
+        .collect()
+}
+
 /// The widths that a column asks for, in shares of the letter size.
 #[derive(Debug, Clone, Copy)]
 struct Wants {
@@ -538,9 +554,20 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
             let whole = (each[0].want * em + sides).min(PAGE * 0.55);
             from[0] = whole.clamp(from[0], from[0] + PAGE - wanted);
         }
-        // What is left is shared out evenly, so that columns of numbers keep one width.
-        let more = (PAGE - from.iter().sum::<f64>()) / columns as f64;
-        from.iter().map(|w| w + more).collect()
+        // What is left goes to the sentences. Without any it is shared out evenly, so that columns
+        // of numbers keep one width.
+        let told = sentences(table);
+        let takers = match told.iter().filter(|t| **t).count() {
+            0 => columns,
+            some => some,
+        };
+        let more = (PAGE - from.iter().sum::<f64>()) / takers as f64;
+        (from.iter().enumerate())
+            .map(|(c, w)| match takers == columns || told[c] {
+                true => w + more,
+                false => *w,
+            })
+            .collect()
     } else if full {
         let mut from = tight;
         let name = asked.clamp(0.0, spare);

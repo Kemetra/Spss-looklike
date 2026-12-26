@@ -1172,19 +1172,23 @@ fn w_source(text: &str) -> String {
     format!(r#"<w:p><w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr>{runs}</w:p>"#)
 }
 
-/// Each bar is two cells of a table, so that it can be edited and needs no picture.
+/// Each bar is two cells of a table, so that it can be edited and needs no picture. A long name
+/// stands above its bar, or the bar would be as high as the name, and longer names would look like more.
+/// All bars stay on one page, because they are there to be compared.
 fn w_bars(bars: &Bars, rtl: bool) -> String {
     /// Twentieths of a point: the name, the longest bar and the number.
     const PARTS: (i64, i64, i64) = (2600, 5200, 1200);
+    /// Letters of a name that stand in one line beside the bar.
+    const BESIDE: usize = 22;
+    const KEEP: &str = "<w:keepNext/>";
+    let above = (bars.bars.iter()).any(|b| b.name.chars().count() > BESIDE);
     let bidi = if rtl { "<w:bidiVisual/>" } else { "" };
-    let mut xml = w_p(&bars.caption, "Note", rtl, false, false);
-    for bar in &bars.bars {
+    let mut xml = w_line(&bars.caption, "Note", rtl, KEEP, "");
+    for (n, bar) in bars.bars.iter().enumerate() {
+        let keep = if n + 1 == bars.bars.len() { "" } else { KEEP };
+        let longest = if above { PARTS.0 + PARTS.1 } else { PARTS.1 };
         let part = (bar.value / bars.max).clamp(0.0, 1.0);
-        let long = ((PARTS.1 as f64 * part) as i64).clamp(20, PARTS.1 - 20);
-        let widths = [PARTS.0, long, PARTS.1 - long, PARTS.2];
-        let grid: String = (widths.iter())
-            .map(|w| format!(r#"<w:gridCol w:w="{w}"/>"#))
-            .collect();
+        let long = ((longest as f64 * part) as i64).clamp(20, longest - 20);
         let cell = |width: i64, fill: &str, text: &str| {
             let shade = match fill {
                 "" => String::new(),
@@ -1192,20 +1196,31 @@ fn w_bars(bars: &Bars, rtl: bool) -> String {
             };
             format!(
                 r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}<w:vAlign w:val="center"/></w:tcPr>{}</w:tc>"#,
-                w_p(text, "", rtl, false, false)
+                w_line(text, "", rtl, keep, "")
             )
         };
-        let cells = cell(widths[0], "", &bar.name)
-            + &cell(widths[1], "00747D", "")
-            + &cell(widths[2], "E3F1F1", "")
-            + &cell(widths[3], "", &bar.text);
+        let mut widths = vec![long, longest - long, PARTS.2];
+        let mut cells = cell(long, "00747D", "")
+            + &cell(longest - long, "E3F1F1", "")
+            + &cell(PARTS.2, "", &bar.text);
+        if above {
+            let near = r#"<w:keepNext/><w:spacing w:before="40" w:after="20"/>"#;
+            xml.push_str(&w_line(&bar.name, "", rtl, near, ""));
+        } else {
+            widths.insert(0, PARTS.0);
+            cells.insert_str(0, &cell(PARTS.0, "", &bar.name));
+        }
+        let grid: String = (widths.iter())
+            .map(|w| format!(r#"<w:gridCol w:w="{w}"/>"#))
+            .collect();
         let _ = write!(
             xml,
             r#"<w:tbl><w:tblPr>{bidi}<w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>{cells}</w:tr></w:tbl>"#
         );
         // Word joins two tables that touch, and their columns differ.
-        xml.push_str(
-            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="80" w:lineRule="exact"/></w:pPr></w:p>"#,
+        let _ = write!(
+            xml,
+            r#"<w:p><w:pPr>{keep}<w:spacing w:before="0" w:after="0" w:line="80" w:lineRule="exact"/></w:pPr></w:p>"#
         );
     }
     xml
