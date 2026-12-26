@@ -82,7 +82,10 @@ export const ReviewPanel: React.FC<{
                 <blockquote className="as-quote" dir="auto">
                   {f.quote}
                 </blockquote>
-                <p dir="auto">{f.why}</p>
+                <p dir="auto">
+                  <Segments of={f.why} />
+                </p>
+                <UnverifiedNumbers numbers={f.why.filter((s) => s.unverified).map((s) => s.text)} />
                 {f.better.length > 0 && (
                   <>
                     <p className="sheet-meta">{t.better}</p>
