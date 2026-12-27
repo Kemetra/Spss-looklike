@@ -281,7 +281,7 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
       ] as const
     )[locale === "ar" ? 1 : 0],
     constructs: structure.constructs.map((c, made) => {
-      if (c.parts) return { name: c.name, axes: true, items: parts.filter((p) => p.from === made).map((p) => ({ name: structure.constructs[p.to].name, text: p.text })) };
+      if (c.parts) return { name: c.name, axes: true, items: parts.filter((p) => p.made === made).map((p) => ({ name: structure.constructs[p.inner].name, text: p.text })) };
       const t = result.tables.find((x) => x.id === "sem_loadings" && x.subject !== null && same(x.subject, [c.name]));
       return {
         name: c.name,

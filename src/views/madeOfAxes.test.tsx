@@ -7,6 +7,7 @@ import type { Construct, DataAnalysisResult, DataColumn, DatasetSummary } from "
 import { NO_CHOICES, readChoices, readSession, withoutConstruct, type Choices } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { modelView } from "./modelView";
+import { partsOf as partsOfSources } from "./references";
 import { StructurePicker } from "./StructurePicker";
 import sample from "./testData/sampleResults.json";
 
@@ -45,10 +46,27 @@ describe("an axis that is made of axes", () => {
     expect(read(model([axis(0), axis(1), axis(2), made(0, 1, 2), { ...made(3, 4), name: "Other" }])).structure!.constructs[4].parts).toBeUndefined();
   });
 
-  it("is refused in words where only the arrows of axes with items can be calculated", () => {
-    const pls = read(model([axis(0), axis(1), axis(2), made(0, 1, 2)], [[0, 3]], "pls"));
-    expect(pls.structure).toMatchObject({ elsewhere: ["Quality"], complete: false });
-    expect(pls.request).toBeNull();
+  it("goes to PLS-SEM too, without what is not calculated in two stages", () => {
+    const answers = [1, 2].map((value) => ({ value, text: `${value}`, count: 20 }));
+    const school = { ...columns[0], key: "V99", name: "School", distinct: 2, categorical: true, answers };
+    const ask = (constructs: Construct[], paths: [number, number][]) =>
+      readChoices({ ...data, columns: [...columns, school] }, { ...model(constructs, paths, "pls"), modelGroup: "V99" });
+    const whole = [{ ...axis(0), range: [1, 5] as [number, number] }, axis(1), axis(2), { ...made(0, 1, 2), formative: true }, axis(3)];
+    const { request, structure } = ask(whole, [[3, 4]]);
+    expect(request?.structure?.constructs[3]).toEqual({ name: "Quality", items: [], formative: true, parts: [0, 1, 2] });
+    expect([request?.group ?? null, request?.structure?.constructs[0].range]).toEqual([null, undefined]);
+    // The axes inside it need no arrow, but it does.
+    expect(structure?.alone).toEqual([]);
+    expect(ask(whole, []).structure?.alone).toEqual(["Quality", "Loyalty"]);
+    // The same model without it keeps both choices.
+    const plain = ask([whole[0], axis(3)], [[0, 1]]).request;
+    expect([plain?.group, plain?.structure?.constructs[0].range]).toEqual(["V99", [1, 5]]);
+  });
+
+  it("is refused in words where the arrows are not looked at", () => {
+    const fair = read(model([axis(0), axis(1), axis(2), made(0, 1, 2)], [], "fairness"));
+    expect(fair.structure).toMatchObject({ elsewhere: ["Quality"], complete: false });
+    expect(fair.request).toBeNull();
   });
 
   it("keeps its axes when another one is removed", () => {
@@ -96,8 +114,22 @@ describe("the choice in the form", () => {
     expect([...document.querySelectorAll(".path-diagram path[marker-end]")].map((p) => p.getAttribute("stroke-width"))).toEqual(["2", "1.2", "1.2", "1.2"]);
   });
 
-  it("is not offered in PLS-SEM, nor before there are two other axes", () => {
-    const { unmount } = render(<Page start={model([axis(0), axis(1), axis(2), empty], [], "pls")} />);
+  it("asks PLS-SEM what the axes are to it, and turns the thin arrows round where they make it up", () => {
+    render(<Page start={model([axis(0), axis(1), axis(3), made(0, 1)], [[3, 2]], "pls")} />);
+    const [, , , own] = screen.getAllByRole("group").filter((g) => g.matches("details"));
+    expect(within(own).getByText(/calculated in two stages/)).toBeTruthy();
+    expect(screen.getByText(/the app does not compare two groups/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Lowest answer/)).toBeNull();
+    const standing = () => [...document.querySelectorAll(".path-diagram path[stroke-width='1.2']")].map((p) => p.getAttribute("d"));
+    const before = standing();
+    fireEvent.click(within(own).getByLabelText(/These axes make it up/));
+    expect(now.constructs[3]).toMatchObject({ parts: [0, 1], formative: true });
+    expect(standing()).toHaveLength(2);
+    expect(standing()).not.toEqual(before);
+  });
+
+  it("is not offered where groups are compared, nor before there are two other axes", () => {
+    const { unmount } = render(<Page start={model([axis(0), axis(1), axis(2), empty], [], "fairness")} />);
     expect(screen.queryByLabelText(CHOICE)).toBeNull();
     unmount();
     render(<Page start={model([axis(0), empty])} />);
@@ -172,5 +204,57 @@ describe("its result", () => {
     expect(screen.getByText("The axis that it is in")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Quality, R²|^Quality$/ }));
     expect(screen.getByText("Its axes and their loadings")).toBeTruthy();
+  });
+});
+
+/** The same in PLS-SEM, where Quality is what its axes share or what they make up. */
+const inStages = (formative: boolean): DataAnalysisResult => ({
+  ...result,
+  analysis: "pls",
+  structure: { ...result.structure!, constructs: result.structure!.constructs.map((c) => (c.parts ? { ...c, formative } : c)) },
+  tables: [
+    table("pls_quality", ["items", "rho_c", "ave"], [[named("L1", "Speed"), [3, 0.8, 0.6]], ...(formative ? [] : [[named("L5", "Quality"), [3, 0.62, 0.41]] as Rows[number]])]),
+    table(formative ? "pls_weights" : "pls_loadings", [formative ? "weight_b" : "loading", "p", "boot_low", "boot_high"], [
+      [named("L1", "Speed"), [0.8, 0.001, 0.7, 0.9]],
+      [named("L2", "Care"), [0.7, 0.001, 0.6, 0.8]],
+      [named("L3", "Price"), [0.2, 0.2, -0.1, 0.4]],
+    ], named("L5", "Quality")),
+    table("pls_paths", ["b", "p", "boot_low", "boot_high"], [[named("L5|L4", "Quality", "Loyalty"), [0.5, 0.001, 0.3, 0.7]]]),
+  ],
+  notes: [{ code: "boot_samples", detail: word("5000") }, { code: "boot_seed", detail: word("7") }],
+});
+
+describe("its result in PLS-SEM", () => {
+  it("says what the axes share, how it was calculated and what was left out", () => {
+    const report = buildReport(inStages(false), "en");
+    const text = report.paragraphs.join("\n");
+    expect(text).toContain("“Quality” is what its axes have in common. The loading of each axis on it: “Speed” 0.800, “Care” 0.700, “Price” 0.200.");
+    // The list of all axes holds its reliability, so it is not said twice.
+    expect(text.match(/omposite reliability/g)).toHaveLength(1);
+    expect(report.footnotes.join("\n")).toMatch(/two stages \(disjoint two-stage approach, Sarstedt and others, 2019\)[^]*Not calculated for a model with such an axis/);
+    expect(buildReport({ ...inStages(false), structure: { ...result.structure!, constructs: result.structure!.constructs.slice(0, 4), paths: [] } }, "en").footnotes.join()).not.toContain("two stages");
+    expect(partsOfSources(inStages(false)).flatMap((p) => p.sources)).toContain("sarstedtHigher");
+  });
+
+  it("gives weights and arrows towards the axis where its axes make it up", () => {
+    const report = buildReport(inStages(true), "en");
+    expect(report.paragraphs.join("\n")).toContain("“Quality” is made up by its axes. The weight of each, which is what it adds beside the others: “Speed” 0.800");
+    expect(report.paragraphs.join("\n")).toContain("not enough evidence that these axes add something of their own to “Quality”: “Price”.");
+    expect(report.footnotes.join("\n")).toContain("Made up of other axes (formative), so reliability does not apply: Quality.");
+    const drawn = report.figures!.find((f) => f.type === "structure")!;
+    expect(drawn.type === "structure" && drawn.paths[3]).toEqual({ from: 2, to: 4, text: "0.200", clear: false, part: true });
+    const view = modelView(inStages(true), report)!;
+    expect(view.arrows.slice(1).map((a) => [a.from, a.to, a.estimate.value])).toEqual([[0, 4, 0.8], [1, 4, 0.7], [2, 4, 0.2]]);
+    render(
+      <I18nProvider initialLocale="en">
+        <ModelExplorer view={view} name="m" />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Speed" }));
+    expect(screen.getByText("The axis that it is in")).toBeTruthy();
+    expect(screen.queryByText("What it leads to")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Quality" }));
+    expect(screen.queryByText("The axis that it is in")).toBeNull();
+    expect(screen.getByText("Its axes and their weights")).toBeTruthy();
   });
 });

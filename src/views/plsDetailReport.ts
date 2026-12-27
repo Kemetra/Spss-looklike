@@ -158,7 +158,7 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
   }
   const count = structure.constructs.reduce((n, c) => n + c.items.length, 0);
   if (model && count <= MOST_ITEMS && strength.size > 0) {
-    const thin = thinArrows(model.paths);
+    const thin = thinArrows(model.paths.some((p) => p.part) ? structure.constructs : []);
     figures.push({
       id: "whole_model",
       figure: {

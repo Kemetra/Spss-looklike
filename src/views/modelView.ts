@@ -1,4 +1,5 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
+import { partTable } from "./madeOfAxes";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -139,13 +140,15 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   });
 
   // An axis that is made of axes is joined to them in the same way, by what R calls their loadings.
-  structure.constructs.forEach((c, from) =>
-    c.parts?.forEach((to) => {
-      const r = rowsOf("sem_parts").find((x) => x.table.about === names[from] && x.of.rows[x.i] === key(to));
+  structure.constructs.forEach((c, made) => {
+    const [id, column] = partTable(result.analysis, c.formative);
+    c.parts?.forEach((part) => {
+      const [from, to] = c.formative ? [part, made] : [made, part];
+      const r = rowsOf(id).find((x) => x.table.about === names[made] && x.of.rows[x.i] === key(part));
       const shown = inner?.paths.find((p) => p.part && p.from === from && p.to === to);
-      if (r) arrows.push({ from, to, part: true, clear: shown?.clear ?? true, estimate: estimateOf(r, "beta"), p: text(r, "p"), t: text(r, "z"), facts: factsOf(r, locale, ["beta"]) });
-    }),
-  );
+      if (r) arrows.push({ from, to, part: true, clear: shown?.clear ?? true, estimate: estimateOf(r, column), p: text(r, "p"), t: text(r, pls ? "t" : "z"), facts: factsOf(r, locale, [column]) });
+    });
+  });
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => Number(k.slice(1)) - 1);

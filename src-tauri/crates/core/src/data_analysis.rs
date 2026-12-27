@@ -2052,11 +2052,14 @@ const MAX_ITEMS: usize = 100;
 const MAX_SEM_ITEMS: usize = 60;
 
 /// An axis of axes has two or more of them. Each belongs to it alone, holds items and has no arrow of its own.
-fn made_of_axes(s: &Structure, sem: bool) -> CoreResult<()> {
+fn made_of_axes(s: &Structure, req: &DataAnalysisRequest) -> CoreResult<()> {
     let mut taken = BTreeSet::new();
     for c in s.constructs.iter().filter(|c| !c.parts.is_empty()) {
-        if !sem {
-            return Err(CoreError::data("parts_in_sem_only", &c.name));
+        if req.analysis == AnalysisKind::Fairness {
+            return Err(CoreError::data("parts_in_models_only", &c.name));
+        }
+        if req.group.is_some() {
+            return Err(CoreError::data("parts_without_groups", &c.name));
         }
         if c.parts.len() < 2 {
             return Err(CoreError::data("two_parts_needed", &c.name));
@@ -2120,7 +2123,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
     }
-    made_of_axes(s, req.analysis == AnalysisKind::Sem)?;
+    made_of_axes(s, req)?;
     // The groups are lined up by the items that are equal in them, and one item alone cannot show
     // whether it is.
     for c in &s.constructs {
