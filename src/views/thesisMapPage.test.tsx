@@ -202,6 +202,27 @@ describe("the start of a map", () => {
     expect(now.outputs.plans).toEqual([{ ...plans[0], rest: undefined }]);
   });
 
+  it("runs nothing on another file that is opened while the plan is being locked, and waits for its own", async () => {
+    listed = true;
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    let locks = (_: ArrayBuffer) => {};
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(() => new Promise((yes) => (locks = yes)));
+    await press("Approve, and run 2 analyses");
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two", noticed: PLAIN });
+    vi.mocked(api.openPreviewedDataset).mockResolvedValue({ ...data, sha256: "two", fileName: "other.csv" });
+    await act(async () => void (await now.session.openAt("/g.csv")));
+    if (now.session.look) await act(async () => void (await now.session.openLooked()));
+    expect(now.map.map).toBeNull();
+    await act(async () => locks(new ArrayBuffer(32)));
+    await waitFor(() => expect(now.plan.unfinished?.results).toEqual([null, null]));
+    expect(ran()).toEqual([]);
+    expect(now.plan.unfinished!.rest.work.source).toEqual({ type: "file", path: "/f.csv" });
+    expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
+  });
+
   it("runs nothing when the plan cannot be locked, and says so", async () => {
     await begin(null);
     await press("Draw the map");

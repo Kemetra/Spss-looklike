@@ -107,6 +107,7 @@ python3 e2e/thesis_whole.py  # needs R and python-docx; the text of an invented 
 python3 e2e/own_chapter.py  # needs R and python-docx; the chapter that the app writes from the ready example, checked by the app itself
 python3 e2e/pack_rehearsal.py  # needs R; the evidence pack as a supervisor uses it: unpacked, checked and run without the app
 python3 e2e/locked_plan.py     # needs R; the locked plan, what differs from it, the file on another computer, and a file of an older version
+python3 e2e/going_on.py        # needs R; a plan that was interrupted: the rest after a restart, other answers, other rules, Stop and an altered text
 python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
 python3 e2e/shake.py     # needs R; the main analysis beside every other defensible choice
 python3 e2e/thesis.py  # needs R; an invented thesis against saved results

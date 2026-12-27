@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildReport } from "./analysisReport";
 import { isFromNewerVersion, readOutputs } from "./outputs";
 import { hasOldPlan, isTest, readPlan, standingOf } from "./planRecord";
-import { unfinishedOf } from "./planRest";
+import { progressOf } from "./planRest";
 
 const texts = import.meta.glob<string>("../../src-tauri/crates/core/tests/data/saved/*.tsout", { query: "?raw", import: "default", eager: true });
 const byName = new Map(Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), text]));
@@ -60,7 +60,7 @@ describe("a thesis that an older version saved", () => {
     expect(plans.map((p) => readPlan(p)?.from)).toEqual(["map", "request"]);
     expect(hasOldPlan(plans, items, chapter)).toBe(false);
     // That version did not write down what was left of a plan, so nobody can say that something is.
-    expect(plans.map((p) => unfinishedOf(p, items))).toEqual([null, null]);
+    expect(plans.map((p) => progressOf(p, items))).toEqual([null, null]);
     const states = items.flatMap((i) => (i.kind === "analysis" && isTest(i.result) ? [standingOf(i, plans, false)?.state] : []));
     expect(states).toContain("planned");
   });

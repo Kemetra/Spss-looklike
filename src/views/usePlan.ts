@@ -6,7 +6,7 @@ import { stepChoices } from "./assistantPlan";
 import { withHypotheses, type Hypothesis } from "./chapter";
 import { ENGINE } from "./engineRules";
 import { fingerprintOf, type Asked, type Difference, type LockedPlan } from "./planRecord";
-import { isOpenData, stepsNow, unfinishedOf, withPlanned, type Unfinished } from "./planRest";
+import { isOpenData, isUnfinished, newNames, progressOf, stepsNow, type Progress } from "./planRest";
 import { runPlan } from "./runPlan";
 import { isStopped } from "./stopping";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -82,17 +82,40 @@ interface Approval {
 export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
   const [own, setPlan] = useState<Plan | null>(null);
   const stopping = useRef(false);
-  const { data, source, preparation } = session;
-  const { plans, running, items, shelf } = outputs;
+  const { data, source, preparation, calledNow } = session;
+  const { plans, running, items, shelf, liveId } = outputs;
   /** A plan whose text is not the one that was locked. */
   const [altered, setAltered] = useState<string | null>(null);
   /** Why analyses of a plan failed before it was stopped. */
   const [failures, setFailures] = useState<{ id: string; at: Map<number, unknown> } | null>(null);
 
-  /** Approved plans that did not come to their end, the newest first. */
-  const unfinished = useMemo(() => [...plans].reverse().flatMap((record) => (running.has(record.id) ? [] : (unfinishedOf(record, items) ?? []))), [plans, running, items]);
+  /** Approved plans that did not come to their end and do not run now, the newest first. */
+  const waits = useMemo(() => [...plans].reverse().flatMap((record) => (running.has(record.id) ? [] : (progressOf(record, items) ?? []))), [plans, running, items]);
+  const unfinished = useMemo(() => waits.filter(isUnfinished), [waits]);
+  // The person ran the very same analysis by hand, or in another plan. It is written down at once, because that result can be calculated again later.
+  useEffect(() => {
+    for (const { record: { id }, plan: { analyses }, rest, results } of waits) {
+      // The result on the page can still turn into another analysis, until a hypothesis has it.
+      const isKept = (itemId: string, place: number) => itemId !== liveId || (rest.inChapter && analyses[place].hypotheses.length > 0);
+      const kept = results.map((itemId, place) => itemId !== null && (rest.steps[place].result !== null || isKept(itemId, place)));
+      results.forEach((itemId, place) => {
+        if (itemId !== null && kept[place] && rest.steps[place].result === null) outputs.planRan(id, place, itemId);
+      });
+      if (!kept.includes(false)) outputs.endPlan(id, "finished");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the plans, their results and what is on the page decide it.
+  }, [waits, liveId]);
+  // A plan of the open data learns the new names of columns, also for the next start.
+  useEffect(() => {
+    if (!data || !source) return;
+    for (const { record: { id }, rest } of unfinished) {
+      const names = isOpenData(rest, source, shelf) && newNames(rest, calledNow, data);
+      if (names) outputs.planNames(id, names);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the names are for the data that are open.
+  }, [unfinished, calledNow, data, source, shelf]);
   /** The one of the open data, as the person would go on with it. */
-  const here = useMemo((): { of: Unfinished; plan: Plan } | null => {
+  const here = useMemo((): { of: Progress; plan: Plan } | null => {
     const open = data && source ? unfinished.filter(({ rest }) => isOpenData(rest, source, shelf)) : [];
     const of = open.find(({ rest }) => !rest.stopped) ?? open[0];
     const now = of && stepsNow(of, data!, session.planned);
@@ -150,7 +173,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const ready = plan?.steps.filter((s) => s.wanted && isLeft(s) && isReady(s)) ?? [];
 
   /** Runs these steps of the plan on the page, whose locked text is the plan `lockedAs`. */
-  const run = async (id: string, lockedAs: string, { from, hypotheses, steps }: Plan, runs: { at: number; place: number }[], inChapter: boolean) => {
+  const run = async (id: string, lockedAs: string, steps: PlanStep[], runs: { at: number; place: number }[]) => {
     const failed = new Map<number, unknown>();
     const set = (n: number, change: Partial<PlanStep>) => patch(id, (p) => ({ ...p, steps: p.steps.map((s, i) => (i === runs[n].at ? { ...s, ...change } : s)) }));
     const how = await runPlan(session, outputs, lockedAs, runs.map(({ at, place }) => ({ place, choices: steps[at].choices })), {
@@ -161,9 +184,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
           if (!isStopped(outcome.error)) failed.set(runs[n].place, outcome.error);
           return set(n, { state: "failed", error: outcome.error });
         }
-        const { itemId } = outcome;
-        set(n, { state: "done", itemId });
-        if (inChapter && itemId) link({ from, hypotheses }, steps[runs[n].at], itemId);
+        set(n, { state: "done", itemId: outcome.itemId });
       },
     });
     if (how === "finished") return patch(id, (p) => ({ ...p, state: "finished" }));
@@ -171,8 +192,6 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
     setFailures({ id: lockedAs, at: failed });
     if (now.current?.id === id) put(null);
   };
-  const link = ({ from, hypotheses }: Pick<Plan, "from" | "hypotheses">, { hypothesis, answers = [hypothesis], choices: { kind } }: PlanStep, itemId: string) =>
-    outputs.changeChapter((chapter, all) => withPlanned(chapter, all, { from, texts: answers.flatMap((n) => hypotheses[n - 1]?.text ?? []), kind }, itemId));
 
   /** Runs the ticked steps. The plan is kept before the first result exists, with a note in Output that `record` writes. */
   const approve = async ({ record, title, inChapter }: Approval & { inChapter: boolean }) => {
@@ -192,16 +211,18 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
       // Without the plan nothing runs, and each step says why.
       return patch(id, (p) => ({ ...p, state: "finished", steps: p.steps.map((s, i) => (places.includes(i) ? { ...s, state: "failed", error } : s)) }));
     }
-    // Another thesis or another file was opened meanwhile.
+    // Another thesis was opened meanwhile.
     if (lockedAs === null) return;
-    if (now.current?.id !== id) return outputs.endPlan(lockedAs, "broken");
     if (inChapter) {
       outputs.changeChapter((chapter, items) => {
         const missing = hypotheses.filter((h) => !chapter.hypotheses.some((x) => x.text.trim() === h.text));
         return missing.length > 0 ? withHypotheses(chapter, missing, items) : chapter;
       });
+      outputs.placePlan(lockedAs);
     }
-    await run(id, lockedAs, plan, all.map(({ at }, place) => ({ at, place })), inChapter);
+    // Another file was opened meanwhile. The plan waits until the person comes back to its data.
+    if (now.current?.id !== id) return outputs.endPlan(lockedAs, "broken");
+    await run(id, lockedAs, plan.steps, all.map(({ at }, place) => ({ at, place })));
   };
 
   /**
@@ -215,20 +236,25 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
     stopping.current = false;
     put({ ...shown, state: "running" });
     const isHere = () => now.current?.id === id;
-    if (!shown.left!.altered && (await fingerprintOf(of.record.text)) !== of.record.fingerprint) {
+    const places = steps.flatMap((s, i) => (ready.includes(s) ? [i] : []));
+    /** Nothing ran. The plan is offered as before, and each analysis says why. */
+    const notRun = (error: unknown) => {
+      setFailures({ id, at: new Map(places.map((i) => [i, error])) });
+      if (isHere()) put(null);
+    };
+    let found: string;
+    try {
+      found = shown.left!.altered ? of.record.fingerprint : await fingerprintOf(of.record.text);
+    } catch (error) {
+      return notRun(error);
+    }
+    if (found !== of.record.fingerprint) {
       // Nobody approved this text, so the page says so first.
       setAltered(id);
       return isHere() ? put(null) : undefined;
     }
     if (!isHere()) return;
     const { inChapter } = of.rest;
-    // The person ran the very same analysis by hand since.
-    of.results.forEach((itemId, place) => {
-      if (itemId === null || of.rest.steps[place].result !== null) return;
-      outputs.planRan(id, place, itemId);
-      if (inChapter) link(shown, steps[place], itemId);
-    });
-    const places = steps.flatMap((s, i) => (ready.includes(s) ? [i] : []));
     let runs = places.map((at) => ({ at, place: at }));
     let lockedAs: string | null = id;
     if (isAnother(shown)) {
@@ -238,16 +264,15 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
       const about = hypotheses.flatMap((_, h) => (all.some(({ at }) => isFor(steps[at], h + 1)) ? [h] : []));
       const analyses = all.map(({ at, request }) => ({ hypotheses: about.flatMap((h, n) => (isFor(steps[at], h + 1) ? [n] : [])), request }));
       try {
-        lockedAs = await outputs.lockPlan({ from, by, request, hypotheses: about.map((h) => hypotheses[h]), analyses, work: planned.work, toRun: { choices: all.map((a) => a.choices), inChapter }, instead: id }, record, title);
+        lockedAs = await outputs.lockPlan({ from, by, request, hypotheses: about.map((h) => hypotheses[h]), analyses, work: planned.work, toRun: { choices: all.map((a) => a.choices), inChapter, places: about.map((h) => of.rest.places[h] ?? []) }, instead: id }, record, title);
       } catch (error) {
-        setFailures({ id, at: new Map(places.map((i) => [i, error])) });
-        return isHere() ? put(null) : undefined;
+        return notRun(error);
       }
       if (lockedAs === null) return;
       if (!isHere()) return outputs.endPlan(lockedAs, "broken");
       runs = all.map(({ at }, place) => ({ at, place }));
     } else outputs.goOnPlan(id);
-    await run(id, lockedAs, shown, runs, inChapter);
+    await run(id, lockedAs, steps, runs);
   };
 
   return {

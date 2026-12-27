@@ -9,6 +9,9 @@ export interface PlannedRun {
   choices: Choices;
 }
 
+/** Without R nothing was calculated, so the analysis still waits. */
+const isWithoutR = (error: unknown) => String(error).includes("|r_missing|");
+
 /** Runs analyses of the locked plan `id` one after another, and keeps with the plan how far it came. */
 export async function runPlan(
   { runSteps }: Pick<ReturnType<typeof useDataAnalysis>, "runSteps">,
@@ -27,13 +30,14 @@ export async function runPlan(
       end: (n, outcome) => {
         if (!("error" in outcome)) {
           if (outcome.itemId) planRan(id, runs[n].place, outcome.itemId);
+          ended += 1;
         } else if (isStopped(outcome.error)) isEnded = true;
-        if (!isEnded) ended += 1;
+        else if (!isWithoutR(outcome.error)) ended += 1;
         end(n, outcome);
       },
     },
   );
-  // A step without an end belongs to a file that is not open any more.
+  // A step without an end belongs to a file that is not open any more, or R was not there.
   const how = ended === runs.length ? "finished" : isEnded || stopped() ? "stopped" : "broken";
   endPlan(id, how);
   return how;

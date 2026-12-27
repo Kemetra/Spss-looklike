@@ -7,6 +7,7 @@ import { answerCall } from "./claudeTools";
 import { ENGINE } from "./engineRules";
 import { PlanCard } from "./PlanPanel";
 import { readPlan, standingOf, type PlanRecord } from "./planRecord";
+import type { AnalysisItem } from "./outputs";
 import { restOf, type PlanRest } from "./planRest";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
@@ -34,10 +35,13 @@ const NOTE = { record: (fingerprint: string) => `THE PLAN ${fingerprint}`, title
 
 /** The answers that the open data have now. */
 let answers = data;
+const OTHERS: DatasetSummary = { ...data, sha256: "two", contents: "others", rows: 45 };
 /** What the app wrote on this computer. */
 let kept: Record<string, unknown> | null = null;
 /** The analysis with this number, counted from 1 over all starts, gets no answer from R before the app is closed. */
 let hangs = 0;
+/** R answers that one after all. */
+let late = () => {};
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => `${r.analysis} ${[r.outcome, r.group, ...r.variables].filter(Boolean).join()}`);
 
 function useApp() {
@@ -91,6 +95,13 @@ const goOn = async (a: App) => {
   act(() => void a.current.plan.goOn(NOTE));
   await settle();
 };
+/** The person runs these analyses of the plan from the form. */
+const byHand = async (a: App, places: number[]) => {
+  const { steps } = a.current.plan.plan!;
+  act(() => void a.current.session.runSteps(places.map((n) => steps[n].choices), { start: () => {}, end: () => {}, stopped: () => false }));
+  await settle();
+};
+const linksOf = (a: App) => a.current.outputs.chapter!.hypotheses.map((h) => h.results.length);
 const states = (a: App) => a.current.plan.plan?.steps.map((s) => s.state);
 const restIn = (plan: PlanRecord) => plan.rest as PlanRest;
 /** What the thesis holds in the end, without names and times that are new each time. */
@@ -114,8 +125,8 @@ beforeEach(() => {
   vi.spyOn(api, "runDataAnalysis")
     .mockReset()
     .mockImplementation(async (r: DataAnalysisRequest) => {
-      if (vi.mocked(api.runDataAnalysis).mock.calls.length === hangs) return new Promise<never>(() => {});
-      return { ...results[r.analysis === "compare_groups" ? "welch" : r.analysis], fileName: answers.fileName, sheet: null, fileSha256: answers.sha256, rowsTotal: answers.rows, ranAt: new Date().toISOString() };
+      const result = { ...results[r.analysis === "compare_groups" ? "welch" : r.analysis], fileName: answers.fileName, sheet: null, fileSha256: answers.sha256, rowsTotal: answers.rows, ranAt: new Date().toISOString() };
+      return vi.mocked(api.runDataAnalysis).mock.calls.length === hangs ? new Promise((yes) => (late = () => yes(result))) : result;
     });
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
   vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
@@ -180,7 +191,7 @@ describe("an approved plan when the app was closed in the middle of it", () => {
   });
 
   it("asks again when the answers are others, and locks what is left as a plan of its own", async () => {
-    const a = await interrupted(() => (answers = { ...data, sha256: "two", contents: "others", rows: 45 }));
+    const a = await interrupted(() => (answers = OTHERS));
     const [first] = a.current.outputs.plans;
     await look(a);
     const shown = a.current.plan.plan!;
@@ -246,14 +257,188 @@ describe("an approved plan when the app was closed in the middle of it", () => {
   it("counts what the person ran by hand since", async () => {
     const a = await interrupted();
     await look(a);
-    const { choices } = a.current.plan.plan!.steps[1];
-    act(() => void a.current.session.runSteps([choices], { start: () => {}, end: () => {}, stopped: () => false }));
-    await settle();
+    await byHand(a, [1]);
     expect(states(a)).toEqual(["done", "done", "waiting", "waiting"]);
-    const byHand = a.current.outputs.items.at(-1)!.id;
+    // Its hypothesis has it at once.
+    expect(a.current.outputs.chapter!.hypotheses[1].results.map((r) => r.itemId)).toEqual([a.current.outputs.items.at(-1)!.id]);
     await goOn(a);
     expect(ran().slice(3)).toEqual(["compare_groups V2,V1", "regression V2,V3,V4"]);
-    expect(a.current.outputs.chapter!.hypotheses[1].results.map((r) => r.itemId)).toEqual([byHand]);
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("comes to its end when the person ran the rest by hand, and does not come back when those results are calculated again", async () => {
+    const a = await interrupted();
+    await look(a);
+    await byHand(a, [1, 2, 3]);
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
+    expect(a.current.plan.plan).toBeNull();
+    expect(a.current.outputs.plans.map((p) => p.rest)).toEqual([undefined]);
+    // New answers: every result is calculated again and is not the one of the plan any more.
+    act(() => {
+      for (const i of a.current.outputs.items) if (i.kind === "analysis") a.current.outputs.addRepeated(i.id, { ...i.result, rowsTotal: 45, fileSha256: "two" }, { ...i.made!, work: { ...i.made!.work, sha256: "two", contents: "others", rows: 45 } }, {}, null);
+    });
+    await settle();
+    expect(a.current.plan.unfinished).toBeNull();
+    expect((await again()).current.plan.unfinished).toBeNull();
+  });
+
+  it("does not take an older result, or one of the made-up answers, for its own", async () => {
+    const a = await interrupted();
+    await look(a);
+    const { choices } = a.current.plan.plan!.steps[1];
+    vi.mocked(api.runDataAnalysis).mockImplementationOnce(async () => ({ ...results.correlation, fileName: "f.csv", sheet: null, fileSha256: "one", rowsTotal: 40, ranAt: "2020-01-01T00:00:00Z" }));
+    act(() => void a.current.session.runSteps([choices], { start: () => {}, end: () => {}, stopped: () => false }));
+    await settle();
+    expect(states(a)).toEqual(["done", "waiting", "waiting", "waiting"]);
+    const { made, result } = a.current.outputs.items.at(-1) as AnalysisItem;
+    act(() => void a.current.outputs.add({ ...result, ranAt: new Date().toISOString() }, "beside", { ...made!, work: { ...made!.work, source: { type: "sample", locale: "en" } } }));
+    await settle();
+    expect(states(a)).toEqual(["done", "waiting", "waiting", "waiting"]);
+  });
+
+  it("gives each result to its hypothesis, also when that has other words by now", async () => {
+    const a = await interrupted();
+    act(() => a.current.outputs.changeChapter((c) => ({ ...c, hypotheses: c.hypotheses.map((h, i) => (i === 2 ? { ...h, text: "Women and men have other scores" } : h)) })));
+    await look(a);
+    await goOn(a);
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
+    // Also when what is left becomes a plan of its own.
+    close();
+    kept = null;
+    vi.mocked(api.runDataAnalysis).mockClear();
+    const b = await interrupted(() => (answers = OTHERS));
+    act(() => b.current.outputs.changeChapter((c) => ({ ...c, hypotheses: c.hypotheses.map((h, i) => (i === 2 ? { ...h, text: "Women and men have other scores" } : h)) })));
+    await look(b);
+    await goOn(b);
+    expect(b.current.outputs.plans).toHaveLength(2);
+    expect(linksOf(b)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("follows a column to its new name, also after another start", async () => {
+    const renamed = data.columns.map((c) => (c.key === "V4" ? { ...c, name: "Tension at work", key: "V5" } : c));
+    // Another new column, so that only the person can say which one it is.
+    const a = await interrupted(() => (answers = { ...OTHERS, columns: [...renamed.slice(0, 3), column("V4", "Something else"), renamed[3]] }));
+    await look(a);
+    expect(a.current.plan.plan!.steps.map((s) => s.differences === null)).toEqual([false, true, false, false]);
+    await act(async () => void (await a.current.session.nameColumns({ Stress: "Tension at work" })));
+    await settle();
+    const fits = (x: App) => x.current.plan.plan!.steps.map((s) => s.differences?.map((d) => d.what));
+    expect(fits(a)).toEqual([["answers"], ["answers"], ["answers"], ["answers"]]);
+    const b = await again();
+    await look(b);
+    expect(fits(b)).toEqual(fits(a));
+    await goOn(b);
+    expect(ran().slice(2)).toEqual(["correlation V2,V5", "compare_groups V2,V1", "regression V2,V3,V5"]);
+  });
+
+  it("asks again when the answers are prepared in another way", async () => {
+    const a = await interrupted();
+    await look(a);
+    vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...data, rows: 38 });
+    await act(async () => void (await a.current.session.prepare({ ...a.current.session.preparation, excluded: [{ type: "rows", rows: [1, 2] }] } as never)));
+    await settle();
+    const shown = a.current.plan.plan!;
+    expect(shown.state).toBe("left");
+    expect([asksAgain(shown), isAnother(shown)]).toEqual([true, true]);
+  });
+
+  it("waits, with its approval, when another file is opened while R works, and belongs to its own data only", async () => {
+    hangs = 2;
+    const a = await approved();
+    const [{ entry, work }] = a.current.outputs.plans.map(restIn);
+    answers = { ...OTHERS, sha256: "three", contents: "of another study", fileName: "g.csv", columns: [column("V1", "Pay"), column("V2", "Trust")] };
+    await act(async () => void (await a.current.session.openAt("/g.csv")));
+    if (a.current.session.look) await act(async () => void (await a.current.session.openLooked()));
+    await settle();
+    // R answers after the other file is there. That is a result of nothing that is open.
+    late();
+    await settle();
+    expect(a.current.session.data?.fileName).toBe("g.csv");
+    expect(ran()).toHaveLength(2);
+    expect(a.current.outputs.items).toHaveLength(2);
+    // These are not its data, so nothing of it can run here.
+    expect(a.current.plan.plan).toBeNull();
+    const b = await again();
+    expect(b.current.plan.unfinished).toMatchObject({ rest: { entry, work: { source: work.source } } });
+    expect(b.current.plan.unfinished!.rest.stopped).toBeUndefined();
+    answers = data;
+    await look(b);
+    expect(asksAgain(b.current.plan.plan!)).toBe(false);
+  });
+
+  it("belongs to its own copy of the data", async () => {
+    const a = await interrupted();
+    await look(a);
+    const { entry } = restIn(a.current.outputs.plans[0]);
+    await act(async () => void (await a.current.session.duplicate(entry!, "copy", false)));
+    await settle();
+    expect(a.current.outputs.shelf.open).not.toBe(entry);
+    expect(a.current.plan.plan).toBeNull();
+    expect(a.current.plan.unfinished).not.toBeNull();
+    await look(a);
+    expect(a.current.outputs.shelf.open).toBe(entry);
+  });
+
+  it("still waits when R is not on this computer, and says why", async () => {
+    const a = await interrupted();
+    await look(a);
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("data_error|r_missing|").mockRejectedValueOnce("data_error|r_missing|").mockRejectedValueOnce("data_error|r_missing|");
+    await goOn(a);
+    expect(a.current.plan.plan).toMatchObject({ state: "left", steps: [{ state: "done" }, { state: "failed", error: "data_error|r_missing|" }, { state: "failed" }, { state: "failed" }] });
+    expect(asksAgain(a.current.plan.plan!)).toBe(false);
+    await goOn(a);
+    expect(a.current.plan.plan?.state).toBe("finished");
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("is offered as before when its text cannot be checked", async () => {
+    const a = await interrupted();
+    await look(a);
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    await goOn(a);
+    expect(ran()).toHaveLength(2);
+    expect(a.current.plan.plan).toMatchObject({ state: "left", left: { altered: false }, steps: [{ state: "done" }, { state: "failed" }, { state: "failed" }, { state: "failed" }] });
+  });
+
+  it("keeps the place of its data and its hypotheses when another file is opened while it is being locked", async () => {
+    const a = await start();
+    await act(async () => void (await a.current.session.openAt("/f.csv")));
+    act(() => void a.current.plan.propose({ from: "hypotheses", by: null, request: "", hypotheses: HYPOTHESES.map((text) => ({ text, kind: "research" })), dropped: 0, note: "", steps: STEPS }));
+    act(() => a.current.plan.answer(() => ({ paired: false })));
+    const own = a.current.outputs.shelf.open;
+    let locks = (_: ArrayBuffer) => {};
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(() => new Promise((yes) => (locks = yes)));
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    // It has the same columns, so the plan could run on it without a word.
+    answers = { ...OTHERS, fileName: "g.csv" };
+    await act(async () => void (await a.current.session.openAt("/g.csv")));
+    if (a.current.session.look) await act(async () => void (await a.current.session.openLooked()));
+    await settle();
+    await act(async () => locks(new ArrayBuffer(32)));
+    await settle();
+    expect(ran()).toHaveLength(0);
+    expect(a.current.outputs.shelf.open).not.toBe(own);
+    expect(a.current.plan.unfinished?.rest.entry).toBe(own);
+    expect(a.current.outputs.chapter?.hypotheses.map((h) => h.text)).toEqual(HYPOTHESES);
+  });
+
+  it("runs nothing on another file that is opened while the rest is being locked as a plan of its own", async () => {
+    const a = await interrupted(() => (answers = OTHERS));
+    await look(a);
+    const own = a.current.outputs.shelf.open;
+    let locks = (_: ArrayBuffer) => {};
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(async () => new ArrayBuffer(32)).mockImplementationOnce(() => new Promise((yes) => (locks = yes)));
+    await goOn(a);
+    answers = { ...OTHERS, sha256: "three", contents: "of another study", fileName: "g.csv" };
+    await act(async () => void (await a.current.session.openAt("/g.csv")));
+    if (a.current.session.look) await act(async () => void (await a.current.session.openLooked()));
+    await settle();
+    await act(async () => locks(new ArrayBuffer(32)));
+    await settle();
+    expect(ran()).toHaveLength(2);
+    // The second plan was approved, so it is the one that waits, with its own data.
+    expect(a.current.outputs.plans).toHaveLength(2);
+    expect(a.current.plan.unfinished).toMatchObject({ record: { id: a.current.outputs.plans[1].id }, results: [null, null, null], rest: { entry: own } });
   });
 
   it("is told to Claude, who cannot put another list in its place", async () => {
@@ -300,11 +485,18 @@ describe("Stop", () => {
     await act(async () => void (await b.current.session.openAt("/f.csv")));
     await settle();
     expect(b.current.plan.plan).toMatchObject({ state: "left", left: { stopped: true } });
+    // Approved once more and closed again, it comes forward like any other.
+    hangs = 3;
+    await goOn(b);
+    const c = await again();
+    expect(c.current.plan.unfinished?.rest.stopped).toBeUndefined();
+    await look(c);
+    expect(asksAgain(c.current.plan.plan!)).toBe(false);
     // Leaving the rest keeps the plan and drops the offer.
-    act(() => b.current.plan.leave(b.current.plan.plan!.id));
-    expect(b.current.plan.plan).toBeNull();
-    expect(b.current.outputs.plans).toHaveLength(1);
-    expect(b.current.outputs.plans[0].rest).toBeUndefined();
-    expect(ran()).toHaveLength(2);
+    act(() => c.current.plan.leave(c.current.plan.plan!.id));
+    expect(c.current.plan.plan).toBeNull();
+    expect(c.current.outputs.plans).toHaveLength(1);
+    expect(c.current.outputs.plans[0].rest).toBeUndefined();
+    expect(ran()).toHaveLength(3);
   });
 });

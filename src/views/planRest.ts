@@ -1,12 +1,14 @@
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { NO_PREPARATION, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
+import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
 import { newLink, withDescription, type Chapter } from "./chapter";
 import { entryFor, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import { followWords } from "./followWords";
+import { calledAs } from "./otherNames";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { differencesOf, readPlan, type Asked, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
 import { sameHypothesis } from "./planText";
+import type { Renames } from "./repeat";
 import { directionOf } from "./thesisMap";
 
 /** What an approved plan still needs to go on. It stands beside the locked text until the plan has come to its end, and nobody approved it, so it proves nothing. */
@@ -15,6 +17,10 @@ export interface PlanRest {
   engine: number;
   /** Whether each result goes to its hypothesis in the chapter. */
   inChapter: boolean;
+  /** For each hypothesis of the plan, the ones of the chapter that stood for it when it was approved. They can have other words by now. */
+  places: string[][];
+  /** New names that the person has given to columns since. */
+  names: Renames;
   /** The person pressed Stop, which took their approval back. */
   stopped?: true;
   /** The data as they were prepared, and where they are. */
@@ -26,7 +32,7 @@ export interface PlanRest {
 }
 
 /** What is kept with a new plan. */
-export const restFor = (choices: Choices[], rest: Pick<PlanRest, "inChapter" | "work" | "entry">): PlanRest => ({ engine: ENGINE, ...rest, steps: choices.map((c) => ({ choices: c, result: null })) });
+export const restFor = (choices: Choices[], rest: Pick<PlanRest, "inChapter" | "places" | "work" | "entry">): PlanRest => ({ engine: ENGINE, names: {}, ...rest, steps: choices.map((c) => ({ choices: c, result: null })) });
 
 const known = new WeakMap<PlanRecord, PlanRest | null>();
 /** What a plan still needs; null when it came to its end, or when this version cannot read it. */
@@ -46,7 +52,9 @@ function readRest(record: PlanRecord): PlanRest | null {
     return read && { choices: read.choices, result: isObject(step) && typeof step.result === "string" ? step.result : null };
   });
   if (!steps.every((s) => s !== null)) return null;
-  return { engine: typeof rest.engine === "number" ? rest.engine : 0, inChapter: rest.inChapter === true, ...(rest.stopped === true && { stopped: true }), work, entry: typeof rest.entry === "string" ? rest.entry : null, steps };
+  const places = (Array.isArray(rest.places) ? rest.places : []).map((ids: unknown) => (Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []));
+  const names = Object.fromEntries(Object.entries(isObject(rest.names) ? rest.names : {}).filter((e): e is [string, string] => typeof e[1] === "string"));
+  return { engine: typeof rest.engine === "number" ? rest.engine : 0, inChapter: rest.inChapter === true, places, names, ...(rest.stopped === true && { stopped: true }), work, entry: typeof rest.entry === "string" ? rest.entry : null, steps };
 }
 
 /** The plan with a change of what is left. What a newer version keeps there stays. */
@@ -56,11 +64,12 @@ export const withResult = (record: PlanRecord, place: number, itemId: string) =>
 export const asStopped = (record: PlanRecord) => withRest(record, (rest) => ({ ...rest, stopped: true }));
 /** The person approved what is left once more. */
 export const asApproved = (record: PlanRecord) => withRest(record, ({ stopped: _, ...rest }) => ({ ...rest, engine: ENGINE }));
+export const withNames = (record: PlanRecord, names: Renames) => withRest(record, (rest) => ({ ...rest, names: { ...(isObject(rest.names) && rest.names), ...names } }));
 /** Nothing of the plan is offered any more. The plan itself stays. */
 export const asFinished = ({ rest: _, ...record }: PlanRecord): PlanRecord => record;
 
-/** An approved plan that has not come to its end. */
-export interface Unfinished {
+/** How far an approved plan came that has not come to its end. */
+export interface Progress {
   record: PlanRecord;
   plan: LockedPlan;
   rest: PlanRest;
@@ -68,7 +77,7 @@ export interface Unfinished {
   results: (string | null)[];
 }
 
-export function unfinishedOf(record: PlanRecord, items: OutputItem[]): Unfinished | null {
+export function progressOf(record: PlanRecord, items: OutputItem[]): Progress | null {
   const rest = restOf(record);
   const plan = rest && readPlan(record);
   if (!plan) return null;
@@ -79,14 +88,24 @@ export function unfinishedOf(record: PlanRecord, items: OutputItem[]): Unfinishe
     if (own) taken.add(own.id);
     return own?.id ?? null;
   });
-  return results.includes(null) ? { record, plan, rest, results } : null;
+  return { record, plan, rest, results };
 }
+/** Whether something of it is left. */
+export const isUnfinished = ({ results }: Progress) => results.includes(null);
 
 /** Whether the data of a plan are the open ones, also when their file has other answers now. */
 export function isOpenData({ work, entry }: PlanRest, source: DataSource, shelf: DataShelf): boolean {
-  if (work.source.type === "sample" || source.type === "sample") return work.source.type === source.type;
+  // The made-up answers are another file in each language.
+  if (work.source.type === "sample" || source.type === "sample") return work.source.type === "sample" && source.type === "sample" && work.source.locale === source.locale;
   const own = shelf.all.find((e) => e.id === entry) ?? entryFor(shelf, work);
   return own !== undefined && own.id === shelf.open;
+}
+
+/** The names among these that a column of the plan has in the open file, and that the plan does not know yet; null for none. */
+export function newNames({ work, names }: PlanRest, called: Renames, data: DatasetSummary): Renames | null {
+  const now = fileColumnNames(data);
+  const fresh = Object.entries(called).filter(([was, is]) => work.columns.includes(was) && !now.includes(was) && now.includes(is) && names[was] !== is);
+  return fresh.length > 0 ? Object.fromEntries(fresh) : null;
 }
 
 const textOf = (x: unknown) => JSON.stringify(x, inOrder);
@@ -106,17 +125,19 @@ export interface StepNow {
   differences: Difference[] | null;
 }
 /** What the analyses of a plan would be today. `planned`: what R would be asked now. */
-export function stepsNow({ plan, rest }: Unfinished, data: DatasetSummary, planned: (choices: Choices[]) => { work: SavedSession; asked: (Asked | null)[] } | null): StepNow[] | null {
+export function stepsNow({ plan, rest }: Progress, data: DatasetSummary, planned: (choices: Choices[]) => { work: SavedSession; asked: (Asked | null)[] } | null): StepNow[] | null {
   const now = planned([])?.work;
   if (!now) return null;
-  const choices = rest.steps.map((s) => choicesNow({ ...rest.work, choices: s.choices }, data, now.preparation));
+  const choices = rest.steps.map((s) => choicesNow({ ...calledAs(rest.work, rest.names), choices: s.choices }, data, now.preparation));
   const asked = planned(choices)?.asked ?? [];
+  // The names that a column had are read from the earlier numbers of a result.
+  const earlier = [{ names: rest.names }] as AnalysisItem["earlier"];
   return choices.map((c, place) => {
     const request = asked[place];
     if (!request) return { choices: c, differences: null };
     // Held against the plan like a result, before there is one.
     const result = { analysis: request.analysis, fileSha256: now.sha256, rowsTotal: data.rows } as AnalysisItem["result"];
-    const item: AnalysisItem = { id: "", kind: "analysis", title: null, addedAt: "", aiDraft: null, result, made: { work: now, request: { ...request, token: "" }, followUp: null } };
+    const item: AnalysisItem = { id: "", kind: "analysis", title: null, addedAt: "", aiDraft: null, result, made: { work: now, request: { ...request, token: "" }, followUp: null }, earlier };
     return { choices: c, differences: differencesOf(plan, plan.analyses[place], item) };
   });
 }
@@ -125,21 +146,36 @@ export function stepsNow({ plan, rest }: Unfinished, data: DatasetSummary, plann
 const isSameQuestion = (a: OutputItem | undefined, b: OutputItem | undefined) =>
   a?.kind === "analysis" && b?.kind === "analysis" && a.made !== null && b.made !== null && JSON.stringify(a.made.request) === JSON.stringify(b.made.request);
 
-/** The chapter with the result of a planned analysis in its place. `texts`: the hypotheses that it answers. */
-export function withPlanned(chapter: Chapter, items: OutputItem[], { from, texts, kind }: Pick<LockedPlan, "from"> & { texts: string[]; kind: Choices["kind"] }, itemId: string): Chapter {
-  const link = (h: Chapter["hypotheses"][number], change: (h: Chapter["hypotheses"][number]) => Partial<typeof h>) => (h.results.some((l) => l.itemId === itemId) ? h : { ...h, ...change(h) });
-  if (from !== "map") {
-    const at = chapter.hypotheses.findIndex((h) => texts.length > 0 && h.text.trim() === texts[0]);
-    return { ...chapter, hypotheses: chapter.hypotheses.map((h, i) => (i === at ? link(h, () => ({ results: [...h.results, newLink(itemId)] })) : h)) };
-  }
-  if (texts.length === 0) return withDescription(chapter, itemId, items);
+/** The hypotheses of the chapter that have the words of this one of the plan. */
+function sameWords(chapter: Chapter, { from, hypotheses }: LockedPlan, n: number): string[] {
+  const { text } = hypotheses[n];
+  if (from === "map") return chapter.hypotheses.filter((h) => sameHypothesis(h.text, text)).map((h) => h.id);
+  return chapter.hypotheses.filter((h) => h.text.trim() === text).slice(0, 1).map((h) => h.id);
+}
+/** The plan with the hypotheses of the chapter that it is about, so that other words later do not part them. */
+export function withPlaces(record: PlanRecord, chapter: Chapter): PlanRecord {
+  const plan = readPlan(record);
+  return plan ? withRest(record, (rest) => ({ ...rest, places: plan.hypotheses.map((_, n) => sameWords(chapter, plan, n)) })) : record;
+}
+
+/** The chapter with the result of a planned analysis beside each hypothesis that it answers. */
+export function withPlanned(chapter: Chapter, items: OutputItem[], { plan, rest }: Pick<Progress, "plan" | "rest">, place: number, itemId: string): Chapter {
+  const isMap = plan.from === "map";
+  const { hypotheses: about } = plan.analyses[place];
+  if (isMap && about.length === 0) return withDescription(chapter, itemId, items);
+  const isThere = (id: string) => chapter.hypotheses.some((h) => h.id === id);
+  // One that was taken out and written again has its words, but not its name.
+  const places = about.map((n) => (rest.places[n]?.some(isThere) ? rest.places[n] : sameWords(chapter, plan, n)));
   const itemOf = (id: string) => items.find((i) => i.id === id);
   return {
     ...chapter,
     hypotheses: chapter.hypotheses.map((h) => {
-      const text = texts.find((t) => sameHypothesis(h.text, t));
+      const n = about[places.findIndex((ids) => ids.includes(h.id))];
+      if (n === undefined || h.results.some((l) => l.itemId === itemId)) return h;
+      if (!isMap) return { ...h, results: [...h.results, newLink(itemId)] };
       // An older answer to the same question gives way. It stays in Output.
-      return text === undefined ? h : link(h, () => ({ results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), { ...newLink(itemId), expected: directionOf(text, kind) }] }));
+      const others = h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId)));
+      return { ...h, results: [...others, { ...newLink(itemId), expected: directionOf(plan.hypotheses[n].text, rest.steps[place].choices.kind) }] };
     }),
   };
 }

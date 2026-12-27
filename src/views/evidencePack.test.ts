@@ -305,7 +305,7 @@ describe("the locked plans in a pack of evidence", () => {
     const plan = await locked([GROUPS]);
     const items = [real(planned(GROUPS, AFTER))];
     const text = (p: PlanRecord) => packed([p], items, { answers: true }).map((f) => `${f.name}\n${f.text}`);
-    const waits = { ...plan, rest: restFor([NO_CHOICES], { inChapter: true, work: work(), entry: "zz-entry" }) };
+    const waits = { ...plan, rest: restFor([NO_CHOICES], { inChapter: true, places: [], work: work(), entry: "zz-entry" }) };
     expect(restOf(waits)?.work.source).toEqual({ type: "file", path: "/secret/f.csv" });
     expect(text(waits)).toEqual(text(plan));
   });

@@ -9,7 +9,6 @@ import { NEW_CHAPTER, withHypotheses, type Hypothesis } from "./chapter";
 import type { OnMap } from "../components/PlannedMethods";
 import { describingLeft, keysOfChapter, type Describing } from "./chapterNeeds";
 import { saidBefore, withName, type Meaning } from "./mapNames";
-import { withPlanned } from "./planRest";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
 import { runPlan } from "./runPlan";
 import { compareMethods, isExtra, isUsual, keysOfChoices, methodsIn, type MethodId, type Named } from "./plannedMethods";
@@ -260,7 +259,6 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     }
     // Another thesis or another file was opened meanwhile.
     if (lockedAs === null) return;
-    if (now.current?.id !== id) return outputs.endPlan(lockedAs, "broken");
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
         .filter((r, i) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)) && map.rows.findIndex((o) => sameHypothesis(o.text, r.text)) === i)
@@ -272,6 +270,8 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       const named = [...(chapter.named ?? []).filter((n) => !map.named.some((m) => m.id === n.id)), ...map.named];
       return named.length > 0 ? { ...next, named } : next;
     });
+    outputs.placePlan(lockedAs);
+    if (now.current?.id !== id) return outputs.endPlan(lockedAs, "broken");
     const set = ({ rows, step }: (typeof all)[number], change: Partial<MapStep>) => {
       if (rows.length === 0) return patch(id, (m) => ({ ...m, before: m.before.map((d) => (d.step.choices === step.choices ? { ...d, step: { ...d.step, ...change } } : d)) }));
       patch(id, (m) => ({ ...m, rows: m.rows.map((r) => ({ ...r, steps: r.steps.map((s) => (sameChoices(s.choices, step.choices) ? { ...s, ...change } : s)) })) }));
@@ -285,11 +285,8 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
         stopped: () => stopping.current,
         start: (n) => set(all[n], { state: "running" }),
         end: (n, outcome) => {
-          const { rows, step } = all[n];
           if ("error" in outcome) return set(all[n], { state: "failed", error: outcome.error });
-          const { itemId } = outcome;
-          set(all[n], { state: "done", itemId });
-          if (itemId) outputs.changeChapter((chapter, items) => withPlanned(chapter, items, { from: "map", texts: rows.map((r) => r.text), kind: step.choices.kind }, itemId));
+          set(all[n], { state: "done", itemId: outcome.itemId });
         },
       },
     );

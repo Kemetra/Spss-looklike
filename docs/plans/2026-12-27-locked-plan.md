@@ -59,9 +59,10 @@ time. Another answer than the one in the plan is a difference.
 A plan of a thesis map, of a request, of the hypotheses or of Claude can be interrupted: the app is closed, the computer goes
 off, or another file is opened while R works. Until such a plan has come to its end, the thesis keeps beside its locked text
 what is needed to go on (`rest`, written and read by `src/views/planRest.ts`): the filled form of each analysis, the result of
-each one that ran, the data as they were prepared with their place in the list, the number of the calculation rules, and
-whether the person pressed Stop. It is not a part of the locked text and proves nothing. When the last analysis has ended,
-also with an error, `rest` goes and the plan stays.
+each one that ran, the hypotheses of the chapter that it is about, the data as they were prepared, where the file is on this
+computer (a saved thesis has this place for its data anyway), the number of the calculation rules, and whether the person
+pressed Stop. It is not a part of the locked text and proves nothing. When the last analysis has ended, also with an error,
+`rest` goes and the plan stays. Only when R itself is not there does the plan go on waiting.
 
 At the next start a line above every page says that a plan is not finished. **Nothing runs by itself.** "Look at it" opens the
 data of the plan and the plan itself: what ran, with its result, and what is left.
@@ -72,8 +73,10 @@ data of the plan and the plan itself: what ran, with its result, and what is lef
 | The person pressed Stop, or the app calculates by other rules now | It says so and asks for the approval again. The plan stays the same one |
 | Other answers in the file, another preparation, a column that is gone | Each analysis that is left names what differs. After a new approval, what is left is locked as a second plan, and the first one stays word for word. Its results are "not as planned" beside the first plan, with the approval of the change named |
 | The text is not the one that was locked | Nothing runs. It says so, and only a new approval locks what is left as a second plan |
-| An analysis does not fit the data any more | It says so and does not run it |
-| The person ran the very same analysis by hand since | It counts as done, and its hypothesis gets it |
+| An analysis does not fit the data any more | It says so and does not run it. Once the others have run, it is not offered again |
+| The person ran the very same analysis since, by hand or in another plan | It counts as done from then on, and its hypothesis gets it at once. When nothing is left, the plan has come to its end |
+| The person gave a column a new name after a newer file was opened | The plan follows the name |
+| A hypothesis has other words in the chapter by now | It still gets its result, as it would have without the break. One that was taken out gets none, and the result is in Output |
 | The data file is not in its place | The message of the app for a file that is gone. The offer stays |
 
 "Leave the rest" ends the offer for good; the plan and its results stay. A stopped plan waits on the page of the analysis and
