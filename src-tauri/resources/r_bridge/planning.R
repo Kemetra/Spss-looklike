@@ -2,7 +2,8 @@
 #
 # Contract with src-tauri/crates/core/src/planning.rs:
 #   - Runs as: Rscript --vanilla planning.R <sample_size|rehearsal> [key=value ...], in a temporary folder.
-#   - A rehearsal reads axes.csv, groups.csv and tests.csv: numbers only, no names.
+#   - A rehearsal reads axes.csv, groups.csv and tests.csv: numbers only, no names. With designs.csv it
+#     tries each of these ways to collect, and compares them.
 #   - Writes result.csv: table,row,col,value, in the form of analyze_data.R.
 #   - Invented answers stay inside this script. Only summaries of them are written.
 
@@ -232,6 +233,9 @@ loading_of <- function(items, points, alpha) {
   sqrt(min(between / kept^2, 0.98))
 }
 
+# A person gets a score with this share of its items, as the app suggests for a new axis.
+ENOUGH_ITEMS <- 0.8
+
 # Group sizes from their shares; the largest remainders get the people left over.
 sizes_of <- function(n, shares) {
   exact <- n * shares
@@ -239,6 +243,14 @@ sizes_of <- function(n, shares) {
   extra <- order(size - exact)[seq_len(n - sum(size))]
   size[extra] <- size[extra] + 1
   size
+}
+
+# What to add to a share found in `times` rehearsals, and to take from it, so that 95 of 100 such ranges
+# hold what endless rehearsals would show. Two found and two missed are added first (Agresti and Coull),
+# because a share of 0 or 100 is not free of chance either.
+chance_error <- function(found, times) {
+  q <- (found / 100 * times + 2) / (times + 4)
+  100 * qnorm(0.975) * sqrt(q * (1 - q) / (times + 4))
 }
 
 rehearsal <- function() {
@@ -270,8 +282,6 @@ rehearsal <- function() {
     if (x$group == y$group) W[x$axis, y$axis] <- W[x$axis, y$axis] - sum(shares[[as.character(x$group)]] * x$add * y$add)
   }
   if (min(eigen(W, symmetric = TRUE, only.values = TRUE)$values) < 1e-6) fail("truths_clash")
-  root <- chol(W)
-  loading <- mapply(loading_of, axes$items, axes$points, axes$alpha)
   cuts <- lapply(axes$points, cuts_of)
 
   ids <- unique(tests$test)
@@ -280,48 +290,109 @@ rehearsal <- function() {
   smallest <- function(n) if (length(shares) == 0L) n else min(unlist(lapply(shares, function(s) sizes_of(n, s))))
   most_factors <- max(0, vapply(parts, function(p) if (p$kind[[1L]] == "factor") nrow(p) else 0L, 0L))
   fits <- function(n) n >= 10 && n > most_factors + 5 && smallest(n) >= 3
-  if (!fits(planned)) fail("too_few_planned")
+  # Each design is looked at by itself further down.
+  designs <- if (file.exists("designs.csv")) utils::read.csv("designs.csv", colClasses = c(whole = "character"))
+  if (is.null(designs) && !fits(planned)) fail("too_few_planned")
 
-  # One invented study: the estimate and p of every test, and alpha of every axis.
-  study <- function(n) {
-    member <- lapply(shares, function(s) sample(rep.int(seq_along(s), sizes_of(n, s))))
-    latent <- matrix(rnorm(n * k), n) %*% root
-    for (x in shifts) latent[, x$axis] <- latent[, x$axis] + x$add[member[[as.character(x$group)]]]
+  # A way to collect: how many people, in how many places, and what gets lost on the way.
+  plain <- function(n) list(n = n, places = NA, leave = 0, missing = 0, whole = integer(), alpha = axes$alpha, root = chol(W))
+  # `alike` is the ICC that the scores should show. Scores hold some error, which no place shares, so
+  # the axes themselves are more alike than that.
+  among_places <- function(d, alike, i) {
+    own <- sqrt(alike / ifelse(axes$items > 1, d$alpha, 1))
+    if (max(own) >= 1) fail("too_alike", i)
+    between <- W * outer(own, own)
+    inside <- W - between
+    if (min(eigen(inside, symmetric = TRUE, only.values = TRUE)$values) < 1e-6) fail("too_alike", i)
+    d$root <- chol(inside)
+    # Without any resemblance there is nothing to take a root of.
+    d$between <- if (alike > 0) chol(between)
+    d
+  }
+
+  # One invented study: the estimate, p and number of people of every test, and alpha of every axis.
+  study <- function(d) {
+    n <- d$n
+    place <- if (!is.na(d$places)) rep(seq_len(d$places), each = n / d$places)
+    member <- lapply(seq_along(shares), function(g) {
+      s <- shares[[g]]
+      if (g %in% d$whole) sample(rep.int(seq_along(s), sizes_of(d$places, s)))[place] else sample(rep.int(seq_along(s), sizes_of(n, s)))
+    })
+    latent <- matrix(rnorm(n * k), n) %*% d$root
+    if (!is.null(d$between)) latent <- latent + (matrix(rnorm(d$places * k), d$places) %*% d$between)[place, , drop = FALSE]
+    for (x in shifts) latent[, x$axis] <- latent[, x$axis] + x$add[member[[x$group]]]
+    if (d$leave > 0) {
+      stay <- which(runif(n) >= d$leave)
+      n <- length(stay)
+      latent <- latent[stay, , drop = FALSE]
+      member <- lapply(member, `[`, stay)
+      place <- place[stay]
+    }
     alpha <- rep(NA_real_, k)
     score <- latent
+    lost <- function(m) matrix(runif(n * m) < d$missing, n)
     for (a in seq_len(k)) {
       m <- axes$items[[a]]
-      if (m < 2L) next
-      item <- loading[[a]] * latent[, a] + sqrt(1 - loading[[a]]^2) * matrix(rnorm(n * m), n)
+      if (m < 2L) {
+        if (d$missing > 0) score[lost(1L), a] <- NA
+        next
+      }
+      item <- d$loading[[a]] * latent[, a] + sqrt(1 - d$loading[[a]]^2) * matrix(rnorm(n * m), n)
       item <- matrix(findInterval(item, cuts[[a]]) + 1, n)
       total <- rowSums(item)
-      center <- colMeans(item)
-      spread <- sum((colSums(item^2) - n * center^2) / (n - 1))
-      alpha[[a]] <- m / (m - 1) * (1 - spread / var(total))
       score[, a] <- total / m
+      if (d$missing > 0) {
+        item[lost(m)] <- NA
+        answered <- rowSums(!is.na(item))
+        score[, a] <- ifelse(answered >= ceiling(ENOUGH_ITEMS * m - 1e-9), rowMeans(item, na.rm = TRUE), NA)
+        # Alpha needs people who answered every item.
+        item <- item[answered == m, , drop = FALSE]
+        total <- total[answered == m]
+      }
+      if (length(total) < 2L) next
+      center <- colMeans(item)
+      spread <- sum((colSums(item^2) - length(total) * center^2) / (length(total) - 1))
+      alpha[[a]] <- m / (m - 1) * (1 - spread / var(total))
     }
     found <- lapply(parts, function(p) {
       y <- score[, p$outcome[[1L]]]
-      switch(p$kind[[1L]],
-        pair = pair_test(y, score[, p$other[[1L]]]),
-        groups = group_test(y, member[[as.character(p$other[[1L]])]], length(shares[[as.character(p$other[[1L]])]])),
-        factor = factor_tests(y, score[, p$other, drop = FALSE])
-      )
+      kind <- p$kind[[1L]]
+      X <- if (kind != "groups") score[, p$other, drop = FALSE]
+      group <- if (kind == "groups") member[[p$other[[1L]]]]
+      if (d$missing > 0) {
+        # Whoever lacks one of the scores is left out of this test, as in the app.
+        here <- which(rowSums(is.na(cbind(y, X))) == 0)
+        y <- y[here]
+        X <- X[here, , drop = FALSE]
+        group <- group[here]
+        at <- place[here]
+      } else at <- place
+      size <- if (kind == "groups") length(shares[[p$other[[1L]]]])
+      # So few can be left by chance that there is nothing to test.
+      one <- if (length(y) < nrow(p) + 3L || (kind == "groups" && any(tabulate(group, size) < 2L))) {
+        matrix(NA_real_, nrow(p), 2L)
+      } else if (!is.null(place)) {
+        place_tests(y, X, group, size, at)
+      } else switch(kind, pair = pair_test(y, X[, 1L]), groups = group_test(y, group, size), factor = factor_tests(y, X))
+      cbind(one, length(y))
     })
     list(found = do.call(rbind, found), alpha = alpha)
   }
 
   repeats_for <- function(n, wish) max(200, min(wish, floor(1.2e7 / (n * sum(axes$items)))))
-  run <- function(n, wish) {
-    times <- repeats_for(n, wish)
-    all <- array(NA_real_, c(nrow(tests), 2L, times))
+  run <- function(d, wish) {
+    d$loading <- mapply(loading_of, axes$items, axes$points, d$alpha)
+    times <- repeats_for(d$n, wish)
+    # A model of places takes far longer than a usual test.
+    if (!is.na(d$places)) times <- max(200, min(times, floor(6000 / length(parts))))
+    all <- array(NA_real_, c(nrow(tests), 3L, times))
     alpha <- matrix(NA_real_, k, times)
     for (i in seq_len(times)) {
-      s <- study(n)
+      s <- study(d)
       all[, , i] <- s$found
       alpha[, i] <- s$alpha
     }
-    list(estimate = matrix(all[, 1L, ], nrow(tests)), p = matrix(all[, 2L, ], nrow(tests)), alpha = alpha, times = times)
+    list(estimate = matrix(all[, 1L, ], nrow(tests)), p = matrix(all[, 2L, ], nrow(tests)), n = matrix(all[, 3L, ], nrow(tests)), alpha = alpha, times = times)
   }
 
   # The rows of tests.csv in the order of `parts`.
@@ -335,24 +406,82 @@ rehearsal <- function() {
     100 * mean(!is.na(p) & p < 0.05 & (way == 0 | sign(e) == way))
   }
 
-  main <- run(planned, 1000)
+  directions <- ifelse(abs(truth) < 1e-12, 0, sign(truth))
+  if (!is.null(designs)) {
+    # A start of its own for each design, so that a change in one leaves the numbers of the others as they are.
+    starts <- sample.int(.Machine$integer.max, 100L)
+    ways <- lapply(seq_len(nrow(designs)), function(i) {
+      d <- plain(designs$people[[i]])
+      d$leave <- designs$leave[[i]]
+      d$missing <- designs$missing[[i]]
+      if (!is.na(designs$alpha[[i]])) d$alpha <- rep(designs$alpha[[i]], k)
+      whole <- as.integer(strsplit(designs$whole[[i]], " ", fixed = TRUE)[[1L]])
+      stays <- round(d$n * (1 - d$leave))
+      apart <- setdiff(seq_along(shares), whole)
+      enough <- stays >= 10 && stays > most_factors + 5 && all(vapply(shares[apart], function(s) min(sizes_of(stays, s)) >= 3, TRUE))
+      if (!is.na(designs$places[[i]])) {
+        d$places <- designs$places[[i]]
+        d$whole <- whole
+        enough <- enough && d$places >= MIN_PLACES && all(vapply(shares[whole], function(s) min(sizes_of(d$places, s)) >= 2, TRUE))
+        if (enough) d <- among_places(d, designs$alike[[i]], i)
+      }
+      if (!enough) fail("few_in_design", i)
+      d
+    })
+    shown <- list()
+    # So many differences are looked at together that some pass 1.96 errors by chance alone (Bonferroni).
+    strict <- qnorm(1 - 0.025 / max(1, choose(length(ways), 2L) * length(rows))) / qnorm(0.975)
+    for (i in seq_along(ways)) {
+      set.seed(starts[[i]])
+      r <- run(ways[[i]], 1000)
+      put("designs", i, n = ways[[i]]$n, times = r$times)
+      for (a in which(axes$items > 1)) put(paste0("design_alpha:", i), a, typical = median(r$alpha[a, ], na.rm = TRUE))
+      found <- vapply(seq_along(rows), function(j) share_found(r, j, directions[[j]]), 0)
+      error <- chance_error(found, r$times)
+      for (j in seq_along(rows)) {
+        seen <- r$estimate[j, ]
+        middle <- quantile(seen, c(0.1, 0.9), na.rm = TRUE, names = FALSE)
+        # Where the two ends would lie in another set of rehearsals.
+        off <- qnorm(0.975) * sqrt(0.09 / r$times)
+        near <- quantile(seen, c(0.1, 0.1, 0.9, 0.9) + off * c(-1, 1, -1, 1), na.rm = TRUE, names = FALSE)
+        put(paste0("design:", i), rows[[j]],
+          truth = truth[[j]], found = found[[j]], found_error = error[[j]], low = middle[[1L]], high = middle[[2L]],
+          ends_error = max(near[[2L]] - near[[1L]], near[[4L]] - near[[3L]]) / 2, n = mean(r$n[j, ]), failed = 100 * mean(is.na(r$p[j, ]))
+        )
+      }
+      for (from in shown) {
+        change <- found - from$found
+        change_error <- sqrt(error^2 + from$error^2)
+        for (j in seq_along(rows)) {
+          put(paste0("design_change:", from$at, ":", i), rows[[j]], change = change[[j]], change_error = change_error[[j]], clear = as.numeric(abs(change[[j]]) > strict * change_error[[j]]))
+        }
+      }
+      shown[[i]] <- list(at = i, found = found, error = error)
+    }
+    return(invisible())
+  }
+
+  main <- run(plain(planned), 1000)
   put("run", "run", n = planned, times = main$times)
   for (a in which(axes$items > 1)) put("alpha", a, typical = median(main$alpha[a, ], na.rm = TRUE), once = main$alpha[a, 1L])
   for (j in seq_along(rows)) {
-    way <- sign(truth[[j]])
-    if (abs(truth[[j]]) < 1e-12) way <- 0
+    way <- directions[[j]]
     middle <- quantile(main$estimate[j, ], c(0.1, 0.9), na.rm = TRUE, names = FALSE)
+    found <- share_found(main, j, way)
     put("tests", rows[[j]],
-      truth = truth[[j]], found = share_found(main, j, way), wrong = if (way == 0) 0 else share_found(main, j, -way),
+      truth = truth[[j]], found = found, found_error = chance_error(found, main$times), wrong = if (way == 0) 0 else share_found(main, j, -way),
       mean = mean(main$estimate[j, ], na.rm = TRUE), low = middle[[1L]], high = middle[[2L]],
       once = main$estimate[j, 1L], once_p = main$p[j, 1L]
     )
   }
   others <- unique(round(planned * c(0.5, 0.75, 1.5, 2, 3)))
   for (n in sort(others[others <= 5000 & others != planned & vapply(others, fits, TRUE)])) {
-    r <- run(n, 400)
+    r <- run(plain(n), 400)
     put("sizes", n, times = r$times)
-    for (j in seq_along(rows)) put(paste0("size:", n), rows[[j]], found = share_found(r, j, if (abs(truth[[j]]) < 1e-12) 0 else sign(truth[[j]])))
+    for (j in seq_along(rows)) {
+      found <- share_found(r, j, directions[[j]])
+      put(paste0("size:", n), rows[[j]], found = found, found_error = chance_error(found, r$times))
+    }
   }
 }
 
@@ -390,6 +519,102 @@ factor_tests <- function(y, X) {
   beta <- drop(inverse %*% R[seq_len(p), p + 1L])
   se <- sqrt((1 - sum(beta * R[seq_len(p), p + 1L])) / df * diag(inverse))
   cbind(beta, 2 * pt(-abs(beta / se), df))
+}
+
+# "People inside places" of the app (mixed.R, `nested`) refuses fewer places than this.
+MIN_PLACES <- 5
+
+# The same tests for people inside places: a mixed model with an average of its own for each place, by
+# restricted maximum likelihood, with Satterthwaite's degrees of freedom. It is the model of mixed.R,
+# written with exact derivatives, because it runs thousands of times. The estimates are in the
+# units of the tests above.
+place_tests <- function(y, X, group, k, place) {
+  if (!is.null(group)) X <- vapply(seq_len(k)[-1L], function(g) as.numeric(group == g), numeric(length(y)))
+  p <- ncol(X)
+  no <- matrix(NA_real_, if (is.null(group)) p else 1L, 2L)
+  size <- tabulate(place)
+  # What is the same for a whole place is judged from the places alone, so it needs more of them.
+  whole <- sum(colSums(X != X[match(place, place), , drop = FALSE]) == 0)
+  if (sum(size > 0) < max(MIN_PLACES, whole + 2) || max(size) < 2L || length(y) < p + 5) return(no)
+  spread <- if (is.null(group)) apply(cbind(X, y), 2L, sd) else c(rep(1, p), sd(y))
+  if (any(is.na(spread) | spread <= 0)) return(no)
+  fit <- tryCatch(place_model(scale(y, scale = spread[[p + 1L]]), scale(X, scale = spread[seq_len(p)]), place), error = function(e) NULL)
+  if (is.null(fit)) return(no)
+  b <- fit$b[-1L]
+  own <- diag(p + 1L)[-1L, , drop = FALSE]
+  if (is.null(group)) return(cbind(b, vapply(seq_len(p), function(i) fit$test(own[i, , drop = FALSE]), 0)))
+  left <- fit$people + fit$places
+  estimate <- if (k == 2L) b / sqrt(left) else {
+    explained <- var(drop(X %*% b))
+    sign(b[[p]]) * explained / (explained + left)
+  }
+  matrix(c(estimate, fit$test(own)), 1L)
+}
+
+place_model <- function(y, X, place) {
+  n <- length(y)
+  Z <- cbind(1, X, y)
+  p <- ncol(Z) - 1L
+  x <- seq_len(p)
+  sums <- rowsum(Z, place, reorder = FALSE)
+  size <- sums[, 1L]
+  all <- crossprod(Z)
+  # `ratio`: the variance between places over the variance inside them.
+  at <- function(ratio) all - crossprod(sums * sqrt(ratio / (1 + size * ratio)))
+  deviance <- function(share) {
+    ratio <- share / (1 - share)
+    d <- log(diag(chol(at(ratio))))
+    sum(log(1 + size * ratio)) + 2 * sum(d[x]) + 2 * (n - p) * d[[p + 1L]]
+  }
+  # How the fit and its deviance move with the ratio.
+  moves <- function(ratio) {
+    w <- 1 / (1 + size * ratio)
+    A <- at(ratio)
+    C <- chol2inv(chol(A[x, x]))
+    b <- drop(C %*% A[x, p + 1L])
+    r <- c(-b, 1)
+    A1 <- -crossprod(sums * w)
+    A2 <- crossprod(sums * sqrt(2 * size * w^3))
+    e <- (A1 %*% r)[x]
+    turn <- C %*% A1[x, x]
+    list(
+      C = C, b = b, C1 = -turn %*% C, rss = sum(r * (A %*% r)), rss1 = sum(r * (A1 %*% r)),
+      rss2 = sum(r * (A2 %*% r)) - 2 * sum(e * (C %*% e)), log1 = sum(size * w) + sum(diag(turn)),
+      log2 = -sum((size * w)^2) + sum(C * A2[x, x]) - sum(turn * t(turn))
+    )
+  }
+  found <- optimize(deviance, c(0, 0.999), tol = 1e-4)
+  ratio <- if (deviance(0) <= found$objective + 1e-9) 0 else found$minimum / (1 - found$minimum)
+  m <- moves(ratio)
+  if (ratio > 0) for (i in 1:3) {
+    # A few Newton steps, because a search that watches only the function stops too early.
+    down <- m$log1 + (n - p) * m$rss1 / m$rss
+    curve <- m$log2 + (n - p) * (m$rss2 / m$rss - (m$rss1 / m$rss)^2)
+    if (curve <= 0 || ratio - down / curve <= 0) break
+    ratio <- ratio - down / curve
+    m <- moves(ratio)
+  }
+  s2 <- m$rss / (n - p)
+  # How uncertain the ratio and the variance inside the places are; without a spread between places only the second counts.
+  unsure <- if (ratio == 0) matrix(c(0, 0, 0, 2 * s2^2 / (n - p)), 2L) else {
+    2 * solve(matrix(c(m$log2 + m$rss2 / s2, -m$rss1 / s2^2, -m$rss1 / s2^2, (n - p) / s2^2), 2L))
+  }
+  df_of <- function(l) {
+    v <- sum(l * (m$C %*% l))
+    g <- c(s2 * sum(l * (m$C1 %*% l)), v)
+    max(2 * (s2 * v)^2 / sum(g * (unsure %*% g)), 1)
+  }
+  # p of the test that all weighted sums in the rows of L are zero (Fai and Cornelius for several).
+  test <- function(L) {
+    k <- nrow(L)
+    if (k == 1L) return(2 * pt(-abs(sum(L * m$b)) / sqrt(s2 * sum(L[1L, ] * (m$C %*% L[1L, ]))), df_of(L[1L, ])))
+    e <- eigen(s2 * L %*% m$C %*% t(L), symmetric = TRUE)
+    turned <- crossprod(e$vectors, L)
+    nu <- apply(turned, 1L, df_of)
+    E <- sum(ifelse(nu > 2, nu / (nu - 2), 0))
+    pf(sum((turned %*% m$b)^2 / e$values) / k, k, if (E > k) 2 * E / (E - k) else 2, lower.tail = FALSE)
+  }
+  list(b = m$b, people = s2, places = ratio * s2, test = test)
 }
 
 switch(args[[1L]],

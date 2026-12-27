@@ -161,3 +161,143 @@ fn a_rehearsal_refuses_truths_that_cannot_all_hold() {
     assert!(run(twice, 100).contains("same_column_twice"));
     assert!(run(json!([]), 100).contains("plan_number"));
 }
+
+/// Everybody one by one, unless the design says otherwise.
+fn compared(designs: Vec<Value>, seed: u32) -> Value {
+    let tests = json!([
+        { "type": "groups", "axis": 0, "group": 0, "size": 0.5 },
+        { "type": "pair", "first": 3, "second": 1, "size": 0.3 },
+        { "type": "groups", "axis": 2, "group": 0, "size": 0.0 },
+    ]);
+    let mut plan = study(tests, 100);
+    plan["seed"] = json!(seed);
+    let full = |d: Value| {
+        let mut all = json!({ "people": 200, "places": null, "alike": 0.0, "leave": 0.0, "missing": 0.0, "alpha": null, "whole": [] });
+        for (k, v) in d.as_object().unwrap() {
+            all[k] = v.clone();
+        }
+        all
+    };
+    plan["designs"] = designs.into_iter().map(full).collect();
+    plan
+}
+
+fn compare(r: &std::path::Path, designs: Vec<Value>, seed: u32) -> CoreResult<PlanResult> {
+    rehearse(&serde_json::from_value(compared(designs, seed)).unwrap(), r)
+}
+
+#[test]
+fn designs_find_a_truth_as_often_as_theory_says() {
+    let Some(r) = rscript() else { return };
+    let classes = |places: u32| json!({ "places": places, "alike": 0.1, "whole": [0] });
+    let result = compare(
+        &r,
+        vec![
+            classes(20),
+            classes(10),
+            json!({}),
+            json!({ "people": 120, "leave": 0.3 }),
+        ],
+        5,
+    )
+    .unwrap();
+    let of = |design: usize, test: &str, name: &str| {
+        result
+            .value(&format!("design:{design}"), test, name)
+            .unwrap()
+    };
+    // Exact power from the noncentral t distribution (scripts/design_comparison.R): a t test of the averages
+    // of the classes, a usual t test, and its average over how many are left.
+    for (design, exact) in [(1, 68.0), (2, 44.7), (3, 94.0), (4, 61.7)] {
+        let (found, error) = (of(design, "1", "found"), of(design, "1", "found_error"));
+        assert!((found - exact).abs() < 1.7 * error, "{design}: {found}");
+        assert!(error > 0.5 && error < 3.5, "{design}: {error}");
+        // Nothing is there, so about 5% are false alarms.
+        assert!((of(design, "3", "found") - 5.).abs() < 3., "{design}");
+    }
+    assert!((of(4, "1", "n") - 84.).abs() < 1.);
+    assert_eq!(result.value("design_change:1:2", "1", "clear"), Some(1.));
+    assert_eq!(result.value("design_change:1:2", "3", "clear"), Some(0.));
+    let change = result.value("design_change:1:2", "1", "change").unwrap();
+    assert!((change - (of(2, "1", "found") - of(1, "1", "found"))).abs() < 1e-9);
+}
+
+#[test]
+fn a_design_keeps_its_numbers_whatever_stands_beside_it() {
+    let Some(r) = rscript() else { return };
+    let first = json!({ "places": 20, "alike": 0.05, "leave": 0.1, "missing": 0.05 });
+    let with = |second: Value, seed: u32| compare(&r, vec![first.clone(), second], seed).unwrap();
+    let rows = |result: &PlanResult, table: &str| -> Vec<_> {
+        let of = |t: &&thesis_studio_core::planning::PlanRow| t.table == table;
+        result.rows.iter().filter(of).cloned().collect()
+    };
+    let one = with(json!({ "alpha": 0.5 }), 9);
+    assert_eq!(one.rows, with(json!({ "alpha": 0.5 }), 9).rows);
+    let other = with(json!({ "people": 60 }), 9);
+    assert_eq!(rows(&one, "design:1").len(), 3);
+    assert_eq!(rows(&one, "design:1"), rows(&other, "design:1"));
+    assert_ne!(rows(&one, "design:2"), rows(&other, "design:2"));
+    assert_ne!(
+        rows(&one, "design:1"),
+        rows(&with(json!({}), 10), "design:1")
+    );
+    // Reliability is the one that was asked for, and empty answers cost people.
+    let alpha = one.value("design_alpha:2", "4", "typical").unwrap();
+    assert!((alpha - 0.5).abs() < 0.04, "{alpha}");
+    assert!(one.value("design:1", "2", "n") < one.value("design:1", "1", "n"));
+}
+
+#[test]
+fn five_places_are_enough_for_factors_that_differ_inside_them() {
+    let Some(r) = rscript() else { return };
+    let mut plan = compared(vec![json!({ "places": 5, "alike": 0.1 })], 3);
+    plan["tests"] = json!([
+        { "type": "factors", "outcome": 0, "factors": [1, 2, 3], "sizes": [0.3, 0.2, 0.2] },
+        { "type": "groups", "axis": 0, "group": 0, "size": 0.5 },
+    ]);
+    let result = rehearse(&serde_json::from_value(plan).unwrap(), &r).unwrap();
+    for row in ["1", "2", "3", "4"] {
+        assert_eq!(result.value("design:1", row, "failed"), Some(0.), "{row}");
+        assert!(
+            result.value("design:1", row, "found").unwrap() > 50.,
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn a_design_that_cannot_be_rehearsed_is_refused() {
+    let Some(r) = rscript() else { return };
+    let refused = |design: Value| code(compare(&r, vec![json!({}), design], 1));
+    let places = |more: Value| {
+        let mut all = json!({ "places": 20, "alike": 0.1 });
+        for (k, v) in more.as_object().unwrap() {
+            all[k] = v.clone();
+        }
+        refused(all)
+    };
+    for wrong in [
+        places(json!({ "places": 4 })),
+        places(json!({ "places": 30 })),
+        places(json!({ "places": 200 })),
+        places(json!({ "alike": 0.6 })),
+        places(json!({ "whole": [3] })),
+        refused(json!({ "leave": 1.0 })),
+        refused(json!({ "people": 6000 })),
+        code(compare(&r, vec![json!({}); 5], 1)),
+    ] {
+        assert!(wrong.contains("plan_number"), "{wrong}");
+    }
+    assert!(refused(json!({ "people": 12, "leave": 0.8 })).contains("few_in_design"));
+    // The first design is refused with the same words as the others.
+    let mut few = compared(vec![json!({ "people": 12, "leave": 0.8 }), json!({})], 1);
+    few["people"] = json!(12);
+    let result = rehearse(&serde_json::from_value(few).unwrap(), &r);
+    assert!(code(result).contains("few_in_design"));
+    assert!(places(json!({ "alike": 0.4, "alpha": 0.35 })).contains("too_alike"));
+    // Two groups of whole places need two places each.
+    let mut plan = compared(vec![json!({ "places": 5, "alike": 0.1, "whole": [0] })], 1);
+    plan["groups"] = json!([[0.9, 0.1]]);
+    let result = rehearse(&serde_json::from_value(plan).unwrap(), &r);
+    assert!(code(result).contains("few_in_design"));
+}

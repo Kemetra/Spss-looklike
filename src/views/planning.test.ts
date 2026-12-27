@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanResult } from "../types/planning";
-import { NO_SAMPLE, exampleStudy, followsFrom, readNumber, readRehearsal, readSample, readStudy, rehearsalReport, sampleReport, verdictOf, without, type Study } from "./planning";
+import { NO_SAMPLE, askedIn, exampleStudy, followsFrom, readNumber, readRehearsal, readSample, readStudy, rehearsalReport, sampleReport, twoDesigns, verdictOf, withPeople, without, type Study } from "./planning";
 
 const result = (rows: [string, string, Record<string, number | null>][]): PlanResult => ({ rows: rows.map(([table, row, values]) => ({ table, row, values })), rVersion: "4.3.3", appVersion: "1" });
 
@@ -67,8 +67,81 @@ describe("rehearsal", () => {
     expect(report.paragraphs[0]).toContain("1 of the 3");
     expect(report.paragraphs[1]).toContain("240");
     expect(report.tables[2].rows[3]).toContain("False alarm: nothing is there");
+    expect(report.tables[0].rows[0]).toContain("85%");
   });
   it("judges by the usual 80", () => {
     expect([verdictOf(0.3, 80), verdictOf(0.3, 79), verdictOf(0.3, 49), verdictOf(0, 5)]).toEqual(["enough", "maybe", "weak", "nothing"]);
+  });
+});
+
+describe("designs beside each other", () => {
+  const base = exampleStudy("en");
+  const group = base.groups[0].id;
+  const [alone, classes] = twoDesigns("200");
+  const study: Study = { ...base, seed: 7, designs: [{ ...classes, whole: [group] }, { ...classes, id: "b", places: "١٠", each: "20", whole: [group], leave: "20", alpha: "0.7" }] };
+  type Read = Extract<ReturnType<typeof readRehearsal>, { problem: null }>;
+
+  it("become numbers, and a study without them stays as it was", () => {
+    const { plan } = readRehearsal(study, 7) as Read;
+    expect(plan.people).toBe(200);
+    expect(plan.designs).toEqual([
+      { people: 200, places: 20, alike: 0.1, leave: 0, missing: 0, alpha: null, whole: [0] },
+      { people: 200, places: 10, alike: 0.1, leave: 0.2, missing: 0, alpha: 0.7, whole: [0] },
+    ]);
+    expect("designs" in (readRehearsal(base, 7) as Read).plan).toBe(false);
+  });
+  it("forget the choices of places when people come one by one", () => {
+    const { plan } = readRehearsal({ ...study, designs: [{ ...study.designs![0], inPlaces: false, people: "90", alike: "x" }] }, 7) as Read;
+    expect(plan.designs).toEqual([{ people: 90, places: null, alike: 0, leave: 0, missing: 0, alpha: null, whole: [] }]);
+  });
+  it("name the design whose numbers do not fit", () => {
+    const problem = (patch: Partial<typeof alone>) => {
+      const { problem: p } = readRehearsal({ ...study, designs: [alone, { ...study.designs![0], ...patch }] }, 1);
+      return p && [p.code, p.design];
+    };
+    expect(problem({})).toBeNull();
+    for (const patch of [{ places: "4" }, { each: "1" }, { places: "600" }, { each: "" }]) expect(problem(patch)).toEqual(["designPeople", 1]);
+    for (const patch of [{ alike: "0.6" }, { leave: "95" }, { missing: "-1" }, { alpha: "1" }, { alpha: "x" }]) expect(problem(patch)).toEqual(["designNumbers", 1]);
+  });
+  it("are kept with the study, and a removed group leaves them", () => {
+    expect(readStudy(JSON.parse(JSON.stringify(study)))).toEqual(study);
+    expect(readStudy({ ...study, designs: [{}] }).designs).toBeUndefined();
+    expect(readStudy({ ...study, designs: [] }).axes).toEqual([]);
+    expect(without(study, group).designs!.map((d) => d.whole)).toEqual([[], []]);
+    expect("designs" in without(base, group)).toBe(false);
+  });
+  it("take a number of people from the sample size as one more design", () => {
+    expect(withPeople(base, "84")).toEqual({ ...base, people: "84" });
+    const more = withPeople(study, "84");
+    expect(more.designs!.map(askedIn)).toEqual([200, 200, 84]);
+    expect(withPeople(more, "84").designs).toHaveLength(3);
+  });
+
+  const { tested } = readRehearsal(study, 7) as Read;
+  const cell = (truth: number, found: number, found_error: number) => ({ truth, found, found_error, low: 0.1, high: 0.4, ends_error: 0.02, n: 160.4, failed: 0 });
+  const rows = (second: number, clear: number): Parameters<typeof result>[0] => [
+    ["designs", "1", { n: 200, times: 1000 }], ["design:1", "1", cell(0.3, 95, 1.4)], ["design:1", "2", cell(0.3, 90, 2)], ["design:1", "3", cell(0.1, 20, 2.5)], ["design:1", "4", cell(0, 5, 1.4)],
+    ["designs", "2", { n: 200, times: 1000 }], ["design:2", "1", cell(0.3, second, 3)], ["design:2", "2", cell(0.3, 90, 2)], ["design:2", "3", cell(0.1, 20, 2.5)], ["design:2", "4", { ...cell(0, 5, 1.4), failed: 3 }],
+    ["design_change:1:2", "1", { change: second - 95, change_error: 3.3, clear }], ["design_change:1:2", "2", { change: 0, change_error: 2.8, clear: 0 }], ["design_change:1:2", "3", { change: 0, change_error: 3.5, clear: 0 }], ["design_change:1:2", "4", { change: 0, change_error: 2, clear: 1 }],
+  ];
+  it("stand side by side with the error of each chance, always as invented", () => {
+    const report = rehearsalReport(study, tested, result(rows(60, 1)), "en");
+    for (const t of [report, ...report.tables]) expect(t.title).toMatch(/invented/i);
+    expect(report.paragraphs[0]).toContain("2 of 3 with Design A, 1 of 3 with Design B");
+    expect(report.paragraphs[1]).toMatch(/95% of the rehearsals with Design A, and in 60% with Design B/);
+    expect(report.paragraphs.at(-1)).toMatch(/^Design B: in up to 3%/);
+    expect(report.tables[0].rows[0].slice(2)).toEqual(["95% (±1)", "60% (±3)"]);
+    expect(report.tables[1].rows[0]).toEqual([expect.any(String), "−35 (±3)"]);
+    expect(report.tables[3].rows).toContainEqual(["How people are reached", "20 places of 10", "10 places of 20"]);
+    expect(report.footnotes.join(" ")).toContain("number 7");
+  });
+  it("say when only chance separates them, and when a chance lies at the limit", () => {
+    const report = rehearsalReport(study, tested, result(rows(92, 0)), "en");
+    expect(report.paragraphs[0]).toContain("2 of 3 with Design A, 2 of 3 with Design B");
+    expect(report.paragraphs[1]).toMatch(/no more than chance/);
+    expect(report.paragraphs.join(" ")).not.toMatch(/close to 80/);
+    expect(rehearsalReport(study, tested, result(rows(81, 1)), "en").paragraphs.join(" ")).toMatch(/close to 80/);
+    // The same count for both, so the difference leads.
+    expect(rehearsalReport(study, tested, result(rows(81, 1)), "en").paragraphs[0]).toMatch(/^The clearest difference/);
   });
 });

@@ -1,5 +1,5 @@
 import type { AnalysisReport } from "../types/dataAnalysis";
-import type { PlanResult, PlannedTest, RehearsalPlan, SamplePlan, SampleQuestion, Scale } from "../types/planning";
+import type { PlanResult, PlannedDesign, PlannedTest, RehearsalPlan, SamplePlan, SampleQuestion, Scale } from "../types/planning";
 import { planningText } from "../i18n/planning";
 import { formatNumber, formatP } from "./analysisReport";
 import { newId } from "./scales";
@@ -174,21 +174,63 @@ export type Hypothesis =
   | { id: string; type: "groups"; axis: string; group: string; truth: Truth }
   | { id: string; type: "factors"; outcome: string; factors: { axis: string; truth: Truth }[] };
 
+/** One way to collect the answers, as the person wrote it. What one choice does not use stays for when it is chosen again. */
+export interface StudyDesign {
+  id: string;
+  inPlaces: boolean;
+  people: string;
+  places: string;
+  each: string;
+  alike: string;
+  /** The questions that divide whole places, such as classes with and without a program. */
+  whole: string[];
+  leave: string;
+  missing: string;
+  /** Empty: the alpha of each axis. */
+  alpha: string;
+}
+
 export interface Study {
   people: string;
   axes: StudyAxis[];
   groups: StudyGroup[];
   hypotheses: Hypothesis[];
+  /** Ways to collect that are compared. Without them only `people` counts. */
+  designs?: StudyDesign[];
+  /** Where the chance of a comparison starts, so that the same designs give the same numbers again. */
+  seed?: number;
 }
 
 export const NO_STUDY: Study = { people: "150", axes: [], groups: [], hypotheses: [] };
 export const MAX_REHEARSED = 5000;
+export const MAX_DESIGNS = 4;
 
 export const newAxis = (name = "", items = 5, points = 5): StudyAxis => ({ id: newId(), name, items: String(items), points: String(points), alpha: "0.80" });
+
+export const newDesign = (people: string): StudyDesign => ({ id: newId(), inPlaces: false, people, places: "20", each: "10", alike: "0.10", whole: [], leave: "0", missing: "0", alpha: "" });
+
+/** A first comparison: about the same people one by one, and in places of ten. */
+export const twoDesigns = (people: string): StudyDesign[] => [newDesign(people), { ...newDesign(people), inPlaces: true, places: String(Math.max(5, Math.round((whole(people) ?? 200) / 10))) }];
+
+/** Everybody who is asked in a design; null while a number is missing. */
+export function askedIn(design: StudyDesign): number | null {
+  if (!design.inPlaces) return whole(design.people);
+  const [places, each] = [whole(design.places), whole(design.each)];
+  return places === null || each === null ? null : places * each;
+}
+
+/** The study with this number of people. A comparison keeps its designs, and gets one more with this number. */
+export function withPeople(study: Study, people: string): Study {
+  const { designs } = study;
+  if (!designs || designs.some((d) => !d.inPlaces && d.people === people)) return { ...study, people };
+  return { ...study, people, designs: [...designs.slice(0, MAX_DESIGNS - 1), newDesign(people)] };
+}
 
 /** The axes of a saved scale, as part of a study. */
 export const axesOfScale = (scale: Scale): StudyAxis[] => scale.axes.map((a) => newAxis(a.name, a.items.length, scale.max - scale.min + 1));
 
+const isDesign = (d: Record<string, unknown>) =>
+  [d.id, d.people, d.places, d.each, d.alike, d.leave, d.missing, d.alpha].every(isText) && typeof d.inPlaces === "boolean" && Array.isArray(d.whole) && d.whole.every(isText);
 const isList = (x: unknown): x is Record<string, unknown>[] => Array.isArray(x) && x.every((i) => typeof i === "object" && i !== null);
 const isText = (x: unknown): x is string => typeof x === "string";
 const isTruth = (x: unknown): x is Truth => TRUTHS.includes(x as Truth);
@@ -200,6 +242,8 @@ export function readStudy(raw: unknown): Study {
     typeof s === "object" && s !== null && isText(s.people) &&
     isList(s.axes) && s.axes.every((a) => [a.id, a.name, a.items, a.points, a.alpha].every(isText)) &&
     isList(s.groups) && s.groups.every((g) => isText(g.id) && isText(g.name) && isList(g.parts) && g.parts.every((p) => isText(p.name) && isText(p.percent))) &&
+    (s.seed === undefined || Number.isInteger(s.seed)) &&
+    (s.designs === undefined || (isList(s.designs) && s.designs.length > 0 && s.designs.length <= MAX_DESIGNS && s.designs.every(isDesign))) &&
     isList(s.hypotheses) &&
     s.hypotheses.every(
       (h) =>
@@ -217,6 +261,7 @@ export function without(study: Study, id: string): Study {
     ...study,
     axes: study.axes.filter((a) => a.id !== id),
     groups: study.groups.filter((g) => g.id !== id),
+    ...(study.designs && { designs: study.designs.map((d) => ({ ...d, whole: d.whole.filter((g) => g !== id) })) }),
     hypotheses: study.hypotheses.flatMap((h): Hypothesis[] => {
       if (h.type === "pair") return h.first === id || h.second === id ? [] : [h];
       if (h.type === "groups") return h.axis === id || h.group === id ? [] : [h];
@@ -237,7 +282,7 @@ export function sizeOf(truth: Truth, unit: keyof typeof SIZES): number {
 export const followsFrom = (study: Study, h: Hypothesis) =>
   h.type === "pair" ? study.hypotheses.findIndex((o) => o.type === "factors" && (o.outcome === h.first || o.outcome === h.second)) : -1;
 
-export type StudyProblem = { code: "people" | "axes" | "axisName" | "axisNumbers" | "groupName" | "groupParts" | "groupSum" | "hypotheses" | "sameTwice" | "repeated"; name?: string };
+export type StudyProblem = { code: "people" | "axes" | "axisName" | "axisNumbers" | "groupName" | "groupParts" | "groupSum" | "hypotheses" | "sameTwice" | "repeated" | "designPeople" | "designNumbers"; design?: number; name?: string };
 
 /** What each row of the result is about: a hypothesis and, for a regression, one of its factors. */
 export interface Tested {
@@ -248,11 +293,24 @@ export interface Tested {
   truth: Truth | null;
 }
 
+/** A design as numbers, or what is wrong with it. */
+function readDesign(study: Study, d: StudyDesign): PlannedDesign | "designPeople" | "designNumbers" {
+  const people = askedIn(d);
+  const places = d.inPlaces ? whole(d.places) : null;
+  if (people === null || people < 10 || people > MAX_REHEARSED || (places !== null && (places < 5 || places > 1000 || people / places < 2))) return "designPeople";
+  const [alike, leave, missing] = [d.inPlaces ? readNumber(d.alike) : 0, readNumber(d.leave), readNumber(d.missing)];
+  const alpha = d.alpha.trim() === "" ? null : readNumber(d.alpha);
+  const fine = alike !== null && alike >= 0 && alike <= 0.5 && leave !== null && leave >= 0 && leave <= 90 && missing !== null && missing >= 0 && missing <= 50;
+  if (!fine || (d.alpha.trim() !== "" && (alpha === null || alpha < 0.3 || alpha > 0.97))) return "designNumbers";
+  return { people, places, alike, leave: leave / 100, missing: missing / 100, alpha, whole: d.inPlaces ? study.groups.flatMap((g, i) => (d.whole.includes(g.id) ? [i] : [])) : [] };
+}
+
 /** The plan behind the study, or what is still missing. */
 export function readRehearsal(study: Study, seed: number): { plan: RehearsalPlan; tested: Tested[]; problem: null } | { plan: null; problem: StudyProblem } {
   const stop = (code: StudyProblem["code"], name?: string) => ({ plan: null, problem: { code, name } });
-  const people = whole(study.people);
-  if (people === null || people < 10 || people > MAX_REHEARSED) return stop("people");
+  const { designs } = study;
+  const people = designs ? askedIn(designs[0]) : whole(study.people);
+  if (!designs && (people === null || people < 10 || people > MAX_REHEARSED)) return stop("people");
   if (study.axes.length === 0) return stop("axes");
   const axes = [];
   for (const [i, a] of study.axes.entries()) {
@@ -307,7 +365,13 @@ export function readRehearsal(study: Study, seed: number): { plan: RehearsalPlan
     if (seen.has(id)) return stop("repeated", name);
     seen.add(id);
   }
-  return { plan: { people, seed, axes, groups, tests }, tested, problem: null };
+  const planned: PlannedDesign[] = [];
+  for (const [i, d] of (designs ?? []).entries()) {
+    const read = readDesign(study, d);
+    if (typeof read === "string") return { plan: null, problem: { code: read, design: i } };
+    planned.push(read);
+  }
+  return { plan: { people: people!, seed, axes, groups, tests, ...(designs && { designs: planned }) }, tested, problem: null };
 }
 
 /** A hypothesis in words, such as "Satisfaction differs by gender". */
@@ -325,8 +389,97 @@ export function sayTested(study: Study, tested: Tested, locale: Locale): string 
 export type Verdict = "enough" | "maybe" | "weak" | "nothing";
 export const verdictOf = (truth: number, found: number): Verdict => (Math.abs(truth) < 1e-9 ? "nothing" : found >= 80 ? "enough" : found >= 50 ? "maybe" : "weak");
 
+const about = (x: number) => `${Math.round(x)}%`;
+/** A share with what repeated chance adds or takes. The error is never shown as nothing. */
+const aboutWith = (x: number, error: number | null) => (error === null ? about(x) : `${about(x)} (±${Math.max(1, Math.round(error))})`);
+const inUnit = (x: number | null, unit: Tested["unit"]) => (x === null ? "" : formatNumber(unit, unit === "eta" ? Math.abs(x) : x));
+
+/** The designs side by side: what differs between them, how often each finds what was supposed, and how exactly. */
+function designsReport(study: Study, tested: Tested[], result: PlanResult, locale: Locale): AnalysisReport {
+  const t = planningText[locale].rehearsal;
+  const w = t.designs;
+  const designs = study.designs!;
+  const get = (table: string, row: string | number, name: string) => valueOf(result, table, String(row), name);
+  const at = (d: number, row: number, name: string) => get(`design:${d + 1}`, row + 1, name);
+  const names = designs.map((_, d) => w.name(d));
+  const lines = tested.map((x, i) => ({ x, i, name: sayTested(study, x, locale), truth: at(0, i, "truth") ?? 0 }));
+  const real = lines.filter((l) => Math.abs(l.truth) >= 1e-9);
+  const found = (d: number, i: number) => at(d, i, "found") ?? 0;
+  const enough = designs.map((_, d) => real.filter((l) => found(d, l.i) >= 80).length);
+  const pairs = designs.flatMap((_, b) => designs.slice(0, b).map((_, a) => [a, b] as const));
+  const change = (a: number, b: number, i: number, name: string) => get(`design_change:${a + 1}:${b + 1}`, i + 1, name);
+  const clear = real
+    .flatMap((l) => pairs.filter(([a, b]) => change(a, b, l.i, "clear") === 1).map(([a, b]) => ({ l, a, b, by: change(a, b, l.i, "change") ?? 0 })))
+    .sort((p, q) => Math.abs(q.by) - Math.abs(p.by))[0];
+  const paragraphs: string[] = [];
+  if (real.length === 0) paragraphs.push(w.onlyNothing);
+  else {
+    const reached = w.enough(names.map((name, d) => ({ name, found: enough[d] })), real.length);
+    paragraphs.push(reached);
+    if (clear) {
+      const [more, less] = clear.by > 0 ? [clear.b, clear.a] : [clear.a, clear.b];
+      const clearest = w.clearest(clear.l.name, names[more], about(found(more, clear.l.i)), names[less], about(found(less, clear.l.i)));
+      // The same count for every design says nothing about which one to take, so it comes second.
+      if (enough.every((n) => n === enough[0])) paragraphs.unshift(clearest);
+      else paragraphs.push(clearest);
+    } else if (designs.length > 1) paragraphs.push(w.same);
+    if (designs.some((_, d) => real.some((l) => Math.abs(found(d, l.i) - 80) <= (at(d, l.i, "found_error") ?? 0)))) paragraphs.push(w.near);
+  }
+  if (real.length < lines.length) paragraphs.push(t.result.falseAlarm);
+  designs.forEach((_, d) => {
+    const failed = Math.max(...lines.map((l) => at(d, l.i, "failed") ?? 0));
+    if (failed >= 1) paragraphs.push(w.failed(names[d], about(failed)));
+  });
+
+  const percent = (text: string) => `${readNumber(text)}%`;
+  const left = (d: number) => {
+    const n = lines.map((l) => Math.round(at(d, l.i, "n") ?? 0));
+    const [low, high] = [Math.min(...n), Math.max(...n)];
+    return low === high ? String(low) : t.result.between(String(low), String(high));
+  };
+  const inPlaces = designs.some((d) => d.inPlaces);
+  const differs = [
+    [w.reach, ...designs.map((d) => (d.inPlaces ? w.placesOf(whole(d.places)!, whole(d.each)!) : w.alone))],
+    [w.people, ...designs.map((d) => String(askedIn(d)))],
+    ...(inPlaces ? [[w.alike, ...designs.map((d) => (d.inPlaces ? formatNumber("alpha", readNumber(d.alike)) : ""))]] : []),
+    ...(inPlaces ? study.groups.map((g) => [w.divides(g.name.trim()), ...designs.map((d) => (!d.inPlaces ? "" : d.whole.includes(g.id) ? w.whole : w.inside))]) : []),
+    ...(designs.some((d) => readNumber(d.leave)) ? [[w.leave, ...designs.map((d) => percent(d.leave))]] : []),
+    ...(designs.some((d) => readNumber(d.missing)) ? [[w.missing, ...designs.map((d) => percent(d.missing))]] : []),
+    ...(designs.some((d) => d.alpha.trim()) ? [[w.alpha, ...designs.map((d) => (d.alpha.trim() ? formatNumber("alpha", readNumber(d.alpha)) : w.asWritten))]] : []),
+    [w.left, ...designs.map((_, d) => left(d))],
+    [w.times, ...designs.map((_, d) => String(get("designs", d + 1, "times") ?? ""))],
+  ];
+  const supposed = (l: (typeof lines)[number]) => (l.x.truth === null ? t.result.follows(inUnit(l.truth, l.x.unit)) : t.truths[l.x.truth]);
+  const signed = (x: number) => (Math.round(x) === 0 ? "0" : `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x))}`);
+  const ends = Math.max(...designs.flatMap((_, d) => lines.map((l) => at(d, l.i, "ends_error") ?? 0)));
+  return {
+    locale,
+    title: t.result.title,
+    paragraphs,
+    tables: [
+      { title: w.foundTitle, headers: [t.result.hypothesis, t.result.supposed, ...names], rows: lines.map((l) => [l.name, supposed(l), ...designs.map((_, d) => aboutWith(found(d, l.i), at(d, l.i, "found_error")))]) },
+      ...(designs.length > 1
+        ? [{
+            title: w.changeTitle(names[0]),
+            headers: [t.result.hypothesis, ...names.slice(1)],
+            rows: lines.map((l) => [l.name, ...names.slice(1).map((_, d) => `${signed(change(0, d + 1, l.i, "change") ?? 0)} (±${Math.max(1, Math.round(change(0, d + 1, l.i, "change_error") ?? 0))})`)]),
+          }]
+        : []),
+      {
+        title: w.exactTitle,
+        headers: [t.result.hypothesis, t.result.unit, t.result.truth, ...names],
+        // The two ends of eta squared have no order once the direction is dropped.
+        rows: lines.map((l) => [l.name, t.units[l.x.unit], inUnit(l.truth, l.x.unit), ...designs.map((_, d) => (l.x.unit === "eta" ? "" : t.result.between(inUnit(at(d, l.i, "low"), l.x.unit), inUnit(at(d, l.i, "high"), l.x.unit))))]),
+      },
+      { title: w.differTitle, headers: [w.what, ...names], rows: differs },
+    ],
+    footnotes: [t.result.rounding, w.ends(formatNumber("r", ends)), w.how, ...(inPlaces ? [w.howPlaces] : []), ...(study.seed === undefined ? [] : [w.start(study.seed)])],
+  };
+}
+
 /** What the rehearsals showed. Every title says that the answers were invented. There is no way to save it. */
 export function rehearsalReport(study: Study, tested: Tested[], result: PlanResult, locale: Locale): AnalysisReport {
+  if (study.designs) return designsReport(study, tested, result, locale);
   const t = planningText[locale].rehearsal;
   const get = (table: string, row: string | number, name: string) => valueOf(result, table, String(row), name);
   const people = get("run", "run", "n") ?? 0;
@@ -338,13 +491,13 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
     return { x, at, name: sayTested(study, x, locale), truth, found, verdict: verdictOf(truth, found) };
   });
   const sizes = result.rows.filter((r) => r.table === "sizes").map((r) => Number(r.row));
-  const foundAt = (n: number, at: number) => (n === people ? get("tests", at, "found") : get(`size:${n}`, at, "found")) ?? 0;
+  const sizeTable = (n: number) => (n === people ? "tests" : `size:${n}`);
+  const foundAt = (n: number, at: number) => get(sizeTable(n), at, "found") ?? 0;
   const columns = [...sizes, people].sort((a, b) => a - b);
   const real = lines.filter((l) => l.verdict !== "nothing");
   const enoughAt = columns.find((n) => real.every((l) => foundAt(n, l.at) >= 80));
   const short = real.filter((l) => l.verdict !== "enough");
-  const about = (x: number) => `${Math.round(x)}%`;
-  const number = (x: number | null, unit: Tested["unit"]) => (x === null ? "" : formatNumber(unit, unit === "eta" ? Math.abs(x) : x));
+  const number = inUnit;
   const paragraphs = [
     real.length === 0 ? t.result.onlyNothing(people) : short.length === 0 ? t.result.enough(people) : t.result.short(people, short.length, real.length),
     ...(short.length > 0 ? [enoughAt === undefined ? t.result.never(columns[columns.length - 1]) : t.result.enoughAt(enoughAt)] : []),
@@ -362,12 +515,12 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
       {
         title: t.result.main(people, times),
         headers: [t.result.hypothesis, t.result.supposed, t.result.found, t.result.verdict],
-        rows: lines.map((l) => [l.name, l.x.truth === null ? t.result.follows(number(l.truth, l.x.unit)) : t.truths[l.x.truth], about(l.found), t.verdicts[l.verdict]]),
+        rows: lines.map((l) => [l.name, l.x.truth === null ? t.result.follows(number(l.truth, l.x.unit)) : t.truths[l.x.truth], aboutWith(l.found, get("tests", l.at, "found_error")), t.verdicts[l.verdict]]),
       },
       {
         title: t.result.others,
         headers: [t.result.hypothesis, ...columns.map((n) => t.result.withPeople(n))],
-        rows: lines.map((l) => [l.name, ...columns.map((n) => about(foundAt(n, l.at)))]),
+        rows: lines.map((l) => [l.name, ...columns.map((n) => aboutWith(foundAt(n, l.at), get(sizeTable(n), l.at, "found_error")))]),
       },
       {
         title: t.result.once,
@@ -386,7 +539,7 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
       },
       ...(alphas.length > 0 ? [{ title: t.result.alpha, headers: [t.result.axis, t.result.typical, t.result.foundOnce], rows: alphas }] : []),
     ],
-    footnotes: [t.result.weaker, t.result.how, t.result.rounding(times < 500 ? 7 : 3)],
+    footnotes: [t.result.weaker, t.result.how, t.result.rounding],
   };
 }
 

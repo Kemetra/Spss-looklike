@@ -5,7 +5,7 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
-import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, mainNumber, readSample, sampleReport, type SampleForm } from "./planning";
+import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, mainNumber, readSample, sampleReport, withPeople, type SampleForm } from "./planning";
 import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
@@ -165,7 +165,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
                   type="button"
                   className="btn"
                   onClick={() => {
-                    planning.setStudy({ ...(planning.study ?? NO_STUDY), people: String(main) });
+                    planning.setStudy(withPeople(planning.study ?? NO_STUDY, String(main)));
                     planning.setTab("rehearsal");
                   }}
                 >

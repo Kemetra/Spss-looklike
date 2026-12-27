@@ -121,17 +121,26 @@ export function usePlanning() {
     }
   };
 
-  /** Every rehearsal invents new answers. */
+  /**
+   * Every rehearsal invents new answers. A comparison of designs keeps its start with the study, and takes the next one only
+   * when nothing was changed. So a change in one design is not mixed with other chance, and the comparison can be repeated.
+   */
   const rehearse = async () => {
     if (!study) return;
-    const { plan, ...rest } = readRehearsal(study, (seed.current += 1));
+    const again = rehearsed?.study === study;
+    const start = study.designs && study.seed !== undefined ? study.seed + (again ? 1 : 0) : (seed.current += 1);
+    const asked = study.designs && start !== study.seed ? { ...study, seed: start } : study;
+    const { plan, ...rest } = readRehearsal(asked, start);
     if (!plan || !("tested" in rest)) return;
     const run = begin();
     setBusy("rehearsal");
     setStopped(null);
     setFailed(null);
     try {
-      setRehearsed({ study, tested: rest.tested, result: await api.rehearseStudy(plan, run) });
+      const result = await api.rehearseStudy(plan, run);
+      setRehearsed({ study: asked, tested: rest.tested, result });
+      // Whoever changed the study meanwhile keeps the change.
+      setStudyState((now) => (now === study ? asked : now));
     } catch (e) {
       if (isStopped(e)) return setStopped("rehearsal");
       setFailed({ on: "rehearsal", error: e });
