@@ -382,6 +382,8 @@ export interface Construct {
   formative: boolean;
   /** The lowest and highest answer that the items allow. Without it, those that were given. */
   range?: [low: number, high: number] | null;
+  /** PLS-SEM only: the places of the constructs that this one is made of. It then has no items of its own. */
+  parts?: number[];
 }
 
 export interface Structure {

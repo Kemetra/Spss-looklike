@@ -125,6 +125,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["HTMT2: matrix", "HTMT2: مصفوفة"], "htmt2_square"],
           [["HTMT2: list", "HTMT2: قائمة"], "htmt2"],
           [["Fornell-Larcker", "فورنل-لاركر"], "fornell_larcker"],
+          [["Fornell-Larcker: inner axes", "فورنل-لاركر: المحاور الداخلية"], "fornell_larcker_parts"],
           [["Cross-loadings", "التشبعات المتقاطعة"], "cross_loadings"],
           [["HTMT: bootstrap", "HTMT: إعادة المعاينة"], "pls_htmt_boot"],
           [BELOW, "htmt_forest", "htmt2_forest"],
@@ -382,7 +383,7 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
 export function ownMarks(id: string, t: { columns: { key: string }[]; rows: { names: string[]; key: string }[] }, numbers: (number | null)[][], structure: Structure | null | undefined, locale: "ar" | "en"): Marks {
   const ar = locale === "ar";
   if (/^pls_(predict|cvpat)/.test(id)) return predictMarks(id, t.columns.map((c) => c.key), numbers, locale);
-  if (id === "fornell_larcker") {
+  if (id === "fornell_larcker" || id === "fornell_larcker_parts") {
     const places = t.columns.map((c) => t.rows.findIndex((r) => r.key === c.key));
     const marks = numbers.map((row, r) =>
       row.map((v, c): CellMark | null => {
@@ -394,7 +395,7 @@ export function ownMarks(id: string, t: { columns: { key: string }[]; rows: { na
     return { marks, legend: ar ? "على القطر: الأخضر أكبر من كل ارتباطات المحور كما هو مطلوب، والأحمر ليس كذلك." : "On the diagonal: green is larger than every correlation of that axis, as it should be; red is not." };
   }
   if (id === "cross_loadings" && structure) {
-    const owner = (name: string) => structure.constructs.findIndex((c) => c.items.includes(name));
+    const owner = (name: string) => structure.constructs.findIndex((c) => c.items.includes(name) || c.parts?.some((p) => structure.constructs[p].name === name));
     const marks = numbers.map((row, r) => {
       const own = `L${owner(t.rows[r].names[0]) + 1}`;
       return row.map((v, c): CellMark | null => (t.columns[c].key !== own || v === null ? null : row.every((o, i) => i === c || o === null || Math.abs(o) < Math.abs(v)) ? "good" : "low"));

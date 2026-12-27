@@ -1,4 +1,5 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
+import { outerModel } from "./axesOfAxes";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -96,13 +97,14 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   const rowsOf = (id: string): Row[] => tables.filter((t) => t.of!.id === id).flatMap((table) => table.rows.map((_, i) => ({ table, of: table.of!, i })));
   const row = (id: string, key: string) => rowsOf(id).find((r) => r.of.rows[r.i] === key);
   const pls = result.analysis === "pls";
-  const key = (i: number) => `L${i + 1}`;
+  const { constructs, keys, paths } = outerModel(structure);
+  const key = (i: number) => keys[i];
   const drawn = (figures: ReportFigure[] | undefined) => figures?.find((f): f is Extract<ReportFigure, { type: "structure" }> => f.type === "structure");
   const inner = drawn(report.figures);
   const measured = report.figures?.find((f): f is Extract<ReportFigure, { type: "measurement" }> => f.type === "measurement");
-  const names = structure.constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs[i]?.name ?? c.name);
+  const names = constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs[i]?.name ?? c.name);
 
-  const axes = structure.constructs.map((c, i): ModelAxis => {
+  const axes = constructs.map((c, i): ModelAxis => {
     const quality = row(pls ? "pls_quality" : "sem_quality", key(i));
     const share = row(pls ? "pls_r2" : "sem_r2", key(i));
     const loadings = tables.find((t) => ["pls_loadings", "pls_weights", "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
@@ -119,7 +121,7 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     };
   });
 
-  const arrows = structure.paths.map(([from, to], n): ModelArrow => {
+  const arrows = paths.map(([from, to], n): ModelArrow => {
     const r = row(pls ? "pls_paths" : "sem_paths", `${key(from)}|${key(to)}`);
     const shown = inner?.paths[n];
     const column = pls ? "b" : "beta";
@@ -134,7 +136,7 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   });
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
-    const through = r.of.rows[r.i].split("|").map((k) => Number(k.slice(1)) - 1);
+    const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta") }] : [];
   });
 

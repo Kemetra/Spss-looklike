@@ -245,6 +245,12 @@ fn larger_models_carry_the_functions_of_the_app() {
     let pls = json!({"analysis": "pls", "variables": [], "structure": structure});
     let code = repeats(&data, nothing(), pls, false);
     assert!(code.code.contains("السهولة"));
+    let of_axes = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"]), construct("الرضا", &["V12", "V13", "V14"]), json!({"name": "التجربة", "items": [], "parts": [0, 1]})],
+        "paths": [[3, 2]],
+    });
+    let of_axes = json!({"analysis": "pls", "variables": [], "structure": of_axes});
+    repeats(&data, nothing(), of_axes, false);
     let claim = |target: &str, place: u8| json!({"target": target, "sign": 1, "place": place});
     let theory = |a: u8, b: u8| json!({"name": "", "claims": [claim("V17", a), claim("V18", b)], "tiedEqual": false});
     let theories = json!({"analysis": "theories", "outcome": "V19", "variables": ["V17", "V18"], "theories": [theory(1, 2), theory(2, 1)]});
