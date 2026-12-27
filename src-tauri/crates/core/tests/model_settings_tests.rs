@@ -58,6 +58,11 @@ fn run(data: &Dataset, analysis: &str, details: &Value) -> CoreResult<DataAnalys
                 json!({"focal": "V1", "mediators": [], "moderator": "V4", "serial": false});
         }
         "descriptives" => request["variables"] = json!(["V1"]),
+        // An axis made of the first two causes the third.
+        "axes" => {
+            request["analysis"] = json!("pls");
+            request["structure"] = json!({"constructs": [axis("A", 1), axis("B", 4), axis("C", 7), {"name": "D", "items": [], "parts": [0, 1]}], "paths": [[3, 2]]});
+        }
         _ => {
             request["structure"] = json!({"constructs": [axis("A", 1), axis("B", 4), axis("C", 7)], "paths": [[0, 1], [1, 2], [0, 2]]});
         }
@@ -213,5 +218,37 @@ fn both_ways_of_weighting_agree_with_plspm() {
             ours.iter().zip(theirs).all(|(a, b)| (a - b).abs() < 1e-7),
             "{ours:?}"
         );
+    }
+}
+
+/// The parts of an axis have tables of their own, which follow the same settings.
+#[test]
+fn the_parts_of_an_axis_follow_the_settings_too() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = people();
+    let [usual, wide, one, corrected] = [
+        json!({}),
+        json!({"level": 99}),
+        json!({"oneSided": true}),
+        json!({"corrected": true}),
+    ]
+    .map(|d| run(&data, "axes", &d).unwrap());
+    for (id, axis) in [("pls_loadings", "L1"), ("pls_item_weights", "L2")] {
+        let cells = |r: &DataAnalysisResult, col: &str| -> Vec<f64> {
+            let t = (r.tables.iter())
+                .find(|t| t.id == id && t.subject.as_ref().is_some_and(|s| s.key == axis))
+                .unwrap();
+            let c = t.columns.iter().position(|c| c.key == col).unwrap();
+            t.rows.iter().filter_map(|r| r.cells[c]).collect()
+        };
+        let low = |r| cells(r, "boot_low")[0];
+        assert!(low(&wide) < low(&usual) && low(&usual) < low(&one), "{id}");
+        assert!(low(&corrected) != low(&usual), "{id}");
+        let halves = cells(&usual, "p");
+        for (a, b) in halves.iter().zip(cells(&one, "p")) {
+            assert!((a / 2.0 - b).abs() <= 1e-12 * a, "{id}");
+        }
     }
 }
