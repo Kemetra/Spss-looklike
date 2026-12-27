@@ -193,13 +193,14 @@ interface Beside {
   beside: Near;
   /** Names of the sentence that no number is told of. */
   idle: Set<string>;
-  /** What a label or the next sentence names as acted upon. */
+  /** What a label or the next sentence names as acted upon, and what the sentence before does. */
   labelled: Set<string>;
+  led: Set<string>;
 }
 /** Whether the number of this cell can be said of these names. */
 /** "… who did not differ from each other": a pair without the group that the sentence began with. */
 const EACH_OTHER = /\b(?:each other|one another|(?:these|those|the (?:other|latter|former|last|first|remaining)) two|two others)\b|بعضهما|بينهما|الاخيرتين|الاخيرين|الاخريين|الاخرين/;
-function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled }: Beside): boolean {
+function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled, led }: Beside): boolean {
   if (cell.kind === "check" && !isOfChecks(read)) return false;
   if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
   if (kinds.length === 0 && cell.kind === "indirect" && !ROUTES.test(read)) return false;
@@ -207,7 +208,8 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled }
   if (isAny(beside.by, cell.target) || isAny(beside.through, cell.outer) || (cell.aim.size > 0 && beside.goal.size > 0 && !isAny(beside.goal, cell.aim))) return false;
   if (cell.ways[0].size > 0 && cell.ways.every((w) => isWithin(w, beside.excluded))) return false;
   // "Leadership (B = 0.18) shows that performance can be predicted", with the effect on another outcome.
-  if (cell.aim.size > 0 && !isAny(idle, cell.aim) && (isAny(labelled, cell.others) || (!isAny(all, cell.aim) && isAny(idle, cell.rivals)))) return false;
+  const isNamed = [idle, beside.goal, beside.others].some((names) => isAny(names, cell.aim));
+  if (cell.aim.size > 0 && !isNamed && (isAny(labelled, cell.others) || isAny(idle, cell.rivals) || (!isAny(led, cell.aim) && isAny(led, cell.others)))) return false;
   const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
   if (!told) return !cell.isOneOfMany;
   const own = without(told, cell.target);
@@ -244,7 +246,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const bare = bareIn(read, equations);
     const all: Read[] = [...equations, ...bare].sort((a, b) => a.from - b.from);
     const words = readNames(read, all, names);
-    return { equations, bare, all, words, ids: new Set(words.mentions.filter((m) => m.strength !== "loose").map((m) => m.id)) };
+    return { equations, bare, all, words, ids: new Set(words.mentions.filter((m) => m.strength !== "loose").map((m) => m.id)), labelled: labelledIn(read, words) };
   });
   return (said, above, open, isWrong) => {
     const { read } = said;
@@ -253,9 +255,11 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const asked: Read[] = isWrong ? [...doubted] : all.filter((e) => doubted.has(e) || bare.includes(e));
     if (asked.length === 0) return [];
     const groups = lists(groupsIn(read, all, words), (e, n) => cellsWith(e).some((c) => c.target.has(n) || (c.ways[0].size > 1 && c.ways[0].has(n))), (e, n) => cellsWith(e).some((c) => c.ways.some((w) => w.has(n))));
-    const namesOf = (text: string) => readAll(text).words;
-    const [idle, labelled] = [idleIn(said, words, groups, namesOf), labelledIn(said, namesOf)];
-    const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), read: s.read }));
+    const idle = idleIn(said, words, groups, (text) => readAll(text).words);
+    const labelled = new Set([...(said.around ?? []), ...(read.includes(":") ? [read.split(":")[0]] : [])].flatMap((text) => [...readAll(text).labelled]));
+    const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
+    // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
+    const led = earlier.find((s) => s.line === said.line && s.labelled.size > 0)?.labelled ?? new Set<string>();
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked
@@ -278,7 +282,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
         const near = [...groups.slice(0, at + 1).reverse().map((g) => g.near.names), ids, ...earlier.map((s) => s.ids)].filter((n) => n.size > 0);
         // "The VIF was 1.04 for both trust and workload."
         if (near.length > 0 && near[0].size > 1 && [...near[0]].every((n) => mine.some((c) => c.ways.some((w) => w.size === 1 && w.has(n))))) return false;
-        return !mine.some((c) => isSaidOf(c, { near, all: new Set([...ids, ...earlier.flatMap((s) => [...s.ids])]), read: topic, kinds: [REST.exec(read.slice(e.to))?.[0] ?? "", groups[at].before, topic].map(kindsIn).find((k) => k.length > 0) ?? [], beside, idle, labelled }));
+        return !mine.some((c) => isSaidOf(c, { near, all: new Set([...ids, ...earlier.flatMap((s) => [...s.ids])]), read: topic, kinds: [REST.exec(read.slice(e.to))?.[0] ?? "", groups[at].before, topic].map(kindsIn).find((k) => k.length > 0) ?? [], beside, idle, labelled, led }));
       })
       .map((e) => {
         const owners = new Map(cellsWith(e).filter((c) => c.ways[0].size > 0).map((c) => [[...c.ways[0]].sort().join("|"), c]));

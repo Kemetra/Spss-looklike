@@ -429,6 +429,8 @@ const RULED_OUT = /(?:\bn(?:ot|or)|(?<!\p{L})و?(?:لا|ليس|ليست))\s(?:(?
 /** What says that a name is that of an outcome, before it and behind it: "in the model for trust", "when trust was the dependent variable". */
 const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
 const AS_OUTCOME = /^["”»]?\s(?:(?:is|was|as|being)\s(?:the\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
+/** "Trust rose with ease", in the sentence before that with the number. */
+const RISES_WITH = /^["”»]?\s(?:(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?)\swith|depend(?:s|ed)?\s(?:up)?on)\b/;
 /** A label that says nothing else than what is acted upon: "Effects on trust:", "Trust (outcome)". */
 const OF_A_LABEL = /(?<!\p{L})(?:(?:direct|total|significant)\s)?(?:effects?|paths?|influences?|impacts?)\s(?:on|to)(?!\p{L})|(?<!\p{L})(?:predictors?|models?|regressions?|results?)\s(?:of|for)(?!\p{L})|(?<!\p{L})(?:for|the|outcome|dependent variable|(?:ال)?(?:اثر|تاثير|اثار)(?: المباشر)?\s(?:في|علي)|نموذج|نتائج|المتغير التابع)(?!\p{L})|[^\p{L}]/gu;
 /** And before that of a column between the two: "an indirect effect through trust". */
@@ -669,19 +671,17 @@ export function groupsIn<T extends Told>(read: string, equations: T[], { mention
 export function idleIn({ read, around }: Said, { mentions }: ReadNames, groups: Group<Told>[], namesOf: (text: string) => ReadNames): Set<string> {
   const pointed = mentions.filter((m) => m.strength !== "loose");
   const asides = asidesIn(read, 0, pointed);
-  const busy = new Set(groups.flatMap(({ near }) => [...near.names, ...near.others, ...near.behind]));
+  const busy = new Set(groups.flatMap(({ near }) => [...near.names, ...near.goal]));
   const still = pointed.filter((m) => !asides.some((a) => inside(m, a)) && !SET_ASIDE.test(read.slice(m.to)) && !RULED_OUT.test(read.slice(0, m.from)));
   return new Set([...idsOf(still), ...(around ?? []).flatMap((text) => [...idsOf(namesOf(text).mentions.filter((m) => m.strength === "full"))])].filter((n) => !busy.has(n)));
 }
-/** The outcome that a label names, above the sentence or before its colon, or that the next sentence says is acted upon: "Trust: workload (B = 0.18)", "It predicts trust." */
-export function labelledIn({ read, around }: Said, namesOf: (text: string) => ReadNames): Set<string> {
-  const labels = [...(around ?? []), ...read.split(":").slice(0, -1).slice(0, 1)];
-  return new Set(
-    labels.flatMap((text) => {
-      const isOnly = (m: Mention) => !(text.slice(0, m.from) + " " + text.slice(m.to)).replace(OF_A_LABEL, "");
-      return [...idsOf(namesOf(text).mentions.filter((m) => m.strength !== "loose" && (isOnly(m) || ACTS_ON.test(text.slice(0, m.from)) || AS_OUTCOME.test(text.slice(m.to)))))];
-    }),
-  );
+/** What a label or a sentence without a number says is acted upon: "Effects on trust", "It predicts trust", "The outcome was trust". */
+export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
+  const isLabelled = (m: Mention) => {
+    const [before, after] = [text.slice(0, m.from), text.slice(m.to)];
+    return !`${before} ${after}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before) || AS_OUTCOME.test(after) || RISES_WITH.test(after);
+  };
+  return idsOf(mentions.filter(isLabelled));
 }
 /** "trust, workload, and age": the comma ends no statement. `isSeries`: several numbers follow, so other words may stand before the first name. */
 function isList(gap: string, at: number, length: number, gapAt: number, mentions: Mention[], isSeries: boolean): boolean {
@@ -750,8 +750,8 @@ const isOfModel = ({ row }: Owned) => /^model_fit\||_r2\|/.test(row);
 /** The names beside a number are those of another line of the same result, such as the first of two steps: "trust predicted workload". */
 const isOfOtherLine = (p: Owned, { names }: Near, own: ReadonlySet<string>, all: Owned[]) =>
   !isOfModel(p) && p.outcome.length > 0 && !p.outcome.some((o) => own.has(o)) && all.some((q) => q.item === p.item && q.outcome.length > 0 && isWithin(q.outcome, names) && q.ways.some((w) => w.length > 0 && isWithin(w, names) && w.length + q.outcome.length === names.size));
-const sameNames = (a: Owned, b: Owned) => a.outcome.join() === b.outcome.join() && a.ways.some((w) => b.ways.some((v) => isWithin(w, new Set(v)) && w.length === v.length));
-
+const sameWays = (a: Owned, b: Owned) => a.ways.some((w) => b.ways.some((v) => isWithin(w, new Set(v)) && w.length === v.length));
+const sameNames = (a: Owned, b: Owned) => a.outcome.join() === b.outcome.join() && sameWays(a, b);
 /* The check */
 
 const has = (e: Equation, p: Place) => e.statistic === p.statistic && isNumber(e, p.value);
@@ -845,6 +845,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   const subject = words.mentions.find((m) => m.strength !== "loose")?.id;
 
   const idle = idleIn(said, words, groups, context.read);
+  /** What a number of the sentence is told of, without what is acted upon. */
+  const actors = new Set(groups.flatMap(({ near }) => [...near.names]).filter((n) => !groups.some(({ near }) => near.goal.has(n))));
   /** "Trust predicts commitment", and its number is that of another outcome. */
   const isElsewhere = (p: Owned) => !isOfModel(p) && p.outcome.length > 0 && !p.outcome.some((o) => own.has(o)) && context.now.some((q) => q.item === p.item && q.outcome.some((o) => idle.has(o)));
 
@@ -885,7 +887,9 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       // The variance that a whole model explains is not that of one of its columns, and "of the variance in" names the outcome.
       const isWhole = (p: Owned) => [...near.names].filter((n) => !p.outcome.includes(n)).length !== 1 || new Set(p.around).size === 1;
       const isOutcome = (p: Owned) => near.after.size === 0 || p.outcome.length === 0 || p.outcome.some((o) => near.after.has(o));
-      const suits = (p: Owned) => !isElsewhere(p) && (p.ways[0].length > 0 ? (isOfModel(p) || !isTurned(p, near)) && isForGoal(p, near) && !isOfOtherLine(p, near, own, now) : isWhole(p) && isOutcome(p));
+      // "Trust had B = 0.18, and workload had B = 0.14": the first one can be that of trust on workload, but the sentence does not say so.
+      const isBorrowed = (p: Owned) => p.outcome.some((o) => actors.has(o) && !near.others.has(o)) && context.now.some((q) => q.outcome.length > 0 && !q.outcome.some((o) => p.outcome.includes(o)) && sameWays(p, q));
+      const suits = (p: Owned) => !isElsewhere(p) && !isBorrowed(p) && (p.ways[0].length > 0 ? (isOfModel(p) || !isTurned(p, near)) && isForGoal(p, near) && !isOfOtherLine(p, near, own, now) : isWhole(p) && isOutcome(p));
       return m.every((p) => right.some((q) => sameNames(p, q))) ? right.filter(suits) : [];
     };
     const fits = new Map(block.map((e) => [e, fitting(e, now)]));
