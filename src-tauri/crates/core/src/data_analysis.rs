@@ -428,6 +428,21 @@ pub struct Details {
     /// Descriptives: skewness, kurtosis and the tests of a normal shape.
     #[serde(skip_serializing_if = "is_false")]
     pub shape: bool,
+    /// The models: how sure the intervals are, in percent, when it is not 95.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// The models: bootstrap intervals corrected for bias, not those of the percentiles.
+    #[serde(skip_serializing_if = "is_false")]
+    pub corrected: bool,
+    /// The models: where the drawing of samples starts, when it is not the start of the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
+    /// PLS-SEM: tests to one side, with the intervals that go with them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub one_sided: bool,
+    /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
+    #[serde(skip_serializing_if = "is_false")]
+    pub factor_scheme: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -437,26 +452,38 @@ fn is_false(b: &bool) -> bool {
 
 /// The other number of samples a person can ask for; 5,000 are drawn without asking.
 pub(crate) const MANY_SAMPLES: u32 = 10_000;
+/// R takes no larger start for its random numbers.
+const LAST_SEED: u32 = i32::MAX as u32;
 
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
     fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        use AnalysisKind::{Mediation, Moderation, Pls, Sem};
         let analysis = req.analysis;
-        let moderated = analysis == AnalysisKind::Moderation
-            || (analysis == AnalysisKind::Mediation
-                && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        let moderated = analysis == Moderation
+            || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        let drawn = matches!(analysis, Mediation | Pls | Sem);
+        let pls = analysis == Pls;
         let used = Self {
-            samples: self.samples.filter(|_| {
-                matches!(
-                    analysis,
-                    AnalysisKind::Mediation | AnalysisKind::Pls | AnalysisKind::Sem
-                )
-            }),
+            samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
             around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
+            level: (self.level).filter(|l| *l != 95 && (drawn || analysis == Moderation)),
+            corrected: self.corrected && drawn,
+            seed: self.seed.filter(|_| drawn),
+            one_sided: self.one_sided && pls,
+            factor_scheme: self.factor_scheme && pls,
         };
+        if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown level of an interval".into(),
+            ));
+        }
+        if used.seed.is_some_and(|s| !(1..=LAST_SEED).contains(&s)) {
+            return Err(CoreError::InvalidArgument("Unknown start".into()));
+        }
         if used.samples.is_some_and(|s| s != MANY_SAMPLES) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of samples".into(),
@@ -475,10 +502,20 @@ impl Details {
         let mut args = vec![];
         args.extend(self.samples.map(|s| format!("samples={s}")));
         args.extend(self.levels.map(|l| format!("levels={l}")));
+        args.extend(self.level.map(|l| {
+            let share = if l == 90 { "0.9" } else { "0.99" };
+            format!("ci_level={share}")
+        }));
+        args.extend(self.seed.map(|s| format!("seed={s}")));
+        if self.factor_scheme {
+            args.push("scheme=factor".into());
+        }
         for (name, on) in [
             ("around_mean", self.around_mean),
             ("contrasts", self.contrasts),
             ("shape", self.shape),
+            ("corrected", self.corrected),
+            ("one_sided", self.one_sided),
         ] {
             if on {
                 args.push(format!("{name}=yes"));

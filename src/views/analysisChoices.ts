@@ -1,5 +1,6 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
+import { DEFAULT_SEED, LEVELS, readSeed } from "./chosenSettings";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -117,6 +118,16 @@ export interface Choices extends TheoryChoices {
   contrasts: boolean;
   /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
   shape: boolean;
+  /** The models: how sure the intervals are, in percent. */
+  level: (typeof LEVELS)[number];
+  /** The models: bootstrap intervals corrected for bias. */
+  corrected: boolean;
+  /** The models: where the drawing of samples starts, as typed; empty for the start of the app. */
+  seed: string;
+  /** PLS-SEM: tests to one side. */
+  oneSided: boolean;
+  /** PLS-SEM: the factor weighting scheme. */
+  factorScheme: boolean;
   /** What the judges gave to each thing they judged. */
   rating: RatingTask;
   /** The answers by which an expert accepts an item. */
@@ -197,6 +208,11 @@ export const NO_CHOICES: Choices = {
   aroundMean: false,
   contrasts: false,
   shape: false,
+  level: 95,
+  corrected: false,
+  seed: "",
+  oneSided: false,
+  factorScheme: false,
   rating: "names",
   accepted: [],
   task: "",
@@ -452,20 +468,33 @@ export const hasDetails = ({ kind }: Pick<Choices, "kind">) => ["descriptives", 
 /** What is left of the picked columns once the model is read: a moderator that no longer fits is not in it. */
 export type ModelInUse = Pick<Choices, "mediators" | "changer">;
 
+/** Models whose intervals come from drawing the people again. */
+export const isDrawn = ({ kind }: Pick<Choices, "kind">) => ["mediation", "pls", "sem"].includes(kind);
+
+/** Whether a start was typed that cannot be one. The analysis waits until it is changed. */
+export const isSeedWrong = (choices: Choices) => isDrawn(choices) && readSeed(choices.seed) === "wrong";
+
 /** The small choices that this analysis uses and that differ from what the app does by itself; null when there are none. */
-export function readDetails({ kind, manySamples, levels, aroundMean, contrasts, shape, mediators, changer }: Choices, model: ModelInUse = { mediators, changer }): Details | null {
+export function readDetails(choices: Choices, model: ModelInUse = choices): Details | null {
+  const { kind, manySamples, levels, aroundMean, contrasts, shape, level, corrected, oneSided, factorScheme } = choices;
+  const [drawn, seed] = [isDrawn(choices), readSeed(choices.seed)];
   const found: Details = {
-    ...(["mediation", "pls", "sem"].includes(kind) && manySamples && { samples: 10000 }),
+    ...(drawn && manySamples && { samples: 10000 }),
     ...(kind === "item_table" && levels !== "" && { levels: levels === "none" ? 0 : Number(levels) }),
     ...((kind === "moderation" || (kind === "mediation" && model.changer)) && aroundMean && { aroundMean }),
     ...(kind === "mediation" && contrasts && !model.changer && model.mediators.length > 1 && { contrasts }),
     ...(kind === "descriptives" && shape && { shape }),
+    ...((drawn || kind === "moderation") && level !== 95 && { level }),
+    ...(drawn && corrected && { corrected }),
+    ...(drawn && typeof seed === "number" && seed !== DEFAULT_SEED && { seed }),
+    ...(kind === "pls" && oneSided && { oneSided }),
+    ...(kind === "pls" && factorScheme && { factorScheme }),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
 
 /** Whether someone changed a small choice of this analysis, so that the form shows it. */
-export const detailsAsked = (choices: Choices, model?: ModelInUse) => readDetails(choices, model) !== null || (choices.kind === "find_factors" && choices.hideBelow > 0);
+export const detailsAsked = (choices: Choices, model?: ModelInUse) => readDetails(choices, model) !== null || isSeedWrong(choices) || (choices.kind === "find_factors" && choices.hideBelow > 0);
 
 /** null: nothing was typed. "wrong": it cannot be a number of axes. */
 export function readFactorCount({ factorCount }: Pick<Choices, "factorCount">, items: number): number | null | "wrong" {
@@ -587,7 +616,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
 
   const details = readDetails(choices, model ?? undefined);
   const request: DataAnalysisRequest | null =
-    enough && askRole.every((c) => roles[c.key])
+    enough && !isSeedWrong(choices) && askRole.every((c) => roles[c.key])
       ? {
           token: data.token,
           analysis: kind,
@@ -801,7 +830,8 @@ export function readSession(raw: unknown): SavedSession | null {
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "oblimin", "varimax", "none"].some((x) => x === choices.rotation) &&
     [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "7", "none"].some((x) => x === choices.levels) &&
     (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
-    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape].every((x) => x === undefined || typeof x === "boolean") &&
+    [undefined, ...LEVELS].some((x) => x === choices.level) && (choices.seed === undefined || typeof choices.seed === "string") &&
+    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;

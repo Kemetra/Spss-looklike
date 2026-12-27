@@ -21,9 +21,9 @@ Two kinds of comparison stand behind each row:
 | `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
 | `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire`, `scales_of_four_and_seven_answers`; `scale_points_tests` | 1,624 (by hand) |
-| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 15,945 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
+| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 15,945 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
-| `pls` | PASS | 18 Python | 14,194 (plspm, semTools; axes made of axes, moderators, samples, hidden people and groups by hand, same draws) |
+| `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 14,194 (plspm, semTools; axes made of axes, moderators, samples, hidden people and groups by hand, same draws) |
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 6,542 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 3,267 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
