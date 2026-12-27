@@ -1144,6 +1144,9 @@ fn what_excel_cannot_hold_is_told_and_empty_cells_are_not() {
         };
     }
     sheet.write_string(0, 11, "typed").unwrap();
+    // A mean below the people can have more digits, and says nothing of theirs.
+    sheet.write_string(5, 0, "Mean").unwrap();
+    sheet.write_number(5, 11, 3_174_051_234_561_283.5).unwrap();
     let plain = Format::new();
     sheet.merge_range(1, 3, 4, 3, "Cairo", &plain).unwrap();
     sheet.merge_range(1, 4, 2, 4, "Giza", &plain).unwrap();

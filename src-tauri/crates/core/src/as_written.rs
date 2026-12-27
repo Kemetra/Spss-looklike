@@ -294,18 +294,20 @@ pub(crate) fn odd(cell: &Data, whole_times: bool) -> Option<(What, f64)> {
 /// These cells by the columns of the people.
 pub(crate) fn odd_cells(cells: &[Odd], table: &Table) -> Vec<Noted> {
     let mut found: BTreeMap<(usize, What), (String, usize)> = BTreeMap::new();
-    // Excel holds 15 digits of a number and writes zeros for the others. Where one number has a sixteenth digit,
-    // another program wrote the column, and a zero at the end is a digit like the others.
+    let person = |row: &usize| table.rows.binary_search_by_key(row, |(n, _)| *n).ok();
+    // Excel holds 15 digits of a number and writes zeros for the others. Where one person's number has a sixteenth
+    // digit, another program wrote the column, and a zero at the end is a digit like the others.
     let is_exact = |what: &What, n: f64| *what == What::Digits && n.abs() < INEXACT;
-    let whole = cells
-        .iter()
-        .filter(|(_, _, what, n)| is_exact(what, *n) && digits_of(*n) > ALL_DIGITS);
+    let whole = cells.iter().filter(|(row, _, what, n)| {
+        let is_whole = n.fract() == 0.0 && digits_of(*n) > ALL_DIGITS;
+        is_exact(what, *n) && is_whole && person(row).is_some()
+    });
     let whole: BTreeSet<usize> = whole.map(|(_, column, ..)| *column).collect();
     for (row, column, what, number) in cells {
         if is_exact(what, *number) && whole.contains(column) {
             continue;
         }
-        if let Ok(at) = table.rows.binary_search_by_key(row, |(n, _)| *n) {
+        if let Some(at) = person(row) {
             let example = || match what {
                 What::Days => {
                     let seconds = (number * 86_400.0).round() as i64;
