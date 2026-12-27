@@ -78,8 +78,9 @@ export function withheldFrom(result: DataAnalysisResult): (found: { key: string;
   const keys = new Set(result.notes.filter((n) => n.code === NONE_OF_THESE).flatMap((n) => (n.detail.key ? columnsIn(n.detail.key) : [])));
   const isAbout = (key: string | null) => columnsIn(key).some((k) => keys.has(k));
   return ({ key, names }) => {
-    // What changed in the same people compares nobody with another place.
-    if (result.analysis === "mixed_design" && /^(effect:times$|change:)/.test(key)) return false;
+    // What changed in the same people compares nobody with another place, unless the measure itself belongs to the place.
+    // The first name is that of the groups.
+    if (result.analysis === "mixed_design" && /^(effect:times$|change:)/.test(key)) return names.slice(1).some((name) => holds(name));
     const step = /^step:(\d+)$/.exec(key)?.[1];
     if (step && keys.size > 0) {
       const inStep = result.tables.find((t) => t.id === "block_coefficients")?.rows.filter((r) => r.label.key.startsWith(`step${step}|`)) ?? [];

@@ -182,6 +182,10 @@ describe("a result whose rows go together", () => {
     const left = findingsOf(r, "en").filter((f) => !f.withheld).map((f) => f.key.split(":").slice(0, 2).join(":"));
     expect(left.filter((k) => k.startsWith("effect:"))).toEqual(["effect:times"]);
     expect(left.filter((k) => k.startsWith("change:")).length).toBe(2);
+    // The budget of a school before and after is the same for all of its people, and so is its change.
+    const measures = results.before_after_groups.tables.find((t) => t.id === "mixed_levene")!.rows.flatMap((row) => row.label.names);
+    const budget = { ...r, notes: [{ code: "same_for_place", detail: { key: "V1|V2|V3", names: ["Teaching", ...measures] } }] as DataAnalysisResult["notes"] };
+    expect(findingsOf(budget, "en").filter((f) => !f.withheld).map((f) => f.key)).toEqual([]);
   });
 
   it("says so wherever its numbers go", () => {

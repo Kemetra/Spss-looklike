@@ -68,6 +68,17 @@ describe("a result from before the person said how the answers were collected", 
     expect(codes(read)).toEqual(["rows_not_apart"]);
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
     expect(codes(readToday(step("descriptives", { variables: ["V3"] }), joined))).toEqual(["rows_counted"]);
+    // The same where the two people come from schools: the separate rows were pairs all the same.
+    const columns = ["Gender", "Branch", "Satisfaction", "School"];
+    const design: Design = { rows: "places", unit: "V4" };
+    const inSchools = work(design, { units: 12, shared: 60, same: [] }, { columns, rows: 60, preparation: { ...NO_PREPARATION, design, joined: { unit: "V2", role: "V1", first: "a", second: "b" } } });
+    for (const before of [work(undefined, undefined, { columns }), work(design, undefined, { columns })]) {
+      const was = readToday(welch(before), inSchools);
+      expect(codes(was)).toEqual(["rows_not_apart"]);
+      expect(buildReport(was.result, "en").paragraphs.join("\n")).toContain("The rows of this file are pairs: people of one “Branch”");
+      // A result that allows for the pairs is left with the schools.
+      expect(codes(readToday(step("welch", { analysis: "nested", outcome: "V3", group: "V2" }, before), inSchools))).toEqual(["places_ignored"]);
+    }
   });
 
   it("is no evidence about a column that a whole place shares, also behind a score, and keeps what was found before", () => {
@@ -78,8 +89,14 @@ describe("a result from before the person said how the answers were collected", 
       { code: "places_ignored", detail: { key: "V2", names: ["Branch"] } },
     ]);
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
-    // The missing answers of a column do not make it a part of the question.
-    expect(codes(readToday(welch(undefined, undefined, { group: "C4", missingCodes: [{ column: "V1", value: 9 }] } as Partial<DataAnalysisRequest>), work(PLACES, { ...type, same: ["V3"] })))).toEqual(["same_for_place", "places_ignored"]);
+    // What counts as no answer, and the shares to weigh by, do not make a column a part of the question.
+    const beside = { group: "V4", missingCodes: [{ column: "V1", value: 9 }], more: { shares: [{ column: "V1", shares: [] }] } } as unknown as Partial<DataAnalysisRequest>;
+    expect(codes(readToday(welch(undefined, undefined, beside), work(PLACES, type)))).toEqual(["places_ignored"]);
+    // A column says it of all its forms, and one form only of itself.
+    const by = (group: string, same: string) => codes(readToday(welch(undefined, undefined, { group }), work(PLACES, { ...type, same: [same] })));
+    for (const form of ["V1", "C1", "T1x1", "R1"]) expect(by(form, "V1"), form).toEqual(["same_for_place", "places_ignored"]);
+    expect(by("C1", "C1")).toEqual(["same_for_place", "places_ignored"]);
+    for (const [form, other] of [["V1", "C1"], ["T1x2", "T1x1"], ["V1", "V1a"]]) expect(by(form, other), form).toEqual(["places_ignored"]);
     const scored = work(undefined, undefined, { preparation: { ...NO_PREPARATION, axes: [{ key: "S1", name: "Climate", items: ["V1", "R3"], reversed: [], min: 1, max: 5, minAnswered: 1 }] } });
     const climate = (same: string[]) => readToday(step("correlation", { variables: ["S1"] }, scored), work(PLACES, { ...type, same })).result.notes[0];
     expect(climate(["V1", "V3"])).toEqual({ code: "same_for_place", detail: { key: "S1", names: ["Climate"] } });

@@ -19,8 +19,8 @@ The last three name the column that tells the units apart. The answer stands in 
 result (`preparation.design`) and in the method chapter.
 
 A result that was made before the answer is marked, and every page that shows results and every file that is handed over read it by the answer at
-once (`readToday.ts`). After "pairs" the chapter decides nothing from an older test either, also when the two people have
-been put in one row since then. After "places" an older result is no evidence about a column that a whole place shares.
+once (`readToday.ts`). After "pairs" the chapter decides nothing from an older test either. The same holds once two people
+have been put in one row, whatever the answer was, because that says that their separate rows were pairs. After "places" an older result is no evidence about a column that a whole place shares.
 Its numbers stay, and so does the saved result. Three results only a new calculation can judge:
 
 - One group of the file, such as the managers alone. It gets a warning after "pairs", and it still counts.
@@ -30,7 +30,7 @@ Its numbers stay, and so does the saved result. Three results only a new calcula
 When a saved analysis is repeated on another file, the app says which answer it took for that file.
 
 **A guess is never an answer.** The app looks for a sign. With a column that tells the rows of a unit apart, such as manager and
-deputy, five units are enough, and some may lack their second person. Without such a column it looks for a code whose
+deputy, five full units are enough. In larger files some may lack their second person. Without such a column it looks for a code whose
 units stand equally often in the file, from 2 to 10 rows each, in at least ten units and nine rows of ten. The app then
 says "if they are pairs" and asks. Only a person's answer changes what a result is worth.
 
@@ -45,7 +45,7 @@ says "if they are pairs" and asks. Only a person's answer changes what a result 
 | Places, and the analysis takes rows for independent | A warning. The result counts |
 | Places, and a column that has one value for everybody in a place, such as the type of the school | The result is no evidence about that column |
 | The analysis allows for the design | It goes on |
-| The analysis only describes, such as averages or the reliability of a scale | It goes on. For pairs and times a line says that the numbers count rows. For places a line warns about the intervals, where it has any |
+| The analysis only describes, such as averages or the reliability of a scale | It goes on. For pairs and times a line says that the numbers count rows. For places a line warns about the intervals, where they can be set; a p-value beside a description, as in a test of normality, gets no line |
 | Each place holds one person only | "People inside places" is refused, because it cannot be calculated |
 
 For pairs and times the app offers what suits them: both people in one row (step 3 of the preparation) and then
@@ -55,6 +55,7 @@ together and nothing is said.
 A column counts as one value for a whole place only when it differs inside the places far less often than chance would
 make it differ. Without this rule a rare answer, which most places do not have at all, looks like a property of the place.
 What changed from one time to the next in the same people still counts, because it compares nobody with another place.
+It does not where the measure itself is the same for the whole place, such as the budget of a school.
 
 A withheld result stays out of the decision on a hypothesis, the count of findings, the drawing of the claim, the
 slides, the comparison with earlier studies and the check of the written thesis. Where its numbers are quoted, as in

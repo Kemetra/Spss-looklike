@@ -45,7 +45,7 @@ fn csv(names: &[&str], rows: impl Iterator<Item = Vec<f64>>) -> Dataset {
 
 /// 60 branches with a manager (1) and a deputy (2) each. V1 branch, V2 role, V3 to V8 answers from 1 to 5,
 /// V9 age, V10 whether they stayed, V11 the size of the branch, which both give alike, V12 a code that only two
-/// pairs of rows share, V13 the number of the row.
+/// pairs of rows share, V13 the number of the row, V14 a code that four pairs share.
 fn branches() -> Dataset {
     let mut chance = chance();
     let rows = (0..60).flat_map(|branch| {
@@ -59,19 +59,21 @@ fn branches() -> Dataset {
                 row.push((chance() * 1.2).round());
                 row.push(size);
                 let number = f64::from(branch * 2 + role);
-                row.push(if number < 5.0 {
-                    f64::from(501 + branch)
-                } else {
-                    number
-                });
-                row.push(number);
+                let shared_by = |pairs: i32| {
+                    if branch < pairs {
+                        f64::from(501 + branch)
+                    } else {
+                        number
+                    }
+                };
+                row.extend([shared_by(2), number, shared_by(4)]);
                 row
             })
             .collect::<Vec<_>>()
     });
     let names = [
         "branch", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size", "code",
-        "row",
+        "row", "family",
     ];
     csv(&names, rows)
 }
@@ -211,6 +213,11 @@ fn the_page_and_the_engine_say_the_same_of_every_analysis() {
         json!({ "analysis": "regression", "outcome": "V5", "variables": ["V3", "V11"] }),
         json!({ "analysis": "correlation", "variables": ["V11", "V3"] }),
         json!({ "analysis": "clusters", "variables": ["V3", "V4", "V11"] }),
+        json!({ "analysis": "factorial", "outcome": "V3", "group": "V2", "second": "V1" }),
+        json!({ "analysis": "moderation", "outcome": "V5", "model": { "focal": "V3", "mediators": [], "moderator": "V11" } }),
+        json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2", "further": { "others": ["V11"] } }),
+        json!({ "analysis": "pls", "structure": { "constructs": [{ "name": "A", "items": ["V3", "V11"] }, { "name": "B", "items": ["V6", "V7"] }], "paths": [[0, 1]] } }),
+        json!({ "analysis": "cause_map", "outcome": "V5", "map": { "nodes": [{ "name": "V3", "hidden": false }, { "name": "V11", "hidden": false }], "arrows": [] } }),
     ]);
     for kind in needs.keys() {
         if !asked.iter().any(|a| a["analysis"] == **kind) {
@@ -224,6 +231,7 @@ fn the_page_and_the_engine_say_the_same_of_every_analysis() {
         json!({ "rows": "places", "unit": "V1" }),
         json!({ "rows": "pairs", "unit": "V12" }),
         json!({ "rows": "places", "unit": "V12" }),
+        json!({ "rows": "pairs", "unit": "V14" }),
         json!({ "rows": "pairs", "unit": "V13" }),
         json!({ "rows": "pairs", "unit": null }),
         json!({ "rows": "places", "unit": null }),
@@ -376,7 +384,24 @@ fn an_answer_that_few_people_gave_is_not_one_of_the_place() {
         ["same_for_place V3", "places_ignored V1"]
     );
     let data = file(600, |i| (i % 12 < 6) != (i % 25 == 7));
-    assert_eq!(told(&places(&data), by), ["places_ignored V1"]);
+    assert_eq!(told(&places(&data), by.clone()), ["places_ignored V1"]);
+    // Two pupils of each school. With 9 schools that alone says too little.
+    let two = |schools: u32| {
+        let row = |i: u32| {
+            let school = i / 2;
+            vec![
+                f64::from(1 + school),
+                f64::from(i % 5),
+                f64::from(1 + school % 2),
+            ]
+        };
+        csv(&["school", "x", "type"], (0..schools * 2).map(row))
+    };
+    assert_eq!(told(&places(&two(9)), by.clone()), ["places_ignored V1"]);
+    assert_eq!(
+        told(&places(&two(12)), by),
+        ["same_for_place V3", "places_ignored V1"]
+    );
 }
 
 #[test]

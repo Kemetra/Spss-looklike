@@ -1,4 +1,4 @@
-import type { DataAnalysisResult, DesignRecord } from "../types/dataAnalysis";
+import type { DataAnalysisResult, Design, DesignRecord } from "../types/dataAnalysis";
 import { NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import type { OutputItem } from "./outputs";
 import { isStep, keysOf, numberOf, withKeys, type Step } from "./repeat";
@@ -7,39 +7,54 @@ import { GUESSES, NEEDS, NONE_OF_THESE, ROW_NOTES } from "./studyDesign";
 type Notes = DataAnalysisResult["notes"];
 
 const nameOf = ({ columns }: SavedSession, key: string) => columns[Number(numberOf(key)) - 1];
+/** The same column has another number in another version of the file: "C4" becomes "C“Type”". */
+const formOf = (work: SavedSession, key: string) => {
+  const number = numberOf(key);
+  return number ? key.replace(number, `“${nameOf(work, key)}”`) : key;
+};
 const text = (work: SavedSession) => {
-  const design = work.preparation?.design;
-  return design && JSON.stringify([design.rows, design.unit && nameOf(work, design.unit)]);
+  const { design, joined } = work.preparation ?? {};
+  // People from places can be pairs too, and only putting them in one row says so.
+  const pair = design?.rows === "places" && joined ? nameOf(work, joined.unit) : null;
+  return design && JSON.stringify([design.rows, design.unit && nameOf(work, design.unit), pair]);
 };
 
-/** The columns of a request that say the same about everybody in a place. A score does when all of its items do. */
+/**
+ * The columns of a request that say the same about everybody in a place. A score does when all of its items do, and every
+ * form of a column does when the column itself does. A form alone, such as one of its choices, says nothing of the others.
+ */
 function samePlaces({ request, work }: Made, now: SavedSession, same: string[]): [string, string][] {
-  const named = new Set(same.map((key) => nameOf(now, key)));
+  const forms = new Set(same.map((key) => formOf(now, key)));
   const axisOf = (key: string) => work.preparation?.axes.find((a) => a.key === key.replace(/[abdg]$/, ""));
-  const isSame = (key: string): boolean => axisOf(key)?.items.every(isSame) ?? named.has(nameOf(work, key));
+  const isSame = (key: string): boolean => axisOf(key)?.items.every(isSame) ?? (forms.has(formOf(work, key)) || forms.has(`V“${nameOf(work, key)}”`));
   const asked = new Set<string>();
-  withKeys({ ...request, only: undefined }, (key) => (asked.add(key), key));
+  // Which people take part, what counts as no answer and the shares to weigh by are no part of the question.
+  withKeys({ ...request, only: undefined, more: undefined, missingCodes: [] }, (key) => (asked.add(key), key));
   return [...asked].filter(isSame).map((key) => [key, axisOf(key)?.name ?? nameOf(work, key)]);
 }
 
 /** What the engine would say of the rows of this result, had it known the answer; null where only a new calculation can tell. */
 function toldOf(made: Made, now: SavedSession, before: Notes): { design: DesignRecord; notes: Notes } | null {
   const { request, work } = made;
-  const design = now.preparation?.design;
+  const { design: answer, joined } = now.preparation ?? {};
   // Two people in one row were one row of these data already.
-  if (!design || work.preparation?.joined) return null;
+  if (!answer || work.preparation?.joined) return null;
   const { rows, level } = NEEDS[request.analysis];
+  const used = new Set([...keysOf(request, work.preparation ?? NO_PREPARATION)].map((k) => nameOf(work, k)));
+  // Whoever has put two people of a school in one row says with it that the separate rows of this result were pairs.
+  const wasPairs = answer.rows === "places" && joined && !used.has(nameOf(now, joined.unit));
+  const design: Design = wasPairs ? { rows: "pairs", unit: joined.unit } : answer;
   const unit = design.unit && nameOf(now, design.unit);
-  const { units = 0, shared = 0, same } = now.together ?? {};
+  const { units = 0, shared = 0, same } = (!wasPairs && now.together) || {};
   const told = (...notes: [string, string[], string[]][]) => ({
     design: { rows: design.rows, unit: unit || null, units, shared },
     notes: notes.map(([code, keys, names]) => ({ code, detail: { key: keys.join("|"), names } })) as Notes,
   });
   if (design.rows === "apart" || rows === "own") return told();
   // A result that names the pairs or the places can already allow for them.
-  if (unit && [...keysOf(request, work.preparation ?? NO_PREPARATION)].some((k) => nameOf(work, k) === unit)) return null;
+  if (unit && used.has(unit)) return null;
   // Whoever has put the two people in one row since then has no rows left that share a unit. This result still has them.
-  const isCounted = now.together !== undefined && !now.preparation?.joined;
+  const isCounted = now.together !== undefined && !joined;
   if (isCounted && shared === 0) return told();
   const isFew = isCounted && shared * 20 < (now.rows ?? 0);
   const by = (code: string): [string, string[], string[]] => [code, design.unit ? [design.unit] : [], unit ? [unit] : []];
