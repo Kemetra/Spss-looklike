@@ -6,13 +6,15 @@
   python e2e/run_all.py viva looks         only these
   python e2e/run_all.py --part 2/4         every fourth script, from the second on
 
-Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, pdftotext
-(poppler-utils), a debug build of preview_bridge, and `pnpm build` for verify_ui.py. CHROMIUM is the browser, when it is not the one of Playwright.
+Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, a debug build
+of preview_bridge, `pnpm build` for verify_ui.py, pdftotext (poppler-utils) for same_everywhere.py, and the R libraries
+psych and broom for command_screens.py. CHROMIUM is the browser, when it is not the one of Playwright.
 What each script said, and its pictures, are kept in the folder of --keep.
 """
 import argparse
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -99,6 +101,13 @@ def main():
         sys.exit("Build the app first: cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge")
     if "verify_ui" in jobs and not (ROOT / "dist/index.html").exists():
         sys.exit("verify_ui needs the built pages first: pnpm build")
+    # Without these the scripts fail in the middle, and it looks like a fault of the app.
+    if "command_screens" in jobs:
+        r = shutil.which("Rscript")
+        if not r or subprocess.run([r, "-e", 'quit(status = !all(sapply(c("psych", "broom"), requireNamespace, quietly = TRUE)))'], stderr=subprocess.DEVNULL).returncode:
+            sys.exit("command_screens needs R with its libraries psych and broom (Ubuntu: apt-get install r-cran-psych r-cran-broom)")
+    if "same_everywhere" in jobs and not shutil.which("pdftotext"):
+        sys.exit("same_everywhere needs pdftotext (Ubuntu: apt-get install poppler-utils)")
     # Every script starts a Vite of its own. They share one folder of prepared libraries, so it is filled before they start.
     subprocess.run([ROOT / "node_modules/.bin/vite", "optimize"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
