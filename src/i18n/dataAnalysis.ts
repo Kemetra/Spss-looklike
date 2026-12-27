@@ -247,7 +247,7 @@ const en = {
     answer: (question: string) => `Still to answer: ${question}`,
     /** `more`: some are chosen already. */
     columns: (left: number, more: boolean) => `Still to choose: ${left === 1 ? (more ? "one more column" : "one column") : `${left} ${more ? "more " : ""}columns`} at least`,
-    axes: (left: number, more: boolean) => `Still to make: ${left === 1 ? (more ? "one more axis" : "one axis") : `${left} axes`} at least, with a name and its items`,
+    axes: (left: number, more: boolean) => `Still to make: ${left === 1 ? (more ? "one more axis" : "one axis") : `${left} axes`} at least, ${left === 1 ? "" : "each "}with a name and its items`,
     arrows: "Still to choose: what leads to what",
     arrowFor: (axes: string[]) => `Still to choose: an arrow to or from ${axes.join(", ")}`,
     rest: "Complete the choices above this button first.",
