@@ -28,6 +28,8 @@ const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R"
 const PLS_PRINTOUT: &str = include_str!("../../../resources/r_bridge/pls_printout.R");
 const PLS_PREDICT: &str = include_str!("../../../resources/r_bridge/pls_predict.R");
 const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
+/// The model of `SEM` for answers that are an order, such as "agree" above "neutral" (WLSMV).
+const SEM_ORDERED: &str = include_str!("../../../resources/r_bridge/sem_ordered.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Axes that are made of other axes.
@@ -89,7 +91,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 50] = [
+pub(crate) const PARTS: [(&str, &str); 51] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -98,6 +100,7 @@ pub(crate) const PARTS: [(&str, &str); 50] = [
     ("pls_detail.R", PLS_DETAIL),
     ("pls_printout.R", PLS_PRINTOUT),
     ("sem_printout.R", SEM_PRINTOUT),
+    ("sem_ordered.R", SEM_ORDERED),
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
     ("pls_moderated.R", PLS_MODERATED),
@@ -458,6 +461,10 @@ pub struct Details {
     /// not without the people who left one out.
     #[serde(skip_serializing_if = "is_false")]
     pub fill_means: bool,
+    /// CB-SEM: the answers are an order, not numbers with equal steps. Another calculation, whose errors come from
+    /// a formula, so nobody is drawn again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ordered: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -491,7 +498,8 @@ impl Details {
             analysis,
             Pls | Regression | FindFactors | Checkup | Ask | Prediction
         );
-        let drawn = matches!(analysis, Mediation | Pls | Sem);
+        let ordered = self.ordered && analysis == Sem;
+        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered;
         let pls = analysis == Pls;
         let level = has_level(analysis) && !experts;
         let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
@@ -507,6 +515,7 @@ impl Details {
             one_sided: self.one_sided && sides,
             factor_scheme: self.factor_scheme && pls,
             fill_means: self.fill_means && fills,
+            ordered,
         };
         if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
             return Err(CoreError::InvalidArgument(
@@ -1015,6 +1024,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
     }
     let mode = match (req.analysis, req.ranks, req.paired) {
+        (AnalysisKind::Sem, _, _) if req.details.ordered => "sem_ordered",
         (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
         (AnalysisKind::Repeated, true, _) => "repeated_ranks",
         (AnalysisKind::Association, _, true) => "mcnemar",
@@ -2421,7 +2431,8 @@ const MOST_STEPS: usize = 7;
 /// Items with answers such as 1 to 5, which the models of axes take for numbers with equal steps. The note
 /// holds the smallest number of different answers.
 fn answers_as_numbers(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
-    if !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
+    let ordered = req.analysis == AnalysisKind::Sem && req.details.ordered;
+    if ordered || !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
         return None;
     }
     let items = (req.structure.iter()).flat_map(|s| s.constructs.iter().flat_map(|c| &c.items));

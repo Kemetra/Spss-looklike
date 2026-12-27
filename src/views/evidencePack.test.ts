@@ -127,9 +127,9 @@ describe("a pack of evidence", () => {
     };
     const person = (id: string): ResultTable =>
       ({ id, subject: null, columns: ["V4", "V5"].map((key) => ({ key, names: [key] })), rows: [2, 3, 4].map((n) => ({ label: { key: `row${n}`, names: [`${n}`] }, cells: [answer(), answer()] })) });
-    // The scores of a model by covariances are written once for each of three ways.
+    // The scores of a model by covariances are written once for each of three ways, and its answers by sem.R and by sem_ordered.R.
     const [pls, sem] = ["pls", "sem"].map((model) => personTables(model).flatMap((id) => (id.endsWith("_") ? ["thurstone", "bartlett", "berge"].map((way) => id + way) : [id])).map(person));
-    expect([pls.length, sem.length]).toEqual([11, 4]);
+    expect([pls.length, sem.length]).toEqual([11, 5]);
     const trend = results.trend_change;
     const periods = trend.tables.find((t) => t.id === "trend_points")!;
     const items = [

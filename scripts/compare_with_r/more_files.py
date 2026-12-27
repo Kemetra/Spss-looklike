@@ -1,9 +1,10 @@
 """Made-up files of other shapes, for the analyses that cannot read a questionnaire of one row for each person."""
 import csv, re
+from statistics import NormalDist
 
 import numpy as np
 
-KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple")
+KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "order")
 EACH = 8
 FILES = [f"{kind}{i}" for kind in KINDS for i in range(1, EACH + 1)]
 # Half of the files have gaps.
@@ -147,6 +148,32 @@ def make_couple(r, i):
     return ["branch", "role", "trust", "care", "amount"], gaps(r, rows, .06 * (i % 2 == 0), 2)
 
 
+# How many answers the questions of each axis have, and how strongly people lean to one end of them.
+STEPS = [(5, 3, 2), (4, 4, 5), (7, 5, 3), (2, 2, 2), (3, 5, 4), (6, 7, 10), (5, 5, 5), (5, 2, 7)]
+
+
+# Three axes whose answers are an order: a leads to b, and both lead to c. The first questions of a and b share something more.
+def make_order(r, i):
+    n, lean = [220, 150, 300, 260, 420, 500, 900, 120][i - 1], [1.6, 0, 3, .8, 1.6, 0, 3, 1.6][i - 1]
+    a = r.normal(size=n); b = .5 * a + r.normal(size=n) * .75 ** .5; c = .2 * a + .4 * b + r.normal(size=n) * .7
+    more, columns = r.normal(size=n), {}
+    for axis, view, steps, each in zip("abc", (a, b, c / c.std()), STEPS[i - 1], (4, 4, 3)):
+        # Where a feeling turns into the next answer: with a lean of 0 every answer is chosen equally often.
+        chosen = np.arange(steps, 0, -1.) ** lean; ends = np.cumsum(chosen / chosen.sum())[:-1]
+        for q in range(each):
+            strong = (.8, .7, .6, .75)[q]
+            shared = .35 * more if q == 0 and axis in "ab" else 0
+            felt = strong * view + shared + r.normal(size=n) * (1 - strong**2 - .35**2 * (q == 0 and axis in "ab")) ** .5
+            # The cut points stand where they would for all people, not only for those of this file.
+            x = 1 + np.searchsorted([NormalDist().inv_cdf(float(e)) for e in ends], felt)
+            columns[f"{axis}{q + 1}"] = x
+    # A question that says the opposite, which is the first of its axis in some files; and an answer that nobody chose.
+    if i % 4 == 1: columns["a1" if i == 5 else "b4"] = STEPS[i - 1][0 if i == 5 else 1] + 1 - columns["a1" if i == 5 else "b4"]
+    if i == 3: columns["a2"] = np.where(columns["a2"] == 3, 4, columns["a2"])
+    rows = [[int(x) for x in row] for row in zip(*columns.values())]
+    return list(columns), gaps(r, rows, .02 * (i % 2 == 0))
+
+
 def preparation(name):
     """What is done to the file before the analyses, or None."""
     kind, i = kind_of(name)
@@ -173,6 +200,11 @@ def cases(name, code, names):
         return dict(pair=("preferences", dict(variables=V, more=dict(task="pairs"))))
     if kind == "offer":
         return dict(offer=("choices", dict(outcome="@chosen", event=code("chosen", "yes"), group="@person", categories=["@person", "@question"], variables=V[2:5], further=dict(others=["@question"]), more=dict(task="rows"))))
+    if kind == "order":
+        axes = [dict(name=a.upper(), items=[v for v in V if v[1] == a]) for a in "abc"]
+        return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),
+            wlsa=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2], [1, 2]], errors=[["@a1", "@b1"]]), details=dict(ordered=True, level=90))),
+            wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))))
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))

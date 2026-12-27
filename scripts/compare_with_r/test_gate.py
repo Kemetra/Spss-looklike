@@ -338,12 +338,14 @@ class Columns(unittest.TestCase):
     def test_each_table_that_the_models_can_write_was_shown(self):
         # A table that no made-up file brings up would never be missed.
         bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
-        for analysis, start, files in (("sem", "sem", "sem*.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
+        # Only a file with more than 30,000 answers brings up this one: it says that the page leaves the people out.
+        large = {("sem ordered", "sem_settings")}
+        for analysis, start, files in (("sem", "sem", "sem.R sem_[!o]*.R"), ("sem ordered", "sem", "sem_ordered.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
             shown = {re.split("[/@]", name)[0] for how in self.listed[analysis].values() for name in how}
-            text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(bridge.glob(files)))
+            text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(f for g in files.split() for f in bridge.glob(g)))
             written = set(re.findall(rf'(?<!note\()"(?:full/)?({start}_[a-z0-9_]+|fornell_larcker\w*|htmt2?|cross_loadings)[:"]', text))
             self.assertGreater(len(written), 5)
-            for table in written:
+            for table in sorted(written - {t for a, t in large if a == analysis}):
                 self.assertTrue(any(t == table or table.endswith("_") and t.startswith(table) for t in shown), f"{analysis}: {table}")
 
     def test_the_matrix_names_the_same_columns_and_reasons(self):

@@ -1,180 +1,57 @@
-# A prototype in base R of a model of axes for ordered answers (WLSMV). It is part of a study and not of the app:
-# docs/plans/2026-12-26-ordered-answers.md. What it shares with the app it reads from the app itself (sem.R: the
-# unknowns of a model, its covariances and their slopes), so its own length says what the app would still need.
+# What the study of ordered answers (docs/plans/2026-12-26-ordered-answers.md) tried beyond the app. The calculation for one
+# group is in the app now (sem_ordered.R) and is read from there. Here stand the classic errors, which lavaan had before 0.7-3, and
+# the comparison of groups, which was tried and not built.
 #
 # Written from the published formulas:
-#   cut points and correlations behind the answers   Olsson (1979), in two steps
-#   how sure they are, together                      Muthen (1984)
-#   the two-dimensional normal distribution          Drezner & Wesolowsky (1990)
-#   an empty cell in a table of two by two           Brown & Benedetti (1977): half a person, margins kept
-#   diagonal weights and robust standard errors      Muthen, du Toit & Spisic (1997)
-#   test of fit with corrected average and spread    Asparouhov & Muthen (2010)
 #   which numbers may be equal between groups        Wu & Estabrook (2016)
 #   test of one group model against the next         Satorra (2000), corrected as the test of fit
 
 BRIDGE <- file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])), "../../src-tauri/resources/r_bridge")
 opts <- list()
-mode <- "sem"
+mode <- "sem_ordered"
 note <- function(...) invisible()
 put <- function(...) invisible()
 fail <- function(code, detail = "") stop(paste(code, detail), call. = FALSE)
-for (part in c("models.R", "pls.R", "sem.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
+for (part in c("models.R", "pls.R", "sem.R", "sem_ordered.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
 
-# Points and weights of Gauss and Legendre between 0 and 1.
-legendre <- function(points) {
-  i <- seq_len(points - 1)
-  J <- matrix(0, points, points)
-  J[cbind(i, i + 1)] <- J[cbind(i + 1, i)] <- i / sqrt(4 * i^2 - 1)
-  e <- eigen(J, symmetric = TRUE)
-  list(at = (e$values + 1) / 2, weight = e$vectors[1L, ]^2)
-}
-RULE <- legendre(24L)
+closed_up <- ordered_codes
 
-# The shares of a table of answers of two items, and how they move with the correlation r.
-# `a`, `b`: the cut points of the two items.
-two_items <- function(a, b, r) {
-  h <- rep(a, length(b))
-  k <- rep(b, each = length(a))
-  turn <- asin(r)
-  s <- sin(turn * RULE$at)
-  under <- exp((outer(h * k, s) - (h^2 + k^2) / 2) / rep(1 - s^2, each = length(h)))
-  below <- pnorm(h) * pnorm(k) + drop(under %*% RULE$weight) * turn / (2 * pi)
-  # From what lies below each corner to what lies in each cell.
-  cells <- function(inside, right, bottom, corner) {
-    G <- matrix(0, length(a) + 2L, length(b) + 2L)
-    G[seq_along(a) + 1L, ] <- c(numeric(length(a)), inside, right)
-    G[length(a) + 2L, ] <- c(0, bottom, corner)
-    top <- seq_len(length(a) + 1L)
-    left <- seq_len(length(b) + 1L)
-    G[top + 1L, left + 1L] - G[top, left + 1L] - G[top + 1L, left] + G[top, left]
-  }
-  height <- exp(-(h^2 - 2 * r * h * k + k^2) / (2 * (1 - r^2))) / (2 * pi * sqrt(1 - r^2))
-  share <- cells(below, pnorm(a), pnorm(b), 1)
-  share[share < 1e-12] <- 1e-12
-  list(share = share, slope = cells(height, numeric(length(a)), numeric(length(b)), 0))
+# What follows from the numbers of the model: the standardised loadings and links of the axes, the arrows, and the routes
+# over one axis or more.
+follows <- function(x, a, m) {
+  z <- sem_standard(ordered_matrices(x, a))
+  B <- t(z$B)
+  dimnames(B) <- dimnames(m$P)
+  list(loadings = z$L[m$member == 1], links = z$C[lower.tri(z$C)], arrows = B[m$P == 1], routes = vapply(pls_routes(m), function(r) route_product(B, r), 0))
 }
 
-# The correlation behind two items, by maximum likelihood with the cut points held. NA when it still gets better at .99 or
-# -.99, as when everybody who chose a rare answer to one item chose the lowest answer to the other. lavaan then gives the
-# place where its search stopped, such as -.95, and says nothing.
-behind <- function(counts, a, b) {
-  if (length(counts) == 4L && any(counts == 0)) counts <- counts + (if (counts[1L] == 0 || counts[4L] == 0) 0.5 else -0.5) * c(1, -1, -1, 1)
-  n <- sum(counts)
-  look <- function(r) {
-    t <- two_items(a, b, r)
-    list(r = r, value = sum(counts * log(t$share)), step = sum(counts * t$slope / t$share) / (n * sum(t$slope^2 / t$share)))
-  }
-  # A first guess with equal steps between the answers.
-  x <- seq_len(nrow(counts))
-  y <- seq_len(ncol(counts))
-  mx <- sum(counts * x) / n
-  my <- sum(t(counts) * y) / n
-  r <- sum(counts * outer(x - mx, y - my)) / sqrt(sum(counts * (x - mx)^2) * sum(t(counts) * (y - my)^2))
-  now <- look(min(max(r, -0.9), 0.9))
-  for (round in 1:60) {
-    step <- now$step
-    repeat {
-      if (!is.finite(step) || (abs(now$r) > 0.9899 && step * now$r > 0)) return(NA_real_)
-      if (abs(step) < 1e-11) return(now$r)
-      if (abs(now$r + step) < 0.99) {
-        new <- look(now$r + step)
-        if (new$value >= now$value - 1e-9) break
-      }
-      step <- step / 2
-    }
-    now <- new
-  }
-  NA_real_
+moments_of <- function(X) {
+  X <- ordered_codes(X[complete.cases(X), , drop = FALSE])
+  for (v in colnames(X)) if (max(X[, v]) < 2L) fail("constant_column", v)
+  ordered_moments(X)
 }
 
-# Cut points, correlations behind the answers, and the covariances of both (times n). `X`: whole numbers from 1 on.
-ordered_moments <- function(X) {
-  n <- nrow(X)
-  p <- ncol(X)
-  many <- apply(X, 2L, max)
-  cuts <- lapply(seq_len(p), function(i) qnorm(cumsum(tabulate(X[, i], many[[i]]))[-many[[i]]] / n))
-  if (!all(is.finite(unlist(cuts))) || any(unlist(lapply(cuts, diff)) <= 0)) fail("answer_nobody_chose")
-  place <- split(seq_along(unlist(cuts)), rep(seq_len(p), many - 1))
-  # How the logarithm of a share moves with the cut point above it and with the one below it.
-  marks <- function(up, down, share, codes, spots, total) {
-    out <- matrix(0, length(codes), total)
-    top <- codes <= length(spots)
-    out[cbind(which(top), spots[codes[top]])] <- (up / share)[top]
-    low <- codes > 1L
-    out[cbind(which(low), spots[codes[low] - 1L])] <- -(down / share)[low]
-    out
-  }
-  total <- length(unlist(cuts))
-  own <- matrix(0, n, total)
-  bread <- matrix(0, total, total)
-  for (i in seq_len(p)) {
-    share <- tabulate(X[, i], many[[i]]) / n
-    height <- c(0, dnorm(cuts[[i]]), 0)
-    x <- X[, i]
-    own <- own + marks(height[x + 1L], height[x], share[x], x, place[[i]], total)
-    bread[place[[i]], place[[i]]] <- crossprod(own[, place[[i]], drop = FALSE])
-  }
-  pairs <- which(lower.tri(diag(p)), arr.ind = TRUE)
-  R <- diag(p)
-  score <- matrix(0, n, nrow(pairs))
-  across <- matrix(0, nrow(pairs), total)
-  for (q in seq_len(nrow(pairs))) {
-    i <- pairs[q, 1L]
-    j <- pairs[q, 2L]
-    a <- cuts[[i]]
-    b <- cuts[[j]]
-    counts <- matrix(tabulate(X[, i] + (X[, j] - 1L) * many[[i]], many[[i]] * many[[j]]), many[[i]])
-    r <- behind(counts, a, b)
-    if (is.na(r)) fail("no_correlation", paste(colnames(X)[c(i, j)], collapse = "|"))
-    R[i, j] <- R[j, i] <- r
-    t <- two_items(a, b, r)
-    cell <- cbind(X[, i], X[, j])
-    s <- (t$slope / t$share)[cell]
-    score[, q] <- s
-    # The same table seen from the cut points of each item.
-    side <- function(mine, other) {
-      inner <- pnorm(outer(-r * mine, c(-Inf, other, Inf), `+`) / sqrt(1 - r^2))
-      rbind(0, dnorm(mine) * (inner[, -1L, drop = FALSE] - inner[, -ncol(inner), drop = FALSE]), 0)
-    }
-    first <- side(a, b)
-    second <- t(side(b, a))
-    share <- t$share[cell]
-    x <- X[, i]
-    y <- X[, j]
-    across[q, ] <- crossprod(s, marks(first[cbind(x + 1L, y)], first[cbind(x, y)], share, x, place[[i]], total) +
-      marks(second[cbind(x, y + 1L)], second[cbind(x, y)], share, y, place[[j]], total))
-  }
-  # Muthen (1984): the cut points first, then the correlations, which inherit the doubt of the cut points.
-  first <- own %*% solve(bread)
-  second <- (score - first %*% t(across)) / rep(colSums(score^2), each = n)
-  each <- cbind(first, second)
-  list(n = n, p = p, cuts = cuts, R = R, pairs = pairs, gamma = n * crossprod(each), cut_points = seq_len(total), doubt = n * crossprod(second))
-}
-
-# Least squares with weights by Gauss and Newton. `of(x)` gives what the model implies and its slopes.
-least_squares <- function(seen, weight, x, of) {
-  value <- function(now) sum(weight * (seen - now$is)^2)
-  now <- of(x)
-  if (is.null(now)) return(NULL)
-  for (round in 1:500) {
-    WD <- weight * now$slope
-    inverse <- sem_inverse(crossprod(now$slope, WD))
-    if (is.null(inverse)) return(NULL)
-    slope <- drop(crossprod(WD, seen - now$is))
-    step <- drop(inverse %*% slope)
-    gain <- sum(step * slope)
-    if (gain < 1e-14) return(c(list(x = x, inverse = inverse, f = value(now)), now))
-    part <- 1
-    repeat {
-      new <- of(x + part * step)
-      if (!is.null(new) && value(new) <= value(now) - 1e-4 * part * gain) break
-      part <- part / 2
-      if (part < 1e-7) return(if (gain < 1e-9) c(list(x = x, inverse = inverse, f = value(now)), now))
-    }
-    x <- x + part * step
-    now <- new
-  }
-  NULL
+# One group. `m`: the model as the app reads it (model_of_axes). As in the app, only people without an empty answer count.
+ordered_model <- function(X, m, s = moments_of(X)) {
+  if (any(lengths(m$items) < 2L)) fail("axis_of_one_item", m$lv[lengths(m$items) < 2L][[1L]])
+  if (nrow(ordered_unknowns(m)) > nrow(s$pairs)) fail("too_many_unknowns")
+  fit <- ordered_fit(s, m)
+  if (is.null(fit)) fail("no_solution")
+  info <- crossprod(fit$slope, fit$weight * fit$slope)
+  if (min(eigen(info / tcrossprod(sqrt(diag(info))), TRUE, TRUE)$values) < 1e-9) fail("not_identified")
+  WD <- fit$weight * fit$slope
+  middle <- crossprod(WD, s$doubt %*% WD)
+  spread <- fit$inverse %*% middle %*% fit$inverse / (s$n - 1)
+  # The errors of the app and of lavaan since 0.7-3 ("observed" in place of "expected").
+  observed <- ordered_spread(fit, s)
+  J <- ordered_slopes(fit$x, function(x) unlist(follows(x, fit$a, m)))
+  se <- function(spread) sqrt(rowSums((J %*% spread) * J))
+  fits <- ordered_fit_of(fit, s)
+  M <- fit$M
+  c(follows(fit$x, fit$a, m), list(moments = s, u = fit$u, x = fit$x, se = sqrt(diag(spread)),
+    test = c(chi2 = fits$test$chi, df = fits$test$df, p = fits$test$p), fit = if (fits$test$df > 0) c(cfi = fits$cfi, tli = fits$tli, rmsea = fits$rmsea$rmsea, srmr = fits$srmr),
+    standard_se = se(spread), observed_se = if (!is.null(observed)) se(observed),
+    impossible = any(diag(M$E) < 0) || any(eigen(M$C, TRUE, TRUE)$values < 0)))
 }
 
 # What is left of the weights when the model has taken its part, times the covariances of what was seen.
@@ -188,92 +65,28 @@ change_of <- function(weight, wide, narrow, gamma) {
   H <- wide$inverse %*% crossprod(WD, narrow$slope)
   WD %*% (wide$inverse - H %*% solve(crossprod(H, solve(wide$inverse, H)), t(H))) %*% crossprod(WD, gamma)
 }
-# Asparouhov & Muthen (2010): the average and the spread of a chi-square with the same degrees of freedom.
 corrected <- function(chi, df, UG) {
-  if (df == 0) return(c(chi2 = 0, df = 0, p = NA))
-  a <- sqrt(df / sum(UG * t(UG)))
-  value <- a * chi + df - a * sum(diag(UG))
-  c(chi2 = value, df = df, p = pchisq(value, df, lower.tail = FALSE))
+  test <- ordered_test(chi, df, UG)
+  c(chi2 = test$chi, df = test$df, p = test$p)
 }
-fit_measures <- function(model, base, n, groups = 1) {
+fit_measures <- function(model, base, n, groups) {
   over <- max(model[["chi2"]] - model[["df"]], 0)
   over0 <- max(base[["chi2"]] - base[["df"]], over)
-  tilt <- base[["chi2"]] / base[["df"]]
-  c(cfi = if (over0 > 0) 1 - over / over0 else 1, tli = (tilt - model[["chi2"]] / model[["df"]]) / (tilt - 1),
-    rmsea = if (model[["df"]] > 0) sqrt(groups * over / (model[["df"]] * n)) else NA)
+  c(cfi = if (over0 > 0) 1 - over / over0 else 1, rmsea = if (model[["df"]] > 0) sqrt(groups * over / (model[["df"]] * n)) else NA)
 }
-
-# Whole numbers from 1 on, without the answers that nobody chose.
-closed_up <- function(X) {
-  X[] <- apply(X, 2L, function(x) match(x, sort(unique(x))))
-  X
-}
-
-# One group. `m`: the model as the app reads it (model_of_axes). As in the app, only people without an empty answer count.
-ordered_model <- function(X, m) {
-  X <- closed_up(X[complete.cases(X), , drop = FALSE])
-  for (v in colnames(X)) if (max(X[, v]) < 2L) fail("constant_column", v)
-  # The spread of the only item of an axis is not in the correlations, so such an axis cannot be placed.
-  if (any(lengths(m$items) < 2L)) fail("axis_of_one_item", m$lv[lengths(m$items) < 2L][[1L]])
+# Between groups the cut points count as well, so their covariances with the correlations are needed.
+group_moments <- function(X) {
+  if (any(apply(X, 2L, max) < 2L)) fail("answer_nobody_chose")
   s <- ordered_moments(X)
-  u <- sem_unknowns(m)
-  u <- u[!(u$kind == "T" & u$i == u$j), ]
-  a <- sem_layout(m, u)
-  if (nrow(u) > nrow(s$pairs)) fail("too_many_unknowns")
-  of <- function(x) {
-    M <- tryCatch(sem_matrices(x, a), error = function(e) NULL)
-    if (is.null(M) || !all(is.finite(M$S))) return(NULL)
-    d <- sem_directions(M, a$columns)
-    i <- s$pairs[, 1L]
-    j <- s$pairs[, 2L]
-    slope <- (d$U[i, , drop = FALSE] * d$V[j, , drop = FALSE] + d$V[i, , drop = FALSE] * d$U[j, , drop = FALSE]) * rep(d$half, each = length(i))
-    list(is = M$S[s$pairs], slope = slope, M = M)
-  }
-  seen <- s$R[s$pairs]
-  weight <- 1 / diag(s$doubt)
-  fit <- least_squares(seen, weight, sem_start(s$R, m, a), of)
-  if (is.null(fit)) fail("no_solution")
-  # As in sem.R: two numbers that only count together give a table of slopes with nothing left in one direction.
-  info <- crossprod(fit$slope, weight * fit$slope)
-  if (min(eigen(info / tcrossprod(sqrt(diag(info))), TRUE, TRUE)$values) < 1e-9) fail("not_identified")
-  middle <- crossprod(weight * fit$slope, s$doubt %*% (weight * fit$slope))
-  spread <- fit$inverse %*% middle %*% fit$inverse
-  # lavaan since 0.7-3 also counts how the slopes themselves move ("observed" in place of "expected"). It counts everybody
-  # there, and one person less in the rest.
-  pull <- function(x) {
-    there <- of(x)
-    -drop(crossprod(there$slope, weight * (seen - there$is)))
-  }
-  bend <- vapply(seq_along(fit$x), function(r) {
-    e <- replace(numeric(length(fit$x)), r, 1e-5)
-    (pull(fit$x + e) - pull(fit$x - e)) / 2e-5
-  }, fit$x)
-  bend <- tryCatch(solve((bend + t(bend)) / 2), error = function(e) NULL)
-  observed <- if (!is.null(bend)) bend %*% middle %*% bend * (s$n / (s$n - 1))^2
-  df <- length(seen) - nrow(u)
-  # As lavaan does, the test and the errors count one person less.
-  n <- s$n - 1
-  test <- corrected(n * fit$f, df, rest_of(weight, fit$slope, fit$inverse, s$doubt))
-  base <- corrected(n * sum(weight * seen^2), length(seen), weight * s$doubt)
-  M <- fit$M
-  diag(M$S) <- 1
-  z <- sem_standard(M)
-  communal <- rowSums((M$L %*% M$C) * M$L)
-  # Standard errors of the standardised loadings and links, by the slopes of the standardised values.
-  standard <- function(x) {
-    M <- sem_matrices(x, a)
-    width <- sqrt(diag(M$C))
-    c((M$L %*% diag(width, a$k))[m$member == 1], (M$C / tcrossprod(width))[lower.tri(M$C)])
-  }
-  J <- vapply(seq_along(fit$x), function(r) {
-    e <- replace(numeric(length(fit$x)), r, 1e-5)
-    (standard(fit$x + e) - standard(fit$x - e)) / 2e-5
-  }, numeric(sum(m$member) + a$k * (a$k - 1) / 2))
-  list(moments = s, u = u, x = fit$x, se = sqrt(diag(spread) / n), test = test, chi2 = n * fit$f, base = base,
-    fit = c(fit_measures(test, base, n), srmr = sqrt(sum((seen - fit$is)^2) / (s$p * (s$p + 1) / 2))),
-    loadings = z$L[m$member == 1], links = z$C[lower.tri(z$C)], standard_se = sqrt(rowSums((J %*% spread) * J) / n),
-    observed_se = if (!is.null(observed)) sqrt(rowSums((J %*% observed) * J) / n),
-    impossible = any(communal > 1) || any(eigen(M$C, TRUE, TRUE)$values < 0))
+  n <- s$n
+  if (!all(is.finite(unlist(s$cuts))) || any(unlist(lapply(s$cuts, diff)) <= 0)) fail("answer_nobody_chose")
+  cut <- do.call(cbind, lapply(seq_len(s$p), function(i) (outer(X[, i], seq_along(s$cuts[[i]]), `<=`) - rep(pnorm(s$cuts[[i]]), each = n)) / rep(dnorm(s$cuts[[i]]), each = n)))
+  joined <- vapply(seq_len(nrow(s$pairs)), function(q) {
+    i <- s$pairs[q, 1L]
+    j <- s$pairs[q, 2L]
+    ordered_pull(table(X[, i], X[, j]), s$cuts[[i]], s$cuts[[j]], s$R[i, j])[cbind(X[, i], X[, j])]
+  }, numeric(n))
+  c(s, list(gamma = crossprod(cbind(cut, joined)) / n))
 }
 
 # Several groups, for items with three answers or more. Each step keeps the equalities of the one before. Only for axes that
@@ -281,7 +94,7 @@ ordered_model <- function(X, m) {
 ORDERED_STEPS <- c("pattern", "cuts", "loadings", "intercepts")
 ordered_groups <- function(X, group, m, steps = ORDERED_STEPS) {
   if (length(opts$errors) > 0L) fail("joined_errors_in_groups")
-  each <- lapply(split(seq_len(nrow(X)), group), function(rows) ordered_moments(X[rows, , drop = FALSE]))
+  each <- lapply(split(seq_len(nrow(X)), group), function(rows) group_moments(X[rows, , drop = FALSE]))
   G <- length(each)
   p <- each[[1L]]$p
   k <- length(m$lv)
@@ -364,7 +177,7 @@ ordered_groups <- function(X, group, m, steps = ORDERED_STEPS) {
       setNames(c(unlist(each[[g]]$cuts), from[u$kind == "L"][match(loose, u$i[u$kind == "L"])], cov, if (at > 1L && g > 1L) rep(1, p),
         if (at %in% 2:3 && g > 1L) numeric(p), if (at > 3L && g > 1L) numeric(k)), unlist(names[[g]]))
     }))
-    fit <- least_squares(seen, weight, vapply(labels, function(l) mean(start[names(start) == l]), 0), of)
+    fit <- ordered_search(seen, weight, vapply(labels, function(l) mean(start[names(start) == l]), 0), of)
     if (is.null(fit)) fail("no_solution", step)
     df <- length(seen) - length(labels)
     UG <- rest_of(weight, fit$slope, fit$inverse, gamma)
