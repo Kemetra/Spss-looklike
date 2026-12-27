@@ -10,7 +10,7 @@ use crate::dataset::{
 use crate::error::{CoreError, CoreResult};
 use crate::responses::latin_digits;
 use crate::security::sha256_bytes;
-use crate::table_file::Table;
+use crate::table_file::{Reading, Table};
 use crate::versions::FileVersion;
 use crate::written_numbers::Commas;
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
@@ -253,11 +253,15 @@ fn asked(data: &Dataset, column: usize) -> Option<&String> {
 }
 /// 1, 2, 3 and so on down the rows.
 fn counts_rows(data: &Dataset, column: usize) -> bool {
-    let values = &data.columns[column].values;
+    let about = &data.summary.columns[column];
+    let values = match (about.kind, data.mixed.get(&about.key)) {
+        (ColumnKind::Numeric, _) => &data.columns[column].values,
+        // 001, 002, 003
+        (ColumnKind::Text, Some(codes)) if about.codes.is_some() => &codes.numbers,
+        _ => return false,
+    };
     let next = |w: &[Option<f64>]| matches!(w, [Some(a), Some(b)] if *b == a + 1.0);
-    data.summary.columns[column].kind == ColumnKind::Numeric
-        && values.len() > 2
-        && values.windows(2).all(next)
+    values.len() > 2 && values.windows(2).all(next)
 }
 
 /// Columns in which nearly every row has a value of its own, and those values.
@@ -822,15 +826,22 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
         header: None,
         below: 0,
     };
-    let data = build_dataset(
+    // A code that is a word in the files stays one.
+    let reading = Reading {
+        as_written: true,
+        ..Reading::default()
+    };
+    let (data, _) = build_dataset(
         table,
         file_name(dest),
         String::new(),
         Commas::default(),
         labels,
-        0,
+        reading,
     )?;
-    crate::spss_file::sav(&data).map_err(|e| CoreError::data("measure_save_failed", e))
+    let (bytes, _) =
+        (crate::spss_file::sav(&data)).map_err(|e| CoreError::data("measure_save_failed", e))?;
+    Ok(bytes)
 }
 
 /// What the new file would hold. Writes nothing.

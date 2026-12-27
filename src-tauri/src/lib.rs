@@ -24,6 +24,7 @@ use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
+use thesis_studio_core::spss_file::SpssSaved;
 use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
 use thesis_studio_core::spv_file::SpssOutput;
 use thesis_studio_core::table_file::{DatasetLook, Reading};
@@ -890,7 +891,7 @@ fn save_dataset(
     state: State<'_, AppState>,
     token: String,
     dest_path: String,
-) -> Result<(), String> {
+) -> Result<SpssSaved, String> {
     state
         .service
         .save_dataset(&token, &dest_path)

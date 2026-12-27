@@ -121,6 +121,8 @@ export interface DataColumn {
   origin: ColumnOrigin | null;
   /** A survey program wrote it about the reply itself, such as its number or its time. */
   aboutReply?: boolean;
+  /** One of its cells, such as "007": codes that would lose digits as numbers, so the column holds words. */
+  codes?: string;
 }
 
 export interface CodedAnswer {
@@ -275,6 +277,8 @@ export interface Reading {
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
   labelNames?: boolean;
+  /** Codes such as 007 stay words, times stay beside their days, and answers of an SPSS file with one name stay apart. Without it: as the earlier versions read them. */
+  asWritten?: boolean;
   /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
@@ -303,6 +307,16 @@ export interface Noticed {
   onItsSide?: boolean;
   /** Cells with a formula and no result, by column. They count as empty. */
   withoutResult?: WithoutResult[];
+  /** What is read in another way than it stands in the file. */
+  changes?: Change[];
+}
+/** Mirrors `as_written.rs`. */
+export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers";
+export interface Change {
+  what: ChangeKind;
+  column: string;
+  example: string;
+  cells: number;
 }
 export interface WithoutResult {
   column: string;
@@ -311,6 +325,15 @@ export interface WithoutResult {
   cells: number;
   /** The first rows of them. */
   rows: number[];
+}
+/** What a file for SPSS could not take, by the names of the columns. Mirrors `spss_file.rs`. */
+export interface SpssSaved {
+  questions: string[];
+  answers: string[];
+  texts: string[];
+  missing: string[];
+  sets: string[];
+  weightedBy: string | null;
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 

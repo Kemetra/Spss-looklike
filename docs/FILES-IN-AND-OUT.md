@@ -1,0 +1,102 @@
+# Files in and out: what is kept, what is said, what is not supported
+
+What happens to each part of a data file when the app opens it and when it saves the data for SPSS. Every line has one of three answers:
+
+- **Kept**: the same after opening, or the same in the saved file.
+- **Said**: read or saved in another way, and the page says so with the name of the column, an example and the number of cells.
+- **Not supported**: left out or read in a fixed way, and written here.
+
+The person's own file is never changed. Everything below was tried on made-up files on 2026-12-27.
+
+## Opening CSV and Excel
+
+`.csv`, `.tsv`, `.txt`, the same inside a `.zip`, `.xlsx`, `.xlsm`, `.xlsb`, `.xls` and `.ods`. No `.xlsb` file was tried, because no program here writes one: what is said of it comes from its reader, which gives the same cells as for `.xlsx`.
+
+| Part of the file | Answer | What happens |
+|---|---|---|
+| Arabic, and other letters | Kept | CSV in UTF-8, UTF-16 and the older Windows letters. When the letters look wrong the page offers another way to read them |
+| Codes such as `007` or `01001234567` | Kept, and said | A column of codes stays text: at least one cell has three characters or more and begins with a zero, and all cells are equally long or half of them are such codes. **Check the data** turns it into numbers when the person says so |
+| A few numbers with a zero before them (`05` among `12`) | Said | Read as numbers: 5 |
+| Long numbers, more than 15 digits | Kept, and said, when most of the column is like that or all are equally long | Otherwise read as numbers, and the page says that the last digits are not right. In Excel itself a number has only 15 digits, so such a code has to be text there |
+| Numbers that Excel shortened in a CSV (`2.98E+13`) | Said | The last digits are not in the file. The page says how to save it again |
+| Decimals | Kept | Every digit of the file. The page shows ten decimals at most; the analyses use the whole number |
+| A comma in numbers (`60,5`) | Said | Asked, or read and said |
+| Days | Kept | As 2024-03-25 |
+| A time beside a day, and a time alone | Kept | As 2024-03-25 10:30:15 and 10:30:15, the same from all kinds of Excel files |
+| Lengths of time (`30:10:10`) | Said in `.xlsx`, `.xlsm`, `.xlsb` and `.xls` | Read as days, because Excel holds them so. From `.ods` they come as text, `30:10:10` |
+| Percent, money and other looks of a number | Not supported | The number itself: 35% is 0.35. `0001` that is only a look of the number 1 is 1 |
+| `NA`, `N/A`, `#N/A`, `NaN`, `.`, `#NULL!`, and `null` among numbers | Said | An empty cell. A single dot is an empty cell without a word |
+| Codes for "no answer" such as 99 | Said | Never guessed: they are pointed out, and the person decides |
+| Merged cells | Said in `.xlsx`, `.xlsm` and `.xls` | Only the first cell has the value, and the others are empty. **Not supported** in `.xlsb` and `.ods`: they are read in the same way, and nothing is said |
+| Formulas | Kept | Their results. A formula that failed or was never calculated is said |
+| Hidden rows, rows with a sum below the table | Said | Read, and pointed out |
+| Labels of variables and of values, kind of measurement, weights | Not supported | These files have none. The app has its own names of answers and questions |
+| TRUE and FALSE | Kept | As words |
+| Spaces at the ends of a text; rows without a single filled cell | Not supported | Left out |
+| Colours, notes, pictures, other sheets | Not supported | Left out. The page asks which sheet |
+
+## Opening SPSS files, and saving them again
+
+`.sav` and `.zsav`. The two last columns say what is in the file that **Save the data for SPSS** makes from an SPSS file.
+
+| Part of the file | Opened | Saved again |
+|---|---|---|
+| Names of variables | Kept | Kept, also the ones with Arabic letters. A new column gets its own name when SPSS allows it |
+| Labels of variables | Kept, as the question | Kept. **Said** when one has more than 255 bytes and is cut |
+| Labels of values | Kept. Labels of 1.5 and other decimals are **said**: the app shows the number | Kept. **Said** when one is longer than 120 bytes and is cut |
+| Two codes with one label (N and S are both "Other") | **Said**: the code stands beside it, "Other (N)" | Kept as two codes with one label |
+| Codes behind words (N for "North") | The app shows the label | Kept: the codes, not the labels |
+| Codes declared as missing: single ones, a range, text | **Said**: empty cells | Kept, the declaration and the codes in the cells. What the person marked as "no answer" is added. **Said** when there are more than SPSS can hold |
+| System-missing cells | Kept, empty | Kept |
+| Text that holds only numbers | **Said**: read as numbers, unless they are codes such as `007` | Numbers, when they were read as numbers |
+| Numbers | Kept. SPSS holds 15 digits | Kept to the last digit |
+| Kind of measurement, role, width, alignment, attributes of variables | Not shown | Kept |
+| Formats of numbers (dollar, percent, decimals) | Not shown | Kept |
+| Days, times and lengths of time | Kept, as 2024-03-25 10:30:15 | Kept, with their format. Days and times of CSV and Excel become days and times of SPSS |
+| Codes declared as missing in a column of days or times | Not supported: they are read as days | Kept |
+| WKDAY and MONTH | Not supported: numbers from 1 | Kept |
+| Weight | **Said**: the app counts each row once | Kept, and **said**, because SPSS will count by it again |
+| Questions with several answers (MRSETS) | Not shown | Kept. **Said** when one of their columns is not there any more |
+| Label of the file, notes (DOCUMENT) | Not shown | Kept. An Arabic label of the file from an old SPSS file is cut to 64 bytes, because its letters need more room now |
+| Attributes of the file (DATAFILE ATTRIBUTE) | Not supported: the reader does not give them | Lost |
+| Old files with Arabic letters of Windows | Kept, and asked | Saved in UTF-8 |
+| `.por`, files with a password | Refused, with what to do | |
+
+When the data was prepared before saving, its new columns, the people who were left out and the pairs of people are in the file as the page shows them. A column that was mended in **Check the data** is saved as it is now, with new labels.
+
+A file for two measurements (**The same people in another measurement**) carries the labels of questions and answers only.
+
+## Output of SPSS (`.spv`)
+
+Opened to read, never written. Each table that is shown is equal to what PSPP reads from the same file. What is named and not shown is in [the plan of SPSS files](plans/2026-12-25-spss-files.md).
+
+## Other files that the app writes
+
+| File | Numbers |
+|---|---|
+| Data beside an R script (`data.csv`) | Every digit. The app runs the script and compares its numbers before it hands it over |
+| Tables in Excel | The whole number in the cell, shown with the decimals of the thesis |
+| The file of all responses | What each export said, as text, with codes as they stand |
+| A thesis (`.tsout`) | Never the answers of people, only the place of the file and how it is read |
+
+## Large files
+
+The limits are 100 MB, 200,000 rows, 1,000 columns and 5 million cells.
+
+## Work from before
+
+How a file is read is kept with the work. Work that was saved before 2026-12-27 reads its file as it did, so that no number changes by itself. The new way holds for files that are opened from now on, and for one that is read again as a new file.
+
+## How this was checked
+
+| With | What | Result |
+|---|---|---|
+| `faithful_files_tests.rs` | Each line above that says "Kept" or "Said", on the files in [`tests/data/files`](../src-tauri/crates/core/tests/data/files/README.md) | PASS |
+| `table_file_tests.rs`, `old_sav_tests.rs`, `hard_files_tests.rs`, `harmful_files_tests.rs` | Letters, commas, headings, old Arabic SPSS files, damaged and harmful files | PASS |
+| `e2e/files_as_written.py` | The messages on the page in both languages, codes that become numbers and back, saving for SPSS | PASS |
+| R 4.3.3, `foreign` 0.8.86 | Values, labels and missing codes of the SPSS file before and after | The same |
+| PSPP 2.0.0 | The whole description and all cells of the SPSS file before and after | The same |
+| LibreOffice 24.2 | `.xls` and `.ods` made from one `.xlsx` give the same table, except lengths of time | The same |
+| **SPSS, AMOS, SmartPLS and Excel themselves** | **NOT RUN**: nobody who worked on this has them. For SPSS there is a [file of commands](../src-tauri/crates/core/tests/data/files/compare_in_spss.sps) that compares the two files | NOT RUN |
+
+Files that PSPP and R read in the same way are no proof that SPSS does.

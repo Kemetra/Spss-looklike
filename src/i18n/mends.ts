@@ -15,6 +15,10 @@ const en = {
   notNumber: "Type numbers only, such as 30 or 2.5.",
   use: "Use the column as numbers",
   useColumn: (column: string) => `Use “${column}” as numbers`,
+  codesTitle: "Codes",
+  codes: (column: string, example: string) => `“${column}”, such as ${example}`,
+  codesHint: "These columns stay as they are written, because numbers would lose their zeros or their last digits. If one of them is an amount and not a code, use it as numbers.",
+  fromCodes: "Its codes became numbers.",
   same: (column: string) => `${column}: the app counts these as separate groups. Choose how the answer is written:`,
   join: "Make them one answer",
   joinColumn: (column: string, to: string) => `Make them one answer: ${column}, “${to}”`,
@@ -64,6 +68,10 @@ const ar: Texts = {
   notNumber: "اكتب أرقامًا فقط، مثل 30 أو 2.5.",
   use: "استخدم العمود كأرقام",
   useColumn: (column) => `استخدم عمود «${column}» كأرقام`,
+  codesTitle: "أكواد",
+  codes: (column, example) => `«${column}»، مثل ${example}`,
+  codesHint: "هذه الأعمدة تبقى كما هي مكتوبة، لأن الأرقام تفقد أصفارها أو آخر أرقامها. إن كان أحدها كمية وليس كودًا، فاستخدمه كأرقام.",
+  fromCodes: "أكواده أصبحت أرقامًا.",
   same: (column) => `${column}: البرنامج يعدّ هذه مجموعات مختلفة. اختر الشكل الذي تُكتب به الإجابة:`,
   join: "اجعلها إجابة واحدة",
   joinColumn: (column, to) => `اجعلها إجابة واحدة: ${column}، «${to}»`,
@@ -133,6 +141,7 @@ export function sayMended(record: MendRecord, locale: "ar" | "en"): string {
     const ways = list(record.texts.map(quote));
     return isArabic ? `إجابة واحدة كانت مكتوبة بأكثر من شكل في ${name}: ${ways} حُسبت مع ${quote(record.to)}.` : `One answer was written in several ways in ${name}: ${ways} counted as ${quote(record.to)}.`;
   }
+  if (record.given.length + record.none.length === 0) return isArabic ? `في ${name} أكواد استخدمها الباحث كأرقام، فلا يُحسب الصفر في أولها.` : `${name} holds codes that the researcher used as numbers, so a zero before them does not count.`;
   // After its number a word goes on from right to left, also when it begins with a digit.
   const given = readBeside(record.given) ? "" : list(record.given.map((a) => `${quote(a.text)} = ${isArabic ? `\u200e${a.value}\u200e\u200f` : a.value}`));
   const beside = !given && record.given.length > 0 && quote(record.given[0].text);

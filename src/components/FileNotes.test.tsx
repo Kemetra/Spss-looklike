@@ -157,3 +157,35 @@ it("names the cells that Excel could not calculate, and reads the file again", (
 it("calls columns as a spreadsheet does", () => {
   expect([1, 5, 26, 27, 52, 53, 702, 703].map(columnLetters)).toEqual(["A", "E", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]);
 });
+
+it("says what is read in another way than it stands in the file, a line for each kind, with what is lost first", () => {
+  const codes = ["id", "phone", "card", "room"].map((column) => ({ what: "codes" as const, column, example: "007", cells: 9 }));
+  show({ changes: [...codes, { what: "merged", column: "city", example: "A2:A9", cells: 7 }] });
+  const lines = [...document.querySelectorAll("li")].map((li) => li.textContent!);
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/city.*A2:A9.*7/);
+  // Long lists end in how many more there are.
+  expect(lines[1]).toMatch(/id.*007.*phone.*card/);
+  expect(lines[1]).not.toContain("room");
+  expect(lines[1]).toContain("1");
+  expect(document.querySelector("li")!.closest(".callout")!.classList).toContain("callout-warn");
+  cleanup();
+  // Nothing is lost here, so it is no warning.
+  show({ changes: codes });
+  expect(document.querySelector("li")!.closest(".callout")!.classList).not.toContain("callout-warn");
+  cleanup();
+  show({ changes: [] });
+  expect(document.querySelector("li")).toBeNull();
+});
+
+it("has words for every kind of change in both languages", () => {
+  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers"] as const;
+  for (const locale of ["ar", "en"]) {
+    localStorage.setItem("thesis-studio-locale", locale);
+    show({ changes: kinds.map((what) => ({ what, column: `c_${what}`, example: "1", cells: 1 })) });
+    expect(document.querySelectorAll("li")).toHaveLength(kinds.length);
+    for (const what of kinds) expect(document.body.textContent).toContain(`c_${what}`);
+    cleanup();
+  }
+  localStorage.removeItem("thesis-studio-locale");
+});

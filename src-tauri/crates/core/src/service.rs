@@ -49,6 +49,7 @@ use crate::security::{
     canonicalize_within, sha256_bytes, sha256_file, validate_identifier, validate_worker_count,
     MAX_HASH_BYTES,
 };
+use crate::spss_file::SpssSaved;
 use crate::table_file::{DatasetLook, Noticed, Reading};
 use crate::themes::WrittenAnswers;
 use crate::versions::{FileVersion, VersionChanges};
@@ -310,10 +311,12 @@ impl AppService {
     ) -> CoreResult<DatasetLook> {
         let file = Path::new(path);
         let (dataset, noticed) = if is_spss(file) {
-            (
-                crate::spss_file::open_sav_as(file, reading)?,
-                Noticed::default(),
-            )
+            let (dataset, changes) = crate::spss_file::look_at_sav(file, reading)?;
+            let noticed = Noticed {
+                changes,
+                ..Noticed::default()
+            };
+            (dataset, noticed)
         } else {
             look_at_table_file(file, sheet, encoding, reading)?
         };
@@ -476,7 +479,7 @@ impl AppService {
     }
 
     /// Writes the open data, with its prepared columns, as an SPSS file.
-    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<()> {
+    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<SpssSaved> {
         let data = self.open_data()?;
         if data.summary.token != token {
             return Err(CoreError::data("file_changed", ""));

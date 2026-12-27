@@ -1,6 +1,7 @@
 //! What a chosen file really is, and where the table inside it begins. A file can carry the wrong
 //! ending, come packed in a zip, have titles above the names of its columns, or have no names at all.
 
+use crate::as_written::Change;
 use crate::dataset::{file_name, is_missing, Grid, NoResult, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
 use crate::table_heads;
@@ -45,6 +46,10 @@ pub struct Reading {
     /// The columns of an SPSS file are called by their questions, and not `a1` or `sex`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub label_names: bool,
+    /// Codes such as 007 stay words, days keep their time, and two codes of SPSS with one name stay two
+    /// answers (`as_written.rs`). Kept only where the file holds something of this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub as_written: bool,
     /// The file is new here, so the app looks for the first and the last row of the table itself. Never kept.
     #[serde(skip_serializing)]
     pub propose: bool,
@@ -229,6 +234,15 @@ pub(crate) struct Table {
     pub below: usize,
 }
 
+impl Table {
+    /// What a column of the file is called. One without a name is called by its place.
+    pub(crate) fn name_of(&self, column: usize) -> String {
+        let name = self.names.get(column).map(|n| n.trim());
+        let name = name.filter(|n| !n.is_empty()).map(String::from);
+        name.unwrap_or_else(|| format!("({})", column + 1))
+    }
+}
+
 pub(crate) fn filled(row: &[String]) -> usize {
     row.iter().filter(|c| !c.is_empty()).count()
 }
@@ -321,6 +335,8 @@ pub struct Noticed {
     /// The questions seem to stand in the rows and the people in the columns.
     pub on_its_side: bool,
     pub without_result: Vec<WithoutResult>,
+    /// What is read in another way than it stands in the file.
+    pub changes: Vec<Change>,
 }
 
 /// Cells of one column that hold a formula and no result. They count as empty.
@@ -346,13 +362,11 @@ pub(crate) fn without_result(cells: &[NoResult], table: &Table) -> Vec<WithoutRe
             .push(cell.row);
     }
     let about = |((column, error), mut rows): ((usize, &str), Vec<usize>)| {
-        let name = table.names.get(column).map(|n| n.trim());
-        let name = name.filter(|n| !n.is_empty()).map(String::from);
         rows.sort_unstable();
         let cells = rows.len();
         rows.truncate(FIRST_ROWS);
         WithoutResult {
-            column: name.unwrap_or_else(|| format!("({})", column + 1)),
+            column: table.name_of(column),
             error: error.to_string(),
             cells,
             rows,
@@ -753,5 +767,6 @@ pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool, two_rows: bool) -> 
         under_one_question: 0,
         on_its_side: false,
         without_result: vec![],
+        changes: vec![],
     }
 }
