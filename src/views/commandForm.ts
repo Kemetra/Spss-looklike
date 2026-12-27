@@ -1,5 +1,6 @@
 import type { CommandForm, CommandOption, RCommand } from "../types/commands";
 import type { DataColumn } from "../types/dataAnalysis";
+import { mayBeCodes } from "./codedNumbers";
 
 /** How the person fills one option. */
 export type FieldMode = "data" | "columns" | "column" | "column_name" | "formula" | "choice" | "yes_no" | "number" | "text" | "code";
@@ -209,7 +210,7 @@ export function usedColumns(values: FormValues): string[] {
 export const usesData = (values: FormValues) => usedColumns(values).length > 0 || Object.values(values).some((v) => v.mode === "data" && v.all);
 
 /** Whether a column's numbers may be codes for groups: the question worth asking about it. */
-export const mayBeGroups = (c: DataColumn | undefined) => c?.kind === "numeric" && c.categorical;
+export const mayBeGroups = (c: DataColumn | undefined) => c !== undefined && mayBeCodes(c);
 
 /**
  * The script a filled form stands for: short, readable, and the same thing that runs.
