@@ -205,12 +205,9 @@ function preparationFor(all: Preparation, keys: Set<string>, show: (key: string)
 }
 
 /** How the answers were collected. A result from before the person said it is read by it, and its own preparation does not have it. */
-function collectedIn({ result, made }: AnalysisItem) {
+function collectedIn({ result }: AnalysisItem) {
   const design = result.preparation.design;
-  if (!design) return null;
-  const own = made?.work.preparation?.design;
-  const isOwn = own?.rows === design.rows && (own.unit === null ? null : made!.work.columns[Number(numberOf(own.unit)) - 1]) === design.unit;
-  return { rows: design.rows, by: design.unit, ...(made && { said: isOwn ? "before the calculation" : "after the calculation" }) };
+  return design ? { rows: design.rows, by: design.unit, said: design.later ? "after the calculation" : "before the calculation" } : null;
 }
 
 function settingsFile({ item, code, seeds, plan }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {

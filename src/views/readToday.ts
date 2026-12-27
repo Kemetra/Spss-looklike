@@ -19,22 +19,39 @@ const text = (work: SavedSession) => {
   return design && JSON.stringify([design.rows, design.unit && nameOf(work, design.unit), pair]);
 };
 
+/** What a result calls the columns of its request. A file of SPSS can give its questions as names, and `columns` has the short ones. */
+function calledIn({ outcome, group, second, model, structure, tables }: DataAnalysisResult, { request }: Made): Map<string, string> {
+  const names = new Map<string, string>();
+  const put = (key?: string | null, name?: string | null) => void (key && name && names.set(key, name));
+  for (const { label } of tables.flatMap((t) => t.rows)) if (label.names.length === 1) put(label.key, label.names[0]);
+  request.structure?.constructs.forEach((c, i) => c.items.forEach((key, j) => put(key, structure?.constructs[i]?.items[j])));
+  request.model?.mediators.forEach((key, i) => put(key, model?.mediators[i]));
+  put(request.model?.focal, model?.focal);
+  put(request.model?.moderator, model?.moderator);
+  put(request.outcome, outcome);
+  put(request.group, group);
+  put(request.second, second);
+  return names;
+}
+
 /**
  * The columns of a request that say the same about everybody in a place. A score does when all of its items do, and every
  * form of a column does when the column itself does. A form alone, such as one of its choices, says nothing of the others.
  */
-function samePlaces({ request, work }: Made, now: SavedSession, same: string[]): [string, string][] {
+function samePlaces(result: DataAnalysisResult, made: Made, now: SavedSession, same: string[]): [string, string][] {
+  const { request, work } = made;
+  const called = calledIn(result, made);
   const forms = new Set(same.map((key) => formOf(now, key)));
   const axisOf = (key: string) => work.preparation?.axes.find((a) => a.key === key.replace(/[abdg]$/, ""));
   const isSame = (key: string): boolean => axisOf(key)?.items.every(isSame) ?? (forms.has(formOf(work, key)) || forms.has(`V“${nameOf(work, key)}”`));
   const asked = new Set<string>();
   // Which people take part, what counts as no answer and the shares to weigh by are no part of the question.
   withKeys({ ...request, only: undefined, more: undefined, missingCodes: [] }, (key) => (asked.add(key), key));
-  return [...asked].filter(isSame).map((key) => [key, axisOf(key)?.name ?? nameOf(work, key)]);
+  return [...asked].filter(isSame).map((key) => [key, axisOf(key)?.name ?? called.get(key) ?? nameOf(work, key)]);
 }
 
 /** What the engine would say of the rows of this result, had it known the answer; null where only a new calculation can tell. */
-function toldOf(made: Made, now: SavedSession, before: Notes): { design: DesignRecord; notes: Notes } | null {
+function toldOf(result: DataAnalysisResult, made: Made, now: SavedSession): { design: DesignRecord; notes: Notes } | null {
   const { request, work } = made;
   const { design: answer, joined } = now.preparation ?? {};
   // Two people in one row were one row of these data already.
@@ -47,7 +64,7 @@ function toldOf(made: Made, now: SavedSession, before: Notes): { design: DesignR
   const unit = design.unit && nameOf(now, design.unit);
   const { units = 0, shared = 0, same } = (!wasPairs && now.together) || {};
   const told = (...notes: [string, string[], string[]][]) => ({
-    design: { rows: design.rows, unit: unit || null, units, shared },
+    design: { rows: design.rows, unit: unit || null, units, shared, later: true as const },
     notes: notes.map(([code, keys, names]) => ({ code, detail: { key: keys.join("|"), names } })) as Notes,
   });
   if (design.rows === "apart" || rows === "own") return told();
@@ -66,9 +83,9 @@ function toldOf(made: Made, now: SavedSession, before: Notes): { design: DesignR
     return told(by(isFew ? "rows_may_share" : "rows_not_apart"));
   }
   if (!isApart) return level ? told(by("places_ignored")) : told();
-  const about = same && samePlaces(made, now, same);
+  const about = same && samePlaces(result, made, now, same);
   // Without the list of such columns, what the engine found before still stands.
-  const kept = about ? [] : before.filter((n) => n.code === NONE_OF_THESE);
+  const kept = about ? [] : result.notes.filter((n) => n.code === NONE_OF_THESE);
   const read = about?.length ? told([NONE_OF_THESE, about.map(([key]) => key), about.map(([, name]) => name)], by("places_ignored")) : told(by("places_ignored"));
   return { ...read, notes: [...kept, ...read.notes] };
 }
@@ -82,7 +99,7 @@ const known = new WeakMap<DataAnalysisResult, { said: string; result: DataAnalys
  */
 export function readToday(item: Step, now: SavedSession | null): Step {
   if (!now || !text(now) || text(now) === text(item.made.work)) return item;
-  const told = toldOf(item.made, now, item.result.notes);
+  const told = toldOf(item.result, item.made, now);
   if (!told) return item;
   const said = JSON.stringify(told);
   const before = known.get(item.result);

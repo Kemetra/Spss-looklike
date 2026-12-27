@@ -31,7 +31,7 @@ describe("a result from before the person said how the answers were collected", 
     expect(codes(read)).toEqual(["rows_not_apart"]);
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
     expect(read.result.tables).toBe(before.result.tables);
-    expect(read.result.preparation.design).toEqual({ rows: "pairs", unit: "Branch", units: 60, shared: 120 });
+    expect(read.result.preparation.design).toEqual({ rows: "pairs", unit: "Branch", units: 60, shared: 120, later: true });
     // The list keeps what was calculated, and so does the way to calculate it again.
     expect(codes(before)).toEqual([]);
     expect(read.made).toBe(before.made);
@@ -75,6 +75,8 @@ describe("a result from before the person said how the answers were collected", 
     for (const before of [work(undefined, undefined, { columns }), work(design, undefined, { columns })]) {
       const was = readToday(welch(before), inSchools);
       expect(codes(was)).toEqual(["rows_not_apart"]);
+      // Twelve is the number of the schools.
+      expect(was.result.preparation.design).toMatchObject({ rows: "pairs", unit: "Branch", units: 0 });
       expect(buildReport(was.result, "en").paragraphs.join("\n")).toContain("The rows of this file are pairs: people of one “Branch”");
       // A result that allows for the pairs is left with the schools.
       expect(codes(readToday(step("welch", { analysis: "nested", outcome: "V3", group: "V2" }, before), inSchools))).toEqual(["places_ignored"]);
@@ -105,6 +107,36 @@ describe("a result from before the person said how the answers were collected", 
     const found = welch(work(PLACES), ["same_for_place", "places_ignored"]);
     expect(codes(readToday(found, work({ rows: "places", unit: null })))).toEqual(["same_for_place", "places_ignored"]);
     expect(codes(readToday(found, work({ rows: "apart", unit: null })))).toEqual([]);
+  });
+
+  it("knows a column whose question is its name in the result, as in a file of SPSS", () => {
+    const places = (columns: string[], ...same: string[]) => work(PLACES, { units: 12, shared: 120, same }, { columns });
+    const names = ["type", "school", "calm", "trust", "effort"];
+    // The file calls the column "type", and the tables, the findings and the decision call it "Kind of school".
+    const asked: [name: string, request: Partial<DataAnalysisRequest>, patch: Partial<DataAnalysisResult>, key: string, called: string][] = [
+      ["welch", { outcome: "V3", group: "V1" }, { group: "Kind of school" }, "V1", "Kind of school"],
+      ["welch", { outcome: "V3", group: "V4" }, { outcome: "How calm are you?" }, "V3", "How calm are you?"],
+      ["two_way", { outcome: "V3", group: "V4", second: "V1" }, { second: "Kind of school" }, "V1", "Kind of school"],
+      ["mediation", { outcome: "V3", model: { focal: "V4", mediators: ["V5", "V1"], moderator: null, serial: false } }, { model: { ...results.mediation.model!, mediators: ["Effort", "Kind of school"] } }, "V1", "Kind of school"],
+      ["mediation", { outcome: "V3", model: { focal: "V1", mediators: ["V5"], moderator: null, serial: false } }, { model: { ...results.mediation.model!, focal: "Kind of school" } }, "V1", "Kind of school"],
+      ["moderation", { outcome: "V3", model: { focal: "V4", mediators: [], moderator: "V1", serial: false } }, { model: { ...results.moderation.model!, moderator: "Kind of school" } }, "V1", "Kind of school"],
+      ["pls", { structure: { constructs: [{ name: "A", items: ["V3", "V1"] }], paths: [] } as unknown as DataAnalysisRequest["structure"] }, { structure: { ...results.pls.structure!, constructs: [{ ...results.pls.structure!.constructs[0], items: ["How calm are you?", "Kind of school"] }] } }, "V1", "Kind of school"],
+    ];
+    for (const [name, request, patch, key, called] of asked) {
+      const old = step(name, { analysis: results[name].analysis, ...request } as Partial<DataAnalysisRequest>, work(undefined, undefined, { columns: names }));
+      const read = readToday({ ...old, result: { ...old.result, ...patch } } as Step, places(names, key));
+      expect(read.result.notes[0], `${name} ${called}`).toEqual({ code: "same_for_place", detail: { key, names: [called] } });
+    }
+    // The rows of a table have the names of the others.
+    const label = results.regression.tables.flatMap((t) => t.rows.map((r) => r.label)).find((l) => /^V\d+$/.test(l.key) && l.names.length === 1)!;
+    const many = Array.from({ length: 40 }, (_, i) => `q${i + 1}`);
+    const old = step("regression", { outcome: "V39", variables: [label.key] }, work(undefined, undefined, { columns: many }));
+    const now = work({ rows: "places", unit: "V40" }, { units: 12, shared: 120, same: [label.key] }, { columns: many });
+    expect(readToday(old, now).result.notes[0].detail.names).toEqual(label.names);
+    // So nothing of it decides, although the names differ.
+    const groups = step("welch", { outcome: "V3", group: "V1" }, work(undefined, undefined, { columns: names }));
+    expect(groups.result.group).not.toBe("type");
+    expect(findingsOf(readToday(groups, places(names, "V1")).result, "en").every((f) => f.withheld)).toBe(true);
   });
 
   it("warns about one group of the file, whose rows only a new calculation can count", () => {

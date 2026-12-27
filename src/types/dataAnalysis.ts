@@ -238,6 +238,8 @@ export interface DesignRecord {
   shared: number;
   /** Of the data only: the columns that say the same about everybody in a place, such as the type of a school. */
   same?: string[];
+  /** Set where a result is read by an answer that the person gave after it was calculated. No file holds it. */
+  later?: true;
 }
 
 /** What the person decided about the answers. Mirrors `prepare.rs`. */

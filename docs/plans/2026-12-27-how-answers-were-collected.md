@@ -112,7 +112,7 @@ The other rules (kinds of columns, how many columns) still stand in `analysisCho
   answer is not taken for a property of the place, and a code with two rows each is a sign also without a column of roles.
 - `studyDesign.test.ts`, `decisions.test.ts`, `limitsStay.test.ts`: the decision, the chapter, the slides, the summary, the
   questions of the committee, the answers to comments and the comparison with earlier studies.
-- `rows_told.json`: what the engine says of each of the 54 analyses for nine answers. `design_tests.rs` holds the engine to it, and
+- `rows_told.json`: what the engine says of each of the 54 analyses for ten answers. `design_tests.rs` holds the engine to it, and
   `readToday.test.ts` holds the reading of older results to it. The same file has the cases above for older results.
 - `repeat.test.ts`: what is said when an analysis is repeated on a file that was collected in another way.
 - `e2e/study_design.py`: the whole journey in the app, in both languages.

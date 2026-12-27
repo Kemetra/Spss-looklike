@@ -206,17 +206,17 @@ describe("a pack of evidence", () => {
   });
 
   it("tells how the answers were collected, and whether the person said so before the calculation", () => {
-    const collected = (own: object | undefined, record: object | undefined, patch: Partial<AnalysisItem> = {}) => {
+    const collected = (own: object | undefined, record: object | undefined) => {
       const result = { ...results.welch, preparation: { ...results.welch.preparation, ...(record && { design: record }) } } as DataAnalysisResult;
-      const one = item("welch", { made: made(own && { design: own }), result, ...patch });
+      const one = item("welch", { made: made(own && { design: own }), result });
       return JSON.parse(file(packFiles(ask([one], { chapter: null })), "results/01/settings.json")).collected;
     };
     const pairs = { rows: "pairs", unit: "Column 5", units: 60, shared: 120 };
     expect(collected({ rows: "pairs", unit: "V5" }, pairs)).toEqual({ rows: "pairs", by: "Column 5", said: "before the calculation" });
-    expect(collected({ rows: "apart", unit: null }, { ...pairs, rows: "apart", unit: null })).toEqual({ rows: "apart", by: null, said: "before the calculation" });
-    for (const own of [undefined, { rows: "apart", unit: null }, { rows: "pairs", unit: "V6" }]) expect(collected(own, pairs)).toMatchObject({ rows: "pairs", said: "after the calculation" });
+    // A file of SPSS can give its questions as names.
+    expect(collected({ rows: "pairs", unit: "V5" }, { ...pairs, unit: "Which branch do you work in?" })).toMatchObject({ by: "Which branch do you work in?", said: "before the calculation" });
+    expect(collected(undefined, { ...pairs, later: true })).toMatchObject({ rows: "pairs", said: "after the calculation" });
     expect(collected(undefined, undefined)).toBeNull();
-    expect(collected(undefined, pairs, { made: null })).toEqual({ rows: "pairs", by: "Column 5" });
   });
 
   it("lists every result, and why one has no code", () => {

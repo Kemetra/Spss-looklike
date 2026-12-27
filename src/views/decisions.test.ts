@@ -103,6 +103,11 @@ it("tells an older result that rows go together, and nothing where its analysis 
   expect(since("descriptives", silent, design("pairs", "V4"))).toEqual(["design"]);
   expect(since("nested", silent, design("places", "V4"))).toEqual([]);
   expect(since("trend_change", silent, design("pairs", "V4"))).toEqual([]);
+  // The place is the same column where another saving of the file has its columns in another order.
+  const [a, b, c, d, ...rest] = COLUMNS;
+  const moved = work([d, a, b, c, ...rest], { design: { rows: "places", unit: "V1" } });
+  expect(since("nested", design("places", "V4"), moved)).toEqual([]);
+  expect(since("nested", design("places", "V4"), work([d, a, b, c, ...rest], { design: { rows: "places", unit: "V4" } }))).toEqual(["design"]);
   // Two people in one row are no two rows.
   const joined = { unit: "V4", role: "V3", first: "a", second: "b" };
   const inOne = (d?: "pairs") => work(COLUMNS, { joined, ...(d && { design: { rows: d, unit: "V4" } }) });

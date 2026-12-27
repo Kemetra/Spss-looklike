@@ -49,6 +49,10 @@ the results chapter, and in the evidence pack, which also holds the exact text o
 answers leaves out a text that names what people answered, keeps its fingerprint, and says so. The words of a request, which
 can be a comment of the supervisor, are in no pack; the exact text of such a plan is left out for the same reason.
 
+The answer to [how the answers were collected](2026-12-27-how-answers-were-collected.md) is a part of the preparation, so the
+locked text has it. Whoever gives it only after the plan has changed nothing in the plan, because the app asks for it at any
+time. Another answer than the one in the plan is a difference.
+
 ## Results of older calculation rules
 
 `src/views/engineRules.ts` says which analyses each change of the rules could reach. A result of older rules whose numbers

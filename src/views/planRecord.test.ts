@@ -110,6 +110,16 @@ describe("a result beside the plan", () => {
     expect(says(ran(asked, AFTER, work({}, { axes: [axis(["V1", "V3", "V4"])], missing: [{ column: "V5", value: 99 }] })), plan)).toEqual(["planned"]);
   });
 
+  it("is as planned when only the plan came before the answer to how the answers were collected", async () => {
+    const collected = (rows?: "apart" | "pairs" | "places") => work({}, rows && { design: { rows, unit: rows === "apart" ? null : "V5" } });
+    const before = await locked([GROUPS]);
+    for (const rows of ["apart", "pairs", "places"] as const) expect(says(ran(GROUPS, AFTER, collected(rows)), before), rows).toEqual(["planned"]);
+    // Another answer than the one in the plan is a change of the plan.
+    const pairs = await locked([GROUPS], {}, collected("pairs"));
+    expect(says(ran(GROUPS, AFTER, collected("pairs")), pairs)).toEqual(["planned"]);
+    for (const rows of ["apart", "places", undefined] as const) expect(says(ran(GROUPS, AFTER, collected(rows)), pairs), rows).toEqual(["changed", "design "]);
+  });
+
   it("knows a scale that was made again, and one of another kind under the same key", async () => {
     const axis = (key: string, name: string, items: string[]): Axis => ({ key, name, items, reversed: [], min: 1, max: 5, minAnswered: 1 }) as Axis;
     const asked = (key: string) => request("correlation", { variables: [key, "V1"] });
