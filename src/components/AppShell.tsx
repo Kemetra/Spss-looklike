@@ -9,6 +9,7 @@ import { planningText } from "../i18n/planning";
 import { scriptText } from "../i18n/scripts";
 import { thesisMapText } from "../i18n/thesisMap";
 import { shortNameById, shortName } from "../study/names";
+import hoopoe from "../../src-tauri/icons/source/head.svg";
 import {
   GROUP_LABELS,
   STATE_LABELS,
@@ -162,10 +163,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       </a>
       <header className="topbar">
         <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" />
-            <path d="M9 22v-5M16 22V10M23 22v-8" />
-          </svg>
+          <img className="brand-mark" src={hoopoe} alt="" width={28} height={28} />
           <span dir="ltr">{t.appName}</span>
         </div>
         {fileMenu}
