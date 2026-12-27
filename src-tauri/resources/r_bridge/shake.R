@@ -17,9 +17,10 @@ outside_box <- function(x, times) {
   x < q[[1L]] - reach | x > q[[2L]] + reach
 }
 
-# One way: its number, the 95% interval, p, and the direction (1, -1, or 0 when there is none).
-way <- function(estimate = NA_real_, low = NA_real_, high = NA_real_, p = NA_real_, direction = 0) {
-  list(estimate = estimate, ci_low = low, ci_high = high, p = p, direction = direction)
+# One way: its number, its interval, p, and the direction (1, -1, or 0 when there is none). `other`: of a
+# test to one side, the p of the side that the answers do not lean to.
+way <- function(estimate = NA_real_, low = NA_real_, high = NA_real_, p = NA_real_, direction = 0, other = 1 - p) {
+  list(estimate = estimate, ci_low = low, ci_high = high, p = p, direction = direction, other = other)
 }
 
 # The typical difference between a person of one group and a person of the other (Hodges and
@@ -33,7 +34,7 @@ typical_difference <- function(a, b) {
   pairs <- length(a) * length(b)
   spread <- pairs / total * (total * (total + 1) / 12 - tie_sum(ranks) / (12 * (total - 1)))
   # The share of all pairs left outside at each end.
-  cut <- max(0, (pairs / 2 - qnorm(0.975) * sqrt(spread)) / pairs)
+  cut <- max(0, (pairs / 2 - qnorm(ENDS[[2L]]) * sqrt(spread)) / pairs)
   at <- max(1L, floor(cut * length(gaps)))
   c(median(gaps), gaps[[at]], gaps[[length(gaps) + 1L - at]])
 }
@@ -47,6 +48,7 @@ shake_groups <- function(data) {
   k <- length(levels)
   if (k < 2L) fail("need_two_groups", gv)
   if (k > 20L) fail("too_many_groups", gv)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two", gv)
   if (is_constant(y)) fail("constant_column", yv)
   g <- factor(data[[gv]], levels = levels)
   if (any(table(g) < 2)) fail("group_too_small", level_ref(gv, levels[[which(table(g) < 2)[[1L]]]]))
@@ -71,16 +73,18 @@ shake_groups <- function(data) {
       }
       pairs <- n[[1L]] * n[[2L]]
       above <- sums[[1L]] - n[[1L]] * (n[[1L]] + 1) / 2 - pairs / 2
-      p <- if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else two_sided(above / sqrt(spread * pairs / total))
+      p <- if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else chance_of(above / sqrt(spread * pairs / total))
       typical <- typical_difference(y[g == levels[[1L]]], y[g == levels[[2L]]])
-      return(way(typical[[1L]], typical[[2L]], typical[[3L]], p, sign(above)))
+      # Half a step further leaves out the order that was seen, which counts on both sides.
+      other <- 1 - if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]] + sign(above) / 2) else p
+      return(way(typical[[1L]], typical[[2L]], typical[[3L]], p, sign(above), other))
     }
     s <- as.numeric(tapply(y, g, function(x) if (is_constant(x)) 0 else sd(x)))
     if (all(s == 0)) return(way())
     if (k == 2L) {
-      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = test == "equal")
+      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = test == "equal", conf.level = LEVEL)
       gap <- tt$estimate[[1L]] - tt$estimate[[2L]]
-      return(way(gap, tt$conf.int[[1L]], tt$conf.int[[2L]], tt$p.value, sign(gap)))
+      return(way(gap, tt$conf.int[[1L]], tt$conf.int[[2L]], tt$p.value * SIDES / 2, sign(gap)))
     }
     if (test == "welch" && any(s == 0)) return(way())
     a <- anova(lm(y ~ g))
@@ -115,7 +119,7 @@ shake_pair <- function(data) {
 shake_regression <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
-  data <- complete_rows(data[c(yv, xs)])
+  data <- complete_or_means(data[c(yv, xs)], opts$categorical)
   y <- data[[yv]]
   if (length(y) < 3L) fail("too_few_rows")
   if (is_constant(y)) fail("constant_column", yv)
@@ -175,7 +179,7 @@ shake_regression <- function(data) {
       if (any(free < 1e-8)) return(way())
       sqrt(sum((weights * e / free)^2))
     }
-    half <- qt(0.975, df) * se
+    half <- qt(ENDS[[2L]], df) * se
     way(b, b - half, b + half, 2 * pt(-abs(b / se), df), sign(b))
   }
   put_ways(if (identical(opts$errors, "hc3")) c("hc3", "usual") else c("usual", "hc3"), people, sets, try_way)
@@ -196,6 +200,10 @@ put_ways <- function(tests, people, sets, try_way) {
     found <- try_way(test, keep, set)
     if (!is.finite(found$p)) found$p <- NA_real_
     ways[[length(ways) + 1L]] <- c(found, list(test = test, rule = rule, set = paste(set, collapse = "|"), n = sum(keep)))
+  }
+  # To one side, every way asks about the side of the main one.
+  if (SIDES == 1L) for (i in seq_along(ways)) {
+    if (ways[[i]]$direction * ways[[1L]]$direction < 0) ways[[i]]$p <- ways[[i]]$other
   }
   get <- function(name) unlist(lapply(ways, `[[`, name))
   p <- get("p")

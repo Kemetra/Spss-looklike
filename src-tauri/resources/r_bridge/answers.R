@@ -206,7 +206,7 @@ many_answers <- function(data) {
         b <- fit$b[[i, j]]
         se <- sqrt(V[i, i])
         w <- (b / se)^2
-        half <- if (v == "constant") NA_real_ else qnorm(0.975) * se
+        half <- if (v == "constant") NA_real_ else qnorm(ENDS[[2L]]) * se
         row <- if (grepl("=", name, fixed = TRUE)) paste(v, name, sep = "|") else name
         put("unordered_coefficients", paste(refs[[j + 1L]], row, sep = "|"), b = b, se = se, wald = w, df = 1, p = pchisq(w, 1, lower.tail = FALSE),
           odds = exp(b), odds_low = exp(b - half), odds_high = exp(b + half))

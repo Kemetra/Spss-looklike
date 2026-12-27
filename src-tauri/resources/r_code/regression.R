@@ -34,7 +34,7 @@ if (robust) {
     data.frame(f = wald, df1 = p, df2 = n - p - 1, p = pf(wald, p, n - p - 1, lower.tail = FALSE), row.names = "HC3"))
 }
 se <- sqrt(diag(V))
-half <- qt(0.975, n - p - 1) * se
+half <- qt(ENDS[[2]], n - p - 1) * se
 # <<VIF يبيّن تداخل العوامل مع بعضها|VIF shows how much the factors overlap>>
 vif <- if (p > 1) diag(solve(cor(X))) else 1
 result("coefficients", "<<أثر كل عامل|Each factor>>", data.frame(

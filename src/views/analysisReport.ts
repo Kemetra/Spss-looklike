@@ -464,7 +464,16 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
-  return sayLevelIn(reportOf(given, locale, all), given);
+  const report = sayLevelIn(reportOf(given, locale, all), given);
+  const percent = intervalPercent(given);
+  if (percent === 95) return report;
+  // A drawing is explained later, in words that do not know the result.
+  const levelled = (figures: ReportFigure[]) => figures.map((f) => (f.type === "forest" ? { ...f, percent } : f));
+  return {
+    ...report,
+    ...(report.figures && { figures: levelled(report.figures) }),
+    ...(report.more?.figures && { more: { ...report.more, figures: levelled(report.more.figures) } }),
+  };
 }
 
 function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): AnalysisReport {
@@ -1160,13 +1169,15 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `عندما يكون «${question.factor}» ${arTo} بدلًا من ${arFrom}${alike ? "، مع تساوي باقي العوامل" : ""}، يكون المتوسط المتوقع لـ«${outcome}» ${b < 0 ? "أقل" : "أعلى"} بمقدار ${size} (فترة الثقة 95% للفرق: ${interval[1]}).`,
     );
     say(`The expected average is ${before} at ${from}, and ${after} at ${to}.`, `المتوسط المتوقع عند ${arFrom} هو ${before}، وعند ${arTo} هو ${after}.`);
-    if (low <= 0 && high >= 0) {
-      say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
+    const sure = isClear(result, low, high, at(answer, 0, "p"));
+    if (!sure) {
+      if (intervalDecides(result)) say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
+      else say("p is not below .05, so there may be no difference, or one in the other direction.", "القيمة الاحتمالية ليست أقل من \u200e.05\u200e، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
     }
     const limit = question.matters;
     if (limit !== null) {
       const l = ltr(String(limit), locale);
-      if (low >= limit || high <= -limit) {
+      if (sure && (low >= limit || high <= -limit)) {
         say(`The difference matters: the whole interval is beyond ${l}, the smallest difference you care about.`, `الفرق مهم: فترة الثقة كلها أكبر من ${l}، وهو أصغر فرق يهمك.`);
       } else if (low > -limit && high < limit) {
         say(`The difference is too small to matter: the whole interval is within ${l}, the smallest difference you care about.`, `الفرق أصغر من أن يهمك: فترة الثقة كلها أقل من ${l}، وهو أصغر فرق يهمك.`);
@@ -1280,6 +1291,14 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
+    means_filled: (x) => [
+      `Missing answers that got the mean of their column: ${x}. This keeps these people, but the answers look closer together than they are, so relationships can come out weaker and p-values too small.`,
+      `عدد الإجابات الناقصة التي أخذت متوسط عمودها: ${ltr(x, locale)}. وبذلك يبقى هؤلاء الأشخاص في الحساب، لكن الإجابات تبدو أقرب إلى بعضها من حقيقتها، فقد تظهر العلاقات أضعف والقيم الاحتمالية أصغر مما يجب.`,
+    ],
+    many_filled: (x) => [
+      `More than 5% of the answers in one column were filled with its mean: ${x}. That is too many for this way. Compare with the result without these people${result.analysis === "regression" ? ", or use the regression that fills missing answers many times" : ""}.`,
+      `أُكمل أكثر من 5% من إجابات أحد الأعمدة بمتوسطه: ${x}. وهذا كثير على هذه الطريقة. قارن بالنتيجة بعد استبعاد هؤلاء الأشخاص${result.analysis === "regression" ? "، أو استخدم الانحدار الذي يكمل الإجابات الناقصة مرات كثيرة" : ""}.`,
+    ],
     most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
     far_value: (x) => [`This value is very far from all the others: ${x}. Check it in your file, because one such value can change the whole result.`, `هذه القيمة بعيدة جدًا عن كل القيم الأخرى: ${x}. راجعها في ملفك، لأن قيمة واحدة كهذه يمكن أن تغيّر النتيجة كلها.`],
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
@@ -1476,6 +1495,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
   ];
+  if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
     const many = L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
@@ -1621,7 +1641,6 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
         `الخطأ المعياري وفترات الثقة بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
       ]),
     );
-    if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
     const lost = leftOutSamples(result, (s) => ltr(s, locale));
     if (lost) footnotes.push(L(lost));
     if (find("pls_quality")) {
@@ -1881,6 +1900,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     ...(drawnTimes && ["mediation", "pls", "sem"].includes(result.analysis)
       ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
       : []),
+    ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
     ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,
     ...(typed || !hash ? [] : [[L(["Fingerprint of the file", "بصمة الملف"]), ltr(hash, locale)] as [string, string]]),

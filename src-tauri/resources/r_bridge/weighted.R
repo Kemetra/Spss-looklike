@@ -99,7 +99,7 @@ weighted <- function(data) {
   for (v in opts$numeric) {
     x <- data[[v]]
     enough(v, x)
-    half <- qt(0.975, sum(!is.na(x)) - 1)
+    half <- qt(ENDS[[2L]], sum(!is.na(x)) - 1)
     m <- weighted_mean(x, w)
     put("weighted_means", v, n = sum(!is.na(x)), plain_mean = mean(x, na.rm = TRUE), weighted_mean = m$mean, se = m$se,
       ci_low = m$mean - half * m$se, ci_high = m$mean + half * m$se)
@@ -114,7 +114,7 @@ weighted <- function(data) {
     enough(v, x)
     levels <- sort(unique(x[!is.na(x)]))
     if (length(levels) > 20L) fail("too_many_groups", v)
-    half <- qt(0.975, sum(!is.na(x)) - 1)
+    half <- qt(ENDS[[2L]], sum(!is.na(x)) - 1)
     for (l in levels) {
       p <- weighted_mean(as.numeric(x == l), w)
       # On the scale of the logit, so that the interval stays between 0 and 100.
@@ -141,7 +141,7 @@ weighted_groups <- function(v, x, g, w) {
   m <- vapply(each, function(e) e$mean, 0)
   V <- spread_of(vapply(each, function(e) e$z, numeric(n)))
   df <- sum(!is.na(x)) - k
-  half <- qt(0.975, df)
+  half <- qt(ENDS[[2L]], df)
   for (i in seq_len(k)) {
     here <- g == levels[[i]] & !is.na(x)
     se <- sqrt(V[i, i])

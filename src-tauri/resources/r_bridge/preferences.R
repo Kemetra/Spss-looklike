@@ -16,7 +16,7 @@ preferences <- function(data) {
   }
   fit <- worth_fit(stages)
   worth <- exp(fit$b) / sum(exp(fit$b))
-  half <- qt(0.975, stages$people - 1) * fit$se
+  half <- qt(ENDS[[2L]], stages$people - 1) * fit$se
   for (i in order(-signif(worth, 12L))) {
     put("worths", refs[[i]], worth_percent = 100 * worth[[i]], strength = fit$b[[i]], se = fit$se[[i]], ci_low = fit$b[[i]] - half[[i]], ci_high = fit$b[[i]] + half[[i]])
   }

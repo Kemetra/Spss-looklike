@@ -131,7 +131,7 @@ counts <- function(data) {
     D <- cbind(1, imagine(f$X, s))
     mu <- exp(drop(D %*% best$b) + offset)
     slope <- drop(crossprod(D, mu)) / sum(mu)
-    half <- qnorm(0.975) * sqrt(sum(slope * drop(best$V %*% slope)))
+    half <- qnorm(ENDS[[2L]]) * sqrt(sum(slope * drop(best$V %*% slope)))
     put("count_scenes", s$row, at_value = s$at, count = mean(mu), count_low = mean(mu) * exp(-half), count_high = mean(mu) * exp(half))
   }
 

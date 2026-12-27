@@ -1,3 +1,4 @@
+import { isClear } from "./chosenSettings";
 import { OTHERS } from "./factorWords";
 import { leftOutSamples } from "./lostSamples";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
@@ -325,7 +326,7 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
       const d = at(gap, 0, "diff") ?? 0;
       const [low, high] = [at(gap, 0, "ci_low") ?? 0, at(gap, 0, "ci_high") ?? 0];
       const limits = range(gap, 0, "diff", "limit_low", "limit_high") ?? "";
-      if (low > 0 || high < 0) {
+      if (isClear(result, low, high, at(gap, 0, "p"))) {
         const [more, less] = d > 0 ? [first, second] : [second, first];
         say(
           `${quote(more)} gives ${num("diff", Math.abs(d))} more than ${quote(less)} on average (95% interval of the difference ${range(gap, 0, "diff")}).`,

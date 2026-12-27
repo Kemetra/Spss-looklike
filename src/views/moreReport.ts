@@ -1,3 +1,4 @@
+import { isClear } from "./chosenSettings";
 import { MANOVA_TABLES, MANOVA_TITLE, MANOVA_WORDS, describeManova, manovaRow } from "./manovaReport";
 import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
@@ -334,7 +335,7 @@ function describeTwice({ result, say, warn, foot, quote, find, notes, num, pText
     }
   }
   const [diff, low, high] = ["diff", "ci_low", "ci_high"].map((c) => at(gap, 0, c) ?? 0);
-  if (gap && (low > 0 || high < 0)) {
+  if (gap && isClear(result, low, high, at(gap, 0, "p"))) {
     say(
       `Everyone together moved: the average of ${quote(second)} is ${diff < 0 ? "higher" : "lower"} by ${num("diff", Math.abs(diff))}. A correlation alone does not show this.`,
       `تحرك الجميع معًا: متوسط ${quote(second)} ${diff < 0 ? "أعلى" : "أقل"} بمقدار ${num("diff", Math.abs(diff))}. ومعامل الارتباط وحده لا يُظهر ذلك.`,

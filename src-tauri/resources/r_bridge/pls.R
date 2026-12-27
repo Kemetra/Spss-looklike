@@ -204,7 +204,7 @@ pls <- function(data) {
   made <- pls_made_of_axes()
   m <- if (is.null(made)) read_pls_model() else made$above
   keys <- rownames((if (is.null(made)) m else made$below)$member)
-  data <- complete_rows(data[c(keys, opts[["group"]])])
+  data <- complete_or_means(data[c(keys, opts[["group"]])], opts[["group"]])
   group <- if (!is.null(opts[["group"]])) data[[opts[["group"]]]]
   data <- data[keys]
   n <- nrow(data)

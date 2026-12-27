@@ -962,6 +962,31 @@ it("begins each new analysis with the choices of the thesis, and leaves the pers
   act(() => changeLook(DEFAULT_LOOK));
 });
 
+it("begins with the level of the thesis, and keeps one that the person chose", async () => {
+  const s = await opened();
+  const level = () => s.current.choices.level;
+  act(() => changeLook({ level: 99 }));
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(level()).toBe(99);
+  act(() => s.current.change({ level: 90 }));
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(level()).toBe(90);
+  act(() => s.current.change({ kind: "regression" }));
+  expect(level()).toBe(99);
+  act(() => changeLook(DEFAULT_LOOK));
+});
+
+it("begins another analysis without what was chosen for one question", async () => {
+  const s = await opened();
+  const own = () => [s.current.choices.oneSided, s.current.choices.corrected, s.current.choices.seed, s.current.choices.factorScheme];
+  act(() => s.current.change({ kind: "pls" }));
+  act(() => s.current.change({ oneSided: true, corrected: true, seed: "7", factorScheme: true }));
+  act(() => s.current.change({ kind: "pls", chosen: ["V1"] }));
+  expect(own()).toEqual([true, true, "7", true]);
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(own()).toEqual([false, false, "", false]);
+});
+
 it("puts two measurements into one new file, where what was decided about the first holds for both", async () => {
   const { s, openFile, list } = await withList();
   await openFile("/pre.csv", "one");

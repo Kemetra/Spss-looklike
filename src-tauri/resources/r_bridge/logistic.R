@@ -79,7 +79,7 @@ put_auc <- function(p, y) {
   below <- 1 - (all[m + seq_len(n)] - rank(without)) / m
   auc <- mean(above)
   se <- if (m > 1L && n > 1L) sqrt(var(above) / m + var(below) / n) else NA_real_
-  ci <- if (is.finite(se) && auc < 1 && auc > 0) pmin(1, pmax(0, auc + c(-1, 1) * qnorm(0.975) * se)) else c(NA_real_, NA_real_)
+  ci <- if (is.finite(se) && auc < 1 && auc > 0) pmin(1, pmax(0, auc + c(-1, 1) * qnorm(ENDS[[2L]]) * se)) else c(NA_real_, NA_real_)
   put("auc", "auc", value = auc, se = se, ci_low = ci[[1L]], ci_high = ci[[2L]])
 }
 
@@ -145,7 +145,7 @@ logistic <- function(data) {
   se <- sqrt(diag(fit$V))
   put_line <- function(name, column = "") {
     b <- fit$b[[name]]
-    half <- qnorm(0.975) * se[[name]]
+    half <- qnorm(ENDS[[2L]]) * se[[name]]
     w <- (b / se[[name]])^2
     put("logit_coefficients", if (grepl("=", name, fixed = TRUE)) paste(column, name, sep = "|") else name, b = b, se = se[[name]], wald = w, df = 1, p = pchisq(w, 1, lower.tail = FALSE),
       odds = exp(b), odds_low = if (name == "constant") NA_real_ else exp(b - half), odds_high = if (name == "constant") NA_real_ else exp(b + half))
@@ -169,7 +169,7 @@ logistic <- function(data) {
     slope <- drop(crossprod(D, p * (1 - p))) / n
     spread <- sqrt(sum(slope * drop(fit$V %*% slope)))
     m <- mean(p)
-    ci <- plogis(qlogis(m) + c(-1, 1) * qnorm(0.975) * spread / (m * (1 - m)))
+    ci <- plogis(qlogis(m) + c(-1, 1) * qnorm(ENDS[[2L]]) * spread / (m * (1 - m)))
     put("chances", name, at_value = if (length(columns) == 1L && !xs[[i]] %in% opts$categorical) value else NA_real_,
       chance_percent = 100 * m, low_percent = 100 * ci[[1L]], high_percent = 100 * ci[[2L]])
   }

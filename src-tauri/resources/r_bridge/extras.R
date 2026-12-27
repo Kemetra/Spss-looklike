@@ -191,7 +191,7 @@ importance <- function(data) {
   if (nrow(boot) < samples / 2) fail("too_few_rows")
   top <- max.col(boot, ties.method = "first")
   for (j in order(-shares)) {
-    ci <- quantile(boot[, j], c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- quantile(boot[, j], ENDS, type = 6, names = FALSE)
     put("importance", xs[[j]], share_percent = 100 * shares[[j]], ci_low_percent = 100 * ci[[1L]], ci_high_percent = 100 * ci[[2L]],
       of_explained_percent = 100 * shares[[j]] / sum(shares), leads_percent = 100 * mean(top == j))
   }
@@ -201,7 +201,7 @@ importance <- function(data) {
   # How sure the order of the first two is.
   o <- order(-shares)
   if (p > 1L) {
-    gap <- quantile(boot[, o[[1L]]] - boot[, o[[2L]]], c(0.025, 0.975), type = 6, names = FALSE)
+    gap <- quantile(boot[, o[[1L]]] - boot[, o[[2L]]], ENDS, type = 6, names = FALSE)
     put("importance_gap", paste(xs[o[1:2]], collapse = "|"), difference_percent = 100 * (shares[[o[[1L]]]] - shares[[o[[2L]]]]),
       ci_low_percent = 100 * gap[[1L]], ci_high_percent = 100 * gap[[2L]])
   }
@@ -279,7 +279,7 @@ turning <- function(data) {
 
   at <- places[[best]]
   # Places that fit nearly as well as the best one.
-  close <- places[(gain[[best]] - gain) / (left / df) <= qf(0.95, 1, df)]
+  close <- places[(gain[[best]] - gain) / (left / df) <= qf(LEVEL, 1, df)]
   put("turning_point", x, value = at, ci_low = min(close), ci_high = max(close), f = statistic, p = p)
   if (min(close) <= min(places) || max(close) >= max(places)) note("turn_at_the_edge")
 

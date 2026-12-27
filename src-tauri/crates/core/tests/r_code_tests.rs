@@ -308,7 +308,86 @@ fn a_model_with_settings_of_its_own() {
     });
     let pls =
         json!({"analysis": "pls", "variables": [], "structure": structure, "details": details});
-    repeats(&data, nothing(), pls, false);
+    repeats(&data, nothing(), pls.clone(), false);
+    let mut filled = pls;
+    filled["details"] = json!({"fillMeans": true});
+    let code = repeats(&data, nothing(), filled, false);
+    assert!(code.code.contains("MANY_FILLED"));
+}
+
+/// The usual analyses with another level, and to one side.
+#[test]
+fn usual_analyses_with_settings_of_their_own() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let sure = json!({"level": 99});
+    let one = json!({"level": 90, "oneSided": true});
+    for (mut request, details) in [
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V1"}),
+            &one,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V1", "ranks": true}),
+            &one,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V3", "scheffe": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V3", "ranks": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "correlation", "variables": ["V17", "V18", "V19"]}),
+            &one,
+        ),
+        (
+            json!({"analysis": "correlation", "variables": ["V17", "V18"], "method": "kendall"}),
+            &one,
+        ),
+        (
+            json!({"analysis": "regression", "outcome": "V19", "variables": ["V17", "V18"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "regression", "outcome": "V19", "variables": ["V2", "V9", "V3"]}),
+            &json!({"fillMeans": true}),
+        ),
+        (
+            json!({"analysis": "reliability", "variables": ["V4", "V5", "V6"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18"]}),
+            &one,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18"], "ranks": true}),
+            &one,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18", "V19"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18", "V19"], "ranks": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "association", "outcome": "V3", "group": "V1"}),
+            &sure,
+        ),
+    ] {
+        if request.get("variables").is_none() {
+            request["variables"] = json!([]);
+        }
+        request["details"] = details.clone();
+        repeats(&data, nothing(), request, true);
+    }
 }
 
 /// People left out of one run only, and analyses added later.
