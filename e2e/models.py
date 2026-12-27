@@ -146,6 +146,30 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 7000})
             result.screenshot(path=SHOTS / "7-pls-groups.png")
             page.set_viewport_size({"width": 1280, "height": 860})
+            # An axis that is made of two of them, in two stages: the arrows go to it, and the groups are not compared.
+            button("أضف محورًا").click()
+            whole = page.locator(".da-construct").last
+            whole.get_by_role("textbox").first.fill("التجربة")
+            whole.get_by_role("textbox").first.press("Enter")
+            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
+            for name in ("السهولة", "التفاعل"):
+                whole.get_by_role("checkbox", name=name, exact=True).check()
+            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
+            page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="التجربة").check()
+            settled(60_000)
+            expect(arrows).to_have_count(2)
+            expect(page.get_by_role("heading", name="العلاقات في كل مجموعة")).to_have_count(0)
+            expect(page.get_by_text("لا يقارن البرنامج بين مجموعتين")).to_be_visible()
+            page.get_by_role("heading", name="الفقرات (التشبعات): التجربة").wait_for()
+            whole.get_by_label(re.compile("^هذه المحاور هي التي تكوّنه")).check()
+            settled(60_000)
+            page.get_by_role("heading", name="الفقرات المكوِّنة للمحور (الأوزان): التجربة").wait_for()
+            whole.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "7-pls-made-form.png")
+            shell.answer(page)
+            expect(result).to_contain_text("تكوّنه محاوره")
+            expect(result.locator(".xp-line")).to_have_count(4)
+            shot("7-pls-made-of-axes")
+            shell.tables(page)
 
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
             shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
@@ -173,12 +197,50 @@ def main():
             result.screenshot(path=SHOTS / "9-sem-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
 
+            # An axis that is made of the three axes: they stand in it instead of items, and the arrow between two of them is gone.
+            button("أضف محورًا").click()
+            whole = page.locator(".da-construct").last
+            whole.get_by_role("textbox").fill("التجربة")
+            whole.get_by_role("textbox").press("Enter")
+            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
+            expect(whole.get_by_role("checkbox")).to_have_count(4)
+            for name in ("السهولة", "التفاعل", "الرضا"):
+                whole.get_by_role("checkbox", name=name, exact=True).check()
+            settled(60_000)
+            # Nothing is left to draw an arrow between.
+            expect(page.get_by_role("group", name=re.compile("^يؤدي إلى"))).to_have_count(0)
+            expect(result.locator(".xp-axis")).to_have_count(4)
+            expect(result.locator(".xp-line")).to_have_count(3)
+            page.get_by_role("heading", name="محاور تتكوّن من محاور (عوامل من الدرجة الثانية)").wait_for()
+            # Three axes that are only correlated fit exactly as well, and the result says so.
+            expect(result).to_contain_text("لا تستطيع أن تبيّن هل المحور الذي يتكوّن من محاور موجود فعلًا")
+            shell.answer(page)
+            result.locator(".xp-axis", has_text="التجربة").focus()
+            page.keyboard.press("Enter")
+            expect(result.locator(".xp-inspector")).to_contain_text("محاوره وتشبعاتها")
+            shot("9-made-of-axes")
+            shell.tables(page)
+            # A hypothesis can point at it.
+            button("أضف محورًا").click()
+            page.get_by_role("textbox", name="اسم المحور 5").fill("العمر")
+            page.get_by_role("textbox", name="اسم المحور 5").press("Enter")
+            page.locator(".da-construct").last.get_by_role("checkbox", name="العمر").check()
+            page.get_by_text("هذه المحاور داخل محور آخر").wait_for()
+            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
+            settled(60_000)
+            expect(arrows).to_have_count(1)
+            whole = page.locator(".da-construct").nth(3)
+            whole.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "9-made-form.png")
+            page.set_viewport_size({"width": 1280, "height": 5200})
+            result.screenshot(path=SHOTS / "9-made-result.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+
             # 6. The choices come back after a restart.
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
             shell.resume(page)
-            settled()
+            settled(60_000)
             assert result.locator("table").all_inner_texts() == numbers
 
             # 7. English, and a small window.

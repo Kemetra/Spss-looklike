@@ -7,22 +7,18 @@
 # published formulas of each quality measure (named where they are used).
 #
 # Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3
+#          parts_C4=C1,C2 (a construct that is made of other constructs, without items)
 
 PLS_TOLERANCE <- 1e-7
 PLS_ROUNDS <- 3000L
 MANY_ROUTES <- 40L
 
-# The parts of the model that never change between samples.
-read_pls_model <- function() {
-  lv <- opts$constructs
-  items <- lapply(setNames(lv, lv), function(l) opts[[paste0("items_", l)]])
+# The parts of the model that never change between samples. `P`: 1 for each arrow, from the row to the column.
+pls_model <- function(lv, items, P, formative) {
   all_items <- unlist(items, use.names = FALSE)
   k <- length(lv)
   member <- matrix(0, length(all_items), k, dimnames = list(all_items, lv))
   for (l in lv) member[items[[l]], l] <- 1
-  arrows <- strsplit(as.character(opts$paths), ":", fixed = TRUE)
-  P <- matrix(0, k, k, dimnames = list(lv, lv))
-  for (a in arrows) P[a[[1L]], a[[2L]]] <- 1
   # Causes come before their results; a circle has no such order.
   order <- character()
   while (length(order) < k) {
@@ -31,11 +27,41 @@ read_pls_model <- function() {
     if (length(free) == 0L) fail("model_circle", left[[1L]])
     order <- c(order, free)
   }
-  # Without arrows the constructs of sem.R are only correlated.
-  if (mode == "pls" && any(rowSums(P) + colSums(P) == 0)) fail("construct_alone", lv[[which(rowSums(P) + colSums(P) == 0)[[1L]]]])
   list(lv = lv, items = items, member = member, P = P, order = order,
-    formative = intersect(lv, opts$formative), causes = lapply(setNames(lv, lv), function(l) which(P[, l] == 1)),
+    formative = intersect(lv, formative), causes = lapply(setNames(lv, lv), function(l) which(P[, l] == 1)),
     explained = lv[colSums(P) > 0])
+}
+
+read_pls_model <- function() {
+  lv <- opts$constructs
+  named <- function(what) lapply(setNames(lv, lv), function(l) opts[[paste0(what, l)]])
+  P <- matrix(0, length(lv), length(lv), dimnames = list(lv, lv))
+  for (a in strsplit(as.character(opts$paths), ":", fixed = TRUE)) P[a[[1L]], a[[2L]]] <- 1
+  m <- pls_model(lv, named("items_"), P, opts$formative)
+  # A construct that is made of other constructs has these in the place of items.
+  m$parts <- Filter(Negate(is.null), named("parts_"))
+  # Without arrows the constructs of sem.R are only correlated. A part has those of its construct.
+  alone <- setdiff(lv[rowSums(P) + colSums(P) == 0], unlist(m$parts))
+  if (mode == "pls" && length(alone) > 0L) fail("construct_alone", alone[[1L]])
+  m
+}
+
+# A construct that is made of others is estimated in two stages, the disjoint way of Sarstedt, Hair,
+# Cheah, Becker & Ringle (2019), Australasian Marketing Journal, 27, 197-211. In the first its parts
+# stand in its place, with all of its arrows. In the second the scores of the parts are its items, and
+# every other construct keeps its own. `whole` holds both: the parts with their items, and the rest.
+pls_stages <- function(m) {
+  made <- names(m$parts)
+  stands <- function(l) if (l %in% made) m$parts[[l]] else l
+  first <- setdiff(m$lv, made)
+  second <- setdiff(m$lv, unlist(m$parts))
+  P <- 0 * m$P
+  for (from in m$lv) for (to in m$lv[m$P[from, ] == 1]) P[stands(from), stands(to)] <- 1
+  items <- m$items
+  items[made] <- m$parts
+  list(first = pls_model(first, m$items[first], P[first, first], m$formative),
+    second = pls_model(second, items[second], m$P[second, second], m$formative),
+    whole = pls_model(m$lv, items, m$P, m$formative))
 }
 
 # Every route with at least one construct in between, as vectors of names.
@@ -127,6 +153,37 @@ pls_solve <- function(R, m, like = NULL) {
   list(W = W, L = L, C = C, B = B, r2 = r2, vif = vif, total = total, htmt = pls_htmt(R, m))
 }
 
+# Both stages from the correlations of the answers. A score is a sum of items, so its correlations follow
+# from theirs. What comes back looks like the solution of one model: `R` holds the correlations of the
+# items and of the scores that serve as items, and `inner` is the second stage by itself.
+pls_solve_stages <- function(R, stages, like = NULL) {
+  first <- pls_solve(R, stages$first, like$first)
+  if (is.null(first)) return(NULL)
+  m <- stages$whole
+  answers <- rownames(R)
+  keys <- rownames(m$member)
+  parts <- setdiff(keys, answers)
+  to <- matrix(0, length(answers), length(keys), dimnames = list(answers, keys))
+  to[cbind(answers, answers)] <- 1
+  to[, parts] <- first$W[, parts]
+  R <- crossprod(to, R %*% to)
+  items <- rownames(stages$second$member)
+  second <- pls_solve(R[items, items], stages$second, like$second)
+  if (is.null(second)) return(NULL)
+  lv <- stages$second$lv
+  W <- 0 * m$member
+  W[answers, parts] <- first$W[, parts]
+  W[items, lv] <- second$W
+  L <- R %*% W
+  widen <- function(M) {
+    all <- 0 * m$P
+    all[lv, lv] <- M
+    all
+  }
+  list(W = W, L = L, C = crossprod(W, L), B = widen(second$B), r2 = second$r2, vif = widen(second$vif), total = widen(second$total),
+    htmt = pls_htmt(R, m), R = R, first = first$W, second = second$W, inner = second, to = to)
+}
+
 # HTMT: Henseler, Ringle & Sarstedt (2015), with absolute correlations. A single item is its own
 # construct, so its correlation with itself counts as 1.
 pls_htmt <- function(R, m) {
@@ -151,16 +208,35 @@ pls <- function(data) {
   X <- scale(as.matrix(data))
   R <- crossprod(X) / (n - 1)
   dimnames(R) <- list(keys, keys)
-  for (l in m$formative) {
+  for (l in setdiff(m$formative, names(m$parts))) {
     b <- m$items[[l]]
     if (n <= length(b) + 1L) fail("too_few_rows")
     fit <- qr(R[b, b, drop = FALSE], tol = 1e-9)
     if (fit$rank < length(b)) fail("overlapping_predictors", b[[fit$pivot[[fit$rank + 1L]]]])
   }
-  if (n <= max(colSums(m$P)) + 1L) fail("too_few_rows")
-  s <- pls_solve(R, m)
+  stages <- if (length(m$parts) > 0L) pls_stages(m)
+  # The most arrows that one construct gets, and the most items that make one up.
+  most <- if (is.null(stages)) max(colSums(m$P), lengths(m$items[m$formative])) else {
+    max(vapply(stages[c("first", "second")], function(x) max(colSums(x$P), lengths(x$items[x$formative])), 0))
+  }
+  if (n <= max(colSums(m$P)) + 1L || (!is.null(stages) && n <= most + 1L)) fail("too_few_rows")
+  solve_whole <- function(R, like = NULL) {
+    if (!is.null(stages)) return(pls_solve_stages(R, stages, like))
+    s <- pls_solve(R, m, like$W)
+    if (is.null(s)) NULL else c(s, list(R = R))
+  }
+  s <- solve_whole(R)
   if (is.null(s)) fail("no_solution")
   if (any(1 - s$r2 < 1e-10)) fail("perfect_fit")
+  asked <- keys
+  parts <- m$parts
+  if (!is.null(stages)) {
+    m <- stages$whole
+    R <- s$R
+    keys <- rownames(m$member)
+  }
+  # A construct and a part of it: its score is made of the part, so nobody asks whether they differ.
+  within <- function(a, b) a %in% parts[[b]] || b %in% parts[[a]]
 
   arrows <- which(m$P == 1, arr.ind = TRUE)
   arrows <- arrows[order(arrows[, 2L], arrows[, 1L]), , drop = FALSE]
@@ -184,6 +260,11 @@ pls <- function(data) {
   reflective <- setdiff(m$lv, m$formative)
   pairs <- if (length(reflective) > 1L) t(combn(match(reflective, m$lv), 2L)) else matrix(0L, 0L, 2L)
   all_pairs <- t(combn(seq_along(m$lv), 2L))
+  if (!is.null(stages)) {
+    apart <- function(pairs) pairs[!apply(pairs, 1L, function(p) within(m$lv[[p[[1L]]]], m$lv[[p[[2L]]]])), , drop = FALSE]
+    pairs <- apart(pairs)
+    all_pairs <- apart(all_pairs)
+  }
 
   measured <- Filter(function(l) length(m$items[[l]]) > 1L, reflective)
   # Not rho_a: in samples with weak paths it leaves any sensible range, in other programs too.
@@ -207,7 +288,7 @@ pls <- function(data) {
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
   # with 5,000 samples took longer than the two minutes that the app waits.
-  samples <- boot_samples(n, heavy = n > 20000L || n * length(keys)^2 > 1.2e7)
+  samples <- boot_samples(n, heavy = n > 20000L || n * length(asked)^2 > 1.2e7)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   drawn <- vector("list", FIT_SAMPLES)
@@ -219,8 +300,8 @@ pls <- function(data) {
     if (any(spread < 1e-8)) next
     if (i <= FIT_SAMPLES) drawn[[i]] <- S
     S <- S / tcrossprod(spread)
-    b <- pls_solve(S, m, s$W)
-    if (!is.null(b)) found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
+    b <- solve_whole(S, s)
+    if (!is.null(b)) found[[i]] <- unlist(pieces(b, b$R), use.names = FALSE)
   }
   boot <- do.call(rbind, found)
   if (NROW(boot) < samples / 2) fail("too_few_rows")
@@ -250,7 +331,7 @@ pls <- function(data) {
     if (p < 2L) next
     loading <- s$L[b, l]
     do.call(put, c(list("pls_quality", l, items = p), as.list(pls_reliability(R, s, m, l))))
-    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note("negative_loading", v)
+    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note(if (is.null(parts[[l]])) "negative_loading" else "negative_part", v)
   }
   for (l in m$lv) {
     b <- m$items[[l]]
@@ -273,7 +354,7 @@ pls <- function(data) {
   if (length(shown) > 1L) {
     for (i in seq_along(shown)) {
       row <- lapply(setNames(seq_along(shown), shown), function(j) {
-        if (j < i) s$C[shown[[i]], shown[[j]]] else if (j > i) NA_real_
+        if (j < i && !within(shown[[i]], shown[[j]])) s$C[shown[[i]], shown[[j]]] else if (j != i) NA_real_
         else if (length(m$items[[shown[[i]]]]) > 1L) sqrt(mean(s$L[m$items[[shown[[i]]]], shown[[i]]]^2)) else NA_real_
       })
       do.call(put, c(list("fornell_larcker", shown[[i]]), row))
@@ -281,7 +362,9 @@ pls <- function(data) {
     for (i in seq_len(nrow(pairs))) {
       do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), interval("htmt", i)))
     }
-    for (v in keys) do.call(put, c(list("cross_loadings", v), as.list(s$L[v, ])))
+    crossed <- s$L
+    for (l in names(parts)) for (part in parts[[l]]) crossed[cbind(c(m$items[[part]], part), rep(c(l, part), c(length(m$items[[part]]), 1L)))] <- NA_real_
+    for (v in keys) do.call(put, c(list("cross_loadings", v), as.list(crossed[v, ])))
   }
 
   # The model itself.
@@ -315,7 +398,8 @@ pls <- function(data) {
 
   # The details: what else other programs print, for whoever asks.
   arrow_refs <- apply(arrows, 1L, ref)
-  pls_fit(R, s, m, n)
+  if (is.null(stages)) pls_fit(R, s, m, n)
+  else pls_fit(R[rownames(s$second), rownames(s$second)], s$inner, stages$second, n)
   details <- function(table, piece, names, at = seq_along(names), test = FALSE, into = put) {
     for (i in seq_along(names)) {
       value <- whole[[piece]][[at[[i]]]]
@@ -355,8 +439,10 @@ pls <- function(data) {
   for (i in seq_len(nrow(between))) {
     pls_spread(sampled$total[, match(ref(between[i, ]), apply(reached, 1L, ref))], ref(between[i, ]), "full/pls_total_spread")
   }
-  pls_fit_boot(drawn, n, R, s, m)
-  pls_printout(X, data, R, s, m)
+  if (is.null(stages)) {
+    pls_fit_boot(drawn, n, R, s, m)
+    pls_printout(X, data, R, s, m)
+  }
   put_full("pls_settings", "boot_samples", value = samples)
   put_full("pls_settings", "boot_used", value = NROW(boot))
   put_full("pls_settings", "boot_seed", value = BOOT_SEED)
@@ -364,13 +450,14 @@ pls <- function(data) {
   pls_power(whole$paths, arrow_refs, n)
   for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])
 
-  pls_importance(as.matrix(data), s, m)
-  pls_predict(as.matrix(data), s, m)
-  if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
+  if (is.null(stages)) {
+    pls_importance(as.matrix(data), s, m)
+    pls_predict(as.matrix(data), s, m)
+    if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
+  }
 
   note("boot_samples", samples)
   note("boot_seed", BOOT_SEED)
   if (NROW(boot) < samples) note("boot_dropped", samples - NROW(boot))
-  most <- max(colSums(m$P), lengths(m$items[m$formative]))
   if (n < 50 + 8 * most) note("few_rows_per_predictor", 50 + 8 * most)
 }

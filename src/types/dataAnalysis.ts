@@ -384,6 +384,8 @@ export interface Construct {
   formative: boolean;
   /** The lowest and highest answer that the items allow. Without it, those that were given. */
   range?: [low: number, high: number] | null;
+  /** CB-SEM only: the places in `constructs` of the axes that this one is made of. Then it has no items. */
+  parts?: number[];
 }
 
 export interface Structure {
@@ -824,8 +826,11 @@ type Drawing =
       caption: string;
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string; /** Beside another version of the model: only that one has this axis. */ gone?: boolean }[];
-      /** `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has. */
-      paths: { from: number; to: number; text: string; clear: boolean; only?: "here" | "there" }[];
+      /**
+       * `part`: from an axis to one that it is made of. These come after all the others.
+       * `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has.
+       */
+      paths: { from: number; to: number; text: string; clear: boolean; part?: true; only?: "here" | "there" }[];
       /** The arrows that decide where everything stands, so that two versions have the same places. Without it, those of `paths`. */
       places?: { from: number; to: number }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
@@ -838,7 +843,8 @@ type Drawing =
   | {
       type: "measurement";
       caption: string;
-      constructs: { name: string; items: { name: string; text: string }[] }[];
+      /** `axes`: it is made of axes, which stand in the place of its items. */
+      constructs: { name: string; axes?: true; items: { name: string; text: string }[] }[];
       /** Correlations, by places in `constructs`. */
       joined: { from: number; to: number; text: string; clear: boolean }[];
       /** For a printed page, where many axes stand in two columns. */

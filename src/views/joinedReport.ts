@@ -3,7 +3,7 @@ import type { AnalysisReport, DataAnalysisResult, JoinedRecord } from "../types/
 import { peopleOf } from "./findings";
 import { aboutAxes } from "./joinedAxes";
 import { twoModels, type TwoModels } from "./joinedModels";
-import { arrange, type Arranged, type Build, type Source } from "./joinedTable";
+import { arrange, isOfAxes, type Arranged, type Build, type Source } from "./joinedTable";
 
 type Locale = "ar" | "en";
 
@@ -125,12 +125,14 @@ function notesTogether(sources: Source[], notes: (r: AnalysisReport) => string[]
   return [...said.filter((n) => !n.includes("Thesis Studio")), ...said.filter((n) => n.includes("Thesis Studio"))];
 }
 
-/** The two axes of each row, where the rows of a table are the arrows of models. */
+/** The two axes of each row, where the rows of a table are the arrows of models, or go from an axis to those that it is made of. */
 const arrowsIn = (sources: Source[], { cells }: Arranged) =>
   cells.map((line) => {
     const c = line.find((x) => x !== null);
-    const id = c && sources[c.source].report.tables[c.table].of!.id;
-    return id === "pls_paths" || id === "sem_paths" ? sources[c!.source].result.tables.find((t) => t.id === id)!.rows[c!.row].label.names : null;
+    if (!c) return null;
+    const { of, about, rows } = sources[c.source].report.tables[c.table];
+    if (isOfAxes(sources[c.source].result, about)) return [about!, rows[c.row][0]];
+    return of!.id === "pls_paths" || of!.id === "sem_paths" ? sources[c.source].result.tables.find((t) => t.id === of!.id)!.rows[c.row].label.names : null;
   });
 
 /** The table of the arrows of two versions, with a mark at each row whose two numbers are not about the same thing. */

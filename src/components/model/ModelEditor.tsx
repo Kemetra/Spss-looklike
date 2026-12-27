@@ -1,20 +1,24 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowRightLeft, MoveRight, Trash2, Undo2 } from "lucide-react";
 import { Mixed } from "../Mixed";
-import { BOX, Named, drawStructure, on, type Point } from "../StructureDiagram";
+import { BOX, Named, PART_WIDTH, drawStructure, on, type Point } from "../StructureDiagram";
 import { useI18n } from "../../i18n";
 import { modelEditorText } from "../../i18n/modelEditor";
 import type { Structure } from "../../types/dataAnalysis";
-import { turned, whyNoArrow, whyNoTurn, withoutArrow, type NoArrow } from "../../views/modelEdits";
+import { turned, whyNoArrow, whyNoEnd, whyNoTurn, withoutArrow, type NoArrow, type Parts } from "../../views/modelEdits";
 import "../../styles/model-editor.css";
 
 type Paths = Structure["paths"];
 interface Axis {
   name: string;
-  /** Nothing measures it yet. */
-  empty: boolean;
+  /** Nothing measures it yet: it needs items, or two axes that it is made of. */
+  needs?: "items" | "axes";
+  /** For an axis that is made of axes: they make it up, or are sides of it. Missing where the method has no such choice. */
+  madeUp?: boolean;
 }
-type Picked = { axis: number } | { arrow: [from: number, to: number] };
+type Ends = readonly [from: number, to: number];
+/** `part`: the thin arrow between an axis and one that it is made of, named in this order whichever way it points. */
+type Picked = { axis: number } | { arrow: Ends } | { part: Ends };
 /** What was done or refused last. `turn`: the arrow that stands in the way and could be turned. */
 interface Said {
   text: string;
@@ -26,7 +30,7 @@ const APART = { x: 24, y: 26 };
 const MOST_IN_ROW = 3;
 
 /** The model in a narrow place, with the axes that have no arrow yet in rows under it: one below another they would be a drawing without an end. */
-export function placeForEditing(count: number, paths: Paths, fromRight: boolean) {
+export function placeForEditing(count: number, paths: readonly Ends[], fromRight: boolean) {
   const inUse = Array.from({ length: count }, (_, i) => i).filter((i) => paths.some((p) => p.includes(i)));
   const alone = Array.from({ length: count }, (_, i) => i).filter((i) => !inUse.includes(i));
   const drawn = inUse.length > 0 ? drawStructure(inUse.length, paths.map(([from, to]) => ({ from: inUse.indexOf(from), to: inUse.indexOf(to) })), fromRight, "narrow") : null;
@@ -56,7 +60,11 @@ export function nextTo(places: { id: string; at: Point }[], from: Point, [dx, dy
 
 const WAYS: Record<string, Point> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const axisId = (i: number) => `axis-${i}`;
-const arrowId = ([from, to]: readonly [number, number]) => `arrow-${from}-${to}`;
+const arrowId = ([from, to]: Ends) => `arrow-${from}-${to}`;
+const partId = ([from, to]: Ends) => `part-${from}-${to}`;
+const idOf = (p: Picked) => ("axis" in p ? axisId(p.axis) : "arrow" in p ? arrowId(p.arrow) : partId(p.part));
+const sameEnds = (a: Ends, b: Ends) => a[0] === b[0] && a[1] === b[1];
+const NONE: Parts = [];
 
 /**
  * The arrows of a model, changed where they are seen. The axes find their places by themselves, and the lists above it change the same model.
@@ -65,13 +73,15 @@ const arrowId = ([from, to]: readonly [number, number]) => `arrow-${from}-${to}`
 export const ModelEditor: React.FC<{
   axes: Axis[];
   paths: Paths;
+  /** The axes inside other axes. Seen here, and changed in the lists. */
+  parts?: Parts;
   label: string;
   onChange: (paths: Paths) => void;
   /** Takes the last change back, also one that was made in the lists. Missing when there is none. */
   onUndo?: () => void;
-  /** Goes to the place where the items of an axis are chosen. */
+  /** Goes to the place where the items of an axis are chosen, or the axes that it is made of. */
   onItems: (axis: number) => void;
-}> = ({ axes, paths, label, onChange, onUndo, onItems }) => {
+}> = ({ axes, paths, parts = NONE, label, onChange, onUndo, onItems }) => {
   const { locale } = useI18n();
   const t = modelEditorText[locale];
   const id = useId();
@@ -86,15 +96,23 @@ export const ModelEditor: React.FC<{
     if (goTo) root.current?.querySelector<HTMLElement | SVGElement>(`[data-at="${goTo.id}"]`)?.focus();
   }, [goTo]);
 
-  const { boxes, curves, left, top, width, height } = useMemo(() => placeForEditing(axes.length, paths, rtl), [axes.length, paths, rtl]);
+  const makes = ([of]: Ends) => axes[of]?.madeUp;
+  /** The thin arrow goes to the axis where the others make it up. */
+  const drawn = (part: Ends): Ends => (makes(part) ? [part[1], part[0]] : part);
+  /** Everything that is drawn between two axes, with its ends. */
+  const lines = [...paths.map((arrow) => ({ arrow, ends: arrow as Ends })), ...parts.map((part) => ({ part, ends: drawn(part) }))];
+  const shape = JSON.stringify(lines.map((l) => l.ends));
+  const { boxes, curves, left, top, width, height } = useMemo(() => placeForEditing(axes.length, JSON.parse(shape) as Ends[], rtl), [axes.length, shape, rtl]);
   const nameOf = (i: number) => axes[i]?.name ?? "";
   // The lists may have taken away what was chosen here.
   const axis = picked && "axis" in picked && axes[picked.axis] ? picked.axis : null;
-  const arrow = picked && "arrow" in picked && paths.some(([a, b]) => a === picked.arrow[0] && b === picked.arrow[1]) ? picked.arrow : null;
+  const arrow = picked && "arrow" in picked && paths.some((p) => sameEnds(p, picked.arrow)) ? picked.arrow : null;
+  const part = picked && "part" in picked && parts.some((p) => sameEnds(p, picked.part)) ? picked.part : null;
   const aims = aiming && axis !== null;
 
   const say = (no: NoArrow, from: number, to: number): Said => {
     if (no.why === "itself") return { no: true, text: t.no.itself };
+    if (no.why === "inside") return { no: true, text: [from, to].includes(no.of) ? t.no.part(nameOf(no.of), nameOf(no.axis), makes([no.of, no.axis])) : t.no.inside(nameOf(no.axis), nameOf(no.of)) };
     if (no.why === "circle") return { no: true, text: t.no.circle([...no.way, no.way[0]].map(nameOf).join(rtl ? " ← " : " → ")) };
     if (no.why === "there") return { no: true, text: t.no.there(nameOf(from), nameOf(to)) };
     const canTurn = whyNoTurn(paths, to, from) === null;
@@ -105,8 +123,15 @@ export const ModelEditor: React.FC<{
     setAiming(false);
     setSaid(null);
   };
+  const aim = (from: number) => {
+    const no = whyNoEnd(parts, from);
+    if (no) return setSaid(say(no, from, from));
+    setAiming(true);
+    setSaid(null);
+    setGoTo({ id: axisId(from) });
+  };
   const connect = (from: number, to: number) => {
-    const no = whyNoArrow(paths, from, to);
+    const no = whyNoArrow(paths, from, to, parts);
     if (no) {
       // The next press chooses an axis again, and draws nothing that nobody asked for.
       setAiming(false);
@@ -117,7 +142,7 @@ export const ModelEditor: React.FC<{
     setSaid({ text: t.added(nameOf(from), nameOf(to)) });
     setGoTo({ id: axisId(to) });
   };
-  const turn = ([from, to]: [number, number]) => {
+  const turn = ([from, to]: Ends) => {
     const no = whyNoTurn(paths, from, to);
     if (no) return setSaid(say(no, to, from));
     onChange(turned(paths, from, to));
@@ -125,7 +150,7 @@ export const ModelEditor: React.FC<{
     setSaid({ text: t.turned(nameOf(to), nameOf(from)) });
     setGoTo({ id: arrowId([to, from]) });
   };
-  const remove = ([from, to]: [number, number]) => {
+  const remove = ([from, to]: Ends) => {
     onChange(withoutArrow(paths, from, to));
     pick(null);
     setSaid({ text: t.removed(nameOf(from), nameOf(to)) });
@@ -139,27 +164,28 @@ export const ModelEditor: React.FC<{
   };
 
   /** A press on a part of the drawing. With the keyboard, the next step is on the buttons above it. */
-  const press = (part: Picked, byKey: boolean) => {
-    if ("axis" in part && aims) return connect(axis, part.axis);
-    pick(part);
+  const press = (what: Picked, byKey: boolean) => {
+    if ("axis" in what && aims) return connect(axis, what.axis);
+    pick(what);
     if (byKey) setGoTo({ id: "act" });
   };
   const middle = (i: number): Point => on(curves[i].a, curves[i].m, curves[i].b, 0.5);
-  const onKey = (e: React.KeyboardEvent, part: Picked, at: Point) => {
+  const onKey = (e: React.KeyboardEvent, what: Picked, at: Point) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Enter" || e.key === " ") press(part, true);
+    if (e.key === "Enter" || e.key === " ") press(what, true);
     else if (WAYS[e.key]) {
-      const places = [...boxes.map((p, i) => ({ id: axisId(i), at: p })), ...(aims ? [] : paths.map((p, i) => ({ id: arrowId(p), at: middle(i) })))];
+      const places = [...boxes.map((p, i) => ({ id: axisId(i), at: p })), ...(aims ? [] : lines.map((l, i) => ({ id: idOf(l), at: middle(i) })))];
       const next = nextTo(places, at, WAYS[e.key]);
       if (next) setGoTo({ id: next });
-    } else if (e.key === "Delete" && "arrow" in part) remove(part.arrow);
+    } else if (e.key === "Delete" && "arrow" in what) remove(what.arrow);
+    else if (e.key === "Delete" && "part" in what) pick(what);
     else return;
     e.preventDefault();
   };
   const onRootKey = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === "KeyZ") undo();
     else if (e.key === "Escape" && picked) {
-      setGoTo({ id: axis !== null ? axisId(axis) : arrow ? arrowId(arrow) : "" });
+      setGoTo({ id: idOf(picked) });
       if (aims) setAiming(false);
       else setPicked(null);
       setSaid(null);
@@ -168,6 +194,16 @@ export const ModelEditor: React.FC<{
   };
 
   const Arrow = rtl ? ArrowLeft : ArrowRight;
+  const between = ([from, to]: Ends) => <strong className="row-wrap"><Mixed>{nameOf(from)}</Mixed> <Arrow size={15} aria-hidden="true" /> <Mixed>{nameOf(to)}</Mixed></strong>;
+  /** What the choice is, or what can be done next. */
+  const hint = () => {
+    if (part) return t.part(nameOf(part[0]), nameOf(part[1]), makes(part));
+    if (axis === null) return [t.start, parts.some((p) => !makes(p)) && t.thin, parts.some(makes) && t.thinUp].filter(Boolean).join(" ");
+    const held = whyNoEnd(parts, axis);
+    if (aims) return t.aim(nameOf(axis));
+    if (held) return say(held, axis, axis).text;
+    return { items: t.noItems(nameOf(axis)), axes: t.noAxes(nameOf(axis)), none: t.start }[axes[axis].needs ?? "none"];
+  };
   return (
     <div className="stack model-editor" ref={root} onKeyDown={onRootKey}>
       {/* A large model is taller than the window, so what can be done stays in sight. */}
@@ -176,17 +212,17 @@ export const ModelEditor: React.FC<{
           {axis !== null && (
             <>
               <strong><Mixed>{nameOf(axis)}</Mixed></strong>
-              <button type="button" className="btn btn-sm" data-at={aims ? undefined : "act"} aria-pressed={aims} onClick={() => (setAiming(true), setSaid(null), setGoTo({ id: axisId(axis) }))}>
+              <button type="button" className="btn btn-sm" data-at={aims ? undefined : "act"} aria-pressed={aims} onClick={() => aim(axis)}>
                 <MoveRight size={15} aria-hidden="true" className={rtl ? "is-turned" : undefined} />
                 {t.arrowTo}
               </button>
               {aims && <button type="button" className="btn btn-sm" onClick={() => (setAiming(false), setSaid(null))}>{t.cancel}</button>}
-              {axes[axis].empty && !aims && <button type="button" className="btn btn-sm" onClick={() => onItems(axis)}>{t.toItems}</button>}
+              {axes[axis].needs && !aims && <button type="button" className="btn btn-sm" onClick={() => onItems(axis)}>{axes[axis].needs === "axes" ? t.toAxes : t.toItems}</button>}
             </>
           )}
           {arrow && (
             <>
-              <strong className="row-wrap"><Mixed>{nameOf(arrow[0])}</Mixed> <Arrow size={15} aria-hidden="true" /> <Mixed>{nameOf(arrow[1])}</Mixed></strong>
+              {between(arrow)}
               <button type="button" className="btn btn-sm" data-at="act" onClick={() => turn(arrow)}>
                 <ArrowRightLeft size={15} aria-hidden="true" />
                 {t.turn}
@@ -197,13 +233,19 @@ export const ModelEditor: React.FC<{
               </button>
             </>
           )}
+          {part && (
+            <>
+              {between(drawn(part))}
+              <button type="button" className="btn btn-sm" data-at="act" onClick={() => onItems(part[0])}>{t.toAxes}</button>
+            </>
+          )}
           <button type="button" className="btn btn-sm model-undo" aria-disabled={!onUndo} onClick={undo}>
             <Undo2 size={15} aria-hidden="true" />
             {t.undo}
           </button>
         </div>
         <div className="row-wrap" aria-live="polite">
-          <p className={said?.no ? "callout callout-warn" : "sheet-meta"}>{said?.text ?? (aims ? t.aim(nameOf(axis)) : axis !== null && axes[axis].empty ? t.noItems(nameOf(axis)) : t.start)}</p>
+          <p className={said?.no ? "callout callout-warn" : "sheet-meta"}>{said?.text ?? hint()}</p>
           {said?.turn && <button type="button" className="btn btn-sm" onClick={() => turn(said.turn!)}>{t.turn}</button>}
         </div>
       </div>
@@ -213,44 +255,47 @@ export const ModelEditor: React.FC<{
             <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
           </marker>
         </defs>
-        {paths.map((p, i) => {
+        {lines.map((l, i) => {
           const { a, m, b } = curves[i];
           const line = `M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`;
-          const is = arrow !== null && arrowId(arrow) === arrowId(p);
+          const name = "arrow" in l ? t.arrow(nameOf(l.arrow[0]), nameOf(l.arrow[1])) : t.thinArrow(nameOf(l.part[0]), nameOf(l.part[1]), makes(l.part));
+          const is = [arrow && arrowId(arrow), part && partId(part)].includes(idOf(l));
+          const width = "part" in l ? PART_WIDTH : is ? 3.5 : 2;
           return (
             <g
-              key={arrowId(p)}
+              key={idOf(l)}
               className={`model-arrow${is ? " is-on" : ""}`}
               role="button"
               tabIndex={aims ? -1 : 0}
-              data-at={arrowId(p)}
+              data-at={idOf(l)}
               aria-pressed={is}
-              aria-label={t.arrow(nameOf(p[0]), nameOf(p[1]))}
-              onClick={(e) => (e.stopPropagation(), aims || press({ arrow: p }, false))}
-              onKeyDown={(e) => onKey(e, { arrow: p }, middle(i))}
+              aria-label={name}
+              onClick={(e) => (e.stopPropagation(), aims || press(l, false))}
+              onKeyDown={(e) => onKey(e, l, middle(i))}
             >
               <path className="model-reach" d={line} />
-              <path d={line} fill="none" stroke="var(--accent)" strokeWidth={is ? 3.5 : 2} markerEnd={`url(#${id})`} />
+              <path d={line} fill="none" stroke="var(--accent)" strokeWidth={width} markerEnd={`url(#${id})`} />
             </g>
           );
         })}
         {boxes.map(([x, y], i) => {
-          const cannot = aims && i !== axis && whyNoArrow(paths, axis, i) !== null;
+          const cannot = aims && i !== axis && whyNoArrow(paths, axis, i, parts) !== null;
+          const empty = { items: t.empty, axes: t.fewAxes, none: "" }[axes[i].needs ?? "none"];
           return (
             <g
               key={i}
-              className={`path-box path-construct model-axis${axis === i ? " is-on" : ""}${cannot ? " is-off" : ""}${axes[i].empty ? " is-empty" : ""}`}
+              className={`path-box path-construct model-axis${axis === i ? " is-on" : ""}${cannot ? " is-off" : ""}${empty ? " is-empty" : ""}`}
               role="button"
               tabIndex={0}
               data-at={axisId(i)}
               aria-pressed={axis === i}
               aria-disabled={cannot || undefined}
-              aria-label={axes[i].empty ? `${t.axis(nameOf(i))}, ${t.empty}` : t.axis(nameOf(i))}
+              aria-label={empty ? `${t.axis(nameOf(i))}, ${empty}` : t.axis(nameOf(i))}
               onClick={(e) => (e.stopPropagation(), press({ axis: i }, false))}
               onKeyDown={(e) => onKey(e, { axis: i }, boxes[i])}
             >
               <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} />
-              <Named name={nameOf(i)} note={axes[i].empty ? t.empty : ""} x={x} y={y} />
+              <Named name={nameOf(i)} note={empty} x={x} y={y} />
             </g>
           );
         })}

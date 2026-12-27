@@ -2,6 +2,8 @@ import type { Structure } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 
 type Paths = Structure["paths"];
+/** From each axis that is made of axes to those. They are no hypotheses, and stand apart from `Paths` for that reason. */
+export type Parts = readonly (readonly [of: number, axis: number])[];
 
 const at = (paths: Paths, from: number, to: number) => paths.findIndex(([a, b]) => a === from && b === to);
 
@@ -12,11 +14,19 @@ export function wayBetween(paths: Paths, from: number, to: number): number[] | n
   return from === to ? null : (ways.get(to) ?? null);
 }
 
-/** Why an arrow cannot be drawn. `way`: the axes that would close the circle with it. */
-export type NoArrow = { why: "itself" | "there" | "back" } | { why: "circle"; way: number[] };
+/** Why an arrow cannot be drawn. `way`: the axes that would close the circle with it. `of`: the axis that `axis` is a part of. */
+export type NoArrow = { why: "itself" | "there" | "back" } | { why: "circle"; way: number[] } | { why: "inside"; axis: number; of: number };
 
-export function whyNoArrow(paths: Paths, from: number, to: number): NoArrow | null {
+/** An axis inside another one has no arrow of its own: neither one that starts at it, nor one that ends there. */
+export function whyNoEnd(parts: Parts, axis: number): NoArrow | null {
+  const held = parts.find((p) => p[1] === axis);
+  return held ? { why: "inside", axis, of: held[0] } : null;
+}
+
+export function whyNoArrow(paths: Paths, from: number, to: number, parts: Parts = []): NoArrow | null {
   if (from === to) return { why: "itself" };
+  const inside = whyNoEnd(parts, from) ?? whyNoEnd(parts, to);
+  if (inside) return inside;
   if (at(paths, from, to) >= 0) return { why: "there" };
   if (at(paths, to, from) >= 0) return { why: "back" };
   const way = wayBetween(paths, to, from);

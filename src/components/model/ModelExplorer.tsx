@@ -87,7 +87,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
 
   // ---- Where everything stands
   const joined = useMemo(() => (layout === "measurement" ? view.joined : []), [layout, view]);
-  const shape = useMemo(() => ({ items: view.axes.map((a) => a.items.length), arrows: view.arrows }), [view]);
+  // Among the items, the axes inside another one stand beside it. Everywhere else an arrow leads to them.
+  const shape = useMemo(() => ({ items: view.axes.map((a) => (a.ofAxes && layout !== "measurement" ? 0 : a.items.length)), arrows: view.arrows }), [layout, view]);
   const base = useMemo(() => placeModel(shape, layout, rtl, joined.length > 0), [shape, layout, rtl, joined.length]);
   const shifts = moved[layout];
   const { axes, items } = useMemo(() => {
@@ -306,7 +307,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                       </text>
                     </>
                   )}
-                  <rect x={box.x - box.w / 2} y={box.y - box.h / 2} width={box.w} height={box.h} rx={3} fill="var(--surface-paper)" stroke="var(--border-strong)" />
+                  <rect x={box.x - box.w / 2} y={box.y - box.h / 2} width={box.w} height={box.h} rx={view.axes[i].ofAxes ? box.h / 2 : 3} fill="var(--surface-paper)" stroke="var(--border-strong)" />
                   <text x={wide ? box.x + (rtl ? 1 : -1) * (box.w / 2 - 9) : box.x} y={box.y + 4.5} textAnchor={wide ? "start" : "middle"} direction={dir} fontSize={13} fill="var(--text-primary)">
                     {itemWords[i][k]}
                     <title>{view.axes[i].items[k].name}</title>
@@ -441,10 +442,10 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       {arrow && (
         <>
           <h3>{chain([arrow.from, arrow.to])}</h3>
-          <p className="xp-kind">{tx("Standardized coefficient", "المعامل المعياري")}</p>
+          <p className="xp-kind">{arrow.part ? (view.axes[arrow.to].ofAxes ? tx("Weight of an axis in the one that it helps to make up", "وزن المحور في المحور الذي يساهم في تكوينه") : tx("Standardized loading of an axis on the one it is in", "التشبع المعياري لمحور على المحور الذي يضمه")) : tx("Standardized coefficient", "المعامل المعياري")}</p>
           {large95(arrow.estimate)}
           <Interval of={arrow.estimate} clear={arrow.clear} />
-          <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>
+          {(arrow.p || arrow.estimate.low) && <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>}
           <Facts facts={arrow.facts} />
           {routeList(routesOf((t) => t.some((n, k) => n === arrow.from && t[k + 1] === arrow.to)), tx("Indirect effects through this arrow", "علاقات غير مباشرة تمر بهذا السهم"))}
         </>
@@ -481,9 +482,12 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             <Mixed>{axis.name}</Mixed>
           </h3>
           <Facts facts={axis.facts} />
-          {effects(numbered.filter(({ arrow: a }) => a.to === picked.i), tx("What leads to it", "ما يؤدي إليه"), "from")}
-          {effects(numbered.filter(({ arrow: a }) => a.from === picked.i), tx("What it leads to", "ما يؤدي هو إليه"), "to")}
-          <h4>{axis.makes ? tx("Its items and their weights", "فقراته وأوزانها") : tx("Its items and their loadings", "فقراته وتشبعاتها")}</h4>
+          {(["from", "to"] as const).map((end) => (
+            <React.Fragment key={end}>{!axis.ofAxes && effects(numbered.filter(({ arrow: a }) => a.part && a[end === "from" ? "to" : "from"] === picked.i), tx("The axis that it is in", "المحور الذي يضمه"), end)}</React.Fragment>
+          ))}
+          {effects(numbered.filter(({ arrow: a }) => !a.part && a.to === picked.i), tx("What leads to it", "ما يؤدي إليه"), "from")}
+          {effects(numbered.filter(({ arrow: a }) => !a.part && a.from === picked.i), tx("What it leads to", "ما يؤدي هو إليه"), "to")}
+          <h4>{axis.ofAxes ? (axis.makes ? tx("Its axes and their weights", "محاوره وأوزانها") : tx("Its axes and their loadings", "محاوره وتشبعاتها")) : axis.makes ? tx("Its items and their weights", "فقراته وأوزانها") : tx("Its items and their loadings", "فقراته وتشبعاتها")}</h4>
           <ul className="xp-items">
             {axis.items.map((x) => (
               <li key={x.name}>

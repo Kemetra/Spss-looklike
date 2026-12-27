@@ -112,6 +112,12 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
   list("vif_list", ["VIF of the axes", "تضخم التباين للمحاور"], "vif", of("pls_paths"), "vif", ["VIF", "معامل تضخم التباين (VIF)"]);
   list("item_vif_list", ["VIF of the items", "تضخم التباين للفقرات"], "vif", [...of("pls_loadings"), ...of("pls_weights")], "vif", ["VIF", "معامل تضخم التباين (VIF)"]);
   list("bic_list", ["BIC of each result", "معيار BIC لكل نتيجة"], "bic", of("pls_r2"), "bic", ["BIC", "معيار بيز (BIC)"]);
+  if (column("pls_r2", "bic").size > 0) {
+    note(
+      "BIC helps to choose between models that explain the same axis, with the same items for it and the same people: there, the lower number is better. It does not compare two axes with each other, and it says nothing about one model alone.",
+      "يفيد BIC في الاختيار بين نماذج تفسر المحور نفسه، بنفس فقراته ونفس الأشخاص، والأقل هو الأفضل. وهو لا يقارن محورًا بمحور آخر، ولا يدل على شيء عند النظر إلى نموذج واحد.",
+    );
+  }
 
   grids(GRIDS);
 

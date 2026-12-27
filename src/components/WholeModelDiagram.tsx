@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { BOX, Named, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
+import { BOX, Named, PART_WIDTH, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
 import { Words, inLines, widthOf } from "./Words";
 import "../styles/detail-figures.css";
 
@@ -27,7 +27,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
   const outside = (c: number) => c === 0 || c === last;
   // A long question outside takes two lines, and then every box there is as high.
   const high = items.some(({ list }, i) => (columns[0].includes(i) || columns[last].includes(i)) && list.some((item) => inLines(item.name, ITEM.room, 2, 12.5).length > 1)) ? ITEM.two : ITEM.h;
-  const tall = (c: number, i: number) => (outside(c) ? Math.max(BOX.h, items[i].list.length * (high + ITEM.gap) - ITEM.gap) : BOX.h + 8 + items[i].list.length * LINE + 8);
+  const tall = (c: number, i: number) => (outside(c) || items[i].list.length === 0 ? Math.max(BOX.h, items[i].list.length * (high + ITEM.gap) - ITEM.gap) : BOX.h + 8 + items[i].list.length * LINE + 8);
   const whole = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + GAP.y, -GAP.y));
   const height = Math.max(...whole) + 4;
   const side = ITEM.w + REACH;
@@ -49,7 +49,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
   const boxes = at.map(([a, b]): Point => [x(a), b]);
   // The lists under the ovals are in the way of an arrow too.
   const lists = at.flatMap(([a, b], i) =>
-    outside(where[i]) ? [] : Array.from({ length: Math.ceil((items[i].list.length * LINE + 8) / BOX.h) }, (_, k) => ({ of: i, box: [x(a), b + BOX.h * (k + 1)] as Point })),
+    outside(where[i]) || items[i].list.length === 0 ? [] : Array.from({ length: Math.ceil((items[i].list.length * LINE + 8) / BOX.h) }, (_, k) => ({ of: i, box: [x(a), b + BOX.h * (k + 1)] as Point })),
   );
   const arrows = paths.map((p) => ({ ...p, ...bend(boxes, p.from, p.to, lists.filter((l) => l.of !== p.from && l.of !== p.to).map((l) => l.box)) }));
   const numbers = placeNumbers(arrows, [...boxes, ...lists.map((l) => l.box)]);
@@ -63,11 +63,12 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
             <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
           </marker>
         </defs>
-        {arrows.map(({ from, to, clear, a, m, b }) => (
-          <path key={`${from}-${to}`} d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+        {arrows.map(({ from, to, clear, part, a, m, b }) => (
+          <path key={`${from}-${to}`} d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`} fill="none" stroke="var(--accent)" strokeWidth={part ? PART_WIDTH : 2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
         ))}
         {constructs.map((_, i) => {
           const { list, makes } = items[i];
+          if (list.length === 0) return null;
           const [cx, cy] = at[i];
           if (!outside(where[i])) {
             return (

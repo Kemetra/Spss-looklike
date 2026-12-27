@@ -1,5 +1,6 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
+import { mayBeCodes } from "./codedNumbers";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -300,27 +301,40 @@ export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) 
   return errors.filter((pair) => pair[0] !== pair[1] && pair.every((k) => inside.has(k)));
 };
 
+/** The axes that may stand inside the axis at `made`: others with items of their own that are in no other axis. */
+export const partsFor = (constructs: Construct[], made: number) =>
+  constructs.flatMap((c, i) => (i !== made && !c.parts && !constructs.some((other, j) => j !== made && other.parts?.includes(i)) ? [i] : []));
+
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
 function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, errors, released, modelGroup, noAnswer }: Choices) {
   const fair = kind === "fairness";
   // Both are fitted to the covariances of the items; fairness has no arrows.
   const sem = kind === "sem" || fair;
-  const paths = fair ? [] : arrows;
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
-  const usable = constructs.map((c) => {
-    const items = c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
+  /** With an axis that is made of axes, PLS-SEM works in two stages, without groups and without levels out of 100. */
+  const layered = kind === "pls" && constructs.some((c) => c.parts);
+  const usable = constructs.map(({ parts: within, ...c }, i) => {
+    const items = within ? [] : c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
-    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range };
+    const parts = !fair && within ? partsFor(constructs, i).filter((p) => within.includes(p)) : [];
+    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem || layered ? undefined : c.range, ...(parts.length > 0 && { parts }) };
   });
+  const made = usable.filter((c) => c.parts);
+  /** An arrow starts and ends at the axis that is made of them. */
+  const parts = made.flatMap((c) => c.parts ?? []);
+  const paths = fair ? [] : arrows.filter((ends) => !ends.some((i) => parts.includes(i)));
+  /** Two axes have one correlation, which cannot give CB-SEM two loadings unless the axis is tied to another one. */
+  const twoAlone = sem && made.length === 1 && parts.length === 2 && usable.length === 3 ? made[0].name : "";
+  const elsewhere = !fair ? [] : constructs.filter((c) => c.parts).map((c) => c.name.trim());
   // Columns with two answers, or a few for `fairness`, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
     return real.length >= 2 && real.length <= (fair ? MAX_COMPARED : 2) && !taken.has(c.key);
   });
-  const group = (!sem || fair) && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
-  const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
-  const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
+  const group = (!sem || fair) && !layered && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const unfinished = usable.some((c) => (c.items.length === 0 && (c.parts?.length ?? 0) < 2) || c.name === "");
+  const alone = usable.filter((_, i) => !parts.includes(i) && !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
   // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
@@ -328,14 +342,17 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = fair ? usable.length > 0 && fewEqual.length === 0 && group !== "" : sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
-  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
+  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, parts, layered, twoAlone, elsewhere, complete: enough && !unfinished && !sameName && !twoAlone };
 }
 
-/** The choices without one construct. The arrows of the others keep their ends. */
-export const withoutConstruct = ({ constructs, paths }: Pick<Choices, "constructs" | "paths">, gone: number) => ({
-  constructs: constructs.filter((_, i) => i !== gone),
-  paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]),
-});
+/** The choices without one construct. The arrows and the parts of the others keep their ends. */
+export const withoutConstruct = ({ constructs, paths }: Pick<Choices, "constructs" | "paths">, gone: number) => {
+  const after = (i: number) => (i > gone ? i - 1 : i);
+  return {
+    constructs: constructs.filter((_, i) => i !== gone).map((c) => (c.parts ? { ...c, parts: c.parts.filter((p) => p !== gone).map(after) } : c)),
+    paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map(after) as [number, number]),
+  };
+};
 
 const isHidden = (id: string) => id.startsWith("H");
 
@@ -513,7 +530,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   // Reliability items are scores by definition, and a grouping column is a category by definition.
   // Columns made during preparation are amounts: the person gave their numbers.
   const measured = kind === "growth" || kind === "profiles" ? variables : [];
-  const askRole = kind === "reliability" || judging || kind === "readers" || finding || signs || structure || association ? [] : used.filter((c) => (!more || more.asked.includes(c.key)) && c.kind === "numeric" && c.categorical && !c.origin && !((asGroups || nested) && c.key === group) && c.key !== second && !(logistic && c.key === outcome) && !measured.includes(c.key));
+  const askRole = kind === "reliability" || judging || kind === "readers" || finding || signs || structure || association ? [] : used.filter((c) => (!more || more.asked.includes(c.key)) && mayBeCodes(c) && !c.origin && !((asGroups || nested) && c.key === group) && c.key !== second && !(logistic && c.key === outcome) && !measured.includes(c.key));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
   const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
   const [here, there] = [answersOf(outcome), answersOf(group)];
@@ -736,14 +753,16 @@ export const isShakeRecord = (x: unknown): x is ShakeRecord =>
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
+const arePlaces = (x: unknown, count: number) => Array.isArray(x) && x.every((i) => Number.isInteger(i) && i >= 0 && i < count);
+
 const isStructure = ({ constructs, paths, errors, released }: Record<string, unknown>) =>
   (released === undefined || isStrings(released)) &&
   (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
   ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
-    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range)) &&
-    paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
+    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range) && (c.parts === undefined || arePlaces(c.parts, constructs.length))) &&
+    paths.every((p) => arePlaces(p, constructs.length) && p.length === 2)));
 
 /** Saved work that this version of the app cannot read counts as no saved work. */
 export function readSession(raw: unknown): SavedSession | null {
