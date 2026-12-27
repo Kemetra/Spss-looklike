@@ -165,7 +165,8 @@ def main():
             line = lambda: [clean(c) for c in invented.locator("table").first.locator("tbody tr").last.locator("td").all_inner_texts()]
             seen = line()
             shares = [tuple(map(int, re.search(r"(\d+)% \(±(\d+)\)", c).groups())) for c in seen[1:]]
-            assert all(abs(share - exact) <= 1.7 * error for (share, error), exact in zip(shares, (68.0, 44.7))), seen
+            # Three times the error and the rounding, because every run starts elsewhere.
+            assert all(abs(share - exact) <= 3 * error + 0.5 for (share, error), exact in zip(shares, (68.0, 44.7))), seen
             assert "أوضح فرق" in invented.inner_text()
             for heading_text in invented.locator("h2, h3, h4").all_inner_texts():
                 assert "وهمية" in heading_text, heading_text

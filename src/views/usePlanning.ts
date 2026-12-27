@@ -139,8 +139,8 @@ export function usePlanning() {
     try {
       const result = await api.rehearseStudy(plan, run);
       setRehearsed({ study: asked, tested: rest.tested, result });
-      // Whoever changed the study meanwhile keeps the change.
-      setStudyState((now) => (now === study ? asked : now));
+      // Whoever changed the study meanwhile keeps the change, and a comparison its start.
+      setStudyState((now) => (now === study ? asked : now?.designs && study.designs && now.seed === study.seed ? { ...now, seed: start } : now));
     } catch (e) {
       if (isStopped(e)) return setStopped("rehearsal");
       setFailed({ on: "rehearsal", error: e });

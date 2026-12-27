@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanResult } from "../types/planning";
-import { NO_SAMPLE, askedIn, exampleStudy, followsFrom, readNumber, readRehearsal, readSample, readStudy, rehearsalReport, sampleReport, twoDesigns, verdictOf, withPeople, without, type Study } from "./planning";
+import { NO_SAMPLE, askedIn, exampleStudy, explainRehearsal, followsFrom, readNumber, readRehearsal, readSample, readStudy, rehearsalReport, sampleReport, twoDesigns, verdictOf, withPeople, without, type Study } from "./planning";
 
 const result = (rows: [string, string, Record<string, number | null>][]): PlanResult => ({ rows: rows.map(([table, row, values]) => ({ table, row, values })), rVersion: "4.3.3", appVersion: "1" });
 
@@ -112,9 +112,14 @@ describe("designs beside each other", () => {
   });
   it("take a number of people from the sample size as one more design", () => {
     expect(withPeople(base, "84")).toEqual({ ...base, people: "84" });
-    const more = withPeople(study, "84");
+    const more = withPeople(study, "84")!;
     expect(more.designs!.map(askedIn)).toEqual([200, 200, 84]);
-    expect(withPeople(more, "84").designs).toHaveLength(3);
+    expect(withPeople(more, "84")!.designs).toHaveLength(3);
+    // A full comparison loses none of its designs.
+    const full = withPeople(more, "90")!;
+    expect(full.designs).toHaveLength(4);
+    expect(withPeople(full, "100")).toBeNull();
+    expect(withPeople(full, "90")).toEqual({ ...full, people: "90" });
   });
 
   const { tested } = readRehearsal(study, 7) as Read;
@@ -128,7 +133,7 @@ describe("designs beside each other", () => {
     const report = rehearsalReport(study, tested, result(rows(60, 1)), "en");
     for (const t of [report, ...report.tables]) expect(t.title).toMatch(/invented/i);
     expect(report.paragraphs[0]).toContain("2 of 3 with Design A, 1 of 3 with Design B");
-    expect(report.paragraphs[1]).toMatch(/95% of the rehearsals with Design A, and in 60% with Design B/);
+    expect(report.paragraphs[1]).toMatch(/95% \(±1\) of the rehearsals with Design A, and in 60% \(±3\) with Design B/);
     expect(report.paragraphs.at(-1)).toMatch(/^Design B: in up to 3%/);
     expect(report.tables[0].rows[0].slice(2)).toEqual(["95% (±1)", "60% (±3)"]);
     expect(report.tables[1].rows[0]).toEqual([expect.any(String), "−35 (±3)"]);
@@ -138,10 +143,33 @@ describe("designs beside each other", () => {
   it("say when only chance separates them, and when a chance lies at the limit", () => {
     const report = rehearsalReport(study, tested, result(rows(92, 0)), "en");
     expect(report.paragraphs[0]).toContain("2 of 3 with Design A, 2 of 3 with Design B");
-    expect(report.paragraphs[1]).toMatch(/no more than chance/);
+    expect(report.paragraphs[1]).toMatch(/No difference between the designs is clear/);
     expect(report.paragraphs.join(" ")).not.toMatch(/close to 80/);
     expect(rehearsalReport(study, tested, result(rows(81, 1)), "en").paragraphs.join(" ")).toMatch(/close to 80/);
+    // The ends are left out where too few rehearsals had a test.
+    const few = rows(92, 0).map(([t, r, v]): Parameters<typeof result>[0][number] => [t, r, t === "design:2" ? { ...v, low: null, high: null } : v]);
+    expect(rehearsalReport(study, tested, result(few), "en").tables[2].rows[0].slice(3)).toEqual(["0.100 to 0.400", ""]);
     // The same count for both, so the difference leads.
     expect(rehearsalReport(study, tested, result(rows(81, 1)), "en").paragraphs[0]).toMatch(/^The clearest difference/);
+  });
+  it("say of a factor beside another one that it can pass 5%", () => {
+    const beside: Study = { ...study, hypotheses: study.hypotheses.map((h) => (h.type === "factors" ? { ...h, factors: [h.factors[0], { ...h.factors[1], truth: "none" }] } : h)) };
+    const read = readRehearsal(beside, 7) as Read;
+    const cells = rows(60, 1).map(([t, r, v]): Parameters<typeof result>[0][number] => [t, r, t.startsWith("design:") && r === "3" ? { ...v, truth: 0 } : v]);
+    const text = (s: Study, c = cells) => rehearsalReport(s, read.tested, result(c), "en").paragraphs.join(" ");
+    expect(text(beside)).toMatch(/A factor that does nothing can be found more often/);
+    expect(text(beside)).toMatch(/about 5 times out of 100\. That/);
+    // A measured number has no error of its items to pass on.
+    const measured = { ...beside, axes: beside.axes.map((a) => ({ ...a, items: "1" })) };
+    expect(text(measured)).not.toMatch(/A factor that does nothing/);
+    expect(text(study, rows(60, 1))).not.toMatch(/A factor that does nothing/);
+    const plain = rehearsalReport({ ...beside, designs: undefined }, read.tested, result([["run", "run", { n: 120, times: 1000 }], ["tests", "1", cell(0.3, 85, 2)], ["tests", "2", cell(0.3, 85, 2)], ["tests", "3", cell(0, 13, 2)], ["tests", "4", cell(0, 5, 1)]]), "en");
+    expect(plain.tables[0].rows.map((r) => r[3]).slice(2)).toEqual(["False alarm, can pass 5% beside another factor", "False alarm, about 5% is normal"]);
+  });
+  it("are named when one of them cannot be rehearsed", () => {
+    expect(explainRehearsal("data_error|clash_in_places|2", "en")).toMatch(/^Design B: What you supposed/);
+    expect(explainRehearsal(new Error("data_error|few_in_design|1"), "ar")).toMatch(/^التصميم أ: عدد الناس/);
+    expect(explainRehearsal("data_error|truths_too_strong|3", "en")).toMatch(/hypothesis 3$/);
+    expect(explainRehearsal("data_error|r_timeout|", "en")).toMatch(/^The rehearsal took too long/);
   });
 });

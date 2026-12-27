@@ -2,9 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Columns2, Play, Plus, X } from "lucide-react";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
-import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
-import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, followsFrom, newAxis, readRehearsal, rehearsalReport, twoDesigns, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
+import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, explainRehearsal, followsFrom, newAxis, readRehearsal, rehearsalReport, twoDesigns, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
 import { NameOption } from "../components/Mixed";
@@ -321,7 +320,7 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
         )}
         {failed?.on === "rehearsal" && (
           <p className="callout callout-err" role="alert">
-            {explainError(failed.error, locale)}
+            {explainRehearsal(failed.error, locale)}
           </p>
         )}
         <div className="row-wrap">

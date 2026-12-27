@@ -55,6 +55,8 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
 
   // The number of the main sentence goes to the rehearsal.
   const main = mainNumber(sampled?.result ?? null);
+  const rehearsable = !describe && main !== null && main >= 10 && main <= MAX_REHEARSED;
+  const withMain = withPeople(planning.study ?? NO_STUDY, String(main));
 
   return (
     <div className="stack stack-page">
@@ -160,12 +162,13 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
           <div className="sheet-header da-result-header">
             <h2 className="sheet-title">{report.title}</h2>
             <div className="row-wrap">
-              {!describe && main !== null && main >= 10 && main <= MAX_REHEARSED && (
+              {rehearsable && (
                 <button
                   type="button"
                   className="btn"
+                  disabled={withMain === null}
                   onClick={() => {
-                    planning.setStudy(withPeople(planning.study ?? NO_STUDY, String(main)));
+                    planning.setStudy(withMain!);
                     planning.setTab("rehearsal");
                   }}
                 >
@@ -180,6 +183,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
               )}
             </div>
           </div>
+          {rehearsable && withMain === null && <p className="sheet-meta">{planningText[locale].rehearsal.designs.full}</p>}
           {saved && <SavedFiles files={saved} />}
           <ReportBody report={numberTables(report, look)} />
         </section>

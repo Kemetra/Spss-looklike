@@ -264,7 +264,6 @@ rehearsal <- function() {
   R <- supposed_correlations(k, tests)
 
   # What each group adds to an axis. The whole axis keeps a spread of 1, so sizes keep their meaning.
-  W <- R
   shifts <- list()
   for (i in which(tests$kind == "groups")) {
     a <- tests$outcome[[i]]
@@ -278,9 +277,14 @@ rehearsal <- function() {
     reach <- if (length(s) == 2L) size / sqrt(1 + size^2 * v) else sign(size) * sqrt(abs(size) / v)
     shifts[[length(shifts) + 1L]] <- list(axis = a, group = g, add = reach * step)
   }
-  for (x in shifts) for (y in shifts) {
-    if (x$group == y$group) W[x$axis, y$axis] <- W[x$axis, y$axis] - sum(shares[[as.character(x$group)]] * x$add * y$add)
+  # Two axes that differ by the same group go together through it. What is left for the rest of the relationship.
+  without_steps <- function(M, of) {
+    for (x in shifts) for (y in shifts) {
+      if (x$group == y$group && x$group %in% of) M[x$axis, y$axis] <- M[x$axis, y$axis] - sum(shares[[as.character(x$group)]] * x$add * y$add)
+    }
+    M
   }
+  W <- without_steps(R, seq_along(shares))
   if (min(eigen(W, symmetric = TRUE, only.values = TRUE)$values) < 1e-6) fail("truths_clash")
   cuts <- lapply(axes$points, cuts_of)
 
@@ -296,16 +300,24 @@ rehearsal <- function() {
 
   # A way to collect: how many people, in how many places, and what gets lost on the way.
   plain <- function(n) list(n = n, places = NA, leave = 0, missing = 0, whole = integer(), alpha = axes$alpha, root = chol(W))
-  # `alike` is the ICC that the scores should show. Scores hold some error, which no place shares, so
-  # the axes themselves are more alike than that.
+  # `alike` is the ICC that the scores should show, apart from the groups. Scores hold some error, which
+  # no place shares, so the axes themselves are more alike than that.
   among_places <- function(d, alike, i) {
-    own <- sqrt(alike / ifelse(axes$items > 1, d$alpha, 1))
+    own <- alike / ifelse(axes$items > 1, d$alpha, 1)
     if (max(own) >= 1) fail("too_alike", i)
-    between <- W * outer(own, own)
-    inside <- W - between
-    if (min(eigen(inside, symmetric = TRUE, only.values = TRUE)$values) < 1e-6) fail("too_alike", i)
+    # The step of a group lies between the places when it divides whole places, and inside them otherwise.
+    # A relationship has the same size on both sides with these steps in it, and the supposed size over all.
+    # Taken out of the whole, the steps would turn the relationship inside the places around.
+    places <- diag(W) * own - diag(without_steps(matrix(0, k, k), d$whole))
+    part <- sqrt(outer(places, places))
+    part <- part / (part + sqrt(outer(1 - places, 1 - places)))
+    between <- without_steps(R * part, d$whole)
+    inside <- without_steps(R * (1 - part), setdiff(seq_along(shares), d$whole))
+    sound <- function(M) min(eigen(M, symmetric = TRUE, only.values = TRUE)$values) >= 1e-6
+    # Without any resemblance the places differ by their groups alone, and there is nothing to take a root of.
+    possible <- if (alike > 0) sound(cov2cor(between)) else all(abs(between) < 1e-9)
+    if (!possible || !sound(inside)) fail("clash_in_places", i)
     d$root <- chol(inside)
-    # Without any resemblance there is nothing to take a root of.
     d$between <- if (alike > 0) chol(between)
     d
   }
@@ -439,10 +451,12 @@ rehearsal <- function() {
       found <- vapply(seq_along(rows), function(j) share_found(r, j, directions[[j]]), 0)
       error <- chance_error(found, r$times)
       for (j in seq_along(rows)) {
-        seen <- r$estimate[j, ]
+        seen <- r$estimate[j, !is.na(r$estimate[j, ])]
+        # A few rehearsals say nothing about where most of them end.
+        if (length(seen) < 100L) seen <- NA_real_
         middle <- quantile(seen, c(0.1, 0.9), na.rm = TRUE, names = FALSE)
         # Where the two ends would lie in another set of rehearsals.
-        off <- qnorm(0.975) * sqrt(0.09 / r$times)
+        off <- qnorm(0.975) * sqrt(0.09 / max(100, length(seen)))
         near <- quantile(seen, c(0.1, 0.1, 0.9, 0.9) + off * c(-1, 1, -1, 1), na.rm = TRUE, names = FALSE)
         put(paste0("design:", i), rows[[j]],
           truth = truth[[j]], found = found[[j]], found_error = error[[j]], low = middle[[1L]], high = middle[[2L]],

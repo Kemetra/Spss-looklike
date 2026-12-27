@@ -201,25 +201,21 @@ fn designs_find_a_truth_as_often_as_theory_says() {
         5,
     )
     .unwrap();
-    let of = |design: usize, test: &str, name: &str| {
-        result
-            .value(&format!("design:{design}"), test, name)
-            .unwrap()
-    };
+    let of = |design: usize, test: usize, name: &str| of(&result, design, test, name);
     // Exact power from the noncentral t distribution (scripts/design_comparison.R): a t test of the averages
     // of the classes, a usual t test, and its average over how many are left.
     for (design, exact) in [(1, 68.0), (2, 44.7), (3, 94.0), (4, 61.7)] {
-        let (found, error) = (of(design, "1", "found"), of(design, "1", "found_error"));
+        let (found, error) = (of(design, 1, "found"), of(design, 1, "found_error"));
         assert!((found - exact).abs() < 1.7 * error, "{design}: {found}");
         assert!(error > 0.5 && error < 3.5, "{design}: {error}");
         // Nothing is there, so about 5% are false alarms.
-        assert!((of(design, "3", "found") - 5.).abs() < 3., "{design}");
+        assert!((of(design, 3, "found") - 5.).abs() < 3., "{design}");
     }
-    assert!((of(4, "1", "n") - 84.).abs() < 1.);
+    assert!((of(4, 1, "n") - 84.).abs() < 1.);
     assert_eq!(result.value("design_change:1:2", "1", "clear"), Some(1.));
     assert_eq!(result.value("design_change:1:2", "3", "clear"), Some(0.));
     let change = result.value("design_change:1:2", "1", "change").unwrap();
-    assert!((change - (of(2, "1", "found") - of(1, "1", "found"))).abs() < 1e-9);
+    assert!((change - (of(2, 1, "found") - of(1, 1, "found"))).abs() < 1e-9);
 }
 
 #[test]
@@ -263,6 +259,135 @@ fn five_places_are_enough_for_factors_that_differ_inside_them() {
             "{row}"
         );
     }
+}
+
+/// Designs beside each other with hypotheses and groups of their own.
+fn designs_of(groups: Value, tests: Value, designs: Vec<Value>) -> CoreResult<PlanResult> {
+    let mut plan = compared(designs, 5);
+    plan["groups"] = groups;
+    plan["tests"] = tests;
+    rehearse(
+        &serde_json::from_value(plan).unwrap(),
+        &rscript().expect("R"),
+    )
+}
+
+fn of(result: &PlanResult, design: usize, test: usize, name: &str) -> f64 {
+    let table = format!("design:{design}");
+    result.value(&table, &test.to_string(), name).unwrap()
+}
+
+#[test]
+fn a_group_of_whole_places_does_not_turn_a_relationship_around() {
+    if rscript().is_none() {
+        return;
+    }
+    let both = |d: f64, r: f64| {
+        json!([
+            { "type": "groups", "axis": 0, "group": 0, "size": d },
+            { "type": "groups", "axis": 1, "group": 0, "size": d },
+            { "type": "pair", "first": 0, "second": 1, "size": r },
+        ])
+    };
+    let half = json!([[0.5, 0.5]]);
+    let classes = |people: u32, alike: f64| json!({ "people": people, "places": people / 10, "alike": alike, "whole": [0] });
+    // The two axes have nothing to do with each other over all, so about 5% are false alarms.
+    let inside = json!({ "places": 20, "alike": 0.1 });
+    let nothing = designs_of(
+        half.clone(),
+        both(0.5, 0.0),
+        vec![inside, classes(200, 0.1), classes(600, 0.1)],
+    )
+    .unwrap();
+    for design in 1..=3 {
+        let found = of(&nothing, design, 3, "found");
+        assert!((found - 5.).abs() < 2.8, "{design}: {found}");
+    }
+    let strong = designs_of(half.clone(), both(0.8, 0.3), vec![classes(200, 0.1)]).unwrap();
+    let middle = (of(&strong, 1, 3, "low") + of(&strong, 1, 3, "high")) / 2.;
+    assert!((middle - 0.3).abs() < 0.02, "{middle}");
+    // Averages that rise and fall together cannot be unrelated when nothing else tells the places apart.
+    for (d, r, alike) in [(0.8, 0.0, 0.1), (0.5, 0.3, 0.0)] {
+        let result = designs_of(
+            half.clone(),
+            both(d, r),
+            vec![json!({}), classes(200, alike)],
+        );
+        assert!(code(result).contains("clash_in_places|2"));
+    }
+}
+
+#[test]
+fn every_part_of_the_model_of_places_is_there() {
+    if rscript().is_none() {
+        return;
+    }
+    // Exact power of an F test of the averages of the places (noncentral F with 2 and 6 degrees of freedom).
+    let three = designs_of(
+        json!([[1. / 3., 1. / 3., 1. / 3.]]),
+        json!([{ "type": "groups", "axis": 0, "group": 0, "size": -0.14 }]),
+        vec![json!({ "people": 180, "places": 9, "alike": 0.1, "whole": [0] })],
+    )
+    .unwrap();
+    assert!((of(&three, 1, 1, "found") - 58.4).abs() < 5.);
+
+    // The score, and not only the axis, shows the ICC: power of a t test of the averages with an ICC of .30.
+    let score = designs_of(
+        json!([[0.5, 0.5]]),
+        json!([{ "type": "groups", "axis": 3, "group": 0, "size": 0.8 }]),
+        vec![json!({ "places": 10, "alike": 0.3, "alpha": 0.5, "whole": [0] })],
+    )
+    .unwrap();
+    let found = of(&score, 1, 1, "found");
+    assert!((found - 27.6).abs() < 5., "{found}");
+
+    // Few large places: whoever takes these people for independent finds something far too often.
+    // Many small ones: half of what is known about the relationship lies between them.
+    let pairs = designs_of(
+        json!([[0.5, 0.5]]),
+        json!([
+            { "type": "pair", "first": 0, "second": 1, "size": 0.3 },
+            { "type": "pair", "first": 0, "second": 2, "size": 0.0 },
+        ]),
+        vec![
+            json!({ "people": 400, "places": 10, "alike": 0.4 }),
+            json!({ "people": 200, "places": 100, "alike": 0.5 }),
+        ],
+    )
+    .unwrap();
+    for design in 1..=2 {
+        let found = of(&pairs, design, 2, "found");
+        assert!((found - 5.).abs() < 2.8, "{design}: {found}");
+        let (low, high) = (of(&pairs, design, 1, "low"), of(&pairs, design, 1, "high"));
+        assert!(((low + high) / 2. - 0.3).abs() < 0.02, "{low} {high}");
+        // The error of the ends of a normal curve with this width, after 1,000 rehearsals.
+        let error = of(&pairs, design, 1, "ends_error") / (high - low);
+        assert!((0.02..0.08).contains(&error), "{error}");
+    }
+}
+
+#[test]
+fn what_is_lost_on_the_way_is_counted() {
+    if rscript().is_none() {
+        return;
+    }
+    let pair = |second: u32, size: f64| json!([{ "type": "pair", "first": 0, "second": second, "size": size }]);
+    let half = json!([[0.5, 0.5]]);
+    // A score needs 8 of the 10 items: 93.0% of people have them, and 90% the measured number.
+    let empty = vec![json!({ "missing": 0.1 })];
+    let result = designs_of(half.clone(), pair(3, 0.3), empty).unwrap();
+    assert!((of(&result, 1, 1, "n") - 200. * 0.9298 * 0.9).abs() < 1.);
+    // A place that lost everybody leaves too few for the test, which then found nothing.
+    let few = json!({ "people": 20, "places": 5, "alike": 0.1, "missing": 0.3 });
+    let result = designs_of(half.clone(), pair(1, 0.9), vec![few]).unwrap();
+    let (found, failed) = (of(&result, 1, 1, "found"), of(&result, 1, 1, "failed"));
+    assert!(failed > 20. && found > 40., "{failed} {found}");
+    assert!(found + failed <= 100.01, "{failed} {found}");
+    // Hardly any rehearsal is left, so nothing is said about where most of them end.
+    let none = vec![json!({ "missing": 0.5, "people": 60 })];
+    let result = designs_of(half, pair(3, 0.3), none).unwrap();
+    assert!(of(&result, 1, 1, "failed") > 90.);
+    assert_eq!(result.value("design:1", "1", "low"), None);
 }
 
 #[test]

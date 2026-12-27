@@ -1,5 +1,6 @@
 import type { AnalysisReport } from "../types/dataAnalysis";
 import type { PlanResult, PlannedDesign, PlannedTest, RehearsalPlan, SamplePlan, SampleQuestion, Scale } from "../types/planning";
+import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
 import { formatNumber, formatP } from "./analysisReport";
 import { newId } from "./scales";
@@ -219,11 +220,11 @@ export function askedIn(design: StudyDesign): number | null {
   return places === null || each === null ? null : places * each;
 }
 
-/** The study with this number of people. A comparison keeps its designs, and gets one more with this number. */
-export function withPeople(study: Study, people: string): Study {
+/** The study with this number of people. A comparison keeps its designs, and gets one more with this number; null when it is full. */
+export function withPeople(study: Study, people: string): Study | null {
   const { designs } = study;
   if (!designs || designs.some((d) => !d.inPlaces && d.people === people)) return { ...study, people };
-  return { ...study, people, designs: [...designs.slice(0, MAX_DESIGNS - 1), newDesign(people)] };
+  return designs.length < MAX_DESIGNS ? { ...study, people, designs: [...designs, newDesign(people)] } : null;
 }
 
 /** The axes of a saved scale, as part of a study. */
@@ -386,7 +387,18 @@ export function sayTested(study: Study, tested: Tested, locale: Locale): string 
   return `${tested.hypothesis + 1}. ${text}`;
 }
 
-export type Verdict = "enough" | "maybe" | "weak" | "nothing";
+/** A factor without an effect of its own, beside one that has an effect and is measured with error: part of that effect goes to it. */
+function besideAnother(study: Study, tested: Tested): boolean {
+  const h = study.hypotheses[tested.hypothesis];
+  return h.type === "factors" && h.factors.some((f, i) => i !== tested.factor && f.truth !== "none" && whole(study.axes.find((a) => a.id === f.axis)?.items ?? "") !== 1);
+}
+/** What to expect where nothing was supposed. */
+const falseAlarms = (study: Study, nothing: Tested[], t: { falseAlarm: string; falseAlarmBeside: string }) => [
+  ...(nothing.some((x) => !besideAnother(study, x)) ? [t.falseAlarm] : []),
+  ...(nothing.some((x) => besideAnother(study, x)) ? [t.falseAlarmBeside] : []),
+];
+
+export type Verdict = "enough" | "maybe" | "weak" | "nothing" | "beside";
 export const verdictOf = (truth: number, found: number): Verdict => (Math.abs(truth) < 1e-9 ? "nothing" : found >= 80 ? "enough" : found >= 50 ? "maybe" : "weak");
 
 const about = (x: number) => `${Math.round(x)}%`;
@@ -418,14 +430,15 @@ function designsReport(study: Study, tested: Tested[], result: PlanResult, local
     paragraphs.push(reached);
     if (clear) {
       const [more, less] = clear.by > 0 ? [clear.b, clear.a] : [clear.a, clear.b];
-      const clearest = w.clearest(clear.l.name, names[more], about(found(more, clear.l.i)), names[less], about(found(less, clear.l.i)));
+      const share = (d: number) => aboutWith(found(d, clear.l.i), at(d, clear.l.i, "found_error"));
+      const clearest = w.clearest(clear.l.name, names[more], share(more), names[less], share(less));
       // The same count for every design says nothing about which one to take, so it comes second.
       if (enough.every((n) => n === enough[0])) paragraphs.unshift(clearest);
       else paragraphs.push(clearest);
     } else if (designs.length > 1) paragraphs.push(w.same);
     if (designs.some((_, d) => real.some((l) => Math.abs(found(d, l.i) - 80) <= (at(d, l.i, "found_error") ?? 0)))) paragraphs.push(w.near);
   }
-  if (real.length < lines.length) paragraphs.push(t.result.falseAlarm);
+  paragraphs.push(...falseAlarms(study, lines.filter((l) => !real.includes(l)).map((l) => l.x), t.result));
   designs.forEach((_, d) => {
     const failed = Math.max(...lines.map((l) => at(d, l.i, "failed") ?? 0));
     if (failed >= 1) paragraphs.push(w.failed(names[d], about(failed)));
@@ -450,6 +463,11 @@ function designsReport(study: Study, tested: Tested[], result: PlanResult, local
     [w.times, ...designs.map((_, d) => String(get("designs", d + 1, "times") ?? ""))],
   ];
   const supposed = (l: (typeof lines)[number]) => (l.x.truth === null ? t.result.follows(inUnit(l.truth, l.x.unit)) : t.truths[l.x.truth]);
+  const range = (d: number, l: (typeof lines)[number]) => {
+    const [low, high] = [at(d, l.i, "low"), at(d, l.i, "high")];
+    // The two ends of eta squared have no order once the direction is dropped.
+    return l.x.unit === "eta" || low === null || high === null ? "" : t.result.between(inUnit(low, l.x.unit), inUnit(high, l.x.unit));
+  };
   const signed = (x: number) => (Math.round(x) === 0 ? "0" : `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x))}`);
   const ends = Math.max(...designs.flatMap((_, d) => lines.map((l) => at(d, l.i, "ends_error") ?? 0)));
   return {
@@ -468,13 +486,21 @@ function designsReport(study: Study, tested: Tested[], result: PlanResult, local
       {
         title: w.exactTitle,
         headers: [t.result.hypothesis, t.result.unit, t.result.truth, ...names],
-        // The two ends of eta squared have no order once the direction is dropped.
-        rows: lines.map((l) => [l.name, t.units[l.x.unit], inUnit(l.truth, l.x.unit), ...designs.map((_, d) => (l.x.unit === "eta" ? "" : t.result.between(inUnit(at(d, l.i, "low"), l.x.unit), inUnit(at(d, l.i, "high"), l.x.unit))))]),
+        rows: lines.map((l) => [l.name, t.units[l.x.unit], inUnit(l.truth, l.x.unit), ...designs.map((_, d) => range(d, l))]),
       },
       { title: w.differTitle, headers: [w.what, ...names], rows: differs },
     ],
     footnotes: [t.result.rounding, w.ends(formatNumber("r", ends)), w.how, ...(inPlaces ? [w.howPlaces] : []), ...(study.seed === undefined ? [] : [w.start(study.seed)])],
   };
+}
+
+/** Why a rehearsal could not be made. What is wrong with one design names it. */
+export function explainRehearsal(error: unknown, locale: Locale): string {
+  const { errors, rehearsal } = planningText[locale];
+  const [, code, detail] = (error instanceof Error ? error.message : String(error)).split("|");
+  if (code === "r_timeout") return errors.rehearsal_timeout;
+  const design = ["few_in_design", "too_alike", "clash_in_places"].includes(code) ? Number(detail) : 0;
+  return (design >= 1 ? `${rehearsal.designs.name(design - 1)}: ` : "") + explainError(error, locale);
 }
 
 /** What the rehearsals showed. Every title says that the answers were invented. There is no way to save it. */
@@ -488,7 +514,8 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
     const at = i + 1;
     const truth = get("tests", at, "truth") ?? 0;
     const found = get("tests", at, "found") ?? 0;
-    return { x, at, name: sayTested(study, x, locale), truth, found, verdict: verdictOf(truth, found) };
+    const verdict = verdictOf(truth, found);
+    return { x, at, name: sayTested(study, x, locale), truth, found, verdict, meaning: t.verdicts[verdict === "nothing" && besideAnother(study, x) ? "beside" : verdict] };
   });
   const sizes = result.rows.filter((r) => r.table === "sizes").map((r) => Number(r.row));
   const sizeTable = (n: number) => (n === people ? "tests" : `size:${n}`);
@@ -501,7 +528,7 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
   const paragraphs = [
     real.length === 0 ? t.result.onlyNothing(people) : short.length === 0 ? t.result.enough(people) : t.result.short(people, short.length, real.length),
     ...(short.length > 0 ? [enoughAt === undefined ? t.result.never(columns[columns.length - 1]) : t.result.enoughAt(enoughAt)] : []),
-    ...(lines.length > real.length ? [t.result.falseAlarm] : []),
+    ...falseAlarms(study, lines.filter((l) => l.verdict === "nothing").map((l) => l.x), t.result),
   ];
   const alphas = study.axes.flatMap((a, i) => {
     const typical = get("alpha", i + 1, "typical");
@@ -515,7 +542,7 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
       {
         title: t.result.main(people, times),
         headers: [t.result.hypothesis, t.result.supposed, t.result.found, t.result.verdict],
-        rows: lines.map((l) => [l.name, l.x.truth === null ? t.result.follows(number(l.truth, l.x.unit)) : t.truths[l.x.truth], aboutWith(l.found, get("tests", l.at, "found_error")), t.verdicts[l.verdict]]),
+        rows: lines.map((l) => [l.name, l.x.truth === null ? t.result.follows(number(l.truth, l.x.unit)) : t.truths[l.x.truth], aboutWith(l.found, get("tests", l.at, "found_error")), l.meaning]),
       },
       {
         title: t.result.others,
