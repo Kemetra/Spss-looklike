@@ -51,6 +51,7 @@ const en = {
   exportTitle: "Save the results",
   errors: {
     save_failed: "The file could not be saved here. If it is open in another program, close it and try again. If not, choose another folder, such as Documents.",
+    save_over_source: "This is your data file, and the app never changes it. Choose another name.",
     output_unreadable: "This is not an output file of this app, or it is damaged.",
     output_newer: "This file was saved by a newer version of the app. Update the app to open it.",
     output_too_large: "The list is larger than 100 MB, so it was not saved. Delete entries with many plots and try again.",
@@ -121,6 +122,7 @@ const ar: typeof en = {
   exportTitle: "احفظ النتائج",
   errors: {
     save_failed: "تعذر حفظ الملف هنا. إذا كان مفتوحًا في برنامج آخر فأغلقه ثم حاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
+    save_over_source: "هذا ملف بياناتك، والبرنامج لا يغيّره أبدًا. اختر اسمًا آخر.",
     output_unreadable: "هذا ليس ملف مخرجات من هذا البرنامج، أو أنه تالف.",
     output_newer: "هذا الملف محفوظ بإصدار أحدث من البرنامج. حدّث البرنامج لتفتحه.",
     output_too_large: "حجم القائمة أكبر من 100 ميجابايت، فلم تُحفظ. احذف منها ما فيه رسوم كثيرة ثم حاول مرة أخرى.",

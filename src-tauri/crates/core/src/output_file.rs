@@ -31,6 +31,34 @@ const REMEMBERED: usize = 200;
 /// The files that the app wrote or opened since it started, each in a place that the person chose.
 static KNOWN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
+/// The data files that were read since the app started. The answers in them may be nowhere else.
+static DATA_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// One name for a file, however its place is written.
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// From now on no result, script file or copy of the data takes the place of this file. The file of all
+/// responses grows in its own place, and joined measurements look after the files they come from.
+pub(crate) fn protect(path: &Path) {
+    let path = real(path);
+    let mut files = DATA_FILES.lock().unwrap_or_else(|e| e.into_inner());
+    if !files.contains(&path) {
+        files.push(path);
+    }
+}
+
+/// Refuses the place of a data file. The save window only asks whether to replace a file, and does not know
+/// that it holds the answers.
+pub(crate) fn spare_data(dest: &Path) -> CoreResult<()> {
+    let files = DATA_FILES.lock().unwrap_or_else(|e| e.into_inner());
+    match files.contains(&real(dest)) {
+        true => Err(CoreError::data("save_over_source", "")),
+        false => Ok(()),
+    }
+}
+
 /// From now on a page may ask to open this file or to show where it is.
 pub fn remember(path: &Path) {
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
