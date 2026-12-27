@@ -180,7 +180,6 @@ export const MARKED: [number, string, string][] = [
   [2, "correlations", "r = .453 for workload and commitment; r = .232 for trust and commitment."],
   [2, "anova", "بلغ متوسط السنة الثالثة 3.24 ومتوسط السنة الأولى 3.82."],
   [1, "anova", "First-year students had the highest mean (M = 3.82)."],
-  [1, "anova", "The third year led: M = 3.32 for the first year and M = 3.24 for the second year."],
   [2, "regression", "Workload: B = 0.476, p < .001; Trust: B = 0.137, p = .126."],
   [1, "regression", "Gender predicted commitment (B = 0.476)."],
   [1, "regression", "Workload had a strong effect on commitment (B = 0.476, p < .001)."],

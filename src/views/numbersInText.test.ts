@@ -57,6 +57,7 @@ describe("a number and the variable it is said of", () => {
   it("tells right and wrong numbers of one sentence apart", () => {
     expect(read("welch", "Women (M = 3.48, SD = 0.87) and men (M = 3.44, SD = 0.84) did not differ in commitment, t(111.71) = -0.21, p = .831.")).toMatchObject({ fits: 1, states: ["differs", "differs"] });
     expect(read("correlation", "The correlation between trust and commitment was r = .47, p = .271 and r(118) = .60.")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
+    expect(read("anova", "The third year led: M = 3.32 for the first year and M = 3.24 for the second year.")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
   });
   it("marks the first of two swapped numbers when the second name is only compared with", () => {
     expect(read("regression", "Of the two predictors, workload (B = .476, p < .001) mattered more than trust (B = .137, p = .126).")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
