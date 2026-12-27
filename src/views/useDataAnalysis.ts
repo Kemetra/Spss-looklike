@@ -18,6 +18,7 @@ import {
   moveChoices,
   isBlank,
   movePreparation,
+  LOST,
   readAsBefore,
   readChoices,
   readDetails,
@@ -53,8 +54,8 @@ const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.c
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
 /** Whether a new table needs no word from the person about how it is read. */
-const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide, withoutResult } }: DatasetLook) =>
-  namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide && !withoutResult?.length;
+const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide, withoutResult }, changes }: DatasetLook) =>
+  namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide && !withoutResult?.length && !changes?.some((c) => LOST.includes(c.what));
 
 /** Moving a box of a drawing changes no number, so it does not ask for a new calculation. */
 const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request, (k, v) => (k === "x" || k === "y" ? undefined : v)) : null);

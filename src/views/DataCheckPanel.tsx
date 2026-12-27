@@ -5,12 +5,12 @@ import { explainError } from "../i18n/dataAnalysis";
 import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
-import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
+import { Codes, Mended, SameWords, StrayWords } from "../components/MendAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
 import { Reaches } from "../components/Reaches";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
-import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
+import { canBeNumbers, canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
 import { emptyMeansNo } from "./tickQuestions";
@@ -189,6 +189,8 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     .map((column) => ({ column, words: strayWords(column, preparation) }))
     .filter((s) => s.words.length > 0);
 
+  /** Once its words have numbers or were read, the column is no question any more. */
+  const codes = fileColumns(data).filter((c) => c.codes && canBeNumbers(c, preparation));
   const inGroups = groupable(data, preparation);
 
   const x = questionnaireText[locale].exclude;
@@ -270,6 +272,8 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           ))}
         </div>
       )}
+
+      <Codes columns={codes} busy={busy !== null} onMend={onMend} />
 
       <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => save((now) => withoutMend(now, m))} />
 

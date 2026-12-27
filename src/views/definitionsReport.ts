@@ -45,8 +45,8 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
     // The names of families or firms say who took part.
     if (defined.get(c.key)?.role?.type === "unit") return t.ofUnit;
     if (coded?.type === "coded") return coded.answers.map((a) => `${a.text} = ${a.value === null ? L("no answer", "بلا إجابة") : ltr(a.value)}`).join(comma);
-    if (isPersonal(c)) return c.kind === "text" ? L("Written answer", "إجابة مكتوبة") : `${L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر")}${inUnit(c)}`;
-    if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : L("Written answer", "إجابة مكتوبة");
+    if (isPersonal(c)) return c.kind === "text" && !c.codes ? L("Written answer", "إجابة مكتوبة") : `${L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر")}${inUnit(c)}`;
+    if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : c.codes ? L("A code", "كود") : L("Written answer", "إجابة مكتوبة");
     const answers = c.answers.filter((a) => !missing(c).includes(a.value));
     // An answer that nobody chose belongs to the question too, unless the list gets too long with all of them.
     const named = (c.allNames ?? []).filter((a) => !missing(c).includes(a.value) && !answers.some((x) => x.value === a.value));

@@ -479,6 +479,7 @@ pub(crate) fn add_column(
         unit: None,
         origin: Some(origin),
         about_reply: false,
+        codes: None,
     });
     data.columns.push(column);
 }
