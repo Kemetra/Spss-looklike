@@ -251,6 +251,12 @@ fn larger_models_carry_the_functions_of_the_app() {
     });
     let of_axes = json!({"analysis": "pls", "variables": [], "structure": of_axes});
     repeats(&data, nothing(), of_axes, false);
+    let moderated = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"]), construct("الرضا", &["V12", "V13", "V14"])],
+        "paths": [[0, 2], [1, 2]], "moderations": [[0, 1, 2]],
+    });
+    let moderated = json!({"analysis": "pls", "variables": [], "structure": moderated});
+    repeats(&data, nothing(), moderated, false);
     let claim = |target: &str, place: u8| json!({"target": target, "sign": 1, "place": place});
     let theory = |a: u8, b: u8| json!({"name": "", "claims": [claim("V17", a), claim("V18", b)], "tiedEqual": false});
     let theories = json!({"analysis": "theories", "outcome": "V19", "variables": ["V17", "V18"], "theories": [theory(1, 2), theory(2, 1)]});

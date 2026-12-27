@@ -87,4 +87,4 @@ A saved result keeps its numbers. When a change gives the same request another n
 
 ### Not built, only listed
 
-Moderation inside PLS-SEM; moderated mediation; models with unanswered questions left in; a text column as a control in models; subgroups of studies; random slopes; comparing two covariance models; one table of internal consistency for a whole questionnaire; the choice of the comparison group; goodness of fit of one column; comparing two correlations.
+Moderated mediation; models with unanswered questions left in; a text column as a control in models; subgroups of studies; random slopes; comparing two covariance models; one table of internal consistency for a whole questionnaire; the choice of the comparison group; goodness of fit of one column; comparing two correlations.

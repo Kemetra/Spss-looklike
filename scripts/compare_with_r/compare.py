@@ -204,6 +204,7 @@ def later_cases(s, d):
     c = dict(
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
+      plsm=("pls", dict(variables=[], structure=S | dict(moderations=[[0,1,3],[0,2,3]]))),
       predict=("prediction", dict(outcome="@y", variables=V("x1","x2","g3"))),
       shk=("shake", dict(outcome="@y", variables=V("x1","x2","g3"), shake=dict(base="regression", focal=V("x1"), debated=V("x2"), reason="r"))),
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
@@ -226,7 +227,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1: c |= dict(plsb=c["pls"], highb=c["high"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if s % 8 == 1: c |= dict(plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 

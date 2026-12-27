@@ -46,14 +46,16 @@ pls_item_vif <- function(R, m, inside) {
   found
 }
 
-boot_facts <- function(x, value) {
+# `endless`: a value without an end counts among the highest, see htmt_interval().
+boot_facts <- function(x, value, endless = FALSE) {
   # A sample can lack a measure, such as a root of a negative number.
-  x <- x[is.finite(x)]
+  x <- if (endless) x[!is.na(x)] else x[is.finite(x)]
   if (length(x) < 2L) return(list(boot_se = 0))
   ci <- quantile(x, ENDS, type = 6, names = FALSE)
   bc <- bias_corrected(x, value)
-  list(boot_mean = mean(x), bias = mean(x) - value, boot_se = sd(x),
+  facts <- list(boot_mean = mean(x), bias = mean(x) - value, boot_se = sd(x),
     boot_low = ci[[1L]], boot_high = ci[[2L]], bc_low = bc[[1L]], bc_high = bc[[2L]])
+  lapply(facts, finite_or_na)
 }
 
 # How far the correlations that a model implies lie from those of the answers: the part that is
@@ -90,6 +92,8 @@ pls_distance <- function(R, implied, n) {
 
 # The correlations of the constructs that the arrows alone would give.
 pls_implied <- function(s, m) {
+  # A product of two constructs has no place among the correlations.
+  if (!is.null(s$plain)) s <- s$plain
   C <- s$C
   for (l in m$order) {
     from <- m$causes[[l]]

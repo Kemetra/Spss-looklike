@@ -420,6 +420,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const b = cell(direct, i, "b");
       byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together, ...ci(direct, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
     });
+    const changes = find(result, "pls_moderation");
+    changes?.rows.forEach((row, i) => {
+      const [from, by, to] = row.label.names;
+      byP(cell(changes, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`), ...ci(changes, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", cell(changes, i, "b")), part("t", "t", cell(changes, i, "t")));
+    });
     indirect?.rows.forEach((row, i) => {
       const found = { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together };
       const [b, p] = [cell(indirect, i, "b"), intervalDecides(result) ? null : chanceIn(result, "pls_indirect_boot", row.label.key)];
@@ -925,7 +930,10 @@ export function mentioned(text: string, names: string[], plain = false): (name: 
 }
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
-export function findingsFor(all: Finding[], text: string): Finding[] {
+export function findingsFor(given: Finding[], text: string): Finding[] {
+  // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
+  const apart = asksOfChange(text, given.flatMap((f) => f.names)) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
+  const all = apart.length > 0 ? apart : given;
   const namedBy = (plain: boolean) => {
     const share = mentioned(text, all.flatMap((f) => f.names), plain);
     return all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF));
@@ -940,19 +948,51 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
 }
 
+/** Marks that Arabic writes above and below its letters. */
+const VOWELS = /[\u064b-\u0652\u0640]/g;
+const MEDIATES = /وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i;
+const MODERATES = /معدل|(ي|ت)عدل|\bmoderat|\binteract/i;
+const THROUGH = /من خلال|عبر |عن طريق|بواسط[ةه]|\bthrough\b|\bvia\b/i;
+/**
+ * Ways to say that a relationship is not the same for everyone. "معدل" alone also means a rate, and "stronger than"
+ * compares two arrows, so each needs the words around it.
+ */
+const NOT_FOR_ALL = [
+  /[يت]عدل|(ال|ك|دور[اه]? |متغير )معدل|معدلا|\bmoderat|\binteract/i,
+  /تفاعل (بين|ال)|[أا]ثر (ال|لل)?تفاعل/,
+  /(على|في) (ال)?(علاق[ةه]|[أا]ثر|ت[أا]ثير)/,
+  /قو[ةه] (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /[يت](عزز|قوي|ضعف|زيد|قلل|خفف|غير|تغير|ختلف)\S*( \S+){0,4} (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /(علاق|[أا]ثر|ت[أا]ثير)\S*( \S+){0,6} (حسب|باختلاف|[يت]ختلف|[يت]تغير|[أا]قو[يى] (عند|لدى|كلما)|[أا]ضعف (عند|لدى|كلما))/,
+  /\b(affect|influenc|impact|shap|chang|strengthen|weaken|buffer|amplif|dampen|enhanc|reduc)\w*( \S+){0,2} the (relation|link|association|effect|impact|influence)/i,
+  /\b(strengthen|weaken|buffer|amplif|dampen)/i,
+  /\bdepends? (up)?on\b|\bvar(y|ies) (with|by|across|according)|\bchanges? (with|by|across|according)|\bdiffers? (by|with|across|between|according)/i,
+  /\b(stronger|weaker) (for|when|among|at|in|with)\b/i,
+];
+/** Whether a text asks if a relationship changes. The names of the columns say nothing about that: one can be called "Interaction". */
+function asksOfChange(text: string, names: string[]): boolean {
+  const own = [...new Set(names.flatMap((n) => words(n)))].filter((w) => w.length > 1 && !FILLERS.has(w));
+  const rest = text
+    .replace(VOWELS, "")
+    .split(/\s+/)
+    .map((w) => (words(w).flatMap(forms).some((f) => own.some((o) => same(f, o))) ? "…" : w))
+    .join(" ");
+  return !MEDIATES.test(rest) && !THROUGH.test(rest) && NOT_FOR_ALL.some((way) => way.test(rest));
+}
+
 /** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */
 const ASKED: [RegExp, AnalysisKind[]][] = [
-  [/وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i, ["mediation", "pls", "sem"]],
-  [/معدل|(ي|ت)عدل|\bmoderat|\binteract/i, ["moderation", "factorial"]],
+  [MEDIATES, ["mediation", "pls", "sem"]],
+  [MODERATES, ["moderation", "factorial"]],
   [/فروق|فرق|(ي|ت)ختلف|اختلاف|\bdiffer/i, ["compare_groups", "factorial", "repeated", "outcomes"]],
   [/[أا]ثر|ت[أا]ثير|(ي|ت)[ؤو]ثر|تنب[ؤو]|(ي|ت)تنب[أا]|(ي|ت)سهم|(ي|ت)فسر|\beffects?\b|\baffect|\binfluenc|\bimpact|\bpredict/i, ["regression", "blocks", "importance", "logistic", "pls", "sem"]],
   [/ارتباط|(ي|ت)رتبط|علاقة|\bcorrelat|\brelat|\bassociat/i, ["correlation", "partial", "association"]],
 ];
-const VOWELS = /[\u064b-\u0652\u0640]/g;
 /** Whether a result is of the kind that the words of a text ask for. It only decides between results that fit the text equally well. */
 export function suits(result: DataAnalysisResult, text: string): number {
   const asked = ASKED.filter(([words]) => words.test(text.replace(VOWELS, "")));
-  const at = asked.findIndex(([, kinds]) => kinds.includes(result.analysis));
+  // A PLS-SEM model answers a question about a moderator only when it has one.
+  const at = asked.findIndex(([words, kinds]) => kinds.includes(result.analysis) || (words === MODERATES && find(result, "pls_moderation") !== undefined));
   return at < 0 ? 0 : asked.length - at;
 }
 

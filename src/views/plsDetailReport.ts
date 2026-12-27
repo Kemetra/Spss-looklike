@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
+import { MODERATED_DRAWN_ONLY, MODERATED_MORE } from "./plsModeratedReport";
 import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
@@ -21,11 +22,12 @@ const MORE: Record<string, Pair> = {
   pls_least: ["The smallest relationship that this sample can show", "أصغر علاقة تستطيع هذه العينة إظهارها"],
   pls_items_seen: ["Answers to each item", "وصف إجابات كل فقرة"],
   ...PREDICT_MORE,
+  ...MODERATED_MORE,
 };
 export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE, ...PRINTOUT_TABLES };
 export const isDetail = (id: string) => id in MORE;
 /** Points of a drawing, never shown as a table. */
-export const PLS_DRAWN_ONLY = ["pls_spread"];
+export const PLS_DRAWN_ONLY = ["pls_spread", ...MODERATED_DRAWN_ONLY];
 
 export const PLS_DETAIL_WORDS: Record<string, Pair> = {
   saturated: ["Saturated model", "النموذج المشبع (Saturated)"],

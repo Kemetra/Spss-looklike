@@ -36,8 +36,8 @@ describe("an axis made of axes", () => {
   });
 
   it("keeps its parts when another axis goes", () => {
-    const shifted = { constructs: [axis("Ease"), ...constructs.slice(0, 3), { ...constructs[3], parts: [1, 2] }], paths: [[4, 3]] as [number, number][] };
-    expect(withoutConstruct(shifted, 0)).toEqual({ constructs, paths: [[3, 2]] });
+    const shifted = { constructs: [axis("Ease"), ...constructs.slice(0, 3), { ...constructs[3], parts: [1, 2] }], paths: [[4, 3]] as [number, number][], moderations: [[1, 2, 3]] as [number, number, number][] };
+    expect(withoutConstruct(shifted, 0)).toEqual({ constructs, paths: [[3, 2]], moderations: [[0, 1, 2]] });
     expect(withoutConstruct(model, 0).constructs[2].parts).toEqual([0]);
   });
 

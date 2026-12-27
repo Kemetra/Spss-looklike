@@ -5,15 +5,16 @@ import { ClaimMark } from "../ClaimMark";
 import { Mixed } from "../Mixed";
 import { useI18n } from "../../i18n";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
+import { productName } from "../../views/plsModeratedReport";
 import { inLines, sizeOfName } from "../Words";
 import { smallestLetters, svgFile } from "../pictureFile";
 import { SaveDrawing } from "../SaveDrawing";
 import { useRoom } from "../useRoom";
-import { boundsOf, joinedCurve, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
+import { boundsOf, joinedCurve, placeChanges, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
 import "../../styles/explorer.css";
 
 type Written = "estimate" | "interval" | "p" | "t";
-type Picked = { what: "axis"; i: number } | { what: "arrow"; i: number } | { what: "route"; i: number } | { what: "joined"; i: number } | null;
+type Picked = { what: "axis"; i: number } | { what: "arrow"; i: number } | { what: "route"; i: number } | { what: "joined"; i: number } | { what: "change"; i: number } | null;
 const same = (a: Picked, b: Picked) => a?.what === b?.what && a?.i === b?.i;
 
 const LEAST = 0.25;
@@ -118,7 +119,10 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const arcs = useMemo(() => joined.map((j) => joinedCurve(axes[j.from], axes[j.to], rtl)), [joined, axes, rtl]);
   const texts = [...words, ...joined.map((j) => j.text)];
   const labels = placeLabels([...curves, ...arcs].map((curve, i) => ({ curve, w: texts[i].length * DIGIT + 8 })), [...axes, ...items.flat()]);
-  const frame = boundsOf([...axes, ...items.flat(), ...labels], [...curves, ...arcs], 16);
+  const changes = layout === "measurement" ? [] : view.changes;
+  const bends = placeChanges(changes, arrows.map((a, i) => ({ ...a, ...curves[i] })), axes, labels, items.flat());
+  const changeLabels = placeLabels(bends.map((curve, i) => ({ curve, w: changes[i].estimate.text.length * DIGIT + 4 })), [...axes, ...items.flat(), ...labels]);
+  const frame = boundsOf([...axes, ...items.flat(), ...labels, ...changeLabels], [...curves, ...arcs], 16);
 
   // ---- Moving and making larger
   const fitted = Math.min(room.w / frame.w, room.h / frame.h, 1.2);
@@ -211,13 +215,18 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     const lines = view.arrows.flatMap((a, i) => {
       if (light.what === "axis") return a.from === light.i || a.to === light.i ? [i] : [];
       if (light.what === "arrow") return light.i === i ? [i] : [];
+      if (light.what === "change") {
+        const { from, by, to } = view.changes[light.i];
+        return a.to === to && (a.from === from || a.from === by) ? [i] : [];
+      }
       if (light.what !== "route") return [];
       const { through } = view.routes[light.i];
       return through.some((n, k) => n === a.from && through[k + 1] === a.to) ? [i] : [];
     });
     const pairs = view.joined.flatMap((j, i) => ((light.what === "joined" && light.i === i) || (light.what === "axis" && (j.from === light.i || j.to === light.i)) ? [i] : []));
-    const ends = [...lines.map((i) => view.arrows[i]), ...pairs.map((i) => view.joined[i])].flatMap((a) => [a.from, a.to]);
-    return { lines: new Set(lines), pairs: new Set(pairs), axes: new Set(light.what === "axis" ? [light.i, ...ends] : ends) };
+    const bent = view.changes.flatMap((c, i) => ((light.what === "change" && light.i === i) || (light.what === "axis" && c.by === light.i) || (light.what === "arrow" && view.arrows[light.i].from === c.from && view.arrows[light.i].to === c.to) ? [i] : []));
+    const ends = [...lines.map((i) => view.arrows[i]), ...pairs.map((i) => view.joined[i])].flatMap((a) => [a.from, a.to]).concat(bent.map((i) => view.changes[i].by));
+    return { bent: new Set(bent), lines: new Set(lines), pairs: new Set(pairs), axes: new Set(light.what === "axis" ? [light.i, ...ends] : ends) };
   }, [light, view]);
   const dim = (on: boolean | undefined) => (lit && !on ? "is-dim" : "");
 
@@ -251,6 +260,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     </span>
   );
   const interval = (e: Estimate) => (e.low && e.high ? `[${e.low.text}, ${e.high.text}]` : "");
+  const DISAGREE = tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
   const evidence = (clear: boolean, e: Estimate) => {
     // Without an interval, only the p-value can say something.
     if (view.byP && e.low && e.high) {
@@ -263,9 +273,10 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     }
     const away = apart(e);
     if (clear && away) return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship: the whole interval is below zero.", "توجد أدلة على علاقة عكسية: الفترة كلها أقل من الصفر.") : tx("There is evidence of a positive relationship: the whole interval is above zero.", "توجد أدلة على علاقة طردية: الفترة كلها أعلى من الصفر.");
-    if (clear !== away) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
+    if (clear !== away) return DISAGREE;
     return tx("Not enough evidence of a relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.");
   };
+  const changeName = (c: ModelView["changes"][number]) => productName([c.from, c.by, c.to].map((n) => view.axes[n].name), locale);
   const says = (a: ModelView["arrows"][number]) => `${view.axes[a.from].name} ${tx("to", "إلى")} ${view.axes[a.to].name}: ${a.estimate.text}${interval(a.estimate) && `, ${view.percent ?? 95}% CI ${interval(a.estimate)}`}`;
   const press = (what: Picked) => ({
     tabIndex: 0,
@@ -287,7 +298,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     if (picked) head.current?.querySelector("h3")?.scrollIntoView?.({ block: "nearest" });
   }, [picked]);
   /** Whole where the interval leaves out zero. Without an interval, or with one of another level than the test, p has to say it. */
-  const whole = (a: ModelView["arrows"][number]) => (view.byP ? null : apart(a.estimate)) ?? a.clear;
+  const whole = (a: Pick<ModelView["arrows"][number], "clear" | "estimate">) => (view.byP ? null : apart(a.estimate)) ?? a.clear;
   const wide = layout === "measurement";
   const itemWords = view.axes.map((a) => shortNames(a.items.map((x) => x.name), wide ? 32 : 11));
 
@@ -355,6 +366,19 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                 </g>
               ),
           )}
+          {changes.map((c, i) => {
+            const box = changeLabels[i];
+            return (
+              <g key={`c${i}`} className={`xp-line xp-change ${dim(lit?.bent.has(i))} ${picked?.what === "change" && picked.i === i ? "is-on" : ""}`} aria-label={`${changeName(c)}: ${c.estimate.text}`} {...press({ what: "change", i })} onPointerDown={(e) => e.stopPropagation()}>
+                <path data-screen="" className="xp-reach" d={d(bends[i])} />
+                <path d={d(bends[i])} fill="none" stroke="var(--accent)" strokeWidth={1.3} strokeDasharray={whole(c) ? undefined : "7 5"} markerEnd={`url(#${id})`} />
+                <Behind {...box} />
+                <text x={box.x} y={box.y + 4.5} textAnchor="middle" direction="ltr" fontSize={13} fontWeight={600} fill="var(--text-primary)">
+                  {c.estimate.text}
+                </text>
+              </g>
+            );
+          })}
           {axes.map((box, i) => {
             const a = view.axes[i];
             const { size, room } = sizeOfName(a.name, box.w - 34, 600);
@@ -402,6 +426,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
 
   const axis = picked?.what === "axis" ? view.axes[picked.i] : null;
   const arrow = picked?.what === "arrow" ? view.arrows[picked.i] : null;
+  const change = picked?.what === "change" ? view.changes[picked.i] : null;
+  const changedBy = arrow ? view.changes.filter((c) => c.from === arrow.from && c.to === arrow.to).map((c) => view.axes[c.by].name) : [];
   const path = picked?.what === "route" ? view.routes[picked.i] : null;
   const pair = picked?.what === "joined" ? view.joined[picked.i] : null;
   const effects = (list: { arrow: ModelView["arrows"][number]; i: number }[], title: string, other: "from" | "to") =>
@@ -458,8 +484,33 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           {large95(arrow.estimate)}
           <Interval percent={view.percent} of={arrow.estimate} />
           <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>
+          {changedBy.length > 0 && (
+            <p className="xp-says">
+              {tx("This is its strength at the average of what may change it:", "هذه قوته عند متوسط ما قد يغيّره:")} <Mixed>{changedBy.join(tx(", ", "، "))}</Mixed>
+            </p>
+          )}
           <Facts facts={arrow.facts} />
           {routeList(routesOf((t) => t.some((n, k) => n === arrow.from && t[k + 1] === arrow.to)), tx("Indirect effects through this arrow", "علاقات غير مباشرة تمر بهذا السهم"))}
+        </>
+      )}
+      {change && (
+        <>
+          <h3>
+            <Mixed>{changeName(change)}</Mixed>
+          </h3>
+          <p className="xp-kind">{tx("How much the arrow changes for one standard deviation of the moderator", "مقدار تغير السهم عند زيادة المعدِّل انحرافًا معياريًا واحدًا")}</p>
+          {large95(change.estimate)}
+          <Interval percent={view.percent} of={change.estimate} />
+          <p className="xp-says">
+            {change.clear !== whole(change)
+              ? DISAGREE
+              : !change.clear
+              ? tx("Not enough evidence that the strength of the arrow changes. This does not prove that it stays the same.", "لا توجد أدلة كافية على أن قوة السهم تتغير. وهذا لا يثبت أنها ثابتة.")
+              : (change.estimate.value ?? 0) > 0
+                ? tx("There is evidence that the coefficient of the arrow rises as the moderator rises.", "توجد أدلة على أن معامل السهم يزيد كلما ارتفع المتغير المعدِّل.")
+                : tx("There is evidence that the coefficient of the arrow falls as the moderator rises.", "توجد أدلة على أن معامل السهم يقل كلما ارتفع المتغير المعدِّل.")}
+          </p>
+          <Facts facts={change.facts} />
         </>
       )}
       {path && (
@@ -538,6 +589,15 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   </svg>
                   {view.byP ? tx("Not enough evidence: p is not below .05.", "لا توجد أدلة كافية: p ليست أقل من .05.") : tx("Not enough evidence: the interval includes zero.", "لا توجد أدلة كافية: فترة الثقة تضم الصفر.")}
                 </li>
+                {view.changes.length > 0 && (
+                  <li>
+                    <svg viewBox="0 0 34 14" aria-hidden="true">
+                      <line x1="1" x2="33" y1="3" y2="3" stroke="var(--accent)" strokeWidth="2" />
+                      <line x1="17" x2="17" y1="14" y2="4" stroke="var(--accent)" strokeWidth="1.3" />
+                    </svg>
+                    {tx("A thin line to the middle of an arrow: an axis that changes its strength.", "خط رفيع يصل إلى منتصف سهم: محور يغيّر قوة هذا السهم.")}
+                  </li>
+                )}
                 {!view.byP && view.arrows.some((a) => apart(a.estimate) === null) && <li>{tx("An arrow without an interval goes by its p-value: whole where p < .05.", "السهم الذي لم تُحسب له فترة ثقة يُرسم حسب القيمة الاحتمالية: متصل إذا كانت p < .05.")}</li>}
                 {view.arrows.some((a) => (a.estimate.value ?? 0) < 0) && (
                   <li>

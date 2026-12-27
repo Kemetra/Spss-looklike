@@ -15,6 +15,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "agreement_lines", value: "b", p: ["p"] },
   { table: "turning_point", value: "value", p: ["p"] },
   { table: "pls_paths", value: "b", p: ["p"] },
+  { table: "pls_moderation", value: "b", p: ["p"] },
   { table: "map_effect", value: "b", p: ["p"], only: ["held"] },
   { table: "importance", value: "share_percent", not: ["together"] },
   { table: "logit_coefficients", value: "b", p: ["p"], not: ["constant"] },
@@ -80,8 +81,14 @@ function mainRows(result: DataAnalysisResult, locale: "ar" | "en"): Row[] {
   // Rank and category tests: the first number of the test and its p-value.
   const other = result.tables.find((t) => column(t, ["p"]) > 0);
   const main = known[0] ?? (other && { table: other.id, value: other.columns[0].key, p: ["p"] });
-  const t = main && result.tables.find((x) => x.id === main.table);
-  if (!main || !t) return [];
+  // The change of an arrow is a conclusion of its own, beside the arrows.
+  const beside = known.filter((m) => m.table === "pls_moderation" && m !== main);
+  return [...(main ? [main] : []), ...beside].flatMap((m) => rowsOf(result, m, locale));
+}
+
+function rowsOf(result: DataAnalysisResult, main: (typeof MAIN)[number], locale: "ar" | "en"): Row[] {
+  const t = result.tables.find((x) => x.id === main.table);
+  if (!t) return [];
   const [at, p] = [column(t, [main.value]), main.p ? column(t, main.p) : -1];
   const ends = main.interval?.map((k) => column(t, [k])) ?? [];
   return t.rows.flatMap((r) => {

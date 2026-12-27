@@ -150,7 +150,7 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
 
   // The drawing of the bootstrap: the same model with its t values.
   const limit = result.details?.oneSided ? "1.645" : "1.96";
-  const t = { paths: column("pls_paths", "t"), items: new Map([...column("pls_loadings", "t"), ...column("pls_weights", "t")]) };
+  const t = { paths: column("pls_paths", "t"), changes: column("pls_moderation", "t"), items: new Map([...column("pls_loadings", "t"), ...column("pls_weights", "t")]) };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
     const keyOf = new Map(itemRows.map((r) => [`${r.axis}/${r.name}`, r.key]));
     figures.push({
@@ -163,6 +163,7 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
           `كل الأرقام هي قيم ت من إعادة المعاينة. من \u200e${limit}\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%، والسهم المتقطع أقل من ذلك.`,
         ]),
         paths: whole.paths.map((p) => ({ ...p, text: format("t", t.paths.get(`${axes[p.from].key}|${axes[p.to].key}`) ?? null) })),
+        ...(whole.moderations && { moderations: whole.moderations.map((c) => ({ ...c, text: format("t", t.changes.get([c.from, c.by, c.to].map((n) => axes[n].key).join("|")) ?? null) })) }),
         items: whole.items.map((group, i) => ({ ...group, list: group.list.map((item) => ({ ...item, text: format("t", t.items.get(keyOf.get(`${axes[i].key}/${item.name}`) ?? "") ?? null) })) })),
       },
     });

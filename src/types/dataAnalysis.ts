@@ -390,10 +390,21 @@ export interface Structure {
   constructs: Construct[];
   /** Places in `constructs`: from, to. */
   paths: [from: number, to: number][];
+  /** PLS-SEM only: the second construct changes the arrow from the first to the third. */
+  moderations?: [from: number, by: number, to: number][];
   /** CB-SEM only: pairs of items that share something beside their constructs. */
   errors?: [string, string][];
   /** Fairness only: items that may differ between the groups. */
   released?: string[];
+}
+
+/** `by` changes the arrow from `from` to `to`. `clear`: there is evidence of it. */
+export interface Moderation {
+  from: number;
+  by: number;
+  to: number;
+  text: string;
+  clear: boolean;
 }
 
 /** How axes are looked for behind a set of items. */
@@ -796,6 +807,8 @@ type Drawing =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** Constructs that change an arrow: drawn from `by` to the middle of that arrow. */
+      moderations?: Moderation[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
