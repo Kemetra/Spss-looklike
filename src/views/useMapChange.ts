@@ -209,7 +209,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const about = tests.map((c) => c.text.trim() || (chapter?.hypotheses.find((h) => h.id === c.hypothesis)?.text.trim() ?? ""));
     const texts = [...new Set(about.filter(Boolean))];
     const analyses = [
-      ...again.flatMap(({ made: { request, followUp } }) => (followUp ? [] : [{ hypotheses: [], request: withoutToken(request) }])),
+      ...again.flatMap(({ made: { request, followUp } }) => (followUp ? [] : [{ hypotheses: [], request: withoutToken(request), again: true as const }])),
       ...(planned?.asked.flatMap((asked, n) => (asked ? [{ hypotheses: about[n] ? [texts.indexOf(about[n])] : [], request: asked }] : [])) ?? []),
     ];
     if (planned && analyses.length > 0) {

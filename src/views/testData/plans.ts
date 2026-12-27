@@ -34,6 +34,11 @@ export const locked = (requests: DataAnalysisRequest[], patch: Partial<LockedPla
     at: "2026-12-27T10:00:00.000Z", from: "map", by: null, request: "", hypotheses: [{ text: "H", kind: "research" }], analyses: requests.map((r) => ({ hypotheses: [0], request: withoutToken(r) })),
     columns: from.columns, preparation: from.preparation!, data: { sha256: from.sha256, contents: from.contents!, rows: from.rows!, sample: from.source.type === "sample" }, seen: 0, ...patch,
   });
+/** A change of the data, with what it calculates again. */
+export const changed = (requests: DataAnalysisRequest[], at: string, from: SavedSession, patch: Partial<LockedPlan> = {}): Promise<PlanRecord> =>
+  locked([], { at, from: "change", hypotheses: [], seen: 1, analyses: requests.map((r) => ({ hypotheses: [], request: withoutToken(r), again: true })), ...patch }, from);
+/** The same result after it was calculated again. */
+export const once = ({ result, made }: AnalysisItem, now: AnalysisItem): AnalysisItem => ({ ...now, earlier: [{ result, made, aiDraft: null, replacedAt: now.result.ranAt }] });
 export const BEFORE = "2026-12-27T09:00:00.000000001+00:00";
 export const AFTER = "2026-12-27T10:00:00.900000001+00:00";
 export const LATER = "2026-12-27T12:00:00Z";

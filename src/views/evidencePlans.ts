@@ -77,11 +77,11 @@ export function packedPlans({ plans, same, standing }: PackPlans, analyses: Anal
         when: sayWhen(plan.at, locale),
         who: sayProposer(plan, locale),
         seen: plan.data.sample ? t.sample : t.seen(plan.seen),
-        analyses: plan.analyses.map(({ hypotheses, request }, place) => {
+        analyses: plan.analyses.map(({ hypotheses, request, again }, place) => {
           const names = namesIn(plan, request);
           return {
             hypotheses: hypotheses.map((h) => plan.hypotheses[h]?.text).filter(Boolean).join("; "),
-            what: `${kindName(request.analysis, locale)}: ${[...new Set(Object.values(names).flat())].join(comma)}`,
+            what: `${kindName(request.analysis, locale)}: ${[...new Set(Object.values(names).flat())].join(comma)}${again ? `. ${t.again}` : ""}`,
             found: results[place].map(({ item, state }) => ({ n: folderOf(item), state: state ? p.planState[state] : "" })),
           };
         }),

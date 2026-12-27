@@ -28,16 +28,21 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 | Not as planned | The plan has this analysis, and something differs. Each difference is named: a setting with both values, a column, the preparation, people left out, one group alone, other answers |
 | Exploratory | No plan that was approved in the app has it. **It still runs, and nothing asks twice** |
 | Not in the plan | The same, for a kind of analysis that a plan of the app cannot hold (such as PLS-SEM or MANOVA). The app cannot know whether the research plan has it, so it does not judge |
-| Before the plan | It ran before the first plan was approved |
+| Before the plan | It ran before the plan of the hypotheses was approved |
 | Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
 
 This is worked out each time and never saved, so it cannot disagree with the plan. The first numbers of a result decide
 whether it was planned; numbers that were calculated again later can still be those of a later plan, and the page names both.
+Whoever approves a change of the data, such as leaving people out, approves the new numbers and does not choose the tests that
+are calculated again: a test that nobody planned stays exploratory. The locked text marks these analyses with `again`. The plan
+of the hypotheses counts before one question to the assistant.
 
 What describes or checks the data (means, reliability, factor analysis and the like) gets no such line, and is never taken
 for the plan of a test of the same columns. A thesis without a plan gets none either, and a change that is asked for later is
 no plan that a test could be missing from. The results chapter is stricter still: it speaks of plans only when one of them
-says how the hypotheses are tested, so one question to the assistant does not make the rest of a thesis exploratory.
+says how the hypotheses are tested, so one question to the assistant does not make the rest of a thesis exploratory. Beside
+such a plan it is never silent about a test that is not in it: a kind that no plan can hold is "not in the plan", without the
+word exploratory, and so is one whose only other plan is an old note.
 
 The same is said on the page of the plan (**Output → More → Analysis plan**), where a number of the chapter came from, in
 the results chapter, and in the evidence pack, which also holds the exact text of each plan (`plans/01.json`). A pack without

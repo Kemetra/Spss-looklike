@@ -25,8 +25,8 @@ export interface LockedPlan {
   /** In the person's own words. */
   request: string;
   hypotheses: Pick<Hypothesis, "text" | "kind">[];
-  /** `hypotheses`: the places of the ones that it answers, from 0. */
-  analyses: { hypotheses: number[]; request: Asked }[];
+  /** `hypotheses`: the places of the ones that it answers, from 0. `again`: a change of the data calculates it again; nobody chose it here. */
+  analyses: { hypotheses: number[]; request: Asked; again?: true }[];
   /** The columns of the file in order: the "V2" of a request is the second one. */
   columns: string[];
   preparation: Preparation;
@@ -202,7 +202,7 @@ function isNear(planned: Parts, done: Parts): boolean {
 }
 
 /** In which ways a result is not the planned analysis; null when it is about something else. */
-export function differencesOf(plan: LockedPlan, { request }: LockedPlan["analyses"][number], item: AnalysisItem): Difference[] | null {
+export function differencesOf(plan: LockedPlan, { request }: Pick<LockedPlan["analyses"][number], "request">, item: AnalysisItem): Difference[] | null {
   // A question about a result that is there is no analysis of a plan.
   if (!item.made || item.made.followUp) return null;
   const { data } = plan;
@@ -253,7 +253,7 @@ export interface Standing {
   plan?: PlanRecord;
   place?: number;
   differences: Difference[];
-  /** The changed analysis was approved in this later plan. */
+  /** What it is now was approved in this later plan: another choice, or a change of the data. */
   approved?: PlanRecord;
   /** The plan of the hypotheses that was there, or came later. Without one, the thesis says nothing about plans. */
   study?: PlanRecord;
@@ -265,13 +265,16 @@ export const hasOldPlan = (plans: PlanRecord[], items: OutputItem[], chapter: Pi
   items.some((i) => i.kind === "text" && TITLES.includes(i.title) && !plans.some((p) => p.note === i.id)) || (plans.length === 0 && (chapter?.hypotheses.some((h) => h.source) ?? false));
 
 /** When this result was calculated for the first time, as far as the list knows. */
-const firstRun = (item: AnalysisItem) => Math.min(...[item, ...(item.earlier ?? [])].map((x) => Date.parse(x.result.ranAt)).filter((t) => !Number.isNaN(t)));
+export const firstRun = (item: AnalysisItem) => Math.min(...[item, ...(item.earlier ?? [])].map((x) => Date.parse(x.result.ranAt)).filter((t) => !Number.isNaN(t)));
 
 /** When the present numbers were calculated. */
 const lastRun = ({ result }: AnalysisItem) => Date.parse(result.ranAt) || 0;
 const hasTest = ({ analyses }: LockedPlan) => analyses.some((a) => isTest(a.request));
 /** Whether a plan says how the hypotheses of the thesis are tested. A change, and one question to the assistant, do not. */
 export const isOfStudy = (plan: LockedPlan) => plan.from !== "change" && plan.hypotheses.length > 0 && hasTest(plan);
+
+/** Whether a change found this result in the list. It approved the new numbers, and did not choose the test. */
+const isAgain = (plan: LockedPlan, item: AnalysisItem) => plan.from === "change" && firstRun(item) < Date.parse(plan.at);
 
 export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean): Standing | null {
   if (item.kind !== "analysis" || !isTest(item.result) || !item.made) return null;
@@ -284,35 +287,43 @@ export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean):
       return plan && plan.data.sample === isSample ? [{ record, plan, at: Date.parse(plan.at) }] : [];
     })
     .sort((a, b) => a.at - b.at);
-  const ofStudy = all.filter((p) => isOfStudy(p.plan));
-  const study = (ofStudy.filter((p) => p.at <= first).at(-1) ?? ofStudy[0])?.record;
   // A change says what is done with results that are there. It is no plan that a test could be missing from.
   const full = all.filter((p) => p.plan.from !== "change" && hasTest(p.plan));
+  if (full.length === 0 && !old) return null;
+  const ofStudy = all.filter((p) => isOfStudy(p.plan));
+  const study = (ofStudy.filter((p) => p.at <= first).at(-1) ?? ofStudy[0])?.record;
 
   // The first numbers say whether a test was planned. Numbers that came later can still be those of a later plan.
   const found = all.filter((p) => p.at <= last).flatMap(({ record, plan, at }) =>
-    plan.analyses.flatMap((analysis, place) => {
-      const differences = differencesOf(plan, analysis, item);
-      return differences ? [{ record, place, differences, isAhead: at <= first, isFirm: at <= first && plan.seen === 0 }] : [];
+    plan.analyses.flatMap(({ request, again = false }, place) => {
+      const differences = differencesOf(plan, { request }, item);
+      return differences ? [{ record, place, differences, again: again || isAgain(plan, item), at, isStudy: isOfStudy(plan), isAhead: at <= first, isFirm: at <= first && plan.seen === 0 }] : [];
     }),
   );
-  const exact = (list: typeof found) => list.find((f) => f.differences.length === 0);
-  const nearest = (list: typeof found) => list.reduce<(typeof found)[number] | undefined>((best, f) => (best && best.differences.length <= f.differences.length ? best : f), undefined);
-  const is = (state: Standing["state"], of?: (typeof found)[number], approved?: PlanRecord): Standing => ({ state, ...(of && { plan: of.record, place: of.place }), differences: of?.differences ?? [], ...(approved && { approved }), ...(study && { study }) });
+  type Found = (typeof found)[number];
+  const exact = (list: Found[]) => list.find((f) => f.differences.length === 0);
+  const nearest = (list: Found[]) => list.reduce<Found | undefined>((best, f) => (best && best.differences.length <= f.differences.length ? best : f), undefined);
+  const is = (state: Standing["state"], of?: Found): Standing => {
+    // Whoever approved a change of the data approved these numbers, and did not choose the test.
+    const approved = state === "planned" || state === "late" ? undefined : exact(found.filter((f) => f.at > (of?.at ?? (f.again ? 0 : Infinity))).reverse())?.record;
+    return { state, ...(of && { plan: of.record, place: of.place }), differences: of?.differences ?? [], ...(approved && { approved }), ...(study && { study }) };
+  };
 
-  const [firm, late] = [found.filter((f) => f.isFirm), found.filter((f) => !f.isFirm)];
-  const planned = exact(firm);
+  const chosen = found.filter((f) => !f.again);
+  const planned = exact(chosen.filter((f) => f.isFirm && f.isStudy)) ?? exact(chosen.filter((f) => f.isFirm));
   if (planned) return is("planned", planned);
-  const again = exact(late);
-  const base = nearest(firm);
-  if (base) return is("changed", base, again?.record);
-  // An old result that a change calculated again is told by the change. Without any plan there is nothing more to say.
-  if (again && (again.isAhead || full.length > 0)) return is("late", again);
-  const near = nearest(late.filter((f) => f.isAhead));
-  if (near) return is("changed", near);
+  // The plan of the hypotheses counts before one question to the assistant.
+  for (const list of [chosen.filter((f) => f.isStudy), chosen.filter((f) => !f.isStudy)]) {
+    const base = nearest(list.filter((f) => f.isFirm));
+    if (base) return is("changed", base);
+    const late = exact(list);
+    if (late) return is("late", late);
+    const near = nearest(list.filter((f) => f.isAhead));
+    if (near) return is("changed", near);
+  }
   if (old) return is("unknown");
-  if (full.some((p) => p.at <= first)) return is((PLANNED_KINDS as string[]).includes(item.result.analysis) ? "exploratory" : "outside");
-  return full.length > 0 ? is("before") : null;
+  if (!(ofStudy.length > 0 ? ofStudy : full).some((p) => p.at <= first)) return is("before");
+  return is((PLANNED_KINDS as string[]).includes(item.result.analysis) ? "exploratory" : "outside");
 }
 
 /** The columns of a planned analysis by their names, each kind of them together. An axis is one of them, and not its items. */
@@ -344,16 +355,16 @@ export function resultsOf(record: PlanRecord, items: OutputItem[], standing: (it
   const at = Date.parse(plan.at);
   for (const item of items) {
     if (item.kind !== "analysis" || !item.made || (item.made.work.source.type === "sample") !== plan.data.sample || lastRun(item) < at) continue;
-    const found = plan.analyses.flatMap((analysis, place) => {
-      const differences = differencesOf(plan, analysis, item);
-      return differences ? [{ place, differences }] : [];
+    const found = plan.analyses.flatMap(({ request, again = false }, place) => {
+      const differences = differencesOf(plan, { request }, item);
+      return differences ? [{ place, differences, again: again || isAgain(plan, item) }] : [];
     });
     const exact = found.filter((f) => f.differences.length === 0);
     if (!isTest(item.result)) {
       for (const { place } of exact.length > 0 ? exact : found.slice(0, 1)) all[place].push({ item, state: null, differences: [] });
       continue;
     }
-    for (const { place } of exact) all[place].push({ item, state: plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
+    for (const { place, again } of exact) all[place].push({ item, state: again ? null : plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
     const is = exact.length > 0 ? null : standing(item);
     if (is?.plan === record && is.place !== undefined) all[is.place].push({ item, state: "changed", differences: is.differences });
   }

@@ -4,15 +4,15 @@ import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem } from "./outputs";
 import { standingOf, type PlanRecord } from "./planRecord";
-import { AFTER, BEFORE, GROUPS, LATER, LINE, locked, ran, real, request, work } from "./testData/plans";
+import { AFTER, BEFORE, changed, GROUPS, LATER, LINE, locked, once, ran, real, request, work } from "./testData/plans";
 import { TO_THE_PERSON } from "./thesisVoice";
 
 const chapterOf = (items: AnalysisItem[], patch: Partial<Chapter["hypotheses"][number]> = {}): Chapter => ({
   ...NEW_CHAPTER,
   hypotheses: items.map((i) => ({ id: `h-${i.id}`, text: "Trust goes with the score", kind: "research", results: [{ itemId: i.id, findings: null, expected: null, skip: [] }], comment: "", ...patch })),
 });
-const said = (items: AnalysisItem[], plans: PlanRecord[], locale: "en" | "ar" = "en", chapter = chapterOf(items)) =>
-  buildChapter(chapter, items, DEFAULT_LOOK, locale, { standing: (item) => standingOf(item, plans, false), called: (name) => name })
+const said = (items: AnalysisItem[], plans: PlanRecord[], locale: "en" | "ar" = "en", chapter = chapterOf(items), old = false) =>
+  buildChapter(chapter, items, DEFAULT_LOOK, locale, { standing: (item) => standingOf(item, plans, old), called: (name) => name })
     .blocks!.flatMap((b) => (b.type === "text" ? [b.text.replace(/\u00a0/g, " ")] : []))
     .filter((text) => /\bplan\b|exploratory|approved on|خطة|استكشافي|اعتُمد/.test(text));
 
@@ -45,7 +45,7 @@ describe("the plan in the results chapter", () => {
     const plan = await locked([GROUPS]);
     const first = real(ran(GROUPS, AFTER));
     const again = real(ran(GROUPS, LATER, work({}, { excluded: [{ type: "rows", rows: [4] }] })));
-    const item = { ...again, earlier: [{ result: first.result, made: first.made, aiDraft: null, replacedAt: LATER }] };
+    const item = once(first, again);
     expect(standingOf(item, [plan], false)?.state).toBe("changed");
     expect(said([item], [plan]).join()).not.toContain("differs from the plan");
     // When the people were left out before the first result, only this place can tell it.
@@ -60,10 +60,39 @@ describe("the plan in the results chapter", () => {
     expect(said(items, [await locked([GROUPS, LINE], { from: "change", seen: 2 })])).toEqual([]);
   });
 
-  it("does not judge a kind of analysis that no plan of the app can hold", async () => {
+  it("tells it once also when the numbers stayed the same and so left no earlier ones", async () => {
+    const fewer = work({}, { excluded: [{ type: "rows", rows: [4] }] });
+    const [plan, change] = [await locked([GROUPS]), await changed([GROUPS], "2026-12-27T11:00:00.000Z", fewer)];
+    const item = real(ran(GROUPS, LATER, fewer));
+    const story = { id: "c", at: "2026-12-27T11:00:00.000Z", data: null, request: "", why: "", seen: true, people: null, out: [], back: [], scales: [], joined: [], added: [], replaced: [], described: [], again: [item.id], before: work().preparation!, after: fewer.preparation! };
+    for (const locale of ["en", "ar"] as const) expect(said([item], [plan, change], locale, { ...chapterOf([item]), changes: [story as unknown as NonNullable<Chapter["changes"]>[number]] }).join()).not.toMatch(/differs from the plan|يختلف هذا التحليل/);
+  });
+
+  it("still calls a test exploratory after people were left out of it", async () => {
+    const fewer = work({}, { excluded: [{ type: "rows", rows: [4] }] });
+    const plans = [await locked([LINE]), await changed([GROUPS], "2026-12-27T11:00:00.000Z", fewer)];
+    const text = said([once(real(ran(GROUPS, AFTER)), real(ran(GROUPS, LATER, fewer)))], plans).join();
+    expect(text).toContain("This analysis was not in the plan of 27 December 2026, so its result is exploratory.");
+    expect(text).not.toContain("approved on");
+  });
+
+  it("does not judge a kind of analysis that no plan of the app can hold, and says that the plan does not have it", async () => {
     const item = { ...real(ran(RELATED, AFTER)), id: "p" };
     const pls = { ...item, result: { ...item.result, analysis: "pls" as const }, made: { ...item.made!, request: { ...item.made!.request, analysis: "pls" as const } } };
     expect(standingOf(pls, [await locked([GROUPS])], false)?.state).toBe("outside");
-    expect(said([pls], [await locked([GROUPS])])).toEqual([]);
+    const items = [real(ran(GROUPS, AFTER)), pls];
+    const [all, beside, ...more] = said(items, [await locked([GROUPS])]);
+    expect(all).toContain("The analyses were fixed in a plan on 27 December 2026");
+    expect(beside).toContain("This analysis is not in the plan of 27 December 2026.");
+    expect([beside, ...more].join()).not.toMatch(/exploratory/);
+    expect(more).toEqual([]);
+    expect(said(items, [await locked([GROUPS])], "ar").join()).toContain("هذا التحليل ليس في الخطة المعتمدة بتاريخ 27 ديسمبر 2026.");
+  });
+
+  it("says beside a plan of today that a test is not in it, also where an older plan is only a note", async () => {
+    const texts = said([real(ran(GROUPS, AFTER)), real(ran(RELATED, AFTER)), real(ran(LINE, BEFORE))], [await locked([GROUPS])], "en", undefined, true).join(" ");
+    expect(texts.match(/This analysis is not in the plan of 27 December 2026\./g)).toHaveLength(1);
+    expect(texts).toContain("This analysis was run before the plan of 27 December 2026 was approved.");
+    expect(texts).not.toContain("exploratory");
   });
 });

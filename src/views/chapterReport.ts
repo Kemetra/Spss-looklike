@@ -309,7 +309,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       else if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
       const planned = plannedFor(chapter, item, locale);
       if (planned) say(d.planned(planned));
-      say(besidePlan(item, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called));
+      say(besidePlan(item, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called, chapter.changes));
       if (item.why?.trim()) say(d.why(item.why.trim()));
       shown.put();
       // The sentences about pairs are chosen for this hypothesis. The others describe the whole result, so they stand once.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Axis } from "../types/dataAnalysis";
 import type { OutputItem, TextItem } from "./outputs";
 import { fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsSeen, type PlanRecord } from "./planRecord";
-import { AFTER, BEFORE, COLUMNS, GROUPS, LATER, LINE, locked, ran, request, work } from "./testData/plans";
+import { AFTER, BEFORE, changed, COLUMNS, GROUPS, LATER, LINE, locked, once, ran, request, work } from "./testData/plans";
 
 const says = (item: OutputItem, ...plans: PlanRecord[]) => {
   const found = standingOf(item, plans, false);
@@ -162,16 +162,41 @@ describe("the time of a plan", () => {
   it("knows the results that an approved change calculated again", async () => {
     const plan = await locked([GROUPS]);
     const fewer = work({}, { excluded: [{ type: "answer", column: "V5", text: "x" }] });
-    const change = await locked([GROUPS], { at: "2026-12-27T11:00:00.000Z", from: "change", hypotheses: [], seen: 1 }, fewer);
-    const { result, made } = ran(GROUPS, AFTER);
-    const again = ran(GROUPS, LATER, fewer, { earlier: [{ result, made, aiDraft: null, replacedAt: LATER }] });
+    const change = await changed([GROUPS], "2026-12-27T11:00:00.000Z", fewer);
+    const again = once(ran(GROUPS, AFTER), ran(GROUPS, LATER, fewer));
     const standing = (item: OutputItem) => standingOf(item, [plan, change], false);
     expect(standing(again)).toMatchObject({ state: "changed", plan: { id: plan.id }, approved: { id: change.id }, differences: [{ what: "prepared" }] });
-    // It is named under both plans, and what differs only under the first.
+    // It is named under both plans, and held only against the first.
     expect(resultsOf(plan, [again], standing)[0]).toMatchObject([{ state: "changed", differences: [{ what: "prepared" }] }]);
-    expect(resultsOf(change, [again], standing)[0]).toMatchObject([{ state: "late", differences: [] }]);
+    expect(resultsOf(change, [again], standing)[0]).toMatchObject([{ state: null, differences: [] }]);
     // In a thesis without a plan, the change says all there is to say.
     expect(standingOf(again, [change], false)).toBeNull();
+  });
+
+  it("stays what it was when a change of the data calculates it again: nobody chose the test there", async () => {
+    const plan = await locked([LINE]);
+    const fewer = work({}, { excluded: [{ type: "answer", column: "V5", text: "x" }] });
+    const manova = request("manova", { group: "V2", variables: ["V3", "V4"] });
+    const at = "2026-12-27T11:00:00.000Z";
+    const change = await changed([GROUPS, manova], at, fewer);
+    const of = (item: OutputItem, ...plans: PlanRecord[]) => standingOf(item, plans, false);
+    expect(of(once(ran(GROUPS, AFTER), ran(GROUPS, LATER, fewer)), plan, change)).toMatchObject({ state: "exploratory", differences: [], approved: { id: change.id }, study: { id: plan.id } });
+    expect(of(once(ran(GROUPS, BEFORE), ran(GROUPS, LATER, fewer)), plan, change)).toMatchObject({ state: "before", approved: { id: change.id } });
+    expect(of(once(ran(manova, AFTER), ran(manova, LATER, fewer)), plan, change)).toMatchObject({ state: "outside", approved: { id: change.id } });
+    // A test that the change itself added was chosen in it.
+    const added = await changed([], at, fewer, { analyses: [{ hypotheses: [], request: GROUPS }] });
+    expect(of(ran(GROUPS, LATER, fewer), plan, added)).toMatchObject({ state: "late", plan: { id: added.id } });
+    expect(of(once(ran(GROUPS, AFTER), ran(GROUPS, LATER, fewer)), plan, added)?.state).toBe("exploratory");
+  });
+
+  it("goes by the plan of the hypotheses before one question to the assistant", async () => {
+    const question = await locked([GROUPS], { at: "2026-12-27T08:00:00.000Z", from: "request", hypotheses: [] });
+    const map = await locked([{ ...GROUPS, ranks: true }, LINE], { seen: 1 });
+    expect(standingOf(ran({ ...GROUPS, ranks: true }, AFTER), [question, map], false)).toMatchObject({ state: "late", plan: { id: map.id }, differences: [] });
+    // What the question asked for is still as planned there.
+    expect(standingOf(ran(GROUPS, BEFORE), [question, map], false)).toMatchObject({ state: "planned", plan: { id: question.id } });
+    // The map has it, and came after it.
+    expect(standingOf(ran(LINE, BEFORE), [question, map], false)).toMatchObject({ state: "before", study: { id: map.id } });
   });
 
   it("is named under the plan that has it, and not as a change of every other one", async () => {
@@ -203,8 +228,8 @@ describe("what has no place beside a plan", () => {
     const about = request("descriptives", { variables: ["V1"] });
     for (const plan of [await locked([about]), await locked([about], { from: "change" }), await locked([LINE], { from: "change", seen: 1 })])
       for (const at of [BEFORE, LATER]) expect(standingOf(ran(GROUPS, at), [plan], false)).toBeNull();
-    // What the change asked for is still its result.
-    expect(says(ran(LINE, LATER), await locked([LINE], { from: "change", seen: 1 }))).toEqual(["late"]);
+    // Neither is what the change itself asked for, or a test that is close to it.
+    for (const item of [ran(LINE, LATER), ran({ ...LINE, robust: true }, LATER)]) expect(says(item, await locked([LINE], { from: "change", seen: 1 }))).toBeNull();
   });
 
   it("is not called exploratory for a kind of analysis that no plan of the app can hold", async () => {

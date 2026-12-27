@@ -30,7 +30,7 @@ const Planned: React.FC<{ plan: LockedPlan; place: number; results: ReturnType<t
   const t = planRecordText[locale];
   const words = assistantText[locale].plan;
   const terms = useTerms(locale);
-  const { request, hypotheses } = plan.analyses[place];
+  const { request, hypotheses, again } = plan.analyses[place];
   const names = namesIn(plan, request);
   const isModel = !!request.model;
   const labels = { outcome: words.outcome, group: isModel ? words.factor : words.group, second: words.second, variables: words.variables, mediators: words.mediators, moderator: words.moderator };
@@ -53,7 +53,7 @@ const Planned: React.FC<{ plan: LockedPlan; place: number; results: ReturnType<t
           </div>
         ))}
       </dl>
-      {!isTest(request) && <p className="sheet-meta">{t.noTest}</p>}
+      {again ? <p className="sheet-meta">{t.again}</p> : !isTest(request) && <p className="sheet-meta">{t.noTest}</p>}
       {results.length === 0 && <p className="sheet-meta">{t.noResult}</p>}
       {results.map(({ item, state, differences }) => (
         <div key={item.id} className="pr-result">
