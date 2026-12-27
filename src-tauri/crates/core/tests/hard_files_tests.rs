@@ -3,9 +3,12 @@
 //! skipped without it.
 
 use serde_json::{json, Value};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use thesis_studio_core::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
-use thesis_studio_core::dataset::{load_built_in_csv, ColumnKind, Dataset};
+use thesis_studio_core::dataset::{
+    load_built_in_csv, load_table_file, look_at_table_file, ColumnKind, Dataset,
+};
 use thesis_studio_core::error::CoreError;
 use thesis_studio_core::runtime::find_rscript_executable;
 
@@ -287,4 +290,186 @@ fn the_search_for_hidden_groups_ends_when_more_groups_only_get_worse() {
     assert_eq!(notes(&result, "profiles_stopped"), ["4"]);
     assert_eq!(cell(&result, "profile_sizes", "group2", "n"), 80.0);
     assert!(cell(&result, "profile_test", "one_fewer", "p") < 0.05);
+}
+
+/// Why a file does not open, both when the person looks at it and when it is read again.
+fn refused(ending: &str, bytes: &[u8], sheet: Option<&str>) -> (String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(format!("answers.{ending}"));
+    std::fs::write(&path, bytes).unwrap();
+    let new = serde_json::from_value(json!({ "propose": true })).unwrap();
+    let looked = look_at_table_file(&path, sheet, None, Some(new)).map(|(data, _)| data);
+    let [first, again] = [looked, load_table_file(&path, sheet, None, None)].map(|r| match r {
+        Err(CoreError::Data { code, detail }) => (code, detail),
+        Err(other) => panic!("{other}"),
+        Ok(data) => panic!("opened {:?}", data.summary.sheet),
+    });
+    assert_eq!(first, again);
+    first
+}
+
+/// A sheet "Answers" with a table and what `more` adds, and a sheet "Old" with another table.
+fn two_sheets(more: impl Fn(&mut rust_xlsxwriter::Worksheet)) -> Vec<u8> {
+    let mut book = rust_xlsxwriter::Workbook::new();
+    for (name, first) in [("Answers", 1.0), ("Old", 50.0)] {
+        let sheet = book.add_worksheet().set_name(name).unwrap();
+        for c in 0..3 {
+            sheet.write_string(0, c, format!("q{c}")).unwrap();
+            for r in 1..6 {
+                sheet.write_number(r, c, first + f64::from(r)).unwrap();
+            }
+        }
+        if name == "Answers" {
+            more(sheet);
+        }
+    }
+    book.save_to_buffer().unwrap()
+}
+
+/// The same file with only half of its first sheet.
+fn with_half_a_sheet(book: &[u8]) -> Vec<u8> {
+    let mut old = zip::ZipArchive::new(std::io::Cursor::new(book)).unwrap();
+    let mut new = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for i in 0..old.len() {
+        let mut part = old.by_index(i).unwrap();
+        let mut bytes = vec![];
+        part.read_to_end(&mut bytes).unwrap();
+        if part.name() == "xl/worksheets/sheet1.xml" {
+            bytes.truncate(bytes.len() / 2);
+        }
+        let plain = zip::write::SimpleFileOptions::default();
+        new.start_file(part.name(), plain).unwrap();
+        new.write_all(&bytes).unwrap();
+    }
+    new.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_sheet_that_cannot_be_read_does_not_give_way_to_another() {
+    let told = |code: &str| (code.to_string(), "Answers".to_string());
+    let damaged = with_half_a_sheet(&two_sheets(|_| ()));
+    // A cell in the last corner of Excel, and one that only makes the sheet too long.
+    let corner = two_sheets(|s| {
+        s.write_number(1_048_575, 16_383, 1.0).unwrap();
+    });
+    let below = two_sheets(|s| {
+        s.write_string(400_000, 0, " x").unwrap();
+    });
+    for (book, code) in [
+        (&damaged, "sheet_unreadable"),
+        (&corner, "far_cell"),
+        (&below, "far_cell"),
+    ] {
+        assert_eq!(refused("xlsx", book, None), told(code));
+        assert_eq!(refused("xlsx", book, Some("Answers")), told(code));
+        // The other sheet opens when the person chooses it.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("answers.xlsx");
+        std::fs::write(&path, book).unwrap();
+        let old = load_table_file(&path, Some("Old"), None, None).unwrap();
+        assert_eq!(old.summary.preview[0], ["51", "51", "51"]);
+    }
+    // This one has more columns than the app takes, and all of them are filled.
+    let wide = two_sheets(|s| {
+        for c in 0..1_001 {
+            s.write_number(1, c, 1.0).unwrap();
+        }
+    });
+    let too_many = ("too_many_cells".to_string(), String::new());
+    assert_eq!(refused("xlsx", &wide, None), too_many);
+}
+
+#[test]
+fn a_chart_sheet_before_the_table_is_passed_over() {
+    let mut book = rust_xlsxwriter::Workbook::new();
+    let mut chart = rust_xlsxwriter::Chart::new(rust_xlsxwriter::ChartType::Column);
+    chart.add_series().set_values("Data!$A$2:$A$3");
+    let first = book.add_chartsheet();
+    first.insert_chart(0, 0, &chart).unwrap();
+    let sheet = book.add_worksheet().set_name("Data").unwrap();
+    for (r, cell) in ["age", "20", "30"].into_iter().enumerate() {
+        sheet.write_string(r as u32, 0, cell).unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.xlsx");
+    book.save(&path).unwrap();
+    let data = load_table_file(&path, None, None, None).unwrap();
+    assert_eq!(data.summary.sheet.as_deref(), Some("Data"));
+}
+
+/// An Excel file as it was before 2007, with one sheet of two columns and one merged place. It says that it
+/// has `merged` of them.
+fn old_excel(merged: u16) -> Vec<u8> {
+    fn record(kind: u16, body: &[u16]) -> Vec<u8> {
+        let head = [kind, body.len() as u16 * 2];
+        let words = head.iter().chain(body);
+        words.flat_map(|w| w.to_le_bytes()).collect()
+    }
+    let start = record(0x0809, &[0x0600, 0x0005, 0, 0]);
+    let end = record(0x000A, &[]);
+    // The place of the sheet in the book, and its name "Old".
+    let sheet_at = start.len() + 16 + end.len();
+    let name = [0x0003, u16::from_le_bytes(*b"Ol"), u16::from(b'd')];
+    let sheet = record(0x0085, &[&[sheet_at as u16, 0, 0][..], &name[..]].concat());
+    assert_eq!(sheet.len(), 16);
+    let mut book = [&start[..], &sheet, &end, &start].concat();
+    for (column, letter) in [(0, b'a'), (1, b'b')] {
+        book.extend(record(0x0204, &[0, column, 0, 1, u16::from(letter) << 8]));
+        for row in 1..5 {
+            let number = (f64::from(row * 10 + column).to_bits()).to_le_bytes();
+            let number = number
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|w| u16::from_le_bytes(*w));
+            let cell: Vec<u16> = [row, column, 0].into_iter().chain(number).collect();
+            book.extend(record(0x0203, &cell));
+        }
+    }
+    book.extend(record(0x00E5, &[merged, 1, 2, 0, 0]));
+    book.extend(end);
+    book.resize(4096, 0);
+
+    // Around it a file of blocks of 512 bytes: the list of blocks, the list of names, and the book in eight.
+    let (none, last, list) = (u32::MAX, 0xFFFF_FFFE_u32, 0xFFFF_FFFD_u32);
+    let mut out = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".to_vec();
+    out.extend([0; 16]);
+    out.extend([0x3E, 0, 3, 0, 0xFE, 0xFF, 9, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
+    let mut words = vec![0, 1, 1, 0, 4096, last, 0, last, 0, 0];
+    words.resize(118, none);
+    words.extend([list, last, 3, 4, 5, 6, 7, 8, 9, last]);
+    words.resize(118 + 128, none);
+    out.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+    for (name, kind, child, first, size) in [
+        ("Root Entry", 5, 1, last, 0),
+        ("Workbook", 2, none, 2, 4096),
+        ("", 0, none, 0, 0),
+        ("", 0, none, 0, 0),
+    ] {
+        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let length = if name.is_empty() { 0 } else { entry.len() + 2 };
+        entry.resize(64, 0);
+        entry.extend([length as u8, 0, kind, 1]);
+        entry.extend([none, none, child].iter().flat_map(|w| w.to_le_bytes()));
+        entry.resize(116, 0);
+        entry.extend([first, size, 0].iter().flat_map(|w: &u32| w.to_le_bytes()));
+        out.extend(entry);
+    }
+    out.extend(book);
+    out
+}
+
+#[test]
+fn a_damaged_old_excel_file_gives_a_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("whole.xls");
+    std::fs::write(&path, old_excel(1)).unwrap();
+    let whole = load_table_file(&path, None, None, None).unwrap().summary;
+    assert_eq!(whole.sheet.as_deref(), Some("Old"));
+    assert_eq!(
+        (whole.rows, &whole.preview[0][..]),
+        (4, &["10", "11"].map(String::from)[..])
+    );
+    // The reader of such files stops with a panic when there are fewer merged places than the file says.
+    assert_eq!(refused("xls", &old_excel(257), None).0, "file_damaged");
 }

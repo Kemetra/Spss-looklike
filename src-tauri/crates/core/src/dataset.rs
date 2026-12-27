@@ -6,7 +6,7 @@ use crate::file_scores::Found;
 use crate::reply;
 use crate::table_heads::in_two_rows;
 use crate::table_side;
-use calamine::{open_workbook_auto_from_rs, Data, Range, Reader};
+use calamine::{open_workbook_auto_from_rs, Data, Range, Reader, SheetType};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -547,6 +547,29 @@ fn never_calculated(
     .collect()
 }
 
+/// Why a sheet cannot be read whose cells stand further apart than the app has room for. Often one cell far
+/// from the table does that, and without the empty rows and columns between them there is room.
+fn too_far_apart(range: &Range<Data>, name: &str) -> CoreError {
+    let mut rows = 0;
+    let mut columns = vec![false; range.width()];
+    for row in range.rows() {
+        let mut filled = false;
+        for (column, _) in row.iter().enumerate().filter(|(_, c)| **c != Data::Empty) {
+            (filled, columns[column]) = (true, true);
+        }
+        rows += usize::from(filled);
+    }
+    let columns = columns.into_iter().filter(|filled| *filled).count();
+    match fits(rows, columns) {
+        true => CoreError::data("far_cell", name),
+        false => CoreError::data("too_many_cells", ""),
+    }
+}
+
+fn fits(rows: usize, columns: usize) -> bool {
+    rows <= MAX_ROWS + 1 && columns <= MAX_COLUMNS && rows * columns <= MAX_CELLS
+}
+
 fn read_workbook(
     bytes: &[u8],
     sheet: Option<&str>,
@@ -560,6 +583,11 @@ fn read_workbook(
     };
     let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(refused)?;
     let sheets = book.sheet_names().to_vec();
+    // Chart sheets are listed too, but have no cells.
+    let without_cells: Vec<String> = (book.sheets_metadata().iter())
+        .filter(|s| s.typ != SheetType::WorkSheet)
+        .map(|s| s.name.clone())
+        .collect();
     if let Some(wanted) = sheet {
         if !sheets.iter().any(|s| s == wanted) {
             return Err(CoreError::data("file_unreadable", wanted));
@@ -573,15 +601,25 @@ fn read_workbook(
         None => sheets.clone(),
     };
     for name in candidates {
-        // Chart sheets are listed too, but have no cells.
-        let Ok(range) = book.worksheet_range(&name) else {
-            continue;
+        let range = match book.worksheet_range(&name) {
+            Ok(range) => range,
+            Err(_) if without_cells.contains(&name) => continue,
+            // Another sheet in its place would look like the one that the person meant.
+            Err(e) => {
+                use calamine::{Error, OdsError, XlsbError, XlsxError};
+                // The reader makes no room for a hundred million cells, so most of them were empty.
+                let far = matches!(
+                    e,
+                    Error::Xlsx(XlsxError::CellLimitExceeded { .. })
+                        | Error::Xlsb(XlsbError::CellLimitExceeded { .. })
+                        | Error::Ods(OdsError::CellLimitExceeded { .. })
+                );
+                let code = if far { "far_cell" } else { "sheet_unreadable" };
+                return Err(CoreError::data(code, name));
+            }
         };
-        if range.height() > MAX_ROWS + 1
-            || range.width() > MAX_COLUMNS
-            || range.height() * range.width() > MAX_CELLS
-        {
-            return Err(CoreError::data("too_many_cells", ""));
+        if !fits(range.height(), range.width()) {
+            return Err(too_far_apart(&range, &name));
         }
         let (first, column) = range.start().unwrap_or_default();
         let grid: Grid = (first as usize + 1..)
@@ -716,9 +754,16 @@ pub(crate) fn read_cells(
 ) -> CoreResult<Cells> {
     Ok(match content(extension, bytes)? {
         Content::Workbook(bytes) => {
-            let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, cell_text)?;
+            // A damaged file must not close the app, whatever the reader makes of it.
+            let read = std::panic::catch_unwind(|| {
+                let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, cell_text)?;
+                let hidden = hidden_rows(&bytes, &read.name);
+                CoreResult::Ok((read, sheets, hidden))
+            });
+            let (read, sheets, hidden) =
+                read.map_err(|_| CoreError::data("file_damaged", ""))??;
             Cells {
-                hidden: hidden_rows(&bytes, &read.name),
+                hidden,
                 first_column: read.first_column,
                 no_result: read.no_result,
                 grid: read.grid,
