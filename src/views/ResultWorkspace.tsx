@@ -12,6 +12,7 @@ import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { claimInterval } from "./claim";
+import { DotsOnScreen, groupDots } from "./groupDots";
 import { modelView } from "./modelView";
 import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
@@ -150,6 +151,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const said = report.paragraphs.filter((p, i) => i === 0 || !cautions.includes(p));
   const lead = isAnswer(report.paragraphs) && said.length > 0;
   const claim = useMemo(() => (lead ? claimInterval(result, report) : null), [lead, result, report]);
+  const dots = useMemo(() => groupDots(result), [result]);
   const rest = lead ? said.slice(1) : said;
   const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
   // The drawing of the model stands in its own space, with every number that belongs to it.
@@ -157,7 +159,9 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const drawn = figures.length > 0;
   const beside = drawn && !model && (
     <div className="summary-figures">
-      <ReportFigures figures={figures} />
+      <DotsOnScreen.Provider value={dots}>
+        <ReportFigures figures={figures} />
+      </DotsOnScreen.Provider>
     </div>
   );
   return (

@@ -12,7 +12,7 @@ import { useTerms } from "../views/thesisFiles";
 import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
-import { ForestFigure } from "./ForestFigure";
+import { ForestFigure, dotsOf } from "./ForestFigure";
 import { LargeDrawing } from "./LargeDrawing";
 import { SaveDrawing } from "./SaveDrawing";
 import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
@@ -24,6 +24,7 @@ import { Words, widthOf } from "./Words";
 import { namePlaces } from "./namePlaces";
 import { ticks } from "./ticks";
 import { useRoom } from "./useRoom";
+import { DotsOnScreen } from "../views/groupDots";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
@@ -818,6 +819,7 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     [measure],
   );
   const [full, setFull] = useState(false);
+  const dots = useContext(DotsOnScreen);
   const atFull = <T,>(read: (svg: SVGSVGElement) => T): T => {
     // Both changes come before the window is painted again, and the drawing is copied between them.
     flushSync(() => setFull(true));
@@ -835,7 +837,9 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
       <Titled title={title} figure={figure} atFull={atFull} />
       <div ref={hold}>
         <DrawingRoom.Provider value={full || !room?.w ? null : unitsIn(room.w, scale)}>
-          <Drawing figure={figure} />
+          <DotsOnScreen.Provider value={full ? null : dots}>
+            <Drawing figure={figure} />
+          </DotsOnScreen.Provider>
         </DrawingRoom.Provider>
       </div>
     </>
@@ -848,10 +852,12 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; 
   const terms = useTerms(locale);
   // A page that is shown as it will be saved has no buttons either.
   const onScreen = useContext(DrawingRoom) !== "paper" && tools;
+  const dots = useContext(DotsOnScreen);
   return (
     <>
       {figures.map((f, i) => {
-        const { title, reading } = withTerms(figureWords(f, locale), terms);
+        const { title, reading: known } = withTerms(figureWords(f, locale), terms);
+        const reading = dotsOf(f, dots) ? [locale === "ar" ? "كل نقطة صغيرة شخص واحد." : "Each small dot is one person.", ...known] : known;
         const figure = withTerms(f, terms);
         const heading = listInOrder(name ? `${name}: ${title}` : title, locale);
         return (

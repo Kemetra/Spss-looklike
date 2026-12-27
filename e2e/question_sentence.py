@@ -146,6 +146,8 @@ def main():
                 page.locator(".an-answer [role=tab]").first.wait_for()
                 shell.answer(page)
                 ready(f"5-{language}-long-name")
+                # Each of the 90 people is one dot above the averages.
+                expect(page.locator(".forest-dots circle")).to_have_count(90)
 
                 # 5. The result alone, and back.
                 shell.alone(page, *(("النتيجة فقط", "أظهر كل شيء") if language == "ar" else ("Result only", "Show everything")))
