@@ -9,7 +9,7 @@ import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { AiReply, AiTask } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { readChoices, type Choices } from "./analysisChoices";
+import { asksLevel, readChoices, type Choices } from "./analysisChoices";
 import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
@@ -117,7 +117,9 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
     const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
     return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
-  const ground = groundOf(data, planned.length, new Set(planned.flatMap((h) => h.steps.map((s) => s.choices.kind))), locale);
+  const choices = planned.flatMap((h) => h.steps.map((s) => s.choices));
+  const levels = [...new Set(choices.map((c) => (asksLevel(c) ? c.level : 95)))].sort((a, b) => a - b);
+  const ground = groundOf(data, planned.length, new Set(choices.map((c) => c.kind)), locale, levels.length > 0 ? levels : undefined);
   return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
 }
 

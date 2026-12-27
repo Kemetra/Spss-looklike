@@ -201,6 +201,7 @@ function settingsIn(locale: Locale): Record<Setting, readonly [name: string, say
     "details.seed": [d.seed, (v) => String(v ?? DEFAULT_SEED)],
     "details.oneSided": [d.sides, (v) => (v ? d.oneSided : d.twoSided)],
     "details.factorScheme": [d.scheme, (v) => (v ? d.factorScheme : d.pathScheme)],
+    "details.fillMeans": [d.gaps, (v) => (v ? d.fillMeans : d.leaveOut)],
     "rating.task": [r.task.replace(/[?؟]$/, ""), (v) => (r.tasks as Record<string, readonly string[]>)[String(v)]?.[0] ?? none],
     "rating.accepted": [L("Answers that approve an item", "الإجابات التي تعني قبول الفقرة"), texts],
     "more.task": [L("Kind of question", "نوع السؤال"), (v) => m.tasks[String(v)]?.[0] ?? none],
