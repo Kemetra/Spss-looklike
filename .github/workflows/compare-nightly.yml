@@ -10,13 +10,15 @@ on:
     paths:
       - ".github/workflows/compare-nightly.yml"
       - ".github/scripts/reference_r.sh"
+      - ".github/actions/app/**"
+      - ".github/requirements.txt"
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   run:
