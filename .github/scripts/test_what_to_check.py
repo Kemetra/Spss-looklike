@@ -22,6 +22,9 @@ class Examples(unittest.TestCase):
     def test_a_study_beside_the_app_needs_no_check(self):
         self.assertEqual(choose(["scripts/ordered_study/ordered.R", "docs/plans/2026-12-26-ordered-answers.md"]), set())
 
+    def test_measuring_needs_no_check(self):
+        self.assertEqual(choose(["scripts/measure/measure.py", "docs/plans/2026-12-27-speed-baseline.md"]), set())
+
     def test_pages_do_not_wait_for_windows(self):
         self.assertEqual(choose(["src/views/MapView.tsx", "src/styles/frame.css", "docs/UX-SPECIFICATION.md"]), {"pages", "browser"})
 
