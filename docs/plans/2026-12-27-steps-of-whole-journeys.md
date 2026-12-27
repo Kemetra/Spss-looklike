@@ -68,7 +68,7 @@ First what can mislead, then what costs steps. All were seen in both languages, 
 
 - **1.** Each analysis has only the columns of its own places, also when the app looks whether it was run already. An
   analysis that no plan can name, such as PLS, is called as its result is. "supervisor" fails if a foreign name comes back.
-- **5.** The button says how many columns, axes or arrows are missing. "Missing thing not named" is 0 in every journey.
+- **5.** The page says how many columns or axes are still missing, and which axes have no arrow. "Missing thing not named" is 0 in every journey.
 - **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
 - **10.** The box lies above the notices.
 

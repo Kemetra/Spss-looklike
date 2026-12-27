@@ -224,7 +224,7 @@
   /* The button beside it says that the thesis is not saved yet. */
   :root:not([data-large-text]) .top-state:has(+ .top-save) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* Above the notices, which stay in sight at the same height. */
+/* Above the notices, which stay in sight, and below the list of the search beside it. */
 .rq-pop { position: absolute; z-index: 40; inset-block-start: calc(100% + 8px); inset-inline-end: 0; display: grid; gap: 8px; width: min(34rem, 86vw); padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-paper); color: var(--text-primary); box-shadow: var(--shadow-list); }
 .ch-request { display: flex; gap: 16px; }
 .ch-request > svg { flex: none; margin-block-start: 3px; color: var(--accent); }

@@ -214,8 +214,8 @@ describe("the chapter after a change", () => {
   });
 });
 
-it("names an analysis that no plan can name by its own result, and not by columns that another one left", () => {
-  const model = { ...made("b", { kind: "pls", outcome: "V1", group: "V2", chosen: ["S1"] }, []), result: results.pls } as AnalysisItem;
+it("names an analysis that no plan can name by its own result, without columns that another one left or the group that it is about", () => {
+  const model = { ...made("b", { kind: "pls", outcome: "V1", group: "V2", chosen: ["S1"] }, []), result: { ...results.pls, only: { column: "Illness", text: "Diabetes", groups: 2 } } } as AnalysisItem;
   const { hypotheses } = studyForAi(chapter, [made("a", { outcome: "V1", group: "V2", chosen: ["S1", "S2"] }, []), model], data, base, dataAnalysisText.en.kinds, "en");
   expect(hypotheses.map((h) => h.analyses)).toEqual([["Relationship between columns: الرضا, الدعم"], ["Model of axes (PLS-SEM): Ease, Interaction, Satisfaction"], []]);
 });

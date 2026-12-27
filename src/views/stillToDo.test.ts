@@ -27,7 +27,8 @@ describe("what the form still waits for", () => {
     const from = kind === "item_table" ? ["S1", "S2"] : scores;
     const few = read({ kind, outcome, group, chosen: from.slice(0, least - 1) });
     expect(few.form.request).toBeNull();
-    expect(few.still).toBe(t.still.columns(least));
+    expect(few.still).toBe(t.still.columns(1, least > 1));
+    expect(read({ kind, outcome, group }).still).toBe(t.still.columns(least, false));
     const enough = read({ kind, outcome, group, chosen: from.slice(0, least) });
     expect(enough.still).toBeNull();
     expect(enough.form.request).not.toBeNull();
@@ -36,11 +37,21 @@ describe("what the form still waits for", () => {
   it("names what a model of axes lacks, one thing after the other", () => {
     const axis = (name: string, items: string[]) => ({ name, items }) as Choices["constructs"][number];
     const two = [axis("A", ["V3", "V4"]), axis("B", ["V5", "V6"])];
-    expect(read({ kind: "pls" }).still).toBe(t.still.axes(2));
-    expect(read({ kind: "pls", constructs: [two[0]] }).still).toBe(t.still.axes(2));
-    expect(read({ kind: "pls", constructs: [two[0], axis("B", [])] }).still).toBe(t.still.axes(2));
+    expect(read({ kind: "pls" }).still).toBe(t.still.axes(2, false));
+    expect(read({ kind: "pls", constructs: [two[0]] }).still).toBe(t.still.axes(1, true));
+    expect(read({ kind: "pls", constructs: [...two, axis("C", [])] }).still).toBe(t.structure.unfinished);
     expect(read({ kind: "pls", constructs: two }).still).toBe(t.still.arrows);
     expect(read({ kind: "pls", constructs: two, paths: [[0, 1]] }).still).toBeNull();
-    expect(read({ kind: "sem" }).still).toBe(t.still.axes(1));
+    expect(read({ kind: "sem" }).still).toBe(t.still.axes(1, false));
+    expect(read({ kind: "sem", constructs: [axis("", ["V3"])] }).still).toBe(t.structure.unfinished);
+  });
+
+  it("asks for no arrow of an axis inside another one", () => {
+    const axis = (name: string, items: string[], parts?: number[]) => ({ name, items, parts }) as Choices["constructs"][number];
+    const inside = [axis("A", ["V3"]), axis("B", ["V4"]), axis("Both", [], [0, 1])];
+    expect(read({ kind: "pls", constructs: inside }).still).toBe(t.still.axes(1, true));
+    expect(read({ kind: "pls", constructs: [...inside, axis("C", ["V5"])] }).still).toBe(t.still.arrows);
+    expect(read({ kind: "pls", constructs: [...inside, axis("C", ["V5"]), axis("D", ["V6"])], paths: [[2, 3]] }).still).toBe(t.still.arrowFor(["D"]));
+    expect(read({ kind: "pls", constructs: [axis("A", ["V3"]), axis("Both", [], [0])] }).still).toBe(t.structure.partsUnfinished);
   });
 });

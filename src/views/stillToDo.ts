@@ -18,12 +18,15 @@ export function stillToDo(form: Form, choices: Pick<Choices, "kind" | "askedTwic
   if ((form.asGroups || ["association", "nested", "outcomes"].includes(choices.kind)) && !form.group) return t.still.choose(names.group);
   if (form.asGroups && form.paired === null) return t.still.answer(t.pairedQuestion);
   if (form.maybeTwice && choices.askedTwice === null) return t.still.answer(t.twiceQuestion);
-  const least = LEAST[choices.kind];
-  if (form.many && least && form.variables.length < least) return t.still.columns(least);
+  const left = (LEAST[choices.kind] ?? 0) - form.variables.length;
+  if (form.many && left > 0) return t.still.columns(left, form.variables.length > 0);
   if (form.structure && !form.structure.fair && !form.structure.bias) {
-    const { sem, constructs, unfinished, sameName, alone } = form.structure;
-    if (unfinished || constructs.length < (sem ? 1 : 2)) return t.still.axes(sem ? 1 : 2);
-    if (!sem && !sameName && alone.length > 0) return t.still.arrows;
+    const { sem, constructs, inner, unfinished, sameName, alone } = form.structure;
+    if (unfinished) return constructs.some((c) => c.parts && (c.parts.length < 2 || c.name === "")) ? t.structure.partsUnfinished : t.structure.unfinished;
+    // An axis inside another one has no arrows of its own, so it does not count here.
+    const [own, needed] = [constructs.length - inner.size, sem ? 1 : 2];
+    if (own < needed) return t.still.axes(needed - own, own > 0);
+    if (!sem && !sameName && alone.length > 0) return alone.length === own ? t.still.arrows : t.still.arrowFor(alone);
   }
   if (form.askRole.some((c) => !choices.roles[c.key])) return t.still.answer(t.codeQuestion);
   return t.still.rest;

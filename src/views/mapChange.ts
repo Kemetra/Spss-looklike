@@ -321,7 +321,10 @@ export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetS
     const item = items.find((i) => i.id === itemId);
     if (!item || !isStep(item)) return [];
     const { choices } = item.made.work;
-    if (!needsOf(choices.kind)) return [titleOfResult(item.result, language)];
+    if (!needsOf(choices.kind)) {
+      // Which group or which people it is about would be an answer of the participants, and stays here.
+      return [titleOfResult({ ...item.result, only: undefined, leftOut: undefined }, language)];
+    }
     return [`${kinds[choices.kind as PlannedKind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(language === "ar" ? "، " : ", ")}`];
   };
   return {

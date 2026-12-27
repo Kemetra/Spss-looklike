@@ -203,6 +203,9 @@ describe("suggesting results", () => {
     expect(ids("Managers and deputies differ in trust")).toEqual(["paired"]);
     expect(ids("A manager and a deputy differ in trust")).toEqual(["paired"]);
     expect(ids("Managers and teachers differ in trust")).toEqual([]);
+    const hours = item("hours", { result: JSON.parse(JSON.stringify(results.correlation).replaceAll("Mean ease", "Study hours").replaceAll("Mean satisfaction", "Stress")) });
+    expect(suggest("Studies show that stress is related to sleep", [], [hours])).toEqual([]);
+    expect(suggest("Stress is related to study hours", [], [hours])).toEqual([hours]);
   });
 
   it("puts the kind of analysis that the words ask for first", () => {
