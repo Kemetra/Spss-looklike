@@ -62,6 +62,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const [draft, setDraft] = useState<Draft | null>(null);
   const [effect, setEffect] = useState<Effect | null>(null);
   const [error, setError] = useState<unknown>(null);
+  /** Why an approved change was not done. It stays when the list is worked out again, until the person does something. */
+  const [stopped, setStopped] = useState<unknown>(null);
   /** Work on the way back to the numbers before a change. */
   const [going, setGoing] = useState(false);
   /** The effect is worked out for the list as it is now. */
@@ -74,6 +76,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     turn.current += 1;
     setDraft(null);
     setError(null);
+    setStopped(null);
   };
 
   // The list belongs to one working copy of a file. Another one has other columns.
@@ -130,13 +133,17 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const whole = draft && data ? draft.changes.every((c) => isWhole(c, data, draft.answers, effect?.data)) : false;
   const ready = open && !looking && effect !== null && whole && draft.changes.length > 0 && (questions?.open ?? 0) === 0;
 
-  const edit = (change: (draft: Draft) => Partial<Draft>) => setDraft((d) => (d && d.state !== "running" ? { ...d, ...change(d) } : d));
+  const edit = (change: (draft: Draft) => Partial<Draft>) => {
+    setStopped(null);
+    setDraft((d) => (d && d.state !== "running" ? { ...d, ...change(d) } : d));
+  };
   const set = (id: string, progress: Progress) => setDraft((d) => d && { ...d, progress: { ...d.progress, [id]: progress } });
 
   const start = (first: Pick<Draft, "request" | "from"> & Partial<Draft>) => {
     // A change that is being made is finished first.
     if (running) return;
     setError(null);
+    setStopped(null);
     setDraft({ id: crypto.randomUUID(), about: null, comment: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, found: [], by: null, progress: {}, ...first });
   };
   const begin = (request: string) => start({ request, from: "person" });
@@ -195,11 +202,12 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     };
     const at = new Date().toISOString();
     setError(null);
+    setStopped(null);
     setDraft({ ...draft, state: "running", progress: Object.fromEntries([...again.map((s) => s.id), ...tests.map((c) => c.id)].map((id) => [id, { state: "waiting", error: null }])) });
     if (next !== preparation) {
       const problem = await session.prepare(next);
       if (problem !== null) {
-        setError(problem);
+        setStopped(problem);
         return setDraft((d) => d && { ...d, state: "open", progress: {} });
       }
       if (left()) return;
@@ -216,7 +224,11 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       try {
         if (!(await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
       } catch (e) {
-        setError(e);
+        if (left()) return;
+        // Nothing of the change was done, so the data go back too.
+        if (next !== preparation) await session.prepare(preparation);
+        if (left()) return;
+        setStopped(e);
         return setDraft((d) => d && { ...d, state: "open", progress: {} });
       }
     } else outputs.addText(record(null), title);
@@ -349,7 +361,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   return {
-    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going, file, asks, misfits,
+    draft, effect, looking, error: error ?? stopped, questions, ready, whole, steps, latest, canGoBack, going, file, asks, misfits,
     begin, beginComment, receive, approve, goBack,
     /** What the chapter still needs, as a list to approve. */
     complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
@@ -375,6 +387,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     close: () => {
       if (!running) setDraft(null);
       setError(null);
+      setStopped(null);
     },
     /** Another thesis was opened. */
     clear: leave,

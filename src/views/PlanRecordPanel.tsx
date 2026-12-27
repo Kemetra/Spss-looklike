@@ -9,7 +9,7 @@ import { kindName, planRecordText, sayProposer, sayWhen } from "../i18n/planReco
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
-import { fingerprintOf, isTest, namesIn, readPlan, resultsOf, type LockedPlan, type PlanRecord } from "./planRecord";
+import { fingerprintOf, isBesideStudy, isTest, namesIn, readPlan, resultsOf, type LockedPlan, type PlanRecord } from "./planRecord";
 import { usePlansNow } from "./plansNow";
 import { useTerms } from "./thesisFiles";
 import "../styles/plan-record.css";
@@ -73,7 +73,7 @@ const OnePlan: React.FC<{ record: PlanRecord; items: OutputItem[]; data: Dataset
   const t = planRecordText[locale];
   const plan = readPlan(record);
   const isSame = useIsSame(record);
-  const { standing } = usePlansNow();
+  const { plans, standing } = usePlansNow();
   const results = useMemo(() => resultsOf(record, items, standing), [record, items, standing]);
   if (!plan) return <p className="callout callout-warn">{t.unreadable}</p>;
   return (
@@ -89,6 +89,7 @@ const OnePlan: React.FC<{ record: PlanRecord; items: OutputItem[]; data: Dataset
           {t.asked} <Mixed>{plan.request}</Mixed>
         </p>
       )}
+      {isBesideStudy(plan, plans) && <p>{t.question}</p>}
       <ol className="pr-analyses">
         {plan.analyses.map((_, place) => (
           <Planned key={place} plan={plan} place={place} results={results[place]} data={data} onResult={onResult} />

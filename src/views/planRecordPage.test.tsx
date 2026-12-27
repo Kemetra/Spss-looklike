@@ -8,7 +8,7 @@ import type { OutputItem } from "./outputs";
 import type { PlanRecord, Setting } from "./planRecord";
 import { PlanRecordPanel } from "./PlanRecordPanel";
 import { PlansContext, usePlans } from "./plansNow";
-import { AFTER, BEFORE, GROUPS, LINE, locked, ran, real, request } from "./testData/plans";
+import { AFTER, BEFORE, changed, GROUPS, LATER, LINE, locked, once, ran, real, request, work } from "./testData/plans";
 
 const on = { open: vi.fn(), result: vi.fn(), close: vi.fn() };
 const Page = ({ plans, items, old = false }: { plans: PlanRecord[]; items: OutputItem[]; old?: boolean }) => (
@@ -47,6 +47,41 @@ describe("the page of the plan", () => {
     expect(screen.getAllByRole("note").map((n) => n.querySelector("strong")!.textContent)).toEqual([t.state.planned, t.state.changed, t.state.exploratory, t.state.before].map((s) => `${s}.`));
     fireEvent.click(within(screen.getAllByRole("note")[0]).getByRole("button", { name: t.show }));
     expect(on.open).toHaveBeenCalled();
+  });
+
+  it.each(["en", "ar"] as const)("does not say of an unplanned test that it was approved when a change calculated it again (%s)", async (locale) => {
+    const t = planRecordText[locale];
+    const fewer = work({}, { excluded: [{ type: "rows", rows: [4] }] });
+    const plans = [await locked([LINE]), await changed([GROUPS, LINE], "2026-12-27T11:00:00.000Z", fewer)];
+    const items = [GROUPS, LINE].map((r) => once(real(ran(r, AFTER)), real(ran(r, LATER, fewer))));
+    render(<I18nProvider initialLocale={locale}><Page plans={plans} items={items} /></I18nProvider>);
+    const [unplanned, planned] = screen.getAllByRole("note");
+    expect(unplanned).toHaveTextContent(t.state.exploratory);
+    expect(unplanned).toHaveTextContent(locale === "en" ? /You approved a change of the data .+ That did not choose this analysis/ : /اعتمدت تغييرًا في البيانات .+، ولم يكن في ذلك اختيار لهذا التحليل/);
+    expect(planned).toHaveTextContent(t.state.changed);
+    expect(planned).toHaveTextContent(locale === "en" ? /You approved this change/ : /اعتمدت هذا التغيير/);
+  });
+
+  it("says that a question to the assistant is no plan of the thesis, where there is one", async () => {
+    const t = planRecordText.en;
+    const question = await locked([RELATED], { at: "2026-12-27T08:00:00.000Z", from: "request", request: "Do they go together?", hypotheses: [] });
+    const items = [real(ran(RELATED, AFTER))];
+    const { unmount } = render(<Page plans={[question]} items={items} />);
+    expect(screen.queryByText(t.question)).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent(t.state.planned);
+    unmount();
+    // A map that was tried on the made-up answers of the app is no plan for this file.
+    const tried = await locked([GROUPS], {}, work({ source: { type: "sample", locale: "en" } }));
+    const second = render(<Page plans={[question, tried]} items={items} />);
+    expect(screen.queryByText(t.question)).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent(t.state.planned);
+    second.unmount();
+    render(<Page plans={[question, await locked([GROUPS])]} items={items} />);
+    const [asked] = screen.getAllByRole("article");
+    expect(within(asked).getByText(t.question)).toBeInTheDocument();
+    expect(asked).not.toHaveTextContent(t.state.planned);
+    expect(screen.getAllByText(t.question)).toHaveLength(1);
+    expect(screen.getByRole("note")).toHaveTextContent(t.state.exploratory);
   });
 
   it("says when the plan is not the text that was locked", async () => {
