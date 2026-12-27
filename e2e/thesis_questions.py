@@ -157,7 +157,7 @@ def main():
             pressable.click()
             road = answer.locator(".tm-trace")
             expect(road).to_contain_text("الفرضية الثالثة")
-            expect(road.locator("li")).to_have_count(4)
+            expect(road.locator("li")).to_have_count(5)
             expect(answer.get_by_text("لم تُذكر نتيجة لهذه الجملة")).to_be_visible()
             fits("2-answer")
             answer.screenshot(path=SHOTS / "question-2-whole.png")

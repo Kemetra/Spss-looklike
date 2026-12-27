@@ -2,11 +2,15 @@ import React from "react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { planRecordText, sayDay, sayDifference, upper } from "../i18n/planRecord";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { Hypothesis } from "../views/chapter";
 import { testName } from "../views/findings";
 import type { NumberPlace } from "../views/numberTrace";
 import type { AnalysisItem } from "../views/outputs";
+import { readPlan } from "../views/planRecord";
+import { usePlansNow } from "../views/plansNow";
+import { sayDesign } from "../views/studyDesign";
 
 /** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
 export const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
@@ -32,15 +36,39 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const { result } = item;
-  const { scores, reversed } = result.preparation;
+  const { scores, reversed, design, joined } = result.preparation;
+  const collected = sayDesign(design, Boolean(joined));
   const axes = scores.filter((s) => !s.total);
   const model = result.model ? [result.model.focal, ...result.model.mediators, result.model.moderator ?? ""] : [];
   const names = new Set([result.outcome ?? "", result.group ?? "", result.second ?? "", ...model, ...result.tables.filter((x) => ["correlation_pairs", "coefficients"].includes(x.id)).flatMap((x) => x.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names))].filter(Boolean));
   const drawn = result.notes.find((n) => n.code === "boot_samples")?.detail;
   const samples = drawn?.names[0] || drawn?.key || "";
+  const { standing, open } = usePlansNow();
+  const plan = standing(item);
+  const p = planRecordText[locale];
+  const day = plan?.plan ? sayDay(readPlan(plan.plan)?.at ?? "", locale) : "";
   const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
     ...(about ? [{ what: about.name, more: about.h.source ? <Mixed>{t.fromPlan(about.h.source.file, about.h.source.section)}</Mixed> : t.typed }] : []),
-    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
+    ...(plan
+      ? [
+          {
+            what: `${p.open}: ${p.state[plan.state]}`,
+            more: (
+              <>
+                {plan.differences.length > 0 ? <Mixed>{upper(plan.differences.map((d) => sayDifference(d, locale)).join(p.and))}</Mixed> : day && p.approvedAt(day)}
+                {open && (
+                  <span className="row-wrap">
+                    <button type="button" className="link" onClick={open}>
+                      {p.show}
+                    </button>
+                  </span>
+                )}
+              </>
+            ),
+          },
+        ]
+      : []),
+    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: collected ? <>{t.turned(reversed.length)}<div><Mixed>{collected[locale === "ar" ? 1 : 0]}</Mixed></div></> : t.turned(reversed.length) },
     { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
     {
       what: <Mixed>{place.table}</Mixed>,

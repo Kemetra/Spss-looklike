@@ -1,5 +1,6 @@
 import { SOURCES, citeR, inOrder, partsOf, sourcesOf } from "./references";
 import { ARABIC_RUN } from "../components/RText";
+import { sayDraft } from "../i18n/planRecord";
 import { outputsText } from "../i18n/outputs";
 import { STARTERS, scriptFacts, scriptText } from "../i18n/scripts";
 import { spssFilesText } from "../i18n/spssFiles";
@@ -144,7 +145,7 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     const built = asHandedIn(buildReport(item.result, locale, all));
     const report = numberTables(people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);
-    const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
+    const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...(item.draftBy ? [sayDraft(item.draftBy, locale)] : []), ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     const sources = all && sourcesOf(item.result);
     return {
       ...report,

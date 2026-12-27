@@ -6,6 +6,8 @@ import type { Made } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
 import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { standingOf, type PlanRecord } from "./planRecord";
+import { AFTER, GROUPS, LINE, locked, ran as planned, real, request, work } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 
 /** Real results of the app on invented answers. */
@@ -203,6 +205,20 @@ describe("a pack of evidence", () => {
     expect(JSON.parse(file(files, "results/01/settings.json"))).toMatchObject({ analysis: "compare_groups", people: { used: results.welch.rowsUsed }, code: { file: "code.R", same: 12, seeds: ["20251225"] }, data_file: { sha256: results.welch.fileSha256 } });
   });
 
+  it("tells how the answers were collected, and whether the person said so before the calculation", () => {
+    const collected = (own: object | undefined, record: object | undefined, patch: Partial<AnalysisItem> = {}) => {
+      const result = { ...results.welch, preparation: { ...results.welch.preparation, ...(record && { design: record }) } } as DataAnalysisResult;
+      const one = item("welch", { made: made(own && { design: own }), result, ...patch });
+      return JSON.parse(file(packFiles(ask([one], { chapter: null })), "results/01/settings.json")).collected;
+    };
+    const pairs = { rows: "pairs", unit: "Column 5", units: 60, shared: 120 };
+    expect(collected({ rows: "pairs", unit: "V5" }, pairs)).toEqual({ rows: "pairs", by: "Column 5", said: "before the calculation" });
+    expect(collected({ rows: "apart", unit: null }, { ...pairs, rows: "apart", unit: null })).toEqual({ rows: "apart", by: null, said: "before the calculation" });
+    for (const own of [undefined, { rows: "apart", unit: null }, { rows: "pairs", unit: "V6" }]) expect(collected(own, pairs)).toMatchObject({ rows: "pairs", said: "after the calculation" });
+    expect(collected(undefined, undefined)).toBeNull();
+    expect(collected(undefined, pairs, { made: null })).toEqual({ rows: "pairs", by: "Column 5" });
+  });
+
   it("lists every result, and why one has no code", () => {
     const items = [item("correlation"), item("studies_means", { made: null })];
     const codes = new Map<string, CodeOf>([["correlation", { why: "changed" }], ["studies_means", { why: "published" }]]);
@@ -255,5 +271,72 @@ describe("why a result has no code", () => {
   it("is a fault of the whole computer when R is missing", () => {
     expect(whyFailed("data_error|r_missing|")).toBeNull();
     expect(whyFailed(new Error("broken"))).toBeNull();
+  });
+});
+
+describe("the locked plans in a pack of evidence", () => {
+  const packed = (plans: PlanRecord[], items: AnalysisItem[], patch: Partial<PackAsk> = {}, same = plans.map((p) => p.id)) =>
+    packFiles(ask(items, { chapter: null, plans: { plans, old: false, standing: (item) => standingOf(item, plans, false), same: new Set(same) }, ...patch }));
+  const RELATED = request("correlation", { variables: ["V3", "V4"] });
+
+  it("are their exact words, and each result says in both languages whether it was planned", async () => {
+    const plan = await locked([GROUPS, LINE]);
+    const items = [planned(GROUPS, AFTER), planned({ ...LINE, robust: true }, AFTER), planned(RELATED, AFTER)].map(real);
+    for (const locale of ["en", "ar"] as const) {
+      const files = packed([plan], items, { locale });
+      const t = evidencePackText[locale].page.planState;
+      expect(file(files, "plans/01.json")).toBe(plan.text);
+      const [heads, ...rows] = file(files, "results.csv").trim().split("\r\n").map((l) => l.split(","));
+      expect(heads.at(-1)).toBe("plan");
+      expect(rows.map((r) => r.at(-1))).toEqual(["planned", "changed", "exploratory"]);
+      const settings = JSON.parse(file(files, "results/02/settings.json"));
+      expect(settings.plan).toMatchObject({ state: "changed", number: 1 });
+      expect(settings.plan.differences).toHaveLength(1);
+      expect(JSON.parse(file(files, "study.json")).plans).toMatchObject([{ file: "plans/01.json", fingerprint: plan.fingerprint, isSame: true }]);
+      const text = page(files).body.textContent!;
+      for (const words of [plan.fingerprint, t.planned, t.changed, t.exploratory]) expect(text).toContain(words);
+      expect(text).not.toContain(evidencePackText[locale].page.planChanged);
+    }
+  });
+
+  it("stay out of a pack without answers where they name what people answered, and the numbers of the others do not move", async () => {
+    // The names of people were joined, so the exact text of the first plan names them.
+    // The words of a request can say anything, so no pack has them, also not one with the answers.
+    const [telling, bare] = [
+      await locked([{ ...GROUPS, only: { column: "V1", text: "Zahraa", groups: 2 } }], {}, work({}, { mends: [{ type: "same", column: "V1", texts: ["Zahraa"], to: "Mirfat" }] } as object)),
+      await locked([GROUPS]),
+    ];
+    const items = [real(planned(GROUPS, AFTER))];
+    const asked = await locked([GROUPS], { from: "request", request: "zz-request: Dr Mirfat says, leave out Zahraa" });
+    for (const answers of [true, false]) {
+      const files = packed([asked], items, { answers });
+      expect(files.map((f) => `${f.name}\n${f.text}`).join("\n")).not.toMatch(/zz-request|Dr Mirfat|plans\/01/);
+      expect(page(files).querySelector("#p1")!.textContent).toContain(asked.fingerprint);
+    }
+    const files = packed([telling, bare], items);
+    expect(files.map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/02.json"]);
+    expect(files.map((f) => f.text).join("\n")).not.toMatch(/Zahraa|Mirfat/);
+    // The fingerprint is still there, so the researcher can show the text to someone who may see it.
+    expect(page(files).querySelector("#p1")!.textContent).toContain(telling.fingerprint);
+    expect(page(files).querySelector("#p1")!.textContent).toContain(evidencePackText.en.page.noExact);
+    // How the answers were collected names a column and nobody's answer.
+    const design = await locked([GROUPS], {}, work({}, { design: { rows: "pairs", unit: "V2" } } as object));
+    expect(packed([design], items).map((f) => f.name)).toContain("plans/01.json");
+    expect(packed([telling, bare], items, { answers: true }).map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/01.json", "plans/02.json"]);
+  });
+
+  it("say when one was changed outside the app, cannot be read, or has no known time", async () => {
+    const plan = await locked([GROUPS]);
+    const items = [real(planned(GROUPS, AFTER))];
+    const t = evidencePackText.en.page;
+    expect(page(packed([plan], items, {}, [])).body.textContent).toContain(t.planChanged);
+    expect(page(packed([{ ...plan, text: '{"v":9}' }], items)).body.textContent).toContain(t.planUnread(1));
+    const old = packFiles(ask(items, { chapter: null, plans: { plans: [], old: true, standing: (item) => standingOf(item, [], true), same: new Set() } }));
+    expect(page(old).body.textContent).toContain(t.planOld);
+    expect(file(old, "results.csv")).toContain("unknown");
+    // A thesis without a plan gets no part about one.
+    const none = packed([], items);
+    expect(none.some((f) => f.name.startsWith("plans/"))).toBe(false);
+    expect(page(none).body.textContent).not.toMatch(/\bplan\b/i);
   });
 });

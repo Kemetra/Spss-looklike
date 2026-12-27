@@ -1,5 +1,6 @@
 import { documentText } from "../i18n/chapter";
 import { evidencePackText, type NoCode } from "../i18n/evidencePack";
+import { sayWriter } from "../i18n/planRecord";
 import { DEFAULT_LOOK } from "../look";
 import type { AnalysisReport, DataAnalysisResult, Preparation, RCode, ReportTable, ResultLabel } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
@@ -9,6 +10,7 @@ import { changeInWords } from "./chapterReport";
 import { peopleOf } from "./findings";
 import { PERSON_TABLES } from "./furtherReport";
 import { packPage } from "./evidencePackPage";
+import { packedPlans, packedStanding, type PackPlans, type PackedPlan, type PackedStanding } from "./evidencePlans";
 import { reportsOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { tablesIn } from "./publication";
@@ -25,6 +27,7 @@ export type CodeOf = { code: RCode } | { why: NoCode };
 export interface PackAsk {
   items: OutputItem[];
   chapter: Chapter | null;
+  plans?: PackPlans;
   /** By the id of the result. */
   codes: Map<string, CodeOf>;
   /** Whether everybody's answers are in it. */
@@ -42,6 +45,8 @@ export interface PackedResult {
   cautions: string[];
   code: CodeOf;
   seeds: string[];
+  /** Null when the study has no plan that could say something about it. */
+  plan: PackedStanding | null;
 }
 export interface PackedChange {
   day: string;
@@ -61,6 +66,7 @@ export interface PackFacts {
     found: { n: string; about: string; numbers: string[] }[];
   }[];
   changes: PackedChange[];
+  plans: { list: PackedPlan[]; old: boolean; unread: number };
   left: string[];
 }
 
@@ -198,7 +204,16 @@ function preparationFor(all: Preparation, keys: Set<string>, show: (key: string)
   };
 }
 
-function settingsFile({ item, code, seeds }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
+/** How the answers were collected. A result from before the person said it is read by it, and its own preparation does not have it. */
+function collectedIn({ result, made }: AnalysisItem) {
+  const design = result.preparation.design;
+  if (!design) return null;
+  const own = made?.work.preparation?.design;
+  const isOwn = own?.rows === design.rows && (own.unit === null ? null : made!.work.columns[Number(numberOf(own.unit)) - 1]) === design.unit;
+  return { rows: design.rows, by: design.unit, ...(made && { said: isOwn ? "before the calculation" : "after the calculation" }) };
+}
+
+function settingsFile({ item, code, seeds, plan }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
   const keys = made && keysOf(made.request, made.work.preparation ?? NO_PREPARATION);
@@ -214,6 +229,8 @@ function settingsFile({ item, code, seeds }: PackedResult, { answers, locale }: 
         }
       : {}),
     people: { used: result.rowsUsed, in_file: result.rowsTotal },
+    collected: collectedIn(item),
+    ...(plan ? { plan: { state: plan.code, number: plan.plan, differences: plan.differences } } : {}),
     data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
     code: ran ? { file: "code.R", numbers: ran.numbers, same: ran.same, checked_with_r: ran.result.rVersion, only_r: ran.readable, seeds, data_sha256: ran.pack?.dataSha256 ?? null } : { file: null, why: "why" in code ? t.why[code.why] : null },
@@ -271,13 +288,17 @@ function leftOut(ask: PackAsk, single: string[], columns: string[]): string[] {
   const p = evidencePackText[ask.locale].page;
   const list = (names: string[]) => [...new Set(names)].join(ask.locale === "ar" ? "، " : ", ");
   const [scripts, spss] = (["script", "spss"] as const).map((kind) => ask.items.filter((i) => i.kind === kind).length);
-  const earlier = analysesIn(ask.items).reduce((n, i) => n + (i.earlier?.length ?? 0), 0);
+  const analyses = analysesIn(ask.items);
+  const earlier = analyses.reduce((n, i) => n + (i.earlier?.length ?? 0), 0);
+  const drafts = analyses.filter((i) => i.aiDraft);
+  const writers = [...new Set(drafts.flatMap((i) => (i.draftBy ? [sayWriter(i.draftBy, ask.locale)] : [])))].join(ask.locale === "ar" ? "؛ " : "; ");
   return [
     ...(ask.answers ? [] : [p.leftAnswers]),
     ...(single.length > 0 ? [p.leftPeople(list(single))] : []),
     ...(columns.length > 0 ? [p.leftWritten(list(columns))] : []),
     p.leftNames,
     p.leftWords,
+    ...(drafts.length ? [p.leftDrafts(drafts.length, writers)] : []),
     ...(scripts ? [p.leftScripts(scripts)] : []),
     ...(spss ? [p.leftSpss(spss)] : []),
     ...(earlier ? [p.leftEarlier(earlier)] : []),
@@ -295,28 +316,33 @@ export function packFiles(ask: PackAsk): PackFile[] {
   const reports = reportsOf(answers ? analyses : analyses.map((i) => withoutFarValue(i, evidencePackText[locale].page.hidden)), locale, DEFAULT_LOOK, 0, true, true);
   const single = answers ? [] : reports.flatMap((r) => tablesOf(r).filter(tellsOne).map((t) => t.title));
 
+  const clear = answers ? null : known.clear;
+  const folder = (i: number) => String(i + 1).padStart(2, "0");
   const results = analyses.map((item, i): PackedResult => {
     const report = answers ? reports[i] : without(reports[i], own[i].words);
     const code = codes.get(item.id) ?? { why: "failed" };
-    return { n: String(i + 1).padStart(2, "0"), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [] };
+    return { n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
+  const locked = ask.plans ? packedPlans(ask.plans, analyses, (item) => folder(analyses.indexOf(item)), clear, locale) : { packed: [], files: [], unread: 0 };
   const facts: PackFacts = {
     answers,
     results,
     hypotheses: hypothesesOf(ask, results, own.flatMap((o) => o.words)),
     changes: changesOf(ask, known),
+    plans: { list: locked.packed, old: ask.plans?.old ?? false, unread: locked.unread },
     left: leftOut(ask, single, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
   };
   return [
     { name: "README.html", text: packPage(facts, locale) },
-    { name: "study.json", text: json({ format: "thesis-studio-evidence", v: 1, language: locale, answers, hypotheses: facts.hypotheses, changes: facts.changes, left_out: facts.left }).replace(SIGNS, "") },
+    { name: "study.json", text: json({ format: "thesis-studio-evidence", v: 1, language: locale, answers, hypotheses: facts.hypotheses, plans: facts.plans.list, changes: facts.changes, left_out: facts.left }).replace(SIGNS, "") },
     {
       name: "results.csv",
       text: csv([
-        ["result", "numbers", "sha256", "analysis", "title", "people"],
-        ...results.map(({ n, code, item, title }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.rowsUsed]),
+        ["result", "numbers", "sha256", "analysis", "title", "people", "plan"],
+        ...results.map(({ n, code, item, title, plan }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.rowsUsed, plan?.code]),
       ]),
     },
+    ...locked.files,
     ...results.flatMap((r) => {
       const files: PackFile[] = [
         { name: "tables.csv", text: tablesFile(r.report) },

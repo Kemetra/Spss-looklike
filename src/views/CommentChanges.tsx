@@ -122,9 +122,9 @@ export const SendComments: React.FC<{
       <AiSend
         settings={ai}
         task={task}
-        onReply={(reply) => {
+        onReply={(reply, by) => {
           if (reply.type !== "comments") return;
-          setComments((all, list) => withReadings(all, now.map((c) => c.id), reply.comments, file, list.chapter ?? NEW_CHAPTER));
+          setComments((all, list) => withReadings(all, now.map((c) => c.id), reply.comments, file, list.chapter ?? NEW_CHAPTER, by));
           onDone();
         }}
         onCancel={onDone}

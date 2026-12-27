@@ -66,7 +66,7 @@ function propose(args: unknown, data: DatasetSummary, plan: ClaudeContext["plan"
   });
   const wrong = steps.flatMap((s, i) => (stepChoices(data, s) ? [] : [i + 1]));
   if (wrong.length > 0) return no(`Nothing was shown to the person. These steps do not fit the analysis or the columns: ${wrong.join(", ")}. Look at list_analyses and list_columns, and send the whole list again.`);
-  const made = plan.propose({ from: "claude", request: words(field(args, "request"), MAX_REQUEST), hypotheses: [], steps, dropped: 0, note: "" });
+  const made = plan.propose({ from: "claude", by: { service: "claude_app", model: "", at: new Date().toISOString() }, request: words(field(args, "request"), MAX_REQUEST), hypotheses: [], steps, dropped: 0, note: "" });
   return made ? yes({ proposal: made.id, state: "waiting for approval", next: "Ask the person to review and approve the analyses in Thesis Studio, under Analysis. Then use check_proposal." }) : no(NO_DATA);
 }
 

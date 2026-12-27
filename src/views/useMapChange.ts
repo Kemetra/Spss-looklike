@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
+import { withoutToken } from "./planRecord";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
@@ -43,6 +45,8 @@ export interface Draft {
   dropped: number;
   /** The changes that the assistant found, by id. */
   found: string[];
+  /** The assistant that found them; null when nobody was asked. */
+  by: AiWriter | null;
   /** By the id of a result or of a change. */
   progress: Record<string, Progress>;
 }
@@ -134,7 +138,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     // A change that is being made is finished first.
     if (running) return;
     setError(null);
-    setDraft({ id: crypto.randomUUID(), about: null, comment: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, found: [], progress: {}, ...first });
+    setDraft({ id: crypto.randomUUID(), about: null, comment: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, found: [], by: null, progress: {}, ...first });
   };
   const begin = (request: string) => start({ request, from: "person" });
   /** A reply as a list to approve. */
@@ -142,17 +146,17 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence, locale);
     return { state: "open" as const, ...read, found: read.changes.map((c) => c.id), cannot: reply.cannot, note: reply.note };
   };
-  const receive = (reply: AiChanges, sentence: Sentence, locale: "ar" | "en") => {
+  const receive = (reply: AiChanges, sentence: Sentence, locale: "ar" | "en", by?: AiWriter) => {
     if (!data || !file) return;
     // The reading stays with the comment, so that it is not sent again.
     const { comment } = draft ?? {};
-    if (comment) outputs.setComments((desk) => withReadings(desk, [comment], [{ ...reply, number: 1 }], file, chapter ?? NEW_CHAPTER));
-    edit(() => listOf(reply, data, sentence, locale));
+    if (comment) outputs.setComments((desk) => withReadings(desk, [comment], [{ ...reply, number: 1 }], file, chapter ?? NEW_CHAPTER, by));
+    edit(() => ({ ...listOf(reply, data, sentence, locale), by: by ?? null }));
   };
   /** A comment of the supervisor. What was read in it opens as a list. Without a reading, its words do. */
   const beginComment = (card: CommentCard, sentence: Sentence, locale: "ar" | "en") => {
     const reading = readingOf(card, file);
-    start({ request: card.text.trim(), from: "supervisor", comment: card.id, ...(reading && data && listOf(changesNow(reading, chapter ?? NEW_CHAPTER), data, sentence, locale)) });
+    start({ request: card.text.trim(), from: "supervisor", comment: card.id, ...(reading && data && { ...listOf(changesNow(reading, chapter ?? NEW_CHAPTER), data, sentence, locale), by: reading.by ?? null }) });
   };
 
   /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
@@ -176,8 +180,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     }
   };
 
-  /** `record` goes to Output before anything runs. */
-  const approve = async ({ record, title, locale }: { record: string; title: string; locale: "ar" | "en" }) => {
+  /** `record` writes the note that goes to Output before anything runs. */
+  const approve = async ({ record, title, locale }: { record: (fingerprint: string | null) => string; title: string; locale: "ar" | "en" }) => {
     if (!data || !draft || !effect || !ready) return;
     const { again, renewed, preparation: next, people } = effect;
     // Words that the chapter has already are no new hypothesis.
@@ -201,7 +205,22 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       }
       if (left()) return;
     }
-    outputs.addText(record, title);
+    // The changed analyses are a plan of their own, with those that are calculated again.
+    const planned = session.planned(tests.map((c) => choicesOf(c, draft.answers)));
+    const about = tests.map((c) => c.text.trim() || (chapter?.hypotheses.find((h) => h.id === c.hypothesis)?.text.trim() ?? ""));
+    const texts = [...new Set(about.filter(Boolean))];
+    const analyses = [
+      ...again.flatMap(({ made: { request, followUp } }) => (followUp ? [] : [{ hypotheses: [], request: withoutToken(request), again: true as const }])),
+      ...(planned?.asked.flatMap((asked, n) => (asked ? [{ hypotheses: about[n] ? [texts.indexOf(about[n])] : [], request: asked }] : [])) ?? []),
+    ];
+    if (planned && analyses.length > 0) {
+      try {
+        if (!(await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
+      } catch (e) {
+        setError(e);
+        return setDraft((d) => d && { ...d, state: "open", progress: {} });
+      }
+    } else outputs.addText(record(null), title);
 
     // The chapter says what changed before the first new number is there.
     const fresh = tests.filter((c) => c.hypothesis === null && !describes(c));
