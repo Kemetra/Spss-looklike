@@ -1181,6 +1181,10 @@ impl Light<'_> {
     }
 
     fn mark(&self, n: usize) -> String {
+        // The mark of note 60,000 has more than two thousand letters, and small raised ones take three bytes.
+        if !self.words.may_write(size_of::<String>() + 3 * (n / 26 + 1)) {
+            return String::new();
+        }
         match self.footnotes.get(n).and_then(|f| f.1.as_ref()) {
             Some(own) => self.words.show(own),
             None if self.words.letters => letter(n),
@@ -1193,9 +1197,7 @@ impl Light<'_> {
         let mut marks: Vec<String> = v.subscripts.iter().map(|s| self.words.read(s)).collect();
         for n in &v.notes {
             if *n < self.footnotes.len() {
-                let mark = self.mark(*n);
-                self.words.may_write(mark.len() + size_of::<String>());
-                marks.push(mark);
+                marks.push(self.mark(*n));
                 used.insert(*n);
             }
         }
@@ -1248,6 +1250,9 @@ impl Light<'_> {
         }
         table.label_columns = table.headers.len();
         for c in 0..columns {
+            if self.words.left.get() == 0 {
+                return false;
+            }
             let mut names: Vec<String> = Vec::new();
             for (d, leaf) in self.place(2, c) {
                 let d = &self.dimensions[d];
@@ -1268,6 +1273,9 @@ impl Light<'_> {
         }
 
         let every_name = |places: &[(usize, usize)]| -> Vec<String> {
+            if self.words.left.get() == 0 {
+                return vec![];
+            }
             places
                 .iter()
                 .flat_map(|(d, leaf)| {

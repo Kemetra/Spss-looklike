@@ -5352,6 +5352,7 @@ dependencies = [
  "encoding_rs",
  "hex",
  "libc",
+ "memchr",
  "quick-xml 0.42.0",
  "rusqlite",
  "rust_xlsxwriter",

@@ -5,7 +5,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::{Cursor, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use thesis_studio_core::dataset::{load_table_file, look_at_table_file};
 use thesis_studio_core::{comments_file, output_file, plan_file, spss_file, spv_file, thesis_file};
@@ -45,8 +45,12 @@ unsafe impl GlobalAlloc for Counted {
 
 #[global_allocator]
 static COUNTED: Counted = Counted;
-/// One file at a time, or the memory of two would be counted together.
+/// One test at a time, or the memory of two would be counted together: also that of making the files.
 static ALONE: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    ALONE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 const MB: usize = 1 << 20;
 /// Tests are built without the speed of the app, and the computers that run them are shared.
@@ -59,7 +63,6 @@ fn refused<T>(
     memory: usize,
     read: impl FnOnce(&Path) -> CoreResult<T>,
 ) -> String {
-    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(name);
     std::fs::write(&path, bytes).unwrap();
@@ -82,6 +85,21 @@ fn refused<T>(
     assert!(used <= memory, "{name}: {} MB", used / MB);
     assert!(took <= LONGEST, "{name}: {took:?}");
     code
+}
+
+/// Writes the file, which has to open, and says what it holds: rows and columns.
+fn opens(name: &str, bytes: &[u8]) -> (usize, usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let start = Instant::now();
+    let data = match name.ends_with("sav") {
+        true => spss_file::open_sav(&path),
+        false => load_table_file(&path, None, None, None),
+    };
+    let data = data.unwrap_or_else(|e| panic!("{name}: {e}"));
+    eprintln!("{name}: opened, {:?}", start.elapsed());
+    (data.summary.rows, data.columns.len())
 }
 
 fn table(path: &Path) -> CoreResult<()> {
@@ -124,6 +142,7 @@ const TABLE: &str = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>a</t></is></c><
 
 #[test]
 fn two_excel_cells_far_apart_take_no_room() {
+    let _alone = alone();
     let rows = format!(r#"{TABLE}<row r="99999"><c r="AAA99999"><v>1</v></c></row>"#);
     let code = refused("far.xlsx", &excel(1, &rows, &[]), 50 * MB, table);
     assert_eq!(code, "far_cell");
@@ -131,6 +150,7 @@ fn two_excel_cells_far_apart_take_no_room() {
 
 #[test]
 fn one_long_excel_text_in_many_cells_is_refused() {
+    let _alone = alone();
     let text = "a".repeat(32_000);
     let strings = format!("<sst><si><t>{text}</t></si></sst>");
     let rows: String = (1..=60_000)
@@ -183,6 +203,7 @@ fn lying(mut zip: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn an_excel_file_that_unpacks_to_gigabytes_is_refused() {
+    let _alone = alone();
     let honest = mostly_blank();
     let code = refused("blank.xlsx", &honest, 50 * MB, table);
     assert_eq!(code, "file_unpacks_too_large");
@@ -197,6 +218,7 @@ fn an_excel_file_that_unpacks_to_gigabytes_is_refused() {
 
 #[test]
 fn an_excel_file_with_millions_of_styles_is_refused() {
+    let _alone = alone();
     let styles = format!(
         "<styleSheet><cellXfs>{}</cellXfs></styleSheet>",
         "<xf/>".repeat(10_000_000)
@@ -208,15 +230,71 @@ fn an_excel_file_with_millions_of_styles_is_refused() {
 
 #[test]
 fn thousands_of_excel_sheets_that_are_one_part_end_soon() {
+    let _alone = alone();
     let rows = "<row/>".repeat(1_000_000);
     let book = excel(20_000, &rows, &[]);
     let code = refused("sheets.xlsx", &book, 50 * MB, table);
-    assert_eq!(code, "file_damaged");
+    assert_eq!(code, "file_unpacks_too_large");
+}
+
+#[test]
+fn an_excel_file_cannot_grow_by_its_styles_dates_or_formulas() {
+    let _alone = alone();
+    // Each style gets its own copy of the form of a number.
+    let styles = format!(
+        r#"<styleSheet><numFmts><numFmt numFmtId="200" formatCode="{}"/></numFmts><cellXfs>{}</cellXfs></styleSheet>"#,
+        "0".repeat(60_000),
+        r#"<xf numFmtId="200"/>"#.repeat(1_000_000)
+    );
+    let book = excel(1, TABLE, &[("xl/styles.xml", styles.as_bytes())]);
+    let code = refused("forms.xlsx", &book, 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+    let date = format!(r#"<c t="d"><v>{}</v></c>"#, "2".repeat(MB));
+    let book = excel(1, &format!("{TABLE}<row>{}</row>", date.repeat(600)), &[]);
+    let code = refused("dates.xlsx", &book, 1200 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+    let formulas = r#"<f t="array" ref="A1"/>"#.repeat(12_000_000);
+    let rows = format!("{TABLE}<row><c>{formulas}</c></row>");
+    let code = refused("ranges.xlsx", &excel(1, &rows, &[]), 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+    let rows = format!("{TABLE}<row>{}</row>", "<c/>".repeat(151_000_000));
+    let code = refused("empty.xlsx", &excel(1, &rows, &[]), 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+}
+
+/// The workbook can have any name, and a link can write it with signs.
+#[test]
+fn a_workbook_behind_a_link_in_signs_is_counted_too() {
+    let _alone = alone();
+    let root = ROOT.replace("workbook.xml", "b&#111;ok.xml");
+    let sheets = r#"<sheet name="S" sheetId="1"/>"#.repeat(5_000_000);
+    let book = format!("<workbook><sheets>{sheets}</sheets></workbook>");
+    let file = packed(&[
+        ("_rels/.rels", root.as_bytes()),
+        ("xl/book.xml", book.as_bytes()),
+    ]);
+    let code = refused("signs.xlsx", &file, 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+}
+
+#[test]
+fn an_excel_file_with_a_large_picture_still_opens() {
+    let _alone = alone();
+    let picture = vec![0xFF; 65 * MB];
+    let links = r#"<Relationships><Relationship Id="rId1" Type="image" Target="../media/image1.bmp"/></Relationships>"#;
+    let more: [(&str, &[u8]); 2] = [
+        ("xl/media/image1.bmp", &picture),
+        ("xl/drawings/_rels/drawing1.xml.rels", links.as_bytes()),
+    ];
+    assert_eq!(opens("picture.xlsx", &excel(1, TABLE, &more)), (2, 2));
 }
 
 /// A record of an .xlsb file.
-fn binary_record(kind: u8, body: &[u8]) -> Vec<u8> {
-    let mut out = vec![kind];
+fn binary_record(kind: u16, body: &[u8]) -> Vec<u8> {
+    let mut out = match kind {
+        0..=0x7F => vec![kind as u8],
+        _ => vec![kind as u8 | 0x80, (kind >> 7) as u8],
+    };
     let mut left = body.len();
     while left > 127 {
         out.push(left as u8 | 0x80);
@@ -228,16 +306,41 @@ fn binary_record(kind: u8, body: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_formula_as_long_as_a_book_is_refused() {
+    let _alone = alone();
     // The definition of a name, in an .xlsb file.
     let book = binary_record(0x27, &vec![0x03; 5 * MB]);
     let parts: [(&str, &[u8]); 2] = [("xl/workbook.bin", &book), ("xl/x.xml", b"")];
     let code = refused("name.xlsb", &packed(&parts), 50 * MB, table);
     assert_eq!(code, "file_damaged");
+    // A long name, and many short formulas that show it.
+    let wide = |text: &str| -> Vec<u8> {
+        let units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        [&((units.len() / 2) as u32).to_le_bytes()[..], &units].concat()
+    };
+    let name = |text: &str, formula: &[u8]| {
+        let length = (formula.len() as u32).to_le_bytes();
+        binary_record(0x27, &[&[0; 9][..], &wide(text), &length, formula].concat())
+    };
+    let shown = [
+        &[0x23, 1, 0, 0, 0][..],
+        &[0x23, 1, 0, 0, 0, 0x08].repeat(1_000),
+    ]
+    .concat();
+    let names = [
+        binary_record(0x90, &[]),
+        name(&"a".repeat(40_000), &[0x1C, 0x2A]),
+        name("b", &shown).repeat(200),
+        binary_record(0x9D, &[]),
+    ]
+    .concat();
+    let parts: [(&str, &[u8]); 2] = [("xl/workbook.bin", &names), ("xl/x.xml", b"")];
+    let code = refused("names.xlsb", &packed(&parts), 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
 }
 
 #[test]
 fn a_large_table_with_the_settings_of_a_printer_still_opens() {
-    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     let people: String = (4..=200_001)
         .map(|r| {
             format!(r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}"><v>4</v></c></row>"#)
@@ -270,6 +373,7 @@ fn open_document(rows: &str) -> Vec<u8> {
 
 #[test]
 fn cells_that_an_open_document_repeats_are_counted() {
+    let _alone = alone();
     let cell = |times: usize, text: &str| {
         format!(
             r#"<table:table-cell table:number-columns-repeated="{times}" office:value-type="string"><text:p>{text}</text:p></table:table-cell>"#
@@ -300,6 +404,32 @@ fn cells_that_an_open_document_repeats_are_counted() {
     ];
     let code = refused("far.ods", &open_document(&far.concat()), 50 * MB, table);
     assert_eq!(code, "far_cell");
+    // Letters that are written as signs, and lines without a letter.
+    for (name, letters) in [
+        ("signs.ods", "&#1575;".repeat(30_000)),
+        ("lines.ods", "<text:tab/>".repeat(30_000)),
+    ] {
+        let file = open_document(&row(100_000, cell(10, &letters)));
+        let code = refused(name, &file, 50 * MB, table);
+        assert_eq!(code, "file_unpacks_too_large");
+    }
+    let tables = format!(
+        "</table:table>{}<table:table>",
+        r#"<table:table table:name="a"/>"#.repeat(1_000_000)
+    );
+    let rows = "<table:table-row/>".repeat(10_100_000);
+    let note = "<text:p/>".repeat(10_000_000);
+    let note = format!(
+        r#"<table:table-row><table:table-cell office:value-type="string"><office:annotation>{note}</office:annotation></table:table-cell></table:table-row>"#
+    );
+    for (name, body) in [
+        ("tables.ods", tables),
+        ("rows.ods", rows),
+        ("note.ods", note),
+    ] {
+        let code = refused(name, &open_document(&body), 80 * MB, table);
+        assert_eq!(code, "file_unpacks_too_large");
+    }
 }
 
 /// The frame of an Excel file from before 2007 around the records of a book.
@@ -370,6 +500,7 @@ fn old_book(before: &[u8], times: usize, sheet: &[u8]) -> Vec<u8> {
 
 #[test]
 fn an_old_excel_file_cannot_grow_when_it_is_read() {
+    let _alone = alone();
     // One long text, and many cells that show it.
     let text = [&8_000u16.to_le_bytes()[..], &[0], &vec![b'a'; 8_000]].concat();
     let strings = record(0x00FC, &[&[1, 0, 0, 0, 1, 0, 0, 0], &text[..]].concat());
@@ -397,10 +528,58 @@ fn an_old_excel_file_cannot_grow_when_it_is_read() {
     assert_eq!(code, "file_damaged");
 }
 
+/// The formula that a range of cells shares, in every cell of a wide table.
+#[test]
+fn an_old_excel_file_is_measured_by_what_its_shared_formulas_become() {
+    let _alone = alone();
+    let head: Vec<u8> = (0..150u16)
+        .flat_map(|c| {
+            record(
+                0x0204,
+                &[0, 0, c as u8, 0, 0, 0, 1, 0, 0, b'a' + (c % 26) as u8],
+            )
+        })
+        .collect();
+    // The first columns have a long formula, and each of the others a short one of its own.
+    let sheet = |long: &[u8], columns: u16| {
+        let mut out = head.clone();
+        for row in 1..=1_000u16 {
+            for column in 0..150u16 {
+                let place = [row, column, 0].map(u16::to_le_bytes).concat();
+                let shared = [5, 0, 1, 1, 0, column as u8, 0];
+                let body = [&place[..], &1f64.to_le_bytes(), &[0; 6], &shared].concat();
+                out.extend(record(0x0006, &body));
+                if row == 1 {
+                    let own: &[u8] = if column < columns {
+                        long
+                    } else {
+                        &[0x4C, 0xFF, 0xFF, 0xFF, 0xC0]
+                    };
+                    let length = (own.len() as u16).to_le_bytes();
+                    let range = [1, 0, 0xE8, 3, column as u8, column as u8, 0, 0];
+                    out.extend(record(0x04BC, &[&range[..], &length, own].concat()));
+                }
+            }
+        }
+        out
+    };
+    let part = [0x4C, 0xFF, 0xFF, 0xFF, 0xC0];
+    let long = [&part[..], &[&part[..], &[0x03]].concat().repeat(500)].concat();
+    let file = old_book(&[], 1, &sheet(&long, 1));
+    assert_eq!(opens("shared.xls", &file), (1_000, 150));
+    // All of them long, and made of the longest numbers.
+    let number = [&[0x1F][..], &1e300f64.to_le_bytes()].concat();
+    let long = [&number[..], &[&number[..], &[0x03]].concat().repeat(700)].concat();
+    let file = old_book(&[], 1, &sheet(&long, 150));
+    let code = refused("shared.xls", &file, 400 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+}
+
 // ---- Text ----
 
 #[test]
 fn a_text_file_with_one_endless_row_is_refused() {
+    let _alone = alone();
     let commas = [&vec![b','; 20 * MB][..], b"\n1,2\n"].concat();
     let code = refused("commas.csv", &commas, 60 * MB, table);
     assert_eq!(code, "too_many_cells");
@@ -408,7 +587,7 @@ fn a_text_file_with_one_endless_row_is_refused() {
 
 #[test]
 fn a_hundred_thousand_notes_under_a_table_are_read_soon() {
-    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     let people = "1,2,3,4\n".repeat(300);
     let dir = tempfile::tempdir().unwrap();
     // Notes, small rows with a gap before each, and sums.
@@ -453,6 +632,7 @@ fn sav(widths: &[usize], cases: i32, records: &[u8], data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn an_spss_file_cannot_grow_when_it_is_read() {
+    let _alone = alone();
     let open = |path: &Path| spss_file::open_sav(path).map(|_| ());
     // One set of names that belongs to every column.
     let (names, columns) = (60_000, 900);
@@ -465,7 +645,17 @@ fn an_spss_file_cannot_grow_when_it_is_read() {
     set.extend((1..=columns).flat_map(i32::to_le_bytes));
     let file = sav(&vec![0; columns as usize], 1, &set, &[]);
     let code = refused("names.sav", &file, 50 * MB, open);
-    assert_eq!(code, "sav_unreadable");
+    assert_eq!(code, "file_unpacks_too_large");
+    // A question with several answers that names four million columns, none of which is there.
+    let set = format!("$a=C1 a 1 a{}\n", " b".repeat(4_000_000));
+    let set = [
+        &[7, 19, 1, set.len() as i32].map(i32::to_le_bytes).concat()[..],
+        set.as_bytes(),
+    ]
+    .concat();
+    let file = sav(&vec![0; 90_000], 1, &set, &[]);
+    let code = refused("sets.sav", &file, 50 * MB, open);
+    assert_eq!(code, "file_unpacks_too_large");
     // One column, and rows of megabytes that belong to no column.
     let hidden: Vec<u8> = [2, -1, 0, 0, 0, 0, 0x2020_2020, 0x2020_2020]
         .map(i32::to_le_bytes)
@@ -507,6 +697,18 @@ fn template(text: &[u8], value: &[u8]) -> Vec<u8> {
 }
 
 fn output_table(title: &[u8], row: &[u8], rows: u32, columns: u32) -> Vec<u8> {
+    output_with_notes(title, row, rows, columns, 0, &words(b"x"))
+}
+
+/// The same with empty footnotes, and this name on every row and column.
+fn output_with_notes(
+    title: &[u8],
+    row: &[u8],
+    rows: u32,
+    columns: u32,
+    notes: u32,
+    leaf: &[u8],
+) -> Vec<u8> {
     let four = |n: u32| n.to_le_bytes().to_vec();
     let area = [
         &[1, 0x31][..],
@@ -527,7 +729,10 @@ fn output_table(title: &[u8], row: &[u8], rows: u32, columns: u32) -> Vec<u8> {
         &[0x31],
         &words(b""),
         &[0x58, 0x58],
-        &four(0),
+        &four(notes),
+        &[&words(b"")[..], &[0x58], &four(0)]
+            .concat()
+            .repeat(notes as usize),
     ]
     .concat();
     out.extend(area.repeat(8));
@@ -547,7 +752,7 @@ fn output_table(title: &[u8], row: &[u8], rows: u32, columns: u32) -> Vec<u8> {
     for (name, n) in [(row, rows), (&words(b"c")[..], columns)] {
         out.extend([name, &[0; 13], &four(n)].concat());
         for i in 0..n {
-            out.extend([&words(b"x")[..], &[0; 7], &four(i), &four(0)].concat());
+            out.extend([leaf, &[0; 7], &four(i), &four(0)].concat());
         }
     }
     out.extend(
@@ -580,6 +785,7 @@ fn output(shown: usize, table: &[u8]) -> Vec<u8> {
 
 #[test]
 fn an_spss_output_file_cannot_grow_when_it_is_read() {
+    let _alone = alone();
     let plain = output(1, &output_table(&words(b"T"), &words(b"r"), 2, 2));
     let whole = spv_file::parse(&plain, "plain.spv").unwrap();
     assert!(matches!(&whole.parts[..], [spv_file::OutputPart::Table(t)] if t.rows.len() == 2));
@@ -599,6 +805,18 @@ fn an_spss_output_file_cannot_grow_when_it_is_read() {
     );
     let code = refused("name.spv", &long, 700 * MB, open);
     assert_eq!(code, "spv_too_large");
+    // The mark of the last of many notes is thousands of letters long, and each name has a thousand of them.
+    let mut marks = [&[3][..], &counted(b"x"), &[0x31], &1_000u32.to_le_bytes()].concat();
+    marks.extend(64_999u16.to_le_bytes().repeat(1_000));
+    marks.extend(0u32.to_le_bytes());
+    marks.extend([0; 13]);
+    marks.extend([&counted(b"")[..], &counted(b""), &[0]].concat());
+    let notes = output(
+        1,
+        &output_with_notes(&words(b"T"), &words(b"r"), 1, 2_000, 65_000, &marks),
+    );
+    let code = refused("notes.spv", &notes, 700 * MB, open);
+    assert_eq!(code, "spv_too_large");
     // One damaged part that is shown again and again.
     let again = output(100_000, &vec![0; 20 * MB]);
     let code = refused("again.spv", &again, 200 * MB, open);
@@ -614,6 +832,7 @@ fn word(body: &str) -> Vec<u8> {
 
 #[test]
 fn a_word_file_cannot_grow_when_it_is_read() {
+    let _alone = alone();
     let thesis = |path: &Path| thesis_file::read(path).map(|_| ());
     let letters = word(&format!(
         "<w:p><w:r><w:t>{}</w:t></w:r></w:p>",
@@ -640,6 +859,7 @@ fn a_word_file_cannot_grow_when_it_is_read() {
 
 #[test]
 fn thousands_of_comments_that_never_end_are_read_soon() {
+    let _alone = alone();
     let numbered = |n: usize, before: &str, after: &str| -> String {
         (0..n)
             .map(|n| format!(r#"{before} w:id="{n}"{after}"#))
@@ -674,6 +894,7 @@ fn thousands_of_comments_that_never_end_are_read_soon() {
 
 #[test]
 fn an_output_file_of_nothing_but_small_things_is_refused() {
+    let _alone = alone();
     let small = r#"{"a":0},"#.repeat(6_000_000);
     let text = format!(r#"{{"format":"thesis-studio-output","v":1,"entries":[{small}0]}}"#);
     let code = refused("small.tsout", text.as_bytes(), 500 * MB, output_file::open);

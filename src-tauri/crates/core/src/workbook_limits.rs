@@ -1,8 +1,10 @@
 //! What an Excel or OpenDocument file may grow to while it is read. These files are packed: a small one
 //! can hold gigabytes of nothing, or one long text that a million cells show. `calamine` reads whatever a
-//! file holds, so everything here is counted first, and a file that is past a limit is never handed over.
+//! file holds, so what is known to grow is counted first, and a file that is past a limit is not handed over.
+//! What nobody thought of is left to the time that a file may take, which `Frugal` watches.
 //!
-//! The limits lie far above the largest table that the app opens (`dataset.rs`).
+//! The limits lie above the largest table that the app opens (`dataset.rs`). Within them a file that is
+//! made for it can still take some gigabytes and a minute or two.
 
 use crate::dataset::{fits, too_far_apart, MAX_CELLS};
 use crate::error::{CoreError, CoreResult};
@@ -28,13 +30,20 @@ const MAX_BINARY_STRINGS_PART: u64 = 256 << 20;
 /// Styles and lists of sheets. Each tag there becomes a record in memory.
 const MAX_LIST_PART: u64 = 128 << 20;
 const MAX_LIST_TAGS: u64 = 4_000_000;
+/// Tags of one sheet. A cell with a formula has six, and five million cells are the most that the app opens.
+const MAX_SHEET_TAGS: u64 = 150_000_000;
+/// Formulas of a sheet that hold for a range. The reader keeps them all, also those without a letter.
+const MAX_RANGE_FORMULAS: u64 = 10_000_000;
 /// Bytes without a new tag. The reader holds them all at once, and a cell of Excel has 32,767 letters.
 const MAX_STRETCH: u64 = 64 << 20;
 /// Cells of all sheets together, empty ones between others included, where a reader opens every sheet.
 const MAX_OLD_CELLS: usize = 50_000_000;
 const MAX_OPEN_DOCUMENT_CELLS: u64 = 25_000_000;
+const MAX_OPEN_DOCUMENT_ROWS: u64 = 10_000_000;
 /// Formulas are only looked for to give a hint, so the search ends when it takes too long.
 const LONGEST_SEARCH: Duration = Duration::from_secs(20);
+/// All reading of one workbook together. A slow computer needs a minute for the largest table.
+const LONGEST_READING: Duration = Duration::from_secs(240);
 
 pub(crate) fn grows() -> CoreError {
     CoreError::data("file_unpacks_too_large", "")
@@ -53,17 +62,19 @@ fn unread(e: impl std::fmt::Display) -> CoreError {
 
 // ---- Opening ----
 
-/// The bytes of a file, which can be read a few times over and no more. A small file can list one large
-/// part as thousands of sheets.
+/// The bytes of a file, which can be read a few times over and no more, and not for ever. A small file can
+/// list one large part as thousands of sheets.
 pub(crate) struct Frugal<'a> {
     bytes: Cursor<&'a [u8]>,
     left: Rc<cell::Cell<u64>>,
+    start: Instant,
 }
 
 impl Read for Frugal<'_> {
     fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
         let n = self.bytes.read(into)?;
         let left = self.left.get().checked_sub(n as u64);
+        let left = left.filter(|_| self.start.elapsed() < LONGEST_READING);
         self.left.set(left.unwrap_or(0));
         match left {
             Some(_) => Ok(n),
@@ -93,11 +104,15 @@ impl<'a> std::ops::Deref for Book<'a> {
 /// Opens a workbook, whatever its kind, once it is known to stay small.
 pub(crate) fn open(bytes: &[u8]) -> CoreResult<Book<'_>> {
     let left = Rc::new(cell::Cell::new(0));
+    let start = Instant::now();
+    // The reader ended because the file is read too often or for too long.
+    let spent = |e: CoreError| if left.get() == 0 { grows() } else { e };
     let again = || {
         left.set(4 * bytes.len() as u64 + (1 << 16));
         Frugal {
             bytes: Cursor::new(bytes),
             left: left.clone(),
+            start,
         }
     };
     let sheets = if !bytes.starts_with(b"PK") {
@@ -107,18 +122,20 @@ pub(crate) fn open(bytes: &[u8]) -> CoreResult<Book<'_>> {
         match Xls::new_with_options(again(), options) {
             Ok(book) => Sheets::Xls(book),
             Err(calamine::XlsError::CellLimitExceeded { .. }) => return Err(grows()),
-            Err(e) => return Err(unread(e)),
+            Err(e) => return Err(spent(unread(e))),
         }
     } else {
         check_parts(bytes)?;
         if let Ok(book) = open_workbook_from_rs(again()) {
             Sheets::Xlsx(book)
+        } else if left.get() == 0 {
+            return Err(grows());
         } else if let Ok(book) = open_workbook_from_rs(again()) {
             Sheets::Xlsb(book)
         } else {
             check_open_document(bytes)?;
             let book = open_workbook_from_rs(again());
-            Sheets::Ods(book.map_err(|e: calamine::OdsError| unread(e))?)
+            Sheets::Ods(book.map_err(|e: calamine::OdsError| spent(unread(e)))?)
         }
     };
     Ok(Book { sheets, left })
@@ -135,7 +152,7 @@ pub(crate) enum NoCells {
 /// between two that stand far apart.
 pub(crate) fn cells(book: &mut Book<'_>, name: &str) -> Result<Range<Data>, NoCells> {
     read_cells(&mut book.sheets, name).map_err(|e| match e {
-        NoCells::Unreadable if book.left.get() == 0 => NoCells::Refused(damaged()),
+        NoCells::Unreadable if book.left.get() == 0 => NoCells::Refused(grows()),
         e => e,
     })
 }
@@ -172,7 +189,9 @@ fn gathered<'a, E>(
         text += match cell.get_value() {
             DataRef::Empty => continue,
             DataRef::SharedString(s) => s.len() as u64,
-            DataRef::String(s) => s.len() as u64,
+            DataRef::String(s) | DataRef::DateTimeIso(s) | DataRef::DurationIso(s) => {
+                s.len() as u64
+            }
             _ => 0,
         };
         if cells.len() == MAX_CELLS {
@@ -248,13 +267,16 @@ pub(crate) fn formulas(
 // ---- The parts of a packed file ----
 
 /// What a part is to the reader, by the names that it looks for itself.
+#[derive(Clone, Copy, PartialEq)]
 enum Role {
     /// The list of texts.
     Strings,
     /// Styles, names of sheets and links: read whole into lists.
     List,
-    /// Cells, and what is not read at all.
-    Other,
+    /// Cells.
+    Sheet,
+    /// Pictures, data models and whatever else the reader leaves alone.
+    Unread,
 }
 
 /// The last word of a path. Some programs write `xl\\workbook.xml` or `XL/workbook.xml`.
@@ -263,13 +285,16 @@ fn base(path: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_string()
 }
 
-fn role(base: &str, linked: &HashSet<String>) -> Role {
+fn role(base: &str, linked: &HashSet<String>, sheets: &HashSet<String>) -> Role {
     match base {
         "sharedstrings.xml" | "sharedstrings.bin" => Role::Strings,
         "styles.xml" | "styles.bin" | "workbook.xml" | "workbook.bin" | "theme1.xml" => Role::List,
+        "manifest.xml" | "[content_types].xml" => Role::List,
         _ if base.ends_with(".rels") || base.starts_with("externallink") => Role::List,
         _ if linked.contains(base) => Role::List,
-        _ => Role::Other,
+        "content.xml" => Role::Sheet,
+        _ if sheets.contains(base) => Role::Sheet,
+        _ => Role::Unread,
     }
 }
 
@@ -295,120 +320,233 @@ fn check_parts(bytes: &[u8]) -> CoreResult<()> {
     if said > MAX_UNPACKED {
         return Err(grows());
     }
-    // The workbook can have any name, and so can the sheets of an .xlsb file. Links lead to them.
-    let mut linked = HashSet::new();
-    let mut binary = HashSet::from(["workbook.bin".to_string()]);
-    for i in 0..archive.len() {
-        let Some(part) = part_at(&mut archive, i)? else {
-            continue;
-        };
-        let into = match base(&String::from_utf8_lossy(part.name_raw())).as_str() {
-            ".rels" => &mut linked,
-            "workbook.bin.rels" => &mut binary,
-            _ => continue,
-        };
-        each_tag(part.take(MAX_LIST_PART), |e| {
-            let target = e.try_get_attribute("Target").ok().flatten();
-            into.extend(target.map(|t| base(&t.value)));
-        });
-    }
     let mut left = MAX_UNPACKED;
+    let mut parts = vec![];
     for i in 0..archive.len() {
+        // A damaged part that nobody reads does no harm, and the reader notices the others itself.
         let Some(part) = part_at(&mut archive, i)? else {
             continue;
         };
         let name = base(&String::from_utf8_lossy(part.name_raw()));
+        let about = measured(part, left);
+        left = left.checked_sub(about.size).ok_or_else(grows)?;
+        parts.push((i, name, about));
+    }
+    // The workbook can have any name, and so can its sheets. Links lead to them.
+    let mut linked = HashSet::from(["workbook.xml".to_string(), "workbook.bin".to_string()]);
+    let mut sheets = HashSet::new();
+    // The parts of an .xlsb file that are made of records with formulas or names in them.
+    let mut binary = HashSet::from(["workbook.bin".to_string()]);
+    let is_root = |name: &str| name == ".rels";
+    for root in [true, false] {
+        for (i, name, _) in parts.iter().filter(|(_, name, _)| is_root(name) == root) {
+            let Some(of) = name.strip_suffix(".rels") else {
+                continue;
+            };
+            if !root && !linked.contains(of) {
+                continue;
+            }
+            let part = archive.by_index(*i).map_err(unread)?;
+            each_tag(part.take(MAX_LIST_PART), |e| {
+                let Some(target) = own(e, "Target") else {
+                    return;
+                };
+                // The reader goes by the folder as well.
+                let folder = target.split('/').next().unwrap_or_default();
+                if of == "workbook.bin" && (folder.ends_with("sheets") || folder == "externalLinks")
+                {
+                    binary.insert(base(&target));
+                }
+                let into = if root { &mut linked } else { &mut sheets };
+                into.insert(base(&target));
+            });
+        }
+    }
+    let mut names = Names::default();
+    for (i, name, about) in &parts {
         let is_binary = name.ends_with(".bin");
-        let role = role(&name, &linked);
-        // A damaged part that nobody reads does no harm, and the reader notices the others itself.
-        let (size, tags) = measured(part, left)?;
-        left = left.checked_sub(size).ok_or_else(grows)?;
+        let role = role(name, &linked, &sheets);
         let too_large = match role {
-            Role::Strings if is_binary => size > MAX_BINARY_STRINGS_PART,
+            Role::Strings if is_binary => about.size > MAX_BINARY_STRINGS_PART,
             Role::Strings => {
-                size > MAX_STRINGS_PART
+                about.size > MAX_STRINGS_PART
                     // Fewer bytes than this cannot hold too many.
-                    || (size > 5 * MAX_STRINGS as u64 && {
+                    || (about.size > 5 * MAX_STRINGS as u64 && {
                         let mut strings = 0;
-                        let part = archive.by_index(i).map_err(unread)?;
-                        each_tag(part, |e| {
+                        each_tag(archive.by_index(*i).map_err(unread)?, |e| {
                             strings += usize::from(e.local_name().as_ref() == "si");
                         });
                         strings > MAX_STRINGS
                     })
             }
-            Role::List => size > MAX_LIST_PART || (!is_binary && tags > MAX_LIST_TAGS),
-            Role::Other => false,
+            Role::List => about.size > MAX_LIST_PART || (!is_binary && about.tags > MAX_LIST_TAGS),
+            Role::Sheet if is_binary => false,
+            Role::Sheet => about.tags > MAX_SHEET_TAGS || about.ranges > MAX_RANGE_FORMULAS,
+            Role::Unread => false,
         };
-        if too_large {
+        let long = role != Role::Unread && !is_binary && about.stretch > MAX_STRETCH;
+        if too_large || long {
             return Err(grows());
         }
-        // Settings of a printer end in .bin as well, but they are not made of records.
-        if binary.contains(&name) {
-            check_records(archive.by_index(i).map_err(unread)?)?;
+        if name == "styles.xml" {
+            check_styles(archive.by_index(*i).map_err(unread)?)?;
+        }
+        if binary.contains(name) {
+            names.add(archive.by_index(*i).map_err(unread)?)?;
         }
     }
-    Ok(())
+    names.check()
 }
 
-/// The bytes and the tags of one part. It ends early past `most` bytes.
-fn measured(mut part: impl Read, most: u64) -> CoreResult<(u64, u64)> {
+/// What one part holds.
+#[derive(Default)]
+struct Measured {
+    size: u64,
+    tags: u64,
+    /// The most bytes without a new tag.
+    stretch: u64,
+    /// Places that say of a formula that it is shared or belongs to a range.
+    ranges: u64,
+}
+
+/// Counts one part. It ends early past `most` bytes.
+fn measured(mut part: impl Read, most: u64) -> Measured {
     let mut piece = vec![0; 1 << 16];
-    let (mut size, mut tags, mut stretch) = (0, 0, 0);
+    let (mut about, mut stretch) = (Measured::default(), 0);
     while let Ok(n @ 1..) = part.read(&mut piece) {
         let piece = &piece[..n];
-        size += n as u64;
-        tags += piece.iter().filter(|b| **b == b'<').count() as u64;
-        stretch = match piece.iter().rposition(|b| *b == b'<') {
+        about.size += n as u64;
+        about.tags += memchr::memchr_iter(b'<', piece).count() as u64;
+        for word in [&b"array"[..], b"shared"] {
+            let after = memchr::memmem::find_iter(piece, word).map(|at| piece.get(at + word.len()));
+            about.ranges += after.filter(|c| matches!(c, Some(b'"' | b'\''))).count() as u64;
+        }
+        stretch = match memchr::memrchr(b'<', piece) {
             Some(at) => (n - at) as u64,
             None => stretch + n as u64,
         };
-        if stretch > MAX_STRETCH || size > most {
-            return Err(grows());
+        about.stretch = about.stretch.max(stretch);
+        if about.size > most {
+            break;
         }
     }
-    Ok((size, tags))
+    about
 }
 
-/// Formulas in a part of an .xlsb file. The reader writes them out letter by letter, and one that is as long
-/// as a book would keep it busy for ever. Excel allows 16,384 bytes.
-fn check_records(part: impl Read) -> CoreResult<()> {
-    const MOST: u64 = 100_000;
-    let mut part = BufReader::new(part);
-    let mut byte = || {
-        let mut one = [0];
-        part.read_exact(&mut one).ok().map(|()| u64::from(one[0]))
-    };
-    let mut work = 0;
-    loop {
-        let Some(first) = byte() else { return Ok(()) };
-        let second = if first & 0x80 != 0 {
-            byte().unwrap_or(0)
-        } else {
-            0
+/// The reader gives each style of a cell its own copy of the name of a font and of the form of a number.
+fn check_styles(part: impl Read) -> CoreResult<()> {
+    let (mut longest, mut styles) = (0, 0u64);
+    each_tag(part, |e| {
+        styles += u64::from(e.local_name().as_ref() == "xf");
+        longest = e
+            .attributes()
+            .flatten()
+            .map(|a| a.value.len() as u64)
+            .fold(longest, u64::max);
+    });
+    match longest.saturating_mul(styles) > MAX_TEXT {
+        true => Err(grows()),
+        false => Ok(()),
+    }
+}
+
+/// Names and formulas in the parts of an .xlsb file. The reader writes the formula of each name out when it
+/// opens the file, with the names of sheets and of other names in it.
+#[derive(Default)]
+struct Names {
+    /// Letters of the longest name.
+    longest: u64,
+    /// Bytes of the formulas, and places that become the name of a sheet.
+    formulas: u64,
+    places: u64,
+    /// The length of each formula times itself: its letters are moved for each sign in it.
+    moves: u64,
+}
+
+impl Names {
+    fn add(&mut self, part: impl Read) -> CoreResult<()> {
+        /// Bytes of one formula, with the text that it gave. Excel allows 16,384, and 32,767 letters.
+        const MOST: u64 = 100_000;
+        let mut part = BufReader::new(part);
+        let byte = |part: &mut BufReader<_>| {
+            let mut one = [0];
+            Read::read_exact(part, &mut one)
+                .ok()
+                .map(|()| u64::from(one[0]))
         };
-        let kind = (first & 0x7F) + ((second & 0x7F) << 7);
-        let mut length = 0;
-        for i in 0..4 {
-            let Some(b) = byte() else { return Ok(()) };
-            length += (b & 0x7F) << (7 * i);
-            if b & 0x80 == 0 {
-                break;
+        let mut body = vec![];
+        while let Some(first) = byte(&mut part) {
+            let more = first & 0x80 != 0;
+            let second = if more {
+                byte(&mut part).unwrap_or(0)
+            } else {
+                0
+            };
+            let kind = (first & 0x7F) + ((second & 0x7F) << 7);
+            let mut length = 0;
+            for i in 0..4 {
+                let Some(b) = byte(&mut part) else {
+                    return Ok(());
+                };
+                length += (b & 0x7F) << (7 * i);
+                if b & 0x80 == 0 {
+                    break;
+                }
             }
-        }
-        let is_name = kind == 0x27;
-        if is_name {
-            work += length * length;
-        }
-        if (is_name || matches!(kind, 0x08..=0x0B | 0x1AA | 0x1AB)) && length > MOST
-            || work > MOST * MOST
-        {
-            return Err(damaged());
-        }
-        for _ in 0..length {
-            if byte().is_none() {
+            match kind {
+                // Formulas of cells and of ranges, a sheet, a name, and the sheets of another file.
+                0x08..=0x0B | 0x1AA | 0x1AB if length > MOST => return Err(damaged()),
+                0x9C | 0x27 if length > MOST => return Err(damaged()),
+                0x16A => self.places += length / 12,
+                _ => {}
+            }
+            if !matches!(kind, 0x9C | 0x27 | 0x167) {
+                let skipped = std::io::copy(&mut (&mut part).take(length), &mut std::io::sink());
+                if skipped.ok() != Some(length) {
+                    return Ok(());
+                }
+                continue;
+            }
+            body.clear();
+            let read = (&mut part).take(length).read_to_end(&mut body);
+            if read.ok() != Some(length as usize) {
                 return Ok(());
             }
+            let count = |at: usize| -> u64 {
+                let four = body.get(at..).and_then(|b| b.first_chunk());
+                four.map_or(0, |four| u64::from(u32::from_le_bytes(*four)))
+            };
+            match kind {
+                // The letters stand after a link, which is short.
+                0x9C => self.longest = self.longest.max(length / 2),
+                0x27 => {
+                    self.longest = self.longest.max(count(9));
+                    self.formulas += length;
+                    self.moves += length * length;
+                }
+                _ => {
+                    let mut at = 4;
+                    while at + 4 <= body.len() {
+                        self.longest = self.longest.max(count(at));
+                        at = at.saturating_add(4 + 2 * count(at) as usize);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn check(&self) -> CoreResult<()> {
+        const MOST_MOVES: u64 = 400_000_000_000;
+        // A letter takes up to three bytes. A place takes five bytes at least, and a number of nine bytes can
+        // have three hundred digits.
+        let name = self.longest.saturating_mul(3);
+        let growth = 35 + name / 5;
+        let text =
+            (self.formulas.saturating_mul(growth)).saturating_add(self.places.saturating_mul(name));
+        match text > MAX_TEXT || self.moves.saturating_mul(growth) > MOST_MOVES {
+            true => Err(grows()),
+            false => Ok(()),
         }
     }
 }
@@ -435,14 +573,16 @@ fn each_tag(part: impl Read, mut each: impl FnMut(&BytesStart<'_>)) {
     }
 }
 
+/// What a tag says under this key.
+fn own(e: &BytesStart<'_>, key: &str) -> Option<String> {
+    let attribute = e.try_get_attribute(key).ok()??;
+    let text = quick_xml::escape::unescape(&attribute.value).ok()?;
+    Some(text.into_owned())
+}
+
 /// The rows that a sheet of an .xlsx file does not show.
 pub(crate) fn hidden_rows(bytes: &[u8], sheet: &str) -> Option<Vec<usize>> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).ok()?;
-    let own = |e: &BytesStart<'_>, key: &str| -> Option<String> {
-        let attribute = e.try_get_attribute(key).ok()??;
-        let text = quick_xml::escape::unescape(&attribute.value).ok()?;
-        Some(text.into_owned())
-    };
     let mut id = None;
     each_tag(archive.by_name("xl/workbook.xml").ok()?, |e| {
         if id.is_none() && e.local_name().as_ref() == "sheet" {
@@ -499,25 +639,39 @@ struct Repeats {
 fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
     const ROWS: u64 = 1_048_576;
     const COLUMNS: u64 = 16_384;
+    /// A table takes as much room as so many styles, also an empty one.
+    const TABLE: u64 = 100;
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(unread)?;
     let content = archive.by_name("content.xml").map_err(unread)?;
     let (mut xml, mut held) = (xml(content), vec![]);
-    let own = |e: &BytesStart<'_>, key: &str| -> Option<String> {
-        let found = e.try_get_attribute(key).ok().flatten();
-        found.map(|a| a.value.to_string())
-    };
     let times = |e: &BytesStart<'_>, key: &str| own(e, key).and_then(|n| n.parse::<u64>().ok());
     let mut table = Repeats::default();
-    let (mut cells, mut text, mut lists) = (0u64, 0u64, 0u64);
+    let (mut cells, mut text, mut lists, mut lines) = (0u64, 0u64, 0u64, 0u64);
+    // The bytes of the open note at a cell. The reader leaves it out, but not before it holds all of it.
+    let mut note: Option<u64> = None;
     // The open row: how often it stands there, its columns so far, and the empty ones after them.
     let (mut row_times, mut column, mut empty) = (1u64, 0u64, 0u64);
     // The open cell: how often it stands there, whether it is filled, and its letters.
     let mut open: Option<(u64, bool, u64)> = None;
     loop {
         held.clear();
-        match xml.read_event_into(&mut held) {
+        let event = xml.read_event_into(&mut held);
+        if let Some(bytes) = &mut note {
+            match event {
+                Ok(Event::End(e)) if e.name().as_ref() == "office:annotation" => note = None,
+                Ok(Event::Eof) | Err(_) => return Ok(()),
+                Ok(_) => *bytes += held.len() as u64,
+            }
+            if note > Some(MAX_STRETCH) {
+                return Err(grows());
+            }
+            continue;
+        }
+        match event {
             Ok(Event::Start(e)) => match e.name().as_ref() {
+                "office:annotation" if open.is_some() => note = Some(0),
                 "table:table" => {
+                    lists += TABLE;
                     table = Repeats {
                         name: own(&e, "table:name").unwrap_or_default(),
                         ..Repeats::default()
@@ -527,6 +681,7 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
                     let wanted = times(&e, "table:number-rows-repeated").unwrap_or(1);
                     row_times = wanted.min(ROWS.saturating_sub(table.row));
                     (column, empty) = (0, 0);
+                    lines += 1;
                 }
                 "table:table-cell" | "table:covered-table-cell" => {
                     let wanted = times(&e, "table:number-columns-repeated").unwrap_or(1);
@@ -554,12 +709,23 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
                         *letters += times(&e, "text:c").unwrap_or(1).min(32_767);
                     }
                 }
+                "text:p" | "text:tab" | "text:line-break" => {
+                    if let Some((_, _, letters)) = &mut open {
+                        *letters += 1;
+                    }
+                }
                 "style:style" | "table:named-range" | "table:named-expression" => lists += 1,
                 _ => {}
             },
             Ok(Event::Text(t)) => {
                 if let Some((_, _, letters)) = &mut open {
                     *letters += t.len() as u64;
+                }
+            }
+            // A letter that is written as a number, or a sign such as `&amp;`.
+            Ok(Event::GeneralRef(_)) => {
+                if let Some((_, _, letters)) = &mut open {
+                    *letters += 4;
                 }
             }
             Ok(Event::End(e)) => match e.name().as_ref() {
@@ -596,7 +762,7 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
             Ok(Event::Eof) | Err(_) => return Ok(()),
             Ok(_) => {}
         }
-        if text > MAX_TEXT || lists > MAX_LIST_TAGS {
+        if text > MAX_TEXT || lists > MAX_LIST_TAGS || lines > MAX_OPEN_DOCUMENT_ROWS {
             return Err(grows());
         }
         if table.filled > MAX_OPEN_DOCUMENT_CELLS {
@@ -703,12 +869,124 @@ fn text_lengths(pieces: &[&[u8]]) -> Vec<u32> {
     lengths
 }
 
+/// What a formula of an old Excel file becomes: its letters, and those that are moved while it is written.
+/// It goes from sign to sign as the reader does, and ends where the reader gives up.
+fn written(tokens: &[u8], longest_name: u64, is_new: bool) -> (u64, u64) {
+    let (mut at, mut text, mut steps) = (0, 0u64, 0u64);
+    while let Some(&sign) = tokens.get(at) {
+        at += 1;
+        steps += 1;
+        let next = |n: usize| tokens.get(at + n).copied().map_or(0, usize::from);
+        // Signs stand there three times, for a place, a value and a list.
+        let kind = if sign >= 0x40 {
+            0x20 | (sign & 0x1F)
+        } else {
+            sign
+        };
+        let place = if is_new { 4 } else { 3 };
+        let (size, letters) = match kind {
+            0x01 => (4, 0),
+            0x03..=0x16 => (0, 5),
+            0x17 if is_new => (2 + (1 + (next(1) & 1)) * next(0), 3 * next(0) + 2),
+            0x17 => (1 + next(0), 3 * next(0) + 2),
+            0x18 => (5, 0),
+            0x19 => match next(0) {
+                0x04 => (3 + 2 * (next(1) + (next(2) << 8) + 1), 0),
+                0x40 | 0x41 => {
+                    steps += next(2) as u64;
+                    (3, next(2))
+                }
+                _ => (3, 5),
+            },
+            0x1C => (1, 13),
+            0x1D => (1, 5),
+            0x1E => (2, 5),
+            0x1F => (8, 330),
+            0x20 => (7, 10),
+            0x21 => (2, 40),
+            0x22 => (3, 40),
+            0x23 => (4, 5),
+            0x24 | 0x2A | 0x2C => (place, 10),
+            0x25 | 0x2B | 0x2D => (2 * place, 21),
+            0x26..=0x28 => (6, 0),
+            0x29 => (2, 0),
+            0x39 => (6, 10),
+            0x3A | 0x3C => (6, 11),
+            0x3B | 0x3D => (10, 22),
+            _ => break,
+        };
+        at += size;
+        text += letters as u64;
+        if matches!(kind, 0x23 | 0x3A..=0x3D) {
+            text += longest_name;
+        }
+    }
+    (text, text.saturating_mul(steps))
+}
+
+/// The first and the last row of a range, and what its formula becomes in one cell.
+type Shown = (usize, usize, (u64, u64));
+
+/// Formulas of one sheet that hold for a range, as the reader looks for them: the last one that begins in
+/// the column above a cell, or else any of the very wide ones.
+#[derive(Default)]
+struct Shared {
+    /// By column.
+    ranges: Vec<Vec<Shown>>,
+    wide: usize,
+    most_of_wide: (u64, u64),
+    cells: Vec<(usize, usize)>,
+}
+
+impl Shared {
+    /// Notes a range, and gives the places in the reader's list that it takes.
+    fn add(&mut self, body: &[u8], becomes: (u64, u64)) -> u64 {
+        const WIDE: usize = 64;
+        let [Some(first), Some(last), Some(columns)] = [0, 2, 4].map(|at| number(body, at)) else {
+            return 0;
+        };
+        let (left, right) = (columns & 0xFF, columns >> 8);
+        if right.saturating_sub(left) >= WIDE {
+            self.wide += 1;
+            let most = &mut self.most_of_wide;
+            *most = (most.0.max(becomes.0), most.1.max(becomes.1));
+            return 1;
+        }
+        self.ranges.resize_with(256, Vec::new);
+        for column in self.ranges.iter_mut().take(right + 1).skip(left) {
+            column.push((first, last, becomes));
+        }
+        (right + 1).saturating_sub(left) as u64
+    }
+
+    /// What all cells become together, and how often the reader looks at a wide range for one.
+    fn all(mut self) -> (u64, u64, u64) {
+        self.ranges.iter_mut().for_each(|r| r.sort_unstable());
+        let (mut text, mut moves) = (0u64, 0u64);
+        for (row, column) in &self.cells {
+            let ranges = self.ranges.get(*column).map_or(&[][..], Vec::as_slice);
+            let above = ranges.partition_point(|(first, ..)| first <= row);
+            let own = above.checked_sub(1).map(|i| ranges[i]);
+            let own = own
+                .filter(|(_, last, _)| row <= last)
+                .map(|(.., becomes)| becomes);
+            let becomes = own.unwrap_or(self.most_of_wide);
+            text = text.saturating_add(becomes.0);
+            moves = moves.saturating_add(becomes.1);
+        }
+        (text, moves, (self.cells.len() * self.wide) as u64)
+    }
+}
+
 /// These files are not packed, but a cell only says which text of a list it shows, and a sheet only where in
 /// the file it begins.
 fn check_old(bytes: &[u8]) -> CoreResult<()> {
     /// Letters of formulas, and letters moved while they are written.
-    const MOST_FORMULAS: u64 = 1 << 30;
-    const MOST_MOVES: u64 = 200_000_000_000;
+    const MOST_FORMULAS: u64 = 3 << 29;
+    const MOST_MOVES: u64 = 400_000_000_000;
+    /// Ranges with a formula of their own, once for each column, and how often a wide one is looked at.
+    const MOST_RANGES: u64 = 4_000_000;
+    const MOST_LOOKS: u64 = 100_000_000_000;
     let mut file = cfb::CompoundFile::open(Cursor::new(bytes)).map_err(unread)?;
     let book = file.open_stream("Workbook");
     let mut book = book.or_else(|_| file.open_stream("Book")).map_err(unread)?;
@@ -719,7 +997,8 @@ fn check_old(bytes: &[u8]) -> CoreResult<()> {
         return Err(damaged());
     }
 
-    let (mut lengths, mut sheets, mut longest_name) = (vec![], vec![], 0);
+    let (mut lengths, mut sheets, mut longest_name) = (vec![], vec![], 0u8);
+    let mut is_new = true;
     let mut rest = &stream[..];
     while let Some(record) = Record::next(&mut rest) {
         if record.pieces.len() > MOST_PIECES {
@@ -727,6 +1006,7 @@ fn check_old(bytes: &[u8]) -> CoreResult<()> {
         }
         let body = record.pieces[0];
         match record.kind {
+            0x0809 => is_new = number(body, 0) == Some(0x0600),
             0x00FC => lengths = text_lengths(&record.pieces),
             0x0085 => {
                 sheets.extend(number(body, 0).zip(number(body, 2)));
@@ -737,14 +1017,20 @@ fn check_old(bytes: &[u8]) -> CoreResult<()> {
             _ => {}
         }
     }
-    // What a byte of a formula can become: a place such as $A$1, or a name.
-    let growth = 4 + u64::from(longest_name) / 5;
+    // A letter takes up to three bytes.
+    let longest_name = 3 * u64::from(longest_name);
+    let becomes = |body: &[u8], at: usize| {
+        let length = number(body, at).unwrap_or(0);
+        let tokens = body.get(at + 2..).unwrap_or_default();
+        written(&tokens[..length.min(tokens.len())], longest_name, is_new)
+    };
     let (mut read, mut text, mut formulas, mut moves) = (0, 0u64, 0u64, 0u64);
+    let (mut ranges, mut looks) = (0, 0u64);
     for (low, high) in sheets {
         let mut rest = stream.get(low + (high << 16)..).unwrap_or_default();
         // Charts inside the sheet have records of their own.
         let (mut begun, mut inside) = (false, 0usize);
-        let (mut sharing, mut shared) = (0u64, 0u64);
+        let mut shared = Shared::default();
         while let Some(record) = Record::next(&mut rest) {
             read += record.pieces.iter().map(|p| 4 + p.len()).sum::<usize>();
             if read > 2 * stream.len() || record.pieces.len() > MOST_PIECES {
@@ -765,20 +1051,29 @@ fn check_old(bytes: &[u8]) -> CoreResult<()> {
                 }
                 (0x0204 | 0x00D6, _) => text += number(body, 6).unwrap_or(0) as u64,
                 (0x0207, _) => text += number(body, 0).unwrap_or(0) as u64,
-                (0x0006, _) if body.get(22) == Some(&1) => sharing += 1,
-                (0x0006, _) => {
-                    let length = body.len().saturating_sub(20) as u64;
-                    formulas += length * growth;
-                    moves += length * length * growth;
+                (0x0006, _) if body.get(22) == Some(&1) => {
+                    shared.cells.extend(number(body, 0).zip(number(body, 2)));
                 }
-                (0x04BC | 0x0221, _) => shared = shared.max(body.len() as u64),
+                (0x0006, _) => {
+                    let (letters, moved) = becomes(body, 20);
+                    formulas = formulas.saturating_add(letters);
+                    moves = moves.saturating_add(moved);
+                }
+                (0x04BC, _) => ranges += shared.add(body, becomes(body, 8)),
+                (0x0221, _) => ranges += shared.add(body, becomes(body, 12)),
                 _ => {}
             }
+            if ranges > MOST_RANGES {
+                return Err(grows());
+            }
         }
-        formulas = formulas.saturating_add(sharing * shared * growth);
-        moves = moves.saturating_add(sharing * shared * shared * growth);
+        let (letters, moved, looked) = shared.all();
+        formulas = formulas.saturating_add(letters);
+        moves = moves.saturating_add(moved);
+        looks = looks.saturating_add(looked);
         // A letter takes two bytes in Arabic.
-        if 2 * text > MAX_TEXT || formulas > MOST_FORMULAS || moves > MOST_MOVES {
+        let formulas = formulas > MOST_FORMULAS || moves > MOST_MOVES || looks > MOST_LOOKS;
+        if 2 * text > MAX_TEXT || formulas {
             return Err(grows());
         }
     }
