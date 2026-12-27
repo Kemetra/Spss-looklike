@@ -20,7 +20,7 @@ Two kinds of comparison stand behind each row:
 | `correlation` | PASS | 2 printed SPSS or PROCESS output, 6 Python | 4,320 (stats, psych) |
 | `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
-| `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire` | 1,624 (by hand) |
+| `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire`, `scales_of_four_and_seven_answers`; `scale_points_tests` | 1,624 (by hand) |
 | `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
 | `pls` | PASS | 18 Python | 12,730 (plspm, semTools; axes made of axes, samples, hidden people and groups by hand, same draws) |

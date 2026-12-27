@@ -11,7 +11,7 @@ import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation 
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf } from "./axisDirections";
 import {
-  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
+  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, type CodingDraft,
 } from "./questionnaire";
 import { OpenAnswersPanel } from "./OpenAnswersPanel";
 import { ScoresInFile } from "./ScoresInFile";
@@ -160,7 +160,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
     setAxis({ ...axis, items, reversed: axis.reversed.filter((k) => items.includes(k)) });
     setWays(null);
     setAsking(false);
-    if (!rangeWritten && !total) setEnds(guessRange(eligible.filter((c) => items.includes(c.key))).map(String));
+    if (!rangeWritten && !total) setEnds(guessRange(eligible.filter((c) => items.includes(c.key)), itemColumns(data)).map(String));
   };
   const turn = (key: string) =>
     setAxis({ ...axis, reversed: axis.reversed.includes(key) ? axis.reversed.filter((k) => k !== key) : [...axis.reversed, key] });
@@ -170,6 +170,10 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   };
 
   const [min, max] = ends.map((e) => (/^-?\d+$/.test(e.trim()) ? Number(e) : null));
+  /** The highest answer that anybody gave to the chosen items. */
+  const highest = Math.max(...eligible.filter((c) => !total && axis.items.includes(c.key)).flatMap((c) => c.answers.map((a) => a.value)));
+  /** Where a usual scale would end that goes up to it. */
+  const widest = widestRange(eligible.filter((c) => !total && axis.items.includes(c.key)))[1];
   const ready = axis.name.trim() !== "" && axis.items.length > 1 && min !== null && max !== null;
 
   /** The answers as people gave them: an item that goes against the others may be worded in reverse. */
@@ -262,7 +266,10 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
                 </label>
               ))}
             </div>
-            <p className="sheet-meta">{t.rangeHint}</p>
+            <p className="sheet-meta">
+              {t.rangeHint} {max !== null && Number.isFinite(highest) && highest < max && t.unseen(highest, max)}
+              {max !== null && highest === max && widest > max && t.nobodyAbove(max, widest)}
+            </p>
           </fieldset>
         </>
       )}

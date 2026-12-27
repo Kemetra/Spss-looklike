@@ -194,13 +194,17 @@ fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
     let Some((top, _)) = counts.iter().rev().find(|(_, n)| !rare(**n)) else {
         return vec![];
     };
-    if ![3, 5, 7, 10].contains(top) {
+    // With 4 or 6 on top, one more option may be there that hardly anybody chose.
+    let Some(end) = [3, 5, 7, 10].into_iter().find(|end| end >= top) else {
+        return vec![];
+    };
+    if *top < 3 {
         return vec![];
     }
     let mut found = vec![];
     for i in run.iter().filter(numeric) {
         for a in answers(*i) {
-            if a.value > *top as f64 || a.value < 0.0 {
+            if a.value > end as f64 || a.value < 0.0 {
                 found.push((*i, a.value));
             }
         }

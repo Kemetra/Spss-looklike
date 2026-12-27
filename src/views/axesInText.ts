@@ -1,6 +1,6 @@
 import type { Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { stemsOf } from "./namesInText";
-import { guessRange, isUsualAnswer, itemColumns, plainText, questionName } from "./questionnaire";
+import { isUsualAnswer, itemColumns, plainText, questionName, widestRange } from "./questionnaire";
 
 export type Unfit = Preparation["missing"];
 /** The axes of a questionnaire as its own text shows them: a heading, and the statements under it that are columns of the file. */
@@ -14,7 +14,7 @@ export interface FoundAxis {
 /** An axis has more options than this nowhere, and `prepare.rs` refuses it. */
 const MOST_OPTIONS = 11;
 export const isScale = (columns: DataColumn[]) => {
-  const [low, high] = guessRange(columns);
+  const [low, high] = widestRange(columns);
   return low < high && high - low < MOST_OPTIONS;
 };
 
@@ -42,7 +42,7 @@ export function misfitsOf(columns: DataColumn[]): Unfit {
   const beyond = (c: DataColumn): Answers => {
     const others = plain.filter((o) => o !== c);
     if (others.length < 2 || c.origin) return [];
-    const [, high] = guessRange(others);
+    const [, high] = widestRange(others);
     const out = c.answers.filter((a) => a.value > high || a.value < 0);
     return isRare(out, c.answers) ? out : [];
   };
@@ -265,7 +265,7 @@ export function axesInText(lines: string[], data: DatasetSummary, taken: Set<str
   // An axis whose items all wait is no axis yet, but the person hears of them.
   const scales = [...best.values()].map((a, _, all) => fitted(a, data, all)).filter((a) => (a.items.length < 2 ? a.unfit : isScale(columnsOf(a))));
   // An item has one range in every axis that it is in, or it could not be turned round in both.
-  return scales.filter((a) => scales.every((part) => part === a || !inside(part, a) || guessRange(columnsOf(part)).join() === guessRange(columnsOf(a)).join()));
+  return scales.filter((a) => scales.every((part) => part === a || !inside(part, a) || widestRange(columnsOf(part)).join() === widestRange(columnsOf(a)).join()));
 }
 
 /** What a code such as "JS" stands for in the text: "Job satisfaction (JS)", or the cell beside it in a table. */

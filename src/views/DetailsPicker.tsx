@@ -37,6 +37,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           <label className="field-label" htmlFor="da-levels">{t.levels}</label>
           <select id="da-levels" className="select" value={choices.levels} aria-describedby="da-levels-hint" onChange={(e) => change({ levels: e.target.value as Choices["levels"] })}>
             <option value="">{t.levelsAuto}</option>
+            <option value="7">{t.levels7}</option>
             <option value="5">{t.levels5}</option>
             <option value="3">{t.levels3}</option>
             <option value="none">{t.levelsNone}</option>

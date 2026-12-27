@@ -192,3 +192,16 @@ jobs:
         run: |
           share=$(python .github/scripts/test_share.py ${{ matrix.part }}/3)
           cargo test --manifest-path src-tauri/Cargo.toml --workspace $share
+
+  # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
+  passed:
+    name: CI passed
+    needs: [choose, pages, pages-windows, linux-verify, windows-verify]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/passed.py
