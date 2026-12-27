@@ -33,7 +33,7 @@ const DIGITS = "\\d*\\.\\d{2,}(?!\\.?\\d)";
 const VALUE = `[-+]?\\s?${DIGITS}`;
 const LETTER = "beta|alpha|mean|sig\\.?|بيتا|الفا|δr[2²]|∆r[2²]|r\\^2|r[2²]|ηp?[2²]|sd|rs|τb?|[rρtfbdpmβα]|[رتفبمع]";
 const WRITTEN = new RegExp(
-  `(?:(?<![\\p{L}\\d_])|(?<=(?<!\\p{L})و)(?=[a-zα-ω]))(?<letter>${LETTER})\\)?(?:[- ]values?)?(?:\\s?\\((?:[12]|one|two)[- ](?:tailed|sided)\\))?\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?(?<sign>[=<>≤≥]|(?<=[- ]values?\\s?):?(?=\\s?\\d*\\.)|(?<=[a-zα-ω2²]\\s)(?:is|was|of))\\s{0,6}(?<value>${VALUE})`,
+  `(?:(?<![\\p{L}\\d_])|(?<=(?<!\\p{L})و)(?=[a-zα-ω]|[رتفبمع]\\s?=))(?<letter>${LETTER})\\)?(?:[- ]values?)?(?:\\s?\\((?:[12]|one|two)[- ](?:tailed|sided)\\))?\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?(?<sign>[=<>≤≥]|(?<=[- ]values?\\s?):?(?=\\s?\\d*\\.)|(?<=[a-zα-ω2²]\\s)(?:is|was|of))\\s{0,6}(?<value>${VALUE})`,
   "gu",
 );
 /** Between the words for a statistic and its number: names, but no other number and no other statistic, such as the ρ of "ρ = .45". "(4 items)" may stand there. A minus belongs to the number after it. */
@@ -65,7 +65,7 @@ const bounds: Record<string, Equation["bound"]> = { "<": "<", "≤": "<", ">": "
 /** A name between quotes, such as “Mean trust”, is no word for a statistic. */
 export const QUOTED = /[“«"][^“”«»"]{1,120}[”»"]/g;
 /** "The means were 3.43 and 3.46, respectively", "3.44 (SD = 0.84) and 3.48 (SD = 0.87)". */
-const EACH = /respectively|علي (?:ال)?(?:توالي|ترتيب)/;
+const EACH = /respectively|(?:علي (?:ال)?|بال)(?:توالي|ترتيب)/;
 const AND = "\\s?(?:[,،]\\s?(?:and |و\\s?)?|and |و\\s?)";
 const NEXT = new RegExp(`^(?:\\)${AND}\\(|(?:\\s?\\([^()]{1,30}\\))?${AND}\\(?)(?<value>${VALUE})`, "u");
 function followers(read: string, e: Equation): Equation[] {

@@ -68,6 +68,41 @@ describe("a number and the variable it is said of", () => {
   });
 });
 
+describe("groups with ordinary names", () => {
+  const say = (id: string, names: Record<string, string>, text: string) => {
+    const locale = /[\u0600-\u06ff]/.test(text) ? "ar" : "en";
+    const { fits, remarks } = check(locale, [itemOf(id, resultOf(id, locale, names))], linesOf(locale, text));
+    return { fits, states: remarks.map((r) => r.state) };
+  };
+  const TREATED = { Female: "Experimental", Male: "Control", Gender: "Group", "Mean satisfaction": "Achievement" };
+  const TAUGHT = { First: "Control", Second: "Lecture", Third: "Project", "Study year": "Teaching method", "Mean satisfaction": "Achievement" };
+  const TIME = { First: "Less than 5 years", Second: "5 to 10 years", Third: "More than 10 years", "Study year": "Experience" };
+  const SMOKERS = { Female: "Yes", Male: "No", Gender: "Smoker" };
+  const DEGREES = { First: "بكالوريوس", Second: "ماجستير", Third: "دكتوراه", "Study year": "المؤهل العلمي" };
+  const STUDIED = { First: "Arts", Second: "Science", Third: "Medicine", "Study year": "Faculty" };
+  it.each<[string, Record<string, string>, string, string]>([
+    ["welch", TREATED, "The means were 3.44 and 3.48 for the experimental group and the control group, respectively.", "The means were 3.48 and 3.44 for the experimental group and the control group, respectively."],
+    ["welch", TREATED, "The means were M = 3.44 and M = 3.48 for the experimental and control groups.", "The means were M = 3.48 and M = 3.44 for the experimental and control groups."],
+    ["anova", TAUGHT, "The project group stood out with M = 3.82, while the control group and the lecture group had M = 3.24 and M = 3.32.", "The project group stood out with M = 3.24, while the control group and the lecture group had M = 3.82 and M = 3.32."],
+    ["anova", TIME, "M = 3.24 for teachers with less than 5 years of experience, M = 3.32 for teachers with 5 to 10 years, and M = 3.82 for teachers with more than 10 years.", "M = 3.24 for teachers with less than 5 years of experience, M = 3.82 for teachers with 5 to 10 years, and M = 3.32 for teachers with more than 10 years."],
+    ["welch", SMOKERS, "M = 3.44 in smokers (“Yes”), compared with M = 3.48 in non-smokers (“No”).", "M = 3.48 in smokers (“Yes”), compared with M = 3.44 in non-smokers (“No”)."],
+    ["anova", STUDIED, "The means were M = 3.24, M = 3.32 and M = 3.82 for the faculty of arts, the faculty of science and the faculty of medicine.", "The means were M = 3.82, M = 3.32 and M = 3.24 for the faculty of arts, the faculty of science and the faculty of medicine."],
+  ])("are known in %s, %o: %s", (id, names, right, wrong) => {
+    expect(say(id, names, right).states).toEqual([]);
+    expect(say(id, names, wrong).states).toContain("differs");
+  });
+  it.each<[string, Record<string, string>, string]>([
+    ["anova", TIME, "The means were M = 3.24, M = 3.32 and M = 3.82 for teachers with less than 5 years of experience, teachers with 5 to 10 years and teachers with more than 10 years, respectively."],
+    ["welch", SMOKERS, "The means were M = 3.44 and M = 3.48 for smokers (“Yes”) and non-smokers (“No”), respectively."],
+    ["anova", DEGREES, "تعود المتوسطات م = 3.24، م = 3.32 وم = 3.82 إلى حملة البكالوريوس، حملة الماجستير وحملة الدكتوراه."],
+  ])("are never called wrong in %s, %o: %s", (id, names, text) => {
+    expect(say(id, names, text).states).not.toContain("differs");
+  });
+  it("leaves a number of a control group open that no result knows", () => {
+    expect(say("regression", { "Mean interaction": "Workload" }, "In the control group, workload had no effect (B = 0.137).").states).toEqual(["unknown"]);
+  });
+});
+
 describe("names that share their words", () => {
   const say = (id: string, names: [ease: string, interaction: string, satisfaction: string], text: string) => {
     const locale = /[\u0600-\u06ff]/.test(text) ? "ar" : "en";
