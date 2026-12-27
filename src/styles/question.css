@@ -1,0 +1,51 @@
+/* The question of an analysis over its answer, on the page tone and across the whole width. */
+.pane-top[hidden] { display: none; }
+.question { padding: 12px 24px 14px; background: var(--surface-paper); }
+.question-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.question-head .an-title { font-family: inherit; font-size: var(--text-sm); font-weight: 500; color: var(--text-muted); }
+.question .da-run { margin: 0; padding: 0; background: none; }
+.question > .callout, .question > .da-question { margin-top: 12px; max-width: 46rem; }
+.question > .da-question + .da-run, .question > .callout + .da-run { margin-top: 14px; }
+.question > .da-question { padding: 0; background: none; }
+.question-choices svg { transition: rotate 140ms; }
+.question-choices[aria-expanded="true"] svg { rotate: 180deg; }
+
+.qs { max-width: 62rem; margin: 10px 0 14px; color: var(--text-primary); font-family: var(--font-say); font-size: calc(2rem * var(--say-scale)); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.question[data-answered] .qs { font-size: calc(1.25rem * var(--say-scale)); }
+.qs-place { position: relative; }
+.qs-slot { display: inline; max-width: 100%; padding: 0 2px; border: 0; border-bottom: 2px solid var(--text-primary); border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.qs-slot:hover, .qs-slot[aria-expanded="true"] { background: var(--accent-soft); }
+.qs-slot[data-empty] { border-bottom-style: dashed; color: var(--text-muted); }
+.qs-slot svg { display: inline-block; margin-inline-start: 4px; vertical-align: middle; }
+
+.qs-list { position: absolute; z-index: 40; inset-block-start: calc(100% + 6px); inset-inline-start: 0; display: flex; flex-direction: column; gap: 6px; width: 22rem; max-width: calc(100vw - 24px); padding: 8px; border-radius: var(--r-md); background: var(--surface-paper); box-shadow: var(--shadow-list); color: var(--text-primary); font-family: var(--font-sans); font-size: var(--text-base); font-weight: 400; line-height: 1.5; }
+.qs-list ul { flex: 1; max-height: 20rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; outline-offset: 2px; scrollbar-width: thin; }
+.qs-list li[role="option"] { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 40px; padding: 5px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.qs-list li[data-active] { background: var(--accent-soft); }
+.qs-list li[role="option"] > svg { visibility: hidden; color: var(--accent); }
+.qs-list li[aria-selected="true"] { font-weight: 600; }
+.qs-list li[aria-selected="true"] > svg { visibility: visible; }
+.qs-list small { color: var(--text-muted); font-size: var(--text-xs); font-weight: 400; }
+.qs-beside { display: block; color: var(--text-muted); font-size: var(--text-xs); font-weight: 400; }
+.qs-many { display: grid; gap: 8px; min-height: 0; overflow-y: auto; }
+.qs-many > .btn { justify-self: start; }
+
+/* Before there is a result: the answers of each chosen column. */
+.before-dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 28px 40px; padding: 24px 0; }
+.dots { min-width: 0; margin: 0; }
+.dots figcaption { margin-bottom: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.dots figcaption .sheet-meta { font-weight: 400; }
+.dots svg { display: block; width: 100%; max-width: 30rem; height: auto; }
+.dots text { fill: var(--text-muted); font-family: var(--font-read); font-size: 12px; }
+.dots ul { display: grid; grid-template-columns: fit-content(9rem) minmax(0, 1fr) auto; gap: 6px 12px; max-width: 30rem; margin: 0; padding: 0; list-style: none; }
+.dots li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; font-size: var(--text-sm); }
+.dots-row { display: flex; flex-wrap: wrap; gap: 1px; }
+.dots-row b { width: 7px; height: 7px; border-radius: 50%; background: var(--step-2); }
+.dots-row i { height: 14px; background: var(--step-2); }
+.dots-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Over a result, the question and what can be done with it share a line where there is room. */
+.question[data-answered] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding-block: 8px 10px; }
+.question[data-answered] > * { flex: 1 1 100%; }
+.question[data-answered] .qs { flex: 1 1 24rem; margin: 0; }
+.question[data-answered] .da-run { flex: 0 1 auto; }

@@ -72,19 +72,25 @@ export const WorkPanes: React.FC<{
   alone?: boolean;
   /** There is a result to read. */
   done?: boolean;
+  /** The question stands over both panes and is enough for most, so the choices begin folded. */
+  top?: (choices: { open: boolean; toggle: () => void }) => React.ReactNode;
+  /** Something that has to be answered is only among the choices. */
+  needed?: boolean;
   children: React.ReactNode;
-}> = ({ setupLabel, setup, strip, wide = false, place, alone = false, done = false, children }) => {
+}> = ({ setupLabel, setup, strip, wide = false, place, alone = false, done = false, top, needed = false, children }) => {
   const { dir, tx } = useI18n();
   const key = place ? `${WIDTH_KEY}-${place}` : wide ? `${WIDTH_KEY}-wide` : WIDTH_KEY;
   const usual = place ? SETUP[place] : wide ? SETUP.wide : SETUP.usual;
-  const foldKey = place ? `${FOLD_KEY}-${place}` : FOLD_KEY;
+  const asked = top !== undefined;
+  const foldKey = place ? `${FOLD_KEY}-${place}` : asked ? `${FOLD_KEY}-question` : FOLD_KEY;
+  const kept = useCallback(() => (asked ? read(foldKey) !== "no" : read(foldKey) === "yes"), [asked, foldKey]);
   const [hide, showAgain] = place
     ? [tx(`Hide: ${setupLabel}`, `أخفِ ${setupLabel}`), tx(`Show: ${setupLabel}`, `أظهر ${setupLabel}`)]
     : [tx("Hide the choices", "أخفِ الاختيارات"), tx("Show the choices", "أظهر الاختيارات")];
   const [widths, setWidths] = useState<Record<string, number>>({});
   const width = widths[key] ?? within(Number(read(key)) || usual);
   const setWidth = useCallback((to: number) => setWidths((w) => ({ ...w, [key]: to })), [key]);
-  const [folded, setFolded] = useState(() => read(foldKey) === "yes");
+  const [folded, setFolded] = useState(kept);
   const [focused, setFocused] = useState(false);
   const narrow = useNarrow();
   const panes = useRef<HTMLDivElement | null>(null);
@@ -111,10 +117,14 @@ export const WorkPanes: React.FC<{
   });
   useEffect(() => {
     const all = panes.current?.clientWidth ?? 0;
-    setFolded(read(foldKey) === "yes" || (done && all > 0 && (narrow || all - taken.current < RESULT_LEAST)));
+    setFolded(kept() || (done && all > 0 && (narrow || all - taken.current < RESULT_LEAST)));
     // There is nothing to look at alone any more, and the choices are needed.
     if (!done) setFocused(false);
-  }, [done, narrow, foldKey]);
+  }, [done, narrow, kept]);
+  // Opened for what has to be answered, the choices stay open until the result comes, so that nothing moves under the hand.
+  useEffect(() => {
+    if (needed) setFolded(false);
+  }, [needed]);
 
   // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
   useEffect(() => {
@@ -143,6 +153,11 @@ export const WorkPanes: React.FC<{
 
   return (
     <FocusContext.Provider value={{ focused, setFocused, unfold }}>
+      {top && (
+        <div className="pane-top" hidden={focused}>
+          {top({ open: !hidden, toggle: () => (hidden ? unfold() : fold(true)) })}
+        </div>
+      )}
       <div ref={panes} className="panes" data-place={place} data-folded={hidden || undefined} data-alone={alone || undefined} data-stacked={narrow || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
         {/* Hidden and not taken away, so that nothing typed is lost. */}
         <div className="pane-setup" hidden={hidden}>
@@ -151,7 +166,7 @@ export const WorkPanes: React.FC<{
           </button>}
           {setup}
         </div>
-        {hidden && !focused && (
+        {hidden && !focused && !top && (
           <button type="button" className="pane-strip" onClick={() => fold(false)} title={showAgain}>
             <Open size={17} aria-hidden="true" />
             <span>{strip}</span>

@@ -87,5 +87,6 @@
 .large-drawing-room .whole-model-room { overflow: visible; }
 
 @media print {
-  .fig-tools { display: none; }
+  .fig-tools,
+  .forest-dots { display: none; }
 }

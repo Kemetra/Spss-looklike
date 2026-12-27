@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, ChevronDown, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -39,6 +39,8 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
 import { ColumnList } from "../components/ColumnList";
+import { DotColumn } from "../components/DotColumn";
+import { QuestionSentence } from "../components/QuestionSentence";
 import { ColumnOptions } from "../components/ColumnOptions";
 import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
@@ -93,6 +95,7 @@ import { saveReports } from "./saveReports";
 import { tickQuestions } from "./tickQuestions";
 import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
+import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
@@ -200,9 +203,18 @@ const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; on
   );
 };
 
-/** The place of the result, before there is one: what the analysis needs, gives and assumes. */
-const BeforeResult: React.FC<{ kind: Choices["kind"] }> = ({ kind }) => {
+/** The place of the result, before there is one: the answers of the columns in the question, or what the analysis needs, gives and assumes. */
+const BeforeResult: React.FC<{ kind: Choices["kind"]; /** The columns that stand in the question already. */ asked: DataColumn[] }> = ({ kind, asked }) => {
   const { tx } = useI18n();
+  if (asked.length > 0) {
+    return (
+      <section className="before-dots" aria-label={tx("The answers before the analysis", "الإجابات قبل التحليل")}>
+        {asked.map((c) => (
+          <DotColumn key={c.key} column={c} />
+        ))}
+      </section>
+    );
+  }
   return (
     <div className="an-before">
       {kind in GUIDE && <GuideFacts kind={kind as Kind} />}
@@ -511,6 +523,85 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const groupLabel = kind === "association" ? t.pick.second : kind === "outcomes" ? judge.by : kind === "nested" ? more.place : t.pick.group;
   const still = form && stillToDo(form, choices, { outcome: outcomeLabel, group: groupLabel }, t);
 
+  /** The question as a sentence, for the analyses that have one. The form keeps every other choice. */
+  const sentence = sentenceOf(kind, locale);
+  const adviceNote = advice !== null && (
+    <div className="callout callout-info" role="status">
+      <div>
+        {advice && <p dir="auto">{advice}</p>}
+        <p>{aiText[locale].filled}</p>
+      </div>
+    </div>
+  );
+  const noNumbers = form?.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>;
+  const backLink = (
+    <button type="button" className="link an-back" onClick={() => setPicking(true)}>
+      <ArrowRight size={15} aria-hidden="true" />
+      {tx("All analyses", "كل التحليلات")}
+    </button>
+  );
+  /** Whether the groups are the same people. It decides the test, so it stands with the question until it is answered. */
+  const whoQuestion = form && (
+    <>
+      {form.asGroups && form.outcome && form.group && (
+        <PairedQuestion name="da-paired" paired={paired} change={change}>
+          <div className="callout callout-info qn-hint">
+            <span>{t.pairedStop}</span>
+            <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
+              {t.pairedGo}
+            </button>
+          </div>
+        </PairedQuestion>
+      )}
+      {form.maybeTwice && <TwiceQuestion name="da-twice" askedTwice={choices.askedTwice} change={change} />}
+    </>
+  );
+  const askedAbove = sentence !== null && (!report || (form?.asGroups ? paired !== false : choices.askedTwice === null));
+  const runButton = (panes?: { open: boolean; toggle: () => void }) => form && (
+    <div className="row-wrap da-run">
+      <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request} aria-describedby={still ? "da-still" : undefined}>
+        <Play size={15} aria-hidden="true" />
+        {busy === "run" ? t.running : t.run}
+      </button>
+      {still && <p id="da-still" className="sheet-meta">{still}</p>}
+      {sentence && (
+        <button type="button" className="btn question-choices" aria-expanded={panes?.open ?? false} onClick={panes?.toggle}>
+          {tx("Choices", "الاختيارات")}
+          <ChevronDown size={15} aria-hidden="true" />
+        </button>
+      )}
+      {(report || !still) && (
+        <label className="da-check">
+          <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
+          <span>{t.auto.label}</span>
+        </label>
+      )}
+    </div>
+  );
+  const question = sentence && form && ((panes: { open: boolean; toggle: () => void }) => (
+    <section className="question" data-answered={report ? "" : undefined} aria-label={tx("The question", "السؤال")}>
+      <div className="question-head">
+        {backLink}
+        <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
+      </div>
+      <QuestionSentence
+        key={kind}
+        words={sentence}
+        places={{
+          outcome: { label: outcomeLabel, options: madeFirst(holds(form.outcomes)), value: form.outcome ? [form.outcome] : [], onChange: ([outcome]) => change({ outcome }) },
+          group: { label: groupLabel, options: madeFirst(holds(groupList)), value: form.group ? [form.group] : [], onChange: ([group]) => change({ group }) },
+          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, onChange: (chosen) => change({ chosen }) },
+        }}
+      />
+      {adviceNote}
+      {noNumbers}
+      {askedAbove && whoQuestion}
+      {runButton(panes)}
+    </section>
+  ));
+  const inPlace = form && { outcome: [form.outcome], group: [form.group], chosen: form.variables };
+  const inQuestion = (inPlace && sentence?.flatMap((w) => ("slot" in w ? inPlace[w.slot] : [])) || []).flatMap((key) => columns.find((c) => c.key === key) ?? []);
+
   const workPanel = form && (
     <WorkPanes
       wide={wide}
@@ -518,24 +609,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       done={report !== null}
       setupLabel={t.step2}
       strip={t.kinds[kind][0]}
+      top={question || undefined}
+      needed={sentence !== null && (form.matters === "wrong" || form.askRole.some((c) => !choices.roles[c.key]))}
       setup={
           <section className="stack an-form" aria-label={t.step2}>
-            <div>
-              <button type="button" className="link an-back" onClick={() => setPicking(true)}>
-                <ArrowRight size={15} aria-hidden="true" />
-                {tx("All analyses", "كل التحليلات")}
-              </button>
-              <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
-              <p className="sheet-meta">{t.kinds[kind][1]}</p>
-            </div>
-            {advice !== null && (
-              <div className="callout callout-info" role="status">
-                <div>
-                  {advice && <p dir="auto">{advice}</p>}
-                  <p>{aiText[locale].filled}</p>
-                </div>
+            {!sentence && (
+              <div>
+                {backLink}
+                <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
+                <p className="sheet-meta">{t.kinds[kind][1]}</p>
               </div>
             )}
+            {!sentence && adviceNote}
             {kind === "item_table" && axes.length === 0 && (
               <div className="row-wrap">
                 <span>{q.noAxes}</span>
@@ -544,7 +629,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {!sentence && noNumbers}
             {Object.keys(places).length > 0 && !places.chosen && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", outcomeLabel, form.outcome, form.outcomes, "outcome")}
@@ -675,18 +760,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
-            {form.asGroups && form.outcome && form.group && (
-              <PairedQuestion name="da-paired" paired={paired} change={change}>
-                <div className="callout callout-info qn-hint">
-                  <span>{t.pairedStop}</span>
-                  <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
-                    {t.pairedGo}
-                  </button>
-                </div>
-              </PairedQuestion>
-            )}
-
-            {form.maybeTwice && <TwiceQuestion name="da-twice" askedTwice={choices.askedTwice} change={change} />}
+            {!askedAbove && whoQuestion}
 
             {((kind === "compare_groups" && form.group && !paired) || kind === "repeated") && (
               <fieldset className="da-question">
@@ -729,19 +803,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
             {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
 
-            <div className="row-wrap da-run">
-              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request} aria-describedby={still ? "da-still" : undefined}>
-                <Play size={15} aria-hidden="true" />
-                {busy === "run" ? t.running : t.run}
-              </button>
-              {still && <p id="da-still" className="sheet-meta">{still}</p>}
-              {(report || !still) && (
-                <label className="da-check">
-                  <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
-                  <span>{t.auto.label}</span>
-                </label>
-              )}
-            </div>
+            {!sentence && runButton()}
 
             {kind !== "answer_signs" && <ApartPicker key={`${kind}${data?.token}`} session={session} onShowOutputs={onShowOutputs} />}
           </section>
@@ -751,7 +813,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
             {rSetup}
 
-            {!report && error === null && (busy === "run" ? <p className="an-empty">{t.running}</p> : <BeforeResult kind={kind} />)}
+            {!report && error === null && (busy === "run" ? <p className="an-empty">{t.running}</p> : <BeforeResult kind={kind} asked={inQuestion} />)}
             {report && result && (
               <ResultWorkspace<ToolTab>
                 report={report}

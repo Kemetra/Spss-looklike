@@ -109,7 +109,7 @@ function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
 }
 
 /** Tables where a row tells what one row of the file holds: a person, a period, or a point of a drawing that stands where one person is. The core has the same list for the scripts. */
-export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve"];
+export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve", "group_dots"];
 const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
 
 /** A value far from all the others is the answer of one person. The caution stays, without the value. */

@@ -290,6 +290,46 @@ fn two_groups_match_the_published_sleep_example() {
     assert_eq!(res.rows_used, 20);
 }
 
+/// The people of each group by their value, and that they come after every other table.
+fn dots(res: &DataAnalysisResult) -> Vec<(String, f64)> {
+    let first = res.tables.iter().position(|t| t.id == "group_dots");
+    let last = &res.tables[first.unwrap_or(res.tables.len())..];
+    assert!(last.iter().all(|t| t.id == "group_dots"));
+    (last.iter())
+        .map(|t| {
+            let keys: Vec<&str> = t.columns.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["value", "people"]);
+            let people = t.rows.iter().map(|r| r.cells[1].unwrap()).sum();
+            (t.subject.as_ref().unwrap().names[0].clone(), people)
+        })
+        .collect()
+}
+
+#[test]
+fn a_comparison_counts_the_people_behind_each_value_when_they_can_be_drawn() {
+    let Some(r) = rscript() else { return };
+    let csv = |people: usize, values: usize| {
+        let row = |i: usize| format!("{},{}\n", i % values, ["a", "b", "c"][i % 3]);
+        format!("score,team\n{}", (0..people).map(row).collect::<String>())
+    };
+    for (people, values, drawn) in [
+        (100, 7, true),
+        (400, 29, true),
+        (401, 7, false),
+        (100, 31, false),
+    ] {
+        let data = open_csv(&csv(people, values));
+        let req = request(&data, AnalysisKind::CompareGroups, "score", "team", &[]);
+        let res = run_analysis(&data, &req, &r).unwrap();
+        let found = dots(&res);
+        assert_eq!(found.len(), if drawn { 3 } else { 0 }, "{people} {values}");
+        let stats = res.tables.iter().find(|t| t.id == "group_stats").unwrap();
+        for ((name, people), row) in found.iter().zip(&stats.rows) {
+            assert_eq!((name, Some(*people)), (&row.label.names[0], row.cells[0]));
+        }
+    }
+}
+
 const PLANT: &str = "weight,group\n4.17,ctrl\n5.58,ctrl\n5.18,ctrl\n6.11,ctrl\n4.50,ctrl\n4.61,ctrl\n5.17,ctrl\n4.53,ctrl\n5.33,ctrl\n5.14,ctrl\n4.81,trt1\n4.17,trt1\n4.41,trt1\n3.59,trt1\n5.87,trt1\n3.83,trt1\n6.03,trt1\n4.89,trt1\n4.32,trt1\n4.69,trt1\n6.31,trt2\n5.12,trt2\n5.54,trt2\n5.50,trt2\n5.37,trt2\n5.29,trt2\n4.92,trt2\n6.15,trt2\n5.80,trt2\n5.26,trt2\n";
 
 #[test]
@@ -429,7 +469,11 @@ fn the_result_that_assumes_nothing_about_spread_comes_first() {
             "anova",
             "tukey",
             "effect_size",
-            "levene"
+            "levene",
+            // One for each group, for the drawing on the screen alone.
+            "group_dots",
+            "group_dots",
+            "group_dots"
         ]
     );
 }

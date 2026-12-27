@@ -29,7 +29,7 @@ try:
         pg.evaluate("(f)=>window.dropped('drop',[f])",str(Path(__file__).parent/"study.csv"))
         pg.get_by_role("button",name="استخدم هذا الملف",exact=True).click(); pg.wait_for_timeout(800); sh("01-data")
         shell.go(pg,"analyse"); pg.locator(".cat").wait_for(); sh("02-catalogue")
-        shell.pick(pg,"compare_groups"); sh("03-form0")
+        pg.locator(".cat-entry[data-kind=compare_groups]").click(); pg.locator(".question").wait_for(); sh("03-form0"); shell.choices(pg)
         pg.locator("#da-outcome").select_option(label="رضا الطلاب"); pg.locator("#da-group").select_option(label="نوع الدراسة")
         q=pg.locator("input[name=da-paired]")
         if q.count(): q.first.check()

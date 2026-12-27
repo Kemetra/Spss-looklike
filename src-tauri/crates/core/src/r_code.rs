@@ -116,7 +116,7 @@ pub struct Packed {
 /// Tables where a row tells what one row of the file holds. Their numbers stay out of a pack without
 /// answers. `src/views/evidencePack.ts` has the same list for the tables of the pack, and a test
 /// compares the two.
-pub const ROW_TABLES: [&str; 9] = [
+pub const ROW_TABLES: [&str; 10] = [
     "growth_up",
     "growth_down",
     "pulling_people",
@@ -126,7 +126,11 @@ pub const ROW_TABLES: [&str; 9] = [
     "must_steps",
     "must_cells",
     "waiting_curve",
+    "group_dots",
 ];
+
+/// How many people of a group gave each value. It is only drawn on the screen, so no script has it, with or without answers.
+pub const DOTS: &str = "group_dots";
 
 pub fn template(name: &str) -> Option<&'static str> {
     TEMPLATES
@@ -1211,7 +1215,7 @@ impl<'a> Writer<'a> {
         let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
         let private = self.ask.answers == Some(false);
         for table in &self.result.tables {
-            if private && ROW_TABLES.contains(&table.id.as_str()) {
+            if table.id == DOTS || private && ROW_TABLES.contains(&table.id.as_str()) {
                 continue;
             }
             let id = if table.subject.is_some() {

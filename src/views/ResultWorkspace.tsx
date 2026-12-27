@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
+import { ClaimMark } from "../components/ClaimMark";
 import { LookFrame } from "../components/LookFrame";
 import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
@@ -10,6 +11,8 @@ import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
+import { claimInterval } from "./claim";
+import { DotsOnScreen, groupDots } from "./groupDots";
 import { modelView } from "./modelView";
 import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
@@ -147,6 +150,8 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   // The first words stay first, also when they warn.
   const said = report.paragraphs.filter((p, i) => i === 0 || !cautions.includes(p));
   const lead = isAnswer(report.paragraphs) && said.length > 0;
+  const claim = useMemo(() => (lead ? claimInterval(result, report) : null), [lead, result, report]);
+  const dots = useMemo(() => groupDots(result), [result]);
   const rest = lead ? said.slice(1) : said;
   const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
   // The drawing of the model stands in its own space, with every number that belongs to it.
@@ -154,13 +159,20 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const drawn = figures.length > 0;
   const beside = drawn && !model && (
     <div className="summary-figures">
-      <ReportFigures figures={figures} />
+      <DotsOnScreen.Provider value={dots}>
+        <ReportFigures figures={figures} />
+      </DotsOnScreen.Provider>
     </div>
   );
   return (
     <LookFrame>
       <div className="summary">
-        {lead && <div className="summary-lead">{say(said[0])}</div>}
+        {lead && (
+          <div className="summary-claim">
+            <div className="summary-lead">{say(said[0])}</div>
+            {claim && <ClaimMark claim={claim} />}
+          </div>
+        )}
         {model}
         <KeyStrip keys={keys} />
         <div className={beside ? "summary-body has-figure" : "summary-body"}>

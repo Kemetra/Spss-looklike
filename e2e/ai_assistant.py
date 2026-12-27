@@ -125,7 +125,7 @@ def main():
             assert plan.get_by_role("button", name="موافق، شغّلها").is_disabled(), "the paired question must still be answered by the person"
             plan.get_by_role("button", name="افتحها في النموذج").click()
             page.locator("input[name=da-paired]").first.check()
-            run = page.locator(".an-form").get_by_role("button", name="شغّل التحليل")
+            run = page.locator(".question").get_by_role("button", name="شغّل التحليل")
             page.screenshot(path=SHOTS / "3-suggestion.png", full_page=True)
             run.click()
 

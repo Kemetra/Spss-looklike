@@ -11,7 +11,7 @@
   max-width: none;
   height: 100%;
 }
-.an-page:has(> .panes) > :not(.panes) {
+.an-page:has(> .panes) > :not(.panes, .pane-top) {
   margin: var(--sp-2) var(--sp-4);
 }
 .panes {

@@ -330,12 +330,13 @@ export const questionOf = (r: DataAnalysisResult) =>
     r.analysis, r.method, r.outcome, r.group, r.robust === true, r.completeRows, r.model ?? null, r.structure ?? null, r.theories ?? [], r.question ?? null,
     Object.keys(r.details ?? {}).length > 0 ? r.details : null, r.factoring ? [r.factoring.count, r.factoring.rule ?? null, r.factoring.extraction, r.factoring.rotation] : null,
     r.map ? [r.map.nodes.map((n) => [n.name, n.hidden]), r.map.arrows, r.map.focal, r.map.outcome, r.map.held] : null,
-    r.tables.map((t) => [t.id, t.subject?.names ?? null, t.columns.map((c) => c.key), t.rows.map((row) => row.label.names)]),
+    // Results of older versions have no dots.
+    r.tables.filter((t) => t.id !== "group_dots").map((t) => [t.id, t.subject?.names ?? null, t.columns.map((c) => c.key), t.rows.map((row) => row.label.names)]),
   ]);
 
 /** What a result is about: the analysis and its columns, without the options that only say how it was calculated. */
 const aboutOf = ({ result: r, made }: Ran, columns = true): string => {
-  if (!made) return JSON.stringify([r.analysis, r.outcome, r.group, r.tables.map((t) => t.subject?.names ?? null)]);
+  if (!made) return JSON.stringify([r.analysis, r.outcome, r.group, r.tables.filter((t) => t.id !== "group_dots").map((t) => t.subject?.names ?? null)]);
   const { request, work } = made;
   // An axis that was made again can have the key of one that is gone.
   const axes = work.preparation?.axes ?? [];
