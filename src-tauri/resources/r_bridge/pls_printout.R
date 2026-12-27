@@ -143,11 +143,12 @@ pls_fit_boot <- function(drawn, n, R, s, m) {
       }
       value <- pls_distance(R, implied, n)[MEASURES]
       for (k in MEASURES) {
-        x <- found[is.finite(found[, k]), k]
+        # A distance without an end counts among the highest, as an endless HTMT does.
+        x <- found[!is.na(found[, k]), k]
         if (length(x) < FIT_SAMPLES / 2) next
         ends <- quantile(x, c(0.95, 0.99), type = 6, names = FALSE)
         for (as in if (one_model) c("saturated", "estimated") else model) {
-          put_full(paste0("pls_fit_boot:", k), paste0(as, if (factors) "_factors" else ""), b = value[[k]], boot_mean = mean(x), high_95 = ends[[1L]], high_99 = ends[[2L]])
+          put_full(paste0("pls_fit_boot:", k), paste0(as, if (factors) "_factors" else ""), b = value[[k]], boot_mean = finite_or_na(mean(x)), high_95 = finite_or_na(ends[[1L]]), high_99 = finite_or_na(ends[[2L]]))
         }
       }
     }

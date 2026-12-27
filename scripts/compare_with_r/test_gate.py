@@ -2,7 +2,7 @@
 
 Needs only Python itself:  python -m unittest scripts/compare_with_r/test_gate.py
 """
-import csv, json, math, sys, tempfile, unittest
+import csv, json, math, re, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,7 +25,7 @@ class Gate(unittest.TestCase):
         self.work = Path(self.folder.name)
         (self.work / "d1.csv").write_text("x1,y\n1,2\n")
         self.app, self.reference = [list(r) for r in APP], [list(r) for r in REFERENCE]
-        self.made = {"sha256": gate.digest(self.work / "d1.csv"), "people": 1, "app": "1", "rules": 3}
+        self.made = {"sha256": gate.digest(self.work / "d1.csv"), "people": 1, "app": "1", "rules": 3, "analyses": {"reg": "regression", "wait": "waiting", "logit": "logistic"}}
         self.used = {"file": "1", "md5": gate.digest(self.work / "d1.csv", "md5"), "r": "4.3.3", "packages": {"survival": "3"}}
         self.expected = json.loads(json.dumps({"files": {"1": {"sha256": self.made["sha256"], "people": 1}}, "cases": CASES}))
 
@@ -66,6 +66,19 @@ class Gate(unittest.TestCase):
         self.assertEqual(found["numbers"], 3)
         gate.OPEN["reg", "1"] = (0.1, "waits")
         self.fails("different")
+
+    def test_a_known_difference_can_be_about_some_numbers_only(self):
+        self.addCleanup(gate.OPEN.pop, ("reg", "1"))
+        self.app[0][5] = -0.5
+        gate.OPEN["reg", "1"] = (gate.ANY, "waits", "another_table/*")
+        self.fails("different")
+        # A number that the app leaves out is an open difference too, but only where it is named.
+        self.app[0][5] = ""
+        self.fails("the app has no number")
+        gate.OPEN["reg", "1"] = (gate.ANY, "waits", "b[0-9]")
+        found = self.check()
+        self.assertEqual(found["problems"], [])
+        self.assertEqual(found["differences_that_wait_for_a_decision"]["reg 1"]["numbers"], 1)
 
     def test_a_wrong_coefficient(self):
         self.app[0][5] = -0.4201
@@ -171,11 +184,94 @@ class Gate(unittest.TestCase):
         self.reference[0][4] = 0.01
         self.fails("different")
 
+    # What the app shows and nothing compares. `nowhere` names the columns that columns.json says so of.
+    def listed(self, *nowhere, analysis="regression"):
+        columns = {"regression": {"whole": ["coefficients/*/b", "coefficients/*/ci_low", "coefficients/*/p"], "nowhere": []}, "waiting": {"whole": ["waiting_people/*/median"], "nowhere": []}}
+        columns[analysis]["nowhere"] = list(nowhere)
+        return columns
+
+    def show(self, column="beta", table="coefficients"):
+        self.app = [[*r, f"{r[1]}/*/{r[4]}"] for r in self.app if len(r) == 6] + [["reg", table, 0, "x1", column, 0.3, f"{table}/*/{column}"]]
+
     def test_what_the_app_shows_and_nobody_compares_is_listed(self):
-        self.app.append(["reg", "coefficients", 0, "x1", "beta", 0.3])
+        self.show()
         found = self.check()
         self.assertTrue(found["passed"])
-        self.assertEqual(found["shown_but_not_compared"], {"reg": ["coefficients: beta"]})
+        self.assertEqual(found["shown_but_not_compared"], {"regression": ["coefficients/*/beta"]})
+        self.assertEqual(found["numbers_shown_and_compared"]["regression"], [4, 3])
+
+    def test_a_new_column_without_a_second_source_fails_until_it_is_named(self):
+        self.show()
+        self.fails("a column without a second source that columns.json does not name", columns=self.listed())
+        self.assertEqual(self.check(columns=self.listed("coefficients/*/beta"))["problems"], [])
+
+    def test_a_new_column_of_a_complete_analysis_needs_a_reason_too(self):
+        self.show()
+        self.made["analyses"]["reg"] = "sem"
+        columns = self.listed("coefficients/*/beta")
+        columns["sem"] = columns.pop("regression")
+        self.fails("a column without a second source, and nobody says why", columns=columns)
+        gate.REASONS["sem", "coefficients/*/beta"] = "only for this test"
+        self.addCleanup(gate.REASONS.pop, ("sem", "coefficients/*/beta"))
+        self.assertEqual(self.check(columns=columns)["problems"], [])
+
+    def test_a_column_that_is_only_called_stored(self):
+        self.show()
+        columns, check = self.listed(), {"analysis": "regression", "values": [{"table": "coefficients", "row": 0, "col": "beta"}]}
+        columns["regression"]["stored"] = ["coefficients/*/beta"]
+        self.fails("columns.json is wrong about a stored value", columns=columns, checks=[])
+        self.assertEqual(self.check(columns=columns, checks=[check])["problems"], [])
+        self.fails("columns.json is wrong about a stored value", columns=self.listed("coefficients/*/beta"), checks=[check])
+        # A stored value is no comparison: a complete analysis needs a reason beside it, in the quick run too.
+        self.made["analyses"]["reg"] = check["analysis"] = "sem"
+        columns["sem"] = columns.pop("regression")
+        self.fails("a column without a second source, and nobody says why", columns=columns, checks=[check])
+        self.fails("a column without a second source, and nobody says why", columns=columns, checks=[check], files=["1"], quick={"files": ["1"], "slow": []})
+
+    def test_a_column_that_was_compared_before_and_is_no_longer(self):
+        self.show("b2")
+        columns = self.listed()
+        columns["regression"]["whole"].append("coefficients/*/b2")
+        self.fails("this column was compared before", columns=columns)
+        # One file of many need not show every column.
+        self.assertTrue(self.check(columns=columns, files=["1"])["passed"])
+
+    def test_a_column_that_is_gone(self):
+        columns = self.listed()
+        columns["regression"]["whole"].append("coefficients/*/b2")
+        self.fails("this column was compared before", columns=columns)
+
+    def test_a_measure_after_the_table_is_a_column_of_its_own(self):
+        self.show("high_95", "pls_fit_boot@d_new")
+        self.fails("a column without a second source that columns.json does not name", columns=self.listed("pls_fit_boot@d_g/*/high_95"))
+
+    def test_the_quick_run_holds_what_is_listed_for_it(self):
+        self.show()
+        quick, columns = {"files": ["1"], "slow": ["wait"]}, self.listed()
+        columns["regression"] = {"quick": columns["regression"]["whole"], "whole": ["coefficients/*/beta"]}
+        found = self.check(columns=columns, files=["1"], quick=quick)
+        self.assertEqual((found["problems"], found["shown_and_compared_only_by_the_whole_run"]), ([], {"regression": ["coefficients/*/beta"]}))
+        # Whoever writes a new column into the list by hand has to compare it too.
+        columns["regression"]["quick"].append(columns["regression"]["whole"].pop())
+        self.fails("this column was compared before", columns=columns, files=["1"], quick=quick)
+
+    def test_a_list_that_calls_a_compared_column_unheld(self):
+        self.show()
+        columns = self.listed("coefficients/*/beta", "coefficients/*/b")
+        columns["regression"]["whole"].remove("coefficients/*/b")
+        self.fails("columns.json is out of date", columns=columns)
+
+    def test_the_names_of_the_person_make_no_new_column(self):
+        self.assertEqual([gate.any_name(n) for n in ("*|*|*", "~*|*", "row12", "round3", "bar24", "usual|*", "arrow1", "rmsea", "*|time12", "square1_2", "7", "chi2", "p16", "df1")], ["*", "~*", "row#", "round#", "bar#", "usual|*", "arrow1", "rmsea", "*|time#", "square#", "#", "chi2", "p16", "df1"])
+
+    def test_a_stored_value_holds_the_column_that_it_stands_in(self):
+        self.show()
+        self.check()
+        found = gate.expect(self.work, lambda c, k: PLACES.get((c, k)), ["1"], {"1": 1})[1]
+        check = {"analysis": "regression", "values": [{"table": "coefficients", "row": 0, "col": "beta"}, {"table": "coefficients", "row": 0, "col": "b"}]}
+        self.assertEqual(gate.columns_of(found, [])["regression"]["nowhere"], ["coefficients/*/beta"])
+        held = gate.columns_of(found, [check])["regression"]
+        self.assertEqual((held["stored"], held["nowhere"], len(held["whole"])), (["coefficients/*/beta"], [], 3))
 
     def test_versions_that_changed_between_the_files(self):
         self.expected["files"]["2"] = {"sha256": self.made["sha256"], "people": 1}
@@ -205,9 +301,9 @@ class Gate(unittest.TestCase):
 
     def test_what_is_written_as_expected_is_read_back_the_same(self):
         self.check()
-        expected, problems = gate.expect(self.work, lambda c, k: PLACES.get((c, k)), ["1"], {"1": 1})
-        self.assertEqual(problems, [])
-        gate.write_expected(expected, self.work / "e.json")
+        expected, found = gate.expect(self.work, lambda c, k: PLACES.get((c, k)), ["1"], {"1": 1})
+        self.assertEqual(found.problems, [])
+        gate.write(expected, self.work / "e.json")
         read = json.loads((self.work / "e.json").read_text())
         self.assertEqual(read["cases"], json.loads(json.dumps(CASES | {k: sorted(v, key=str) for k, v in CASES.items()})))
         self.assertTrue(gate.check(self.work, lambda c, k: PLACES.get((c, k)), read)["passed"])
@@ -215,7 +311,46 @@ class Gate(unittest.TestCase):
     def test_a_difference_is_never_written_as_expected(self):
         self.app[0][5] = 7
         self.check()
-        self.assertTrue(gate.expect(self.work, lambda c, k: PLACES.get((c, k)), ["1"], {"1": 1})[1])
+        self.assertTrue(gate.expect(self.work, lambda c, k: PLACES.get((c, k)), ["1"], {"1": 1})[1].problems)
+
+
+class Columns(unittest.TestCase):
+    """What the matrix says of the columns that no second source holds."""
+
+    def setUp(self):
+        self.listed = json.loads(gate.COLUMNS.read_text(encoding="utf-8"))
+
+    def test_every_column_stands_in_one_list(self):
+        for analysis, held in self.listed.items():
+            names = [n for how in gate.HELD for n in held[how]]
+            self.assertEqual(len(names), len(set(names)), analysis)
+            self.assertEqual([k for k, v in held.items() if v != sorted(v)], [], analysis)
+
+    def test_each_column_of_the_models_is_compared_or_has_a_reason(self):
+        used = set()
+        for analysis in gate.COMPLETE:
+            self.assertGreater(len(self.listed[analysis]["quick"]) + len(self.listed[analysis]["whole"]), 50)
+            for name in self.listed[analysis]["stored"] + self.listed[analysis]["nowhere"]:
+                self.assertTrue(gate.look_up(gate.REASONS, analysis, name), f"{analysis} {name}")
+                used |= {rule for rule in gate.REASONS if gate.look_up({rule: 1}, analysis, name)}
+        self.assertEqual(set(gate.REASONS) - used, set(), "a reason for a column that is compared, or that is gone")
+
+    def test_each_table_that_the_models_can_write_was_shown(self):
+        # A table that no made-up file brings up would never be missed.
+        bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
+        for analysis, start, files in (("sem", "sem", "sem*.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
+            shown = {re.split("[/@]", name)[0] for how in self.listed[analysis].values() for name in how}
+            text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(bridge.glob(files)))
+            written = set(re.findall(rf'(?<!note\()"(?:full/)?({start}_[a-z0-9_]+|fornell_larcker\w*|htmt2?|cross_loadings)[:"]', text))
+            self.assertGreater(len(written), 5)
+            for table in written:
+                self.assertTrue(any(t == table or table.endswith("_") and t.startswith(table) for t in shown), f"{analysis}: {table}")
+
+    def test_the_matrix_names_the_same_columns_and_reasons(self):
+        page = gate.MATRIX.read_text(encoding="utf-8")
+        self.assertEqual(gate.written(page, "gap"), gate.gap_table(self.listed))
+        self.assertEqual(gate.written(page, "reasons"), gate.reason_table())
+        self.assertEqual(gate.written(gate.written(page, "gap", ["a", "b"]), "gap"), ["a", "b"])
 
 
 if __name__ == "__main__":
