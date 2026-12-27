@@ -20,6 +20,8 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint message, IntPtr size, StringBuilder s, uint how, uint ms, out IntPtr answer);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr w);
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
@@ -32,6 +34,13 @@ public static class Hands {
   [DllImport("user32.dll")] static extern void mouse_event(uint what, uint x, uint y, uint data, IntPtr extra);
   static string Class(IntPtr w) { var s = new StringBuilder(256); GetClassName(w, s, 256); return s.ToString(); }
   public static string Text(IntPtr w) { var s = new StringBuilder(2048); GetWindowText(w, s, 2048); return s.ToString(); }
+  // GetWindowText does not reach the text in a box of another program; asking the box itself (WM_GETTEXT) does.
+  public static string Inside(IntPtr box) {
+    var s = new StringBuilder(2048); IntPtr n;
+    return SendMessageTimeout(box, 0x0D, new IntPtr(2048), s, 2, 5000, out n) == IntPtr.Zero ? "(no answer)" : s.ToString();
+  }
+  public static string InFront() { var w = GetForegroundWindow(); return Class(w) + ": " + Words(w); }
+  public static bool Open(IntPtr w) { return IsWindowVisible(w); }
   public static IntPtr Dialog(int[] pids) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p);
@@ -106,7 +115,19 @@ switch ($Do) {
     [System.Windows.Forms.SendKeys]::SendWait('^v')
     Start-Sleep -Milliseconds 700
     Shot $Name
+    # Keys go to whatever window is in front. If they went astray, say so here, and not as a wait that ends later.
+    for ($i = 0; $i -lt 30 -and -not [string]::Equals([Hands]::Inside($box), $Path, 'Ordinal'); $i++) { Start-Sleep -Milliseconds 100 }
+    $inside = [Hands]::Inside($box)
+    if (-not [string]::Equals($inside, $Path, 'Ordinal')) { throw "The file window did not take the path. Its box holds '$inside'. In front is $([Hands]::InFront())" }
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $since = Get-Date
+    while ([Hands]::Open($d) -and ((Get-Date) - $since).TotalSeconds -lt 10) { Start-Sleep -Milliseconds 100 }
+    $took = [math]::Round(((Get-Date) - $since).TotalSeconds, 1)
+    if ([Hands]::Open($d)) {
+      Shot "$Name-still-open"
+      throw "The file window did not close after Enter; the picture $Name-still-open shows why. Its box holds '$([Hands]::Inside($box))'. In front is $([Hands]::InFront())"
+    }
+    if ($took -gt 1) { Write-Output "the file window ($Name) took $took seconds to close" }
   }
   'wizard' {
     $setup = Start-Process $Program -PassThru
