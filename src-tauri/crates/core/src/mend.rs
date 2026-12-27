@@ -257,6 +257,7 @@ fn as_numbers(file: &mut Dataset, key: &str, answers: &[Meant]) -> CoreResult<Me
     about.kind = ColumnKind::Numeric;
     about.stray_text = vec![];
     about.stray_cells = 0;
+    about.codes = None;
     about.doubtful_number = mixed.doubtful.clone();
     file.columns[i].values = values;
     file.columns[i].labels.clear();

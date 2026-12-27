@@ -1,4 +1,4 @@
-import type { Reading } from "./dataAnalysis";
+import type { Change, Reading } from "./dataAnalysis";
 
 /** Mirrors `measurements.rs`: one file of several measurements of the same people. */
 export interface Time {
@@ -63,6 +63,8 @@ export interface TimeFacts {
   namelessTotal: number;
   /** People of the other measurements who are not in this one. */
   missing: number;
+  /** What is read in another way than it stands in the file. */
+  changes?: Change[];
 }
 
 export interface Combined {

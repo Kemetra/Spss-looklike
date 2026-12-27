@@ -59,7 +59,9 @@ boot_facts <- function(x, value, endless = FALSE) {
 }
 
 # How far the correlations that a model implies lie from those of the answers: the part that is
-# also worked out for samples, SRMR, d_ULS and d_G.
+# also worked out for samples, SRMR, d_ULS and d_G. Where fewer different people than items stand behind
+# the correlations, one of the ratios in d_G is 0 and the distance has no end. After rounding it would
+# be any large number, or none.
 pls_gaps <- function(R, implied) {
   gaps <- (R - implied)[lower.tri(R, diag = TRUE)]
   # The logarithm to the base 10, as SmartPLS prints it; the paper has the natural one.
@@ -67,7 +69,8 @@ pls_gaps <- function(R, implied) {
     root <- chol(implied)
     half <- backsolve(root, R, transpose = TRUE)
     ratios <- eigen(backsolve(root, t(half), transpose = TRUE), symmetric = TRUE, only.values = TRUE)$values
-    if (any(ratios <= 0)) NA_real_ else sum(log10(ratios)^2) / 2
+    if (min(eigen(R, symmetric = TRUE, only.values = TRUE)$values) < 1e-10) Inf
+    else if (any(ratios <= 0)) NA_real_ else sum(log10(ratios)^2) / 2
   }, error = function(e) NA_real_)
   c(srmr = sqrt(mean(gaps^2)), d_uls = sum(gaps^2), d_g = d_g)
 }

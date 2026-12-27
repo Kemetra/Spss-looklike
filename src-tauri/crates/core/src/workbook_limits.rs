@@ -7,7 +7,7 @@
 //! The limits lie above the largest table that the app opens (`dataset.rs`). Within them a file that is
 //! made for it can still take some gigabytes and a minute or two.
 
-use crate::dataset::{fits, too_far_apart, MAX_CELLS};
+use crate::dataset::{fits, too_far_apart, Region, MAX_CELLS};
 use crate::error::{CoreError, CoreResult};
 use calamine::{open_workbook_from_rs, Cell, Data, DataRef, Error, Range, Reader, Sheets};
 use calamine::{Xls, XlsOptions, XlsxError};
@@ -600,8 +600,48 @@ fn own(e: &BytesStart<'_>, key: &str) -> Option<String> {
     plain(pairs(e).find(|(k, _)| *k == key)?.1)
 }
 
-/// The rows that a sheet of an .xlsx file does not show.
-pub(crate) fn hidden_rows(bytes: &[u8], sheet: &str) -> Option<Vec<usize>> {
+/// Merged cells that are kept of a sheet. Only the person who looks at the file hears of them.
+const MOST_MERGED: usize = 100_000;
+
+/// How a sheet of an .xlsx file is laid out.
+#[derive(Default)]
+pub(crate) struct Layout {
+    /// The rows that it does not show.
+    pub hidden: Vec<usize>,
+    pub merged: Vec<Region>,
+}
+
+/// "B7": its row and its column, counted from 0.
+fn place_of(cell: &str) -> Option<(u32, u32)> {
+    let digits = cell.find(|c: char| c.is_ascii_digit())?;
+    let (letters, row) = cell.split_at(digits);
+    let column = letters.bytes().try_fold(0u32, |so_far, b| {
+        let letter = b.is_ascii_uppercase().then(|| u32::from(b - b'A') + 1)?;
+        so_far.checked_mul(26)?.checked_add(letter)
+    })?;
+    let row: u32 = row.parse().ok()?;
+    Some((row.checked_sub(1)?, column.checked_sub(1)?))
+}
+
+fn region_of(cells: &str) -> Option<Region> {
+    let (first, last) = cells.split_once(':')?;
+    let ((top, left), (bottom, right)) = (place_of(first)?, place_of(last)?);
+    Some([top, left, bottom, right])
+}
+
+/// The merged cells of a sheet of an old Excel file. The other readers do not say them here.
+pub(crate) fn merged_cells(book: &Book<'_>, sheet: &str) -> Vec<Region> {
+    let Sheets::Xls(old) = &**book else {
+        return vec![];
+    };
+    let merged = old.merge_cells_by_sheet_name(sheet).unwrap_or_default();
+    let ends = merged.iter().take(MOST_MERGED);
+    ends.map(|m| [m.start.0, m.start.1, m.end.0, m.end.1])
+        .collect()
+}
+
+/// The hidden rows and the merged cells of a sheet of an .xlsx file.
+pub(crate) fn layout(bytes: &[u8], sheet: &str) -> Option<Layout> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut id = None;
     each_tag(archive.by_name("xl/workbook.xml").ok()?, |e| {
@@ -623,19 +663,24 @@ pub(crate) fn hidden_rows(bytes: &[u8], sheet: &str) -> Option<Vec<usize>> {
         Some(whole) => whole.to_string(),
         None => format!("xl/{target}"),
     };
-    let (mut last, mut hidden) = (0usize, vec![]);
+    let (mut last, mut found) = (0usize, Layout::default());
     each_tag(archive.by_name(&path).ok()?, |e| {
-        if e.local_name().as_ref() != "row" {
-            return;
+        match e.local_name().as_ref() {
+            "row" => {}
+            "mergeCell" if found.merged.len() < MOST_MERGED => {
+                let region = own(e, "ref").and_then(|cells| region_of(&cells));
+                return found.merged.extend(region);
+            }
+            _ => return,
         }
         // A row without a number follows the one before it.
         let number = own(e, "r").and_then(|r| r.parse().ok());
         last = number.unwrap_or(last.saturating_add(1));
         if matches!(own(e, "hidden").as_deref(), Some("1" | "true")) {
-            hidden.push(last);
+            found.hidden.push(last);
         }
     });
-    Some(hidden)
+    Some(found)
 }
 
 // ---- OpenDocument ----
