@@ -4,21 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - "src/**"
-      - "src-tauri/**"
-      - "public/**"
-      - "fixtures/**"
-      - "index.html"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "tsconfig.json"
-      - "vite.config.ts"
-      - "e2e/installed_app_smoke.cjs"
-      - "e2e/windows/**"
-      - "scripts/r_runtime.*"
-      - ".github/workflows/windows-installer.yml"
+  # Pull requests that change only pages do not build it, so it is built once more every night.
+  schedule:
+    - cron: "57 2 * * *"
   workflow_dispatch:
     inputs:
       choose:
@@ -33,6 +21,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      installer: ${{ steps.choose.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/choose
+        id: choose
+
   # Gives a new scripts/r_runtime.json. Somebody looks at it and commits it.
   choose-r:
     if: ${{ inputs.choose }}
@@ -57,7 +56,8 @@ jobs:
           path: scripts/r_runtime.json
 
   build:
-    if: ${{ !inputs.choose }}
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.installer != 'false' && !inputs.choose }}
     runs-on: windows-latest
     defaults:
       run:

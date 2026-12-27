@@ -1,0 +1,68 @@
+"""python3 .github/scripts/test_what_to_check.py"""
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from what_to_check import ENGINE, EVERYTHING, RULES, choose, scripts  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github/workflows"
+
+
+class Examples(unittest.TestCase):
+    def test_words_need_no_check(self):
+        self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md"]), set())
+
+    def test_pages_do_not_wait_for_windows(self):
+        self.assertEqual(choose(["src/views/MapView.tsx", "src/styles/frame.css", "docs/UX-SPECIFICATION.md"]), {"pages", "browser"})
+
+    def test_numbers_are_checked_whenever_rust_or_r_or_the_comparison_changes(self):
+        for file in [
+            "src-tauri/crates/core/src/service.rs",
+            "src-tauri/crates/link/extension/index.js",
+            "src-tauri/src/lib.rs",
+            "src-tauri/Cargo.lock",
+            "src-tauri/resources/r_bridge/pls.R",
+            "src-tauri/resources/checks/checks.json",
+            "a-new-folder/engine.rs",
+            "a-new-folder/engine.R",
+        ]:
+            self.assertGreaterEqual(choose(["docs/a.md", file]), ENGINE, file)
+        for file in ["scripts/compare_with_r/compare.py", "scripts/compare_with_r/expected.json", ".github/scripts/reference_r.sh"]:
+            self.assertIn("numbers", choose([file]), file)
+
+    def test_a_browser_script_that_changes_runs_itself(self):
+        files = ["e2e/viva.py", "e2e/shell.py", "e2e/gone.py", "docs/TRY-IT-YOURSELF.md", "e2e/windows/make_excel.py"]
+        self.assertEqual(scripts(files), ["try_it_yourself", "viva"])
+        self.assertEqual(choose(["docs/TRY-IT-YOURSELF.md"]), {"browser"})
+
+    def test_an_icon_needs_only_the_installer(self):
+        self.assertEqual(choose(["src-tauri/icons/icon.ico", "scripts/make_icons.py"]), {"installer"})
+
+    def test_what_nobody_knows_is_checked_fully(self):
+        for files in [[], ["new.toml"], ["docs/a.md", ".gitattributes"], ["old/src/a.ts"], [".github/scripts/what_to_check.py"], [".github/actions/choose/action.yml"], [".github/workflows/new.yml"]]:
+            self.assertEqual(choose(files), EVERYTHING, files)
+
+
+class Repository(unittest.TestCase):
+    def test_every_rule_fits_a_file_that_exists(self):
+        files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\0")
+        for rule, _ in RULES:
+            self.assertTrue(any(re.match(rule, file) for file in files), rule)
+
+    def test_the_workflows_ask_for_checks_that_exist(self):
+        asked = set()
+        for file in WORKFLOWS.glob("*.yml"):
+            text = file.read_text(encoding="utf-8")
+            # A choice that failed must not look like a choice against a check, so only the word "false" skips one.
+            uses = [name for name in re.findall(r"needs\.choose\.outputs\.(\w+)", text) if name != "scripts"]
+            self.assertEqual(uses, re.findall(r"!cancelled\(\) && needs\.choose\.outputs\.(\w+) != 'false'", text), file.name)
+            asked |= set(uses)
+        self.assertEqual(asked, EVERYTHING)
+
+
+if __name__ == "__main__":
+    unittest.main()
