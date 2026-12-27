@@ -37,6 +37,8 @@
 .dots figcaption .sheet-meta { font-weight: 400; }
 .dots svg { display: block; width: 100%; max-width: 30rem; height: auto; }
 .dots text { fill: var(--text-muted); font-family: var(--font-read); font-size: 12px; }
+.dots-strip svg { max-width: 15rem; }
+.dots-strip text { font-size: 16px; }
 .dots ul { display: grid; grid-template-columns: fit-content(9rem) minmax(0, 1fr) auto; gap: 6px 12px; max-width: 30rem; margin: 0; padding: 0; list-style: none; }
 .dots li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; font-size: var(--text-sm); }
 .dots-row { display: flex; flex-wrap: wrap; gap: 1px; }

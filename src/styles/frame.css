@@ -233,6 +233,48 @@
   }
 }
 
+/* With large letters or in a small window the stages stand closer, so that all of them stay in sight. */
+@container (max-width: 52rem) {
+  .nav-list {
+    padding-inline: 8px;
+  }
+
+  .nav-item {
+    padding-inline: 0.625rem;
+  }
+
+  .nav-small {
+    padding-inline: 0.5rem;
+  }
+
+  .nav-space {
+    min-width: 0;
+  }
+}
+
+/* Where the row still slides, the side with more of it fades out. */
+.nav-list {
+  --fade-before: 0px;
+  --fade-after: 0px;
+  --fade-to: to right;
+}
+
+[dir="rtl"] .nav-list {
+  --fade-to: to left;
+}
+
+.nav-list[data-before] {
+  --fade-before: 3rem;
+}
+
+.nav-list[data-after] {
+  --fade-after: 3rem;
+}
+
+.nav-list:is([data-before], [data-after]) {
+  mask-image: linear-gradient(var(--fade-to), transparent, var(--shell) var(--fade-before), var(--shell) calc(100% - var(--fade-after)), transparent);
+}
+
 .r-missing {
   display: flex;
   align-items: center;

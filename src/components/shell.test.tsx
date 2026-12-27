@@ -37,6 +37,20 @@ describe("the frame", () => {
     expect(screen.queryByRole("button", { name: "أسماء القائمة" })).toBeNull();
   });
 
+  it("says on which side of the row there are more stages than can be seen", () => {
+    const { container } = shell();
+    const row = container.querySelector<HTMLElement>(".nav-list")!;
+    const slide = (to: number) => {
+      Object.defineProperties(row, { scrollWidth: { value: 900, configurable: true }, clientWidth: { value: 600, configurable: true }, scrollLeft: { value: to, configurable: true } });
+      fireEvent.scroll(row);
+      return ["data-before", "data-after"].filter((side) => row.hasAttribute(side));
+    };
+    // In Arabic the row slides to numbers below zero.
+    expect(slide(0)).toEqual(["data-after"]);
+    expect(slide(-120)).toEqual(["data-before", "data-after"]);
+    expect(slide(-300)).toEqual(["data-before"]);
+  });
+
   it("speaks of R only while it is missing", () => {
     const { unmount } = shell(true);
     expect(screen.queryByRole("status")).toBeNull();
