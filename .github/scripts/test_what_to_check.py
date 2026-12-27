@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from passed import JOBS, problems  # noqa: E402
 from what_to_check import ENGINE, EVERYTHING, RULES, choose, scripts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,7 +48,47 @@ class Examples(unittest.TestCase):
             self.assertEqual(choose(files), EVERYTHING, files)
 
 
+class Passed(unittest.TestCase):
+    def needs(self, choice="success", chosen="true", **results):
+        return {"choose": {"result": choice, "outputs": dict.fromkeys(EVERYTHING, chosen)}, **{job: {"result": result, "outputs": {}} for job, result in results.items()}}
+
+    def test_success_and_a_check_that_is_not_needed_pass(self):
+        self.assertEqual(problems(self.needs(numbers="success", browser="success")), [])
+        self.assertEqual(problems(self.needs(chosen="false", numbers="skipped", browser="skipped")), [])
+
+    def test_everything_else_stops_a_merge(self):
+        for needs in [
+            self.needs(numbers="failure", browser="success"),
+            self.needs(numbers="cancelled"),
+            self.needs(numbers="skipped"),
+            self.needs(chosen="", numbers="skipped"),
+            self.needs(chosen="false", numbers="failure"),
+            self.needs(chosen="false", unknown="skipped"),
+            self.needs(choice="failure", chosen="false", numbers="skipped"),
+            self.needs(choice="failure", numbers="success"),
+            self.needs(),
+            {},
+        ]:
+            self.assertNotEqual(problems(needs), [], needs)
+
+
 class Repository(unittest.TestCase):
+    def test_the_answer_of_a_workflow_waits_for_all_its_jobs(self):
+        seen = set()
+        for file in WORKFLOWS.glob("*.yml"):
+            text = file.read_text(encoding="utf-8")
+            if "/passed.py" not in text:
+                continue
+            jobs = set(re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n")[1], re.M)) - {"passed", "choose-r"}
+            asked = set(re.search(r"  passed:\n    name: .*\n    needs: \[(.*)\]", text)[1].split(", "))
+            self.assertEqual(asked, jobs, file.name)
+            self.assertNotIn("continue-on-error", text, file.name)
+            for job in jobs - {"choose"}:
+                block = re.search(rf"^  {job}:\n((?:    .*\n|\n)+)", text, re.M)[1]
+                self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or "needs: build\n" in block, job)
+            seen |= jobs - {"choose"}
+        self.assertEqual(seen, set(JOBS))
+
     def test_every_rule_fits_a_file_that_exists(self):
         files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\0")
         for rule, _ in RULES:
