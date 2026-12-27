@@ -1,0 +1,29 @@
+/* Pages made of sections that have little to do with each other, such as the settings: each one is a block of the page tone on the ground. */
+.blocks > .sheet,
+.blocks > .disclosure {
+  padding: var(--sp-5) var(--sp-6) var(--sp-6);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+}
+
+.blocks > .disclosure {
+  margin-top: 0;
+  padding-block: var(--sp-1);
+}
+
+/* What folds inside a block needs no tone of its own. */
+.blocks > .sheet .disclosure {
+  background: none;
+}
+
+/* A fold that stands on the ground by itself keeps its words off its edge. */
+.blocks > :not(.sheet) .disclosure {
+  padding-inline: var(--sp-4);
+}
+
+@media (max-width: 1024px) {
+  .blocks > .sheet,
+  .blocks > .disclosure {
+    padding-inline: var(--sp-4);
+  }
+}

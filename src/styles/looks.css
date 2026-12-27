@@ -282,8 +282,7 @@
 }
 
 .look-choice:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 .look-choice:has(input:focus-visible) {
@@ -301,12 +300,28 @@
   accent-color: var(--accent);
 }
 
+.look-tick {
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+
 .look-sample {
   display: block;
   margin-top: auto;
   padding: var(--sp-3) var(--sp-2);
   background: #ffffff;
   pointer-events: none;
+}
+
+/* On a block of the page tone, a choice is a step darker. */
+.blocks > .sheet .look-choice {
+  background: var(--surface-subtle);
+}
+
+.blocks > .sheet .look-choice:hover {
+  background: var(--surface-hover);
 }
 
 /* Every sample has one size, whatever size the thesis has. */
@@ -342,4 +357,10 @@
 
 .look-number {
   width: 7rem;
+}
+
+/* The settings: a name and its choices stay close enough to be read together. */
+.settings > :not(.page-header) {
+  width: 100%;
+  max-width: 60rem;
 }
