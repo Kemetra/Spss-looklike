@@ -16,6 +16,7 @@ import results from "./testData/sampleResults.json";
 
 const saved = results as unknown as Record<string, DataAnalysisResult>;
 const MODELS = ["mediation", "moderation", "pls", "sem", "cfa", "route_contrasts", "around_mean", "route_changed", "route_changed_twice", "route_two_groups"];
+const USUAL_TESTS = ["welch", "anova", "correlation", "correlations", "regression", "robust", "reliability", "paired", "repeated", "logistic", "two_way", "ancova"];
 const withSettings = (name: string, details: Details): DataAnalysisResult => ({ ...saved[name], details: { ...saved[name].details, ...details } });
 const chosen = (kind: string, patch: Partial<Choices>) => ({ ...NO_CHOICES, kind, ...patch }) as Choices;
 const words = (result: DataAnalysisResult, locale: "ar" | "en") => {
@@ -49,7 +50,9 @@ describe("what is asked of the engine", () => {
     expect(readDetails(chosen("mediation", all))).toEqual(drawn);
     expect(readDetails(chosen("sem", all))).toEqual(drawn);
     expect(readDetails(chosen("moderation", all))).toEqual({ level: 99 });
-    expect(readDetails(chosen("correlation", all))).toBeNull();
+    for (const kind of ["compare_groups", "correlation", "repeated"]) expect(readDetails(chosen(kind, all))).toEqual({ level: 99, oneSided: true });
+    for (const kind of ["regression", "logistic", "factorial", "reliability", "association"]) expect(readDetails(chosen(kind, all))).toEqual({ level: 99 });
+    expect(readDetails(chosen("descriptives", all))).toBeNull();
   });
 });
 
@@ -75,7 +78,7 @@ describe("the level in the words of a result", () => {
     expect(JSON.stringify(vivaQuestions([item], null, "en"))).toContain("The reason you wrote: I report the 95% interval");
   });
 
-  it.each(MODELS)("is the chosen one everywhere: %s", (name) => {
+  it.each([...MODELS, ...USUAL_TESTS])("is the chosen one everywhere: %s", (name) => {
     for (const locale of ["en", "ar"] as const) {
       expect(words(saved[name], locale)).toContain("95%");
       const said = words(withSettings(name, { level: 99 }), locale);
@@ -158,6 +161,15 @@ describe("samples that could not be calculated", () => {
     expect([unsure(25, {}), unsure(26, {})]).toEqual([false, true]);
     expect([unsure(5, { level: 99 }), unsure(6, { level: 99 })]).toEqual([false, true]);
     expect([unsure(50, { level: 90 }), unsure(51, { level: 90 })]).toEqual([false, true]);
+  });
+});
+
+describe("a test to one side", () => {
+  it.each(["welch", "mann_whitney", "correlation", "paired", "wilcoxon"])("says so in the result: %s", (name) => {
+    const report = buildReport(withSettings(name, { oneSided: true }), "en");
+    expect(report.footnotes.join(" ")).toContain("one side only");
+    expect(report.how?.find(([what]) => what === "Significance level")?.[1]).toBe("0.05, one-sided");
+    expect(JSON.stringify(report)).not.toMatch(/95%|2-tailed/);
   });
 });
 

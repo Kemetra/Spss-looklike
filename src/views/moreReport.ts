@@ -1,3 +1,5 @@
+import { isClear } from "./chosenSettings";
+import { MANOVA_TABLES, MANOVA_TITLE, MANOVA_WORDS, describeManova, manovaRow } from "./manovaReport";
 import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
 import { leftOutSamples } from "./lostSamples";
@@ -16,6 +18,7 @@ export const MORE_TITLES: Record<string, Pair> = {
   partial: ["A relationship with something held constant", "علاقة مع تثبيت شيء آخر"],
   known_number: ["Comparison with a known number", "المقارنة برقم معروف"],
   many_choices: ["Questions with several answers", "أسئلة متعددة الإجابات"],
+  manova: MANOVA_TITLE,
 };
 
 export const MORE_TABLES: Record<string, Pair> = {
@@ -46,9 +49,10 @@ export const MORE_TABLES: Record<string, Pair> = {
   choice_sizes: ["How many choices each person made", "كم اختيارًا لكل شخص"],
   choice_groups: ["The choices in each group", "الاختيارات في كل مجموعة"],
   choice_tests: ["Does each choice differ between the groups?", "هل يختلف كل اختيار بين المجموعات؟"],
+  ...MANOVA_TABLES,
 };
 export const MORE_COUNTS = ["items_first", "items_second", "answered"];
-export const MORE_PROBABILITIES = ["p_change", "p_plain"];
+export const MORE_PROBABILITIES = ["p_change", "p_plain", "p_welch", "p_welch_holm", "p_median"];
 
 const PEOPLE_PERCENT: Pair = ["Of the people %", "من الأشخاص %"];
 const EFFECT: Record<string, Pair> = {
@@ -142,6 +146,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     chi2: ["Chi-square", "مربع كاي"],
     p_exact: ["Exact P (Fisher)", "القيمة الدقيقة (فيشر)"],
   },
+  manova: MANOVA_WORDS,
 };
 
 export const isMoreResult = (r: DataAnalysisResult) => r.analysis in MORE_TITLES;
@@ -165,6 +170,7 @@ export function moreRow(id: string, l: ResultLabel, locale: Locale): string | nu
     const name = TESTS[how ? l.key.slice(0, -how[0].length - 1) : l.key];
     return name ? pick(name, locale) + (how ? `${ar ? "، " : ", "}${pick(how[1], locale)}` : "") : null;
   }
+  if (id.startsWith("manova_")) return manovaRow(id, l, locale);
   if (id === "choice_sizes") {
     const n = Number(l.key.replace("chose", ""));
     return ar ? (n === 1 ? "اختيار واحد" : n === 2 ? "اختياران" : `${n} ${n <= 10 ? "اختيارات" : "اختيارًا"}`) : n === 1 ? "1 choice" : `${n} choices`;
@@ -228,6 +234,7 @@ export function describeMore(result: DataAnalysisResult, { locale, label, num, p
   };
   if (result.analysis === "steadiness") (parts.find("twice") ? describeTwice : describeOnce)(parts);
   else if (result.analysis === "mixed_design") describeMixed(parts);
+  else if (result.analysis === "manova") describeManova(result, parts);
   else if (result.analysis === "blocks") describeBlocks(parts);
   else if (result.analysis === "partial") describePartial(parts);
   else if (result.analysis === "known_number") (parts.find("known_share") ? describeShare : describeKnown)(parts);
@@ -328,7 +335,7 @@ function describeTwice({ result, say, warn, foot, quote, find, notes, num, pText
     }
   }
   const [diff, low, high] = ["diff", "ci_low", "ci_high"].map((c) => at(gap, 0, c) ?? 0);
-  if (gap && (low > 0 || high < 0)) {
+  if (gap && isClear(result, low, high, at(gap, 0, "p"))) {
     say(
       `Everyone together moved: the average of ${quote(second)} is ${diff < 0 ? "higher" : "lower"} by ${num("diff", Math.abs(diff))}. A correlation alone does not show this.`,
       `تحرك الجميع معًا: متوسط ${quote(second)} ${diff < 0 ? "أعلى" : "أقل"} بمقدار ${num("diff", Math.abs(diff))}. ومعامل الارتباط وحده لا يُظهر ذلك.`,

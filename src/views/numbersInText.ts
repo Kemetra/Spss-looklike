@@ -437,6 +437,7 @@ interface Owned extends Place {
   outcome: string[];
   end: string | null;
   all: ReadonlySet<string>;
+  results: string[];
 }
 /** The numbers of a regression that stand beside one answer, such as "Male", and are told of its column. */
 const OF_COLUMN = new Set<Statistic>(["b", "beta", "t", "p"]);
@@ -444,13 +445,13 @@ const owned = (names: Names, columns: ReadonlyMap<string, string>) => (p: Place)
   const [own, outcome] = [p.names.map((w) => [...new Set(w.map(names.id))]), p.implied.map(names.id)];
   const ofColumn = OF_COLUMN.has(p.statistic) && p.kind !== "pair" && own.length === 1 && own[0].length === 1 && columns.has(own[0][0]) ? [[columns.get(own[0][0])!]] : [];
   const ways = [...own, ...ofColumn];
-  return { ...p, ways, outcome, end: p.to && names.id(p.to), all: new Set([...ways.flat(), ...outcome, ...p.around.map(names.id)]) };
+  return { ...p, ways, outcome, results: (p.together ?? []).map(names.id), end: p.to && names.id(p.to), all: new Set([...ways.flat(), ...outcome, ...p.around.map(names.id)]) };
 };
 
 /** The places that a sentence speaks of: those whose names stand nearest to the number. */
 function meant(places: Owned[], near: Near, levels: Level[]): Owned[] {
   const found = places.flatMap((p) => {
-    if (!isWithin(near.names, p.all)) return [];
+    if (!isWithin(near.names, p.all) || p.results.filter((n) => near.names.has(n)).length === 1) return [];
     const outcomes = new Set(p.outcome);
     const outcome = p.outcome.length === 0 ? 0 : levels.findIndex(({ at }) => p.outcome.some((o) => at.has(o)));
     const onlyOutcome = isWithin(near.names, outcomes);
@@ -672,7 +673,9 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     // The same for every name since the number before, and for those of the sentence before when this one is not clearly about its own name.
     const isClear = near.names.size > 0 && !POINTS_BACK.test(before) && owner !== undefined && [...near.names].every((n) => owner.all.has(n) || near.leading.has(n));
     const at = new Set([...near.names, ...near.others, ...near.since, ...(isClear ? [] : [...own, ...above, ...idsOf(last?.mentions ?? [])])]);
-    const isHere = (p: Owned) => isWithin(near.names, p.all) || p.ways.some((w) => isWithin(w, at));
+    // "Trust differed by study year", with the number that the same test gives for commitment.
+    const isOfOther = (p: Owned) => p.outcome.length > 0 && !p.outcome.some((o) => at.has(o)) && known.some((k) => k.item === p.item && k.outcome.some((o) => near.names.has(o)) && k.ways.some((w) => p.ways.some((v) => v.join() === w.join())));
+    const isHere = (p: Owned) => isWithin(near.names, p.all) || (p.ways.some((w) => isWithin(w, at)) && !isOfOther(p));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
     // The same p comes from many tests by chance.
     if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };

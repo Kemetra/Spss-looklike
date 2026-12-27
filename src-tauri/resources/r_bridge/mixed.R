@@ -197,7 +197,7 @@ mixed_estimate <- function(fit, weights) {
   b <- sum(weights * fit$b)
   se <- sqrt(sum(weights * (fit$V %*% weights)))
   df <- mixed_df(fit, weights)
-  half <- qt(0.975, df) * se
+  half <- qt(ENDS[[2L]], df) * se
   list(b = b, se = se, df = df, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = b - half, ci_high = b + half)
 }
 
@@ -253,7 +253,7 @@ nested <- function(data) {
   share <- function(fit) fit$spread[[1L]] / (fit$spread[[1L]] + fit$sigma2)
   icc <- share(empty)
   # The values of the share that the likelihood does not rule out.
-  above <- function(x) mixed_deviance(empty$s, sqrt(x / (1 - x))) - empty$relative - qchisq(0.95, 1)
+  above <- function(x) mixed_deviance(empty$s, sqrt(x / (1 - x))) - empty$relative - qchisq(LEVEL, 1)
   ci <- c(
     if (icc == 0 || above(0) <= 0) 0 else uniroot(above, c(0, icc), tol = 1e-10)$root,
     uniroot(above, c(icc, 1 - 1e-9), tol = 1e-10)$root
@@ -390,7 +390,7 @@ growth <- function(data) {
   put("growth_line", "line", chi2 = bend, df = k - 2L, p = pchisq(bend, k - 2L, lower.tail = FALSE))
 
   own <- person_slopes(fit, cbind(0, 1, matrix(0, length(row), ncol(R)), R))
-  sure <- qnorm(0.975) * own$se
+  sure <- qnorm(ENDS[[2L]]) * own$se
   way <- ifelse(own$slope - sure > 0, "up", ifelse(own$slope + sure < 0, "down", "unclear"))
   put_ways <- function(label, who) {
     count <- vapply(c("up", "unclear", "down"), function(w) sum(way[who] == w), 0)

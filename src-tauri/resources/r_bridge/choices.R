@@ -66,7 +66,7 @@ choices <- function(data) {
   se <- sqrt(diag(V))
   # The errors come from the spread between people, so the people count and not their answers. With a few of them the
   # normal and the chi-square curve would find an effect that is not there in 7 and 13 of 100 files instead of 5.
-  wide <- qt(0.975, people - 1)
+  wide <- qt(ENDS[[2L]], people - 1)
   line <- function(j) {
     b <- fit$b[[j]]
     put("choice_effects", refs[[j]], b = b, se = se[[j]], t = b / se[[j]], p = 2 * pt(-abs(b / se[[j]]), people - 1), ratio = exp(b), ci_low = exp(b - wide * se[[j]]), ci_high = exp(b + wide * se[[j]]))
@@ -94,7 +94,7 @@ choices <- function(data) {
   for (a in order(-own)) {
     at <- which(owner == a)
     together <- people_test(fit$b[at], V[at, at, drop = FALSE], people)
-    ci <- quantile(draws[a, ], c(0.025, 0.975), names = FALSE, na.rm = TRUE)
+    ci <- quantile(draws[a, ], ENDS, names = FALSE, na.rm = TRUE)
     put("choice_importance", parts[[a]], importance = own[[a]], ci_low = ci[[1L]], ci_high = ci[[2L]], f = together$f, df1 = together$df1, df2 = together$df2, p = together$p)
   }
   blind <- -sum(log(tabulate(d$set)))

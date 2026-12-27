@@ -33,11 +33,12 @@ const WHOLE = list(`
   choose bootstrap bootstrapped counted percentages minus beside nobody normal curve shares repeated fixed start lists mixed reml fit fits fitted cell cells cfi tli rmsea srmr kmo icc
   equation equations modelling modeling paired unpaired separate root add adds sum sums weighted unweighted often outside behind empty sets descriptive inferential
   quartile quartiles tie ties middle logistic odds rotation kaiser conditional wide narrow intraclass absolute permutation sphericity continuity hierarchical multilevel latent covariance
-  acceptable unacceptable adequate inadequate satisfactory excellent questionable final initial guideline guidelines threshold thresholds cutoff cut-off benchmark convention conventional recommended recommendation multicollinearity collinearity concern problem issue holder holders affects affected affecting
+  acceptable unacceptable adequate inadequate satisfactory excellent questionable final initial guideline guidelines threshold thresholds cutoff cut-off benchmark convention conventional recommended recommendation multicollinearity concern problem issue holder holders affects affected affecting
   mislead misleading treat treats treated preferred alike gap gaps loading starting stricter longer adding linked linking unlike belong belongs belonged refer refers stand stands stood apply applies versus vs
   completely turning straight description hardly trend trends moment option options separation quadratic fleiss agreement jump jumps jumped log
   prove proves proved proven everything everyone nothing certain certainly
   noteworthy noting holding aside times double twice thrice triple single-item comparable substantial modest negligible trivial sizeable sizable noticeable marked pronounced meaningful means
+  pillai wilks hotelling lawley roy johansen harman collinearity multivariate mancova trace
   satterthwaite greenhouse geisser huynh feldt friedman kruskal wallis mann whitney wilcoxon shapiro wilk kolmogorov smirnov sobel poisson
 `);
 /** The start of words with many forms. A start that a variable can share, such as "lead" in "leadership", stands above as whole words instead. */
@@ -62,6 +63,7 @@ const WHOLE_AR = list(`
   ملف جداول تدعم يدعم مستبعد معتمد يعطي تعطي تصحيح بدايه نهايه تتم ناقص تحسب يحسب شيء شيئا صفر متوقع متوقعه مجموع صدفه اعاده مقسوم مقسوما مقسومه تفترض يفترض افتراض افتراضات تشمل يشمل معاينه
   تشتت شائع حدين اجاب اجابوا عمود اعمده جمعت مدي ارجحيه يعرض تعرض ارشادي ارشاديه توزيع طبيعي طبيعيا يستند تستند عظمي عشوائيه مقارنات يجب موجود موجوده بنائيه معادله معادلات عده جذر تربيعي نصف
   نصفيه مئين مئينات جزئي جزئيه مرتبطه مترابطه مراعاه تراعي ثنائي ثنائيه صيغه بدلا مصفوفه لوجستي متكرره مختلط هرمي فريدمان كروسكال والاس مان ويتني ويلكوكسون شابيرو ويلك كولموجوروف سميرنوف
+  بيلاي ويلكس هوتلنج روي جوهانسن هارمان مانوفا
   بواسون كرويه بواقي وصفي وصفيه استدلالي
   ايجابا سلبا رغم معظم تلتها تلاها تلته سواء ظلت ظل يكاد تكاد متنبئ متنبئا متنبئات ثلاث ضابط ضابطا ادخال يعدل تعدل يغير فاق فاقت يفوق تفوق
   اسهام اسهاما اسهامات تخص يخص قليلا كثيرا بقليل بكثير فاقرا كوصف فيكفي مقابله يجد يضيف مبني مبنيه بدونها يصعب صعب تختلف يختلفون مختلفتان ياخذ مستقيم خط وصف يصف تماما فجاه لحظه تقيس يذكر انواع نوعين حقيقيه موزونه تربيعيه

@@ -10,7 +10,7 @@ middle <- data.frame(
 
 # <<اختبار ويلكوكسون: نرتب الفروق بدون إشارة، ونترك من لم يتغير|Wilcoxon's test: the differences are ranked without their sign, and people who did not change are left out>>
 #use on_paper
-#use two_sided
+#use chance_of
 #use tie_sum
 #use differences
 #use exact_signed_rank

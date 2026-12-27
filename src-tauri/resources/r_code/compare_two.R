@@ -11,10 +11,10 @@ result("group_stats", "<<المجموعتان|The two groups>>", data.frame(
 ))
 
 # <<اختبار ت: ويلش لا يفترض تساوي التباين، وهو الأساسي|The t test. Welch's does not assume equal variances, and it is the main one>>
-welch <- t.test(first, second)
-student <- t.test(first, second, var.equal = TRUE)
+welch <- t.test(first, second, conf.level = LEVEL)
+student <- t.test(first, second, var.equal = TRUE, conf.level = LEVEL)
 t_row <- function(test) data.frame(
-  t = test$statistic, df = test$parameter, p = test$p.value, diff = mean(first) - mean(second),
+  t = test$statistic, df = test$parameter, p = test$p.value * SIDES / 2, diff = mean(first) - mean(second),
   se_diff = test$stderr, ci_low = test$conf.int[[1]], ci_high = test$conf.int[[2]]
 )
 t_table <- rbind(t_row(welch), t_row(student))
@@ -38,6 +38,6 @@ result("levene", "<<اختبار ليفين|Levene's test>>",
 
 # <<متوسط كل مجموعة وحدوده، كما في الرسم|The average of each group and its interval, as in the drawing>>
 result("group_ranges", "<<متوسط كل مجموعة|The average of each group>>", do.call(rbind, lapply(groups, function(x) {
-  half <- qt(0.975, length(x) - 1) * sd(x) / sqrt(length(x))
+  half <- qt(ENDS[[2]], length(x) - 1) * sd(x) / sqrt(length(x))
   data.frame(mean = mean(x), ci_low = mean(x) - half, ci_high = mean(x) + half)
 })))

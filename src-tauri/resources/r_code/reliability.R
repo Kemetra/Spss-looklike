@@ -7,7 +7,7 @@ k <- ncol(items)
 #use alpha_of
 alpha <- alpha_of(items)
 # <<حدود الثقة بطريقة Feldt|Feldt's interval>>
-ci <- 1 - (1 - alpha) * qf(c(0.975, 0.025), n - 1, (n - 1) * (k - 1))
+ci <- 1 - (1 - alpha) * qf(rev(ENDS), n - 1, (n - 1) * (k - 1))
 mean_r <- mean(cor(items)[lower.tri(diag(k))])
 result("reliability", "<<ثبات المقياس|Reliability of the scale>>", data.frame(
   alpha = alpha, ci_low = ci[[1]], ci_high = ci[[2]], alpha_std = k * mean_r / (1 + (k - 1) * mean_r), items = k, row.names = "<<المقياس|Scale>>"

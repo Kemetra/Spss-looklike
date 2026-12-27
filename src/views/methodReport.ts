@@ -208,7 +208,8 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   for (const [asked, sentence] of [
     [(r: DataAnalysisResult) => intervalPercent(r) !== 95, (r: DataAnalysisResult) => L(`The confidence level of the intervals was ${intervalPercent(r)}%`, `كان مستوى فترات الثقة ${ltr(`${intervalPercent(r)}%`)}`)],
     [(r: DataAnalysisResult) => r.details?.corrected === true, () => L("The bootstrap intervals were corrected for bias (Efron, 1987)", `صُححت فترات الثقة بإعادة المعاينة من التحيز ${ltr("(Efron, 1987)")}`)],
-    [(r: DataAnalysisResult) => r.details?.oneSided === true, () => L("The tests of the paths were one-sided", "كانت اختبارات المسارات من طرف واحد")],
+    [(r: DataAnalysisResult) => r.details?.oneSided === true, () => L("The main tests were one-sided", "كانت الاختبارات الأساسية من طرف واحد")],
+    [(r: DataAnalysisResult) => r.notes.some((n) => n.code === "means_filled"), () => L("Missing answers were replaced with the mean of their column", "استُبدلت الإجابات الناقصة بمتوسط عمودها")],
     [(r: DataAnalysisResult) => r.details?.factorScheme === true, () => L("PLS-SEM used the factor weighting scheme", `استُخدم في ${ltr("PLS-SEM")} مخطط العوامل للأوزان ${ltr("(Factor weighting)")}`)],
   ] as const) {
     for (const said of new Set(results.filter(asked).map(sentence))) {

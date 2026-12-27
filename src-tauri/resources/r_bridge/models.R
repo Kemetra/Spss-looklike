@@ -5,13 +5,6 @@
 # Moderation, and Conditional Process Analysis". Written from the published formulas.
 
 BOOT_SEED <- if (is.null(opts[["seed"]])) 20251225L else as.integer(opts[["seed"]])
-# How sure an interval is meant to be, and to how many sides a test looks. A test to one side goes with
-# the interval that leaves its 5% on each side, as in SmartPLS: 90% instead of 95%.
-SIDES <- if (is.null(opts[["one_sided"]])) 2L else 1L
-ENDS <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) c(0.025, 0.975) else {
-  outside <- 1 - if (is.null(opts[["ci_level"]])) 0.95 else as.numeric(opts[["ci_level"]])
-  c(outside / SIDES, 1 - outside / SIDES)
-}
 # The share of samples that may lose an interaction before it is refused.
 INSEPARABLE <- 0.02
 # One percentile interval needs thousands of samples. With tens of thousands of people a thousand
@@ -419,7 +412,7 @@ moderation <- function(data) {
 ask <- function(data) {
   y <- opts$outcome
   asked <- opts$factor
-  data <- complete_rows(data[c(y, opts$predictors)])
+  data <- complete_or_means(data[c(y, opts$predictors)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   if (is_constant(data[[y]])) fail("constant_column", y)
   coded <- lapply(opts$predictors, function(v) code_column(data[[v]], v))

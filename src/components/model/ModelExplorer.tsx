@@ -34,10 +34,10 @@ function shortNames(names: string[], letters: number): string[] {
 const apart = ({ low, high }: Estimate) => (low && high ? low.value > 0 || high.value < 0 : null);
 
 /** An estimate with its interval, as it is drawn under the first sentence of a result. */
-const Interval: React.FC<{ of: Estimate; percent?: number }> = ({ of: { value, low, high }, percent = 95 }) => {
+const Interval: React.FC<{ of: Estimate; percent?: number; clear?: boolean }> = ({ of: { value, low, high }, percent = 95, clear }) => {
   if (value === null || !low || !high) return null;
   // The signs before and after keep the line from left to right on an Arabic page.
-  return <ClaimMark claim={{ value, low: low.value, high: high.value, none: 0, text: `\u200e${percent}% CI [${low.text}, ${high.text}]\u200e` }} />;
+  return <ClaimMark claim={{ value, low: low.value, high: high.value, none: 0, clear, text: `\u200e${percent}% CI [${low.text}, ${high.text}]\u200e` }} />;
 };
 
 /** A box with a line in a file, where the paper is white. On the ground of the page it stands without one. */
@@ -482,7 +482,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain([arrow.from, arrow.to])}</h3>
           <p className="xp-kind">{tx("Standardized coefficient", "المعامل المعياري")}</p>
           {large95(arrow.estimate)}
-          <Interval percent={view.percent} of={arrow.estimate} />
+          <Interval percent={view.percent} of={arrow.estimate} clear={view.byP ? arrow.clear : undefined} />
           <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>
           {changedBy.length > 0 && (
             <p className="xp-says">
@@ -500,7 +500,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           </h3>
           <p className="xp-kind">{tx("How much the arrow changes for one standard deviation of the moderator", "مقدار تغير السهم عند زيادة المعدِّل انحرافًا معياريًا واحدًا")}</p>
           {large95(change.estimate)}
-          <Interval percent={view.percent} of={change.estimate} />
+          <Interval percent={view.percent} of={change.estimate} clear={view.byP ? change.clear : undefined} />
           <p className="xp-says">
             {change.clear !== whole(change)
               ? DISAGREE
@@ -518,7 +518,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain(path.through)}</h3>
           <p className="xp-kind">{tx("Indirect effect, standardized", "الأثر غير المباشر المعياري")}</p>
           {large95(path.estimate)}
-          <Interval percent={view.percent} of={path.estimate} />
+          <Interval percent={view.percent} of={path.estimate} clear={path.clear} />
           <p className="xp-says">
             {!path.estimate.low || !path.estimate.high
               ? tx("No interval was calculated for this indirect relationship, so there is nothing to judge it by.", "لم تُحسب فترة ثقة لهذه العلاقة غير المباشرة، فلا يوجد ما نحكم به عليها.")
