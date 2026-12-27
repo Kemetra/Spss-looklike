@@ -600,6 +600,9 @@ pub struct Construct {
     /// The lowest and highest answer that the items allow. Without it, those that were given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<[f64; 2]>,
+    /// CB-SEM only: the places of the constructs that this one is made of, instead of items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<usize>,
 }
 
 /// How R refers to a construct. Column keys start with other letters.
@@ -1550,6 +1553,8 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("constructs", &keys.iter().collect::<Vec<_>>());
             for (key, c) in keys.iter().zip(&structure.constructs) {
                 push(&format!("items_{key}"), &c.items.iter().collect::<Vec<_>>());
+                let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
+                push(&format!("parts_{key}"), &parts);
             }
             if req.analysis == AnalysisKind::Pls {
                 let formative = structure.constructs.iter().zip(&keys);
@@ -2048,6 +2053,31 @@ const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
 
+/// An axis of axes has two or more of them. Each belongs to it alone, holds items and has no arrow of its own.
+fn made_of_axes(s: &Structure, sem: bool) -> CoreResult<()> {
+    let mut taken = BTreeSet::new();
+    for c in s.constructs.iter().filter(|c| !c.parts.is_empty()) {
+        if !sem {
+            return Err(CoreError::data("parts_in_sem_only", &c.name));
+        }
+        if c.parts.len() < 2 {
+            return Err(CoreError::data("two_parts_needed", &c.name));
+        }
+        for part in &c.parts {
+            let Some(axis) = s.constructs.get(*part) else {
+                return Err(CoreError::InvalidArgument("Invalid part".into()));
+            };
+            if axis.items.is_empty() || !taken.insert(*part) {
+                return Err(CoreError::data("part_taken", &axis.name));
+            }
+            if s.paths.iter().flatten().any(|end| end == part) {
+                return Err(CoreError::data("part_with_arrow", &axis.name));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
 fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
@@ -2063,7 +2093,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
         || (s.paths.is_empty() && !sem)
         || s.constructs
             .iter()
-            .any(|c| c.items.is_empty() || c.name.trim().is_empty())
+            .any(|c| c.items.is_empty() == c.parts.is_empty() || c.name.trim().is_empty())
     {
         return Err(incomplete());
     }
@@ -2092,6 +2122,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
     }
+    made_of_axes(s, req.analysis == AnalysisKind::Sem)?;
     // The groups are lined up by the items that are equal in them, and one item alone cannot show
     // whether it is.
     for c in &s.constructs {

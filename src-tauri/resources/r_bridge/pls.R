@@ -33,7 +33,9 @@ read_pls_model <- function() {
   }
   # Without arrows the constructs of sem.R are only correlated.
   if (mode == "pls" && any(rowSums(P) + colSums(P) == 0)) fail("construct_alone", lv[[which(rowSums(P) + colSums(P) == 0)[[1L]]]])
-  list(lv = lv, items = items, member = member, P = P, order = order,
+  # A construct that is made of other constructs has these in the place of items (sem.R only).
+  parts <- Filter(Negate(is.null), lapply(setNames(lv, lv), function(l) opts[[paste0("parts_", l)]]))
+  list(lv = lv, items = items, parts = parts, member = member, P = P, order = order,
     formative = intersect(lv, opts$formative), causes = lapply(setNames(lv, lv), function(l) which(P[, l] == 1)),
     explained = lv[colSums(P) > 0])
 }

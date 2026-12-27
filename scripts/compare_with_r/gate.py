@@ -28,6 +28,7 @@ SEARCHES = {
     "wait": "coxph() stops searching earlier than the app",
     "omega": "lavaan searches the loadings",
     "cfa": "lavaan searches the loadings and arrows",
+    "made*": "lavaan searches the loadings and arrows",
     "fair": "lavaan searches the loadings of each group",
     "p[0-9]*": "metafor searches the spread between studies",
     "pls": "the app stops when no weight moves by a ten-millionth",
@@ -55,6 +56,8 @@ CONVENTIONS = {
     ("wait", "m[12]"): "The median is the first time when half or fewer are left (SPSS); survival takes the middle when exactly half are left for a while.",
     ("ordr", "s[xg]"): "Standard errors come from the expected information (SPSS); ordinal uses the observed one.",
     ("cfa", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
+    ("made*", "sem_variances/*"): "Variances divide by the number of people (AMOS); lavaan divides by one fewer when it is told to count like AMOS.",
+    ("made*", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("cfa", "*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
     ("efa", "h*"): "The search stops when the shares move by less than .001 (SPSS); psych goes on longer.",
     ("aov", "effect_size/eta_squared/ci_*"): "The interval of eta squared divides by the number of people (Steiger, 2004); effectsize divides by the degrees of freedom.",
@@ -143,7 +146,7 @@ def read_app(path):
         if table == "_error":
             refused[case] = row
             continue
-        table = table.split("@")[0] if case in ("fair", "cfa") else table
+        table = table.split("@")[0] if case in ("fair", "cfa", "made", "madeway") else table
         found[case][table, row, column] = found[case][table, int(place), column] = number(value)
     return found, refused
 

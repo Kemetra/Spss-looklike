@@ -5,11 +5,13 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 599 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 113,425 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 105 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 64 have other shapes (tests with right answers, axes with a turned question, axes made of axes, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 115,353 numbers of the app agree with the other side. The app itself uses none of these programs.
 
 **How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 172 numbers hang on random draws that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
 **How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. It is not part of CI, because the packages are not installed there.
+
+**The 105 files were not made in one go.** While differences were being worked through, the other side was repeated for single analyses in 11 files, and only one file ran again with the last build of the app. The check at the end covers all 105 files, but one complete run with a single build is still `NOT RUN`.
 
 "By hand" in the last column means that the published rule was written out once more, mostly the slow way, without a line of the app: every place where a line may bend is tried, and hidden people really are left out.
 
@@ -24,7 +26,7 @@ Two kinds of comparison stand behind each row:
 | `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
 | `pls` | PASS | 18 Python | 11,255 (plspm; samples, hidden people and groups by hand, same draws) |
-| `sem` | PASS | 19 printed AMOS output, 21 Python | 1,520 (lavaan, semTools) |
+| `sem` | PASS | 19 printed AMOS output, 21 Python | 3,448 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 81 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
 | `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 8,309 (stats, car, effectsize, coin) |
@@ -110,7 +112,7 @@ At least one column of each of these tables has no stored value and no counterpa
 | `recipes` | 2 of 9 | `recipe_parts`, `recipe_sets` |
 | `regression` | 1 of 5 | `coefficients` |
 | `repeated` | 1 of 14 | `repeated_mauchly` |
-| `sem` | 37 of 38 | `fornell_larcker`, `htmt`, `sem_add_errors`, `sem_add_loadings`, `sem_all_errors`, `sem_all_loadings`, `sem_answers`, `sem_axes_covariance`, `sem_axes_joined`, `sem_axes_robust`, `sem_errors_covariance`, `sem_errors_robust`, `sem_fit_all`, `sem_items_covariance`, `sem_items_given`, `sem_items_given_joined`, `sem_items_joined`, `sem_items_seen`, `sem_left`, `sem_left_joined`, `sem_loadings`, `sem_loadings_robust`, `sem_mardia`, `sem_normality`, `sem_paths`, `sem_paths_robust`, `sem_quality`, `sem_quality_two`, `sem_r2`, `sem_rounds`, `sem_scores_bartlett`, `sem_scores_berge`, `sem_scores_thurstone`, `sem_settings`, `sem_test`, `sem_unknowns`, `sem_variances` |
+| `sem` | 43 of 45 | `fornell_larcker`, `htmt`, `sem_add_errors`, `sem_add_loadings`, `sem_all_errors`, `sem_all_loadings`, `sem_all_paths`, `sem_answers`, `sem_axes_covariance`, `sem_axes_joined`, `sem_axes_robust`, `sem_errors_covariance`, `sem_errors_robust`, `sem_fit_all`, `sem_indirect`, `sem_items_covariance`, `sem_items_given`, `sem_items_given_joined`, `sem_items_joined`, `sem_items_seen`, `sem_left`, `sem_left_joined`, `sem_loadings`, `sem_loadings_robust`, `sem_mardia`, `sem_measurement`, `sem_normality`, `sem_parts`, `sem_paths`, `sem_paths_robust`, `sem_quality`, `sem_quality_two`, `sem_r2`, `sem_rounds`, `sem_scores_bartlett`, `sem_scores_berge`, `sem_scores_thurstone`, `sem_settings`, `sem_test`, `sem_total`, `sem_total_indirect`, `sem_unknowns`, `sem_variances` |
 | `shake` | 2 of 2 | `shake`, `shake_choices` |
 | `steadiness` | 2 of 4 | `halves`, `omega` |
 | `theories` | 3 of 5 | `theory_factors`, `theory_prior`, `theory_ratio` |
@@ -143,6 +145,7 @@ The comparison counts these numbers by themselves and never as agreement, and it
 | `waiting` | The median is the first time when half or fewer are left | `survival` takes the middle when exactly half are left for a while | SPSS |
 | `many_answers`, ordered | Standard errors from the expected information | `ordinal` uses the observed one | SPSS (PLUM); compared with the expected one worked out apart |
 | `sem` | Chi-square with n − 1 | `lavaan` uses n unless told otherwise | AMOS; compared with `likelihood = "wishart"` |
+| `sem`, variances | Divided by the number of people | `lavaan` divides by one fewer when it is told to count like AMOS | AMOS; compared after taking that out |
 | `find_factors`, principal axis | Stops when the shares change by less than .001 | `psych` goes on longer | SPSS; compared with a loop of its own |
 | `weighted` | People without an answer count as a part of the sample that is not looked at | a plain `svydesign` drops them | Lumley (2010); compared with `subset()` |
 | `compare_groups` | The interval of eta squared divides by the number of people | `effectsize` divides by the degrees of freedom | Steiger (2004) |
@@ -178,6 +181,8 @@ So the intervals hold: with many lost samples they are, if anything, a little to
 - **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. What another method would need is in `docs/plans/2026-12-26-ordered-answers.md`.
 - **Rows that belong together** (two people of one branch, a manager and the employees) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".
 - **The same analysis for each group apart** gives to the last digit what a file with only that group gives (`apart_tests.rs`, ten analyses, `sem` and `pls` on one group). It is not offered where a row is a pair of people.
+
+- **An axis that is made of axes** (a second-order factor) is in `sem` only. Eight files with two to four axes in it, alone and between two others, agree with `lavaan` in loadings, errors, fit and arrows; `axis_of_axes_tests.rs` keeps one of them. With three axes and nothing else such a model fits exactly as well as the axes alone, and the page says that the fit is no evidence for it. Two axes alone are refused before the run. `pls` and `fairness` refuse it with a reason.
 
 ## What happens when an analysis cannot be done
 

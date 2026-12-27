@@ -135,14 +135,17 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 
 /** An arrow that only the other version of a model has. It is drawn so thin that nobody reads it as a part of this one. */
 const DOTTED = { strokeDasharray: "1 5", strokeLinecap: "round" } as const;
+/** An arrow from an axis to one that it is made of is thinner than a hypothesis. */
+export const PART_WIDTH = 1.2;
 
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
 export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide" | "narrow" | "places"> & { label: string }> = ({ constructs, paths, wide, narrow, places, label }) => {
   const { locale } = useI18n();
   const id = useId();
   const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : narrow ? "narrow" : "page", places);
-  const lineOf = ({ clear, only }: Structure["paths"][number]) => {
+  const lineOf = ({ clear, only, part }: Structure["paths"][number]) => {
     if (only === "there") return { stroke: "var(--text-muted)", strokeWidth: 1.5, ...DOTTED, markerEnd: `url(#${id}-there)` };
+    if (part) return { stroke: "var(--accent)", strokeWidth: PART_WIDTH, strokeDasharray: clear ? undefined : "6 5", markerEnd: `url(#${id})` };
     return { stroke: "var(--accent)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };
   };
   // The head of an arrow grows with its line, and a thick line needs no head of twice the size.

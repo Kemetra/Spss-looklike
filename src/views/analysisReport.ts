@@ -8,6 +8,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
+import { madeSentences, partsOf, thinArrows } from "./madeOfAxes";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
@@ -348,7 +349,7 @@ const DIRECTIONS: Record<string, Pair> = {
 };
 
 const MOST_PEOPLE = 1_000_000;
-const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
+const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "parts", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
 const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
@@ -894,6 +895,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         );
       }
     }
+    if (sem) paragraphs.push(...madeSentences(result, semTools));
     const htmt = find("htmt");
     const close = htmt?.rows.filter((_, i) => (at(htmt, i, "htmt") ?? 0) > HIGH_HTMT).map((r) => r.label.names.map(quote).join(locale === "ar" ? " و" : " and ")) ?? [];
     if (close.length > 0) {
@@ -998,17 +1000,22 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       figures.push(measurementFigure(result, structure, semTools));
     }
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
+    const within = sem ? partsOf(result, (key, v) => formatNumber(key, v, undefined, digits ?? undefined)) : [];
+    const thin = thinArrows(within);
     if (structure.paths.length > 0) figures.push({
       type: "structure",
       caption: L([
-        "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
-        "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
+        `Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.${thin[0]}`,
+        `الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.${thin[1]}`,
       ]),
       constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
-      paths: structure.paths.map(([from, to]) => {
-        const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
-        return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
-      }),
+      paths: [
+        ...structure.paths.map(([from, to]) => {
+          const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
+          return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
+        }),
+        ...within.map(({ from, to, text, clear: seen, part }) => ({ from, to, text, clear: seen, part })),
+      ],
     });
   }
 
@@ -1261,6 +1268,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     NOTES.other_first_item = (x) => [
       `The first item of an axis gives it its direction. Here it goes against the rest, so another item took its place (axis, first item, the item instead): ${x}.`,
       `أول فقرة في المحور تحدد اتجاهه. هنا تسير الفقرة الأولى عكس الباقي، لذلك حلت محلها فقرة أخرى (المحور، ثم الفقرة الأولى، ثم البديلة): ${x}.`,
+    ];
+    NOTES.negative_part = (x) => [
+      `This axis goes against the other axes that stand beside it: ${x}. If it measures the opposite, reverse its items first in “Prepare the questionnaire”.`,
+      `هذا المحور يسير عكس المحاور التي معه: ${x}. إذا كان يقيس العكس، فاعكس درجات فقراته أولًا من «جهّز الاستبيان».`,
     ];
     NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
   }
