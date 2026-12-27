@@ -26,7 +26,7 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 | As planned | Nothing differs from the plan |
 | Planned after other tests | The plan was approved when tests of the same answers were in the list already, or this one was |
 | Not as planned | The plan has this analysis, and something differs. Each difference is named: a setting with both values, a column, the preparation, people left out, one group alone, other answers |
-| Exploratory | No plan that was approved in the app has it. **It still runs, and nothing asks twice** |
+| Exploratory | No plan of the thesis that was approved in the app has it. **It still runs, and nothing asks twice** |
 | Not in the plan | The same, for a kind of analysis that a plan of the app cannot hold (such as PLS-SEM or MANOVA). The app cannot know whether the research plan has it, so it does not judge |
 | Before the plan | It ran before the plan of the hypotheses was approved |
 | Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
@@ -34,8 +34,9 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 This is worked out each time and never saved, so it cannot disagree with the plan. The first numbers of a result decide
 whether it was planned; numbers that were calculated again later can still be those of a later plan, and the page names both.
 Whoever approves a change of the data, such as leaving people out, approves the new numbers and does not choose the tests that
-are calculated again: a test that nobody planned stays exploratory. The locked text marks these analyses with `again`. The plan
-of the hypotheses counts before one question to the assistant.
+are calculated again: a test that nobody planned stays exploratory. The locked text marks these analyses with `again`.
+Once a thesis has a plan of its hypotheses, that is the plan everywhere: what was only asked of the assistant is held against
+it like any other test, and the page of the plan says so beside the question.
 
 What describes or checks the data (means, reliability, factor analysis and the like) gets no such line, and is never taken
 for the plan of a test of the same columns. A thesis without a plan gets none either, and a change that is asked for later is

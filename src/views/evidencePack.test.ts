@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evidencePackText } from "../i18n/evidencePack";
+import { planRecordText } from "../i18n/planRecord";
 import core from "../../src-tauri/crates/core/src/r_code.rs?raw";
 import type { DataAnalysisResult, RCode, ResultTable } from "../types/dataAnalysis";
 import type { Made } from "./analysisChoices";
@@ -323,6 +324,23 @@ describe("the locked plans in a pack of evidence", () => {
     const design = await locked([GROUPS], {}, work({}, { design: { rows: "pairs", unit: "V2" } } as object));
     expect(packed([design], items).map((f) => f.name)).toContain("plans/01.json");
     expect(packed([telling, bare], items, { answers: true }).map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/01.json", "plans/02.json"]);
+  });
+
+  it("tell a question to the assistant from the plan of the thesis", async () => {
+    const question = await locked([RELATED], { at: "2026-12-27T08:00:00.000Z", from: "request", request: "zz-request", hypotheses: [] });
+    const items = [real(planned(RELATED, AFTER))];
+    for (const locale of ["en", "ar"] as const) {
+      const [words, t] = [planRecordText[locale].question, evidencePackText[locale].page.planState];
+      const both = page(packed([question, await locked([GROUPS])], items, { locale }));
+      expect(both.querySelector("#p1")!.textContent).toContain(words);
+      expect(both.querySelector("#p1")!.textContent).not.toContain(t.planned);
+      expect(both.querySelector("#p2")!.textContent).not.toContain(words);
+      expect(both.body.textContent).toContain(t.exploratory);
+      // Alone, it is all there is to compare with.
+      const alone = page(packed([question], items, { locale })).body.textContent;
+      expect(alone).toContain(t.planned);
+      expect(alone).not.toContain(words);
+    }
   });
 
   it("say when one was changed outside the app, cannot be read, or has no known time", async () => {

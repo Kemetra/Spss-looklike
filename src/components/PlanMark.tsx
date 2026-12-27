@@ -43,7 +43,7 @@ export const PlanMark: React.FC<{ item: OutputItem; data: DatasetSummary | null 
           <strong>{t.state[state]}.</strong> {state === "planned" || state === "late" || state === "changed" ? t.about[state](when(is.plan)) : t.about[state]}
         </p>
         <Differences list={differences} data={data} />
-        {approved && <p>{t.about.approved(when(approved))}</p>}
+        {approved && <p>{(state === "changed" ? t.about.approved : t.about.again)(when(approved))}</p>}
         {open && (
           <button type="button" className="link" onClick={open}>
             {t.show}
