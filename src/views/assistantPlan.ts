@@ -86,14 +86,15 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   return kept ? choices : null;
 }
 
-/** The columns of a step by key, each in its place in the form. */
+/** The columns of a step by key, each in its place in the form. Places that the analysis does not have can still hold columns of the one before it. */
 export function partsOf(choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
   const model = choices.kind === "mediation" || choices.kind === "moderation";
-  const list = (keys: string[]) => keys.filter(Boolean);
+  const { needsOutcome, needsGroup, minVariables } = needsOf(choices.kind) ?? needs(true, true, 1);
+  const list = (has: boolean, keys: string[]) => (has ? keys.filter(Boolean) : []);
   return {
-    outcome: list([choices.outcome]),
-    group: list([model ? choices.focal : choices.group]),
-    variables: list(choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen),
+    outcome: list(needsOutcome, [choices.outcome]),
+    group: list(needsGroup, [model ? choices.focal : choices.group]),
+    variables: list(minVariables > 0, choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen),
   };
 }
 
