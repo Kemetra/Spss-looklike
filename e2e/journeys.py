@@ -452,7 +452,7 @@ def supervisor(me, work, new):
     again(me, thesis, new, left)
     # Three columns or more in the name of an analysis of two: something of another analysis stuck to it.
     comma = me.say(", ", "، ")
-    return {"analyses named with columns that they do not have": [x for x in titles if len(x.split(comma)) > 2]}
+    assert titles and not [x for x in titles if len(x.split(comma)) > 2], titles
 
 
 def model(me, work, new):
