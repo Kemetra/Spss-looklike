@@ -1,0 +1,100 @@
+/**
+ * The words with which a thesis reports a result. A word that is not here and is no name of a saved result may be a
+ * variable that the app does not know, so a number beside it is not taken as checked. Words that are often a variable
+ * themselves, such as "trust", "support" or "performance", are left out on purpose.
+ */
+
+const list = (words: string) => new Set(words.split(/\s+/).filter(Boolean));
+
+const WHOLE = list(`
+  a an the this that these those it its they them their he she his her we our us i you your who whom whose which what each every both all any some no none not nor neither either one ones two three four five six seven eight nine ten
+  is are was were be been being am has have had having do does did done can could may might must shall should will would let us
+  and or but if then than so as because since while whereas although though however therefore thus hence also too only just even still yet again already very much more most less least many few several other others another same such own
+  of in on at by for from to into onto with without within between among amongst across over under above below through throughout during before after about around against toward towards per via up down out off near beyond upon apart along both
+  here there where when whether how why once now today first second third fourth fifth sixth seventh eighth ninth tenth last next further another whole entire total overall general main major minor alone together rather quite almost nearly fully partly partially largely mostly mainly clearly directly indirectly slightly highly strongly weakly moderately positively negatively respectively only simply finally lastly additionally moreover furthermore similarly likewise accordingly consequently surprisingly interestingly notably importantly
+  strong weak moderate medium large small high low higher lower highest lowest larger smaller greater greatest stronger weaker strongest weakest big bigger biggest little enough sufficient clear unclear good better best poor worse worst equal unequal similar alike different direct indirect positive negative inverse linear simple multiple single double new old usual ordinary common typical real actual true false right wrong exact likely unlikely possible apparent present absent known unknown remaining rest
+  people person persons individual individuals participant participants respondent respondents student students pupil pupils teacher teachers employee employees worker workers staff member members patient patients nurse nurses customer customers user users visitor visitors adult adults child children school schools university universities college colleges company companies hospital hospitals class classes year years month months week weeks day days
+  mean means average averages median mode sd se ci df n m r t f p b d v h u z w sig alpha beta kappa omega cronbach pearson spearman kendall welch student fisher levene tukey scheffe scheffé bonferroni holm games howell dunn cohen eta squared square squares adjusted anova ancova manova ols pls sem cfa efa htmt ave cr vif spss smartpls amos excel jasp
+  data dataset set answer answers item items question questions questionnaire survey scale scales score scores point points level levels unit units value values number numbers figure figures table tables row column amount size sizes rate rates ratio percent percentage share part parts portion proportion count counts frequency range interval intervals confidence limit limits bound bounds degree degrees freedom error errors standard deviation deviations variance variances variation variability residual residuals constant intercept slope slopes coefficient coefficients estimate estimates parameter weight weights loading loadings path paths route routes
+  study studies research thesis paper chapter section heading aim objective purpose hypothesis hypotheses null alternative test tests tested testing analysis analyses model models method procedure step steps block blocks stage phase result results finding findings outcome outcomes evidence conclusion interpretation theory literature sample samples population group groups category categories pair pairs case cases variable variables factor factors predictor predictors dependent independent mediator mediators moderator moderators mediating moderating mediation moderation covariate covariates construct constructs dimension dimensions domain subscale term terms
+  effect effects impact influence role relation relations relationship relationships association associations correlation correlations link links connection difference differences change changes gap gaps increase decrease gain rise fall drop interaction interactions prediction significance importance strength direction magnitude reliability consistency validity normality homogeneity
+  time times place places way ways order side line kind type form fact respect regard terms case contrast comparison line view words word example instance note hand addition
+  accept accepts accepted support supports supported lead leads led leading depend depends depended agree agrees agreed control controls controlled controlling express expressed rise rises risen raise raises raised
+  determination reliable reliably valid consistent high-order overall-model hence whereby namely approximately roughly exactly merely barely considerably substantially markedly noticeably marginally modestly statistically practically theoretically empirically jointly independently separately individually simultaneously
+  previous following current present former latter above-mentioned aforementioned said mentioned noted seen given shown listed stated discussed detailed tabulated
+  group-level first-year undergraduate graduate undergraduates graduates learners professionals citizens clients consumers managers leaders supervisors colleagues parents families households organisation organisations organization organizations institution institutions firm firms bank banks sector public private government governmental department departments faculty faculties city cities country countries region regions district urban rural
+  interviewed surveyed sampled answered completed participated selected randomly drawn collected gathered entered added removed excluded included retained kept
+  contrary expectation expectations largest smallest rate rated rates coded entered held
+  matter matters mattered chance rose extra inside itself themselves nothing reason reasons important close round row rows random main allow allows allowing partial scored scoring yes reached reach given giving gives give gave take takes taken taking make makes made making put puts keep keeps kept hold holds held holding go goes going went gone come comes came get gets got see sees seen saw look looks looked say says said tell tells told read reads use used using uses come tend tends tended need needs
+`);
+/** The start of words with many forms. A start that a variable can share, such as "lead" in "leadership", stands above as whole words instead. */
+const STARTS =
+  /^(?:account|analy[sz]|appear|assess|associat|assum|based|becam|becom|calculat|carr(?:y|ied)|caus|compar|comput|conclud|conduct|confirm|consist|contribut|correlat|correspond|decreas|demonstrat|describ|determin|differ|display|emerg|establish|estimat|examin|exceed|exert|exhibit|exist|expect|explain|explor|follow|found|find|hypothes|illustrat|includ|increas|indicat|influenc|interpret|investigat|measur|mediat|moderat|negativ|observ|obtain|occur|positiv|predict|present|prov(?:e|ed|es|en)$|rank|record|reduc|reflect|regress|reject|relat|remain|report|reveal|show|signific|statistic|suggest|summar|vari|verif|yield|insignific|nonsignific|unrelat|uncorrelat|approximat|averag|standardi[sz]|unstandardi[sz]|multivaria|bivaria|univaria|parametr|nonparametr|homosced|heterosced|robust|adjust)/;
+
+const WHOLE_AR = list(`
+  في من علي الي عن مع بين عند لدي حتي منذ خلال ضمن حول نحو ضد عبر فوق تحت امام بعد قبل اثناء دون بدون سوي غير الا ان انه انها انهم بان بانه لان لانه حيث اذ اذا لو لولا كي حين حينما عندما كلما بينما لكن لكنه لكنها اما او ام ثم بل كما كذلك ايضا فقط قد لقد سوف هل ما ماذا لا لم لن ليس ليست ليسوا
+  هذا هذه ذلك تلك هؤلاء اولئك الذي التي الذين اللذين اللتين اللاتي هو هي هم هما نحن كل كلا كلتا كلها كله جميع جميعها كافه بعض بعضها اي ايه احد احدي واحد واحده اثنان اثنين اثنتين ثلاثه اربعه خمسه سته سبعه ثمانيه تسعه عشره ذات ذو ذي نفس نفسه نفسها ذاته ذاتها مثل مثلا
+  كان كانت كانوا يكون تكون يكونون يكن تكن يكونوا اصبح اصبحت صار ظل مازال هناك هنا الان وهو وهي فهو فهي به بها بهم له لها لهم فيه فيها منه منها منهم عنه عنها عليه عليها اليه اليها معه معها بينهما بينهم بينها عنده عندها لدينا لديهم وفق وفقا تبعا طبقا نظرا بسبب نتيجه بناء عدم وجود وجوده وجودها حول
+  اول اولي ثان ثاني ثانيه ثالث ثالثه رابع رابعه خامس خامسه سادس سادسه سابع سابعه ثامن ثامنه تاسع تاسعه عاشر عاشره اخير اخيرا اخر اخري اخرين باقي بقيه سائر عام عامه عموما خاص خاصه اجمالي اجمالا كلي كليه وحده وحدها معا سويا تقريبا تماما جدا نسبيا جزئيا كليا مباشر مباشره
+  قوي قويه ضعيف ضعيفه كبير كبيره صغير صغيره عالي عاليه مرتفع مرتفعه منخفض منخفضه متوسط متوسطه معتدل اعلي اقل اكثر اكبر اصغر اقوي اضعف ادني اقصي افضل اسوا كاف كافيه كافي واضح واضحه بسيط بسيطه متعدد متعدده مختلف مختلفه متساو متساويا متشابه جديد جديده قديم معروف معتاد عادي حقيقي فعلي ممكن محتمل صحيح صحيحه ايجابي ايجابيا ايجابيه سلبي سلبيا سلبيه موجب موجبه سالب سالبه طردي طرديا طرديه عكسي عكسيا عكسيه خطي خطيه جوهري جوهريا جوهريه
+  شخص اشخاص فرد افراد ناس مشارك مشاركين مشاركون مستجيب مستجيبين مبحوث مبحوثين طالب طالبه طلاب طلبه طالبات تلاميذ تلميذ معلم معلمين معلمات معلمون مدرس مدرسين موظف موظفين موظفون موظفات عاملين عاملون عميل عملاء مريض مرضي ممرض ممرضين زائر زوار مدرسه مدارس جامعه جامعات كليه كليات شركه شركات مستشفي مستشفيات سنه سنوات سنوي عام اعوام شهر اشهر اسبوع يوم ايام
+  متوسط متوسطات حسابي وسيط منوال انحراف انحرافات معياري معياريه خطا اخطاء تباين تباينات قيمه قيم معامل معاملات نسبه نسب مئويه المائه المئه درجه درجات حريه مستوي مستويات حد حدود فتره فترات ثابت ميل مقدار مقادير حجم عدد اعداد تكرار تكرارات وزن اوزان رتب رتبه وحده وحدات نقطه نقاط مسار مسارات تشبع تشبعات بوتستراب الفا بيتا كرونباخ بيرسون سبيرمان كندال ولش ليفين توكي شيفيه بونفيروني هولم كوهين ايتا اوميغا كابا مربع كاي ف ت ر ب م ع ن د
+  دراسه دراسات بحث رساله فصل مبحث قسم هدف غرض فرض فرضيه فرضيات فروض صفري صفريه بديل بديله اختبار اختبارات تحليل تحليلات نموذج نماذج طريقه اسلوب خطوه خطوات مرحله نتيجه نتائج دليل ادله استنتاج عينه عينات مجتمع مجموعه مجموعات مجموعتين مجموعتان فئه فئات زوج ازواج حاله حالات متغير متغيرات متغيرين متغيران عامل عوامل مستقل مستقله تابع تابعه بعد ابعاد محور محاور مقياس مقاييس قياس قياسات قياسين فقره فقرات بند بنود عباره عبارات سؤال اسئله استبانه استبيان اجابه اجابات بيانات جدول شكل رقم ارقام قائمه برنامج
+  انحدار انحدارا اثر اثار تاثير تاثيرا تاثيرات دور علاقه علاقات علاقتان ارتباط ارتباطا ارتباطات ارتباطيه صله فرق فرقا فروق فروقا اختلاف اختلافا اختلافات تغير تغيرا تفاعل زياده نقص نقصان ارتفاع انخفاض تحسن قوه اتجاه دلاله داله دالا دال معنويه معنوي احصائيا احصائيه احصائي احصاء احتماليه احتمال اهميه ثبات صدق اتساق داخلي تجانس اعتداليه وساطه توسط تعديل تنبؤ تنبؤيه تنبؤا تفسير صالح لصالح
+  بلغ بلغت يبلغ تبلغ دل دلت يدل تدل تم يتم زاد زادت يزيد تزيد يزيدان قل قلت يقل تقل اكد اكدت يؤكد تؤكد ثبت ثبتت يثبت تثبت حسب حسبت حقق حققت دعمت قبلت نقبل تقبل رفضت نرفض ترفض قبول رفض عد يعد تعد يمكن وجد وجدت يوجد توجد نجد وصل وصلت يصل تصل سجل سجلت حصل حصلت جري اجري اجريت طبق طبقت يعني تعني يعكس تعكس يعود تعود يرجع ترجع يميل تميل يميلان يتجه تتجه يتفق تتفق مدعوم مدعومه يقابلها يقابله يبدو نري شمل شملت ضم ضمت يقع تقع يضرب تضرب
+  تحديد محدد تعزي يعزي عزو سابق سابقه تالي تاليه حالي حاليه مذكور مذكوره موضح موضحه مبين مبينه وارد وارده ادناه اعلاه يلاحظ نلاحظ جدير فيما يتعلق متعلق متعلقه خصوص تالي حسبما مرتبه مراتب محسوب محسوبه جدولي جدوليه معنويا مقبول مقبوله مناسب مناسبه جيد جيده ممتاز صادق صادقه متسق متسقه معني معناه مفاد وجه شكل صوره صفه تقديرات تقدير استجابه استجابات اراء نظر محل قيد ميداني ميدانيه تطبيقي تطبيقيه
+  مؤسسه مؤسسات منظمه منظمات بنك بنوك قطاع حكومي حكوميه اهلي اهليه حكومه وزاره محافظه محافظات مدينه مدن منطقه مناطق دوله دول ثانوي ثانويه ابتدائي ابتدائيه اعدادي اعداديه مديرين مديري مدير مشرفين مشرف اعضاء عضو هيئه تدريس اسر اسره اباء امهات مواطنين مستهلكين مستهلك
+  تنص ينص ترد يرد تفاصيل مشترك معروض خارج سبب اسباب توافق توافقا بعيدا بناء مره مرات دقيق ذي تثبيت مرجعي مرجعيه داخل صف صفوف عشوائي عشوائيا مهم مهمه مما كاملا اساسي زائد غالب بقدر قدر
+  اثرت اثرا مؤثر مؤثره زمن وقت مكان جانب شان ضوء صدد خلاف مقارنه بالمقارنه مقابل اضافه حساب مثال نعم توالي ترتيب ياتي جاء جاءت بمقدار
+`);
+const STARTS_AR = /^[وفل]?(?:س?[ياتن])?(?:رتبط|ترابط|تعلق|ختلف|تباين|ظهر|تضح|تبين|شير|شار|ساوي|تساوي|فسر|تنبا|تنبؤ|ؤثر|تاثر|سهم|ساهم|زداد|رتفع|نخفض|كشف|وضح|اوضح|ستخدم|ختبر|تراوح|توصل|تحقق|توقع|لاحظ|ستنتج|توسط|تغير|عتمد|ضاف|ضيف|قارن|عتبر|ستطيع|حتفظ|حتاج)/;
+
+/** Words that are also the names of answers and of groups, so that they are taken for such a name only between quotes. */
+const LOOSE = list(`
+  first second third fourth fifth sixth low middle high medium yes no other others none one two three four before after start end new old group score total level model result test time value mean number item question
+  اول اولي ثاني ثانيه ثالث ثالثه رابع رابعه خامس خامسه سادس منخفض متوسط مرتفع عالي نعم لا اخري غير قبل بعد جديد قديم مجموعه درجه مجموع كلي مستوي نموذج نتيجه اختبار زمن وقت قيمه رقم سؤال فقره
+`);
+
+/** Ordinary words that name a column when groups are told apart "by" them: "it differed by study year". */
+const GROUPING = list(`
+  year years class classes grade school schools university college faculty department sector region city country hospital company bank organisation organization
+  سنه عام صف مدرسه جامعه كليه قسم قطاع منطقه محافظه مدينه دوله مستشفي شركه بنك مؤسسه مرحله وظيفه
+`);
+const isGrouping = (word: string) => formsOf(word).some((w) => GROUPING.has(w));
+const BY = /(?<!\p{L})(?:by|according to|depending on|تبعا|وفقا|حسب|باختلاف|تعزي(?: الي)?)\s(?:(?:the|their|متغير|لمتغير)\s)?(?:\p{L}+\s)?$/u;
+/** Whether a word names what the groups are told apart by, after what stands before it. */
+export const isGroupedBy = (before: string, word: string) => isGrouping(word) && BY.test(before);
+
+/** Words that say nothing about which column is meant. */
+const FILLERS = list("the a an of and or in to for with on by mean average score scores total scale متوسط متوسطات درجه درجات محور مجموع كلي كليه مقياس بعد في من علي الي عن مع و");
+/** One name for the words that thesis and file use for the same groups. */
+const SAME: Record<string, string> = {
+  women: "female", woman: "female", females: "female", girls: "female", girl: "female", men: "male", man: "male", males: "male", boys: "male", boy: "male", sex: "gender",
+  اناث: "انثي", نساء: "انثي", بنات: "انثي", طالبات: "انثي", ذكور: "ذكر", رجال: "ذكر", بنين: "ذكر", جنس: "نوع",
+};
+const alias = (word: string) => SAME[word] ?? word;
+
+/** What is left of a word without its ending, when that is long enough to know it again. */
+const ENDINGS = /(?<=\p{L}{4})(?:'s|es|s)$|(?<=[\u0600-\u06ff]{3})(?:هما|هم|ها|نا|ات|ين|ون|ان|يه|ه|ا|ي)$/u;
+/** The forms that a word can have: with and without the letters that Arabic joins to it, and without its ending. */
+export function formsOf(word: string): string[] {
+  const starts = [word];
+  const add = (w: string) => w.length > 1 && !starts.includes(w) && starts.push(w);
+  for (const letters of [/^[وف]/, /^(?:لل|[بلك])/, /^ال/]) for (const w of [...starts]) if (letters.test(w)) add(w.replace(letters, ""));
+  return [...new Set(starts.flatMap((w) => [w, w.replace(ENDINGS, ""), w.replace(/ت(?:ه|ها|هم|هما|نا)$/, "ه")]).map(alias))].filter((w) => w.length > 1 || w === word);
+}
+
+/** The words of a name that count, each in its forms. */
+export function wordsOfName(tokens: string[]): string[][] {
+  const bare = tokens.map((w) => alias(w.replace(/^ال(?=\p{L}{3})/u, "")));
+  const own = bare.filter((w) => w.length > 1 || /\p{N}/u.test(w)).filter((w) => !FILLERS.has(w));
+  return (own.length > 0 ? own : bare).map((w) => [...new Set([w, alias(w.replace(ENDINGS, ""))])]);
+}
+export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));
+export const isReportWord = (word: string) => {
+  const forms = formsOf(word);
+  return forms.some((w) => WHOLE.has(w) || WHOLE_AR.has(w) || STARTS.test(w)) || (/[\u0600-\u06ff]/.test(word) && forms.some((w) => STARTS_AR.test(w)));
+};
+
+/** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
+export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|goodness of fit|model fit|internal consistency/gu;

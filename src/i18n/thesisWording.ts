@@ -9,7 +9,7 @@ import { methodName } from "./plannedMethods";
 
 const en = {
   title: "What the text says",
-  hint: "The app looks for five things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, words of cause where the result is only a relationship, and statistics such as r = 0.37 in a sentence.",
+  hint: "The app looks for five things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, words of cause where the result is only a relationship, and the numbers of your tests in a sentence: r, t, F, B, β, p, R², averages and Cronbach’s alpha. A number counts as fitting only when your results have it for the variables that the sentence names.",
   read: (parts: string) => `Parts that were read: ${parts}. Introductions, earlier studies and references are left out.`,
   parts: { abstract: "abstract", method: "method", results: "results", discussion: "discussion", conclusion: "conclusion" } as Record<PartKind, string>,
   noParts: "The text was not checked, because no heading such as Abstract, Method or Results was found. Give the headings a heading style in Word, save the file, then read it again.",
@@ -39,6 +39,11 @@ const en = {
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
   numberOld: (said: string, now: string) => `${said} came from the data before it changed. The result is now: ${now}.`,
   numberAgain: (said: string) => `${said} came from data that has changed. Run its analysis again.`,
+  numberElsewhere: (said: string, owner: string, names: string) => `Your results have ${said} for ${owner}, and not for ${names}.`,
+  numberHere: (names: string, now: string) => `For ${names} your results give: ${now}.`,
+  numberOpen: (said: string, owner: string) => `Your results have ${said} for ${owner}. The sentence does not say clearly that it means this.`,
+  numberWhole: (said: string, owner: string) => `Your results have ${said} for all factors of the model of ${owner} together. The sentence does not say clearly that it means this.`,
+  numberUnclear: (said: string) => `The app cannot tell which of your results this belongs to: ${said}.`,
   noSource: (said: string) => `No saved result gives ${said}. It may come from another program or from a result that is not in the list.`,
   doubt: {
     number: "The app cannot tell which hypothesis this is. It knows the number of a hypothesis only when the file writes the number and the text of the hypothesis together, as in your results chapter in the app.",
@@ -49,7 +54,7 @@ const en = {
 
 const ar: typeof en = {
   title: "ما يقوله النص",
-  hint: "يبحث البرنامج عن خمسة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، وكلمات السبب حيث النتيجة علاقة فقط، والقيم الإحصائية داخل الجمل مثل ر = 0.37.",
+  hint: "يبحث البرنامج عن خمسة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، وكلمات السبب حيث النتيجة علاقة فقط، وأرقام اختباراتك داخل الجمل: ر وت وف وB وβ وp وR² والمتوسطات ومعامل ألفا. ولا يُعد الرقم موافقًا إلا إذا كان في نتائجك للمتغيرات التي تذكرها الجملة.",
   read: (parts) => `الأجزاء التي قرأناها: ${parts}. ولا نفحص المقدمات والدراسات السابقة والمراجع.`,
   parts: { abstract: "الملخص", method: "المنهج", results: "النتائج", discussion: "المناقشة", conclusion: "الخاتمة" },
   noParts: "لم نفحص النص، لأننا لم نجد عنوانًا مثل الملخص أو المنهج أو النتائج. اجعل العناوين بنمط عنوان في Word، واحفظ الملف، ثم اقرأه من جديد.",
@@ -78,6 +83,11 @@ const ar: typeof en = {
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
   numberOld: (said, now) => `${said} من البيانات قبل أن تتغيّر. والنتيجة الآن: ${now}.`,
   numberAgain: (said) => `${said} من بيانات تغيّرت بعد ذلك. شغّل تحليله من جديد.`,
+  numberElsewhere: (said, owner, names) => `${said} في نتائجك خاص بـ${owner}، وليس بـ${names}.`,
+  numberHere: (names, now) => `وتعطي نتائجك لـ${names}: ${now}.`,
+  numberOpen: (said, owner) => `${said} في نتائجك خاص بـ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
+  numberWhole: (said, owner) => `${said} في نتائجك خاص بكل العوامل معًا في نموذج ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
+  numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
   noSource: (said) => `لا توجد نتيجة محفوظة تعطي ${said}. قد تكون من برنامج آخر أو من نتيجة غير موجودة في القائمة.`,
   doubt: {
     number: "لا يستطيع البرنامج أن يعرف أي فرضية هذه. فهو يعرف رقم الفرضية فقط عندما يكتب الملف رقمها ونصها معًا، كما في فصل النتائج داخل البرنامج.",
@@ -98,7 +108,15 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
   if (about.kind === "number") {
     const said = ltr(about.said);
     if (state === "old") return about.now ? t.numberOld(said, ltr(about.now)) : t.numberAgain(said);
-    return about.now ? t.number(said, ltr(about.now)) : t.noSource(said);
+    const now = about.now && ltr(about.now);
+    const here = now && about.names ? ` ${t.numberHere(quoted(about.names, locale), now)}` : "";
+    if (state === "unknown") {
+      if (!about.owner) return t.noSource(said) + here;
+      if (about.owner.length === 0) return t.numberUnclear(said) + here;
+      return (about.whole ? t.numberWhole : t.numberOpen)(said, quoted(about.owner, locale));
+    }
+    if (about.owner && about.names) return t.numberElsewhere(said, quoted(about.owner, locale), quoted(about.names, locale)) + here;
+    return now ? t.number(said, now) : t.noSource(said);
   }
   if (about.kind === "people") {
     const [least, most] = [about.now[0], about.now[about.now.length - 1]];
