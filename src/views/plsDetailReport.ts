@@ -147,6 +147,9 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
   const htmt = find("htmt");
   const shape = htmt && htmt.rows.length > 1 ? square(htmt, "htmt", true, tools) : null;
   if (shape) tables.push({ id: "htmt_square", title: L(["HTMT: every pair of axes", "مؤشر HTMT لكل محورين"]), ...shape });
+  const htmt2 = find("htmt2");
+  const second = htmt2 && htmt2.rows.length > 1 ? square(htmt2, "htmt2", true, tools) : null;
+  if (second) tables.push({ id: "htmt2_square", title: L(["HTMT2: every pair of axes", "مؤشر HTMT2 لكل محورين"]), ...second });
 
   const strength = new Map<string, number | null>();
   for (const t of result.tables) {

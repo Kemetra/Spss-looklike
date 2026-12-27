@@ -124,7 +124,7 @@ pls_solve <- function(R, m, like = NULL) {
   one <- diag(length(m$lv))
   total <- solve.default(one - B) - one
   dimnames(total) <- dimnames(B)
-  list(W = W, L = L, C = C, B = B, r2 = r2, vif = vif, total = total, htmt = pls_htmt(R, m))
+  list(W = W, L = L, C = C, B = B, r2 = r2, vif = vif, total = total, htmt = pls_htmt(R, m), htmt2 = pls_htmt2(R, m))
 }
 
 # HTMT: Henseler, Ringle & Sarstedt (2015), with absolute correlations. A single item is its own
@@ -135,6 +135,35 @@ pls_htmt <- function(R, m) {
   size <- colSums(m$member)
   within <- ifelse(size > 1, (diag(sums) - size) / (size * pmax(size - 1, 1)), 1)
   sums / outer(size, size) / sqrt(outer(within, within))
+}
+
+# HTMT2: Roemer, Schuberth & Henseler (2021). Geometric means take the place of the averages, so the
+# items of an axis need not all load equally. One correlation of zero makes a geometric mean zero:
+# between two axes the ratio is then 0, and inside an axis there is nothing to divide by.
+pls_htmt2 <- function(R, m) {
+  A <- abs(R)
+  # What rounding leaves of a zero would otherwise count as a tiny correlation.
+  gone <- A < 1e-12
+  A[gone] <- 1
+  size <- colSums(m$member)
+  pairs <- outer(size, size)
+  # The logarithm of 1 is 0, so an item with itself adds nothing.
+  sums <- crossprod(m$member, log(A) %*% m$member)
+  zeros <- crossprod(m$member, gone %*% m$member) > 0
+  within <- diag(sums) / pmax(size * (size - 1), 1)
+  within[diag(zeros)] <- NA
+  ratio <- exp(sums / pairs - outer(within, within, "+") / 2)
+  ratio[zeros & !is.na(ratio)] <- 0
+  ratio
+}
+
+# The interval of an HTMT2. Some samples can lack it, see above; when more than half do, there is none.
+htmt2_interval <- function(value, x) {
+  drawn <- length(x)
+  x <- x[is.finite(x)]
+  if (is.na(value) || length(x) < max(2, drawn / 2)) return(list(boot_se = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
+  ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
 }
 
 route_product <- function(B, route) prod(B[cbind(route[-length(route)], route[-1L])])
@@ -197,7 +226,7 @@ pls <- function(data) {
     list(
       paths = s$B[arrows], loadings = s$L[inside], weights = s$W[inside],
       routes = vapply(all_routes, function(r) route_product(s$B, r), 0),
-      indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs],
+      indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs], htmt2 = s$htmt2[pairs],
       r2 = unname(s$r2),
       # Cohen's f2: the R2 that is lost without an arrow, over what stays unexplained.
       f2 = s$B[arrows]^2 / s$vif[arrows] / (1 - unname(s$r2[results])),
@@ -280,6 +309,9 @@ pls <- function(data) {
     }
     for (i in seq_len(nrow(pairs))) {
       do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), interval("htmt", i)))
+    }
+    for (i in seq_len(nrow(pairs))) {
+      do.call(put, c(list("htmt2", ref(pairs[i, ]), htmt2 = whole$htmt2[[i]]), htmt2_interval(whole$htmt2[[i]], sampled$htmt2[, i])))
     }
     for (v in keys) do.call(put, c(list("cross_loadings", v), as.list(s$L[v, ])))
   }

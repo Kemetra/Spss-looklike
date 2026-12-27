@@ -4,8 +4,8 @@ Every analysis that a person can choose, what its numbers were compared with, an
 
 Two kinds of comparison stand behind each row:
 
-- **Stored values**: 599 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 140,953 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Stored values**: 600 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
+- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 141,194 numbers of the app agree with the other side. The app itself uses none of these programs.
 
 **How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
@@ -23,8 +23,8 @@ Two kinds of comparison stand behind each row:
 | `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire` | 1,624 (by hand) |
 | `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
-| `pls` | PASS | 18 Python | 11,255 (plspm; samples, hidden people and groups by hand, same draws) |
-| `sem` | PASS | 19 printed AMOS output, 21 Python | 6,466 (lavaan, semTools) |
+| `pls` | PASS | 18 Python | 11,420 (plspm, semTools; samples, hidden people and groups by hand, same draws) |
+| `sem` | PASS | 19 printed AMOS output, 21 Python | 6,542 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 3,267 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
 | `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,045 (stats, car, effectsize, coin) |
@@ -102,7 +102,7 @@ At least one column of each of these tables has no stored value and no counterpa
 | `must_have` | 6 of 6 | `must_cells`, `must_edges`, `must_effects`, `must_levels`, `must_line`, `must_steps` |
 | `nested` | 3 of 6 | `nested_model`, `nested_ordinary`, `place_share` |
 | `partial` | 1 of 1 | `partial_pairs` |
-| `pls` | 56 of 78 | `pls_answers`, `pls_answers_100`, `pls_answers_standard`, `pls_axis_levels`, `pls_fit_boot`, `pls_group_paths`, `pls_group_sizes`, `pls_htmt_boot`, `pls_indirect_boot`, `pls_item_importance`, `pls_item_left`, `pls_item_left_joined`, `pls_item_left_seen`, `pls_item_levels`, `pls_item_vif_boot`, `pls_item_weights`, `pls_items_covariance`, `pls_items_estimated`, `pls_items_joined`, `pls_items_saturated`, `pls_items_seen`, `pls_joined`, `pls_joined_boot`, `pls_least`, `pls_loadings_boot`, `pls_paths_100`, `pls_paths_boot`, `pls_predict_axes_given`, `pls_predict_axes_left`, `pls_predict_axes_left_seen`, `pls_predict_axes_seen`, `pls_predict_axes_spread`, `pls_predict_items`, `pls_predict_items_left`, `pls_predict_items_left_seen`, `pls_predict_items_seen`, `pls_predict_items_spread`, `pls_quality`, `pls_result_left`, `pls_result_left_joined`, `pls_result_left_seen`, `pls_rounds`, `pls_scores`, `pls_scores_100`, `pls_scores_seen`, `pls_settings`, `pls_spread`, `pls_total_100`, `pls_total_boot`, `pls_total_indirect`, `pls_total_indirect_boot`, `pls_total_spread`, `pls_vif_boot`, `pls_weights`, `pls_weights_boot`, `pls_weights_spread` |
+| `pls` | 56 of 79 | `pls_answers`, `pls_answers_100`, `pls_answers_standard`, `pls_axis_levels`, `pls_fit_boot`, `pls_group_paths`, `pls_group_sizes`, `pls_htmt_boot`, `pls_indirect_boot`, `pls_item_importance`, `pls_item_left`, `pls_item_left_joined`, `pls_item_left_seen`, `pls_item_levels`, `pls_item_vif_boot`, `pls_item_weights`, `pls_items_covariance`, `pls_items_estimated`, `pls_items_joined`, `pls_items_saturated`, `pls_items_seen`, `pls_joined`, `pls_joined_boot`, `pls_least`, `pls_loadings_boot`, `pls_paths_100`, `pls_paths_boot`, `pls_predict_axes_given`, `pls_predict_axes_left`, `pls_predict_axes_left_seen`, `pls_predict_axes_seen`, `pls_predict_axes_spread`, `pls_predict_items`, `pls_predict_items_left`, `pls_predict_items_left_seen`, `pls_predict_items_seen`, `pls_predict_items_spread`, `pls_quality`, `pls_result_left`, `pls_result_left_joined`, `pls_result_left_seen`, `pls_rounds`, `pls_scores`, `pls_scores_100`, `pls_scores_seen`, `pls_settings`, `pls_spread`, `pls_total_100`, `pls_total_boot`, `pls_total_indirect`, `pls_total_indirect_boot`, `pls_total_spread`, `pls_vif_boot`, `pls_weights`, `pls_weights_boot`, `pls_weights_spread` |
 | `prediction` | 1 of 3 | `prediction_groups` |
 | `profiles` | 3 of 9 | `profile_fit`, `profile_test`, `profile_z` |
 | `published` | 6 of 6 | `meta_common`, `meta_model`, `meta_small`, `meta_spread`, `meta_studies`, `meta_without` |
@@ -110,7 +110,7 @@ At least one column of each of these tables has no stored value and no counterpa
 | `recipes` | 2 of 9 | `recipe_parts`, `recipe_sets` |
 | `regression` | 1 of 5 | `coefficients` |
 | `repeated` | 1 of 14 | `repeated_mauchly` |
-| `sem` | 37 of 38 | `fornell_larcker`, `htmt`, `sem_add_errors`, `sem_add_loadings`, `sem_all_errors`, `sem_all_loadings`, `sem_answers`, `sem_axes_covariance`, `sem_axes_joined`, `sem_axes_robust`, `sem_errors_covariance`, `sem_errors_robust`, `sem_fit_all`, `sem_items_covariance`, `sem_items_given`, `sem_items_given_joined`, `sem_items_joined`, `sem_items_seen`, `sem_left`, `sem_left_joined`, `sem_loadings`, `sem_loadings_robust`, `sem_mardia`, `sem_normality`, `sem_paths`, `sem_paths_robust`, `sem_quality`, `sem_quality_two`, `sem_r2`, `sem_rounds`, `sem_scores_bartlett`, `sem_scores_berge`, `sem_scores_thurstone`, `sem_settings`, `sem_test`, `sem_unknowns`, `sem_variances` |
+| `sem` | 38 of 39 | `fornell_larcker`, `htmt`, `htmt2`, `sem_add_errors`, `sem_add_loadings`, `sem_all_errors`, `sem_all_loadings`, `sem_answers`, `sem_axes_covariance`, `sem_axes_joined`, `sem_axes_robust`, `sem_errors_covariance`, `sem_errors_robust`, `sem_fit_all`, `sem_items_covariance`, `sem_items_given`, `sem_items_given_joined`, `sem_items_joined`, `sem_items_seen`, `sem_left`, `sem_left_joined`, `sem_loadings`, `sem_loadings_robust`, `sem_mardia`, `sem_normality`, `sem_paths`, `sem_paths_robust`, `sem_quality`, `sem_quality_two`, `sem_r2`, `sem_rounds`, `sem_scores_bartlett`, `sem_scores_berge`, `sem_scores_thurstone`, `sem_settings`, `sem_test`, `sem_unknowns`, `sem_variances` |
 | `shake` | 2 of 2 | `shake`, `shake_choices` |
 | `steadiness` | 2 of 4 | `halves`, `omega` |
 | `theories` | 3 of 5 | `theory_factors`, `theory_prior`, `theory_ratio` |

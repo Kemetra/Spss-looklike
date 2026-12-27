@@ -6,6 +6,8 @@
 # both, so what could be added is taken from the model that divides by n, and its chi-square is put on n - 1. The robust
 # errors come from estimator MLR.
 gaps_cfa <- function() {
+  # Whether the axes are apart rests on the answers alone, not on the model.
+  for (second in c(FALSE, TRUE)) { v <- semTools::htmt("A =~ i1 + i2 + i3\nB =~ i4 + i5 + i6", cc(I), htmt2 = second)[2, 1]; if (second) put("cfa", "htmt2", "A|B", htmt2 = v) else put("cfa", "htmt", "A|B", htmt = v) }
   d <- cc(I); model <- paste0(two_axes(d), "\nB~A"); m <- search(model, d); n <- nrow(d)
   # What could be added hangs on the slope at the solution, which magnifies where lavaan stopped. So the solution is settled
   # to the last digit by scoring, and slope and change are worked out there; lavaan's own chi-square stands beside them.

@@ -269,6 +269,10 @@ def pls(rows, check):
     a, b = (blocks[j] for j in k if not parts[j].get("formative"))
     inside = lambda m: np.abs(np.corrcoef(m.T))[np.triu_indices(m.shape[1], 1)].mean()
     out["htmt", 0, "htmt"] = np.abs(a.T @ b / (n - 1)).mean() / np.sqrt(inside(a) * inside(b))
+    # The same with geometric means (Roemer, Schuberth and Henseler, 2021).
+    middle = lambda x: stats.gmean(np.abs(x), axis=None)
+    inside = lambda m: middle(np.corrcoef(m.T)[np.triu_indices(m.shape[1], 1)])
+    out["htmt2", 0, "htmt2"] = middle(a.T @ b / (n - 1)) / np.sqrt(inside(a) * inside(b))
     return out
 
 

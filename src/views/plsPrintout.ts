@@ -51,7 +51,7 @@ const MOST_MAPPED = 40;
 
 export function describePrintout(result: DataAnalysisResult, tools: Tools): Printed {
   const { label, format, whole } = tools;
-  const { made, L, of, column, route, axes, matrix, list, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, isPrintedPair);
+  const { made, L, of, column, route, axes, matrix, list, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, (table) => table === "htmt2" || isPrintedPair(table));
   const { figures } = made;
   const { structure } = result;
   if (result.analysis !== "pls" || !structure) return made;
@@ -195,6 +195,7 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
   forest("loadings_forest", of("pls_loadings"), "loading", ["Outer loadings", "تشبعات الفقرات"], 0.7, REACHED, LOADING_GUIDE);
   forest("weights_forest", [...of("pls_item_weights"), ...of("pls_weights")], "weight_b", ["Outer weights", "أوزان الفقرات"], 0, RANGE);
   forest("htmt_forest", of("pls_htmt_boot"), "b", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
+  forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
 
   bars("alpha_bars", "pls_quality", "alpha_std", ["Cronbach's alpha", "ألفا كرونباخ"], MEETS, 0.7);
   bars("rho_a_bars", "pls_quality", "rho_a", ["Composite reliability (rho_A)", "الثبات المركب (rho_A)"], MEETS, 0.7);

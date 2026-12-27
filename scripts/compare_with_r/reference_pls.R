@@ -43,6 +43,9 @@ pls_numbers <- function(Z, s) {
   for (l in names(PLS$blocks)) for (v in PLS$blocks[[l]]) { out[paste("loadings", v)] <- L[v, l]; out[paste("weights", v)] <- s$w[[l]][match(v, PLS$blocks[[l]])] }
   A <- abs(crossprod(Z)) / n1; within <- function(l) { b <- PLS$blocks[[l]]; if (length(b) < 2) 1 else mean(A[b, b][lower.tri(diag(length(b)))]) }
   for (p in list(c("A", "B"), c("A", "Y"), c("B", "Y"))) out[paste0("htmt ", p[1], "|", p[2])] <- mean(A[PLS$blocks[[p[1]]], PLS$blocks[[p[2]]]]) / sqrt(within(p[1]) * within(p[2]))
+  # HTMT2 (Roemer, Schuberth and Henseler, 2021): geometric means. Without any correlation between two items of one axis there is none.
+  middle <- function(x) if (any(x < 1e-12)) 0 else exp(mean(log(x))); inner <- function(l) { b <- PLS$blocks[[l]]; if (length(b) < 2) 1 else middle(A[b, b][lower.tri(diag(length(b)))]) }
+  for (p in list(c("A", "B"), c("A", "Y"), c("B", "Y"))) { under <- inner(p[1]) * inner(p[2]); out[paste0("htmt2 ", p[1], "|", p[2])] <- if (under == 0) NA else middle(A[PLS$blocks[[p[1]]], PLS$blocks[[p[2]]]]) / sqrt(under) }
   out["routes A|B|Y"] <- out[["paths A|B"]] * out[["paths B|Y"]]
   out["total A|Y"] <- out[["paths A|Y"]] + out[["routes A|B|Y"]]
   unlist(out)
@@ -70,6 +73,8 @@ pls_quality <- function(e, d) {
   put("pls", "fornell_larcker", "A", A = sqrt(x[["ave A"]])); put("pls", "fornell_larcker", "B", A = cor(S$A, S$B), B = sqrt(x[["ave B"]])); put("pls", "fornell_larcker", "Y", A = cor(S$A, S$Y), B = cor(S$B, S$Y))
   put("pls", "htmt", "A|B", htmt = semTools::htmt("A =~ i1 + i2 + i3\nB =~ i4 + i5 + i6", d, htmt2 = FALSE)[2, 1])
   for (p in c("A|Y", "B|Y")) put("pls", "htmt", p, htmt = x[[paste("htmt", p)]])
+  put("pls", "htmt2", "A|B", htmt2 = semTools::htmt("A =~ i1 + i2 + i3\nB =~ i4 + i5 + i6", d, htmt2 = TRUE)[2, 1])
+  for (p in c("A|Y", "B|Y")) put("pls", "htmt2", p, htmt2 = x[[paste("htmt2", p)]])
   for (l in c("B", "Y")) { m <- lm(reformulate(PLS$causes[[l]], l), S); k <- length(PLS$causes[[l]]); put("pls", "pls_r2", l, r2 = summary(m)$r.squared, adj_r2 = summary(m)$adj.r.squared, bic = n * log(sum(resid(m)^2) / n) + (k + 1) * log(n)) }
   m <- lm(Y ~ A + B + C, S); v <- car::vif(m); for (f in c("A", "B", "C")) put("pls", "pls_paths", paste0(f, "|Y"), b = coef(m)[[f]], vif = v[[f]], f2 = drop1(m)[f, "Sum of Sq"] / sum(resid(m)^2))
   m <- lm(B ~ A, S); put("pls", "pls_paths", "A|B", b = coef(m)[["A"]], vif = 1, f2 = drop1(m)["A", "Sum of Sq"] / sum(resid(m)^2))
@@ -97,12 +102,14 @@ pls_samples <- function(e) {
   same_draws(20251225); n <- e$n; all <- vector("list", 5000)
   for (i in 1:5000) { rows <- sample.int(n, n, TRUE); X <- e$Z[rows, ]; if (any(apply(X, 2, sd) < 1e-8)) next; Z <- unit(X); s <- lohmoeller(Z, e$s$w, 1e-9); if (!is.null(s)) all[[i]] <- pls_numbers(Z, s) }
   B <- do.call(rbind, all); q <- function(x, p) quantile(x, p, type = 6, names = FALSE)
-  usual <- function(table, row, name, test = TRUE) { x <- B[, name]; v <- e$x[[name]]; if (sd(x) < 1e-10) return(); put("plsb", table, row, boot_se = sd(x), boot_low = q(x, .025), boot_high = q(x, .975)); if (test) put("plsb", table, row, t = v / sd(x), p = 2 * pnorm(-abs(v / sd(x)))) }
+  usual <- function(table, row, name, test = TRUE) { x <- B[, name]; if (startsWith(name, "htmt2")) x <- x[!is.na(x)]; # some samples have none
+    v <- e$x[[name]]; if (sd(x) < 1e-10) return(); put("plsb", table, row, boot_se = sd(x), boot_low = q(x, .025), boot_high = q(x, .975)); if (test) put("plsb", table, row, t = v / sd(x), p = 2 * pnorm(-abs(v / sd(x)))) }
   more <- function(table, row, name) { x <- B[, name]; v <- e$x[[name]]; z <- qnorm(mean(x < v)); usual(table, row, name, FALSE); put("plsb", table, row, b = v, boot_mean = mean(x), bias = mean(x) - v, bc_low = q(x, pnorm(2 * z + qnorm(.025))), bc_high = q(x, pnorm(2 * z + qnorm(.975)))) }
   for (p in vapply(PLS_ARROWS, paste, "", collapse = "|")) { usual("pls_paths", p, paste("paths", p)); more("pls_paths_boot", p, paste("paths", p)); more("pls_f2_boot", p, paste("f2", p)) }
   for (l in c("A", "B")) for (v in PLS$blocks[[l]]) { usual(paste0("pls_loadings@", l), v, paste("loadings", v)); usual(paste0("pls_item_weights@", l), v, paste("weights", v)); put("plsb", paste0("pls_loadings@", l), v, loading = e$x[[paste("loadings", v)]]) }
   for (v in PLS$blocks$C) { usual("pls_weights@C", v, paste("weights", v)); put("plsb", "pls_weights@C", v, weight_b = e$x[[paste("weights", v)]], loading = e$x[[paste("loadings", v)]]) }
   for (p in c("A|B", "A|Y", "B|Y")) usual("htmt", p, paste("htmt", p), FALSE)
+  for (p in c("A|B", "A|Y", "B|Y")) usual("htmt2", p, paste("htmt2", p), FALSE)
   for (l in c("B", "Y")) more("pls_r2_boot", l, paste("r2", l))
   for (k in c("alpha_std", "rho_c", "ave")) for (l in c("A", "B")) more(paste0("pls_quality_boot@", k), l, paste(k, l))
   usual("pls_indirect", "A|B|Y", "routes A|B|Y", FALSE); put("plsb", "pls_indirect", "A|B|Y", b = e$x[["routes A|B|Y"]]); usual("pls_total", "A|Y", "total A|Y", FALSE); put("plsb", "pls_total", "A|Y", b = e$x[["total A|Y"]])

@@ -135,6 +135,7 @@ const TABLES: Record<string, Pair> = {
   pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
   fornell_larcker: ["Discriminant validity: Fornell-Larcker", "الصدق التمايزي: معيار فورنل-لاركر"],
   htmt: ["Discriminant validity: HTMT", "الصدق التمايزي: مؤشر HTMT"],
+  htmt2: ["Discriminant validity: HTMT2", "الصدق التمايزي: مؤشر HTMT2"],
   cross_loadings: ["Cross-loadings", "التشبعات المتقاطعة"],
   pls_r2: ["What the model explains", "ما يفسره النموذج"],
   pls_paths: ["Direct relationships (path coefficients)", "العلاقات المباشرة (معاملات المسار)"],
@@ -176,7 +177,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
 const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
-  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
+  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
@@ -334,6 +335,7 @@ const WORDS: Record<string, Pair> = {
   loading: ["Loading", "التشبع"],
   weight_b: ["Weight", "الوزن"],
   htmt: ["HTMT", "HTMT"],
+  htmt2: ["HTMT2", "HTMT2"],
   f2: ["f²", "حجم الأثر f²"],
   path_b: ["Path coefficient", "معامل المسار"],
   route_b: ["Value (standardised)", "القيمة (معيارية)"],
@@ -893,9 +895,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       }
     }
     const htmt = find("htmt");
+    // The same question without the assumption that all items of an axis load equally.
+    const second = find("htmt2");
+    const pairs = (t: ResultTable | undefined, is: (row: number) => boolean) => t?.rows.flatMap((r, i) => (is(i) ? [r.label.names.map(quote).join(locale === "ar" ? " و" : " and ")] : [])) ?? [];
+    const over = pairs(second, (i) => (at(second, i, "htmt2") ?? 0) > HIGH_HTMT);
+    const maybe = pairs(second, (i) => (at(second, i, "htmt2") ?? 0) <= HIGH_HTMT && (at(second, i, "boot_high") ?? 0) > HIGH_HTMT);
+    const sayOver = (names: string[]) =>
+      names.length > 0 && say(`HTMT2, which does not assume that all items of an axis load equally, is above 0.90 for: ${names.join("; ")}.`, `مؤشر HTMT2، الذي لا يفترض تساوي تشبعات فقرات المحور، أعلى من ${ltr("0.90", locale)} في: ${names.join("؛ ")}.`);
     const close = htmt?.rows.filter((_, i) => (at(htmt, i, "htmt") ?? 0) > HIGH_HTMT).map((r) => r.label.names.map(quote).join(locale === "ar" ? " و" : " and ")) ?? [];
     if (close.length > 0) {
       say(`People's answers hardly tell these axes apart (HTMT above 0.90): ${close.join("; ")}.`, `إجابات الناس لا تكاد تفرّق بين هذه المحاور (HTMT أعلى من ${ltr("0.90", locale)}): ${close.join("؛ ")}.`);
+      sayOver(over.filter((name) => !close.includes(name)));
     } else if (htmt) {
       const both = (names: string[]) => names.map(quote).join(locale === "ar" ? " و" : " and ");
       const unsure = htmt.rows.flatMap((r, i) => ((at(htmt, i, "boot_high") ?? 0) > HIGH_HTMT ? [both(r.label.names)] : []));
@@ -905,11 +915,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       const mixed = (square?.rows ?? []).flatMap((r, i) =>
         square!.rows.slice(0, i).flatMap((other, j) => (Math.abs(at(square, i, other.label.key) ?? 0) >= Math.min(own[i], own[j]) ? [both([...other.label.names, ...r.label.names])] : [])),
       );
-      if (unsure.length + mixed.length === 0) {
+      if (unsure.length + mixed.length + over.length + maybe.length === 0) {
         const intervals = htmt.rows.some((_, i) => at(htmt, i, "boot_high") !== null);
+        // A pair without an HTMT2 is not one that passed it.
+        const and2 = second !== undefined && second.rows.every((_, i) => at(second, i, "htmt2") !== null);
         say(
-          `The axes are different from one another: every HTMT${intervals ? " and its interval" : ""} is at most 0.90${square ? ", and each axis shares more with its own items than with another axis" : ""}.`,
-          `المحاور متمايزة عن بعضها: كل قيم HTMT${intervals ? " وفترات ثقتها" : ""} لا تزيد عن ${ltr("0.90", locale)}${square ? "، وما يشترك فيه كل محور مع فقراته أكبر مما يشترك فيه مع أي محور آخر" : ""}.`,
+          `The axes are different from one another: every HTMT${and2 ? " and HTMT2" : ""}${intervals ? " and its interval" : ""} is at most 0.90${square ? ", and each axis shares more with its own items than with another axis" : ""}.`,
+          `المحاور متمايزة عن بعضها: كل قيم HTMT${and2 ? " وHTMT2" : ""}${intervals ? " وفترات ثقتها" : ""} لا تزيد عن ${ltr("0.90", locale)}${square ? "، وما يشترك فيه كل محور مع فقراته أكبر مما يشترك فيه مع أي محور آخر" : ""}.`,
         );
       } else {
         say(
@@ -917,6 +929,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           `ليس محسومًا أن كل المحاور متمايزة عن بعضها، مع أن قيم HTMT كلها لا تزيد عن ${ltr("0.90", locale)}.`,
         );
         if (unsure.length > 0) say(`The interval of HTMT goes above 0.90 for: ${unsure.join("; ")}.`, `فترة الثقة لقيمة HTMT تتجاوز ${ltr("0.90", locale)} في: ${unsure.join("؛ ")}.`);
+        sayOver(over);
+        if (maybe.length > 0) say(`The interval of HTMT2 goes above 0.90 for: ${maybe.join("; ")}.`, `فترة الثقة لقيمة HTMT2 تتجاوز ${ltr("0.90", locale)} في: ${maybe.join("؛ ")}.`);
         if (mixed.length > 0) {
           say(
             `These axes share as much with each other as with their own items (Fornell and Larcker): ${mixed.join("; ")}.`,
@@ -1372,7 +1386,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     tables: [
       ...written(detailsOf(result)),
       // The whole page has this matrix with every axis in it.
-      ...plsDetail.tables.filter((t) => !all || t.id !== "paths_square").map(({ id, ...t }) => ({ ...t, place: placeOf(result.analysis, id, t.title, locale), ...marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r) => r.map(() => (id === "htmt_square" ? "htmt" : ""))), () => false, locale) })),
+      ...plsDetail.tables.filter((t) => !all || t.id !== "paths_square").map(({ id, ...t }) => ({ ...t, place: placeOf(result.analysis, id, t.title, locale), ...marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r) => r.map(() => (id === "htmt_square" ? "htmt" : id === "htmt2_square" ? "htmt2" : ""))), () => false, locale) })),
     ],
     figures: [...plsDetail.figures, ...predicted.figures].map(({ id, figure }) => ({ ...figure, place: placeOf(result.analysis, id, "", locale) })),
     notes: [...plsDetail.notes, ...predicted.notes],
@@ -1572,6 +1586,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       footnotes.push(L(["Fornell-Larcker: the diagonal is the square root of AVE, and the rest are correlations between the axes.", "فورنل-لاركر: القطر هو الجذر التربيعي لقيمة AVE، والباقي ارتباطات المحاور ببعضها."]));
       if (find("sem_measurement") && structure.paths.length > 0) {
         footnotes.push(L(["These come from the measurement model, the same axes and items without the arrows, because the arrows would only show the correlations that they allow.", "وهي من نموذج القياس، أي نفس المحاور والفقرات بدون الأسهم، لأن الأسهم لا تُظهر إلا الارتباطات التي تسمح بها."]));
+      }
+    }
+    const second = find("htmt2");
+    if (second) {
+      footnotes.push(L(["HTMT2 answers the same question as HTMT with geometric means instead of averages, so it does not assume that all items of an axis load equally. The usual guides are the same.", "يجيب HTMT2 عن نفس سؤال HTMT بالمتوسط الهندسي بدل المتوسط الحسابي، فلا يفترض تساوي تشبعات فقرات المحور. والحدود المعتادة هي نفسها."]));
+      if (second.rows.some((r) => r.cells[0] === null)) {
+        footnotes.push(L(["HTMT2 is missing where two items of the same axis have no correlation at all.", "لا تظهر قيمة HTMT2 إذا كانت فقرتان من نفس المحور بلا أي ارتباط."]));
       }
     }
     const formative = structure.constructs.filter((c) => c.formative).map((c) => c.name);
