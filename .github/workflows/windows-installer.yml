@@ -202,3 +202,17 @@ jobs:
           name: first-journey-pictures
           path: ${{ runner.temp }}/journey
           if-no-files-found: ignore
+
+  # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
+  # A run by hand that only chooses R ends red here: skipped, it would stand on the branch as if the installer had passed.
+  passed:
+    name: Windows installer passed
+    needs: [choose, build, first-journey]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/passed.py
