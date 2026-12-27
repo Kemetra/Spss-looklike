@@ -106,10 +106,11 @@ cases <- list()
 #   held     the 95% interval holds the truth: right between .925 and .975, the same distance
 #   off      how far the estimate is from the truth, as a share of it: right between -.10 and .10 (Muthen and Muthen, 2002)
 #   noticed  a model that is wrong is called wrong: right from .80, the usual aim for the power of a test
+#   blamed   guides without a level of their own call a right model wrong: right up to .075, and never is best
 # `misses`: what we expect to lie outside, written down before the first run, and why.
 try_out <- function(analysis, case, files, one, misses = character(), why = "") cases[[paste0(analysis, length(cases) + 1L)]] <<-
   list(analysis = analysis, case = case, files = files, one = one, misses = misses, why = why)
-RIGHT <- list(false = c(0.025, 0.075), held = c(0.925, 0.975), off = c(-0.1, 0.1), noticed = c(0.8, 1))
+RIGHT <- list(false = c(0.025, 0.075), held = c(0.925, 0.975), off = c(-0.1, 0.1), noticed = c(0.8, 1), blamed = c(0, 0.075))
 
 # Two groups. `spread` of each, `from` turns a normal value into what is measured, `apart` in its units.
 two <- function(case, n, spread = c(1, 1), from = identity, truth = NULL, ...) {
@@ -146,7 +147,7 @@ three <- function(case, n, spread = c(1, 1, 1), from = identity, ...) {
     d <- columns(from(rnorm(sum(n)) * spread[g]), g)
     o <- ask("compare_groups", d, outcome = "V1", group = "V2")
     ranks <- ask("compare_ranks", d, outcome = "V1", group = "V2")
-    any_of <- function(table) any(as.numeric(o[o[, 1L] == table & o[, 3L] == "p", 4L]) < 0.05)
+    any_of <- function(table) if (is.null(o)) NA else any(as.numeric(o[o[, 1L] == table & o[, 3L] == "p", 4L]) < 0.05)
     c(false_anova = found(o, "anova", "between"), false_welch = found(o, "welch_anova", "welch"), false_tukey = any_of("tukey"),
       false_games = any_of("games_howell"), false_ranks = found(ranks, "kruskal", "kruskal"))
   }, ...)
@@ -243,7 +244,7 @@ through("20 people", function(real) route_of(20, real), misses = c("false_correc
 through("100, leaning errors", function(real) route_of(100, real, leaning))
 through("30, leaning errors", function(real) route_of(30, real, leaning), misses = c("held_indirect", "held_corrected"), why = "few people and a rare far value")
 through("100, uneven errors", function(real) route_of(100, real, spread_m = uneven, spread_y = function(x, m) uneven(x)), misses = "false_direct", why = "the samples allow for uneven errors, the usual test of the direct effect does not")
-through("150, a yes from 15 people who spread twice as widely", function(real) route_of(150, real, x = few_yes(), spread_m = function(x) 1 + x, spread_y = twice), misses = "false_direct", why = "the same")
+through("150, a yes from 15 people who spread twice as widely", function(real) route_of(150, real, x = few_yes(), spread_m = function(x) 1 + x, spread_y = function(x, m) 1 + x), misses = "false_direct", why = "the same")
 through("150, one answer in ten missing in each column", function(real) as.data.frame(lapply(route_of(150, real), gaps, 0.1)))
 through("150, people with a low result leave the middle empty", function(real) { d <- route_of(150, real); d$V3 <- silent(d$V3, d$V1); d },
   misses = c("held_indirect", "held_corrected", "off_indirect"), why = "who is left differs less in the result")
@@ -347,16 +348,17 @@ by_model <- function(case, make, wrong = FALSE, ...) try_out("sem", case, 400L, 
   # "The model does not fit well enough": one of the four guides of the page is missed.
   guide <- function(row) at(o, "sem_fit", row, "value")
   poor <- guide("cfi") < 0.9 || guide("tli") < 0.9 || guide("rmsea") > 0.08 || guide("srmr") > 0.08
-  c(false_arrow = found(o, "sem_paths", "L2|L3"), held_arrow = held(o, "sem_paths", "L1|L3", 0.4, "boot_low", "boot_high"),
+  # Between axes the page goes by the interval, and by P only where there is none (findings.ts).
+  c(false_arrow = !held(o, "sem_paths", "L2|L3", 0, "boot_low", "boot_high"), false_arrow_p = found(o, "sem_paths", "L2|L3"), held_arrow = held(o, "sem_paths", "L1|L3", 0.4, "boot_low", "boot_high"),
     held_through = held(o, "sem_indirect", "L1|L3|L4", 0.16, "boot_low", "boot_high"),
     off_arrow = off(o, "sem_paths", "L1|L3", 0.4, "beta"), off_second = off(o, "sem_paths", "L3|L4", 0.4, "beta"),
-    if (wrong) c(noticed_test = p < 0.05, noticed_fit = poor) else c(false_test = p < 0.05, false_fit = poor))
+    if (wrong) c(noticed_test = p < 0.05, noticed_fit = poor) else c(false_test = p < 0.05, blamed_fit = poor))
 }, ...)
 by_model("150 people", function() axes_of(150))
-by_model("60 people", function() axes_of(60), misses = c("false_test", "false_fit"), why = "chi-square is too large with few people")
-by_model("150, answers 1 to 5 that lean", function() both_axes(150), misses = c("false_test", "false_fit"), why = "chi-square is too large for answers that lean")
-by_model("12 places of 15, all axes alike by .30", function() axes_of(180, own = function() in_places(0.3)), misses = c("false_arrow", "held_arrow", "held_through"), why = "people of one place count as separate")
-by_model("150, an item of B belongs to C as well", function() axes_of(150, across = 0.35), wrong = TRUE, misses = c("false_arrow", "noticed_test", "noticed_fit"), why = "the arrow from B to C stands in for it, and the model still fits")
+by_model("60 people", function() axes_of(60), misses = c("false_test", "blamed_fit"), why = "chi-square is too large with few people")
+by_model("150, answers 1 to 5 that lean", function() both_axes(150), misses = c("false_test", "blamed_fit"), why = "chi-square is too large for answers that lean")
+by_model("12 places of 15, all axes alike by .30", function() axes_of(180, own = function() in_places(0.3)), misses = c("false_arrow", "false_arrow_p", "held_arrow", "held_through"), why = "people of one place count as separate")
+by_model("150, an item of B belongs to C as well", function() axes_of(150, across = 0.35), wrong = TRUE, misses = c("false_arrow", "false_arrow_p", "noticed_test", "noticed_fit"), why = "the arrow from B to C stands in for it, and the model still fits")
 by_model("150, the errors of two items go together by .40", function() axes_of(150, joined = 0.4), wrong = TRUE, misses = c("noticed_test", "noticed_fit"), why = "one pair among 66 is little")
 by_model("150, an arrow from A to D is left out", function() axes_of(150, skipped = 0.3), wrong = TRUE, misses = c("held_through", "off_second", "noticed_test", "noticed_fit"), why = "the arrow from C to D takes it in, and the model still fits")
 
@@ -369,6 +371,13 @@ chance_of_yes <- function(case, n, rate = 0.5, x = function() { x1 <- rnorm(n); 
     c(false_wald = found(o, "logit_coefficients", "V3"), held_odds = held(o, "logit_coefficients", "V2", exp(truth), "odds_low", "odds_high"), off_b = off(o, "logit_coefficients", "V2", truth))
   }, ...)
 }
+# A cause that is left out brings the slope of the others closer to zero, also when it goes together with none of them.
+# So the truth is the slope that the smaller model has among very many people. `r`: how the two factors go together.
+smaller <- function(r, hidden) of_many(function(n) {
+  X <- matrix(rnorm(n), n)
+  X <- cbind(1, X, beside(X[, 1L], r))
+  glm.fit(X, plogis(0.5 * X[, 2L] + hidden(X)), family = quasibinomial())$coefficients[[2L]]
+})
 chance_of_yes("300 people, half say yes", 300)
 chance_of_yes("40 people, half say yes", 40, misses = "off_b", why = "with few people the estimate lies too far from zero")
 chance_of_yes("200, 12 say yes", 200, 0.06, misses = "off_b", why = "the same with few answers of one kind")
@@ -377,8 +386,9 @@ chance_of_yes("200, the second factor is a yes from 10 people", 200, x = functio
 chance_of_yes("200, both factors lean", 200, x = function() cbind(leaning(200), leaning(200)))
 chance_of_yes("150, one person far out who goes against the rest", 150, spoil = function(d) { d[1L, 1:2] <- c(0, 8); d }, misses = c("held_odds", "off_b"), why = "one person pulls the whole curve")
 chance_of_yes("200, people who say no often leave the first factor empty", 200, spoil = function(d) { d$V2[runif(200) < 0.5 * (d$V1 == 0)] <- NA; d })
-chance_of_yes("200, a cause that is not in the model", 200, more = function(X) beside(X[, 2L], 0.5), misses = "false_wald", why = "the second factor stands in for it")
-chance_of_yes("12 places of 15, the second factor belongs to the place", 180, x = function() cbind(rnorm(180), of_places()), more = function(X) 0.9 * of_places(), truth = 0.5 / sqrt(1 + 0.346 * 0.81),
+chance_of_yes("200, a cause that is not in the model", 200, more = function(X) beside(X[, 2L], 0.5), truth = smaller(0.3, function(X) beside(X[, 3L], 0.5)),
+  misses = "false_wald", why = "the second factor stands in for it")
+chance_of_yes("12 places of 15, the second factor belongs to the place", 180, x = function() cbind(rnorm(180), of_places()), more = function(X) 0.9 * of_places(), truth = smaller(0, function(X) 0.9 * rnorm(nrow(X))),
   misses = "false_wald", why = "12 places are counted as 180 people")
 
 # What the app offers for people inside places. The first factor belongs to the place, the second to each person.
@@ -472,9 +482,10 @@ if (asked[[1L]] == "judge") {
       value <- mean(x)
       # The Monte Carlo error of an average (Morris, White and Crowther, 2019); for a share it is the usual one.
       error <- sd(x) / sqrt(length(x))
-      inside <- value - 2 * error >= each$from[[i]] && value + 2 * error <= each$to[[i]]
+      # A share cannot lie below 0 or above 1, so a limit there is never crossed.
+      inside <- (each$from[[i]] == 0 || value - 2 * error >= each$from[[i]]) && (each$to[[i]] == 1 || value + 2 * error <= each$to[[i]])
       beyond <- value + 2 * error < each$from[[i]] || value - 2 * error > each$to[[i]]
-      data.frame(value = round(value, 4), error = round(error, 4), files = length(x), found = if (inside || each$to[[i]] == 1 && value - 2 * error >= each$from[[i]]) "right" else if (beyond) "outside" else "cannot tell")
+      data.frame(value = round(value, 4), error = round(error, 4), files = length(x), found = if (length(x) < 2L) "no number" else if (inside) "right" else if (beyond) "outside" else "cannot tell")
     }))
     cbind(each[c("name", "analysis", "case", "counted", "from", "to", "expected")], counts, made = nrow(files), refused = round(mean(files$refused != ""), 3), why_refused = share_of(files$refused),
       warned = round(mean(files$warned != ""), 3), warned_of = share_of(files$warned))

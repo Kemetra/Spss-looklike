@@ -350,34 +350,39 @@
 "pls66","pls","150, an arrow from A to D is left out","off_arrow",-0.1,0.1,"outside","the arrow from C to D is too high for one reason and too low for another",600,66000001
 "pls66","pls","150, an arrow from A to D is left out","off_second",-0.1,0.1,"right","",600,66000001
 "sem67","sem","150 people","false_arrow",0.025,0.075,"right","",400,67000001
+"sem67","sem","150 people","false_arrow_p",0.025,0.075,"right","",400,67000001
 "sem67","sem","150 people","held_arrow",0.925,0.975,"right","",400,67000001
 "sem67","sem","150 people","held_through",0.925,0.975,"right","",400,67000001
 "sem67","sem","150 people","off_arrow",-0.1,0.1,"right","",400,67000001
 "sem67","sem","150 people","off_second",-0.1,0.1,"right","",400,67000001
 "sem67","sem","150 people","false_test",0.025,0.075,"right","",400,67000001
-"sem67","sem","150 people","false_fit",0.025,0.075,"right","",400,67000001
+"sem67","sem","150 people","blamed_fit",0,0.075,"right","",400,67000001
 "sem68","sem","60 people","false_arrow",0.025,0.075,"right","",400,68000001
+"sem68","sem","60 people","false_arrow_p",0.025,0.075,"right","",400,68000001
 "sem68","sem","60 people","held_arrow",0.925,0.975,"right","",400,68000001
 "sem68","sem","60 people","held_through",0.925,0.975,"right","",400,68000001
 "sem68","sem","60 people","off_arrow",-0.1,0.1,"right","",400,68000001
 "sem68","sem","60 people","off_second",-0.1,0.1,"right","",400,68000001
 "sem68","sem","60 people","false_test",0.025,0.075,"outside","chi-square is too large with few people",400,68000001
-"sem68","sem","60 people","false_fit",0.025,0.075,"outside","chi-square is too large with few people",400,68000001
+"sem68","sem","60 people","blamed_fit",0,0.075,"outside","chi-square is too large with few people",400,68000001
 "sem69","sem","150, answers 1 to 5 that lean","false_arrow",0.025,0.075,"right","",400,69000001
+"sem69","sem","150, answers 1 to 5 that lean","false_arrow_p",0.025,0.075,"right","",400,69000001
 "sem69","sem","150, answers 1 to 5 that lean","held_arrow",0.925,0.975,"right","",400,69000001
 "sem69","sem","150, answers 1 to 5 that lean","held_through",0.925,0.975,"right","",400,69000001
 "sem69","sem","150, answers 1 to 5 that lean","off_arrow",-0.1,0.1,"right","",400,69000001
 "sem69","sem","150, answers 1 to 5 that lean","off_second",-0.1,0.1,"right","",400,69000001
 "sem69","sem","150, answers 1 to 5 that lean","false_test",0.025,0.075,"outside","chi-square is too large for answers that lean",400,69000001
-"sem69","sem","150, answers 1 to 5 that lean","false_fit",0.025,0.075,"outside","chi-square is too large for answers that lean",400,69000001
+"sem69","sem","150, answers 1 to 5 that lean","blamed_fit",0,0.075,"outside","chi-square is too large for answers that lean",400,69000001
 "sem70","sem","12 places of 15, all axes alike by .30","false_arrow",0.025,0.075,"outside","people of one place count as separate",400,70000001
+"sem70","sem","12 places of 15, all axes alike by .30","false_arrow_p",0.025,0.075,"outside","people of one place count as separate",400,70000001
 "sem70","sem","12 places of 15, all axes alike by .30","held_arrow",0.925,0.975,"outside","people of one place count as separate",400,70000001
 "sem70","sem","12 places of 15, all axes alike by .30","held_through",0.925,0.975,"outside","people of one place count as separate",400,70000001
 "sem70","sem","12 places of 15, all axes alike by .30","off_arrow",-0.1,0.1,"right","",400,70000001
 "sem70","sem","12 places of 15, all axes alike by .30","off_second",-0.1,0.1,"right","",400,70000001
 "sem70","sem","12 places of 15, all axes alike by .30","false_test",0.025,0.075,"right","",400,70000001
-"sem70","sem","12 places of 15, all axes alike by .30","false_fit",0.025,0.075,"right","",400,70000001
+"sem70","sem","12 places of 15, all axes alike by .30","blamed_fit",0,0.075,"right","",400,70000001
 "sem71","sem","150, an item of B belongs to C as well","false_arrow",0.025,0.075,"outside","the arrow from B to C stands in for it, and the model still fits",400,71000001
+"sem71","sem","150, an item of B belongs to C as well","false_arrow_p",0.025,0.075,"outside","the arrow from B to C stands in for it, and the model still fits",400,71000001
 "sem71","sem","150, an item of B belongs to C as well","held_arrow",0.925,0.975,"right","",400,71000001
 "sem71","sem","150, an item of B belongs to C as well","held_through",0.925,0.975,"right","",400,71000001
 "sem71","sem","150, an item of B belongs to C as well","off_arrow",-0.1,0.1,"right","",400,71000001
@@ -385,6 +390,7 @@
 "sem71","sem","150, an item of B belongs to C as well","noticed_test",0.8,1,"outside","the arrow from B to C stands in for it, and the model still fits",400,71000001
 "sem71","sem","150, an item of B belongs to C as well","noticed_fit",0.8,1,"outside","the arrow from B to C stands in for it, and the model still fits",400,71000001
 "sem72","sem","150, the errors of two items go together by .40","false_arrow",0.025,0.075,"right","",400,72000001
+"sem72","sem","150, the errors of two items go together by .40","false_arrow_p",0.025,0.075,"right","",400,72000001
 "sem72","sem","150, the errors of two items go together by .40","held_arrow",0.925,0.975,"right","",400,72000001
 "sem72","sem","150, the errors of two items go together by .40","held_through",0.925,0.975,"right","",400,72000001
 "sem72","sem","150, the errors of two items go together by .40","off_arrow",-0.1,0.1,"right","",400,72000001
@@ -392,6 +398,7 @@
 "sem72","sem","150, the errors of two items go together by .40","noticed_test",0.8,1,"outside","one pair among 66 is little",400,72000001
 "sem72","sem","150, the errors of two items go together by .40","noticed_fit",0.8,1,"outside","one pair among 66 is little",400,72000001
 "sem73","sem","150, an arrow from A to D is left out","false_arrow",0.025,0.075,"right","",400,73000001
+"sem73","sem","150, an arrow from A to D is left out","false_arrow_p",0.025,0.075,"right","",400,73000001
 "sem73","sem","150, an arrow from A to D is left out","held_arrow",0.925,0.975,"right","",400,73000001
 "sem73","sem","150, an arrow from A to D is left out","held_through",0.925,0.975,"outside","the arrow from C to D takes it in, and the model still fits",400,73000001
 "sem73","sem","150, an arrow from A to D is left out","off_arrow",-0.1,0.1,"right","",400,73000001
