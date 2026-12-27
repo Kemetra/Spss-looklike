@@ -1,0 +1,17 @@
+[package]
+name = "thesis-studio-get-r"
+version = "0.1.0"
+edition = "2021"
+description = "Downloads R from its official site and starts its own installer, when the person asks for it. Used by the Windows installer and by the app."
+license = "Apache-2.0"
+
+[dependencies]
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# The operating system's own TLS and certificates, so that university proxies and antivirus work.
+ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
+
+[dev-dependencies]
+tempfile = "3"

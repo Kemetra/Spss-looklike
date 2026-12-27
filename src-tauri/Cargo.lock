@@ -5321,6 +5321,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "thesis-studio-ai",
  "thesis-studio-core",
+ "thesis-studio-get-r",
  "thesis-studio-link",
  "windows-sys 0.59.0",
 ]
@@ -5373,6 +5374,18 @@ dependencies = [
  "windows-sys 0.59.0",
  "zip 2.6.1",
  "zip 9.10.1",
+]
+
+[[package]]
+name = "thesis-studio-get-r"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

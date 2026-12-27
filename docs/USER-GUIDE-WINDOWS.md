@@ -58,11 +58,25 @@ The first row has the **File** menu, the name of your thesis, the data file, **A
 
 Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
 
+### The small installer
+
+`Thesis-Studio-Setup.exe` is the main one: everything is inside, and it needs no internet. `Thesis-Studio-Setup-Small.exe` is the same app without R and its 17 libraries. While it installs, a page asks whether to **download R and install it**. With a yes, R comes from its official site (about 90 MB) and is installed for you as a program of its own, without the rights of an administrator.
+
+- **R is here already** (4 or newer): the page does not appear.
+- **The download does not work,** because there is no internet or the site of R is busy: the installer says which, offers to try again, and installs the app all the same. You can prepare your data, and **Get R and install it** in the app tries again.
+- **A computer without internet:** put `R-4.6.2-win.exe`, downloaded elsewhere, in the folder of the installer, or in Downloads for the button in the app. It is used instead of a download.
+- The file is opened only when it is exactly the R that the full installer brings (its SHA-256 is in [`scripts/r_runtime.json`](../scripts/r_runtime.json)).
+- Every analysis of the menu runs with this R alone. Libraries for your own scripts are added on the **R scripts** page.
+- If WebView2, a part of Windows 10 and 11, is missing, the small installer downloads it from Microsoft, and cannot go on without it. The full installer brings it.
+- Removing the app leaves this R on the computer. Windows removes it under **Installed apps**.
+
+بالعربي: النسخة الصغيرة هي البرنامج نفسه من غير R. أثناء التثبيت تسألك صفحة: **نزّل R وثبّته؟** ولو لم ينجح التنزيل يقول لك السبب ويكمل تثبيت البرنامج، وبعدها تضغط **أحضر R وثبّته** من داخله في أي وقت. ومن غير إنترنت استخدم النسخة الكاملة.
+
 ### When something stops you
 
 | What you see | What to do |
 |---|---|
-| The app asks for R, although it brings its own | A program against viruses may have taken a part of it. Run the installer of the app again, or follow the four steps on the page: the app then uses the R that you install. |
+| The app asks for R, although it brings its own | A program against viruses may have taken a part of it. Run the installer of the app again, or press **Get R and install it** on the page. The page also has four steps for doing it by hand. The app then uses that R. |
 | You want the app to use another R | In **Settings**, choose the folder of that R (its name looks like `R-4.6.2`). The choice is remembered. |
 | "R needs an update" | Install the newest R beside the old one (the app needs R 4 or newer). |
 | A message that names WebView2 when the app opens | Agree, and Microsoft's download of WebView2 opens; install it and open the app again, or run the installer of the app again. |
@@ -87,7 +101,10 @@ pnpm tauri dev     # Launch desktop app locally
 python scripts/r_runtime.py src-tauri/r-runtime
 python scripts/licences.py src-tauri/licences
 pnpm tauri build --config src-tauri/tauri.with-r.json
+# The small installer, from the program that was just built (it takes the place of the other in the same folder):
+pnpm tauri bundle --bundles nsis --config src-tauri/tauri.small.json
 ```
+
 **A newer R or newer libraries:** run the workflow *Windows installer* by hand with a version of R and a day, such as `4.6.2 2026-12-24`. It gives a new `scripts/r_runtime.json` and starts what it names. Compare the numbers (`scripts/compare_with_r`) before you commit it.
 
 Uninstalling or resetting Thesis Studio metadata **never** deletes your research workspace directory. Metadata lives separately in your OS app data directory (`thesis_studio_metadata.sqlite`).
@@ -127,6 +144,10 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | The app installed in a folder with an Arabic name and a space: its R starts, and removing leaves nothing behind | Checked |
 | Open an Excel file with an Arabic name and folder through the Windows file window | Checked |
 | A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed, and the app finds it by itself | Checked (R's installer ran silently and as an administrator, so R went to `C:\Program Files\R`) |
+| The small installer without R and without a way to its site: it offers R, says why it did not come, and the app opens and says the same at its own button | Checked (`small-journey`, script `e2e/windows/small_journey.cjs`) |
+| The small installer with R's installer beside it: R becomes a program of its own, an analysis gives the averages of the Excel file, and removing the app leaves R | Checked (same job) |
+| The small installer's download from the real site of R | Tried in the same job. When the site refuses GitHub's machine, the job says `NOT PROVED TODAY` and goes on |
+| The small installer where WebView2 is missing | `NOT RUN` |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |

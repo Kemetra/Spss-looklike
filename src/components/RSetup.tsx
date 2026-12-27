@@ -1,10 +1,88 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Download, FolderOpen, RefreshCw } from "lucide-react";
-import { api, pickDirectoryDialog, R_DOWNLOAD } from "../api/client";
+import { api, pickDirectoryDialog, R_DOWNLOAD, type GettingR } from "../api/client";
 import { useI18n } from "../i18n";
 import { rSetupText } from "../i18n/rSetup";
 import type { RuntimeSnapshot } from "../types/domain";
+import "../styles/planning.css";
 import "../styles/r-setup.css";
+
+const PROGRESS_EVERY = 500;
+const megabytes = (bytes: number) => Math.round(bytes / 1e6);
+
+/** The button that gets R. The app goes on with it while the person looks at other pages, so each page asks how far it is. */
+const GetR: React.FC<{ onReady: () => void }> = ({ onReady }) => {
+  const { locale } = useI18n();
+  const t = rSetupText[locale];
+  const [now, setNow] = useState<GettingR | null>(null);
+  const [round, setRound] = useState(0);
+  const [ready, setReady] = useState(false);
+  const seeReady = useRef(onReady);
+  seeReady.current = onReady;
+
+  useEffect(() => {
+    let live = true;
+    let timer = 0;
+    let wasRunning = false;
+    const look = () =>
+      api.getRProgress().then(
+        (next) => {
+          if (!live) return;
+          setNow(next);
+          if (next.running) timer = window.setTimeout(look, PROGRESS_EVERY);
+          else if (wasRunning && !next.problem) {
+            setReady(true);
+            seeReady.current();
+          }
+          wasRunning = next.running;
+        },
+        () => {},
+      );
+    look();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [round]);
+
+  const start = async () => {
+    setReady(false);
+    await api.startGetR();
+    setRound((n) => n + 1);
+  };
+
+  const step = now?.running ? now.step : null;
+  const size = step?.step === "downloading" && step.total > 0 ? step : null;
+  const problem = now?.problem && now.problem !== "stopped" ? t.problem[now.problem] : null;
+  if (now?.running)
+    return (
+      <div className="r-auto stack">
+        <span role="status">{step?.step === "installing" ? t.installing : t.downloading}</span>
+        <progress className="rs-bar" aria-label={t.downloading} {...(size ? { value: size.done, max: size.total } : {})} />
+        {step?.step !== "installing" && (
+          <div className="row-wrap">
+            <button type="button" className="btn" onClick={() => api.stopGetR()}>
+              {t.stop}
+            </button>
+            {size && <span className="muted">{t.megabytes(megabytes(size.done), megabytes(size.total))}</span>}
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <div className="r-auto stack">
+      <span>{t.getWhy}</span>
+      {problem && <p role="alert">{problem}</p>}
+      {ready && <p role="status">{t.finished}</p>}
+      <div>
+        <button type="button" className="btn btn-primary" onClick={start}>
+          <Download size={16} aria-hidden="true" />
+          {t.get}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 /** What to do when R cannot be used, one step after another. The page goes away by itself when R is found. */
 export const RSetup: React.FC<{ runtime: RuntimeSnapshot; onRuntimeChange: (rt: RuntimeSnapshot) => void }> = ({ runtime, onRuntimeChange }) => {
@@ -40,6 +118,12 @@ export const RSetup: React.FC<{ runtime: RuntimeSnapshot; onRuntimeChange: (rt: 
     <section className="r-setup stack" aria-label={t[problem]}>
       <h2 className="sheet-title">{t[problem]}</h2>
       <p>{t.why[problem]}</p>
+      {api.isTauri() && (
+        <>
+          <GetR onReady={() => void look(null, t.notYet)} />
+          <h3>{t.byYourself}</h3>
+        </>
+      )}
       <ol className="r-steps">
         {t.steps.map(([title, detail], i) => (
           <li key={title}>
@@ -50,7 +134,7 @@ export const RSetup: React.FC<{ runtime: RuntimeSnapshot; onRuntimeChange: (rt: 
                 <div>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className={api.isTauri() ? "btn" : "btn btn-primary"}
                     onClick={() => {
                       setByHand(true);
                       // The address stays on the page, so a browser that does not open is no dead end.

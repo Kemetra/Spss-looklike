@@ -57,6 +57,13 @@ declare global {
 /** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
 export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.html";
 
+/** How far the app is with getting R. `total` is 0 while the size is not known. */
+export interface GettingR {
+  running: boolean;
+  step: { step: "downloading"; done: number; total: number } | { step: "installing" } | null;
+  problem: "offline" | "refused" | "wrong_file" | "disk" | "installer" | "stopped" | "not_windows" | null;
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 }
@@ -257,7 +264,11 @@ export const api = {
   getRuntimeSnapshot: (adapterId?: string) =>
     callBackend<RuntimeSnapshot>("get_runtime_snapshot", { adapterId: adapterId ?? null }),
   setRscriptPath: (path: string | null) => callBackend<RuntimeSnapshot>("set_rscript_path", { path }),
-  /** Opens the browser. The app itself never downloads or installs R. */
+  /** Downloads R from its official site and starts R's own installer. Only after the person pressed the button for it. */
+  startGetR: () => callBackend<void>("start_get_r"),
+  getRProgress: () => callBackend<GettingR>("get_r_progress"),
+  stopGetR: () => callBackend<void>("stop_get_r"),
+  /** Opens the browser, for a person who installs R by hand. */
   openRDownload: async (): Promise<void> => {
     if (isTauriRuntime()) return callBackend<void>("open_r_download");
     window.open(R_DOWNLOAD, "_blank", "noopener");
