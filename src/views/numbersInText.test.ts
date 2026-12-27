@@ -18,8 +18,8 @@ const NAMES: Record<Locale, Record<string, string>> = {
   en: { "Mean ease": "Trust", "Mean interaction": "Workload", "Mean satisfaction": "Commitment" },
   ar: { "Mean ease": "الثقة", "Mean interaction": "عبء العمل", "Mean satisfaction": "الالتزام", Male: "ذكر", Female: "أنثى", Gender: "النوع", Age: "العمر", "Study year": "السنة الدراسية", First: "الأولى", Second: "الثانية", Third: "الثالثة" },
 };
-const resultOf = (id: string, locale: Locale) =>
-  JSON.parse(Object.entries(NAMES[locale]).reduce((text, [from, to]) => text.split(JSON.stringify(from)).join(JSON.stringify(to)), JSON.stringify(RESULTS[id]))) as DataAnalysisResult;
+const resultOf = (id: string, locale: Locale, names = NAMES[locale]) =>
+  JSON.parse(Object.entries(names).reduce((text, [from, to]) => text.split(JSON.stringify(from)).join(JSON.stringify(to)), JSON.stringify(RESULTS[id]))) as DataAnalysisResult;
 const itemOf = (id: string, result: DataAnalysisResult, earlier?: DataAnalysisResult) =>
   ({ id, kind: "analysis", title: null, addedAt: "", aiDraft: null, made: null, result, ...(earlier && { earlier: [{ result: earlier, made: null, aiDraft: null, replacedAt: "" }] }) }) as AnalysisItem;
 const linesOf = (locale: Locale, text: string): PlanLine[] =>
@@ -148,6 +148,20 @@ const FITTING: [number, string, string][] = [
   [1, "mann_whitney", "Women and men did not differ in commitment (U = 1739.5, p = .826)."],
   [2, "welch", "Commitment was much the same for women (M = 3.44) and men (M = 3.48)."],
   [1, "welch", "Commitment did not depend on gender: t(111.71) = -0.21, p = .831, d = -0.04."],
+  [1, "correlations", "The correlation between workload and age was -.067."],
+  [1, "correlations", "The correlation between workload and age was –.067."],
+  [1, "correlations", "بلغ معامل الارتباط بين عبء العمل والعمر -0.067."],
+  [1, "correlations", "لا توجد علاقة بين عبء العمل والعمر (ر = 0.067-)."],
+  [1, "regression", "Beyond trust, workload added little to the prediction of commitment (B = .137, p = .126)."],
+  [1, "regression", "Given trust, workload had no effect on commitment (B = .137, p = .126)."],
+  [2, "welch", "The score of women on commitment was close to that of men (M = 3.44 and M = 3.48)."],
+  [2, "regression", "The effect of workload on commitment was weak and that of trust was strong (B = 0.137 and B = 0.476)."],
+  [1, "mediation", "Workload was not related to commitment when trust was controlled for (B = 0.137, p = .123)."],
+  [2, "anova", "Levene's test was not significant, F(2, 117) = 1.91, p = .153, and commitment differed by study year, F(2, 117) = 5.89, p = .004."],
+  [1, "regression", "Trust predicted commitment (B = 0.476, Sig. = 0.000)."],
+  [1, "correlation", "The results support the first hypothesis: trust was related to commitment (r = .505)."],
+  [1, "correlation", "There was support for H1, as trust and commitment were related (r = .505, p < .001)."],
+  [1, "partial", "After controlling for workload, trust was still related to commitment (r = .482)."],
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 const MARKED: [number, string, string][] = [
@@ -157,7 +171,6 @@ const MARKED: [number, string, string][] = [
   [1, "regression", "Trust had a strong effect on commitment, B = .48, p = .126."],
   [2, "regression", "Trust predicted commitment (B = 0.137), but workload did not (B = 0.476)."],
   [2, "regression", "The effect on commitment was B = 0.137 for trust and B = 0.476 for workload."],
-  [1, "regression", "Workload, and not trust, predicted commitment (B = .476)."],
   [2, "regression", "أثرت الثقة في الالتزام (ب = 0.137)، بينما لم يؤثر عبء العمل فيه (ب = 0.476)."],
   [1, "regression", "أما عبء العمل، فقد أثر في الالتزام (ب = 0.476)."],
   [1, "correlation", "Trust was related to commitment, r = -.505."],
@@ -189,6 +202,13 @@ const MARKED: [number, string, string][] = [
   [1, "correlations", "Age was related to commitment, r = .453."],
   [1, "correlations", "لم توجد علاقة بين العمر والالتزام (ر = 0.084)."],
   [1, "correlations", "ارتبط العمر بالالتزام (ر = 0.453)."],
+  [1, "correlation", "The correlation between trust and commitment was -.505."],
+  [1, "correlation", "توجد علاقة بين الثقة والالتزام (ر = 0.505-)."],
+  [1, "regression", "أثر عبء العمل في الالتزام (ب = 0.137، الدلالة = 0.000)."],
+  [1, "regression", "أثر عبء العمل في الالتزام (ب = 0.137) عند مستوى المعنوية (0.000)."],
+  [1, "regression", "أثر عبء العمل في الالتزام (ب = 0.137) بدلالة إحصائية 0.000."],
+  [1, "regression", "أثر عبء العمل في الالتزام (ب = 0.137، الاحتمال = 0.000)."],
+  [1, "regression", "Workload predicted commitment (B = 0.137, Sig. = 0.000)."],
 ];
 /** It stays open whose number it is, or the results do not know a name of the sentence. */
 const OPEN: [string, string][] = [
@@ -236,7 +256,34 @@ const OPEN: [string, string][] = [
   ["paired", "Trust and commitment differed, t(119) = 0.03, p = .975."],
   ["welch", "Commitment differed by study year, t(111.71) = -0.21, p = .831."],
   ["pls", "Interaction had an effect on ease (β = .255)."],
+  ["regression", "Workload, and not trust, predicted commitment (B = .476)."],
+  ["welch", "Commitment did not differ between public and private schools, t(118) = -0.21, p = .831."],
+  ["welch", "Teachers and managers did not differ in commitment, t(118) = -0.21, p = .831."],
+  ["anova", "Commitment differed between small, medium and large companies, F(2, 117) = 5.89, p = .004."],
+  ["welch", "لا توجد فروق في الالتزام بين المعلمين والمديرين، حيث بلغت قيمة ت (0.213)."],
+  ["welch", "لا توجد فروق في الالتزام بين المدارس الحكومية والأهلية، ت = 0.213."],
+  ["correlation", "## Motivation and performance // The correlation was strong, r(118) = .505."],
+  ["correlation", "Trust was related to commitment. // Motivation was studied next. // The correlation was strong, r = .505."],
+  ["correlation", "ارتبطت الثقة بالالتزام. // ثم درسنا الدافعية. // وكان الارتباط قويًا، ر = 0.505."],
+  ["correlation", "Support was related to commitment (r = .505)."],
+  ["correlation", "Customer trust was related to control (r = .505)."],
 ];
+
+/** Right, but told in a way that leaves the app in doubt. It may say so, and must never call them wrong. */
+const RIGHT_BUT_OPEN: [string, string][] = [
+  ["regression", "In the model with trust and workload, workload did not predict commitment (B = .137, p = .126)."],
+  ["regression", "Trust and workload were entered together; the latter was not significant (B = .137, p = .126)."],
+  ["regression", "Together with trust, workload was entered in the model, but it did not predict commitment (B = .137, p = .126)."],
+  ["regression", "Taking trust into account, workload did not predict commitment (B = .137, p = .126)."],
+  ["regression", "إلى جانب الثقة لم يسهم عبء العمل في التنبؤ بالالتزام (ب = 0.137، الدلالة = 0.126)."],
+  ["regression", "عند إدخال الثقة وعبء العمل معًا لم يكن أثر عبء العمل في الالتزام دالًا (ب = 0.137، الدلالة = 0.126)."],
+  ["regression", "Workload mattered less than trust did (B = .476)."],
+  ["correlations", "Trust was related to commitment, Pearson r(118) = .505, p < .001."],
+  ["correlations", "ارتبطت الثقة بالالتزام وفق معامل بيرسون (ر = 0.505)."],
+  ["moderation", "At high workload the slope of trust on commitment was B = 0.466."],
+];
+/** The results of a whole study, saved side by side. */
+const STUDY = ["descriptives", "welch", "anova", "kruskal", "mann_whitney", "correlation", "correlations", "partial", "regression", "mediation", "moderation", "two_way", "ancova", "paired", "repeated", "before_after_groups", "steps"].join(",");
 
 describe("a number and the variable it is said of", () => {
   it.each(FITTING)("fits %i: %s, %s", (fits, ids, text) => {
@@ -248,12 +295,52 @@ describe("a number and the variable it is said of", () => {
   it.each(OPEN)("leaves open: %s, %s", (ids, text) => {
     expect(read(ids, text)).toMatchObject({ fits: 0, states: ["unknown"] });
   });
+  it.each(RIGHT_BUT_OPEN)("never calls wrong what may be right: %s, %s", (ids, text) => {
+    expect(read(ids, text).states).not.toContain("differs");
+  });
+  it("judges the same with the results of a whole study beside it", () => {
+    const says = (rows: [string, string][]) => rows.filter(([ids]) => STUDY.split(",").includes(ids)).map(([, text]) => ({ text, ...read(STUDY, text) }));
+    const right = says([...FITTING.map(([, ids, text]): [string, string] => [ids, text]), ...RIGHT_BUT_OPEN]);
+    expect(right.filter((r) => r.states.includes("differs")).map((r) => r.text)).toEqual([]);
+    expect(right.filter((r) => r.fits > 0).length).toBeGreaterThan(right.length * 0.7);
+    const wrong = says([...MARKED.map(([, ids, text]): [string, string] => [ids, text]), ...OPEN]);
+    // Two of them are true in the study: the correlation has a p below .05, and 0.500 is the total effect.
+    expect(wrong.filter((r) => r.fits > 0).map((r) => r.text)).toEqual(["Workload had an effect on commitment (p < .05).", "Trust predicted commitment in a simple regression (B = .500)."]);
+  });
   it("tells right and wrong numbers of one sentence apart", () => {
     expect(read("welch", "Women (M = 3.48, SD = 0.87) and men (M = 3.44, SD = 0.84) did not differ in commitment, t(111.71) = -0.21, p = .831.")).toMatchObject({ fits: 1, states: ["differs", "differs"] });
     expect(read("correlation", "The correlation between trust and commitment was r = .47, p = .271 and r(118) = .60.")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
   });
   it("leaves the sentences about other studies alone", () => {
     expect(read("regression", "Smith (2019) found an effect of workload on commitment (B = 0.476).")).toMatchObject({ fits: 0, states: [] });
+  });
+});
+
+describe("names that share their words", () => {
+  const say = (id: string, names: [ease: string, interaction: string, satisfaction: string], text: string) => {
+    const locale = /[\u0600-\u06ff]/.test(text) ? "ar" : "en";
+    const own = { "Mean ease": names[0], "Mean interaction": names[1], "Mean satisfaction": names[2] };
+    const { fits, remarks } = check(locale, [itemOf(id, resultOf(id, locale, own))], linesOf(locale, text));
+    return { fits, states: remarks.map((r) => r.state) };
+  };
+  const SHARED: [string, string, string] = ["Satisfaction", "Life satisfaction", "Satisfaction with work"];
+  const TWO: [string, string, string] = ["Organizational support", "Workload", "Job satisfaction"];
+  const TWO_AR: [string, string, string] = ["الدعم التنظيمي", "عبء العمل", "الرضا الوظيفي"];
+  it.each<[string, [string, string, string], string, number, string[]]>([
+    ["regression", SHARED, "Satisfaction predicted Satisfaction with work (B = .476), but Life satisfaction did not (B = .137).", 2, []],
+    ["regression", SHARED, "Life satisfaction predicted Satisfaction with work (B = .476).", 0, ["differs"]],
+    ["correlation", TWO, "Job satisfaction was related to organizational support (r = .505).", 1, []],
+    ["correlation", TWO, "Satisfaction was related to support (r = .505).", 1, []],
+    ["correlation", TWO, "Customer satisfaction was related to organizational support (r = .505).", 0, ["unknown"]],
+    ["correlation", TWO, "Job satisfaction was related to support from the family (r = .505).", 0, ["unknown"]],
+    ["correlation", TWO_AR, "ارتبط الرضا الوظيفي بالدعم التنظيمي (ر = 0.505).", 1, []],
+    ["correlation", TWO_AR, "ارتبط رضا العملاء بالدعم التنظيمي (ر = 0.505).", 0, ["unknown"]],
+    ["correlation", TWO_AR, "ارتبط الرضا الوظيفي بالدعم الحكومي (ر = 0.505).", 0, ["unknown"]],
+    ["correlation", TWO_AR, "ارتبط الرضا الوظيفي بالدعم الأسري (ر = 0.505).", 0, ["unknown"]],
+    ["welch", TWO, "Job satisfaction did not differ between public and private schools, t(111.71) = -0.21, p = .831.", 0, ["unknown"]],
+    ["welch", TWO_AR, "لا توجد فروق في الرضا الوظيفي بين المعلمين والمديرين، حيث بلغت قيمة ت (0.213).", 0, ["unknown"]],
+  ])("%s, %s: %s", (id, names, text, fits, states) => {
+    expect(say(id, names, text)).toEqual({ fits, states });
   });
 });
 
@@ -289,6 +376,25 @@ describe("numbers of data that has changed", () => {
     expect(say("Trust predicted commitment (B = 0.391).")).toMatchObject([{ state: "old", itemId: "m", about: { said: "B = 0.391", now: expect.stringContaining("0.476") } }]);
     expect(say("Workload predicted commitment (B = 0.391).").map((r) => r.state)).not.toContain("old");
     expect(say("Trust predicted commitment (B = 0.476).", ["m"])).toMatchObject([{ state: "old", about: { now: null } }]);
+  });
+});
+
+describe("long and damaged files", () => {
+  const item = itemOf("m", resultOf("regression", "en"));
+  it("shows the place of the number in a long sentence", () => {
+    const [remark] = check("en", [item], linesOf("en", `${"Before all of this a lot was said about the study, its aim and its method, ".repeat(6)}and workload had a strong effect on commitment (B = 0.476).`)).remarks;
+    expect(remark.text).toContain("B = 0.476");
+  });
+  it("reads a chapter of thousands of sentences without a stop", () => {
+    const lines = linesOf("en", Array.from({ length: 2000 }, (_, i) => (i % 2 ? `This was said of case ${i} by the participants.` : `Trust predicted commitment (B = 0.476), and this was number ${i}.`)).join(" // "));
+    const start = performance.now();
+    expect(check("en", [item], lines).fits).toBe(1000);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+  it("reads a result with a line that is cut short", () => {
+    const cut = resultOf("regression", "en");
+    for (const t of cut.tables) for (const r of t.rows) r.cells.length = Math.min(r.cells.length, 1);
+    expect(() => check("en", [itemOf("m", cut)], linesOf("en", "Trust predicted commitment (B = 0.476, p < .001)."))).not.toThrow();
   });
 });
 

@@ -15,6 +15,8 @@ export interface Equation {
   bound: "<" | ">" | null;
   /** Written with the letter of the statistic, and not only told in words. */
   lettered: boolean;
+  /** A correlation of ranks: "ρ", "rs", "τ". */
+  ranks: boolean;
   text: string;
   /** Where the letter or, for one told in words, the number stands. */
   from: number;
@@ -22,17 +24,18 @@ export interface Equation {
 }
 
 const LETTERS: Record<string, Statistic> = {
-  r: "r", "ρ": "r", ر: "r", t: "t", ت: "t", f: "f", ف: "f", b: "b", ب: "b", "β": "beta", d: "d", "η2": "eta", "ηp2": "eta", "η²": "eta", "ηp²": "eta",
+  r: "r", "ρ": "r", rs: "r", "τ": "r", "τb": "r", ر: "r", t: "t", ت: "t", f: "f", ف: "f", b: "b", ب: "b", "β": "beta", d: "d", "η2": "eta", "ηp2": "eta", "η²": "eta", "ηp²": "eta",
   p: "p", r2: "r2", "r²": "r2", "r^2": "r2", "δr2": "added", "δr²": "added", "∆r2": "added", m: "mean", م: "mean", sd: "sd", ع: "sd", "α": "alpha", beta: "beta", بيتا: "beta", alpha: "alpha", الفا: "alpha", mean: "mean", sig: "p", "sig.": "p",
 };
-const VALUE = "[-+]?\\s?\\d*\\.\\d{2,}(?!\\.?\\d)";
-const LETTER = "beta|alpha|mean|sig\\.?|بيتا|الفا|δr[2²]|∆r[2²]|r\\^2|r[2²]|ηp?[2²]|sd|[rρtfbdpmβα]|[رتفبمع]";
+const DIGITS = "\\d*\\.\\d{2,}(?!\\.?\\d)";
+const VALUE = `[-+]?\\s?${DIGITS}`;
+const LETTER = "beta|alpha|mean|sig\\.?|بيتا|الفا|δr[2²]|∆r[2²]|r\\^2|r[2²]|ηp?[2²]|sd|rs|τb?|[rρtfbdpmβα]|[رتفبمع]";
 const WRITTEN = new RegExp(
   `(?<![\\p{L}\\d_])(?<letter>${LETTER})\\)?(?:[- ]values?)?\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?(?<sign>[=<>≤≥]|(?<=[a-zα-ω2²]\\s)(?:is|was|of))\\s?(?<value>${VALUE})`,
   "gu",
 );
-/** Between the words for a statistic and its number: names, but no other number and no other statistic, such as the ρ of "ρ = .45". "(4 items)" may stand there. */
-const gap = (longest: number, not: string) => `(?:\\(\\s?(?:\\d+ [^()\\d]{1,20}|[^()\\d]{1,20} \\d+)\\)|(?!(?:${not}))[^\\d.=،,؛;]){0,${longest}}(?:(?<!(?<!\\p{L})\\p{L}{1,3}\\s?)=)?\\s?\\(?\\s?`;
+/** Between the words for a statistic and its number: names, but no other number and no other statistic, such as the ρ of "ρ = .45". "(4 items)" may stand there. A minus belongs to the number after it. */
+const gap = (longest: number, not: string) => `(?:\\(\\s?(?:\\d+ [^()\\d]{1,20}|[^()\\d]{1,20} \\d+)\\)|(?!(?:${not})|[-+]\\s?\\d*\\.\\d)[^\\d.=،,؛;]){0,${longest}}(?:(?<!(?<!\\p{L})\\p{L}{1,3}\\s?)=)?\\s?\\(?\\s?`;
 /** Said of a limit or a range, and not of the number of a result. */
 const LIMIT = "\\bby\\b|above|below|over|under|at least|at most|between|rang|exceed|higher|lower|greater|less|more|guideline|اعلي|اقل|اكبر|اصغر|بين |تتراوح|تراوح|يزيد|تزيد|تجاوز|يتجاوز|حد |الحد|بمقدار";
 const TOLD: [Statistic, string][] = [
@@ -41,12 +44,14 @@ const TOLD: [Statistic, string][] = [
   ["f", `قيمه \\(?ف\\)?(?: المحسوبه)?${gap(120, "عند|مستوي|دلال")}`],
   ["beta", `(?<!\\p{L})(?:قيمه )?بيتا(?!\\p{L})${gap(60, "عند|مستوي|دلال")}`],
   ["p", `(?:القيمه الاحتماليه|قيمه (?:ال)?احتماليه|قيمه (?:ال)?دلاله|مستوي (?:ال)?دلاله|(?:ال)?دلاله الاحصائيه|\\bsig\\b\\.?)${gap(30, "عند|level")}`],
+  // "ذات دلالة إحصائية بين" goes on with other words, so only these may stand between.
+  ["p", "(?:(?:مستوي|قيمه) )?ب?(?:ال)?(?:دلاله|معنويه|احتمال|احتماليه)(?: (?:ال)?(?:احصائيه|معنويه|احتماليه|محسوبه|بلغت|بلغ|كانت|هي|تساوي|قيمتها|قدرها))*\\s?[:=(]{0,2}\\s?"],
   ["r2", `(?:معامل التحديد(?: المعدل| المصحح)?|\\br[- ]squared?\\b|\\bcoefficient of determination\\b)${gap(90, `${LIMIT}|تغير|change`)}`],
   ["mean", `(?:(?<!\\p{L}|في )[وبف]?(?:ال)?متوسط(?:ات|ي|ا|ان|ين)?(?!\\p{L})(?! (?:الفرق|الفروق|فرق|الرتب|رتب|المربعات|مربعات|التباين|المتوقع|المقياس))|(?<!on |expected )\\b(?:mean|average)s?\\b(?! (?:that|the) )(?! (?:diff|rank|square|absolute|variance|expected|gap)))${gap(90, `${LIMIT}|diff|فرق|فروق|انحراف|deviation`)}`],
   ["sd", `(?:(?<!\\p{L})[وب]?(?:ال)?انحراف (?:ال)?معياري|\\bstandard deviation\\b|\\bsd\\b)${gap(60, LIMIT)}`],
   ["alpha", `(?:(?<!\\p{L})(?:ال)?الفا(?: (?:ل)?كرونباخ)?(?!\\p{L})|\\balpha\\b|معامل (?:ال)?ثبات)${gap(90, LIMIT)}`],
 ];
-const IN_WORDS = TOLD.map(([statistic, words]) => ({ statistic, form: new RegExp(`${words}(?<value>${VALUE})`, "gu") }));
+const IN_WORDS = TOLD.map(([statistic, words]) => ({ statistic, form: new RegExp(`${words}(?<value>[-+]?${DIGITS})`, "gu") }));
 const PERCENT = "(?<value>\\d{1,2}(?:\\.\\d+)?)\\s?(?:%|percent\\b|per cent\\b|في المائه|في المئه|بالمائه|بالمئه)";
 const SHARE = new RegExp(`(?:\\b(?:explain|account)\\w*\\b[^\\d.;]{0,60}${PERCENT.replace("<value>", "<en>")}\\s(?:of )(?:the )?(?:total )?(?:varia|differences|change))|(?:(?<!\\p{L})[وف]?(?:[يت]?فسر|فسرت|تفسير)(?!\\p{L})[^\\d.؛;]{0,90}${PERCENT.replace("<value>", "<ar>")}\\sمن (?:ال)?(?:تباين|تغير|اختلاف))`, "gu");
 /** Levels that are chosen before the study, unless the text gives them as the p of a test. */
@@ -69,8 +74,14 @@ function followers(read: string, e: Equation): Equation[] {
   return [next, ...followers(read, next)];
 }
 
+/** "–.07", and the "0.07-" of Arabic files; every letter keeps its place. */
+const withMinus = (text: string) => {
+  const dashed = text.replace(/(?<=[\s=(<>])(?<!\d\s?)[–—](?=\d*\.\d)/g, "-");
+  return /[\u0600-\u06ff]/.test(text) ? dashed.replace(/(?<![\d.+-])(\d*\.\d+)-(?!\s?[\d.]|\p{L})/gu, "-$1") : dashed;
+};
+
 export function equationsIn(text: string): Equation[] {
-  const read = text.replace(QUOTED, (name) => name.replace(/[^\s“”«»"]/g, "_"));
+  const read = withMinus(text.replace(QUOTED, (name) => name.replace(/[^\s“”«»"]/g, "_")));
   const written = [...read.matchAll(WRITTEN)].flatMap((m): Equation[] => {
     const { letter, one, two, sign, value } = m.groups!;
     const statistic = LETTERS[letter];
@@ -78,22 +89,22 @@ export function equationsIn(text: string): Equation[] {
     // "α = .05" is the level of the tests.
     if (statistic === "alpha" && Number(clean) <= 0.1) return [];
     const df = [one, two].filter((x) => x !== undefined);
-    const shown = /^[\u0600-\u06ffρ]$/.test(letter) ? letter : SIGNS[statistic];
-    return [{ statistic, df, value: Number(clean), decimals: decimalsOf(clean), bound: bounds[sign] ?? null, lettered: true, text: `${shown}${df.length > 0 ? `(${df.join(", ")})` : ""} ${bounds[sign] ? sign : "="} ${clean}`, from: m.index, to: m.index + m[0].length }];
+    const shown = /^(?:[\u0600-\u06ffρτ]|rs|τb)$/.test(letter) ? letter : SIGNS[statistic];
+    return [{ statistic, df, value: Number(clean), decimals: decimalsOf(clean), bound: bounds[sign] ?? null, lettered: true, ranks: /^(?:ρ|rs|τb?)$/.test(letter), text: `${shown}${df.length > 0 ? `(${df.join(", ")})` : ""} ${bounds[sign] ? sign : "="} ${clean}`, from: m.index, to: m.index + m[0].length }];
   });
   const told = IN_WORDS.flatMap(({ statistic, form }) =>
     [...read.matchAll(form)].flatMap((m): Equation[] => {
       const clean = m.groups!.value.replace(/\s/g, "");
       const value = Number(clean);
-      if ((statistic === "p" && LEVELS.has(value)) || (statistic === "alpha" && value <= 0.1)) return [];
+      if ((statistic === "p" && (LEVELS.has(value) || value > 1)) || (statistic === "alpha" && value <= 0.1)) return [];
       const to = m.index + m[0].length;
-      return [{ statistic, df: [], value, decimals: decimalsOf(clean), bound: null, lettered: false, text: `${SIGNS[statistic]} = ${clean}`, from: to - m.groups!.value.length, to }];
+      return [{ statistic, df: [], value, decimals: decimalsOf(clean), bound: null, lettered: false, ranks: false, text: `${SIGNS[statistic]} = ${clean}`, from: to - m.groups!.value.length, to }];
     }),
   );
   const shares = [...read.matchAll(SHARE)].map((m): Equation => {
     const percent = m.groups!.en ?? m.groups!.ar;
     const from = m.index + m[0].indexOf(percent);
-    return { statistic: "r2", df: [], value: Number(percent) / 100, decimals: decimalsOf(percent) + 2, bound: null, lettered: false, text: `${percent}%`, from, to: from + /^[\d.]+\s?(?:%|\p{L}+(?: \p{L}+)?)/u.exec(m[0].slice(m[0].indexOf(percent)))![0].length };
+    return { statistic: "r2", df: [], value: Number(percent) / 100, decimals: decimalsOf(percent) + 2, bound: null, lettered: false, ranks: false, text: `${percent}%`, from, to: from + /^[\d.]+\s?(?:%|\p{L}+(?: \p{L}+)?)/u.exec(m[0].slice(m[0].indexOf(percent)))![0].length };
   });
   // A number is read once: "SD 0.84" by its letters, and not again by its words.
   const found = [...written, ...told, ...shares];

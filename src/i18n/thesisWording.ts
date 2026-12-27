@@ -98,7 +98,10 @@ const ar: typeof en = {
 export const wordingText = { en, ar };
 
 const ltr = (text: string) => `\u2066${text}\u2069`;
-const quoted = (names: string[], locale: "ar" | "en") => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(wordingText[locale].and);
+const quoted = (names: string[], locale: "ar" | "en") => {
+  const all = names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
+  return [...(all.length > 2 ? [all.slice(0, -1).join(locale === "ar" ? "، " : ", ")] : all.slice(0, -1)), ...all.slice(-1)].join(wordingText[locale].and);
+};
 
 /** Why a sentence is on the list, and what the results say. `feminine`: whether the thesis says فرضية. */
 export function reasonOf(state: RemarkState, about: About, feminine: boolean, locale: "ar" | "en"): string {
@@ -109,7 +112,7 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
     const said = ltr(about.said);
     if (state === "old") return about.now ? t.numberOld(said, ltr(about.now)) : t.numberAgain(said);
     const now = about.now && ltr(about.now);
-    const here = now && about.names ? ` ${t.numberHere(quoted(about.names, locale), now)}` : "";
+    const here = now && about.here ? ` ${t.numberHere(quoted(about.here, locale), now)}` : "";
     if (state === "unknown") {
       if (!about.owner) return t.noSource(said) + here;
       if (about.owner.length === 0) return t.numberUnclear(said) + here;

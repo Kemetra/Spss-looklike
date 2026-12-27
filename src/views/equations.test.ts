@@ -15,10 +15,14 @@ describe("the statistics in a sentence", () => {
     ["ر(118) = 0.505، والقيمة الاحتمالية (0.003)", ["r(118)=0.505", "p=0.003"]],
     ["بلغ المتوسط الحسابي (٣٫٤٣) بانحراف معياري (٠٫٨٦)", ["mean=3.43", "sd=0.86"]],
     ["بلغت قيمة (ت) المحسوبة 5.93، وفسر النموذج 27.1% من التباين", ["t=5.93", "r2=0.271"]],
+    ["The correlation was -.067, and then –.21; r = –.08", ["r=-0.067", "r=-0.08"]],
+    ["(ر = 0.067-) وكان معامل الارتباط (-0.21)", ["r=-0.067", "r=-0.21"]],
+    ["ب = 0.137، الدلالة = 0.126، ومستوى المعنوية (0.003) والاحتمال = 0.021", ["b=0.137", "p=0.126", "p=0.003", "p=0.021"]],
+    ["B = 0.137 (Sig. = 0.126), rs = .232, τb = .345", ["b=0.137", "p=0.126", "r=0.232", "r=0.345"]],
   ])("reads %s", (text, found) => {
     expect(brief(text)).toEqual(found);
   });
-  it.each(["The tests used a level of significance of α = .05.", "دالة عند مستوى دلالة (0.05)", "Averages above 3.40 are high.", "The answers ranged from 1.25 to 4.75.", "In 2019, 45.5 people answered.", "Table 4.12 shows this.", "“Mean trust 3.43” is its name."])("reads no statistic in: %s", (text) => {
+  it.each(["The tests used a level of significance of α = .05.", "دالة عند مستوى دلالة (0.05)", "Averages above 3.40 are high.", "The answers ranged from 1.25 to 4.75.", "In 2019, 45.5 people answered.", "Table 4.12 shows this.", "“Mean trust 3.43” is its name.", "The interval was 0.36-0.63 – .505 lies in it."])("reads no statistic in: %s", (text) => {
     expect(brief(text)).toEqual([]);
   });
   it("compares a number as it was rounded", () => {

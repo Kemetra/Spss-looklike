@@ -27,6 +27,8 @@ export interface Place {
   around: string[];
   /** The number as the app writes it, with the rest of its test. */
   shown: string;
+  /** Of a correlation: whether it is one of ranks. */
+  ranks: boolean | null;
   /** check: a test of an assumption. pair: two of several groups. The others tell the effects of one column on another apart. */
   kind: "check" | "pair" | "direct" | "indirect" | "total" | null;
 }
@@ -60,7 +62,7 @@ const isStandard = (table: string) => table.startsWith("pls_");
 const DF: Partial<Record<Statistic, string[][]>> = { t: [["df"]], f: [["df1", "df2"]] };
 
 /** The levels of the groups, as the tables name them. */
-const levelsOf = (r: DataAnalysisResult) => (find(r, "group_stats") ?? find(r, "group_ranks"))?.rows.flatMap((x) => x.label.names) ?? [];
+export const levelsOf = (r: DataAnalysisResult) => (find(r, "group_stats") ?? find(r, "group_ranks"))?.rows.flatMap((x) => x.label.names) ?? [];
 const factorsOf = (r: DataAnalysisResult) => [...new Set(["coefficients", "block_coefficients"].flatMap((id) => find(r, id)?.rows.flatMap((x) => x.label.names) ?? []))];
 const some = (...names: (string | null | undefined)[]) => names.filter((n): n is string => Boolean(n));
 
@@ -103,10 +105,10 @@ function fromTables(item: AnalysisItem, r: DataAnalysisResult): Place[] {
       return t.columns.flatMap((column, i): Place[] => {
         const value = row.cells[i];
         const statistic = t.id === "effect_size" ? (column.key === "value" ? SIZES[key] : undefined) : COLUMNS[column.key];
-        if (value === null || !statistic) return [];
+        if (typeof value !== "number" || !statistic) return [];
         const own = statistic === "b" && isStandard(t.id) ? "beta" : statistic;
-        const df = (DF[own] ?? []).map((keys) => keys.map(cell)).find((d) => d.every((x) => x !== null)) as number[] | undefined;
-        return [{ item, key: `${at}|${column.key}`, row: at, statistic: own, value, df: df ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]} ${withSign(formatNumber(column.key, value))}`, kind: kindOf(at) }];
+        const df = (DF[own] ?? []).map((keys) => keys.map(cell)).find((d) => d.every((x) => typeof x === "number")) as number[] | undefined;
+        return [{ item, key: `${at}|${column.key}`, row: at, statistic: own, value, df: df ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]} ${withSign(formatNumber(column.key, value))}`, ranks: isOfRanks(r), kind: kindOf(at) }];
       });
     }),
   );
@@ -128,10 +130,16 @@ function fromFindings(item: AnalysisItem, r: DataAnalysisResult): Place[] {
     const about: About = { names, implied: some(f.names.includes(outcome ?? "") ? outcome : null), around: whole || compared ? own : [] };
     const row = `finding|${f.key}`;
     return equationsIn(spelled([f.stat, f.size].filter(Boolean).join(", "))).map((e): Place => ({
-      item, key: `${f.key}|${e.statistic}`, row, statistic: e.statistic, value: inLimit(e), df: e.df.map(Number), ...about, to: endOf(row, about), shown: f.stat, kind: kindOf(f.key),
+      item, key: `${f.key}|${e.statistic}`, row, statistic: e.statistic, value: inLimit(e), df: e.df.map(Number), ...about, to: endOf(row, about), shown: f.stat, ranks: isOfRanks(r), kind: kindOf(f.key),
     }));
   });
 }
+
+const isOfRanks = ({ analysis, method }: DataAnalysisResult) => (analysis === "correlation" || analysis === "partial" ? method === "spearman" || method === "kendall" : null);
+
+/** The numbers of all tables, also those that a thesis does not report by a name alone. */
+export const cellsOf = (r: DataAnalysisResult): { statistic: Statistic; value: number }[] =>
+  r.tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
 
 /** Every number of a result that a sentence can speak of. */
 export function placesOf(item: AnalysisItem, result: DataAnalysisResult): Place[] {
