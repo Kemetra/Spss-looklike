@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { BOX, Named, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
+import { BOX, Changes, Named, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
 import { Words, inLines, widthOf } from "./Words";
 import "../styles/detail-figures.css";
 
@@ -17,7 +17,7 @@ const GAP = { x: 150, y: 24 };
  * The whole model: axes as ovals and items as boxes, with the loading of each item. Items of the first and the last
  * column stand outside, each with its arrow. Between them there is no room for arrows, so the items are a list under the oval.
  */
-export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" | "paths" | "items">> & { label: string }> = ({ constructs, paths, items, label }) => {
+export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" | "paths" | "items">> & Pick<Structure, "moderations"> & { label: string }> = ({ constructs, paths, items, moderations, label }) => {
   const { locale } = useI18n();
   const id = useId();
   const ar = locale === "ar";
@@ -121,6 +121,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
               </text>
             ),
         )}
+        <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers} marker={id} />
         {boxes.map(([cx, cy], i) => (
           <React.Fragment key={i}>
             <ellipse cx={cx} cy={cy} rx={BOX.w / 2} ry={BOX.h / 2} fill="var(--accent)" />

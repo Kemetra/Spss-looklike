@@ -83,7 +83,7 @@ pls_raise <- function(data, R, made) {
     data = as.data.frame(scores), whole = unlist(now, use.names = FALSE), kind = rep(names(now), lengths(now)),
     again = function(R) {
       b <- pls_solve(R, m, s$W)
-      if (!is.null(b)) list(R = raise(R, b)$R, pieces = unlist(pieces(b, R), use.names = FALSE))
+      if (!is.null(b)) c(raise(R, b), list(pieces = unlist(pieces(b, R), use.names = FALSE)))
     })
 }
 
@@ -156,7 +156,7 @@ pls_inner_measures <- function(up, samples) {
   for (kind in c("htmt", "htmt2")) for (j in seq_along(names_of)) {
     i <- at(kind)[[j]]
     value <- up$whole[[i]]
-    do.call(put, c(list(kind, names_of[[j]]), setNames(list(value), kind), if (kind == "htmt") interval(samples[, i]) else htmt2_interval(value, samples[, i])))
+    do.call(put, c(list(kind, names_of[[j]]), setNames(list(value), kind), htmt2_interval(value, samples[, i])))
   }
   shown <- setdiff(m$lv, m$formative)
   for (i in seq_along(shown)) {

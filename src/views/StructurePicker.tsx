@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { ItemPairs } from "./ItemPairs";
+import { Moderators } from "./Moderators";
 import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -270,6 +271,8 @@ export const StructurePicker: React.FC<{
         </fieldset>
       )}
 
+      {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
+
       {form.sem && <ItemPairs form={form} change={(errors) => change({ errors })} />}
 
       {form.fair && (
@@ -306,7 +309,8 @@ export const StructurePicker: React.FC<{
       )}
       {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
 
-      {!form.sem && paths.length > 0 && form.groups.length > 0 && (
+      {form.single && form.groups.length > 0 && <p className="sheet-meta">{s.compareNot}</p>}
+      {!form.sem && !form.single && paths.length > 0 && form.groups.length > 0 && (
         <div className="da-field stack">
           <label className="field-label" htmlFor="da-model-group">
             {s.compare}
@@ -326,7 +330,7 @@ export const StructurePicker: React.FC<{
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
       {!form.fair && paths.length > 0 && (
         <figure className="da-figure" aria-label={t.model.preview}>
-          <StructureDiagram constructs={ends.map((i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from: ends.indexOf(from), to: ends.indexOf(to), text: "", clear: true }))} label={t.model.preview} />
+          <StructureDiagram constructs={ends.map((i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from: ends.indexOf(from), to: ends.indexOf(to), text: "", clear: true }))} moderations={form.moderations.map((m) => m.map((i) => ends.indexOf(i))).map(([from, by, to]) => ({ from, by, to, text: "", clear: true }))} label={t.model.preview} />
         </figure>
       )}
     </>

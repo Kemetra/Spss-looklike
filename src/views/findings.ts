@@ -419,6 +419,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const b = cell(direct, i, "b");
       byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together, ...ci(direct, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
     });
+    const changes = find(result, "pls_moderation");
+    changes?.rows.forEach((row, i) => {
+      const [from, by, to] = row.label.names;
+      byP(cell(changes, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`), ...ci(changes, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", cell(changes, i, "b")), part("t", "t", cell(changes, i, "t")));
+    });
     indirect?.rows.forEach((row, i) =>
       byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }),
     );

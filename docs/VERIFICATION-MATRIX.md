@@ -23,7 +23,7 @@ Two kinds of comparison stand behind each row:
 | `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire` | 1,624 (by hand) |
 | `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
-| `pls` | PASS | 18 Python | 12,730 (plspm, semTools; axes made of axes, samples, hidden people and groups by hand, same draws) |
+| `pls` | PASS | 18 Python | 14,194 (plspm, semTools; axes made of axes, moderators, samples, hidden people and groups by hand, same draws) |
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 6,542 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 3,267 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |

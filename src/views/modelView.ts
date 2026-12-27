@@ -44,6 +44,15 @@ export interface ModelArrow {
   t?: string;
   facts: Fact[];
 }
+/** An axis that changes the strength of an arrow. */
+export interface ModelChange {
+  by: number;
+  from: number;
+  to: number;
+  estimate: Estimate;
+  clear: boolean;
+  facts: Fact[];
+}
 /** An indirect effect: the axes that it goes through, in order. */
 export interface ModelRoute {
   through: number[];
@@ -52,6 +61,7 @@ export interface ModelRoute {
 export interface ModelView {
   axes: ModelAxis[];
   arrows: ModelArrow[];
+  changes: ModelChange[];
   /** Axes that are only correlated. */
   joined: { from: number; to: number; text: string; clear: boolean }[];
   routes: ModelRoute[];
@@ -97,7 +107,7 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   const rowsOf = (id: string): Row[] => tables.filter((t) => t.of!.id === id).flatMap((table) => table.rows.map((_, i) => ({ table, of: table.of!, i })));
   const row = (id: string, key: string) => rowsOf(id).find((r) => r.of.rows[r.i] === key);
   const pls = result.analysis === "pls";
-  const { constructs, keys, paths } = outerModel(structure);
+  const { constructs, keys, paths, moderations } = outerModel(structure);
   const key = (i: number) => keys[i];
   const drawn = (figures: ReportFigure[] | undefined) => figures?.find((f): f is Extract<ReportFigure, { type: "structure" }> => f.type === "structure");
   const inner = drawn(report.figures);
@@ -135,6 +145,11 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     };
   });
 
+  const changes = moderations.flatMap(([from, by, to], n): ModelChange[] => {
+    const r = row("pls_moderation", [from, by, to].map(key).join("|"));
+    return r ? [{ from, by, to, clear: inner?.moderations?.[n]?.clear ?? false, estimate: estimateOf(r, "b"), facts: factsOf(r, locale, ["b"]) }] : [];
+  });
+
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta") }] : [];
@@ -147,5 +162,5 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     const guide = usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, joined: measured?.joined ?? [], routes, fit };
+  return { axes, arrows, changes, joined: measured?.joined ?? [], routes, fit };
 }

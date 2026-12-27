@@ -85,6 +85,7 @@ pls_printout <- function(X, data, R, s, m) {
     describe_columns("pls_item_left_seen", left)
   }
   left <- scores[, m$explained, drop = FALSE] - scores %*% s$B[, m$explained, drop = FALSE]
+  if (!is.null(s$beyond)) left <- left - s$beyond * sqrt(n / (n - 1))
   colnames(left) <- m$explained
   rows("pls_result_left", left)
   if (!is.null(square <- correlate(left))) put_grid("pls_result_left_joined", square)

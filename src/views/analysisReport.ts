@@ -23,6 +23,7 @@ import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_D
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
+import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, productName } from "./plsModeratedReport";
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
@@ -146,6 +147,7 @@ const TABLES: Record<string, Pair> = {
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   ...PLS_MORE_TABLES,
   ...PLS_DETAIL_TABLES,
+  ...MODERATED_TABLES,
   ...SHAKE_TABLES,
   ...FURTHER_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
@@ -178,12 +180,13 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   });
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "fornell_larcker_parts", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
+  ...MODERATED_WORDS,
   ...SIX_WORDS,
   ...CLASSIC_WORDS,
   ...DETAILS_WORDS,
@@ -497,6 +500,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     if (fair) return L(fair);
     const own = classicRow(t.id, l, locale) ?? raterRow(t.id, l, locale) ?? moreRow(t.id, l, locale) ?? laterRow(t.id, l, locale) ?? surveyRow(result, t.id, l, locale) ?? strongerRow(result, t.id, l, locale) ?? furtherLabel(result, t.id, l, "row", locale);
     if (own) return own;
+    if (l.names.length === 3 && t.id.startsWith("pls_moderation")) return productName(l.names, locale);
     if (l.names.length > 1 && isPrintedPair(t.id)) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
@@ -868,6 +872,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
 
   const structure = result.structure;
+  const changing = describeModerated(result, { locale, label, num, pText });
   const semTools = { locale, pText, ltr: (s: string) => ltr(s, locale), format: formatNumber };
   if ((result.analysis === "pls" || result.analysis === "sem") && structure) {
     const sem = result.analysis === "sem";
@@ -990,6 +995,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
       say(e, r);
     }
+    paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
     const found = indirect?.rows.filter((_, i) => (at(indirect, i, "boot_low") ?? 0) > 0 || (at(indirect, i, "boot_high") ?? 0) < 0) ?? [];
     if (indirect && found.length > 0) {
@@ -1024,9 +1030,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
         return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
       }),
+      ...(outer.moderations.length > 0 && {
+        moderations: outer.moderations.map(([from, by, to]) => {
+          const changes = find("pls_moderation");
+          const i = changes?.rows.findIndex((r) => r.label.key === [from, by, to].map((n) => outer.keys[n]).join("|")) ?? -1;
+          return { from, by, to, text: i < 0 ? "" : formatNumber("b", at(changes, i, "b")), clear: (at(changes, i, "p") ?? 1) < 0.05 };
+        }),
+      }),
     });
   }
 
+  figures.push(...changing.figures);
   const plsMore = describePlsMore(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...plsMore.paragraphs);
   figures.push(...plsMore.figures);
@@ -1209,6 +1223,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ...TEST_NOTES,
     ...PLS_MORE_NOTES,
     ...PREDICT_NOTES,
+    ...MODERATED_NOTES,
     ...FURTHER_NOTES,
     file_weight: (x) => [
       `SPSS saved this file with a weight, the column “${x}”: a row there can stand for more than one person. This result counts every row once, so its numbers differ from those of SPSS.`,
@@ -1350,7 +1365,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
     const whole = t.columns.map((c, i) => ANSWERS.has(c.format) && t.rows.every((r) => r.cells[i] === null || Number.isInteger(r.cells[i])));
-    const subject = t.subject ? `: ${label(t.subject)}` : "";
+    const subject = t.subject ? `: ${t.id === "pls_slopes" ? productName(t.subject.names, locale) : label(t.subject)}` : "";
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
     const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
@@ -1613,7 +1628,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  footnotes.push(...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
   if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {

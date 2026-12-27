@@ -740,8 +740,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
     case "measurement":
       return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} onPage={figure.onPage} label={figure.caption} />;
     case "structure":
-      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} label={figure.caption} />;
-      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} wide={figure.wide} label={figure.caption} />;
+      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} moderations={figure.moderations} label={figure.caption} />;
+      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} moderations={figure.moderations} wide={figure.wide} label={figure.caption} />;
     case "map":
       return <DiagramCanvas nodes={figure.nodes} arrows={figure.arrows} label={figure.caption} />;
     case "shares":

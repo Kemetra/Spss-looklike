@@ -98,6 +98,8 @@ pls_distance <- function(R, implied, n) {
 
 # The correlations of the constructs that the arrows alone would give.
 pls_implied <- function(s, m) {
+  # A product of two constructs has no place among the correlations.
+  if (!is.null(s$plain)) s <- s$plain
   C <- s$C
   for (l in m$order) {
     from <- m$causes[[l]]

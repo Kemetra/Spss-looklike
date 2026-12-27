@@ -1,3 +1,4 @@
+import { PRODUCT_GUIDE } from "./plsModeratedReport";
 import type { AnalysisKind, CellMark, Place, Structure } from "../types/dataAnalysis";
 import { predictMarks } from "./plsPredictReport";
 
@@ -57,6 +58,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [SAMPLES, "pls_indirect_boot", "pls_total_indirect_boot"],
         ],
       ],
+      [["Moderation", "المتغير المعدِّل"], [[LIST, "pls_moderation"], [["Simple slopes", "العلاقة عند قيم المعدِّل"], "pls_slopes"], [SAMPLES, "pls_moderation_boot"]]],
       [["Total effects", "العلاقات الكلية"], [[MATRIX, "total_square"], [RAW, "total_raw_square"], [LIST, "pls_total", "sem_total", "total_list"], [SAMPLES, "pls_total_boot"], [BELOW, "total_forest"]]],
       [["Outer loadings", "تشبعات الفقرات"], [[MATRIX, "loadings_square"], [LIST, "pls_loadings"], [SAMPLES, "pls_loadings_boot"], [DRAWN, "loadings_forest"]]],
       [["Factor loadings", "تشبعات الفقرات على العوامل"], [[MATRIX, "sem_loadings_square"], [RAW, "sem_loadings_raw_square"], [LIST, "sem_loadings"], [ROBUST, "sem_loadings_robust"], [DRAWN, "sem_loadings_forest"]]],
@@ -276,6 +278,7 @@ const GUIDED: Record<string, string[]> = {
   htmt2: ["htmt2"],
   htmt2_square: ["htmt2"],
   pls_paths: ["vif", "f2"],
+  pls_moderation: ["vif"],
   f2_square: ["f2"],
   f2_list: ["f2"],
   vif_square: ["vif"],
@@ -310,6 +313,7 @@ const NAMES: Record<string, Pair> = {
 /** What is usually asked of one number of a table, in words: "usual guide: 0.70 or more". Null where there is no such custom. */
 export function usualGuide(table: string, key: string, locale: "ar" | "en"): string | null {
   const ar = locale === "ar";
+  if (key === "f2_product") return PRODUCT_GUIDE[ar ? 1 : 0];
   if (key === "f2") return ar ? "كوهين: 0.02 صغير، 0.15 متوسط، 0.35 كبير" : "Cohen: 0.02 small, 0.15 medium, 0.35 large";
   const known = table === "sem_loadings" && key === "beta" ? "loading" : key;
   if (!(GUIDED[table] ?? []).includes(known)) return null;
