@@ -5345,11 +5345,14 @@ dependencies = [
  "arrow",
  "base64 0.23.1",
  "calamine",
+ "cfb 0.17.0",
  "chrono",
  "csv",
+ "csv-core",
  "encoding_rs",
  "hex",
  "libc",
+ "memchr",
  "quick-xml 0.42.0",
  "rusqlite",
  "rust_xlsxwriter",
@@ -5369,6 +5372,7 @@ dependencies = [
  "walkdir",
  "windows-sys 0.59.0",
  "zip 2.6.1",
+ "zip 9.10.1",
 ]
 
 [[package]]

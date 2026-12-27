@@ -13,6 +13,7 @@ rusqlite = { version = "0.38", features = ["bundled"] }
 sha2 = "0.10"
 hex = "0.4"
 csv = "1.3"
+csv-core = "0.1"
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -20,8 +21,12 @@ thiserror = "2"
 sysinfo = "0.33"
 walkdir = "2"
 calamine = "0.41"
+# The two that calamine opens files with, so that `workbook_limits.rs` sees the same parts as it does.
+cfb = "0.17"
+zip_of_calamine = { package = "zip", version = "9.1", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
 encoding_rs = "0.8"
+memchr = "2"
 base64 = "0.23"
 rust_xlsxwriter = "0.107"
 # Writes SPSS files. They are read with R's own `foreign`, so each checks the other.
