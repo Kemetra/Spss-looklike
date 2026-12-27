@@ -29,6 +29,8 @@ const PLS_PREDICT: &str = include_str!("../../../resources/r_bridge/pls_predict.
 const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
+/// Axes that are made of other axes.
+const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -81,7 +83,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 45] = [
+pub(crate) const PARTS: [(&str, &str); 46] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -91,6 +93,7 @@ pub(crate) const PARTS: [(&str, &str); 45] = [
     ("pls_printout.R", PLS_PRINTOUT),
     ("sem_printout.R", SEM_PRINTOUT),
     ("pls_more.R", PLS_MORE),
+    ("pls_parts.R", PLS_PARTS),
     ("pls_predict.R", PLS_PREDICT),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -591,6 +594,9 @@ pub struct Construct {
     /// The lowest and highest answer that the items allow. Without it, those that were given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<[f64; 2]>,
+    /// PLS-SEM only: the places of the constructs that this one is made of. It then has no items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<usize>,
 }
 
 /// How R refers to a construct. Column keys start with other letters.
@@ -1397,6 +1403,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     .map(|(_, k)| k)
                     .collect();
                 push("formative", &formative);
+                for (key, c) in keys.iter().zip(&structure.constructs) {
+                    let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
+                    push(&format!("parts_{key}"), &parts);
+                }
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
@@ -1887,6 +1897,29 @@ const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
 
+/// An axis made of axes has at least two of them and no items. Each of them has items, belongs to one axis
+/// only, and leaves its arrows to that axis.
+fn right_parts(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    let inner: Vec<usize> = s.constructs.iter().flat_map(|c| c.parts.clone()).collect();
+    if inner.is_empty() {
+        return Ok(());
+    }
+    if req.group.is_some() {
+        return Err(CoreError::data("parts_with_groups", ""));
+    }
+    let whole = |c: &Construct| c.parts.is_empty() || (c.parts.len() > 1 && c.items.is_empty());
+    let has_items = |i: &usize| s.constructs.get(*i).is_some_and(|c| c.parts.is_empty());
+    let wrong = req.analysis != AnalysisKind::Pls
+        || !s.constructs.iter().all(whole)
+        || !inner.iter().all(has_items)
+        || (1..inner.len()).any(|i| inner[..i].contains(&inner[i]))
+        || s.paths.iter().flatten().any(|end| inner.contains(end));
+    if wrong {
+        return Err(CoreError::InvalidArgument("Invalid axis of axes".into()));
+    }
+    Ok(())
+}
+
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
 fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
@@ -1902,10 +1935,11 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
         || (s.paths.is_empty() && !sem)
         || s.constructs
             .iter()
-            .any(|c| c.items.is_empty() || c.name.trim().is_empty())
+            .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())
     {
         return Err(incomplete());
     }
+    right_parts(req, s)?;
     let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
     for (found, limit) in [
         (count, MAX_CONSTRUCTS),

@@ -305,22 +305,28 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   const fair = kind === "fairness";
   // Both are fitted to the covariances of the items; fairness has no arrows.
   const sem = kind === "sem" || fair;
-  const paths = fair ? [] : arrows;
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
-  const usable = constructs.map((c) => {
-    const items = c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
+  const inner = new Set<number>();
+  const usable = constructs.map(({ parts, ...c }) => {
+    const made = parts && !sem;
+    const items = made ? [] : c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
-    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range };
+    const own = made ? parts.filter((i) => constructs[i] && !constructs[i].parts && !inner.has(i)) : [];
+    own.forEach((i) => inner.add(i));
+    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem || made ? undefined : c.range, ...(made && { parts: own }) };
   });
+  // The arrows of an axis inside another one belong to the axis that it is part of.
+  const paths = (fair ? [] : arrows).filter((p) => !p.some((i) => inner.has(i)));
+  const layered = usable.some((c) => c.parts);
   // Columns with two answers, or a few for `fairness`, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
     return real.length >= 2 && real.length <= (fair ? MAX_COMPARED : 2) && !taken.has(c.key);
   });
-  const group = (!sem || fair) && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
-  const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
-  const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
+  const group = (!sem || fair) && !layered && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const unfinished = usable.some((c) => (c.parts ? c.parts.length < 2 : c.items.length === 0) || c.name === "");
+  const alone = usable.filter((_, i) => !inner.has(i) && !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
   // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
@@ -328,12 +334,12 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = fair ? usable.length > 0 && fewEqual.length === 0 && group !== "" : sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
-  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
+  return { sem, fair, layered, inner, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
 export const withoutConstruct = ({ constructs, paths }: Pick<Choices, "constructs" | "paths">, gone: number) => ({
-  constructs: constructs.filter((_, i) => i !== gone),
+  constructs: constructs.filter((_, i) => i !== gone).map((c) => (c.parts ? { ...c, parts: c.parts.filter((i) => i !== gone).map((i) => (i > gone ? i - 1 : i)) } : c)),
   paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]),
 });
 
@@ -736,13 +742,16 @@ export const isShakeRecord = (x: unknown): x is ShakeRecord =>
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
+/** Places of other constructs. */
+export const isParts = (x: unknown, count: number) => x === undefined || (Array.isArray(x) && x.every((i) => Number.isInteger(i) && i >= 0 && i < count));
+
 const isStructure = ({ constructs, paths, errors, released }: Record<string, unknown>) =>
   (released === undefined || isStrings(released)) &&
   (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
   ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
-    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range)) &&
+    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range) && isParts(c.parts, constructs.length)) &&
     paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
 
 /** Saved work that this version of the app cannot read counts as no saved work. */

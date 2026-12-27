@@ -33,6 +33,8 @@ SEARCHES = {
     "efa": "both sides search the shares and the turn of the axes",
     "tables[0-9]*": "metafor searches the spread between studies",
     "pls": "the app stops when no weight moves by a ten-millionth",
+    "high": "the app stops when no weight moves by a ten-millionth",
+    "highb": "the app stops when no weight moves by a ten-millionth",
     "plsb": "the app stops when no weight moves by a ten-millionth",
     "plsg": "the app stops when no weight moves by a ten-millionth",
     "prof": "mclust searches the groups step by step",

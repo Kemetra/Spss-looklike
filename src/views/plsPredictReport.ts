@@ -48,6 +48,10 @@ export const PREDICT_NOTES: Record<string, (names: string) => Pair> = {
     `How well the model predicts new people is not shown, because that needs at least ${n} people.`,
     `لا تظهر قدرة النموذج على توقع أشخاص جدد، لأن حسابها يحتاج إلى ${n} شخصًا على الأقل.`,
   ],
+  predict_axes_of_axes: () => [
+    "How well the model predicts new people is not shown, because this version does not calculate it for a model with an axis made of axes.",
+    "لا تظهر قدرة النموذج على توقع أشخاص جدد، لأن هذه النسخة لا تحسبها لنموذج فيه محور مكوَّن من محاور.",
+  ],
   predict_failed: () => [
     "How well the model predicts new people could not be calculated, because the model has no solution in some parts of the data.",
     "تعذر حساب قدرة النموذج على توقع أشخاص جدد، لأن النموذج ليس له حل في بعض أجزاء البيانات.",

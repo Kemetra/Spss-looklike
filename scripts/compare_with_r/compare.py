@@ -197,10 +197,13 @@ def later_cases(s, d):
     I = V("i1","i2","i3","i4","i5","i6")
     ka, kb, kc = ("@g3=%g" % code(d, "g3", x) for x in ("ka", "kb", "kc"))
     S = dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:]), dict(name="C", items=V("x1","x2"), formative=True), dict(name="Y", items=V("y"))], paths=[[0,1],[0,3],[1,3],[2,3]])
+    # An axis made of A and B, which make it up in every other file.
+    H = dict(constructs=S["constructs"] + [dict(name="H", items=[], parts=[0,1], formative=s % 2 == 1)], paths=[[2,4],[4,3],[2,3]])
     high = lambda c, *marks: dict(column=c, marks=list(marks))
     claim = lambda t, place=None, sign=None: dict(target=t, **({"place": place} if place else {}), **({} if sign is None else {"sign": sign}))
     c = dict(
       pls=("pls", dict(variables=[], structure=S)),
+      high=("pls", dict(variables=[], structure=H)),
       predict=("prediction", dict(outcome="@y", variables=V("x1","x2","g3"))),
       shk=("shake", dict(outcome="@y", variables=V("x1","x2","g3"), shake=dict(base="regression", focal=V("x1"), debated=V("x2"), reason="r"))),
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
@@ -223,7 +226,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1: c |= dict(plsb=c["pls"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if s % 8 == 1: c |= dict(plsb=c["pls"], highb=c["high"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 
