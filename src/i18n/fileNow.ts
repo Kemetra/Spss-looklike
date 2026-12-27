@@ -118,6 +118,7 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
     case "written": return isArabic ? `أفكار الإجابات المكتوبة في ${where}` : `the ideas in the written answers of ${where}`;
     case "axis": return isArabic ? `محور ${where}` : `the axis ${where}`;
     case "pairs": return isArabic ? "جمع كل شخصين في صف واحد" : "two people in one row";
+    case "design": return isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected";
   }
 }
 
@@ -137,5 +138,6 @@ export function sayChanged(changed: Changed[], locale: Locale, called: (name: st
   const said = parts.filter(([names]) => names.length > 0).map(([names, inArabic, inEnglish]) => `${isArabic ? inArabic : inEnglish} ${list(names, locale)}`);
   if (changed.some((c) => c.what === "people")) said.push(isArabic ? "من استبعدتهم" : "the people you left out");
   if (changed.some((c) => c.what === "pairs")) said.push(isArabic ? "جمع كل شخصين في صف" : "two people in one row");
+  if (changed.some((c) => c.what === "design")) said.push(isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected");
   return said.join(isArabic ? "، و" : "; ");
 }

@@ -5,6 +5,8 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
+import { studyDesignText } from "../i18n/studyDesign";
+import { DesignQuestion } from "../components/DesignQuestion";
 import { OrderAnswers } from "../components/OrderAnswers";
 import { Reaches } from "../components/Reaches";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
@@ -320,15 +322,19 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   );
 };
 
-/** One row for each unit that two people answered about. */
-const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply }> = ({ data, busy, apply }) => {
+/** One row for each unit that two people answered about. It begins with what the person said about the rows. */
+const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"]; busy: boolean; apply: Apply }> = ({ data, design, busy, apply }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].joined;
-  const [keys, setKeys] = useState({ unit: "", role: "" });
-  const [people, setPeople] = useState(["", ""]);
-  const [error, setError] = useState<unknown>(null);
   const file = fileColumns(data);
-  const roles = file.find((c) => c.key === keys.role)?.answers.map((a) => a.text) ?? [];
+  const together = design && (design.rows === "pairs" || design.rows === "times") ? design : null;
+  const answersOf = (role: string) => file.find((c) => c.key === role)?.answers.map((a) => a.text) ?? [];
+  const bothOf = (role: string) => (answersOf(role).length === 2 ? answersOf(role) : ["", ""]);
+  const first = { unit: together?.unit ?? "", role: (together?.unit && data.designSign?.unit === together.unit && data.designSign.role) || "" };
+  const [keys, setKeys] = useState(first);
+  const [people, setPeople] = useState(bothOf(first.role));
+  const [error, setError] = useState<unknown>(null);
+  const roles = answersOf(keys.role);
   const pick = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
     <label className="row-wrap sheet-meta">
       {label}
@@ -345,15 +351,14 @@ const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply 
   const names = (columns: DatasetSummary["columns"]): [string, string][] => columns.map((c) => [c.key, c.name]);
 
   return (
-    <details className="sheet qn-join" aria-label={t.title}>
+    <details id="qn-join" className="sheet qn-join" aria-label={t.title} open={Boolean(together?.unit)}>
       <summary className="sheet-title">{t.title}</summary>
       <div className="stack">
         <p className="sheet-meta">{t.hint}</p>
         {pick(t.unit, keys.unit, names(file.filter((c) => c.distinct > 1 && c.key !== keys.role)), (unit) => setKeys({ ...keys, unit }))}
         {pick(t.role, keys.role, names(file.filter((c) => c.distinct > 1 && c.distinct <= 10 && c.answers.length > 0 && c.key !== keys.unit)), (role) => {
           setKeys({ ...keys, role });
-          const texts = file.find((c) => c.key === role)?.answers.map((a) => a.text) ?? [];
-          setPeople(texts.length === 2 ? texts : ["", ""]);
+          setPeople(bothOf(role));
         })}
         {roles.length > 0 &&
           [t.first, t.second].map((label, i) => (
@@ -369,7 +374,8 @@ const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply 
             type="button"
             className="btn btn-primary"
             disabled={busy || !keys.unit || !keys.role || people.includes("")}
-            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] } }))}
+            // Whoever puts two people in one row says with it that their rows go together.
+            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] }, design: { rows: together?.rows ?? "pairs", unit: keys.unit } }))}
           >
             {t.apply}
           </button>
@@ -397,6 +403,23 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
     return prepare({ ...preparation, ...patch, words: q.words });
   };
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
+  const collected = (
+    <section className="sheet stack" aria-labelledby="qn-design">
+      <h2 id="qn-design" className="sheet-title" tabIndex={-1}>{studyDesignText[locale].title}</h2>
+      <DesignQuestion
+        key={`${data.fileName} ${JSON.stringify(preparation.design)}`}
+        data={data}
+        preparation={preparation}
+        busy={working}
+        onSave={(design) => apply({ design })}
+        onJoin={() => {
+          const step = document.getElementById("qn-join");
+          step?.scrollIntoView?.({ block: "start" });
+          step?.querySelector("summary")?.focus({ preventScroll: true });
+        }}
+      />
+    </section>
+  );
   if (data.joined) {
     const t = q.joined;
     const { unit, units, leftOut, leftOutTotal, otherRows } = data.joined;
@@ -422,6 +445,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
             </button>
           </div>
         </section>
+        {preparation.design && collected}
       </div>
     );
   }
@@ -452,6 +476,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
   return (
     <div className="stack qn">
       <ErrorText error={error} />
+      {collected}
       {planning.library && !editing && !byHand && <UseScale key={data.fileName} data={data} preparation={preparation} library={planning.library} busy={working} apply={apply} />}
       <section className="sheet stack" aria-label={q.coding.title}>
         <h2 id="qn-coding" className="sheet-title" tabIndex={-1}>{q.coding.title}</h2>
@@ -618,7 +643,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
       </section>
       <OpenAnswersPanel session={session} />
       <OrderAnswers key={`order ${data.fileName}`} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
-      <JoinSection data={data} busy={working} apply={apply} />
+      <JoinSection key={`join ${JSON.stringify(preparation.design)}`} data={data} design={preparation.design} busy={working} apply={apply} />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapt
 import { cell, find, findingsOf, testName, type Finding } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { GUESSES, ROW_NOTES } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
 
 type Locale = "ar" | "en";
@@ -269,6 +270,16 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Each row holds the same person's answers.", "كل صف فيه إجابات نفس الشخص."),
       L("Each person is compared with themselves, so differences between people do not blur the result.", "كل شخص يُقارن بنفسه، فلا تشوش الفروق بين الأشخاص على النتيجة."),
       L("Between two times, other things may have changed too.", "بين وقتين، قد تتغير أشياء أخرى أيضًا."),
+    ],
+  );
+  method(
+    "rows_together",
+    (r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)),
+    L("Some of your rows go together. How did your analysis allow for that?", "بعض صفوف بياناتك مرتبطة ببعضها. كيف راعى تحليلك ذلك؟"),
+    stats,
+    [
+      L("How the answers were collected: which people belong together, and by what.", "كيف جُمعت الإجابات: أي الأشخاص مرتبطون ببعضهم، وبماذا."),
+      L("Which results do not allow for it, and that they are not used as evidence.", "أي النتائج لا تراعي ذلك، وأنها لا تُستخدم كدليل."),
     ],
   );
   const PAIRS: [id: string, p: string][] = [["games_howell", "p"], ["dunn", "p_holm"], ["repeated_pairs", "p_holm"], ["signed_rank_pairs", "p_holm"]];
@@ -1168,7 +1179,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     return t ? [`${L("The difference", "الفرق")}: ${facts(num("diff", cell(t, 0, "diff")), range(t, 0, "diff"))}`] : [];
   };
   /** What another result says about the same question, when it is the opposite. */
-  const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && g.clear !== f.clear);
+  const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && !g.withheld && !f.withheld && g.clear !== f.clear);
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
     const linked = resolve(h.results, items, h.text, locale);
@@ -1185,6 +1196,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     tests += numbers.length;
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
+      continue;
+    }
+    if (decision === "withheld") {
+      add("hypothesis", `${id}:rows`, L(`The test of ${text} takes every row for another person. Does that suit your data?`, `اختبار ${text} يعتبر كل صف شخصًا مختلفًا. هل يناسب ذلك بياناتك؟`), [...numbers, ...size], [
+        L("No. Say which rows go together, and that this result is no evidence for or against the hypothesis.", "لا. اذكر أي الصفوف مرتبطة ببعضها، وأن هذه النتيجة ليست دليلًا معه أو ضده."),
+        L("Better: answer the question with an analysis that allows for it, before the defence.", "والأفضل أن تجيب عن السؤال قبل المناقشة بتحليل يراعي ذلك."),
+      ]);
       continue;
     }
     if (decision === "undecided") {
@@ -1226,7 +1244,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   }
 
   // The limits of the whole.
-  const related = used.flatMap((i) => main(i).filter((f) => f.clear).map((f) => from(i, said(f))));
+  const related = used.flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
   if (related.length > 0) {
     add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, [
       L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),

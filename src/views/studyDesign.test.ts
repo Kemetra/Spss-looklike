@@ -1,0 +1,205 @@
+import { describe, expect, it } from "vitest";
+import { analysisName } from "../i18n/dataAnalysis";
+import { documentText } from "../i18n/chapter";
+import { DEFAULT_LOOK } from "../look";
+import type { AnalysisKind, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Preparation } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, preparationBy, readChoices, readPreparation } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+import { analysesForAi } from "./assistantPlan";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { NEW_CHAPTER, decide, resolve, type Chapter, type Hypothesis } from "./chapter";
+import { entriesOf } from "./chapterEntries";
+import { yoursIn } from "./chapterNeeds";
+import { buildChapter } from "./chapterReport";
+import { claimInterval } from "./claim";
+import { findingsOf } from "./findings";
+import { buildMethod } from "./methodReport";
+import type { AnalysisItem } from "./outputs";
+import { NO_PAPERS } from "./papers";
+import { buildPlain } from "./plainReport";
+import { groundOf } from "./planGround";
+import { buildDeck } from "./slides";
+import { NEEDS, ROW_NOTES, fitOf, isWithheld, rowNotes, sharedRows, withheldFrom } from "./studyDesign";
+import sample from "./testData/sampleResults.json";
+import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
+import { vivaQuestions } from "./viva";
+
+/** Real results of the app's own sample questionnaire, which holds invented answers. */
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+const KINDS = Object.keys(NEEDS) as AnalysisKind[];
+const PAIRS: DesignRecord = { rows: "pairs", unit: "Branch", units: 60, shared: 120 };
+const PLACES: DesignRecord = { rows: "places", unit: "School", units: 12, shared: 120 };
+const told = (name: string, design: DesignRecord | undefined, ...notes: [code: string, ...names: string[]][]): DataAnalysisResult => ({
+  ...results[name],
+  preparation: { ...results[name].preparation, ...(design && { design }) },
+  notes: [...notes.map(([code, ...names]) => ({ code, detail: { key: null, names } })), ...results[name].notes] as DataAnalysisResult["notes"],
+});
+const item = (id: string, result: DataAnalysisResult): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result });
+const hypothesis = (text: string, ...ids: string[]): Hypothesis => ({ id: text, text, kind: "research", comment: "", results: ids.map((itemId) => ({ itemId, findings: null, expected: null, skip: [] })) });
+const chapterOf = (...hypotheses: Hypothesis[]): Chapter => ({ ...NEW_CHAPTER, hypotheses });
+const plain = (texts: string[]) => texts.join("\n").replace(/[\u200e\u200f]/g, "").replace(/\u00a0/g, " ");
+const file = (patch: Partial<DatasetSummary> = {}) => ({ rows: 120, columns: [], joined: null, excluded: null, ...patch }) as unknown as DatasetSummary;
+
+const DIFFER = "Men and women differ in satisfaction";
+const pairs = told("welch", PAIRS, ["rows_not_apart", "Branch"]);
+
+describe("the register of what each analysis needs", () => {
+  it("points only to analyses that suit the rows it sends there", () => {
+    for (const kind of KINDS) {
+      const { rows, paired, nested } = NEEDS[kind];
+      expect(["apart", "shared", "counted", "own"], kind).toContain(rows);
+      if (paired) expect(NEEDS[paired], kind).toBeDefined();
+      if (paired || nested) expect(rows, kind).toBe("apart");
+    }
+    expect(NEEDS.nested.rows).toBe("shared");
+  });
+
+  it("knows before a run whether the rows suit it", () => {
+    const apart = file({ design: { rows: "apart", unit: null, units: 0, shared: 0 } });
+    const inPairs = file({ design: PAIRS });
+    const unit: Design = { rows: "pairs", unit: "V1" };
+    for (const kind of KINDS) {
+      const { rows } = NEEDS[kind];
+      expect(fitOf(file(), undefined, { kind }), kind).toBe(rows === "own" ? null : "unsaid");
+      expect(fitOf(apart, { rows: "apart", unit: null }, { kind }), kind).toBe(rows === "own" ? null : "fits");
+      expect(fitOf(inPairs, unit, { kind }), kind).toBe(rows === "own" ? null : rows === "apart" ? "unfit" : "fits");
+    }
+    // A group compares them, so counting is no longer enough.
+    expect(fitOf(inPairs, unit, { kind: "clusters", group: "V2" })).toBe("unfit");
+    expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "correlation" })).toBe("places");
+    expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "nested", group: "V1" })).toBe("fits");
+    expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "nested", group: "V2" })).toBe("places");
+    // Four of 120 rows do not turn a result, and two people in one row are no two rows.
+    expect(fitOf(file({ design: { ...PAIRS, shared: 4 } }), unit, { kind: "correlation" })).toBe("fits");
+    const joined = { joined: { unit: "Branch" } } as unknown as Partial<DatasetSummary>;
+    expect(fitOf(file({ design: PAIRS, ...joined }), unit, { kind: "correlation" })).toBe("fits");
+    expect(sharedRows(file({ design: PLACES, ...joined }))).toEqual(PLACES);
+  });
+});
+
+describe("a result whose rows go together", () => {
+  it("says it first, in both languages, in every analysis and with every answer", () => {
+    for (const kind of KINDS)
+      for (const design of [undefined, PAIRS, { ...PAIRS, unit: null }, { ...PAIRS, rows: "times" as const }, { ...PAIRS, shared: 4 }, PLACES])
+        for (const code of ROW_NOTES) {
+          // Without an answer there is only the guess, and only a column can hold the same for a whole place.
+          if (design ? code === "same_for_place" && design.unit === null : code !== "rows_may_share") continue;
+          const r = { ...told("correlation", design, [code, "Branch"]), analysis: kind };
+          for (const text of rowNotes(r, analysisName)[code]()) expect(text, `${kind}, ${code}`).not.toMatch(/undefined|null\b|“”|«»| {2}/);
+        }
+    expect(plain(buildReport(pairs, "en").paragraphs)).toMatch(/^This result is no evidence for or against a hypothesis, because rows that go together were taken for people who have nothing to do with each other\.\nThe rows of this file are pairs: people of one “Branch”/);
+    expect(plain(buildReport(pairs, "ar").paragraphs)).toMatch(/^هذه النتيجة ليست دليلًا مع أي فرضية أو ضدها، .*\nصفوف هذا الملف أزواج/);
+  });
+
+  it("speaks of the study, and not to the person, in a thesis", () => {
+    for (const design of [undefined, PAIRS, { ...PAIRS, unit: null }, { ...PAIRS, rows: "times" as const }, { ...PAIRS, shared: 4 }, PLACES])
+      for (const name of ["welch", "correlation", "regression", "pls", "association"])
+        for (const code of ROW_NOTES) {
+          if (design ? code === "same_for_place" && design.unit === null : code !== "rows_may_share") continue;
+          for (const locale of ["en", "ar"] as const) for (const text of buildReport(told(name, design, [code, "Branch"]), locale).paragraphs) expect(inThesisVoice(text, locale), `${name} ${code}`).not.toMatch(TO_THE_PERSON);
+        }
+  });
+
+  it("decides nothing about a hypothesis, on any page", () => {
+    const items = [item("t", pairs)];
+    const h = hypothesis(DIFFER, "t");
+    const [{ decision }] = entriesOf(chapterOf(h), items, "en");
+    expect(decision).toMatchObject({ kind: "withheld", good: 0, total: 1 });
+    for (const locale of ["en", "ar"] as const) {
+      expect(documentText(locale, false).short(decision)).not.toBe("");
+      const pages = [
+        plain(buildChapter(chapterOf(h), items, DEFAULT_LOOK, locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : []))),
+        plain(buildPlain(items, "", locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : []))),
+      ];
+      // No page may call the hypothesis supported or rejected.
+      for (const page of pages) {
+        expect(page).not.toMatch(/supports? the hypothesis|hypothesis is supported|not statistically significant|statistically significant/);
+        expect(page).not.toMatch(/تدعم الفرض|النتيجة تؤيد|دال إحصائيًا/);
+      }
+    }
+    expect(claimInterval(results.welch, buildReport(results.welch, "en"))).not.toBeNull();
+    expect(claimInterval(pairs, buildReport(pairs, "en"))).toBeNull();
+    expect(yoursIn(chapterOf(h), items, "en").unfit).toEqual([h]);
+    const deck = JSON.stringify(buildDeck(items, NO_PAPERS, "en", { chapter: chapterOf(h), items }));
+    expect(deck).toMatch(/[Nn]o evidence/);
+    expect(vivaQuestions(items, chapterOf(h), "en").some((q) => q.id.endsWith(":rows") || q.id.includes("rows_together"))).toBe(true);
+  });
+
+  it("leaves the decision to a result that suits the rows", () => {
+    const sound = item("sound", told("anova", undefined));
+    const linked = (items: AnalysisItem[]) => resolve(hypothesis(DIFFER, ...items.map((i) => i.id)).results, items, DIFFER, "en");
+    const alone = decide("research", linked([sound]), DIFFER);
+    expect(alone.kind).not.toBe("withheld");
+    expect(decide("research", linked([item("t", pairs), sound]), DIFFER)).toEqual(alone);
+  });
+
+  it("is no evidence only about the columns that a whole place shares", () => {
+    const names = [...new Set(findingsOf(results.regression, "en").flatMap((f) => f.names ?? []))];
+    expect(names.length).toBeGreaterThan(1);
+    const [first] = results.regression.factors!.map((f) => f.name);
+    const r = told("regression", PLACES, ["same_for_place", first], ["places_ignored", "School"]);
+    expect(isWithheld(r)).toBe(false);
+    const about = withheldFrom(r);
+    expect(about([first])).toBe(true);
+    expect(about([results.regression.factors![1].name])).toBe(false);
+    const found = findingsOf(r, "en");
+    expect(found.some((f) => f.withheld)).toBe(true);
+    expect(found.some((f) => !f.withheld)).toBe(true);
+  });
+
+  it("changes nothing where only the file looks so", () => {
+    const guess = told("welch", undefined, ["matched_rows", "Branch"]);
+    expect(isWithheld(guess)).toBe(false);
+    expect(findingsOf(guess, "en").map((f) => f.withheld)).toEqual(findingsOf(results.welch, "en").map(() => undefined));
+  });
+});
+
+describe("the saved answer", () => {
+  const columns = [
+    { key: "V1", name: "Branch", kind: "text", valid: 120, distinct: 60, answers: [] },
+    { key: "V2", name: "Role", kind: "text", valid: 120, distinct: 2, answers: [{ value: 1, text: "manager", count: 60 }, { value: 2, text: "deputy", count: 60 }] },
+    { key: "V3", name: "Trust", kind: "numeric", valid: 120, distinct: 30, answers: [], suspectCodes: [] },
+  ].map((c) => ({ missing: 0, suspectCodes: [], ...c }));
+  const data = file({ columns } as unknown as Partial<DatasetSummary>);
+  const saved = (design: unknown) => readPreparation({ ...NO_PREPARATION, design });
+
+  it("is read back as it was, and never made from something else", () => {
+    for (const design of [{ rows: "apart", unit: null }, { rows: "pairs", unit: "V1" }, { rows: "times", unit: null }, { rows: "places", unit: "V1" }]) expect(saved(design)?.design).toEqual(design);
+    for (const wrong of ["pairs", { rows: "both", unit: null }, { rows: "pairs" }, { rows: "pairs", unit: 1 }, null]) expect(saved(wrong)?.design, JSON.stringify(wrong)).toBeUndefined();
+    expect(readPreparation({ ...NO_PREPARATION })?.design).toBeUndefined();
+  });
+
+  it("follows its column to another file, and is asked again where the column is gone", () => {
+    const before: Preparation = { ...NO_PREPARATION, design: { rows: "pairs", unit: "V1" } };
+    expect(preparationBy(before, (key) => (key === "V1" ? "V4" : key), data).design).toEqual({ rows: "pairs", unit: "V4" });
+    expect(preparationBy(before, () => "", data).design).toBeUndefined();
+    expect(preparationBy({ ...before, design: { rows: "apart", unit: null } }, () => "", data).design).toEqual({ rows: "apart", unit: null });
+  });
+
+  it("answers the question about the groups of a comparison", () => {
+    const asked = { ...NO_CHOICES, kind: "compare_groups" as const, outcome: "V3", group: "V2", roles: { V3: "amount" as const } };
+    expect(readChoices(data, asked).request).toBeNull();
+    expect(readChoices({ ...data, design: { rows: "apart", unit: null, units: 0, shared: 0 } }, asked).request).not.toBeNull();
+    // The result of pairs says itself what it is worth, so nobody has to answer the same twice.
+    expect(readChoices({ ...data, design: PAIRS }, asked).request).not.toBeNull();
+  });
+
+  it("stands in the method, in the plan and in what the assistant reads", () => {
+    const method = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => plain(buildMethod([item("t", r)], locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
+    expect(method(pairs)).toContain("The answers were collected in pairs, by “Branch” (60 in all)");
+    expect(method(pairs, "ar")).toContain("جُمعت الإجابات في أزواج");
+    expect(method(told("welch", undefined, ["matched_rows", "Branch"]))).toContain("[Whether some of these answers belong together");
+    expect(method(results.welch)).not.toMatch(/belong together/);
+
+    const plan = (d: DatasetSummary, ...kinds: string[]) => groundOf(d, 1, new Set(kinds), "en").join("\n");
+    expect(plan(file(), "correlation")).toContain("Nobody has said yet how the answers were collected.");
+    expect(plan(file({ design: { rows: "apart", unit: null, units: 0, shared: 0 } }), "correlation")).not.toMatch(/Nobody has said|do not suit/);
+    expect(plan(file({ design: PAIRS }), "correlation", "descriptives")).toMatch(/collected in pairs[\s\S]*will not count for or against a hypothesis: “[^”]*”\./);
+
+    const offered = (d: DatasetSummary) => Object.fromEntries(analysesForAi(d, dataAnalysisText.en.kinds).map((a) => [a.id, a.purpose]));
+    expect(offered({ ...data, design: PAIRS }).correlation).toContain("NOT SUITED TO THIS FILE: rows go together by the column “Branch” (pairs)");
+    expect(offered({ ...data, design: PAIRS }).descriptives).not.toContain("NOT SUITED");
+    expect(offered({ ...data, design: PLACES }).regression).toContain("LIMIT IN THIS FILE");
+    expect(JSON.stringify(offered(data))).not.toMatch(/NOT SUITED|LIMIT IN/);
+  });
+});

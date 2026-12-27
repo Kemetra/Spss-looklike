@@ -255,6 +255,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         missing: L(`which values mean no answer in ${names}`, `القيم التي تعني «بلا إجابة» في ${names}`),
         written: L(`the ideas in the written answers of ${names}`, `الأفكار في الإجابات المكتوبة في ${names}`),
         pairs: L("two people in one row", "جمع كل شخصين في صف واحد"),
+        design: L("which rows belong together", "الصفوف المرتبطة ببعضها"),
       })[what],
     addedLater: (kind: "hypothesis" | "question") =>
       kind === "question"
@@ -264,6 +265,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     result: L("Test result", "نتيجة الاختبار"),
     clear: L("statistically significant", "دالة إحصائيًا"),
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),
+    /** Beside the numbers of a test that takes rows which go together for people who have nothing to do with each other. */
+    withheld: L("no evidence, because the test does not suit the way the answers were collected", "ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات"),
     interpretation: L("Interpretation", "التفسير"),
     decisionLabel: L("Decision", "القرار"),
     /** Several results about the same columns that do not say the same. Each is a test with its numbers. */
@@ -312,6 +315,11 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
         case "untested":
           return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
+        case "withheld":
+          return L(
+            "No decision: the test takes rows that go together for people who have nothing to do with each other, so its result is no evidence for or against the hypothesis.",
+            `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
+          );
         case "question":
           return "";
       }
@@ -327,6 +335,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
         untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+        withheld: L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
         question: "",
       })[d.kind],
   };

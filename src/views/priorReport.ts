@@ -47,7 +47,8 @@ export function agreementSentence(entries: { study: PriorStudy; verdict: Verdict
   return `${join(parts, ar ? "، و" : ", and ")}.${neither}`;
 }
 
-export const clearText = (f: Finding, locale: Locale) => foundText(foundHere(f), f, locale);
+export const clearText = (f: Finding, locale: Locale) =>
+  f.withheld ? (locale === "ar" ? "ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات" : "no evidence, because the test does not suit the way the answers were collected") : foundText(foundHere(f), f, locale);
 
 /** The board as Word receives it. Questions whose result is gone or has to be checked first are left out. */
 export function buildPrior(board: PriorBoard, items: OutputItem[], locale: Locale): AnalysisReport {

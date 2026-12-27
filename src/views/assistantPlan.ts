@@ -2,6 +2,7 @@ import { analysisStart } from "../look";
 import type { AiAnalysis, AiColumn, AiStep } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, besideName, readChoices, type Choices } from "./analysisChoices";
+import { fitOf } from "./studyDesign";
 
 /** A proposed step becomes the same choices that a person makes in the form, and must fit the form like theirs. */
 
@@ -41,11 +42,20 @@ const usable = (data: DatasetSummary) => data.columns.filter((c) => c.valid > 0)
 export const columnsForAi = (data: DatasetSummary): AiColumn[] =>
   usable(data).map((c) => ({ key: c.key, name: c.name, ...(besideName(c) || c.question ? { description: besideName(c) || c.question } : {}), kind: c.kind, distinct: c.distinct }));
 
+/** What the person said about the rows of the file, where the tests of an analysis do not allow for it. */
+function limitOf(data: DatasetSummary, kind: AnalysisKind): string {
+  const fit = fitOf(data, data.design ?? undefined, { kind });
+  const by = data.design?.unit ? ` by the column “${data.design.unit}”` : "";
+  if (fit === "unfit") return ` NOT SUITED TO THIS FILE: rows go together${by} (${data.design!.rows === "times" ? "the same people at several times" : "pairs"}), and its tests need rows that have nothing to do with each other. Its result will not count for or against a hypothesis.`;
+  if (fit === "places") return ` LIMIT IN THIS FILE: people come from places${by}, and its tests do not allow for people of one place being alike.`;
+  return "";
+}
+
 /** The analyses that make sense for this file, with the names that the app gives them. */
 export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>
   PLANNED_KINDS
     .filter((k) => k !== "item_table" || data.columns.some((c) => c.origin?.type === "score"))
-    .map((id) => ({ id, purpose: `${names[id][0]}. ${names[id][1]}`, ...PLANNED[id] }));
+    .map((id) => ({ id, purpose: `${names[id][0]}. ${names[id][1]}${limitOf(data, id)}`, ...PLANNED[id] }));
 
 /** The filled form for a step; null when a choice is not one that the person could make there. */
 export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" | "outcome" | "group" | "variables">): Choices | null {

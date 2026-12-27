@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Axis, Preparation } from "../types/dataAnalysis";
+import type { Axis, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import { changedSince, isOwnOnly, withMendsOf } from "./decisions";
 
@@ -81,4 +81,30 @@ it("sees when the answers of a column were put in another order", () => {
   expect(changes(["V2"], work(COLUMNS), now)).toEqual(["order q1"]);
   expect(changes(["V3"], work(COLUMNS), now)).toEqual([]);
   expect(changes(["V2"], now, now)).toEqual([]);
+});
+
+it("tells an older result that rows go together, and nothing where its analysis does not mind", () => {
+  const design = (rows: "apart" | "pairs" | "places", unit: string | null = null) => work(COLUMNS, { design: { rows, unit } });
+  const silent = work(COLUMNS);
+  const since = (analysis: "correlation" | "descriptives" | "nested" | "trend_change", then: SavedSession, now: SavedSession, codes: string[] = []) => {
+    const asked = made(["V1"], then);
+    const notes = codes.map((code) => ({ code, detail: { key: null, names: [] } })) as unknown as DataAnalysisResult["notes"];
+    return changedSince({ ...asked, request: { ...asked.request, analysis, group: analysis === "nested" ? "V4" : null } }, now, notes).map((c) => c.what);
+  };
+  expect(since("correlation", silent, design("pairs", "V4"))).toEqual(["design"]);
+  expect(since("correlation", design("pairs", "V4"), silent)).toEqual(["design"]);
+  expect(since("correlation", design("pairs", "V4"), design("pairs", "V4"))).toEqual([]);
+  expect(since("correlation", design("pairs", "V4"), design("pairs"))).toEqual(["design"]);
+  // That every row is another person is what the calculation took for granted.
+  expect(since("correlation", silent, design("apart"))).toEqual([]);
+  // Unless the result warned that it may not be so.
+  expect(since("correlation", silent, design("apart"), ["matched_rows"])).toEqual(["design"]);
+  expect(since("descriptives", silent, design("places", "V4"))).toEqual([]);
+  expect(since("descriptives", silent, design("pairs", "V4"))).toEqual(["design"]);
+  expect(since("nested", silent, design("places", "V4"))).toEqual([]);
+  expect(since("trend_change", silent, design("pairs", "V4"))).toEqual([]);
+  // Two people in one row are no two rows.
+  const joined = { unit: "V4", role: "V3", first: "a", second: "b" };
+  const inOne = (d?: "pairs") => work(COLUMNS, { joined, ...(d && { design: { rows: d, unit: "V4" } }) });
+  expect(since("correlation", inOne(), inOne("pairs"))).toEqual([]);
 });

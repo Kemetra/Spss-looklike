@@ -9,7 +9,7 @@ import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
-import { KINDS, contentsOf, inOrder, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, contentsOf, inOrder, isDesign, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { NO_FILES, type FilesNow } from "./filesNow";
 
 interface Common {
@@ -156,6 +156,7 @@ function isPreparationRecord(x: unknown): boolean {
     x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount) && (s.total === undefined || typeof s.total === "boolean")) &&
     (x.mended === undefined || (Array.isArray(x.mended) && x.mended.every(isMendRecord))) &&
     (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined)) &&
+    (x.design === undefined || (isDesign(x.design) && isObject(x.design) && [x.design.units, x.design.shared].every(isCount))) &&
     (x.excluded === undefined || x.excluded === null || isExcluded(x.excluded)) &&
     (x.differences === undefined || (Array.isArray(x.differences) && x.differences.every((d) => isObject(d) && isText(d.name) && typeof d.absolute === "boolean")))
   );

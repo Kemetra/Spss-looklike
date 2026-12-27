@@ -106,6 +106,8 @@ export function carry(work: SavedSession, at: number, places: Place[], names: st
   }
   return {
     ...before,
+    // Each person now has one row with all the times in it. What else was said of the rows holds where every file has its column.
+    design: before.design?.rows !== "times" && new Set(sides.map((p) => JSON.stringify(p.design))).size === 1 ? sides[0].design : undefined,
     ...(before.mends && { mends: all((p) => p.mends ?? []) }),
     ...(before.orders && { orders: all((p) => p.orders ?? []) }),
     // A measurement without the column has nobody to leave out by it.
