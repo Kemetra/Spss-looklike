@@ -76,7 +76,7 @@ data of the plan and the plan itself: what ran, with its result, and what is lef
 | An analysis does not fit the data any more | It says so and does not run it. Once the others have run, it is not offered again |
 | The person ran the very same analysis since, by hand or in another plan | It counts as done, and its hypothesis gets it at once, also after Stop. When nothing is left, the plan has come to its end |
 | The person gave a column a new name after a newer file was opened | The plan follows the name, and knows the first file by its first name |
-| A hypothesis has other words in the chapter by now | The plan shows both. Whoever goes on gives the result to the hypothesis as it is now. A result that was run by hand is not given to it, because nobody saw both |
+| A hypothesis has other words in the chapter by now | The plan shows both. Whoever goes on gives the result to the hypothesis as it is now. A result that was run by hand is not given to it, because nobody saw both. A second plan keeps the words of the first one |
 | A hypothesis was taken out of the chapter | The plan says so, and the result goes to Output only |
 | The data file is not in its place | The message of the app for a file that is gone. The offer stays |
 

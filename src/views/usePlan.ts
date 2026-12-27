@@ -96,9 +96,11 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const unfinished = useMemo(() => waits.filter(isUnfinished), [waits]);
   // The person ran the very same analysis by hand, or in another plan. It is written down at once, because that result can be calculated again later.
   useEffect(() => {
-    for (const { record: { id }, plan: { analyses }, rest, results } of waits) {
-      // The result on the page can still turn into another analysis, until a hypothesis has it. After that, another option is a change of a planned result.
-      const isKept = (itemId: string, place: number) => itemId !== liveId || (rest.inChapter && analyses[place].hypotheses.length > 0);
+    for (const of of waits) {
+      const { record: { id }, plan: { analyses }, rest, results } = of;
+      const words = wordsNow(chapter ?? NEW_CHAPTER, of);
+      // The result on the page can still turn into another analysis, until a hypothesis has it. That is one with the words of the plan.
+      const isKept = (itemId: string, place: number) => itemId !== liveId || (rest.inChapter && analyses[place].hypotheses.some((n) => words[n]?.length === 0));
       const kept = results.map((itemId, place) => itemId !== null && (rest.steps[place].result !== null || isKept(itemId, place)));
       results.forEach((itemId, place) => {
         if (itemId !== null && kept[place] && rest.steps[place].result === null) outputs.planRan(id, place, itemId, true);
@@ -106,7 +108,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
       if (!kept.includes(false)) outputs.endPlan(id, "finished");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the plans, their results and what is on the page decide it.
-  }, [waits, liveId]);
+  }, [waits, liveId, chapter]);
   // A plan of the open data learns the new names of columns, also for the next start.
   useEffect(() => {
     if (!data || !source) return;

@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AiStep } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import type { Hypothesis } from "./chapter";
+import { NO_CHOICES } from "./analysisChoices";
+import { NEW_CHAPTER, type Hypothesis } from "./chapter";
 import { answerCall } from "./claudeTools";
 import { ENGINE } from "./engineRules";
 import { PlanCard } from "./PlanPanel";
 import { readPlan, standingOf, type PlanRecord } from "./planRecord";
 import type { AnalysisItem } from "./outputs";
-import { isOpenData, restOf, type PlanRest } from "./planRest";
+import { isOpenData, restFor, restOf, withPlanned, type PlanRest } from "./planRest";
+import { AFTER, locked, ran as planned, request, work } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
@@ -126,7 +128,10 @@ beforeEach(() => {
   vi.spyOn(api, "runDataAnalysis")
     .mockReset()
     .mockImplementation(async (r: DataAnalysisRequest) => {
-      const result = { ...results[r.analysis === "compare_groups" ? "welch" : r.analysis], fileName: answers.fileName, sheet: null, fileSha256: answers.sha256, rowsTotal: answers.rows, ranAt: new Date().toISOString() };
+      const { tables, ...numbers } = results[r.analysis === "compare_groups" ? "welch" : r.analysis];
+      // The app tells results apart by the method and the columns that they name.
+      const named = tables.map((t) => ({ ...t, rows: t.rows.map((row, i) => (r.variables[i] ? { ...row, label: { ...row.label, names: [r.variables[i]] } } : row)) }));
+      const result = { ...numbers, tables: named, method: r.analysis === "correlation" ? r.method : numbers.method, fileName: answers.fileName, sheet: null, fileSha256: answers.sha256, rowsTotal: answers.rows, ranAt: new Date().toISOString() };
       return vi.mocked(api.runDataAnalysis).mock.calls.length === hangs ? new Promise((yes) => (late = () => yes(result))) : result;
     });
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
@@ -347,6 +352,16 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect(ran().slice(2)).toEqual(["correlation V2,V5", "compare_groups V2,V1", "regression V2,V3,V5"]);
   });
 
+  it("does not go round in a circle of names", async () => {
+    const calls = (name: string, sha256: string) => ({ ...OTHERS, sha256, contents: sha256, columns: data.columns.map((c) => (c.key === "V4" ? { ...c, name } : c)) });
+    const a = await interrupted(([plan]) => {
+      restIn(plan).names = { Stress: "Load", Load: "Stress" };
+      answers = calls("Something else", "two");
+    });
+    await look(a);
+    expect(a.current.plan.plan!.steps.map((s) => s.differences === null)).toEqual([false, true, false, false]);
+  });
+
   it("shows the words that a hypothesis has in the chapter now, and gives it a result that the person ran by hand only while they are the same", async () => {
     const a = await interrupted();
     const word = (change: (all: Hypothesis[]) => Hypothesis[]) => act(() => a.current.outputs.changeChapter((c) => ({ ...c, hypotheses: change(c.hypotheses) })));
@@ -364,6 +379,15 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect(a.current.plan.plan!.left!.words[3]).toEqual([]);
     await goOn(a);
     expect(linksOf(a)).toEqual([1, 1, 0, 1]);
+  });
+
+  it("reads from the words of the chapter now which direction a hypothesis of the map expects", async () => {
+    const asked = request("correlation", { variables: ["V3", "V4"] });
+    const plan = readPlan(await locked([asked], { from: "map", hypotheses: [{ text: "There is a positive relationship between trust and score", kind: "research" }] }))!;
+    const rest = restFor([NO_CHOICES], { inChapter: true, places: [["h"]], work: work(), entry: null });
+    const chapter = { ...NEW_CHAPTER, hypotheses: [{ id: "h", text: "There is a negative relationship between trust and score", kind: "research" as const, results: [], comment: "" }] };
+    const item = planned(asked, AFTER);
+    expect(withPlanned(chapter, [item], { plan, rest }, 0, item.id).hypotheses[0].results).toMatchObject([{ itemId: item.id, expected: -1 }]);
   });
 
   it("does not count a result on the page that then turned into another analysis", async () => {
@@ -386,7 +410,7 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect(linksOf(a)).toEqual([1, 0, 0, 0]);
   });
 
-  it("gives a hypothesis the result on the page, and another option after that is a change of a planned result", async () => {
+  it("gives a hypothesis the result on the page, which stays when the person goes on to another method", async () => {
     const a = await interrupted();
     await look(a);
     const { choices } = a.current.plan.plan!.steps[1];
@@ -396,9 +420,26 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect(linksOf(a)).toEqual([1, 1, 0, 0]);
     act(() => a.current.session.change({ method: "spearman" }));
     await settle();
-    // As with every result that a plan gave: it says what differs, and the plan does not run it once more.
+    expect(a.current.outputs.items).toHaveLength(4);
+    expect(linksOf(a)).toEqual([1, 1, 0, 0]);
     expect(states(a)).toEqual(["done", "done", "waiting", "waiting"]);
-    expect(standingOf(a.current.outputs.items.at(-1) as AnalysisItem, a.current.outputs.plans, false)).toMatchObject({ state: "changed", differences: [{ setting: "method", planned: "pearson", done: "spearman" }] });
+  });
+
+  it("opens a step again when its result on the page turned into another analysis, because the hypothesis has other words and did not get it", async () => {
+    const a = await interrupted();
+    act(() => a.current.outputs.changeChapter((c) => ({ ...c, hypotheses: c.hypotheses.map((h, i) => (i === 1 ? { ...h, text: "Pressure at work goes with score" } : h)) })));
+    await look(a);
+    const { choices } = a.current.plan.plan!.steps[1];
+    act(() => a.current.session.change(choices));
+    await act(async () => void (await a.current.session.run()));
+    await settle();
+    expect(states(a)).toEqual(["done", "done", "waiting", "waiting"]);
+    act(() => a.current.session.change({ method: "spearman" }));
+    await settle();
+    expect(a.current.outputs.items).toHaveLength(3);
+    expect(states(a)).toEqual(["done", "waiting", "waiting", "waiting"]);
+    await goOn(a);
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
   });
 
   it("asks again when the answers are prepared in another way", async () => {
