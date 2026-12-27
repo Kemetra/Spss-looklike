@@ -78,6 +78,7 @@ const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
 const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
@@ -86,7 +87,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 48] = [
+pub(crate) const PARTS: [(&str, &str); 49] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -123,6 +124,7 @@ pub(crate) const PARTS: [(&str, &str); 48] = [
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
     ("studies.R", STUDIES),
@@ -158,6 +160,8 @@ pub enum AnalysisKind {
     Sem,
     /// Do the items measure the same in the groups of `group`, so that comparing them is fair?
     Fairness,
+    /// Whether one way of answering could stand behind the axes (common-method bias).
+    MethodBias,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -266,6 +270,7 @@ impl AnalysisKind {
             Self::Pls => "pls",
             Self::Sem => "sem",
             Self::Fairness => "fairness",
+            Self::MethodBias => "method_bias",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -1465,7 +1470,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls | AnalysisKind::Sem | AnalysisKind::Fairness => {
+        AnalysisKind::Pls
+        | AnalysisKind::Sem
+        | AnalysisKind::Fairness
+        | AnalysisKind::MethodBias => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -2055,11 +2063,15 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let count = s.constructs.len();
     let fairness = req.analysis == AnalysisKind::Fairness;
     let sem = fairness || req.analysis == AnalysisKind::Sem;
-    if fairness && (req.group.is_none() || !s.paths.is_empty()) {
+    let bias = req.analysis == AnalysisKind::MethodBias;
+    let items_in_all: usize = s.constructs.iter().map(|c| c.items.len()).sum();
+    if fairness && (req.group.is_none() || !s.paths.is_empty())
+        || bias && (req.group.is_some() || !s.paths.is_empty() || items_in_all < 3)
+    {
         return Err(incomplete());
     }
     if count < if sem { 1 } else { 2 }
-        || (s.paths.is_empty() && !sem)
+        || (s.paths.is_empty() && !sem && !bias)
         || s.constructs
             .iter()
             .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())

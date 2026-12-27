@@ -325,6 +325,12 @@ fn newer_questions() {
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
     repeats(&data, nothing(), sem, false);
+    let axes = json!([
+        construct("السهولة", &["V4", "V5", "V6"]),
+        construct("الرضا", &["V13"])
+    ]);
+    let bias = json!({"analysis": "method_bias", "variables": [], "structure": {"constructs": axes, "paths": []}});
+    repeats(&data, nothing(), bias, false);
     for request in [
         json!({"analysis": "agreement", "outcome": "V19", "variables": [], "model": {"focal": "V17", "moderator": "V18"}}),
         json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),

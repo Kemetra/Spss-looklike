@@ -38,6 +38,7 @@ import { getLook } from "../look";
 import { tableFigures } from "./tableFigures";
 import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
 
+import { BIAS_PAIRS, BIAS_TABLES, BIAS_TITLE, BIAS_WORDS, biasHeading, describeBias } from "./biasReport";
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, isOfPeople, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
@@ -77,6 +78,7 @@ const TITLES: Record<string, Pair> = {
   moderation: ["Moderation", "المتغير المعدِّل"],
   sem: SEM_TITLE,
   fairness: FAIR_TITLE,
+  method_bias: BIAS_TITLE,
   pls: ["Model of axes (PLS-SEM)", "نموذج المحاور (PLS-SEM)"],
   theories: ["Two theories", "مواجهة نظريتين"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
@@ -135,6 +137,7 @@ const TABLES: Record<string, Pair> = {
   prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
   ...SEM_TABLES,
   ...FAIR_TABLES,
+  ...BIAS_TABLES,
   pls_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
   pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
@@ -187,7 +190,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   });
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(BIAS_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "fornell_larcker_parts", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -199,6 +202,7 @@ const WORDS: Record<string, Pair> = {
   ...DETAILS_WORDS,
   ...SEM_WORDS,
   ...FAIR_WORDS,
+  ...BIAS_WORDS,
   ...PLS_MORE_WORDS,
   ...PLS_DETAIL_WORDS,
   ...SHAKE_WORDS,
@@ -487,6 +491,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const heading = (t: { id: string }, l: ResultLabel) => {
     const fair = fairLabel(t.id, l, "column");
     if (fair) return L(fair);
+    const bias = biasHeading(t.id, l.key);
+    if (bias) return L(bias);
     const own = furtherLabel(result, t.id, l, "column", locale);
     if (own) return own;
     const detailWord = plsDetailHeading(t.id, l.key);
@@ -514,7 +520,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     if (l.names.length === 3 && (t.id.startsWith("pls_moderation") || t.id === "interaction")) return productName(l.names, locale);
     if (l.names.length > 1 && isPrintedPair(t.id)) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "indirect" || ROUTE_ROWS.includes(t.id) || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
-    if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
+    if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id) || BIAS_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
     if (t.id === "route_contrasts") {
       const [a, b] = (routesOf(l.key) ?? []).map(route);
@@ -1066,7 +1072,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const predicted = describePredict(result, { locale, label, num, pText });
   paragraphs.push(...predicted.paragraphs);
   const fair = describeFair(result, semTools);
-  paragraphs.push(...fair.paragraphs);
+  const bias = describeBias(result, semTools);
+  paragraphs.push(...fair.paragraphs, ...bias.paragraphs);
   const further = describeFurther(result, { locale, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...further.paragraphs);
   figures.push(...further.figures);
@@ -1486,7 +1493,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     );
   }
   cautions.push(...semLimits(result, semTools));
-  for (const part of [fair, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
+  for (const part of [fair, bias, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
   // Sizes that cannot be below 0, beside the test that they belong to.
@@ -1648,7 +1655,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes, ...bias.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
   if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {

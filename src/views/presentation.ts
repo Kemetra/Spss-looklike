@@ -114,6 +114,10 @@ export const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
     { table: "kmo", column: "kmo", name: ["Fit for factoring", "ملاءمة البيانات للتحليل"], term: "KMO" },
     { table: "kmo", column: "chi2", name: ["Bartlett's test", "اختبار بارتليت"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
   ],
+  method_bias: [
+    { table: "one_factor", column: "percent", row: "one_component", name: ["Held by one factor, %", "ما يفسره عامل واحد %"] },
+    { table: "one_factor", column: "percent", row: "one_axis", name: ["As a common factor, %", "كعامل مشترك %"] },
+  ],
   factorial: [
     { table: "factorial_fit", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
   ],
