@@ -42,6 +42,9 @@ const WAYS = ["t_test", "repeated_anova", "chi_square", "anova", "robust_test", 
 /** People never go into a table that is made to be handed in. Rows with one name, as in a matrix, could not be told apart away from their table. */
 const canJoin = (t: ReportTable) => Boolean(t.of && t.numbers && !t.people && !t.onePerRow && new Set(t.rows.map((r) => r[0])).size === t.rows.length);
 
+/** Whether a table is about one axis that is made of axes, so that its rows are those. */
+export const isOfAxes = ({ structure }: DataAnalysisResult, about?: string): boolean => Boolean(about && structure?.constructs.some((c) => c.parts && c.name === about));
+
 const plain = (t: ReportTable) => (t.term ? t.title.replace(` (${t.term})`, "") : t.title);
 
 /** The tables that all these results have. One of several of a kind is found by what it is about, such as the axis of its items. */
@@ -56,11 +59,11 @@ export function tablesShared(sources: Source[]): TableChoice[] {
     const n = seen.get(id) ?? 0;
     seen.set(id, n + 1);
     const alone = ofKind(first, id).length === 1;
-    // The arrows from one axis to its parts are never put beside those of another axis.
-    const any = alone && id !== "sem_parts";
     const at = others.map((s) => {
       const same = ofKind(s, id);
-      return (any && same.length === 1 ? same[0] : same.find((x) => x.t.about === t.about))?.i ?? -1;
+      // What one axis is made of is never put beside what another one is made of.
+      const any = alone && same.length === 1 && !isOfAxes(first.result, t.about) && !isOfAxes(s.result, same[0].t.about);
+      return (any ? same[0] : same.find((x) => x.t.about === t.about))?.i ?? -1;
     });
     return at.includes(-1) ? [] : [{ key: alone ? id : `${id}#${n}`, title: plain(t), at: [i, ...at] }];
   });

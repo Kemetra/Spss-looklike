@@ -29,18 +29,20 @@ interface Way {
   count: number;
   reversed: string[];
   scale: [low: number, high: number] | null;
+  /** What it is made of makes it up, and does not only show it. */
+  makes: boolean;
 }
 /** How a name of a result came to its numbers: put together from items, or "column" when it stood in the file. */
 function wayOf({ result, axes }: Kept, name: string): Way | "column" | null {
   const constructs = result.structure?.constructs ?? [];
-  const { items: latent, parts } = constructs.find((c) => c.name === name) ?? {};
-  if (parts) return { of: "axes", items: parts.map((i) => constructs[i].name), count: parts.length, reversed: [], scale: null };
+  const { items: latent, parts, formative: makes = false } = constructs.find((c) => c.name === name) ?? {};
+  if (parts) return { of: "axes", items: parts.map((i) => constructs[i].name), count: parts.length, reversed: [], scale: null, makes };
   const tested = scaleOf(result)?.name === name ? result.tables.find((t) => t.id === "items" || t.id === "omega_items")?.rows.map((r) => r.label.names.join(" - ")) : undefined;
   const items = latent ?? tested;
-  if (items) return { of: "items", items, count: items.length, reversed: [], scale: null };
+  if (items) return { of: "items", items, count: items.length, reversed: [], scale: null, makes };
   const score = result.preparation.scores.find((s) => s.name === name);
   const own = axes?.find((a) => a.name === name);
-  if (score) return { of: "items", items: own?.items ?? null, count: score.items, reversed: own?.reversed ?? [], scale: [score.min, score.max] };
+  if (score) return { of: "items", items: own?.items ?? null, count: score.items, reversed: own?.reversed ?? [], scale: [score.min, score.max], makes: false };
   return namesOf(result).includes(name) ? "column" : null;
 }
 
@@ -90,10 +92,12 @@ export function aboutAxes(sources: Source[], arranged: Arranged, told: string[],
       return [...owners].map(([names, items]) => t.only(names, some(items)));
     };
     const shared = (w: Way) => w.reversed.filter((i) => made.every((m) => m.way.items!.includes(i)));
+    const [up, by] = [true, false].map((makes) => made.filter((m) => m.way.makes === makes).map((m) => m.of));
     const [items, turned] = known ? [apart((w) => w.items!), apart(shared)] : [[], []];
     const other = [
       items.length > 0 && (holding.length > 0 ? t.axes : t.items)(quote(name), items.join(t.then)),
       turned.length > 0 && t.reversed(quote(name), turned.join(t.then)),
+      up.length > 0 && by.length > 0 && t.makes[made[0].way.of](quote(name), all(up), all(by)),
       !known && !alike(made.map((m) => m.way.count)) && t.count(quote(name), each((of, w) => t.of(of, w.count))),
     ].filter((x): x is string => Boolean(x));
     const units = [

@@ -9,7 +9,7 @@ import sample from "./testData/sampleResults.json";
 import { NO_WORDS, itemsIn, setName } from "./thesisWords";
 
 type Drawn = Extract<ReportFigure, { type: "structure" }>;
-const { sem } = structuredClone(sample) as unknown as Record<string, DataAnalysisResult>;
+const { sem, pls } = structuredClone(sample) as unknown as Record<string, DataAnalysisResult>;
 const [ease, interaction, satisfaction] = sem.structure!.constructs;
 const WHOLE = "Experience";
 const PARTS = ["Ease", "Interaction", "Satisfaction"];
@@ -175,5 +175,87 @@ describe("a joined table about an axis that is made of axes", () => {
     expect(clean(report.tables[0].rows[0][0])).toBe("السهولة †");
     expect((report.figures as Drawn[]).map((d) => clean(arrowOf(d, "التجربة", "السهولة")!.text))).toEqual(["0.612 †", "0.642 †"]);
     expect(report.paragraphs.map(clean)).toContain("«التجربة» لا يتكوّن من نفس المحاور. في «النموذج 1» فقط: «Satisfaction».");
+  });
+});
+
+const PLS = ["boot_se", "t", "p", "boot_low", "boot_high"];
+/** The same model in PLS-SEM, in two stages. `makes`: the axes make Experience up, and are not what it shows itself in. */
+function inStages(of: Of, makes: boolean): DataAnalysisResult {
+  const { structure, tables } = model(of);
+  const constructs = structure!.constructs.map((c) => ({ ...c, formative: makes && Boolean(c.parts) }));
+  const at = (name: string) => `L${constructs.findIndex((c) => c.name === name) + 1}`;
+  const cellOf = (id: string, row: number, key: string) => { const t = tables.find((x) => x.id === id)!; return t.rows[row].cells[t.columns.findIndex((c) => c.key === key)]; };
+  const strength = (_: string, i: number) => (makes ? Number((0.2 + i / 10 + (of.by ?? 0)).toFixed(3)) : cellOf("sem_parts", i, "beta"));
+  const rows = (names: string[], value: (n: string, i: number) => number | null): [string[], (number | null)[]][] => names.map((n, i) => [[n], [value(n, i), 0.1, 9, 0.001, 0.1, 0.9]]);
+  return {
+    ...pls,
+    printout: undefined,
+    structure: { ...structure!, constructs },
+    tables: [
+      ...(of.parts ? [table(makes ? "pls_weights" : "pls_loadings", [makes ? "weight_b" : "loading", ...PLS], rows(of.parts, strength), at, of.whole ?? WHOLE)] : []),
+      table("pls_loadings", ["loading", ...PLS], rows(["Loyalty 1", "Loyalty 2"], () => 0.9), (n) => n, "Loyalty"),
+      table("pls_r2", ["r2", "adj_r2"], [[["Loyalty"], [0.24, 0.23]]], at),
+      table("pls_paths", ["b", ...PLS], [[[of.whole ?? WHOLE, "Loyalty"], [0.487 + (of.by ?? 0), 0.1, 9, 0.001, 0.3, 0.7]]], at),
+    ],
+    notes: [],
+  };
+}
+
+describe("two versions of a PLS model with an axis that is made of axes", () => {
+  it("draw the thin arrows from the axis with loadings, or towards it with weights", () => {
+    const shares = drawingsOf(joined([inStages({ parts: PARTS }, false), inStages({ parts: PARTS.slice(0, 2), turned: true, by: 0.03 }, false)]));
+    expect(arrowOf(shares[0], WHOLE, "Ease")).toMatchObject({ text: "0.612 †", part: true });
+    expect(arrowOf(shares[1], WHOLE, "Satisfaction")).toMatchObject({ text: "", part: true, only: "there" });
+    expect(shares[0].caption).toContain("A thin arrow goes from an axis to one that it is made of, with its loading.");
+
+    const makes = drawingsOf(joined([inStages({ parts: PARTS }, true), inStages({ parts: PARTS.slice(0, 2), turned: true, by: 0.03 }, true)]));
+    expect(arrowOf(makes[0], "Ease", WHOLE)).toMatchObject({ text: "0.200 †", part: true });
+    expect(arrowOf(makes[1], "Ease", WHOLE)).toMatchObject({ text: "0.230 †", part: true });
+    expect(arrowOf(makes[0], WHOLE, "Ease")).toBeUndefined();
+    expect(arrowOf(makes[1], "Satisfaction", WHOLE)).toMatchObject({ text: "", part: true, only: "there" });
+    expect(makes[0].caption).toContain("A thin arrow goes from an axis to the one that it helps to make up, with its weight.");
+    expect(clean(makes[0].caption)).toContain("Thin arrows only in this version: “Satisfaction” → “Experience”.");
+    expect(makes[0].caption).not.toContain("with its loading");
+  });
+
+  it("differ when the same axes are sides of it in one and make it up in the other", () => {
+    const r = joined([inStages({ parts: PARTS }, false), inStages({ parts: PARTS, by: 0.03 }, true)]);
+    const { paragraphs, tables } = buildReport(r, "en");
+    expect(paragraphs).toContain("“Experience” is made up by its axes in one version, and is what they have in common in the other.");
+    expect(buildReport(r, "ar").paragraphs).toContain("«Experience» تكوّنه محاوره في نسخة، وهو ما تشترك فيه في الأخرى.");
+    expect(tables[0].rows[0][0]).toContain("†");
+    // A loading and a weight between the same two axes are not one number, and each drawing has its own way of the arrow.
+    const [one, two] = drawingsOf(r);
+    expect([arrowOf(one, WHOLE, "Ease")!.text, arrowOf(two, "Ease", WHOLE)!.text]).toEqual(["0.612 †", "0.230 †"]);
+    for (const d of [one, two]) {
+      expect(d.paths.filter((p) => p.part)).toHaveLength(3);
+      expect(d.caption).not.toMatch(/Dotted|only in this version/);
+    }
+    expect(one.places).toEqual(two.places);
+  });
+
+  it("are told in both ways when the axes inside it differ too", () => {
+    const text = buildReport(joined([inStages({ parts: PARTS }, false), inStages({ parts: PARTS.slice(0, 2) }, true)]), "en").paragraphs.map(clean);
+    expect(text).toContain("“Experience” is not made of the same axes. Only in “Model 1”: “Satisfaction”.");
+    expect(text).toContain("“Experience” is made up by its axes in one version, and is what they have in common in the other.");
+  });
+
+  it("put the weights or the loadings of one axis side by side, never beside the items of another", () => {
+    const beside = (id: string, makes: boolean) => joined([inStages({ parts: PARTS }, makes), inStages({ parts: PARTS.slice(1), turned: true, by: 0.03 }, makes)], { layout: "beside", table: id, columns: [makes ? "weight_b" : "loading"] }, 2);
+    const [t] = buildReport(beside("pls_weights", true), "en").tables;
+    expect(t.rows.map((x) => x.map(clean))).toEqual([["Ease", "0.20", ""], ["Interaction †", "0.30", "0.23"], ["Satisfaction †", "0.40", "0.33"]]);
+    expect(drawingsOf(beside("pls_weights", true)).map((d) => arrowOf(d, "Interaction", WHOLE)!.text)).toEqual(["0.30 †", "0.23 †"]);
+    // The first of the tables of loadings is that of Experience, and the one of Loyalty stands apart from it.
+    expect(buildReport(beside("pls_loadings#0", false), "en").tables[0].rows.map((x) => x.map(clean))).toEqual([["Ease", "0.61", ""], ["Interaction †", "0.71", "0.74"], ["Satisfaction †", "0.81", "0.84"]]);
+
+    const read = sourcesOfTable({ sources: [WHOLE, "Quality"].map((whole, i) => sourceOf(itemOf(inStages({ parts: PARTS, whole }, true), `r${i}`))), digits: null }, "en", buildReport);
+    expect(offered(read, { layout: "beside", table: "" }).tables.map((x) => x.key)).toEqual(["pls_loadings", "pls_r2", "pls_paths"]);
+  });
+
+  it("are told under a table of three models as well", () => {
+    const three = [inStages({ parts: PARTS }, false), inStages({ parts: PARTS, by: 0.01 }, true), inStages({ parts: PARTS, by: 0.03 }, true)];
+    expect(buildReport(joined(three), "en").tables[0].note).toContain("“Experience” is made up by its axes (formative) in “Model 2”, “Model 3”, and is what they have in common in “Model 1”. A difference between the results can come from that too.");
+    const items = three.map((r, i) => ({ ...r, structure: { ...r.structure!, constructs: r.structure!.constructs.map((c) => (c.name === "Loyalty" ? { ...c, formative: i === 0 } : { ...c, formative: false })) } }));
+    expect(buildReport(joined(items), "ar").tables[0].note).toContain("«Loyalty» تكوّنه فقراته (نموذج تكويني) في «النموذج 1»، وتقيسه في «النموذج 2»، «النموذج 3».");
   });
 });

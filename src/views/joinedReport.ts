@@ -3,7 +3,7 @@ import type { AnalysisReport, DataAnalysisResult, JoinedRecord } from "../types/
 import { peopleOf } from "./findings";
 import { aboutAxes } from "./joinedAxes";
 import { twoModels, type TwoModels } from "./joinedModels";
-import { arrange, type Arranged, type Build, type Source } from "./joinedTable";
+import { arrange, isOfAxes, type Arranged, type Build, type Source } from "./joinedTable";
 
 type Locale = "ar" | "en";
 
@@ -131,7 +131,7 @@ const arrowsIn = (sources: Source[], { cells }: Arranged) =>
     const c = line.find((x) => x !== null);
     if (!c) return null;
     const { of, about, rows } = sources[c.source].report.tables[c.table];
-    if (of!.id === "sem_parts") return [about!, rows[c.row][0]];
+    if (isOfAxes(sources[c.source].result, about)) return [about!, rows[c.row][0]];
     return of!.id === "pls_paths" || of!.id === "sem_paths" ? sources[c.source].result.tables.find((t) => t.id === of!.id)!.rows[c.row].label.names : null;
   });
 
