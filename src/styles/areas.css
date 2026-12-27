@@ -13,6 +13,13 @@
   clip-path: inset(-100vmax -100vmax 0);
 }
 
+/* A notice before the head of a page stands on the same tone, and the tone must not cover it. It counts for nothing
+   (:where), so a notice that stays in view and a dialog over the whole window keep their own place. */
+:where(:is(.main-content, .main-content > *) > :has(~ .page-header), .main-content > :has(~ * > .page-header:first-child)) {
+  position: relative;
+  z-index: 1;
+}
+
 .main-content .page-header .page-title {
   font-family: var(--font-say);
   font-size: calc(2rem * var(--say-scale));
