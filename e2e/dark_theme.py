@@ -100,6 +100,11 @@ def main():
 
             # 1. Light until the person says otherwise.
             assert theme() == "light"
+            # One press in the frame turns the look, and the choice in the settings follows.
+            page.locator(".top-theme").click()
+            assert theme() == "dark"
+            page.locator(".top-theme").click()
+            assert theme() == "light"
             light = saved("light")
             assert any(n.startswith("word/media/") for n in light), sorted(light)
             shell.go(page, "settings")

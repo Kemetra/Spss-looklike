@@ -8,15 +8,15 @@
 - **Evidence basis:** No fabricated user interviews, surveys, or satisfaction scores. Flows are derived directly from the R3 master mandate and tested through deterministic task-based walkthroughs on fictional fixtures.
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
-## 2. Visual Direction: paper, ink and one instrument colour
-The work is on flat white paper that stands edge to edge with the menu and the bar, divided by thin lines. Grey stands only around a page that will be saved, and behind the choices beside a result. Teal is kept for what matters: the main button of a page and the chosen entry.
+## 2. Visual Direction: navy, two tones and one colour for evidence
+The head of a page stands on the page tone across the window and the rest on the ground tone. No line divides them; lines are only in tables, charts and fields. A navy frame on top holds the file and, under it, the stages of the thesis. Navy is for the main button and the chosen entry; the burnt orange `--mark` is only for evidence.
 
 - For a study in a folder, the outline beside the page lists the study's own path with one state icon per analysis, so the page itself never repeats status.
 - A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
-- A section (`.sheet`) is a heading under a thin line, without a card, a shadow or a colour of its own. Boxes are for what is typed in, and for a warning (`.callout`).
+- A section (`.sheet`) is a heading with space above it, without a card, a shadow or a colour of its own. Boxes are for what is typed in, and for a warning (`.callout`).
 - A list of pages or steps is an index (`PageIndex.tsx`): the name, one line on what it is for, and how far it is. What it says about the state comes from the work itself (`thesisProgress.ts`), never from a visit.
-- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are white with a thin border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
-- Tabs of a page and switches of a view are one kind of control: a grey track with the chosen one in white.
+- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are a flat tone without a border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
+- Tabs of a page and switches of a view are one kind of control: a track with a line under the chosen one.
 - Lists, ticks, dots and the arrows of folded parts are drawn by the app, and by Windows itself in its high contrast mode.
 - Movement is short (at most 180 ms), says what changed, and stops when Windows asks for less movement.
 - There is no success green, and no colour for a small or a large p: a p below .05 is bold and nothing more. Green and red belong to usual guides, with a sign and the name of the guide. Confirmed is a filled mark, anything awaiting review stays hollow, and estimates in figures follow the same rule.
@@ -127,12 +127,13 @@ The foot of the menu always says that files stay local and whether R was found. 
 - **Menu and bar:** `--shell` and its ink, line, hover and field colours; nothing else sets their colours
 - **Teal ink:** `--frame: #00525A`
 - **Surfaces:** `--surface-canvas: #F3F7F7`, `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
-- **Text:** `--text-primary: #10292C`, `--text-secondary: #3D5659`, `--text-muted: #51676A`
-- **Lines:** `--border-subtle: #DFE8E8`, `--border-button: #C5D4D5`, `--border-strong: #6F8A8D` (fields), `--border-focus: #00747D` (white on the band of Start)
-- **Accent:** `--accent: #00747D`, `--accent-hover: #00525A`, `--accent-soft: #E3F1F1`, `--accent-tint: #B5D9DA`
-- **States (always with an icon and words):** warning `#674500` on `#FDF4DE`, error `#8F2F1C` on `#FBEEEA`, information `#00525A` on `#E3F1F1`; confirmed and finished use ordinary ink.
-- **Type:** Alexandria (bundled, one family for Arabic and Latin), Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
-- **Shape:** radii 7, 10 and 16 px. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
+- **Text:** `--text-primary: #141E30`, `--text-secondary: #2F3C54`, `--text-muted: #43516A`
+- **Lines:** `--border-subtle: #C9D4E4`, `--border-button: #A3B4CE`, `--border-strong: #5C7092` (fields), `--border-focus` = `--mark`
+- **Accent:** `--accent: #17294A`, `--accent-hover: #0E1C36`, `--accent-soft: #CBD8EA`, `--accent-tint: #A3B4CE`
+- **Evidence:** `--mark: #B23A12` for estimates, intervals and bars only (and the focus ring); a dark theme has its own value of every name
+- **States (always with an icon and words):** warning `#5E4100` on `#FBEFCF`, error `#8C1530` on `#FAE6EA` (crimson, so that it is not the mark); confirmed and finished use ordinary ink.
+- **Type:** IBM Plex Sans Arabic for the interface and reading; Markazi Text with Source Serif 4 (`--font-say`) for page titles, questions and claims; all bundled. Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
+- **Shape:** radius 3 px. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
 - Charts repeat these colours in `src/components/charts/theme.ts`, because ECharts cannot read CSS variables.
 
 ## 6. Component & State Contract Map
@@ -170,7 +171,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - A drawing asks `useWidth(least, most)` how wide to be. `least` is what its names, numbers and scale need. In files, and on the page that shows what will be saved, the answer is always `most`.
 
 ### Text of a result
-- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. Alexandria is for the interface and page titles.
+- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. It is also the interface font; `--font-say` is only for titles, questions and claims.
 - Sizes: answer 1.125 rem, explanation 1.0625, title of a drawing or table 1, English name and cells 0.875, headings and notes 0.8125. No others.
 - More space before a title (32 px) than between it and its table (8 px). Lines stay near 80 letters and are never justified.
 - Order: answer, explanation, drawing, how to read it, tables, notes, and last the line that says where the numbers come from.

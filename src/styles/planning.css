@@ -26,7 +26,6 @@
 .pl-axis {
   margin: 0;
   padding: var(--sp-4);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
   background: var(--surface-paper);
 }
@@ -138,7 +137,6 @@
 
 .pl-titles li {
   align-items: start;
-  border-block-end: 1px solid var(--border-subtle);
   display: flex;
   gap: var(--sp-3);
   justify-content: space-between;

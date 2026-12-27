@@ -49,14 +49,25 @@ pub(crate) struct Line {
 const BLACK: &str = "000000";
 const GREY: &str = "E7E6E6";
 /// The app's own colours, as in `tokens.css`.
-pub(crate) const ACCENT: &str = "00747D";
-pub(crate) const DEEP: &str = "00525A";
-const HEAD: &str = "E3F1F1";
-const BAND: &str = "F1F6F6";
-const THIN: &str = "C9D8D9";
-const NAMES: &str = "7FA6A9";
+pub(crate) const ACCENT: &str = "17294A";
+pub(crate) const DEEP: &str = "0E1C36";
+/// Bars that show a share: what was measured, on its own pale track.
+pub(crate) const MARK: &str = "B23A12";
+pub(crate) const MARK_SOFT: &str = "F3D9CD";
+const HEAD: &str = "DAE3F0";
+const BAND: &str = "F5F7FA";
+const THIN: &str = "B9C6DA";
+const NAMES: &str = "5C7092";
 
 impl Look {
+    /// The bar that shows a share and its track. Only the app's own look is navy and orange.
+    pub(crate) fn share_bar(&self) -> (&'static str, &'static str) {
+        match self.style {
+            LookStyle::App => (MARK, MARK_SOFT),
+            _ => ("00747D", "E3F1F1"),
+        }
+    }
+
     pub(crate) fn font(&self) -> String {
         let own: String = self
             .font
@@ -93,7 +104,7 @@ impl Look {
     /// The colours of headings and of titles of tables, and of small notes.
     pub(crate) fn inks(&self) -> (&'static str, &'static str) {
         match self.style {
-            LookStyle::App => (DEEP, "3D5659"),
+            LookStyle::App => (DEEP, "2F3C54"),
             _ => (BLACK, BLACK),
         }
     }

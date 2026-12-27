@@ -37,8 +37,8 @@ const Interval: React.FC<{ of: Estimate; clear: boolean }> = ({ of, clear }) => 
   return (
     <svg className="xp-interval" viewBox="0 0 240 40" aria-hidden="true">
       <line x1={x(0)} x2={x(0)} y1={2} y2={26} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="4 3" />
-      <path d={`M${x(of.low.value)} 14H${x(of.high.value)}M${x(of.low.value)} 9v10M${x(of.high.value)} 9v10`} stroke="var(--accent)" strokeWidth={2} fill="none" />
-      <circle cx={x(of.value)} cy={14} r={5.5} fill={clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+      <path d={`M${x(of.low.value)} 14H${x(of.high.value)}M${x(of.low.value)} 9v10M${x(of.high.value)} 9v10`} stroke="var(--mark)" strokeWidth={2} fill="none" />
+      <circle cx={x(of.value)} cy={14} r={5.5} fill={clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
       <text x={x(0)} y={38} textAnchor="middle" fontSize={12} fill="var(--text-muted)">
         0
       </text>

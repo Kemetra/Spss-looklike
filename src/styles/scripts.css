@@ -136,11 +136,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .cs-list > li {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .cs-common {
@@ -193,7 +191,6 @@
   gap: var(--sp-2);
   align-items: flex-start;
   padding-bottom: var(--sp-4);
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .cs-field > .select,

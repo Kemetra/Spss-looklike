@@ -1,6 +1,6 @@
 /* Several measurements of the same people that become one file. */
 .ms-panel h3 { font-size: var(--text-md); font-weight: 650; }
-.ms-part { padding-top: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.ms-part { padding-top: var(--sp-4); }
 .ms-times { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .ms-times > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .ms-times .input { width: 9rem; }
@@ -9,7 +9,7 @@
 .ms-who > .da-field { max-width: 20rem; }
 .ms-sure { font-weight: 600; }
 .ms-counts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.ms-counts > li { padding: 4px 12px; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: var(--text-sm); }
+.ms-counts > li { padding: 4px 12px; border-radius: 999px; font-size: var(--text-sm); }
 .ms-counts > .is-ok { border-color: var(--state-ok-border); background: var(--state-ok-bg); color: var(--state-ok-fg); font-weight: 600; }
 .ms-counts > .is-bad { border-color: var(--state-err-border); background: var(--state-err-bg); color: var(--state-err-fg); font-weight: 600; }
 .ms-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }

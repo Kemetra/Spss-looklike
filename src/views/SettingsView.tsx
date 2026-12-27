@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Copy } from "lucide-react";
 import type { AdapterSummary, EnvironmentAuditReport, RuntimeSnapshot, Workspace } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
 import { rSetupText, shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
 import type { ClaudeLinkSession } from "./useClaudeLink";
@@ -14,7 +15,7 @@ import { MetricCard } from "../components/MetricCard";
 import { Mixed } from "../components/Mixed";
 import { MySettings } from "../components/MySettings";
 import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
-import { THEMES, saveTheme, savedTheme } from "../theme";
+import { THEMES, saveTheme, savedTheme, subscribeTheme } from "../theme";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
 import { ThesisSettings } from "../components/ThesisSettings";
@@ -33,7 +34,7 @@ export const SettingsView: React.FC<{
   const { locale, setLocale, t, tx, tb } = useI18n();
   const text = settingsText[locale];
   const [size, setSize] = useState(savedTextSize);
-  const [theme, setTheme] = useState(savedTheme);
+  const theme = useSyncExternalStore(subscribeTheme, savedTheme);
   const [customPath, setCustomPath] = useState("");
   const [audit, setAudit] = useState<EnvironmentAuditReport | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -107,7 +108,7 @@ export const SettingsView: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <h1 className="page-title">{text.title}</h1>
+      <PageHeader title={text.title} />
 
       <section className="sheet stack" aria-labelledby="screen-settings">
         <h2 className="sheet-title" id="screen-settings">
@@ -130,7 +131,6 @@ export const SettingsView: React.FC<{
             value={theme}
             options={THEMES.map((s) => ({ value: s, label: text.themes[s] }))}
             onChange={(s) => {
-              setTheme(s);
               saveTheme(s);
             }}
           />
@@ -259,7 +259,6 @@ export const SettingsView: React.FC<{
       <MySettings
         onChanged={() => {
           setSize(savedTextSize());
-          setTheme(savedTheme());
         }}
       />
 

@@ -180,6 +180,21 @@ def main():
             for size in ((1024, 680), (1280, 860)):
                 page.set_viewport_size({"width": size[0], "height": size[1]})
                 assert page.evaluate("(() => { const w = document.querySelector('.work-area'); return w.scrollWidth <= w.clientWidth; })()"), size
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), size
+                # The stage that is open stays in sight when the letters or the window change.
+                page.wait_for_timeout(300)
+                assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"), size
+                # English titles are said in the serif made for Latin letters.
+                assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"Source Serif'), size
+                # In the high contrast of Windows the open stage still stands out.
+                page.emulate_media(forced_colors="active")
+                fill = "s => getComputedStyle(document.querySelector(s)).backgroundColor"
+                assert page.evaluate(fill, ".nav-item[aria-current=page]") != page.evaluate(fill, ".nav-item:not([aria-current=page])"), size
+                assert page.evaluate("(() => { const e = document.createElement('i'); e.style.cssText = 'background:Highlight;forced-color-adjust:none'; document.body.append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c === getComputedStyle(document.querySelector('.nav-item[aria-current=page]')).backgroundColor; })()"), size
+                page.emulate_media(forced_colors="none")
+                # Every stage can be reached: the row slides inside itself, and the last entry comes into sight and is pressed.
+                page.locator("[data-menu=settings]").scroll_into_view_if_needed()
+                page.locator("[data-menu=settings]").click()
             shot("6-english")
 
             # 7. Nothing in the top bar lies on something else in a small window.
@@ -188,13 +203,20 @@ def main():
             page.evaluate("(f) => window.dropped('drop', [f])", str(data))
             button("Use this file").click()
             page.locator(".top-save").wait_for()
-            touching = page.evaluate("""() => {
-              const parts = [...document.querySelectorAll('.top-menu, .top-thesis bdi, .top-state, .top-save, .top-file, .find, .top-language')];
+            touches = """() => {
+              const parts = [...document.querySelectorAll('.top-menu, .top-thesis bdi, .top-state, .top-save, .top-file, .find, .top-theme, .top-language')];
               const boxes = parts.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.left - b.left);
-              return boxes.length < 6 || boxes.at(-1).right > innerWidth || boxes.some((r, i) => i > 0 && r.left < boxes[i - 1].right + 4);
-            }""")
+              return boxes.length < 5 || boxes.at(-1).right > innerWidth || boxes[0].left < 0 || boxes.some((r, i) => i > 0 && r.left < boxes[i - 1].right + 4);
+            }"""
             shot("7-top-bar")
-            assert not touching
+            # A saved thesis still says so in the smallest window, to the eye or at least to a screen reader.
+            assert page.locator(".top-state").evaluate("e => getComputedStyle(e).display") != "none"
+            assert not page.evaluate(touches)
+            # A long name of a thesis gives way, in both languages.
+            for _ in range(2):
+                page.evaluate("() => document.querySelectorAll('.top-thesis bdi, .top-file bdi').forEach((e) => { e.textContent = 'رسالة بعنوان طويل جدا عن أثر جودة المحتوى في رضا الطلاب'; })")
+                assert not page.evaluate(touches), page.evaluate("document.documentElement.lang")
+                page.locator("[data-language-switch]").click()
             assert not errors, errors
             print("ok")
     finally:

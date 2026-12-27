@@ -81,7 +81,7 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
         const [low, high] = [r.low ?? r.value, r.high ?? r.value];
         const size = r.weight === undefined ? 5 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
         // Without a line of no difference there is nothing to be unsure about.
-        const fill = r.clear || none === null ? "var(--accent)" : "var(--surface-paper)";
+        const fill = r.clear || none === null ? "var(--mark)" : "var(--surface-paper)";
         return (
           <g key={i} className="forest-row">
             <rect x={0} y={y - tall / 2} width={wide} height={tall} fill="transparent">
@@ -96,14 +96,14 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
             ))}
             {r.total ? (
               <>
-                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
-                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 8}L${x(high)} ${y}L${x(r.value)} ${y + 8}Z`} fill={fill} stroke="var(--accent)" strokeWidth={2} />
+                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--mark)" strokeWidth={1.5} />}
+                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 8}L${x(high)} ${y}L${x(r.value)} ${y + 8}Z`} fill={fill} stroke="var(--mark)" strokeWidth={2} />
               </>
             ) : (
               <>
-                {r.low !== null && r.high !== null && <path d={`M${x(low)} ${y}H${x(high)}M${x(low)} ${y - 5}v10M${x(high)} ${y - 5}v10`} stroke="var(--accent)" strokeWidth={2} fill="none" />}
+                {r.low !== null && r.high !== null && <path d={`M${x(low)} ${y}H${x(high)}M${x(low)} ${y - 5}v10M${x(high)} ${y - 5}v10`} stroke="var(--mark)" strokeWidth={2} fill="none" />}
                 <circle cx={x(r.value)} cy={y} r={size + 2} fill="var(--surface-paper)" />
-                <circle cx={x(r.value)} cy={y} r={size} fill={fill} stroke="var(--accent)" strokeWidth={2} />
+                <circle cx={x(r.value)} cy={y} r={size} fill={fill} stroke="var(--mark)" strokeWidth={2} />
               </>
             )}
           </g>

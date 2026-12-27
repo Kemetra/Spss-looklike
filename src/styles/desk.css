@@ -15,9 +15,7 @@
 .dk-row > .field-over.dk-page { flex: 0 1 13rem; }
 
 /* The studies one under another. A written one is a line. */
-.dk-studies { border-block: 1px solid var(--pane-line); }
 .dk-study { min-width: 0; }
-.dk-study + .dk-study { border-block-start: 1px solid var(--pane-line); }
 .dk-study > h3 { font-size: inherit; font-weight: inherit; }
 .dk-study > h3 > button { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; width: 100%; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .dk-study > h3 > button:hover { background: var(--surface-hover); }

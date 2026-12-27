@@ -23,9 +23,12 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.4
         version: 6.44.4
-      '@fontsource-variable/alexandria':
-        specifier: ^5.3.1
-        version: 5.3.1
+      '@fontsource-variable/markazi-text':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/source-serif-4':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/ibm-plex-sans-arabic':
         specifier: ^5.3.1
         version: 5.3.1
@@ -429,8 +432,11 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fontsource-variable/alexandria@5.3.1':
-    resolution: {integrity: sha512-RTmjLP2IPu10/GocMUsbu85p1oe5xTQX4GqqdpUoL4WGQHhucchzhojDnXDyZV9oySec8nz8S/fGCx8wUwDnaA==}
+  '@fontsource-variable/markazi-text@6.0.0':
+    resolution: {integrity: sha512-7uziCh1kbRsmHAts1cciCNrmTXmQfU+h5kyTpc12LlTpw84/KoRaJC+zXdOUCX1I1TAO/W2VpFFeDtaWI2PPZQ==}
+
+  '@fontsource-variable/source-serif-4@6.0.0':
+    resolution: {integrity: sha512-i6JxhZAlKfcba3twICp/GYWIBB5Yg+0CipG0hugNdfsvAdSJe17LDbo8HGSpqJKQeV9MiGxlt7W6DvQq70OaBg==}
 
   '@fontsource/ibm-plex-sans-arabic@5.3.1':
     resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
@@ -1965,7 +1971,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fontsource-variable/alexandria@5.3.1': {}
+  '@fontsource-variable/markazi-text@6.0.0': {}
+
+  '@fontsource-variable/source-serif-4@6.0.0': {}
 
   '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
 

@@ -122,7 +122,6 @@ export const FileMenu: React.FC<{
               {path ? t.saveChanges : t.save}
             </button>
           )}
-          <span className="top-line" aria-hidden="true" />
         </div>
       )}
     </>

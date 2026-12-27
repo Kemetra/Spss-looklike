@@ -1,38 +1,3 @@
-/* ---------- Frame ---------- */
-.app-shell {
-  display: grid;
-  grid-template:
-    "top top" var(--header-height)
-    "nav main" minmax(0, 1fr) / var(--nav-width) minmax(0, 1fr);
-  height: 100vh;
-  overflow: hidden;
-  background: var(--shell);
-  color: var(--shell-ink);
-}
-
-.topbar {
-  grid-area: top;
-  display: flex;
-  align-items: center;
-  gap: 6px 14px;
-  padding-inline: 14px 18px;
-  min-width: 0;
-  border-bottom: 1px solid var(--shell-line);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: calc(var(--nav-width) - 28px);
-  flex: none;
-  overflow: hidden;
-  font-weight: 700;
-  font-size: 1.0625rem;
-  color: var(--frame);
-  white-space: nowrap;
-}
-
 .top-file {
   display: flex;
   align-items: center;
@@ -40,7 +5,6 @@
   min-width: 6.5rem;
   min-height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--shell-line);
   border-radius: var(--r-md);
   background: none;
   color: var(--text-primary);
@@ -69,9 +33,7 @@
 }
 
 .top-file:hover,
-.top-language:hover,
-.nav-fold:hover,
-.nav-item:hover {
+.top-language:hover {
   background: var(--shell-hover);
 }
 
@@ -190,178 +152,6 @@
   color: var(--frame);
 }
 
-/* The menu, in the order of the work */
-.sidebar {
-  grid-area: nav;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px 12px 10px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-button) transparent;
-  border-inline-end: 1px solid var(--shell-line);
-}
-
-.nav-list {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nav-list hr {
-  width: calc(100% - 24px);
-  margin: 10px 12px;
-  border: 0;
-  border-top: 1px solid var(--shell-line);
-}
-
-.nav-space {
-  flex: 1;
-  min-height: 10px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 42px;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: none;
-  color: var(--shell-ink);
-  font-size: var(--text-base);
-  font-weight: 500;
-  line-height: 1.4;
-  text-align: start;
-  cursor: pointer;
-  transition: background-color 140ms, color 140ms;
-}
-
-.nav-item svg {
-  flex: none;
-  color: var(--shell-soft);
-  transition: color 140ms;
-}
-
-.nav-item:focus-visible {
-  outline-offset: -3px;
-}
-
-.nav-item[aria-current="page"] {
-  background: var(--accent-soft);
-  color: var(--frame);
-  font-weight: 650;
-}
-
-.nav-item[aria-current="page"] svg {
-  color: var(--accent);
-}
-
-.nav-small {
-  min-height: 35px;
-  font-size: 0.84375rem;
-  font-weight: 400;
-}
-
-.nav-count {
-  margin-inline-start: auto;
-  min-width: 22px;
-  padding: 0 7px;
-  border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--frame);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 22px;
-  text-align: center;
-}
-
-.statusbar {
-  display: grid;
-  gap: 2px;
-  margin-top: 8px;
-  padding: 10px 12px 0;
-  border-top: 1px solid var(--shell-line);
-  color: var(--shell-soft);
-  font-size: 0.75rem;
-}
-
-.statusbar button {
-  border: 0;
-  background: none;
-  padding: 2px 0;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
-}
-
-.brand-mark {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  fill: var(--accent);
-  stroke: var(--text-on-accent);
-  stroke-width: 3.4;
-  stroke-linecap: round;
-}
-
-.nav-fold {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-md);
-  background: none;
-  color: var(--shell-soft);
-  cursor: pointer;
-  transition: background-color 140ms;
-}
-
-/* The folded menu keeps its icons, and each says its name when it is pointed at. */
-.app-shell[data-folded] {
-  --nav-width: 66px;
-}
-
-[data-folded] .brand {
-  width: auto;
-}
-
-[data-folded] .nav-item {
-  position: relative;
-  justify-content: center;
-  padding-inline: 0;
-}
-
-[data-folded] .nav-label,
-[data-folded] .statusbar {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-[data-folded] .nav-count {
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-end: 0;
-  min-width: 18px;
-  padding: 0 4px;
-  background: var(--accent);
-  color: var(--text-on-accent);
-  font-size: 0.6875rem;
-  line-height: 18px;
-}
-
 /* A list beside the page: saved results, or the contents of a study */
 .work-body {
   flex: 1;
@@ -377,7 +167,6 @@
   width: calc(256px * var(--text-scale, 1));
   padding: 18px 12px;
   overflow-y: auto;
-  border-inline-end: 1px solid var(--border-subtle);
   background: var(--surface-paper);
   scrollbar-width: thin;
 }
@@ -399,7 +188,6 @@
   display: grid;
   gap: 2px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .outline-group {
@@ -484,7 +272,7 @@
   inset-inline-start: 0;
   width: calc(300px * var(--text-scale, 1));
   max-width: calc(100vw - 24px);
-  max-height: calc(100vh - var(--header-height) - 14px);
+  max-height: calc(100vh - 60px);
   padding: 6px;
   overflow-y: auto;
   border: 1px solid var(--border-subtle);
@@ -686,13 +474,6 @@
   border-color: var(--accent);
 }
 
-.top-line {
-  flex: none;
-  width: 1px;
-  height: 22px;
-  background: var(--shell-line);
-}
-
 /* Work surface */
 .work-area {
   /* Holds what is there only for a screen reader, which would make the window itself scroll into emptiness. */
@@ -796,7 +577,6 @@
 .sheet {
   min-width: 0;
   padding-block-start: 20px;
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 .sheet-header {
@@ -829,7 +609,6 @@
 }
 
 .choices > .choice + .choice {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .choice-label {
@@ -869,7 +648,6 @@
 
 .settings-new {
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .settings-found {
@@ -1393,7 +1171,6 @@ details:not([open]) > summary::before {
 
 /* ---------- Disclosure ---------- */
 .disclosure {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .disclosure + .disclosure {
@@ -1641,7 +1418,6 @@ details:not([open]) > summary::before {
   max-width: 820px;
   margin: 20px 0 0;
   padding: 0;
-  border-block: 1px solid var(--border-subtle);
   list-style: none;
 }
 
@@ -1654,7 +1430,6 @@ details:not([open]) > summary::before {
 }
 
 .start-choices li + li {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .start-choices h2 {
@@ -1702,7 +1477,6 @@ details:not([open]) > summary::before {
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 0 12px;
   padding: 14px 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .gate-item:first-child {
@@ -1885,13 +1659,11 @@ details:not([open]) > summary::before {
   flex-direction: column;
   justify-content: center;
   height: 63px;
-  border-top: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
   line-height: 1.5;
 }
 
 .forest-col > div:last-child {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .forest-col strong {
@@ -2039,7 +1811,6 @@ details:not([open]) > summary::before {
   width: 100%;
   height: 66vh;
   min-height: 420px;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
   background: var(--sheet);
 }
@@ -2060,7 +1831,6 @@ details:not([open]) > summary::before {
   width: 100%;
   padding: 10px 4px;
   border: 0;
-  border-top: 1px solid var(--border-subtle);
   background: none;
   text-align: start;
   cursor: pointer;
@@ -2108,10 +1878,6 @@ details:not([open]) > summary::before {
 
 /* ---------- Smaller windows ---------- */
 @media (max-width: 1180px) {
-  :root {
-    --nav-width: calc(196px * var(--text-scale, 1));
-  }
-
   .sidepanel {
     width: calc(216px * var(--text-scale, 1));
   }
@@ -2315,19 +2081,6 @@ ul.prose {
 }
 
 @media (max-width: 1180px) {
-  .brand {
-    width: auto;
-  }
-
-  .brand > span,
-  .top-line {
-    display: none;
-  }
-
-  .topbar {
-    column-gap: 10px;
-  }
-
   /* The search field takes the room that is left, and its words need it more than its key does. */
   .topbar-end {
     flex: 1 0 auto;
@@ -2349,15 +2102,8 @@ ul.prose {
   }
 }
 
-/* A very narrow window: the menu becomes one line that slides sideways. */
+/* A very narrow window: the bar takes the lines it needs, and the list goes above the page. */
 @media (max-width: 760px) {
-  .app-shell {
-    grid-template:
-      "top" auto
-      "nav" auto
-      "main" minmax(0, 1fr) / minmax(0, 1fr);
-  }
-
   .topbar {
     flex-wrap: wrap;
     padding-block: 6px;
@@ -2376,29 +2122,6 @@ ul.prose {
     width: 100%;
   }
 
-  .brand {
-    width: auto;
-  }
-
-  .sidebar {
-    padding-block: 0;
-    overflow: auto hidden;
-  }
-
-  .nav-list {
-    flex-direction: row;
-  }
-
-  .nav-item {
-    flex: none;
-  }
-
-  .nav-list hr,
-  .nav-space,
-  .statusbar {
-    display: none;
-  }
-
   .work-body {
     flex-direction: column;
   }
@@ -2407,7 +2130,6 @@ ul.prose {
     width: auto;
     max-height: 30%;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--border-subtle);
   }
 
   .writing-group {
@@ -2416,23 +2138,6 @@ ul.prose {
 }
 
 /* ---------- Large text ---------- */
-/* The top bar takes the lines it needs, and the page keeps the rest. */
-[data-large-text] .app-shell {
-  --nav-width: calc(170px * var(--text-scale));
-  grid-template:
-    "top top" auto
-    "nav main" minmax(0, 1fr) / var(--nav-width) minmax(0, 1fr);
-}
-
-[data-large-text] .brand {
-  width: auto;
-}
-
-[data-large-text] .topbar {
-  flex-wrap: wrap;
-  padding-block: 6px;
-}
-
 [data-large-text] .page-tabs {
   flex-wrap: wrap;
 }
@@ -2442,15 +2147,6 @@ ul.prose {
 }
 
 @media (max-width: 1180px) {
-  [data-large-text] .app-shell {
-    --nav-width: calc(140px * var(--text-scale));
-  }
-
-  [data-large-text] .nav-item {
-    gap: 7px;
-    padding-inline: 8px;
-  }
-
   /* The list goes above the page, because both do not fit beside one another. */
   [data-large-text] .work-body {
     flex-direction: column;
@@ -2460,7 +2156,6 @@ ul.prose {
     width: auto;
     max-height: 34%;
     border-inline-end: 0;
-    border-bottom: 1px solid var(--border-subtle);
   }
 }
 
@@ -2477,10 +2172,6 @@ ul.prose {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
-  }
-
-  .nav-item[aria-current="page"] svg {
-    color: HighlightText;
   }
 
   /* The looks for printing draw black lines, which nobody sees on black. */

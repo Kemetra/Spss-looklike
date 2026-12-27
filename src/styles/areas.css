@@ -1,0 +1,94 @@
+/* Two areas, told apart by tone alone: the page holds the claim, the ground holds what belongs to it. No line divides them. */
+.work-area {
+  background: var(--surface-canvas);
+}
+
+/* The head of a page stands on the page tone, across the whole width. */
+.main-content > * > .page-header:first-child,
+.main-content > .page-header {
+  margin-bottom: var(--sp-6);
+  padding-bottom: 24px;
+  background: var(--surface-paper);
+  box-shadow: 0 0 0 100vmax var(--surface-paper);
+  clip-path: inset(-100vmax -100vmax 0);
+}
+
+.main-content .page-header .page-title {
+  font-family: var(--font-say);
+  font-size: calc(2rem * var(--say-scale));
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.main-content {
+  padding-inline: 56px;
+}
+
+.main-content > * {
+  max-width: 1328px;
+}
+
+@media (max-width: 1024px) {
+  .main-content {
+    padding-inline: 24px;
+  }
+}
+
+/* Panels beside a page are a tone, not a box. */
+.sidepanel,
+.cat-guide,
+.xp-inspector,
+.publish-desk {
+  background: var(--surface-subtle);
+}
+
+/* Blocks on the ground. */
+.gate-item,
+.ms-part,
+.look-choice,
+.disclosure {
+  background: var(--surface-paper);
+  border-radius: var(--r-md);
+}
+
+/* Buttons are flat. */
+.btn,
+.btn:hover:not(:disabled),
+.btn:disabled,
+.btn-primary,
+.btn-danger {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn {
+  font-weight: 600;
+}
+
+/* Switches of a view and tabs of a page. */
+.page-tabs,
+.tabs,
+.page-tab,
+.tab-btn {
+  border-radius: var(--r-md);
+}
+
+.page-tab[aria-selected="true"],
+.tab-btn[aria-selected="true"],
+.tab-btn[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.index button {
+  border-radius: var(--r-md);
+}
+
+.index li > button {
+  min-height: 44px;
+}
+
+@media (forced-colors: active) {
+  .btn {
+    border-color: ButtonText;
+  }
+}

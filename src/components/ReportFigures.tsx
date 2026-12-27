@@ -368,7 +368,7 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
               {b.name}
             </text>
             <rect x={side(names, long)} y={top} width={long} height={22} fill="var(--surface-subtle)" />
-            <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--accent)"} />
+            <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--mark)"} />
             <text className="chart-value" x={side(names + length + 8)} y={top + 16} textAnchor={ar ? "end" : "start"} direction="ltr">
               {b.text}
             </text>
@@ -397,11 +397,11 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
         </g>
       ))}
       <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-      <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 5" />
+      <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--mark)" strokeWidth={2} strokeDasharray="6 5" />
       {points.map((p, i) => (
-        <g key={i} stroke="var(--accent)" strokeWidth={2.5}>
+        <g key={i} stroke="var(--mark)" strokeWidth={2.5}>
           <path d={`M${x(i)} ${y(p.low)}V${y(p.high)}M${x(i) - 9} ${y(p.low)}h18M${x(i) - 9} ${y(p.high)}h18`} fill="none" />
-          <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--accent)" />
+          <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--mark)" />
           <text className="change-number" x={x(i) + (i === 0 ? -18 : 18)} y={y(p.value) + 5} textAnchor={i === 0 ? "end" : "start"} direction="ltr">
             {p.value.toFixed(2)}
           </text>
@@ -448,8 +448,8 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
       <line x1={x(x0)} y1={y(x0)} x2={x(x1)} y2={y(x1)} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" clipPath={`url(#${id})`} />
       {groups.map((g) => (
         <g key={g.text}>
-          {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--accent)" strokeWidth={2} opacity={0.45} />}
-          <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--accent)" />
+          {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--mark)" strokeWidth={2} opacity={0.45} />}
+          <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--mark)" />
           <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
             <title>{g.text}</title>
           </circle>
@@ -537,7 +537,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
       {places.map((at, i) => at.line && <line key={i} x1={at.x} x2={at.x} y1={y(points[i].performance)} y2={at.y > y(points[i].performance) ? at.y - 12 : at.y + 4} stroke="var(--text-secondary)" />)}
       {named.map((p, i) => (
         <g key={p.name}>
-          <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+          <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
           {/* The page may read from the right; the side of a name must not turn with it. */}
           <text className="priority-name" x={places[i].x} y={places[i].y} textAnchor={places[i].anchor} direction="ltr">
             {p.cut}
@@ -606,7 +606,7 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
   const y = (v: number) => area.bottom + (v / ys[ys.length - 1]) * (area.top - area.bottom);
   const x = (i: number) => area.left + 14 + ((area.right - area.left - 28) * i) / Math.max(1, points.length - 1);
   const every = Math.ceil(points.length / 15);
-  const colours = ["var(--accent)", "var(--line-other)"];
+  const colours = ["var(--mark)", "var(--line-other)"];
   const path = (key: "found" | "random") => points.map((p, i) => `${x(i)},${y(p[key])}`).join(" ");
   return (
     <Chart w={w} h={h} label={caption} x={about} y={strength} keys={keys.map((name, i) => ({ name, colour: colours[i], dash: DASHES[i] }))}>
@@ -699,7 +699,7 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
             </text>
           </g>
         ))}
-        {ways[0].estimate !== null && <line x1={x(ways[0].estimate)} x2={x(ways[0].estimate)} y1={top} y2={bottom} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 5" />}
+        {ways[0].estimate !== null && <line x1={x(ways[0].estimate)} x2={x(ways[0].estimate)} y1={top} y2={bottom} stroke="var(--mark)" strokeWidth={1.5} strokeDasharray="5 5" />}
         {rows.map((v, i) => (
           <g key={i}>
             {v.heading !== null && (
@@ -717,8 +717,8 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
               </text>
             ) : (
               <>
-                {v.low !== null && v.high !== null && <line x1={x(v.low)} x2={x(v.high)} y1={v.middle} y2={v.middle} stroke="var(--accent)" strokeWidth={2.5} />}
-                <circle cx={x(v.estimate)} cy={v.middle} r={5.5} fill={v.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+                {v.low !== null && v.high !== null && <line x1={x(v.low)} x2={x(v.high)} y1={v.middle} y2={v.middle} stroke="var(--mark)" strokeWidth={2.5} />}
+                <circle cx={x(v.estimate)} cy={v.middle} r={5.5} fill={v.clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
               </>
             )}
           </g>

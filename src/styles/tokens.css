@@ -10,218 +10,222 @@
   color-scheme: light;
 
   /* Teal ink for headings and choices */
-  --frame: #00525a;
+  --frame: #17294a;
 
   /* The menu and the bar above */
-  --shell: #ffffff;
-  --shell-ink: #2c484b;
-  --shell-soft: #51676a;
-  --shell-line: #e1e9e9;
-  --shell-hover: #f0f5f5;
-  --shell-field: #f0f5f5;
+  --shell: #17294a;
+  --shell-ink: #f2f5fa;
+  --shell-soft: #aebdd6;
+  --shell-line: #2f4468;
+  --shell-hover: #24395f;
+  --shell-field: #24395f;
 
   /* Work surface */
-  --surface-canvas: #f3f7f7;
+  --surface-canvas: #dae3f0;
   --surface-paper: #ffffff;
-  --surface-subtle: #f1f6f6;
-  --surface-hover: #e3f1f1;
+  --surface-subtle: #eaf0f8;
+  --surface-hover: #cbd8ea;
 
   /* The choices beside a result, and the line between the two */
-  --pane: #f8fbfb;
-  --pane-line: #d5e0e0;
+  --pane: #eaf0f8;
+  --pane-line: #b9c6da;
 
   /* An arrow of a model below zero, beside the accent for one above it */
-  --minus: #a8481a;
+  --mark: #b23a12;
+  --mark-soft: #f3d9cd;
+  --minus: #6b4fa0;
 
   /* Ink */
-  --text-primary: #10292c;
-  --text-secondary: #3d5659;
-  --text-muted: #51676a;
-  --text-on-accent: #ffffff;
+  --text-primary: #141e30;
+  --text-secondary: #2f3c54;
+  --text-muted: #43516a;
+  --text-on-accent: #f5f7fa;
 
   /* Lines */
-  --border-subtle: #dfe8e8;
-  --border-button: #c5d4d5;
-  --table-line: #c9d8d9;
-  --border-strong: #6f8a8d;
-  --border-focus: #00747d;
+  --border-subtle: #c9d4e4;
+  --border-button: #a3b4ce;
+  --table-line: #b9c6da;
+  --border-strong: #5c7092;
+  --border-focus: #b23a12;
 
   /* Accent */
-  --accent: #00747d;
-  --accent-hover: #00525a;
-  --accent-soft: #e3f1f1;
-  --accent-tint: #b5d9da;
+  --accent: #17294a;
+  --accent-hover: #0e1c36;
+  --accent-soft: #cbd8ea;
+  --accent-tint: #a3b4ce;
 
   /* States: always paired with an icon and words. No "success green": a finished run is not a confirmed result. */
-  --state-ok-fg: #10292c;
-  --state-ok-bg: #f1f6f6;
-  --state-ok-border: #dbe4e5;
-  --state-warn-fg: #674500;
-  --state-warn-bg: #fdf4de;
-  --state-warn-border: #ecd9a6;
-  --state-err-fg: #8f2f1c;
-  --state-err-bg: #fbeeea;
-  --state-err-border: #ecc9bf;
-  --state-info-fg: #00525a;
-  --state-info-bg: #e3f1f1;
-  --state-info-border: #b5d9da;
-  --state-muted-fg: #51676a;
-  --state-muted-bg: #f1f6f6;
-  --state-muted-border: #dbe4e5;
+  --state-ok-fg: #141e30;
+  --state-ok-bg: #eaf0f8;
+  --state-ok-border: #c9d4e4;
+  --state-warn-fg: #5e4100;
+  --state-warn-bg: #fbefcf;
+  --state-warn-border: #e3cb8d;
+  --state-err-fg: #8c1530;
+  --state-err-bg: #fae6ea;
+  --state-err-border: #e3b4be;
+  --state-info-fg: #17294a;
+  --state-info-bg: #cbd8ea;
+  --state-info-border: #a3b4ce;
+  --state-muted-fg: #43516a;
+  --state-muted-bg: #eaf0f8;
+  --state-muted-border: #c9d4e4;
 
   /* Surfaces of controls */
-  --surface-raised: #ffffff;
+  --surface-raised: #f5f7fa;
   --surface-field: #ffffff;
-  --button: #ffffff;
-  --button-hover: #f4f9f9;
-  --button-line-hover: #8db9bc;
-  --accent-press: #00626a;
-  --danger-line: #d99a8b;
-  --danger-press: #f5dcd5;
-  --off: #e9efef;
-  --off-ink: #5b7073;
-  --placeholder: #5f7578;
-  --track: #e4ecec;
+  --button: #cbd8ea;
+  --button-hover: #bccce3;
+  --button-line-hover: #647a9e;
+  --accent-press: #24395f;
+  --danger-line: #c98291;
+  --danger-press: #f2ccd4;
+  --off: #dfe6f0;
+  --off-ink: #56657f;
+  --placeholder: #55647f;
+  --track: #cbd8ea;
   --track-hover: rgb(255 255 255 / 0.55);
-  --track-chosen: #ffffff;
-  --glow: rgb(0 116 125 / 0.14);
-  --glow-soft: rgb(0 116 125 / 0.1);
-  --dashed: #bccccd;
-  --soft-line: #c3dcdd;
-  --veil: rgb(0 40 44 / 0.55);
+  --track-chosen: #f5f7fa;
+  --glow: rgb(20 30 48 / 0.14);
+  --glow-soft: rgb(20 30 48 / 0.1);
+  --dashed: #8ea1c0;
+  --soft-line: #a3b4ce;
+  --veil: rgb(20 30 48 / 0.55);
   --drop-veil: rgb(255 255 255 / 0.94);
-  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2351676a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2343516a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  --state-check: #ffffff;
+  --state-check: #f5f7fa;
 
   /* Drawings */
-  --grid-line: #e6eced;
-  --line-1: #257de0;
-  --line-2: #f47230;
-  --line-3: #00b894;
-  --line-4: #f2a600;
-  --line-other: #f47230;
-  --step-1: #5fa9ae;
-  --step-2: #00747d;
-  --step-3: #003a40;
-  --shade-low: #e4f1f2;
-  --shade-high: #003f46;
+  --grid-line: #d3dce9;
+  --line-1: #2456a6;
+  --line-2: #b23a12;
+  --line-3: #00806a;
+  --line-4: #8a6100;
+  --line-other: #647a9e;
+  --step-1: #8ea1c0;
+  --step-2: #4a6496;
+  --step-3: #17294a;
+  --shade-low: #eef2fa;
+  --shade-high: #1b3272;
   --shade-low-ink: #000000;
   --shade-high-ink: #ffffff;
   --shade-minus: #8f3a10;
   --shade-none: #f4f4f2;
-  --fill-1: #5b9bea;
-  --fill-2: #f58a55;
-  --fill-3: #2fbf9f;
-  --fill-4: #dfa01f;
+  --fill-1: #8fb0e3;
+  --fill-2: #ee9a75;
+  --fill-3: #5fbfa6;
+  --fill-4: #d9ad45;
 
   /* Shadows */
-  --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
-  --shadow-lift: 0 2px 4px rgb(16 41 44 / 0.05), 0 10px 26px rgb(16 41 44 / 0.09);
-  --shadow-list: 0 4px 10px rgb(16 41 44 / 0.06), 0 16px 40px rgb(16 41 44 / 0.16);
-  --shadow-primary: 0 1px 2px rgb(0 82 90 / 0.3), 0 4px 12px rgb(0 116 125 / 0.2);
-  --shadow-primary-hover: 0 1px 2px rgb(0 82 90 / 0.3), 0 6px 18px rgb(0 116 125 / 0.28);
-  --shadow-chosen: 0 1px 3px rgb(16 41 44 / 0.18);
-  --shadow-dialog: 0 18px 48px rgb(0 45 50 / 0.28);
+  --shadow-control: 0 1px 2px rgb(20 30 48 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(20 30 48 / 0.05), 0 10px 26px rgb(20 30 48 / 0.09);
+  --shadow-list: 0 4px 10px rgb(20 30 48 / 0.06), 0 16px 40px rgb(20 30 48 / 0.16);
+  --shadow-primary: 0 1px 2px rgb(20 30 48 / 0.3), 0 4px 12px rgb(20 30 48 / 0.2);
+  --shadow-primary-hover: 0 1px 2px rgb(20 30 48 / 0.3), 0 6px 18px rgb(20 30 48 / 0.28);
+  --shadow-chosen: 0 1px 3px rgb(20 30 48 / 0.18);
+  --shadow-dialog: 0 18px 48px rgb(20 30 48 / 0.28);
 }
 
 /* The dark theme. An attribute and no media rule, because saved pictures take every style of the app with them and stay light. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --frame: #a0dde0;
+  --frame: #c6d5ec;
 
-  --shell: #122022;
-  --shell-ink: #cfdcdd;
-  --shell-soft: #a3b8ba;
-  --shell-line: #26393c;
-  --shell-hover: #1c2e31;
-  --shell-field: #1c2e31;
+  --shell: #2c405f;
+  --shell-ink: #e6ecf6;
+  --shell-soft: #afbed6;
+  --shell-line: #465a7a;
+  --shell-hover: #34496b;
+  --shell-field: #22334e;
 
-  --surface-canvas: #0e191b;
-  --surface-paper: #162527;
-  --surface-subtle: #1c2e31;
-  --surface-hover: #1d3a3d;
-  --pane: #132123;
-  --pane-line: #2f4447;
-  --minus: #f0a07c;
+  --surface-canvas: #1d293c;
+  --surface-paper: #111927;
+  --surface-subtle: #22314a;
+  --surface-hover: #304363;
+  --pane: #22314a;
+  --pane-line: #465a7a;
+  --mark: #ff9a6b;
+  --mark-soft: #54362c;
+  --minus: #c3a6f5;
 
-  --text-primary: #e9f1f1;
-  --text-secondary: #c4d2d3;
-  --text-muted: #a3b8ba;
-  --text-on-accent: #04272a;
+  --text-primary: #e6ecf6;
+  --text-secondary: #c4cfe1;
+  --text-muted: #a6b4cb;
+  --text-on-accent: #111927;
 
-  --border-subtle: #26393c;
-  --border-button: #41595c;
-  --table-line: #33494c;
-  --border-strong: #7d9799;
-  --border-focus: #7fdadf;
+  --border-subtle: #33445f;
+  --border-button: #54698c;
+  --table-line: #40536f;
+  --border-strong: #8195b6;
+  --border-focus: #ff9a6b;
 
-  --accent: #5ac3c9;
-  --accent-hover: #8adbdf;
-  --accent-soft: #1d3a3d;
-  --accent-tint: #2f6266;
+  --accent: #c6d5ec;
+  --accent-hover: #dde7f6;
+  --accent-soft: #304363;
+  --accent-tint: #465a7a;
 
-  --state-ok-fg: #e9f1f1;
-  --state-ok-bg: #1c2e31;
-  --state-ok-border: #33494c;
+  --state-ok-fg: #e6ecf6;
+  --state-ok-bg: #22314a;
+  --state-ok-border: #40536f;
   --state-warn-fg: #f3cf82;
-  --state-warn-bg: #33290f;
+  --state-warn-bg: #372d12;
   --state-warn-border: #66531f;
-  --state-err-fg: #f6b3a3;
-  --state-err-bg: #3b1f19;
-  --state-err-border: #74402f;
-  --state-info-fg: #a0dde0;
-  --state-info-bg: #1d3a3d;
-  --state-info-border: #2f6266;
-  --state-muted-fg: #a3b8ba;
-  --state-muted-bg: #1c2e31;
-  --state-muted-border: #33494c;
+  --state-err-fg: #ffb3c0;
+  --state-err-bg: #451d29;
+  --state-err-border: #7c3a4a;
+  --state-info-fg: #c6d5ec;
+  --state-info-bg: #304363;
+  --state-info-border: #465a7a;
+  --state-muted-fg: #a6b4cb;
+  --state-muted-bg: #22314a;
+  --state-muted-border: #40536f;
 
-  --surface-raised: #1a2b2e;
-  --surface-field: #111e20;
-  --button: #1c2e31;
-  --button-hover: #23393c;
-  --button-line-hover: #5f8286;
-  --accent-press: #74d0d5;
-  --danger-line: #a85f4b;
-  --danger-press: #4d2a21;
-  --off: #1c2b2d;
-  --off-ink: #8ba0a2;
-  --placeholder: #93a8aa;
-  --track: #0f1c1e;
+  --surface-raised: #22314a;
+  --surface-field: #0d1420;
+  --button: #2c405f;
+  --button-hover: #354b6e;
+  --button-line-hover: #8195b6;
+  --accent-press: #aebfdb;
+  --danger-line: #a85f6e;
+  --danger-press: #5a2635;
+  --off: #263650;
+  --off-ink: #93a3bd;
+  --placeholder: #93a3bd;
+  --track: #16202f;
   --track-hover: rgb(255 255 255 / 0.06);
-  --track-chosen: #2b4447;
-  --glow: rgb(127 218 223 / 0.2);
-  --glow-soft: rgb(127 218 223 / 0.14);
-  --dashed: #41595c;
-  --soft-line: #2f5558;
+  --track-chosen: #34496b;
+  --glow: rgb(198 213 236 / 0.2);
+  --glow-soft: rgb(198 213 236 / 0.14);
+  --dashed: #54698c;
+  --soft-line: #465a7a;
   --veil: rgb(0 0 0 / 0.62);
-  --drop-veil: rgb(14 25 27 / 0.94);
-  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3b8ba' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2304272a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  --state-check: #162527;
+  --drop-veil: rgb(17 25 39 / 0.94);
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6b4cb' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111927' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --state-check: #111927;
 
-  --grid-line: #26393c;
-  --line-1: #6aa8f0;
-  --line-2: #f79a63;
-  --line-3: #4fd1b0;
-  --line-4: #f3bf4a;
-  --line-other: #f79a63;
-  --step-1: #3f7f84;
-  --step-2: #5ac3c9;
-  --step-3: #c9f0f2;
+  --grid-line: #33445f;
+  --line-1: #6496ea;
+  --line-2: #df7a49;
+  --line-3: #35ad8f;
+  --line-4: #c1932c;
+  --line-other: #8195b6;
+  --step-1: #5f789f;
+  --step-2: #9db4d8;
+  --step-3: #e6ecf6;
   /* The words of a result say "the darker, the higher", so this scale is the same as in the light theme. */
-  --shade-low: #e4f1f2;
-  --shade-high: #003f46;
+  --shade-low: #eef2fa;
+  --shade-high: #1b3272;
   --shade-low-ink: #000000;
   --shade-high-ink: #ffffff;
   --shade-minus: #8f3a10;
   --shade-none: #f4f4f2;
-  --fill-1: #5b9bea;
-  --fill-2: #f58a55;
-  --fill-3: #2fbf9f;
-  --fill-4: #dfa01f;
+  --fill-1: #8fb0e3;
+  --fill-2: #ee9a75;
+  --fill-3: #5fbfa6;
+  --fill-4: #d9ad45;
 
   --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 10px 26px rgb(0 0 0 / 0.35);
@@ -232,21 +236,28 @@
   --shadow-dialog: 0 18px 48px rgb(0 0 0 / 0.6);
 }
 
+/* On the screen, the page is not as white as the paper that is handed in. */
+:root:not([data-theme="dark"]) {
+  --surface-paper: #f5f7fa;
+}
+
 :root {
   /* What is dragged */
   --shadow-flying: 0 6px 18px rgb(0 0 0 / 0.18);
 
   /* What R says while it works, and the white page under a file that is shown */
-  --log: #0b3338;
-  --log-ink: #e6f3f3;
+  --log: #111927;
+  --log-ink: #e6ecf6;
   --log-warn: #ffd58a;
-  --log-mark: #9fe0e3;
+  --log-mark: #ff9a6b;
   --sheet: #ffffff;
 
   /* Type */
-  --font-sans: "Alexandria Variable", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   /* For what is read: sentences, tables and drawings of a result. Narrower, with digits of one width. */
   --font-read: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  /* The words that a page says in one sentence: its title, a question, an answer. */
+  --font-say: "Markazi Text Variable", "Source Serif 4 Variable", "Times New Roman", serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
@@ -265,12 +276,10 @@
   --sp-8: 32px;
 
   /* Shape */
-  --r-sm: 7px;
-  --r-md: 10px;
-  --r-lg: 16px;
+  --r-sm: 3px;
+  --r-md: 3px;
+  --r-lg: 3px;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* Shell */
-  --nav-width: calc(224px * var(--text-scale, 1));
-  --header-height: calc(60px * var(--text-scale, 1));
 }

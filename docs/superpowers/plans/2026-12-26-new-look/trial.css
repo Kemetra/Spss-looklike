@@ -1,0 +1,29 @@
+/* A throwaway trial that proved the direction. Read it for sizes. Do not import or copy it: it leans on !important. */
+@font-face{font-family:"Markazi Text";font-weight:400 700;src:url(../spikefonts/markazi-text-arabic-wght-normal.woff2);unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC;size-adjust:122%}
+@font-face{font-family:"Source Serif 4";font-weight:200 900;src:url(../spikefonts/source-serif-4-latin-opsz-normal.woff2)}
+.app-shell{grid-template:"top" auto "nav" auto "main" minmax(0,1fr) / minmax(0,1fr)!important}
+.topbar{height:46px;border:0;padding-inline:20px;--text-primary:var(--shell-ink);--accent-soft:var(--shell-hover);--frame:var(--shell-ink);--accent-hover:var(--shell-ink)}
+.topbar>*{color:var(--shell-ink)}.topbar .act-list,.topbar .find-list{--text-primary:initial}
+.topbar :is(.act-list,.find-list){color:#141e30}
+.brand{width:auto}.nav-fold,.statusbar,.brand span{display:none}
+.top-file{border:0}.top-file>svg,.top-save svg{color:inherit!important}.top-save{border:0;background:var(--shell-hover);color:var(--shell-ink)}
+.sidebar{border:0;padding:0 20px;overflow:visible;flex-direction:row}
+.nav-list{flex-direction:row;gap:0;align-items:stretch}.nav-list hr,.nav-item svg{display:none}
+.nav-item{min-height:44px;padding:0 18px;border-radius:0;font-weight:600;color:var(--shell-ink)}
+.nav-item[aria-current=page]{background:var(--surface-paper);color:var(--text-primary)}
+.nav-small{color:var(--shell-soft);font-weight:400;padding-inline:12px}.nav-small[data-menu=scripts]{margin-inline-start:auto}.nav-space{display:none}
+.nav-count{background:none;color:inherit;font-weight:400;padding:0;min-width:0;margin:0;opacity:.8}
+.work-area{background:var(--surface-canvas)}
+.main-content{padding-inline:56px}.main-content>*{max-width:1328px}
+.page-header,.home>div:first-child,.writing>div:first-child{background:var(--surface-paper);box-shadow:0 0 0 100vmax var(--surface-paper);clip-path:inset(-100vmax -100vmax 0);padding-bottom:24px}
+.page-title{font-family:var(--font-say);font-size:2.4rem;font-weight:600;line-height:1.35}
+.btn{border-color:transparent;box-shadow:none}.btn:not(.btn-primary){font-weight:600}.btn-primary{box-shadow:none}
+.sheet,.index li,.writing-group,.choices>.choice+.choice,.pane-strip,.rw>.stack-page>div:first-child,.cat-row,.check-row+.check-row,.checks-list,.keys,.keys>div+div,.sidepanel{border:0!important}
+.sidepanel{background:var(--surface-subtle)}
+.index button{border-radius:3px}.index button:hover{background:var(--surface-subtle)!important}
+.home-file{border:0;background:none;padding:0}
+.pane-line{background:var(--pane)!important}
+.pane-main{background:var(--surface-canvas)}.rw-head{background:var(--surface-paper);margin-inline:-24px;padding-inline:24px}
+.rw>.stack-page>div:first-child{background:var(--surface-paper)!important}
+.summary-lead{font-family:var(--font-say);font-size:2rem;line-height:1.45;max-width:none}
+.forest-figure [stroke="var(--accent)"]{stroke:var(--mark)}.forest-figure circle[fill="var(--accent)"]{fill:var(--mark)}

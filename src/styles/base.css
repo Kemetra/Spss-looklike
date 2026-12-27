@@ -8,6 +8,19 @@ html {
   font-size: calc(16px * var(--text-scale, 1));
 }
 
+/* Markazi Text draws Arabic small: rules that use --font-say multiply their size by this. */
+:root {
+  --say-scale: 1;
+}
+:lang(ar) {
+  --say-scale: 1.2;
+}
+/* Markazi Text has Latin letters of its own, so the serif made for them has to come first in English. */
+:root:lang(en),
+:lang(en) {
+  --font-say: "Source Serif 4 Variable", "Markazi Text Variable", "Times New Roman", serif;
+}
+
 html,
 body,
 #root {
