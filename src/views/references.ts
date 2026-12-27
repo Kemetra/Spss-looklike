@@ -40,6 +40,7 @@ export const SOURCES = {
   dul: "Dul, J. (2016). Necessary condition analysis (NCA): Logic and methodology of “necessary but not sufficient” causality. *Organizational Research Methods, 19*(1), 10–52. https://doi.org/10.1177/1094428115584005",
   dulTest: "Dul, J., van der Laan, E., & Kuik, R. (2020). A statistical significance test for necessary condition analysis. *Organizational Research Methods, 23*(2), 385–395. https://doi.org/10.1177/1094428118795272",
   edwards: "Edwards, J. R., & Parry, M. E. (1993). On the use of polynomial regression equations as an alternative to difference scores in organizational research. *Academy of Management Journal, 36*(6), 1577–1613. https://doi.org/10.5465/256822",
+  efronBoot: "Efron, B., & Tibshirani, R. J. (1993). *An introduction to the bootstrap*. Chapman & Hall/CRC. https://doi.org/10.1201/9780429246593",
   efronTies: "Efron, B. (1977). The efficiency of Cox's likelihood function for censored data. *Journal of the American Statistical Association, 72*(359), 557–565. https://doi.org/10.1080/01621459.1977.10480613",
   egger: "Egger, M., Davey Smith, G., Schneider, M., & Minder, C. (1997). Bias in meta-analysis detected by a simple, graphical test. *BMJ, 315*(7109), 629–634. https://doi.org/10.1136/bmj.315.7109.629",
   fabrigar: "Fabrigar, L. R., Wegener, D. T., MacCallum, R. C., & Strahan, E. J. (1999). Evaluating the use of exploratory factor analysis in psychological research. *Psychological Methods, 4*(3), 272–299. https://doi.org/10.1037/1082-989X.4.3.272",
@@ -269,6 +270,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "cox_coefficients"), name: ["Equal times in Cox regression (Efron)", "الأوقات المتساوية في انحدار كوكس (إيفرون)"], sources: ["efronTies"] },
   { is: (r) => has(r, "weight_shares"), name: ["Weights from known percentages (raking)", "الأوزان من النسب المعروفة (Raking)"], sources: ["deming"] },
   { is: (r) => has(r, "mixed_mauchly") || has(r, "repeated_mauchly"), name: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"], sources: ["mauchly"] },
+  { is: (r) => r.tables.some((t) => /^(twice_)?icc$/.test(t.id) && t.columns.some((c) => c.key === "boot_low")), name: ["Bootstrap interval of the ICC", "فترة الثقة لمعامل ICC بإعادة المعاينة (Bootstrap)"], sources: ["efronBoot"] },
   { is: (r) => has(r, "twice_gap"), name: ["Limits of agreement (Bland-Altman)", "حدود الاتفاق (بلاند-ألتمان)"], sources: ["bland"] },
   { is: (r) => has(r, "known_share") || has(r, "choice_counts"), name: ["Interval of a percentage (Wilson)", "فترة الثقة للنسبة (ويلسون)"], sources: ["wilson"] },
 ];
