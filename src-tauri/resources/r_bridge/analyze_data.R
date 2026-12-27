@@ -394,6 +394,13 @@ correlation <- function(data) {
       if (is_constant(x)) fail("constant_column", vars[[i]])
       if (is_constant(y)) fail("constant_column", vars[[j]])
       found <- relation_of(x, y, opts$method)
+      # Ranks turn every rise into a line, so by ranks only a relationship that turns round is bent.
+      if (opts$method != "pearson") {
+        x <- rank(signif(x, 12L))
+        y <- rank(signif(y, 12L))
+      }
+      if (is_bent(bend_of(x, y), length(vars) * (length(vars) - 1)) || is_bent(bend_of(y, x), length(vars) * (length(vars) - 1)))
+        note("bent_pair", paste(vars[[i]], vars[[j]], sep = "|"))
       r[i, j] <- r[j, i] <- found$r
       pairs[[length(pairs) + 1L]] <- list(ref = paste(vars[[i]], vars[[j]], sep = "|"), r = found$r, ci = found$ci, p = found$p, n = n)
     }
@@ -441,6 +448,61 @@ overlap_of <- function(X) {
 warn_about_overlap <- function(X) {
   vif <- overlap_of(X)
   if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", names(vif)[[which.max(vif)]])
+}
+
+# The checks below look at what a test takes for granted. They change no number. A small p alone is not enough for
+# them, because in a large file everything is significant: what is wrong also has to be large enough to matter.
+SURE_OF_IT <- 0.01
+
+# The usual errors take the results to be spread alike around the line for everyone. Two things together say that
+# they are not safe: the squared residuals follow the factors or their squares (Breusch and Pagan; Koenker, 1981),
+# and errors without that assumption (HC3) are clearly larger for a factor. At 1.15 times the size, a test at 5%
+# is wrong in about 9 of 100 cases.
+TOO_SMALL_ERRORS <- 1.15
+warn_about_spread <- function(X, y) {
+  # A result with two values has another word of caution.
+  if (!is.null(opts$errors) || length(unique(y)) < 3L) return(invisible())
+  n <- length(y)
+  X <- scale(X)
+  quantity <- apply(X, 2L, function(x) length(unique(x)) > 2L)
+  squares <- X[, quantity, drop = FALSE]^2
+  if (n < 20L || n < 3L * (ncol(X) + ncol(squares) + 1L)) return(invisible())
+  D <- cbind(1, X)
+  q <- qr(D)
+  if (q$rank < ncol(D)) return(invisible())
+  e <- qr.resid(q, y)
+  free <- 1 - rowSums(qr.Q(q)^2)
+  if (any(free < 1e-8) || is_constant(e^2)) return(invisible())
+  spread <- lm.fit(cbind(D, squares), e^2)
+  chi2 <- n * (1 - sum(spread$residuals^2) / sum((e^2 - mean(e^2))^2))
+  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= SURE_OF_IT) return(invisible())
+  B <- chol2inv(qr.R(q))
+  usual <- sqrt(diag(B) * sum(e^2) / (n - ncol(D)))
+  own <- sqrt(rowSums((B %*% t(D * (e / free)))^2))
+  larger <- (own / usual)[-1L]
+  for (v in unique(factor_of(X)[larger >= TOO_SMALL_ERRORS])) note("uneven_spread", v)
+}
+
+# Does the result bend with x, where a straight line is drawn? How much more a curve explains, and its p-value.
+bend_of <- function(x, y, Z = NULL) {
+  if (length(unique(x)) < 5L || length(unique(y)) < 3L || length(x) < 20L + NCOL(Z)) return(c(more = 0, p = 1))
+  x <- as.vector(scale(x))
+  D <- qr(cbind(1, Z, x))
+  line <- qr.resid(D, y)
+  curve <- qr.resid(D, x^2)
+  if (sum(curve^2) < 1e-8 * length(x) || is_constant(line)) return(c(more = 0, p = 1))
+  bent <- sum(curve * line)^2 / sum(curve^2)
+  df <- length(x) - D$rank - 1L
+  left <- max(sum(line^2) - bent, 0)
+  c(more = bent / sum((y - mean(y))^2), p = pf(bent / (left / df), 1, df, lower.tail = FALSE))
+}
+BENDS_ENOUGH <- 0.05
+is_bent <- function(bend, tests = 1L) bend[["p"]] < SURE_OF_IT / tests && bend[["more"]] >= BENDS_ENOUGH
+
+warn_about_bends <- function(X, y) {
+  X <- scale(X)
+  quantity <- which(!grepl("=", colnames(X), fixed = TRUE))
+  for (i in quantity) if (is_bent(bend_of(X[, i], y, X[, -i, drop = FALSE]), length(quantity))) note("bent_relation", colnames(X)[[i]])
 }
 
 # Two factors that say nearly the same can look like a complete separation: their coefficients grow
@@ -553,6 +615,8 @@ regression <- function(data) {
   each_factor("factor_shares", X, y, estimates[-1L, 1L], V[-1L, -1L, drop = FALSE], n - p - 1L)
   warn_about_exact(sm$r.squared, yv)
   warn_about_overlap(X)
+  warn_about_spread(X, y)
+  warn_about_bends(X, y)
   if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
@@ -700,6 +764,19 @@ USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
   "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "blocks", "partial", "known_number",
   "many_answers", "counts", "waiting", "weighted", "clusters", "must_have")
+# The one value that is further from the next one than three times the width of all the others.
+FAR_ALONE <- 3
+alone_of <- function(x) {
+  values <- sort(unique(x))
+  k <- length(values)
+  if (length(x) < 20L || k < 3L) return(NULL)
+  steps <- diff(values)
+  above <- steps[[k - 1L]] > FAR_ALONE * (values[[k - 1L]] - values[[1L]])
+  below <- steps[[1L]] > FAR_ALONE * (values[[k]] - values[[2L]])
+  end <- if (above) values[[k]] else if (below) values[[1L]] else return(NULL)
+  # Many people with the same far answer are no typing mistake.
+  if (sum(x == end) <= max(1, 0.02 * length(x))) end
+}
 about_the_people <- function(data) {
   written <- do.call(rbind, out)
   said <- function(code) written[written[, 1L] == "_note" & written[, 2L] == code, 4L]
@@ -714,6 +791,14 @@ about_the_people <- function(data) {
   }
   if (mode %in% USES_DISTANCES && !any(c("spearman", "kendall") == opts$method)) for (v in names(data)) {
     x <- data[[v]][!is.na(data[[v]])]
+    if (!v %in% c(opts$group, opts$second, opts$categorical)) {
+      # Where most answers are equal the middle half has no width. Then 44 for 4 shows by its distance to all the others.
+      far <- alone_of(x)
+      if (!is.null(far)) {
+        note("far_value", paste(v, level_ref(v, far), sep = "|"))
+        next
+      }
+    }
     if (length(unique(x)) < 5L) next
     box <- quantile(x, c(0.25, 0.75), type = 6, names = FALSE)
     beyond <- pmax(box[[1L]] - x, x - box[[2L]])

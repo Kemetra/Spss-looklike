@@ -360,6 +360,20 @@ moderation <- function(data) {
     }
   }
   warn_about_sample(fit)
+  warn_about_overlap(cbind(X, W, C))
+  warn_about_spread(design, data[[y]])
+  # Where the two go together, a curve in one of them looks like an interaction (Lubinski and Humphreys, 1990).
+  # Does the interaction stay when each may bend?
+  bends <- cbind(if (!two_values(X)) as.vector(X)^2, if (!grouped) as.vector(W)^2)
+  if (!is.null(bends) && test$p < 0.05) {
+    colnames(bends) <- paste0("bend", seq_len(ncol(bends)))
+    wide <- cbind(design, bends)
+    if (nrow(wide) > ncol(wide) + 1L && qr(scale(wide))$rank == ncol(wide)) {
+      whole <- lm(data[[y]] ~ wide)
+      p_of <- function(gone) anova(lm(data[[y]] ~ wide[, setdiff(colnames(wide), gone), drop = FALSE]), whole)[["Pr(>F)"]][[2L]]
+      if (p_of(colnames(XW)) >= 0.05 && p_of(colnames(bends)) < 0.05) note("curve_or_interaction", paste(x, w, sep = "|"))
+    }
+  }
 }
 
 # How different is the expected result at two values of one factor? The regression is the one the
@@ -399,4 +413,6 @@ ask <- function(data) {
   warn_about_exact(fit$r2, y)
   warn_about_overlap(fit$X)
   warn_about_sample(fit)
+  warn_about_spread(fit$X, fit$y)
+  warn_about_bends(fit$X, fit$y)
 }

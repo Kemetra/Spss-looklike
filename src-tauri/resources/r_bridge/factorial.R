@@ -26,6 +26,19 @@ products <- function(A, B) {
   out
 }
 
+# Do two groups hardly share any values of x? Of the people in both, the share between the two middle parts (5% to
+# 95%). It is .4 where the averages lie about 1.75 standard deviations apart.
+HARDLY_ANYONE <- 0.4
+hardly_shared <- function(x, group) {
+  parts <- Filter(function(g) length(g) >= 5L, split(x, group))
+  if (length(parts) < 2L) return(FALSE)
+  any(combn(length(parts), 2L, function(two) {
+    ends <- vapply(parts[two], quantile, c(0, 0), c(0.05, 0.95), type = 6, names = FALSE)
+    both <- unlist(parts[two])
+    mean(both >= max(ends[1L, ]) & both <= min(ends[2L, ])) < HARDLY_ANYONE
+  }))
+}
+
 factorial_groups <- function(data) {
   yv <- opts$outcome
   groups <- c(opts$group, opts$second)
@@ -150,6 +163,9 @@ factorial_groups <- function(data) {
     holm <- p.adjust(vapply(simple, function(s) s$p, 0), "holm")
     for (i in seq_along(simple)) do.call(put, c(simple[[i]], p_holm = holm[[i]]))
   }
+
+  # Averages at the same value of a held column are a guess where hardly anyone of both groups has such a value.
+  for (v in setdiff(held, opts$categorical)) if (hardly_shared(data[[v]], cell)) note("groups_apart", v)
 
   # Holding a column constant means one slope for everyone. Is it the same in every group?
   if (length(held)) {

@@ -347,7 +347,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
     slopes?.rows.forEach((r, i) => {
       const p = at(slopes, i, "p");
       if (p === null || p >= 0.05) return;
-      say(
+      warn(
         `Careful: the relationship between “${label(r.label)}” and “${outcome}” is not the same in all groups (${pText(p)}). The adjusted averages then hold only for people near the average of “${label(r.label)}”.`,
         `انتبه: العلاقة بين «${label(r.label)}» و«${outcome}» ليست واحدة في كل المجموعات (${pText(p)}). لذلك تنطبق المتوسطات المعدلة فقط على من هم قريبون من متوسط «${label(r.label)}».`,
       );
