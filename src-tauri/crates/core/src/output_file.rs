@@ -19,6 +19,29 @@ const SETTINGS_EXTENSION: &str = "tsset";
 const SETTINGS_FORMAT: &str = "thesis-studio-settings";
 const SETTINGS_VERSION: u64 = 1;
 
+/// Objects and values of one file. An object of a few letters takes hundreds of bytes in memory, so a file
+/// of nothing but small ones would take many times its size.
+const MAX_OBJECTS: usize = 2_000_000;
+const MAX_VALUES: usize = 20_000_000;
+
+/// Whether the text of a file has room in memory once it is read.
+fn has_room(json: &[u8]) -> bool {
+    let (mut objects, mut values) = (0, 0);
+    let (mut in_text, mut escaped) = (false, false);
+    for byte in json {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_text => escaped = true,
+            b'"' => in_text = !in_text,
+            _ if in_text => {}
+            b'{' => objects += 1,
+            b',' | b'[' => values += 1,
+            _ => {}
+        }
+    }
+    objects <= MAX_OBJECTS && values <= MAX_VALUES
+}
+
 /// The kinds that the app hands to the program of the person. A script can write any file, so the kinds
 /// that run by themselves are not here.
 const OPENS: [&str; 15] = [
@@ -112,7 +135,8 @@ pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> 
         )));
     }
     let bytes = serde_json::to_vec(doc)?;
-    if bytes.len() as u64 > MAX_FILE_BYTES {
+    // What could not be opened again is not saved either.
+    if bytes.len() as u64 > MAX_FILE_BYTES || !has_room(&bytes) {
         return Err(CoreError::data("output_too_large", ""));
     }
     if replaces.is_some_and(|last| is_another(path, last)) {
@@ -152,7 +176,11 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 pub fn open(path: &Path) -> CoreResult<Value> {
     let unreadable = || CoreError::data("output_unreadable", "");
-    let doc: Value = serde_json::from_slice(&read_limited(path)?).map_err(|_| unreadable())?;
+    let bytes = read_limited(path)?;
+    if !has_room(&bytes) {
+        return Err(unreadable());
+    }
+    let doc: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
     let (format, version) = kind_of(path);
     if doc["format"] != format {
         return Err(unreadable());
