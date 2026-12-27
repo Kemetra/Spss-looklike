@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Work that an older version of the app really saved opens in this one with the same results and the same numbers.
+
+The files are in src-tauri/crates/core/tests/data/saved (README.md there says which version wrote each of them): the thesis
+that a person saved, and the store of the app beside it with the same work. Every one is opened both ways, looked at, and
+saved again. Needs Playwright for Python and a debug build of preview_bridge. SHOW=folder keeps the pictures.
+
+  python e2e/older_files.py                 opens every file
+  python e2e/older_files.py --keep NAME     makes NAME.tsout and NAME.sqlite with this version; needs R and python-docx too
+"""
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+import shell
+from data_analysis import ROOT, wait
+from two_languages import WINDOW
+
+BRIDGE, UI = 14911, 14912
+SAVED = ROOT / "src-tauri/crates/core/tests/data/saved"
+# The columns that the page writes with three decimals. The others have their own rules.
+WRITTEN = {"mean", "sd", "r", "t", "f", "b", "alpha"}
+
+
+def shown(result):
+    """The numbers of a result that the page must show, as it writes them."""
+    said = set()
+    for table in result["tables"]:
+        for at, column in enumerate(table["columns"]):
+            for row in table["rows"]:
+                if column["key"] in WRITTEN and (value := row["cells"][at]) is not None:
+                    said.add(f"{abs(value):.3f}")
+    return said
+
+
+def is_within(old, new):
+    """Whether everything that the old file said is still said. A newer version may say more."""
+    if isinstance(old, dict):
+        return isinstance(new, dict) and all(k in new and is_within(v, new[k]) for k, v in old.items())
+    if isinstance(old, list):
+        return isinstance(new, list) and len(old) == len(new) and all(map(is_within, old, new))
+    return old == new
+
+
+class App:
+    """The app on a computer of its own, with the store that is given or with none."""
+
+    running = []
+
+    def __init__(self, browser, work, store=None):
+        db = work / "db.sqlite"
+        if store:
+            shutil.copy(store, db)
+        env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(db)}
+        self.bridge = subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.running.append(self.bridge)
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        self.context = browser.new_context(viewport={"width": 1280, "height": 860})
+        self.context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
+        self.page = self.context.new_page()
+        shell.reads_tables(self.page)
+        self.page.set_default_timeout(20000)
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+        self.page.locator(".home").wait_for()
+        self.page.wait_for_timeout(500)
+        self.entries = self.page.locator(".sidepanel .outline-item:not(.out-table)")
+
+    def pick(self, **files):
+        self.page.evaluate("(p) => Object.assign(window.pick, p)", {k: str(v) for k, v in files.items()})
+
+    def close(self):
+        self.context.close()
+        self.bridge.terminate()
+        self.bridge.wait()
+        assert not self.errors, self.errors
+
+
+def look(app, saved, what):
+    """Every result is in the list, and its numbers are on the page."""
+    shell.go(app.page, "outputs")
+    expect(app.entries).to_have_count(len(saved["items"]))
+    checked = 0
+    for n, item in enumerate(saved["items"]):
+        app.entries.nth(n).click()
+        if item["kind"] == "text":
+            expect(app.page.get_by_label("نص الملاحظة")).to_have_value(item["text"])
+            continue
+        for number in shown(item["result"]):
+            expect(app.page.locator(".main-content"), f"{what}: result {n + 1}").to_contain_text(number)
+            checked += 1
+    assert checked, f"{what}: no number was compared"
+    return checked
+
+
+def check(browser, thesis, shots):
+    saved = json.loads(thesis.read_text(encoding="utf-8"))
+    name = thesis.stem
+
+    # 1. The app was updated: its own store is the one of the older version.
+    app = App(browser, Path(tempfile.mkdtemp()), thesis.with_suffix(".sqlite"))
+    count = look(app, saved, f"{name}, the store")
+    app.page.screenshot(path=shots / f"{name}-store.png")
+    app.close()
+
+    # 2. The saved file, on a computer that has seen nothing before. Saved again, it still says everything.
+    work = Path(tempfile.mkdtemp())
+    app = App(browser, work)
+    app.pick(open=thesis, save=work / "again.tsout")
+    shell.file_menu(app.page, "open")
+    # Opening ends on another page, so nothing is pressed before that.
+    expect(app.page.locator(".top-thesis")).to_contain_text(name)
+    app.page.wait_for_timeout(500)
+    look(app, saved, f"{name}, the file")
+    app.page.screenshot(path=shots / f"{name}-file.png")
+    shell.file_menu(app.page, "save-as")
+    expect(app.page.locator(".top-thesis")).to_contain_text(re.compile("again.*محفوظة"))
+    again = json.loads((work / "again.tsout").read_text(encoding="utf-8"))
+    assert is_within(saved["items"], again["items"]), f"{name}: a result changed on the way"
+    assert is_within(saved.get("chapter"), again["chapter"]), f"{name}: the chapter changed on the way"
+    files = [e["name"] for e in saved.get("data", {"all": []})["all"]]
+    assert [e["name"] for e in again.get("data", {"all": []})["all"]][: len(files)] == files, f"{name}: a data file is gone"
+    app.close()
+    print(f"{name}: {len(saved['items'])} entries, {count} numbers")
+
+
+def keep(browser, name):
+    """A thesis with an approved plan and its chapter, two data files, a comparison, and a note."""
+    from thesis_map import write_answers, write_plan, write_questionnaire
+
+    work = Path(tempfile.mkdtemp())
+    plan, asked, answers, second = work / "خطة البحث.docx", work / "الاستبيان.docx", work / "إجابات المعلمين.csv", work / "الدرجات.csv"
+    write_plan(plan)
+    write_questionnaire(asked)
+    write_answers(answers)
+    second.write_text("الدرجة,النوع\n" + "".join(f"{60 + i * 7 % 11 + 3 * (i % 2)}.5,{'ذكر' if i % 2 else 'أنثى'}\n" for i in range(40)), encoding="utf-8")
+    app = App(browser, work)
+    page = app.page
+    button = lambda text: page.get_by_role("button", name=text, exact=True)
+    shell.go(page, "map")
+    for title, file in (("خطة البحث", plan), ("ملف البيانات", answers), ("الاستبيان", asked)):
+        app.pick(open=file)
+        button(title).click()
+        page.locator(".tm-file", has_text=file.name).wait_for()
+    button("ارسم الخريطة").click()
+    page.locator(".tm-map").wait_for()
+    for question in page.locator(".tm-question").all():
+        question.locator("label").first.click()
+    page.locator(".page-header .btn-primary").click()
+    expect(page.locator(".tm-results button")).to_have_count(5, timeout=120000)
+
+    shell.go(page, "data")
+    app.pick(open=second)
+    shell.file_menu(page, "open")
+    button("استخدم هذا الملف").click()
+    shell.pick(page, "compare_groups")
+    page.locator("#da-outcome").select_option("V1")
+    page.locator("#da-group").select_option("V2")
+    page.locator("input[name=da-paired]").first.check()
+    button("شغّل التحليل").click()
+    expect(page.locator(".an-answer section[aria-busy]")).to_have_attribute("aria-busy", "false", timeout=60000)
+    shell.go(page, "outputs")
+    app.entries.last.click()
+    page.locator(".out-acts .menu-dots").click()
+    page.locator('.out-acts [data-act="note"]').click()
+    page.get_by_label("نص الملاحظة").fill("سؤال للمشرف")
+    app.pick(save=SAVED / f"{name}.tsout")
+    shell.file_menu(page, "save")
+    expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
+    page.wait_for_timeout(1500)
+    app.close()
+    # One file, without the pages that wait beside a store.
+    with sqlite3.connect(work / "db.sqlite") as store:
+        store.execute("PRAGMA journal_mode = DELETE")
+    store.execute("VACUUM")
+    store.close()
+    shutil.copy(work / "db.sqlite", SAVED / f"{name}.sqlite")
+
+
+def main():
+    shots = Path(os.environ.get("SHOW") or tempfile.mkdtemp())
+    vite = subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    try:
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            if sys.argv[1:2] == ["--keep"]:
+                keep(browser, sys.argv[2])
+            files = sorted(SAVED.glob("*.tsout"))
+            assert len(files) >= 3, files
+            for thesis in files:
+                check(browser, thesis, shots)
+        print("Files of older versions: all checks passed. Pictures:", shots)
+    finally:
+        for started in (vite, *App.running):
+            started.terminate()
+
+
+if __name__ == "__main__":
+    main()
