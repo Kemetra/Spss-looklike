@@ -170,6 +170,8 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   };
 
   const [min, max] = ends.map((e) => (/^-?\d+$/.test(e.trim()) ? Number(e) : null));
+  /** The highest answer that anybody gave to the chosen items. */
+  const highest = Math.max(...eligible.filter((c) => !total && axis.items.includes(c.key)).flatMap((c) => c.answers.map((a) => a.value)));
   const ready = axis.name.trim() !== "" && axis.items.length > 1 && min !== null && max !== null;
 
   /** The answers as people gave them: an item that goes against the others may be worded in reverse. */
@@ -262,7 +264,9 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
                 </label>
               ))}
             </div>
-            <p className="sheet-meta">{t.rangeHint}</p>
+            <p className="sheet-meta">
+              {t.rangeHint} {max !== null && Number.isFinite(highest) && highest < max && t.unseen(highest, max)}
+            </p>
           </fieldset>
         </>
       )}

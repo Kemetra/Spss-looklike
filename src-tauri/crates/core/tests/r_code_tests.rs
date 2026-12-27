@@ -466,6 +466,25 @@ fn a_prepared_questionnaire() {
     assert!(!code.data.lines().next().unwrap().contains("العمر.."));
 }
 
+/// Four and seven answers get a level each, in the app and in the script alike.
+#[test]
+fn scales_of_four_and_seven_answers() {
+    if rscript().is_none() {
+        return;
+    }
+    let mut text = String::from("a,b,c,d\n");
+    for i in 0..60usize {
+        text += &format!("{},{},", 1 + (i * 3) % 4, 1 + (i * i) % 4);
+        text += &format!("{},{}\n", 1 + (i * 5) % 7, 1 + (i * i + i) % 7);
+    }
+    let data = Arc::new(load_built_in_csv("scales.csv", text.as_bytes()).unwrap());
+    let axis = |key: &str, items: Value, max: u8| json!({"key": key, "name": key, "items": items, "reversed": [], "min": 1, "max": max, "minAnswered": 0.5});
+    let axes =
+        json!({"axes": [axis("S1", json!(["V1", "V2"]), 4), axis("S2", json!(["V3", "V4"]), 7)]});
+    let table = json!({"analysis": "item_table", "variables": ["S1", "S2"]});
+    repeats(&data, axes, table, true);
+}
+
 #[test]
 fn two_people_of_a_family_in_one_row() {
     if rscript().is_none() {

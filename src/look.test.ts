@@ -43,7 +43,7 @@ describe("the look of the tables", () => {
   it("falls back to the default for a saved choice that cannot be used", () => {
     expect(readLook(null)).toEqual(DEFAULT_LOOK);
     expect(readLook({ setups: [], chosen: 3 })).toEqual(DEFAULT_LOOK);
-    expect(readLook({ style: "x", firstTable: 2.5, setup: { font: 'A"; }', textSize: 0, tableSize: "9" }, numbers: { digits: 1, zero: "yes", stars: 1 }, analyses: { levels: "7", manySamples: "yes" } })).toEqual({ ...DEFAULT_LOOK, font: "A" });
+    expect(readLook({ style: "x", firstTable: 2.5, setup: { font: 'A"; }', textSize: 0, tableSize: "9" }, numbers: { digits: 1, zero: "yes", stars: 1 }, analyses: { levels: "8", manySamples: "yes" } })).toEqual({ ...DEFAULT_LOOK, font: "A" });
   });
 
   it("keeps a p-value on one line", () => {

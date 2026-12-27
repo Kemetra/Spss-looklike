@@ -160,10 +160,13 @@ const TABLES: Record<string, Pair> = {
   map_checks: ["Does the data agree with the map?", "هل تتفق البيانات مع الخريطة؟"],
 };
 
-/** Names of the bands that cut a scale into 3 or 5 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
+/** Names of the bands that cut a scale into 3 to 7 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
 const LEVELS: Record<number, Pair[]> = {
   3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
+  4: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  6: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  7: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["medium", "متوسط"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Where each level of agreement ends, one line for each scale of answers. */
 export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {

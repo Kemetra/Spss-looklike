@@ -615,8 +615,9 @@ const SCALES: [&[&str]; 24] = [
     &[
         "غير راض تماما|غير راضي تماما|غير راض بشدة|غير راض على الإطلاق|غير راضي على الإطلاق|غير راض إطلاقا|غير راض جدا|very dissatisfied|completely dissatisfied",
         "غير راض|غير راضي|dissatisfied|unsatisfied",
+        "غير راض إلى حد ما|غير راضي إلى حد ما|somewhat dissatisfied|slightly dissatisfied",
         "محايد|neutral|neither satisfied nor dissatisfied",
-        "راض إلى حد ما|راضي إلى حد ما|somewhat satisfied",
+        "راض إلى حد ما|راضي إلى حد ما|somewhat satisfied|slightly satisfied",
         "راض|راضي|satisfied",
         "راض جدا|راضي جدا|راض تماما|راضي تماما|راض بشدة|very satisfied|completely satisfied",
     ],

@@ -407,7 +407,7 @@ pub struct Details {
     /// Mediation, PLS-SEM and CB-SEM: how often people are drawn again for an interval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub samples: Option<u32>,
-    /// `ItemTable`: words for 3 or 5 levels of a mean, or 0 for no words. Without it, as many as the
+    /// `ItemTable`: words for 3, 5 or 7 levels of a mean, or 0 for no words. Without it, as many as the
     /// scale has answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<u8>,
@@ -450,7 +450,7 @@ impl Details {
                 "Unknown number of samples".into(),
             ));
         }
-        if used.levels.is_some_and(|l| ![0, 3, 5].contains(&l)) {
+        if used.levels.is_some_and(|l| ![0, 3, 5, 7].contains(&l)) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of levels".into(),
             ));
@@ -815,7 +815,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 7;
+pub const ENGINE: u32 = 8;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
