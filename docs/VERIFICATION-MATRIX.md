@@ -129,6 +129,17 @@ At least one column of each of these tables has no stored value and no counterpa
 - **Repaired:** the assistant's number check let three kinds of invented numbers pass unmarked (see `crates/ai/src/numbers.rs`).
 - **The app was right where a package was not:** `mauchly.test()` and `car` put the number of times where the number of differences belongs (a gap below .00001 in p); `effectsize` stops its search for the ends of an interval too early (eta squared .1511 instead of .1495); `multinom()` stops before the top; `bain` draws its volumes at random and leans to one side (.846 where the exact volume is .784); `mclustBootstrapLRT()` searches once. In each case the other side was worked out from the definition, and what the package says by itself is kept and counted.
 
+### When a result warns about its own assumptions
+
+These notes change no number and choose no other test. A small p alone never raises one, because in a large file everything is significant: what is wrong also has to be large enough to matter. The shares come from 400 made-up files of 30 to 1,000 people for each case.
+
+| Warning | Raised when | Files without the fault | Files with a clear fault, 120 people |
+|---|---|---|---|
+| `uneven_spread` (regression, steps, moderation, "ask") | Koenker's test below .01 and errors by HC3 at least 1.15 times as large | 0 to 1.5%; up to 4.5% where the errors are skewed | 84 to 98% |
+| `bent_pair`, `bent_relation` | A square explains 5% more of the result, with p below .01 divided by the number of tests | 0 to 1.8% | 100% (a U shape) |
+| `curve_or_interaction` (moderation) | The interaction is significant, and no longer when both factors may bend | none of 500 real interactions | 94% of 500 curves (200 people) |
+| `groups_apart` (covariance analysis) | Less than 40% of two groups lie where both have people | none from 30 people in each group | 81% at two standard deviations (100 in each group) |
+
 ### Differences that wait for a decision
 
 | Analysis | What | How often |

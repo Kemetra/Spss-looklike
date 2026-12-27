@@ -181,7 +181,7 @@ const en = {
     unfitNone: "Count these numbers as no answer, and draw again",
     unfitLook: "Look at the answers",
     restart: "Start again",
-    stop: "Stop after this one",
+    stop: "Stop",
   },
   results: {
     summary: (done: number, all: number) => `Hypotheses with a result: ${done === all ? "all of them" : `${done} of ${all}`}. Press any result, or any number in the chapter, to see where it came from.`,
@@ -376,7 +376,7 @@ const ar: typeof en = {
     unfitNone: "احسب هذه الأرقام بلا إجابة، وارسم من جديد",
     unfitLook: "راجع الإجابات",
     restart: "ابدأ من جديد",
-    stop: "توقف بعد هذا التحليل",
+    stop: "أوقف",
   },
   results: {
     summary: (done, all) => `فرضيات لها نتيجة: ${done === all ? "كلها" : `${done} من ${all}`}. اضغط أي نتيجة أو أي رقم في الفصل لترى مصدره.`,
