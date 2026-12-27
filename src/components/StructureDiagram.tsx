@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
+import { placeChanges, placeLabels } from "./model/layout";
 import { Words, inLines, sizeOfName } from "./Words";
 
 type Structure = Extract<ReportFigure, { type: "structure" }>;
@@ -111,6 +112,28 @@ export function drawStructure<P extends { from: number; to: number }>(count: num
   return { boxes, arrows, numbers, left, top, width: right - left, height: bottom - top };
 }
 
+/** The axes that change an arrow: a thin line from each to the middle of its arrow, with how much the arrow changes. */
+export const Changes: React.FC<{ moderations: Structure["moderations"]; arrows: { from: number; to: number; a: Point; m: Point; b: Point }[]; boxes: Point[]; numbers: Point[]; marker: string }> = ({ moderations = [], arrows, boxes, numbers, marker }) => {
+  const axes = boxes.map(([x, y]) => ({ x, y, ...BOX }));
+  const written = numbers.map(([x, y]) => ({ x, y, w: 48, h: 20 }));
+  const lines = placeChanges(moderations, arrows, axes, written);
+  const labels = placeLabels(lines.map((curve) => ({ curve, w: 48 })), [...axes, ...written]);
+  return (
+    <>
+      {lines.map(({ a, b }, i) => (
+        <g key={i} className="path-change">
+          <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} fill="none" stroke="var(--accent)" strokeWidth={1.3} strokeDasharray={moderations[i].clear ? undefined : "6 5"} markerEnd={`url(#${marker})`} />
+          {moderations[i].text && (
+            <text className="path-number path-number-small" x={labels[i].x} y={labels[i].y + 4.5} direction="ltr">
+              {moderations[i].text}
+            </text>
+          )}
+        </g>
+      ))}
+    </>
+  );
+};
+
 /** The name of an axis in the middle of its shape, with its note under it. */
 export const Named: React.FC<{ name: string; note: string; x: number; y: number; room?: number }> = ({ name, note, x, y, room = BOX.w - 24 }) => {
   const own = sizeOfName(name, room, 600);
@@ -125,7 +148,7 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 };
 
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
-export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide"> & { label: string }> = ({ constructs, paths, wide, label }) => {
+export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "moderations" | "wide"> & { label: string }> = ({ constructs, paths, moderations, wide, label }) => {
   const { locale } = useI18n();
   const id = useId();
   const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide);
@@ -155,6 +178,7 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" |
             </text>
           ),
       )}
+      <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers.filter((_, i) => arrows[i].text)} marker={id} />
       {boxes.map(([x, y], i) => (
         <g key={i} className="path-box path-construct">
           <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} />

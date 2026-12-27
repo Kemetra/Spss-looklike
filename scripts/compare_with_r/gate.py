@@ -35,6 +35,8 @@ SEARCHES = {
     "pls": "the app stops when no weight moves by a ten-millionth",
     "high": "the app stops when no weight moves by a ten-millionth",
     "highb": "the app stops when no weight moves by a ten-millionth",
+    "plsm": "the app stops when no weight moves by a ten-millionth",
+    "plsmb": "the app stops when no weight moves by a ten-millionth",
     "plsb": "the app stops when no weight moves by a ten-millionth",
     "plsg": "the app stops when no weight moves by a ten-millionth",
     "prof": "mclust searches the groups step by step",

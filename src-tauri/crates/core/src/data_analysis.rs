@@ -31,6 +31,8 @@ const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printou
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Axes that are made of other axes.
 const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
+/// A construct that changes the strength of an arrow.
+const PLS_MODERATED: &str = include_str!("../../../resources/r_bridge/pls_moderated.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -83,7 +85,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 46] = [
+pub(crate) const PARTS: [(&str, &str); 47] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -94,6 +96,7 @@ pub(crate) const PARTS: [(&str, &str); 46] = [
     ("sem_printout.R", SEM_PRINTOUT),
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
+    ("pls_moderated.R", PLS_MODERATED),
     ("pls_predict.R", PLS_PREDICT),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -575,6 +578,9 @@ pub struct Structure {
     pub constructs: Vec<Construct>,
     /// Places in `constructs`: from, to.
     pub paths: Vec<[usize; 2]>,
+    /// PLS-SEM only: the second construct changes the arrow from the first to the third.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moderations: Vec<[usize; 3]>,
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
@@ -1407,6 +1413,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
                     push(&format!("parts_{key}"), &parts);
                 }
+                let moderations: Vec<String> = structure
+                    .moderations
+                    .iter()
+                    .map(|m| m.map(|i| keys[i].as_str()).join(":"))
+                    .collect();
+                push("moderations", &moderations.iter().collect::<Vec<_>>());
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
@@ -1896,6 +1908,8 @@ const MAX_CONSTRUCTS: usize = 15;
 const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
+/// More arrows that change than this cannot be read, nor told apart in most samples.
+const MAX_MODERATIONS: usize = 8;
 
 /// An axis made of axes has at least two of them and no items. Each of them has items, belongs to one axis
 /// only, and leaves its arrows to that axis.
@@ -1916,6 +1930,33 @@ fn right_parts(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
         || s.paths.iter().flatten().any(|end| inner.contains(end));
     if wrong {
         return Err(CoreError::InvalidArgument("Invalid axis of axes".into()));
+    }
+    Ok(())
+}
+
+/// A moderated arrow is in the model, and so is the arrow of its moderator to the same result. The two
+/// change places without changing the product, so each pair stands once for a result.
+fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    if s.moderations.is_empty() {
+        return Ok(());
+    }
+    if req.group.is_some() {
+        return Err(CoreError::data("moderations_with_groups", ""));
+    }
+    let again = |i: usize, [a, b, to]: [usize; 3]| {
+        s.moderations[..i]
+            .iter()
+            .any(|m| *m == [a, b, to] || *m == [b, a, to])
+    };
+    let wrong = |(i, m): (usize, &[usize; 3])| {
+        let [from, by, to] = *m;
+        from == by || !s.paths.contains(&[from, to]) || !s.paths.contains(&[by, to]) || again(i, *m)
+    };
+    if req.analysis != AnalysisKind::Pls
+        || s.moderations.len() > MAX_MODERATIONS
+        || s.moderations.iter().enumerate().any(wrong)
+    {
+        return Err(CoreError::InvalidArgument("Invalid moderation".into()));
     }
     Ok(())
 }
@@ -1965,6 +2006,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
     }
+    right_moderations(req, s)?;
     // The groups are lined up by the items that are equal in them, and one item alone cannot show
     // whether it is.
     for c in &s.constructs {
@@ -2366,7 +2408,9 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() {
+    // Every sample of a moderated model goes back to the answers of the people.
+    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty());
+    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT
