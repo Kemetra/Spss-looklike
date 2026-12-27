@@ -2,8 +2,8 @@
 """Work that an older version of the app really saved opens in this one with the same results and the same numbers.
 
 The files are in src-tauri/crates/core/tests/data/saved (README.md there says which version wrote each of them): the thesis
-that a person saved, and the store of the app beside it with the same work. Every one is opened both ways, looked at, and
-saved again. Needs Playwright for Python and a debug build of preview_bridge. SHOW=folder keeps the pictures.
+that a person saved, and the store of the app beside it with the same work. Every one is opened both ways, its means,
+correlations and test statistics are looked for on the page, and what is saved again has to say all that the old file said. Needs Playwright for Python and a debug build of preview_bridge. SHOW=folder keeps the pictures.
 
   python e2e/older_files.py                 opens every file
   python e2e/older_files.py --keep NAME     makes NAME.tsout and NAME.sqlite with this version; needs R and python-docx too
@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -41,13 +42,14 @@ def shown(result):
     return said
 
 
-def is_within(old, new):
-    """Whether everything that the old file said is still said. A newer version may say more."""
-    if isinstance(old, dict):
-        return isinstance(new, dict) and all(k in new and is_within(v, new[k]) for k, v in old.items())
-    if isinstance(old, list):
-        return isinstance(new, list) and len(old) == len(new) and all(map(is_within, old, new))
-    return old == new
+def lost(old, new, at=""):
+    """The places where something that the old file said is gone or says something else. A newer version may say more."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        # Saving again changes when it was saved, and whether a result was open on the page.
+        return [place for k, v in old.items() if k not in ("savedAt", "showResult") for place in (lost(v, new[k], f"{at}.{k}") if k in new else [f"{at}.{k}"])]
+    if isinstance(old, list) and isinstance(new, list) and len(old) == len(new):
+        return [place for n, (a, b) in enumerate(zip(old, new)) for place in lost(a, b, f"{at}[{n}]")]
+    return [] if old == new else [at]
 
 
 class App:
@@ -77,6 +79,10 @@ class App:
 
     def pick(self, **files):
         self.page.evaluate("(p) => Object.assign(window.pick, p)", {k: str(v) for k, v in files.items()})
+
+    def ask(self, command):
+        ask = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": command, "args": {}}).encode(), {"Content-Type": "application/json"})
+        return json.load(urllib.request.urlopen(ask))["data"]
 
     def close(self):
         self.context.close()
@@ -109,6 +115,17 @@ def check(browser, thesis, shots):
     # 1. The app was updated: its own store is the one of the older version.
     app = App(browser, Path(tempfile.mkdtemp()), thesis.with_suffix(".sqlite"))
     count = look(app, saved, f"{name}, the store")
+    # The store keeps the data files under another name than the thesis does. It writes itself again after a change.
+    app.entries.first.click()
+    page = app.page
+    page.locator(".out-title").fill("اسم جديد")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(1500)
+    draft = app.ask("load_outputs_draft")
+    assert draft["items"][0]["title"] == "اسم جديد", f"{name}: the store was not written again"
+    draft["items"][0]["title"] = saved["items"][0]["title"]
+    said = {k: v for k, v in saved.items() if k not in ("format", "v", "look", "data")}
+    assert not (gone := lost({**said, **({"shelf": saved["data"]} if "data" in saved else {})}, draft)), f"{name}: the store lost {gone}"
     app.page.screenshot(path=shots / f"{name}-store.png")
     app.close()
 
@@ -125,10 +142,7 @@ def check(browser, thesis, shots):
     shell.file_menu(app.page, "save-as")
     expect(app.page.locator(".top-thesis")).to_contain_text(re.compile("again.*محفوظة"))
     again = json.loads((work / "again.tsout").read_text(encoding="utf-8"))
-    assert is_within(saved["items"], again["items"]), f"{name}: a result changed on the way"
-    assert is_within(saved.get("chapter"), again["chapter"]), f"{name}: the chapter changed on the way"
-    files = [e["name"] for e in saved.get("data", {"all": []})["all"]]
-    assert [e["name"] for e in again.get("data", {"all": []})["all"]][: len(files)] == files, f"{name}: a data file is gone"
+    assert not (gone := lost(saved, again)), f"{name}: saving again lost {gone}"
     app.close()
     print(f"{name}: {len(saved['items'])} entries, {count} numbers")
 

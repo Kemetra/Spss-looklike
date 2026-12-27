@@ -1,8 +1,8 @@
 # Files that older versions really saved
 
-Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. They were written by the app of that day, not by a test, and nobody changes them afterwards.
+Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. On 27 December 2026 the versions below were built again, and a script used each of them the way a person does. So the app of that version wrote the files, and the dates inside them are of 27 December. The stores were then packed into one file (`VACUUM`). Nobody changes them afterwards.
 
-| File | Written by | Why this version |
+| File, with the day of the version | Written by | Why this version |
 |---|---|---|
 | `2026-12-24-first-list` | `b73c438` | The first version that saved a thesis. Format 1. Its results do not say how they were made, or by which rules they were calculated |
 | `2026-12-25-three-data-files` | `f344d06` | The first one with more than one data file in a thesis. Format 2 |

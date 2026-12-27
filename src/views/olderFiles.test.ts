@@ -1,33 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { buildReport } from "./analysisReport";
-import { isFromNewerVersion, readOutputs, type OutputItem } from "./outputs";
+import { isFromNewerVersion, readOutputs } from "./outputs";
 
 const texts = import.meta.glob<string>("../../src-tauri/crates/core/tests/data/saved/*.tsout", { query: "?raw", import: "default", eager: true });
 const byName = new Map(Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), text]));
 const files = [...byName.keys()];
+/** A new copy each time: what the app reads from one must not be compared with itself. */
 const opened = (name: string) => JSON.parse(byName.get(name)!);
-/** Everything that a result says in numbers. */
-const numbersOf = (items: OutputItem[]) => items.map((i) => (i.kind === "analysis" ? i.result.tables.map((t) => t.rows.map((r) => r.cells)) : i.kind));
+
+/** The places where something that the old file said is gone or says something else. A newer version may say more. */
+function lost(old: unknown, now: unknown, at = ""): string[] {
+  if (Array.isArray(old)) return Array.isArray(now) && now.length === old.length ? old.flatMap((x, i) => lost(x, now[i], `${at}[${i}]`)) : [at];
+  if (typeof old === "object" && old !== null) {
+    if (typeof now !== "object" || now === null) return [at];
+    return Object.entries(old).flatMap(([key, x]) => lost(x, (now as Record<string, unknown>)[key], `${at}.${key}`));
+  }
+  return Object.is(old, now) ? [] : [at];
+}
 
 /** README.md in the folder says which version wrote each of them. */
 describe("a thesis that an older version saved", () => {
   it("is kept for every form of the file so far", () => {
     expect(files.length).toBeGreaterThanOrEqual(3);
     expect(new Set(files.map((name) => opened(name).v))).toEqual(new Set([1, 2]));
+    // Preparation is what a person cannot see missing, so one file has to hold some.
+    expect(files.some((name) => opened(name).data?.all.some((e: { work: { preparation: { excluded?: unknown } } }) => e.work.preparation.excluded))).toBe(true);
+    expect(files.some((name) => opened(name).data?.all.some((e: { work: { preparation: { axes: unknown[] } } }) => e.work.preparation.axes.length > 0))).toBe(true);
   });
 
-  it.each(files)("%s opens whole, with the same numbers", (name) => {
-    const raw = opened(name);
-    expect(isFromNewerVersion(raw)).toBe(false);
-    const read = readOutputs(raw)!;
+  it.each(files)("%s opens with everything that it said", (name) => {
+    expect(isFromNewerVersion(opened(name))).toBe(false);
+    const read = readOutputs(opened(name))!;
     expect(read.unread).toEqual({ items: [], parts: {} });
-    expect(read.items.map((i) => i.id)).toEqual(raw.items.map((i: OutputItem) => i.id));
-    expect(numbersOf(read.items)).toEqual(numbersOf(raw.items));
-    // How a result was made is what repeats it on newer answers. The first version did not write it down.
-    for (const [n, item] of read.items.entries()) if (item.kind === "analysis") expect(item.made !== null).toBe(Boolean(raw.items[n].made));
-    expect(read.work?.source).toEqual(raw.work.source);
-    expect(read.shelf.all.map((e) => e.name)).toEqual(raw.data ? raw.data.all.map((e: { name: string | null }) => e.name) : [null]);
-    expect(read.chapter?.hypotheses.length ?? 0).toBe(raw.chapter?.hypotheses.length ?? 0);
+    // The look goes its own way (look.test.ts), and the page writes the other two by itself when it saves.
+    const { data, ...said } = opened(name);
+    for (const part of ["look", "format", "v"]) delete said[part];
+    expect(lost({ ...said, ...(data && { shelf: data }) }, read)).toEqual([]);
   });
 
   it.each(files)("%s can be read in both languages", (name) => {
