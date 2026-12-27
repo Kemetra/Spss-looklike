@@ -10,12 +10,13 @@ Var RWanted   ; 1 when the person wants R from here
 Var RCheckbox
 Var RAnswer
 Var RComes    ; 1 when the R that stands aside goes to the folder of this installation
-Var ROld      ; the folder of the app that was here before, when it has an R
+Var ROld      ; the folder of the app that was here before
+Var RStays    ; 1 when the R that stands aside must not be removed: something failed
 
 ; Over an older version the installer proposes to remove that one first, and its uninstaller takes the R of a full
 ; installer along. So this R stands aside under another name from the first page until the files are copied.
-!define R_ASIDE "r-runtime-kept"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE SetRAside   ; the first page, Welcome, takes it
+!define MUI_CUSTOMFUNCTION_GUIINIT SetRAsidePassive
 
 ; Sets RHere when the R that is written in one part of the registry is there and new enough.
 !macro LookForR ROOT VIEW
@@ -39,26 +40,44 @@ Var ROld      ; the folder of the app that was here before, when it has an R
   !insertmacro MUI_PAGEDECLARATION_INSTFILES
 
   Function SetRAside
-    Call GetPreviousInstallLocation
-    StrCpy $ROld $PreviousInstallDir
     ${If} $ROld == ""
-      Return
+      Call GetPreviousInstallLocation
+      StrCpy $ROld $PreviousInstallDir
+      ; Not written there any more after a setup that was broken off.
+      ${If} $ROld == ""
+        StrCpy $ROld $INSTDIR
+      ${EndIf}
     ${EndIf}
     ${If} ${FileExists} "$ROld\r-runtime\ABOUT.txt"
+      ${If} ${FileExists} "$ROld\${R_ASIDE}\ABOUT.txt"
+        RMDir /r "$ROld\${R_ASIDE}"
+      ${EndIf}
       Rename "$ROld\r-runtime" "$ROld\${R_ASIDE}"
     ${EndIf}
   FunctionEnd
 
-  ; Also when the person stops half-way.
+  ; Without pages (/P) there is no first page to leave.
+  Function SetRAsidePassive
+    ${If} $PassiveMode = 1
+      Call SetRAside
+    ${EndIf}
+  FunctionEnd
+
+  Function .onInstFailed
+    StrCpy $RStays 1
+  FunctionEnd
+
+  ; The end, also when the person stops half-way. Whatever still stands aside did not go to a new folder.
   Function .onGUIEnd
     ${If} $ROld == ""
     ${OrIfNot} ${FileExists} "$ROld\${R_ASIDE}\ABOUT.txt"
       Return
     ${EndIf}
-    ${If} ${FileExists} "$ROld\${MAINBINARYNAME}.exe"
+    ${If} $RStays = 1
+    ${OrIf} ${FileExists} "$ROld\${MAINBINARYNAME}.exe"
       Rename "$ROld\${R_ASIDE}" "$ROld\r-runtime"
     ${Else}
-      ; The app was removed and none came in its place.
+      ; The person had the app removed, and wanted none in its place.
       RMDir /r "$ROld\${R_ASIDE}"
       RMDir "$ROld"
     ${EndIf}
@@ -131,11 +150,20 @@ Var ROld      ; the folder of the app that was here before, when it has an R
 !macro NSIS_HOOK_PREINSTALL
   Call FindRAside
   ${If} $RComes = 1
+  ${AndIfNot} ${FileExists} "$INSTDIR\r-runtime\*.*"
     ClearErrors
     Rename "$ROld\${R_ASIDE}" "$INSTDIR\r-runtime"
     ; The person chose a folder on another disk.
     ${If} ${Errors}
       CopyFiles /SILENT "$ROld\${R_ASIDE}" "$INSTDIR\r-runtime"
+      ; Counted, because CopyFiles does not always say that something is missing.
+      ${GetSize} "$ROld\${R_ASIDE}" "/S=0B" $R0 $R1 $R2
+      ${GetSize} "$INSTDIR\r-runtime" "/S=0B" $R3 $R4 $R5
+      ${If} "$R0 $R1 $R2" != "$R3 $R4 $R5"
+        ; No room, for example. Half an R is worse than none: the app would try to use it.
+        RMDir /r "$INSTDIR\r-runtime"
+        StrCpy $RStays 1
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend

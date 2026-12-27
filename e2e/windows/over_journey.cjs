@@ -25,16 +25,22 @@ async function look() {
   fs.mkdirSync(shots, { recursive: true });
   const { work } = await look();
   need(JSON.parse(work).length > 0, "There is no work in the app, so the steps would prove less");
-  const over = async (setup, name) => {
-    hands("-Do", "wizard", "-Program", setup, "-Name", name);
+  const same = async (name) => {
     const now = await look();
     need(now.r.rAvailable && now.r.rscriptPath.startsWith(own), `${name}: R is ${now.r.rscriptPath} ${now.r.rProblem} ${now.r.detectionNote}`);
     need(now.work === work, `${name}: the work in the app is not the same`);
     say(`${name}: R and the work are there`);
   };
+  const over = async (setup, name) => {
+    hands("-Do", "wizard", "-Program", setup, "-Name", name);
+    await same(name);
+  };
 
   await over(full, "1-full-over-small");
   await over(small, "2-small-over-full");
+  // Without questions, where Tauri removes an app of the same version first.
+  spawnSync(small, ["/P"], { timeout: 180000 });
+  await same("the small one without questions");
   // The small one as it is for somebody who never had the full one.
   fs.rmSync(own, { recursive: true });
   await over(full, "3-full-over-small-without-R");
