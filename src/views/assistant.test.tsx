@@ -250,6 +250,25 @@ describe("an answer about the study", () => {
     const alerts = await screen.findAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("and not for “Mean interaction”");
+    // Old numbers are said to be old, and are not held against the new ones.
+    items = [{ ...own("regression"), id: "welch", earlier: [{ result: results.regression, made: null, aiDraft: null, replacedAt: "2999-01-01T00:00:00Z", names: {} }] } as AnalysisItem];
+    page.rerender(view());
+    expect(screen.getByText("A result behind this answer has changed since.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads each sentence after those before it, and with the results that it names", async () => {
+    start("Which matter?");
+    items = [own("welch"), own("regression")];
+    page.rerender(view());
+    const says = (text: string, ...from: number[]) => ({ segments: [{ text, unverified: false }], results: from });
+    // The first sentence says what the second one is about. The third names a result that does not have its number.
+    ask.mockResolvedValue({ type: "answer", sentences: [says("Mean ease came first.", 2), says("Its effect was strong (B = 0.476).", 2), says("Mean ease had an effect (β = 0.480).", 1)], suggestion: "" });
+    await send();
+    const open = await screen.findAllByText(/could not check for sure/);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toHaveTextContent("β = 0.480");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("leads to a request for what the results do not have, while the data are open", async () => {
@@ -312,7 +331,19 @@ describe("a number of another variable", () => {
     fireEvent.click(screen.getByText("Check the text"));
     await send();
     expect(await screen.findAllByRole("alert")).toHaveLength(1);
-    expect(screen.getAllByText(/Could not be checked.*B = 0.476/)).toHaveLength(1);
+    expect(screen.getAllByText(/could not check for sure.*B = 0.476/)).toHaveLength(1);
+  });
+
+  it("is known in a better wording by what stands before its sentence", async () => {
+    const better = [{ text: "The effect was strong (B = 0.476).", unverified: false }];
+    ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 2, quote: "It proves everything.", kind: "proof", why: better, better }], dropped: 0 });
+    render(<ReviewPanel settings={on} report={null} results={[]} sources={[regression]} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Mean interaction came last.\n\nMean ease was looked at. It proves everything." } });
+    fireEvent.click(screen.getByText("Check the text"));
+    await send();
+    await screen.findByText("It proves everything.", { selector: "blockquote" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/could not check for sure/)).toBeNull();
   });
 
   it("is only open in what the examiner says about an answer", async () => {
@@ -320,7 +351,7 @@ describe("a number of another variable", () => {
     render(<ExaminerPanel settings={on} question={{ ask: "Which matter?", cover: [], evidence: [] } as unknown as VivaQuestion} answer="Both." sources={[regression]} />);
     fireEvent.click(screen.getByText("Show my answer to the examiner"));
     await send();
-    expect(await screen.findByText(/Could not be checked.*B = 0.476/)).toBeInTheDocument();
+    expect(await screen.findByText(/could not check for sure.*B = 0.476/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

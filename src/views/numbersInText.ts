@@ -46,19 +46,23 @@ interface Known {
   name: string;
   words: string[][];
   loose: boolean;
+  /** The words of the column that this is an answer of. */
+  column: string[][];
 }
 /** The columns behind the numbers. "Mean trust" and "Trust" are one. */
 export class Names {
   readonly known: Known[];
   private readonly ids = new Map<string, string>();
-  constructor(names: string[]) {
+  /** `answers`: an answer, such as "First", and its column. */
+  constructor(names: string[], answers: [answer: string, column: string][] = []) {
     const all = new Map<string, Known>();
     for (const name of new Set(names)) {
       const words = wordsOfName(tokensOf(name));
       const id = words.map((w) => w[0]).join(" ");
       this.ids.set(name, id);
-      if (words.length > 0 && !all.has(id)) all.set(id, { id, name, words, loose: isLoose(words) });
+      if (words.length > 0 && !all.has(id)) all.set(id, { id, name, words, loose: isLoose(words), column: [] });
     }
+    for (const [answer, column] of answers) all.get(this.id(answer))?.column.push(...wordsOfName(tokensOf(column)));
     // The longest first: "satisfaction with work" is not "work".
     this.known = [...all.values()].sort((a, b) => b.words.length - a.words.length);
   }
@@ -120,7 +124,11 @@ export function readNames(read: string, equations: { from: number; to: number }[
       }
       if (own.length < k.words.length || !own.includes(first)) return;
       const [from, to] = [first.from, Math.max(...own.map((t) => t.to))];
-      const loose = k.loose && !isQuoted(from, to);
+      // "First" may mean anything, and "the first year" is an answer about the year.
+      const [before, after] = [tokens[i - 1], tokens.find((t) => t.from >= to)];
+      const beside = [before, after].find((t) => k.loose && t && !taken.has(t) && /^[\s-]$/.test(bare.slice(...(t === before ? [t.to, from] : [to, t.from]))) && k.column.some((w) => isWord(t, w)));
+      if (beside) taken.add(beside);
+      const loose = k.loose && !beside && !isQuoted(from, to);
       if (!loose) for (const t of own) taken.add(t);
       if (!loose || together) mentions.push({ id: k.id, from, to, strength: loose ? "loose" : "full" });
     });
@@ -168,22 +176,30 @@ export function readNames(read: string, equations: { from: number; to: number }[
 /** A new statement begins, so the names before it belong to another one. */
 const TURN = /[;؛:]|(?<!\p{L})(?:but|while|whereas|although|though|however|which|who|where|that(?! of)|whose|و?لكن|و?بينما|في حين|و?اما|غير ان|الا ان|حيث|اذ|مما|[وفب]?ان)(?!\p{L})|[,،]\s*(?:and\s|و(?=\p{L}))/gu;
 /** Named to compare with or to hold constant: "unlike trust", "than trust", "with trust held constant". */
-const ASIDE = /(?<!\p{L})(?:unlike|than|when|if|once|beyond|given|besides|(?:together|along) with|in addition to|with(?= the same | [^,،;(]{1,80} (?:held|kept) )|(?:when |as )?compared (?:with|to)|in (?:contrast|comparison) (?:to|with)|controll(?:ing|ed) for|adjust(?:ing|ed) for|allowing for|holding|over the groups of|regardless of|rather than|instead of|except(?: for)?|apart from|and not|but not|not(?= (?:for|by|with|of|the)\b)|عبر مجموعات|عندما|اذا|عند تساوي|بخلاف|علي عكس|خلافا ل|[وب]?(?:ال)?مقارنه (?:ب|مع)|مقابل|(?:مع|بعد|عند|و)?\s?تثبيت|(?:مع|بعد|عند)\s?ضبط|بعد استبعاد|باستثناء|عدا|بدلا من|وليس|مع مراعاه|الي جانب|بالاضافه الي|فضلا عن|(?:ب|في )وجود)/gu;
+const ASIDE = /(?<!\p{L})(?:unlike|(?:at|for|with) (?:an? |the )?(?:low|high|average|mean|medium|middle|moderate)(?:er)?(?: (?:levels?|values?|scores?))? (?:of|on|in)|than|when|if|once|beyond|given|besides|(?:together|along) with|in addition to|with(?= the same | [^,،;(]{1,80} (?:held|kept) )|(?:when |as )?compared (?:with|to)|in (?:contrast|comparison) (?:to|with)|controll(?:ing|ed) for|adjust(?:ing|ed) for|allowing for|holding|over the groups of|regardless of|rather than|instead of|except(?: for)?|apart from|and not|but not|not(?= (?:for|by|with|of|the)\b)|عبر مجموعات|و?عندما|و?اذا|و?عند تساوي|(?:اعلي|اقل|اكبر|اصغر|اقوي|اضعف) منها? (?=عند|لدي|في|بين)|و?بخلاف|و?علي عكس|و?خلافا ل|(?:و?علي )?(?:ال)?رغم(?: من)?|[وب]?(?:ال)?مقارنه (?:ب|مع)|مقابل|(?:مع|بعد|عند|و)?\s?تثبيت|(?:مع|بعد|عند)\s?ضبط|بعد استبعاد|باستثناء|عدا|بدلا من|وليس|مع مراعاه|الي جانب|بالاضافه الي|فضلا عن|(?:ب|في )وجود)/gu;
+/** The same at the start of a sentence: "Although workload was expected to matter most, trust …" */
+const ASIDE_FIRST = /^\s?(?:although|though|even though|while|whereas)(?!\p{L})/u;
 /** What follows a number and says whose it is: "r = .51 between trust and commitment", "ب = 0.48 للثقة". */
 export const TAIL = /^[\s)\]"”»]*(?:(?:for|of|in|between|among|with|on|by)\s|(?:من|بين|في|لدي|عند|مع)\s|ل(?!ا\s|م\s|ن\s|كن|ان|ذلك|ذا|يس))/u;
+/** Names between brackets, or after a word that ties a number to them: "B = .48 (trust)", "B = .48 is the coefficient of trust", "B = .48 → trust". */
+const IN_BRACKETS = /^\s?[([]([^()[\]\d=<>]{1,90})[)\]]/;
+const TIES = /^[\s)\]]*(?:→|->|⇒|⟶|(?:is|was|are|were)\s(?:(?:the|an?)\s(?:\p{L}+\s){1,3}|(?:found|seen|reported|obtained|observed|recorded)\s)(?:of|for|between)\s|(?:belong|refer|appl(?:y|ie))s?\sto\s|stands?\sfor\s|(?:و?هو|و?هي|[يت]?مثل)\s(?:قيمه\s)?(?:معامل|متوسط|ارتباط|اثر|تاثير)\s|[يت]خص\s|[يت]عود\s(?:الي\s|ل))/u;
+const ALONE = /^\s?(?:$|[,،;؛.:|)\]]|and\s|و(?=\p{L}))/u;
 const TIED = /^\s(?:with|who had|having|whose)\s(?!.*coefficient)[^,;]{0,40}$/;
 /** After a name that only stands in the same model, or acts on a number that was told of before: "workload did not change the effect". */
 const IN_PASSING =
   /\b(?:controls?|controlled|covariates?|constant|mediat(?:or|ed?s?)|moderat(?:or|ed?s?)|second factor|removed|taken (?:into|out)|partialled|(?:in|part of) the (?:same )?(?:model|equation|regression|analysis))\b|\bthe (?:effects?|results?|coefficient|difference|relation|relationship|correlation|association|slope|findings?|picture|estimate)\b|ضابط|مصاحب|ثابت|وسيط|معدل|(?:في|ضمن) (?:ال)?(?:نموذج|معادله|تحليل)|(?<!\p{L})ال(?:نتيجه|نتائج|اثر|تاثير|معامل|فرق|فروق|علاقه|ارتباط)(?!\p{L})/u;
 const OPENING = /[,،;؛:.(]/;
+/** "r = .45 shows that trust and commitment go together; r = .23 …": here the names belong to the number before. */
+const THAT = /^\s?(?:that|[وف]?ان)(?!\p{L})/u;
 
 /** Sentences about the assumptions of a test. */
-const ASSUMPTION = /\blevene|homogen|\bnormality|normally distributed|shapiro|kolmogorov|تجانس|اعتدال|التوزيع الطبيعي|ليفين|شابيرو/;
+export const ASSUMPTION = /\blevene|homogen|\bnormality|normally distributed|shapiro|kolmogorov|تجانس|اعتدال|التوزيع الطبيعي|ليفين|شابيرو/;
 const ONE_SIDED = /one[- ](?:tailed|sided)|طرف واحد|ذيل واحد/;
 const RANKS = /spearman|kendall|سبيرمان|كندال/;
 const PEARSON = /pearson|بيرسون/;
 const REVERSED = /negativ|invers|reduc|decreas|lower|less|declin|weaken|\bf[ae]ll|سالب|سلبي|عكسي|خفض|نخفاض|تقل|يقل|قلل|تراجع|اقل/;
-const KINDS: [NonNullable<Place["kind"]>, RegExp][] = [
+export const KINDS: [NonNullable<Place["kind"]>, RegExp][] = [
   ["indirect", /\bindirect|\bmediat|\bvia\b|\bthrough\b|غير (?:ال)?مباشر|وساط|(?<!\p{L})(?:ال)?وسيط|(?<!\p{L})عبر(?!\p{L})|من خلال/u],
   ["total", /\btotal (?:effect|relation)|(?:ال)?(?:اثر|تاثير|علاقه) (?:ال)?كلي/],
   ["direct", /\bdirect|(?<!غير (?:ال)?)مباشر/],
@@ -192,11 +208,11 @@ const KINDS: [NonNullable<Place["kind"]>, RegExp][] = [
 /** After these the sentence speaks of the name before, and no longer of its first one. */
 const RELATIVE = /(?<!\p{L})(?:which|who|whom|whose|that|التي|الذي|الذين)(?!\p{L})/u;
 /** What stands directly before the name of the column that is acted upon: "an effect on", "predicted". */
-const ACTS_ON = /(?:\b(?:effects?|impacts?|influences?)\b[^.;,]{0,60}\b(?:on|upon)|\b(?:predict|explain|affect|influence)(?:s|d|ed)?|(?:اثر|تاثير|[يت]ؤثر)(?:ا|ات|ت|ه|ها)?(?!\p{L})[^.;,،]{0,60}\s(?:في|علي))\s(?:(?:the|both|their)\s)?["“«]?$/u;
+const ACTS_ON = /(?:\b(?:effects?|impacts?|influences?)\b(?:[^.;,]|\.(?=\d)){0,60}\b(?:on|upon)|\b(?:predict|explain|affect|influence)(?:s|d|ed)?|(?:اثر|تاثير|[يت]ؤثر)(?:ا|ات|ت|ه|ها)?(?!\p{L})(?:[^.;,،]|\.(?=\d)){0,60}\s(?:في|علي))\s(?:(?:the|both|their)\s)?["“«]?$/u;
 /** And before that of a column that acts on another one. */
 const ACTED_ON_BY = /\b(?:predicted|explained|affected|influenced)\s(?:\p{L}+ly\s)?by\s(?:(?:the|both|their)\s)?["“«]?$/u;
 
-interface Near {
+export interface Near {
   /** Pointed at: every one of them must belong to the number. */
   names: Set<string>;
   /** Also at hand, but not pointed at. */
@@ -209,6 +225,8 @@ interface Near {
   since: Set<string>;
   /** Those of the names that stand after the number. */
   after: Set<string>;
+  /** A name alone behind the number, as in "M = 3.24, bachelor; M = 3.32, master". It may be the one that is meant. */
+  behind: Set<string>;
   /** Those that something acts on, and those that act, where the sentence says so. */
   onto: Set<string>;
   by: Set<string>;
@@ -219,22 +237,27 @@ interface Near {
   full: boolean;
   /** Another number stands beside it that is not read, such as that of "χ² = 5.3". */
   unread: boolean;
+  /** The names only stand beside what is said: "when workload is low (B = 0.48)". */
+  aside: boolean;
 }
 
 export const inside = (x: { from: number; to: number }, [from, to]: [number, number]) => x.from >= from && x.to <= to;
 const idsOf = (mentions: Mention[]) => new Set(mentions.map((m) => m.id));
 
-/** The stretches of a text that only compare. */
-export function asidesIn(text: string, from: number): [number, number][] {
-  return [...text.matchAll(ASIDE)].map((m) => {
+/** The stretches of a text that only compare. `from`: where it stands in its sentence. */
+function asidesIn(text: string, from: number): [number, number][] {
+  const first = from === 0 ? ASIDE_FIRST.exec(text) : null;
+  return [...(first ? [first] : []), ...text.matchAll(ASIDE)].map((m) => {
     const start = m.index + m[0].length;
     const end = text.slice(start).search(/[,،;؛(]/);
     return [from + m.index, end < 0 ? from + text.length : from + start + end];
   });
 }
 
-interface Group {
-  equations: Equation[];
+/** A number of a sentence; one without a letter or a word for it has no statistic. */
+export type Told = Pick<Equation, "from" | "to"> & { statistic: Statistic | null };
+export interface Group<T extends Told = Equation> {
+  equations: T[];
   near: Near;
   /** What stands before its first number, back to the number before. */
   before: string;
@@ -244,27 +267,35 @@ type Span = [from: number, to: number];
 /** Where the words after a number that say whose it is stand, up to the next number or the next statement; null without them. */
 function tailOf(read: string, from: number, to: number, telling: { from: number; to: number }[]): Span | null {
   const after = read.slice(from, to);
+  const between = IN_BRACKETS.exec(after);
+  if (between) {
+    const own: Span = [from, from + between[0].length];
+    const said = telling.filter((m) => inside(m, own));
+    const rest = said.reduce((t, m) => t.slice(0, m.from - from) + blank(t.slice(m.from - from, m.to - from)) + t.slice(m.to - from), between[0]);
+    if (said.length > 0 && (rest.match(TOKEN) ?? []).every((w) => isFiller(w) || isOfGroups(w))) return own;
+  }
   const open = after.replace(/^[\s)\]"”»]+/, blank);
-  const asides = asidesIn(open, 0).map(([at]) => at);
-  if (!TAIL.test(after) || asides.some((at) => !open.slice(0, at).trim())) return null;
+  const asides = asidesIn(open, from).map(([at]) => at - from);
+  if (!(TAIL.test(after) || TIES.test(after)) || asides.some((at) => !open.slice(0, at).trim())) return null;
   const ends = [open.search(OPENING), ...[...open.matchAll(TURN)].map((m) => m.index), ...asides].filter((x) => x > 0);
   const tail: Span = [from, from + Math.min(after.length, ...ends)];
   return telling.some((m) => inside(m, tail)) ? tail : null;
 }
 
 /** An average describes a column, and is no part of a test. */
-const isOfScale = ({ statistic }: Equation) => statistic === "mean" || statistic === "sd" || statistic === "alpha";
+const isOfScale = ({ statistic }: Told) => statistic === "mean" || statistic === "sd" || statistic === "alpha";
 
 /** The numbers of a sentence that are given together, each group with the names beside it. */
-function groupsIn(read: string, equations: Equation[], { mentions, strange, dividing }: ReadNames): Group[] {
+export function groupsIn<T extends Told>(read: string, equations: T[], { mentions, strange, dividing }: ReadNames): Group<T>[] {
   const pointed = mentions.filter((m) => m.strength !== "loose");
   const telling = [...pointed, ...strange];
-  const blocks: { equations: Equation[]; to: number; tails: Span[] }[] = [];
-  for (const e of equations) {
+  const blocks: { equations: T[]; to: number; tails: Span[] }[] = [];
+  for (const [i, e] of equations.entries()) {
     const last = blocks[blocks.length - 1];
-    if (last && !last.equations.some((o) => o.statistic === e.statistic || isOfScale(o) !== isOfScale(e))) {
+    if (last && !last.equations.some((o) => o.statistic === e.statistic || (o.statistic !== null && e.statistic !== null && isOfScale(o) !== isOfScale(e)))) {
       const tail = tailOf(read, last.to, e.from, telling);
-      const isNext = tail ? !/\p{L}/u.test(read.slice(tail[1], e.from)) : !telling.some((m) => inside(m, [last.to, e.from]));
+      // "3.44 for women and 3.48 for men": each has its own names.
+      const isNext = tail ? !/\p{L}/u.test(read.slice(tail[1], e.from)) && !tailOf(read, e.to, equations[i + 1]?.from ?? read.length, telling) : !telling.some((m) => inside(m, [last.to, e.from]));
       if (isNext) {
         if (tail) last.tails.push(tail);
         last.equations.push(e);
@@ -275,7 +306,7 @@ function groupsIn(read: string, equations: Equation[], { mentions, strange, divi
     blocks.push({ equations: [e], to: e.to, tails: [] });
   }
   let start = 0;
-  return blocks.map(({ equations: block, to, tails }, i): Group => {
+  return blocks.map(({ equations: block, to, tails }, i): Group<T> => {
     const gapAt = start;
     const from = block[0].from;
     const gap = read.slice(gapAt, from);
@@ -299,11 +330,11 @@ function groupsIn(read: string, equations: Equation[], { mentions, strange, divi
     const leading = own.filter((m) => {
       const at = Math.max(begin, ...[...read.slice(begin, m.from).matchAll(/[,،:;؛(]/g)].map((c) => begin + c.index + 1));
       const lead = own.find((x) => x.from >= at)!;
-      return m.from >= from || (isLeading(read.slice(at, lead.from)) && !isPassing(m));
+      return m.from >= from || (isLeading(read.slice(at, lead.from)) && !(gapAt > 0 && THAT.test(read.slice(at))) && !isPassing(m));
     });
     // "Unlike trust (B = 0.48), workload …"
     const said = own.length === 0 && !odd ? all.filter((m) => m.strength !== "loose") : own;
-    return { equations: block, before: gap, near: { names: idsOf(said), others: idsOf(all), leading: idsOf(leading), passing: own.some(isPassing), since: idsOf(mentions.filter((m) => inside(m, [gapAt, from]))), after: idsOf(own.filter(isAfter)), onto: idsOf(own.filter((m) => ACTS_ON.test(read.slice(0, m.from)))), by: idsOf(own.filter((m) => ACTED_ON_BY.test(read.slice(0, m.from)))), strange: odd, unknown: strange.length > 0 || dividing.length > 0, full: said.every((m) => m.strength === "full"), unread: /[=<>]/.test(read.slice(begin, from)) } };
+    return { equations: block, before: gap, near: { names: idsOf(said), others: idsOf(all), leading: idsOf(leading), passing: own.some(isPassing), since: idsOf(mentions.filter((m) => inside(m, [gapAt, from]))), after: idsOf(own.filter(isAfter)), behind: idsOf(pointed.filter((m) => m.from >= to && /^[^\p{L}\d;؛]*$/u.test(read.slice(to, m.from)) && ALONE.test(read.slice(m.to)))), onto: idsOf(own.filter((m) => ACTS_ON.test(read.slice(0, m.from)))), by: idsOf(own.filter((m) => ACTED_ON_BY.test(read.slice(0, m.from)))), strange: odd, unknown: strange.length > 0 || dividing.length > 0, full: said.every((m) => m.strength === "full"), unread: /[=<>]/.test(read.slice(begin, from)), aside: own.length === 0 && said.length > 0 } };
   });
 }
 /** "trust, workload, and age": the comma ends no statement. */
@@ -368,9 +399,12 @@ const sameNames = (a: Owned, b: Owned) => a.outcome.join() === b.outcome.join() 
 const has = (e: Equation, p: Place) => e.statistic === p.statistic && isNumber(e, p.value);
 const namesOf = (p: Owned, names: Names) => [...p.ways[0], ...p.outcome].map(names.nameOf);
 
-/** Every name in a result, also those without a number that a sentence could give. */
-export const columnsOf = (r: DataAnalysisResult) =>
-  [r.outcome, r.group, r.second, scaleOf(r)?.name, ...(r.structure?.constructs.map((c) => c.name) ?? []), ...r.tables.flatMap((t) => [...(t.subject?.names ?? []), ...t.rows.flatMap((x) => x.label.names)]), ...findingsOf(r, "en").flatMap((f) => f.names)].filter((n): n is string => Boolean(n));
+/** Every name in the results, also those without a number that a sentence could give. */
+export const namesIn = (results: DataAnalysisResult[]) => new Names(results.flatMap(columnsOf), results.flatMap(answersOf));
+/** The answers of the columns that a result compares or that stand in its model, with their column. */
+const answersOf = (r: DataAnalysisResult) => [...(r.factors ?? []).flatMap((f) => f.groups.map((g): [string, string] => [g.text, f.name])), ...(r.group ? levelsOf(r).map((l): [string, string] => [l, r.group!]) : [])];
+const columnsOf = (r: DataAnalysisResult) =>
+  [r.outcome, r.group, r.second, scaleOf(r)?.name, ...(r.factors ?? []).flatMap((f) => (f.groups.length > 0 ? [f.name, ...f.groups.map((g) => g.text)] : [])), ...(r.structure?.constructs.map((c) => c.name) ?? []), ...r.tables.flatMap((t) => [...(t.subject?.names ?? []), ...t.rows.flatMap((x) => x.label.names)]), ...findingsOf(r, "en").flatMap((f) => f.names)].filter((n): n is string => Boolean(n));
 
 interface Context {
   now: Owned[];
@@ -386,12 +420,12 @@ interface Context {
 export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: ReadonlySet<string>, textOf: (heading: string) => string | null): { remarks: NumberRemark[]; fits: number } {
   const today = items.filter((i) => !stale.has(i.id)).flatMap((i) => placesOf(i, i.result));
   const past = items.flatMap((i) => [...(i.earlier ?? []).map((e) => e.result), ...(stale.has(i.id) ? [i.result] : [])].flatMap((r) => placesOf(i, r)));
-  const names = new Names(items.flatMap((i) => [i.result, ...(i.earlier ?? []).map((e) => e.result)].flatMap(columnsOf)));
+  const names = namesIn(items.flatMap((i) => [i.result, ...(i.earlier ?? []).map((e) => e.result)]));
   const out: { remarks: NumberRemark[]; fits: number } = { remarks: [], fits: 0 };
   if (items.length === 0) return out;
   const cells = items.filter((i) => !stale.has(i.id)).flatMap((i) => cellsOf(i.result));
-  /** The answers of the columns that some result compares. */
-  const columns = new Map(items.flatMap(({ result: r }) => (r.analysis === "compare_groups" && r.group ? levelsOf(r).map((l) => [names.id(l), names.id(r.group!)] as const) : [])));
+  /** The answers of the columns that some result compares, and of those with two answers in a model: the line "Male" is that of gender. */
+  const columns = new Map(items.flatMap(({ result: r }) => [...(r.factors ?? []).filter((f) => f.groups.length === 2).flatMap((f) => f.groups.map((g) => [names.id(g.text), names.id(f.name)] as const)), ...(r.analysis === "compare_groups" && r.group ? levelsOf(r).map((l) => [names.id(l), names.id(r.group!)] as const) : [])]));
   const own = owned(names, columns);
   const context: Context = { now: today.map(own), before: past.map(own), names, cells, read: remembered((read) => readNames(read, equationsIn(read), names)), textOf };
   sentences.forEach((said, i) => {
@@ -404,9 +438,10 @@ export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: Re
   });
   return out;
 }
-function remembered<T>(make: (text: string) => T): (text: string) => T {
+export function remembered<T>(make: (text: string) => T): (text: string) => T {
   const known = new Map<string, T>();
   return (text) => {
+    if (known.size > 2000) known.clear();
     if (!known.has(text)) known.set(text, make(text));
     return known.get(text)!;
   };
@@ -438,7 +473,11 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   const isForeign = heading.some((h) => h.strange.length > 0) || (last !== null && last.strange.length > 0 && (last.beside || above.size === 0));
   const everything = new Set(names.known.map((k) => k.id));
 
-  const groups = lists(groupsIn(said.read, equations, words), context);
+  const groups = lists(
+    groupsIn(said.read, equations, words),
+    (e, n) => context.now.some((p) => has(e, p) && (p.outcome.includes(n) || (p.ways[0].length > 1 && p.ways[0].includes(n)))),
+    (e, n) => context.now.some((p) => has(e, p) && p.ways.some((w) => w.includes(n))),
+  );
   const out: { remarks: NumberRemark[]; fits: number } = { remarks: [], fits: 0 };
   const unsure: NumberRemark[] = [];
   const kindsIn = (text: string) => KINDS.filter(([, form]) => form.test(text)).map(([kind]) => kind);
@@ -560,7 +599,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isHere = (p: Owned) => isWithin(near.names, p.all) || p.ways.some((w) => isWithin(w, at));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
     // The same p comes from many tests by chance.
-    if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
+    if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
     return { e, state: "unknown", owner, found: cells.some((c) => c.statistic === e.statistic && isNumber(e, c.value)), ...(!owner && one && !nearAssumption && { now: one, names: [...near.names] }) };
   }
 }
@@ -579,7 +618,7 @@ interface Doubted {
   names?: string[];
 }
 const SIGNED = new Set<Statistic>(["r", "b", "beta"]);
-const DENIED = /\b(?:not|no|nor|neither|without|insignificant|nonsignificant|non-significant|fail(?:s|ed)?|lack(?:s|ed)?|reject\w*)\b|رفض|(?<!\p{L})(?:غير|لا|لم|ليس|ليست|عدم|انعدام)(?!\p{L})/u;
+export const DENIED = /\b(?:not|no|nor|neither|without|insignificant|nonsignificant|non-significant|fail(?:s|ed)?|lack(?:s|ed)?|reject\w*)\b|رفض|(?<!\p{L})(?:غير|لا|لم|ليس|ليست|عدم|انعدام)(?!\p{L})/u;
 /** Between a number and its p stand only words for the p. */
 const TO_P = /^[^\p{L}]*(?:(?:with|at|an?|the|and|was|is|p|sig|values?|significance|significant|level|of|ci|عند|و?ب?(?:ال)?(?:قيمه|دلاله|احتماليه|احصائيه|مستوي|معنويه|احتمال)|و?هي|و?هو|داله?|احصائيا)[^\p{L}]*)*$/u;
 /** "The model that included workload (B = .137) was significant (p < .001)." */
@@ -588,23 +627,29 @@ const OF_A_MODEL = /\b(?:model|equation|regression)\b|نموذج|معادل/;
 const POINTS_BACK =
   /\b(?:its?|this|they|their|them|these|those|the former|the latter|that (?:remain|held|stay|did|was|is)\w*|add(?:ed|ing|ition)|enter(?:ed|ing)|includ\w*|inclusion)\b|(?<!\p{L})[وفبل]?(?:ال)?(?:اثر|تاثير|ارتباط|علاقت|معامل|قيمت|اسهام|دور|متوسط|انحراف)(?:ها|ه|هما)(?!\p{L})|(?<!\p{L})(?:[وف]?(?:هي|هو|هذا|هذه|ذلك)|[وب]?(?:ادخال|ادخل|دخول|اضافه|اضيف|وجود))(?!\p{L})/u;
 
-/** "Trust and workload had means of 3.43 and 3.46": the first number is for the first name. */
-function lists(groups: Group[], { now }: Context): Group[] {
+const AGAINST = /^[^\p{L}]*(?:vs|versus|against|compared (?:with|to)|مقابل|مقارنه ب)[^\p{L}]*$/u;
+/** "Trust and workload had means of 3.43 and 3.46": the first number is for the first name. `isShared`: the number may belong to this name together with another one. `isOf`: it belongs to this name. */
+export function lists<T extends Told>(groups: Group<T>[], isShared: (number: T, name: string) => boolean, isOf: (number: T, name: string) => boolean): Group<T>[] {
   const out = [...groups];
   for (let i = 0; i < out.length; i++) {
     let end = i + 1;
-    const isNext = (g: Group | undefined) => g && g.near.names.size === 0 && g.near.others.size === 0 && !g.near.strange && g.equations[0].statistic === out[i].equations[0].statistic;
+    const { near } = out[i];
+    const isNext = (g: Group<T> | undefined) => g && g.near.names.size === 0 && g.near.others.size === 0 && !g.near.strange && g.equations[0].statistic === out[i].equations[0].statistic;
     while (isNext(out[end])) end++;
     const count = end - i;
-    if (count < 2 || out[i].near.names.size < count) continue;
-    const shared = out.slice(i, end).map((g) => now.filter((p) => has(g.equations[0], p)));
-    const common = [...out[i].near.names].filter((n) => shared.every((ps) => ps.length > 0 && ps.some((p) => p.outcome.includes(n) || (p.ways[0].length > 1 && p.ways[0].includes(n)))));
-    const heads = [...out[i].near.names].filter((n) => !common.includes(n));
-    if (heads.length !== count) continue;
-    const near = out[i].near;
+    // "Women had a lower mean than men (M = 3.44 vs. M = 3.48)": here a name that is only compared with counts, too.
+    const isAgainst = count === 2 && AGAINST.test(out[i + 1].before);
+    const said = [...(isAgainst ? near.others : near.names)];
+    // "The role of workload was minor (β = .48 versus β = .12)": the first number may be that of a name in another sentence.
+    if (isAgainst) out[i] = { ...out[i], near: { ...near, strange: true, unknown: true } };
+    if (count < 2 || said.length < count) continue;
+    const run = out.slice(i, end).map((g) => g.equations[0]);
+    const common = said.filter((n) => run.every((e) => isShared(e, n)));
+    const heads = said.filter((n) => !common.includes(n));
+    if (heads.length !== count || (isAgainst && !run.every((e, k) => isOf(e, heads[k])))) continue;
     for (let k = 0; k < count; k++) {
       const names = new Set([heads[k], ...common]);
-      out[i + k] = { ...out[i + k], near: { ...near, names, others: names, since: names } };
+      out[i + k] = { ...out[i + k], near: { ...near, names, others: names, since: names, aside: false } };
     }
     i = end - 1;
   }

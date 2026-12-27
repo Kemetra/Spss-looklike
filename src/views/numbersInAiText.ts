@@ -1,7 +1,7 @@
 import { reasonOf } from "../i18n/thesisWording";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { equationsIn, isNumber, LIMIT, QUOTED, type Equation } from "./equations";
-import { asidesIn, checkNumbers, columnsOf, inside, Names, readNames, TAIL } from "./numbersInText";
+import { equationsIn, isNumber, QUOTED, type Equation } from "./equations";
+import { ASSUMPTION, checkNumbers, DENIED, groupsIn, KINDS, lists, namesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
+import { kindOf, placesOf, type Place } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
 import { isCited, readSentences, type Said } from "./thesisSentences";
 
@@ -13,115 +13,228 @@ import { isCited, readSentences, type Said } from "./thesisSentences";
 export interface OwnersFound {
   /** Numbers that go against the results, with what the results say. */
   wrong: { said: string; reason: string }[];
-  /** Numbers where the text leaves open whose they are. */
-  open: string[];
+  /** Numbers that could not be tied to what the text says, with the names that the results have them for when these are the only ones. */
+  open: Open[];
+}
+export interface Open {
+  said: string;
+  owner: string[];
 }
 export const NO_OWNERS: OwnersFound = { wrong: [], open: [] };
 
+/** Bold and slanted letters of Markdown. */
+const SIGNS_OF_STYLE = /[*`]+|(?<![\p{L}\p{N}])_+(?=\p{L})|(?<=\p{L})_+(?![\p{L}\p{N}])/gu;
+/** "0,476" and "٠،٤٧٦" are written for 0.476. In "F(2,117)" and in "1,234" the comma is none of a decimal. */
+const COMMA = /(?<![\d٠-٩.,،٫])([0٠]|(?<!\p{L}\()[\d٠-٩]{1,3})[,،]([\d٠-٩]{2}(?![\d٠-٩])|(?<=(?<![\d٠-٩])[0٠][,،])[\d٠-٩]{2,})(?![,،.٫]?[\d٠-٩])/gu;
+const asWritten = (text: string) => text.replace(SIGNS_OF_STYLE, "").replace(COMMA, "$1.$2").replace(/٪/g, "%");
+
+/** Made once for the same results, because a draft is checked again while someone writes it. */
+const known = new WeakMap<AnalysisItem[], ReturnType<typeof straysIn>>();
+
 /** `before` stands above the text and is read only for what it speaks of. */
 export function ownersIn(text: string, items: AnalysisItem[], locale: "ar" | "en", before = ""): OwnersFound {
-  if (items.length === 0) return NO_OWNERS;
-  const [above, own] = [before, text].map((part) => readSentences([{ text: "Results", level: 1, bold: false, table: false }, ...part.split("\n").map((line) => ({ text: line, level: null, bold: false, table: false }))]).map((s) => ({ ...s, heading: "" })));
+  if (items.length === 0 || !/\p{N}/u.test(text)) return NO_OWNERS;
+  const [above, own] = [before, text].map((part) => readSentences([{ text: "Results", level: 1, bold: false, table: false }, ...asWritten(part).split("\n").map((line) => ({ text: line, level: null, bold: false, table: false }))]).map((s) => ({ ...s, heading: "" })));
   // The text goes on in the last paragraph of what stands above it.
   const from = (above.at(-1)?.line ?? 1) - 1;
   const said = own.map((s) => ({ ...s, line: s.line + from }));
   // The assistant was not told the numbers of an earlier time.
   const { remarks } = checkNumbers([...above, ...said], items.map((i) => ({ ...i, earlier: undefined })), new Set(), () => null);
   const wrong = remarks.filter((r) => r.state === "differs" && said.includes(r.said));
-  const strays = straysIn(items);
+  if (!known.has(items)) known.set(items, straysIn(items));
+  const strays = known.get(items)!;
   const open = said.flatMap((s, i) => {
     const mine = remarks.filter((r) => r.said === s && r.state !== "differs").map((r) => r.about.said);
-    if (isCited(s.read)) return equationsIn(s.read).map((e) => e.text);
+    if (isCited(s.read)) return equationsIn(s.read).map((e) => ({ said: e.text, owner: [] }));
     return strays(s, [...above, ...said.slice(0, i)], mine.join(), wrong.some((r) => r.said === s));
   });
-  return { wrong: wrong.map((r) => ({ said: r.about.said, reason: reasonOf(r.state, r.about, true, locale) })), open: [...new Set(open)] };
+  return { wrong: wrong.map((r) => ({ said: r.about.said, reason: reasonOf(r.state, r.about, true, locale) })), open: open.filter((o, i) => !open.slice(0, i).some((x) => x.said === o.said)) };
 }
 
 /* The line of a table that a number stands in */
 
-interface Row {
-  /** The names of the line itself. */
-  label: Set<string>;
-  /** These with those of its table and its columns. */
-  names: Set<string>;
-  /** Names that lines of this table have, without the outcome, which stands beside every number of an analysis. */
-  rivals: Set<string>;
-  /** Other lines of the table have other names, so that a number needs a name to be told apart. */
+interface Cell {
+  value: number;
+  ofP: boolean;
+  /** The names that it belongs to, in each way they can be told; an empty one for a line of a whole model. */
+  ways: Set<string>[];
+  /** What these act on, which a text may leave out. */
+  target: Set<string>;
+  /** Names that may stand beside it and change nothing. */
+  neutral: Set<string>;
+  /** What the whole analysis is about, which a text need not say again. */
+  known: Set<string>;
+  /** Other lines of the table have other names, so that it takes a name to tell them apart. */
   isOneOfMany: boolean;
-  /** For a line without a name, such as that of the whole model: the names that have a p of their own. */
-  apart: Set<string>;
-  cells: { value: number; ofP: boolean }[];
+  /** A test of an assumption, or the direct, indirect or total effect. */
+  kind: Place["kind"];
+  /** The names of the lines that have a test of their own. */
+  apart: Set<string>[];
 }
-const isP = (column: { key: string } | undefined) => column !== undefined && /^p(?:_|$)/.test(column.key);
-const rowsOf = (r: DataAnalysisResult, { id }: Names): Row[] => {
-  const apart = new Set(r.tables.filter((t) => t.columns.some(isP)).flatMap((t) => t.rows.flatMap((row) => (row.label.names.length === 1 && row.label.names[0] !== r.outcome ? [id(row.label.names[0])] : []))));
-  return r.tables.flatMap((t) => {
-    const labels = t.rows.map((row) => new Set(row.label.names.map(id)));
-    const rivals = new Set(labels.flatMap((l) => [...l]).filter((n) => !r.outcome || n !== id(r.outcome)));
-    return t.rows.map((row, i) => ({ label: labels[i], names: new Set([...labels[i], ...[...(t.subject?.names ?? []), ...t.columns.flatMap((c) => c.names)].map(id)]), rivals, apart, isOneOfMany: labels[i].size > 0 && new Set(labels.map((l) => [...l].join())).size > 1, cells: row.cells.flatMap((value, c) => (typeof value === "number" ? [{ value, ofP: isP(t.columns[c]) }] : [])) }));
-  });
-};
-/** Whether a line can be what the names speak of, the nearest first: none of them has another line of the same table. */
-const isOf = ({ label, names, rivals, apart }: Row, near: Set<string>[], ofP: boolean) => {
-  const own = near.map((said) => [...said].filter((n) => rivals.has(n))).find((said) => said.length > 0);
-  if (ofP && label.size === 0 && near[0].size === 1 && apart.has([...near[0]][0])) return false;
-  return own ? own.every((n) => names.has(n)) : label.size === 0 || near.some((said) => [...said].some((n) => names.has(n)));
-};
+/** Tables with the checks of what a test assumes. */
+const CHECKS = /levene|normal|shapiro|homogen|mauchly|spheric/;
+/** A sentence about what a test assumes. */
+const isOfChecks = (read: string) => ASSUMPTION.test(read) || /varianc|spheric|assumption|تباين|كرويه|افتراض/.test(read);
+const isP = (key: string) => /^p(?:_|$)/.test(key);
+const isWithin = (some: Iterable<string>, all: ReadonlySet<string>) => [...some].every((x) => all.has(x));
+const isSame = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && isWithin(a, b);
+const without = (some: ReadonlySet<string>, others: ReadonlySet<string>) => new Set([...some].filter((x) => !others.has(x)));
 
+function cellsOf(item: AnalysisItem, { id }: Names): Cell[] {
+  const r = item.result;
+  const ids = (names: (string | null | undefined)[]) => new Set(names.filter((n): n is string => Boolean(n)).map(id));
+  const places = new Map(placesOf(item, r).map((p) => [p.row, p]));
+  const factors = new Map((r.factors ?? []).filter((f) => f.groups.length === 2).flatMap((f) => f.groups.map((g) => [id(g.text), id(f.name)] as const)));
+  const levels = ids((r.factors ?? []).flatMap((f) => f.groups.map((g) => g.text)));
+  const lines = r.tables.flatMap((t) => {
+    const labels = t.rows.map((row) => row.label.names.join());
+    return t.rows.map((row) => {
+      const at = `${t.id}|${t.subject?.key ?? ""}|${row.label.key}`;
+      const place = places.get(at);
+      // The effect at one value of the moderator is that of the factor.
+      const own = place ? place.names.map(ids) : [ids(t.id === "conditional" ? [r.model?.focal] : row.label.names)];
+      const to = place?.to ? id(place.to) : null;
+      const target = t.id === "model_fit" || t.id.endsWith("_r2") ? new Set<string>() : to !== null ? new Set([to]) : ids(place ? place.implied : (t.subject?.names ?? [r.outcome]));
+      // The line "Male" is that of gender, where the only other answer is "Female".
+      const [only] = own[0];
+      const ofFactor = t.columns.some((c) => c.key === "b") && own[0].size === 1 && factors.has(only) ? [new Set([factors.get(only)!])] : [];
+      // The findings write "Course - vocational" for its two names.
+      const ofBoth = row.label.names.length > 1 ? [ids([row.label.names.join(" - ")])] : [];
+      return { t, row, kind: CHECKS.test(at) ? ("check" as const) : (kindOf(at) ?? (t.id === "coefficients" ? ("direct" as const) : null)), isTest: t.columns.some((c) => isP(c.key)), isOneOfMany: row.label.names.length > 0 && new Set(labels).size > 1, ways: [...own.map((w) => (to === null ? w : without(w, new Set([to])))), ...ofFactor, ...ofBoth], target };
+    });
+  });
+  const apart = lines.filter((l) => l.isTest && l.row.label.names.length > 0).flatMap((l) => l.ways);
+  return lines.flatMap(({ t, row, ways, target, ...rest }) =>
+    row.cells.flatMap((value, c): Cell[] => {
+      if (typeof value !== "number") return [];
+      const { key, names } = t.columns[c];
+      const all = key === "w_value" ? [ids([r.model?.moderator])] : ways.map((w) => new Set([...w, ...names.map(id)]));
+      return [{ ...rest, value, ofP: isP(key), ways: all, target: all.some((w) => isWithin(target, w)) ? new Set() : target, neutral: new Set([...ids([r.group, r.second, all[0].size > 1 ? r.model?.moderator : null]), ...levels]), known: ids([r.outcome, r.model?.focal, ...(rest.kind === "indirect" && r.model?.mediators?.length === 1 ? r.model.mediators : [])]), apart }];
+    }),
+  );
+}
+
+type Read = Omit<Equation, "statistic"> & { statistic: Equation["statistic"] | null };
 const BARE = /(?<![\p{L}\p{N}_.])[-+]?\d*\.\d{2,}(?!\.?\d)/gu;
-type Read = Pick<Equation, "value" | "decimals" | "bound" | "text" | "from" | "to"> & { statistic: Equation["statistic"] | null };
+/** Before a number: "its p-value is below .001", and "< .001" in a line of a table. */
+const BELOW = /(?:[<≤]|(?<!\p{L})(?:below|under|(?:less|smaller|lower) than|(?:اقل|اصغر|ادني) من))\s?$/u;
+const ABOVE = /(?:[>≥]|(?<!\p{L})(?:above|over|(?:more|greater|larger|higher) than|exceeds?|(?:اكبر|اعلي|اكثر) من|[يت]تجاوز|[يت]زيد (?:عن|علي)))\s?$/u;
+/** "Above the usual guideline of 0.70." */
+const GUIDELINE = /(?:above|below|over|under|than|at least|at most|exceed\p{L}*|guideline|threshold|limit|cut-?off|benchmark|minimum|criterion|(?:usual|common|recommended|accepted|critical) (?:value|level)|(?:اعلي|اقل|اكبر|اصغر) من|[يت]زيد عن|[يت]قل عن|تجاوز|حد|الحد|المعيار|المحك|(?:القيمه|المستوي) ال\p{L}+)(?:\s(?:of|is|was|the|usual|common|recommended|ال\p{L}+|هو|هي|وهو|وهي|البالغ|عليها?|بها?))*\s?$/u;
+const LEVELS = new Set([0.05, 0.01, 0.001, 0.1]);
 /** Numbers that no letter and no word tells of, such as that of "a coefficient of 0.41" or the ends of an interval. */
 const bareIn = (read: string, equations: Equation[]) =>
   [...read.replace(QUOTED, (name) => "_".repeat(name.length)).matchAll(BARE)]
-    .map((m): Read => ({ statistic: null, text: m[0], value: Number(m[0]), decimals: m[0].split(".")[1].length, bound: null, from: m.index, to: m.index + m[0].length }))
+    .map((m): Read => {
+      const value = Number(m[0]);
+      const before = read.slice(0, m.index);
+      const bound = LEVELS.has(value) ? (BELOW.test(before) ? "<" : ABOVE.test(before) ? ">" : null) : null;
+      return { statistic: bound ? "p" : null, text: m[0], value, decimals: m[0].split(".")[1].length, bound, from: m.index, to: m.index + m[0].length, df: [], lettered: false, ranks: false, dashed: false };
+    })
     .filter((b) => !equations.some((e) => b.from < e.to && b.to > e.from));
 
-const LIMITS = new RegExp(LIMIT, "u");
+/** "Lower by 0.18" is a right way to write -0.18. */
+const isIn = (e: Read, { value, ofP }: Cell) => {
+  if (e.statistic !== null && ofP !== (e.statistic === "p")) return false;
+  const ways = [value, ...(e.statistic === null && e.value > 0 ? [-value] : []), ...(e.statistic === "r2" ? [value / 100] : [])];
+  return ways.some((x) => isNumber(e as Equation, x));
+};
+/** Said of a line of two names, such as an interaction, where only one of them is told. */
+const CHANGING = /interact|moderat|chang|depend|differ|تفاعل|معدل|تعديل|تغير|يختلف|تختلف/;
+
+/** "All routes together: 0.030." */
+const ROUTES = /\broutes?\b|(?<!\p{L})(?:ال)?مسار/u;
+/** "0.475 was direct and 0.025 went through workload": what is said of the number before the next part of the sentence. */
+const REST = /^(?:[^,;:،؛.()]|\.(?=\d))*?(?=[,;:،؛.()]|\s(?:and|while|but|whereas|compared)\s|\sو|$)/u;
+const kindsIn = (read: string) => KINDS.filter(([, form]) => form.test(read)).map(([kind]) => kind);
+
+interface Beside {
+  /** The names said of the number, the nearest first. */
+  near: Set<string>[];
+  /** Every name of the text so far. */
+  all: Set<string>;
+  read: string;
+  /** The direct, the indirect or the total effect, where the words tell them apart. */
+  kinds: Place["kind"][];
+  /** What stands beside the number itself, or beside the one that it goes on from. */
+  beside: Near;
+}
+/** Whether the number of this cell can be said of these names. */
+function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boolean {
+  if (cell.kind === "check" && !isOfChecks(read)) return false;
+  if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
+  if (kinds.length === 0 && cell.kind === "indirect" && !ROUTES.test(read)) return false;
+  const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
+  if (!told) return !cell.isOneOfMany;
+  const own = without(told, cell.target);
+  const isApart = cell.apart.some((names) => isSame(names, own));
+  if (cell.ways[0].size === 0) return !isApart || new Set(cell.apart.map((names) => [...names].join())).size === 1;
+  const way = cell.ways.find((w) => [...own].some((n) => w.has(n)) && isWithin(isApart ? own : without(own, cell.neutral), w));
+  if (!way) return false;
+  // "Commitment had an effect on trust" is not the effect of trust on commitment.
+  const isAny = (names: Set<string>, of: Set<string>) => [...names].some((n) => of.has(n));
+  if (isAny(beside.by, cell.target) || (cell.target.size > 0 && !isAny(beside.onto, cell.target) && isAny(beside.onto, way))) return false;
+  const rest = without(without(way, own), cell.known);
+  return isWithin(rest, all) && (rest.size === 0 || !isApart || CHANGING.test(read));
+}
 
 /** Finds numbers that stand in a line of something else than the words beside them say. `open`: what the check above could not decide. */
-function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: string, isWrong: boolean) => string[] {
-  const names = new Names(items.flatMap((i) => columnsOf(i.result)));
-  const rows = items.flatMap((i) => rowsOf(i.result, names));
-  /** "Lower by 0.18" is a right way to write -0.18. */
-  const isIn = (e: Read, { cells }: Row) =>
-    cells.some(({ value, ofP }) => {
-      if (e.statistic !== null && ofP !== (e.statistic === "p")) return false;
-      const ways = [value, ...(e.statistic === null && e.value > 0 ? [-value] : []), ...(e.statistic === "r2" ? [value / 100] : [])];
-      return ways.some((x) => isNumber(e as Equation, x));
-    });
-  const namesIn = (read: string) => new Set(readNames(read, [...equationsIn(read), ...bareIn(read, equationsIn(read))], names).mentions.filter((m) => m.strength !== "loose").map((m) => m.id));
-  return ({ read }, above, open, isWrong) => {
+function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: string, isWrong: boolean) => Open[] {
+  const names = namesIn(items.map((i) => i.result));
+  const byValue = new Map<string, Cell[]>();
+  for (const c of items.flatMap((i) => cellsOf(i, names))) {
+    const at = `${c.value}|${c.ofP}`;
+    if (!byValue.has(at)) byValue.set(at, []);
+    byValue.get(at)!.push(c);
+  }
+  const found = new WeakMap<Read, Cell[]>();
+  /** The cells that a number can come from. */
+  const cellsWith = (e: Read) => {
+    if (!found.has(e)) found.set(e, [...byValue.values()].flatMap((same) => (isIn(e, same[0]) ? same : [])));
+    return found.get(e)!;
+  };
+  const readAll = remembered((read) => {
     const equations = equationsIn(read);
     const bare = bareIn(read, equations);
-    const doubted = equations.filter((e) => open.includes(e.text));
-    const asked: Read[] = isWrong ? doubted : [...doubted, ...bare].sort((a, b) => a.from - b.from);
-    if (asked.length === 0) return [];
     const all: Read[] = [...equations, ...bare].sort((a, b) => a.from - b.from);
     const words = readNames(read, all, names);
-    const mentions = words.mentions.filter((m) => m.strength !== "loose");
-    const isStrange = words.strange.length + words.dividing.length > 0;
-    const asides = asidesIn(read, 0);
-    const main = mentions.filter((m) => !asides.some((a) => inside(m, a)));
-    const idsIn = (from: number, to: number) => new Set([main, mentions].map((of) => of.filter((m) => inside(m, [from, to]))).find((of) => of.length > 0)?.map((m) => m.id));
-    /** The names between two numbers, or before the first and after the last. */
-    const parts = [...all, null].map((e, i) => idsIn(all[i - 1]?.to ?? 0, e?.from ?? read.length));
-    /** "Above the usual guideline of 0.70." */
-    const isLimit = (e: Read) => Number.isInteger(Math.round(e.value * 1e6) / 1e5) && LIMITS.test(read.slice(all[all.indexOf(e) - 1]?.to ?? 0, e.from));
-    const isSure = (e: Read) => e.statistic !== "p" && !e.bound && !asked.includes(e);
+    return { equations, bare, all, words, ids: new Set(words.mentions.filter((m) => m.strength !== "loose").map((m) => m.id)) };
+  });
+  return ({ read }, above, open, isWrong) => {
+    const { equations, bare, all, words, ids } = readAll(read);
+    const doubted = new Set<Read>(equations.filter((e) => open.includes(e.text)));
+    const asked: Read[] = isWrong ? [...doubted] : all.filter((e) => doubted.has(e) || bare.includes(e));
+    if (asked.length === 0) return [];
+    const groups = lists(groupsIn(read, all, words), (e, n) => cellsWith(e).some((c) => c.target.has(n) || (c.ways[0].size > 1 && c.ways[0].has(n))), (e, n) => cellsWith(e).some((c) => c.ways.some((w) => w.has(n))));
+    const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), read: s.read }));
+    // "It is 0.025" goes on with what the sentence before speaks of.
+    const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked
       .filter((e) => {
-        const mine = rows.filter((r) => isIn(e, r));
+        const mine = cellsWith(e);
+        const isGuideline = Number.isInteger(Math.round(e.value * 1e6) / 1e5) && GUIDELINE.test(read.slice(0, e.from));
         // A number that stands in no line comes from a note, such as a usual limit. An invented one is marked where the reply is read.
-        if (mine.length === 0) return doubted.includes(e as Equation) && e.bound === null && !isLimit(e);
-        if (isLimit(e) || mine.some((r) => all.some((o) => isSure(o) && isIn(o, r)))) return false;
-        // The check above looks closer at what the sentence says. Its doubt goes only where the line has the names beside the number, or where it is about a p.
-        if (doubted.includes(e as Equation) && e.statistic !== "p" && (isStrange || (mentions.length > 0 && mine.every((r) => r.label.size === 0)))) return true;
-        const at = all.indexOf(e);
-        // Names after a number are its own where a word such as "for" leads to them. Otherwise the nearest before it count.
-        const [before, after] = [parts.slice(0, at + 1).reverse(), parts.slice(at + 1)];
-        const near = [...(TAIL.test(read.slice(e.to)) ? [after[0], ...before, ...after.slice(1)] : [...before, ...after]), ...[...above].reverse().map((s) => namesIn(s.read))].filter((ids) => ids.size > 0);
-        return near.length > 0 ? !mine.some((r) => isOf(r, near, e.statistic === "p")) : mine.every((r) => r.isOneOfMany);
+        if (mine.length === 0) return doubted.has(e) && !isGuideline && !(e.bound && DENIED.test(read));
+        if (isGuideline) return false;
+        const at = groups.findIndex((g) => g.equations.includes(e));
+        // A number without names of its own goes on with those of the number before.
+        let from = at;
+        while (from >= 0 && groups[from].near.names.size === 0) from--;
+        const beside = groups[from < 0 ? at : from].near;
+        // A word that may be a variable which no result knows leaves the doubt of the check above.
+        const last = earlier.find((s) => s.ids.size > 0 || s.words.strange.length > 0);
+        const canBeOthers = mine.some((c) => c.apart.length > 0);
+        if (doubted.has(e) && ((beside.unknown && (e.statistic !== "p" || canBeOthers)) || (e.statistic !== "p" && canBeOthers && ids.size === 0 && last?.ids.size === 0))) return true;
+        if (doubted.has(e) && ASSUMPTION.test(read) && !mine.some((c) => c.kind === "check")) return true;
+        const near = [...groups.slice(0, at + 1).reverse().map((g) => g.near.names), ids, ...earlier.map((s) => s.ids)].filter((n) => n.size > 0);
+        // "The VIF was 1.04 for both trust and workload."
+        if (near.length > 0 && near[0].size > 1 && [...near[0]].every((n) => mine.some((c) => c.ways.some((w) => w.size === 1 && w.has(n))))) return false;
+        return !mine.some((c) => isSaidOf(c, { near, all: new Set([...ids, ...earlier.flatMap((s) => [...s.ids])]), read: topic, kinds: [REST.exec(read.slice(e.to))?.[0] ?? "", groups[at].before, topic].map(kindsIn).find((k) => k.length > 0) ?? [], beside }));
       })
-      .map((e) => e.text);
+      .map((e) => {
+        const owners = new Map(cellsWith(e).filter((c) => c.ways[0].size > 0).map((c) => [[...c.ways[0]].sort().join("|"), c]));
+        const [owner] = owners.size === 1 && e.statistic !== "p" ? owners.values() : [];
+        return { said: e.text, owner: owner ? [...owner.ways[0]].map(names.nameOf) : [] };
+      });
   };
 }

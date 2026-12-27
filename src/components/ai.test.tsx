@@ -99,10 +99,10 @@ describe("AI assistant", () => {
       await screen.findByRole("alert");
       const field = screen.getByRole("textbox");
       fireEvent.change(field, { target: { value: "Mean ease had a strong effect (B = 0.476)." } });
-      expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.queryByText(/Could not be checked/)).toBeNull();
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(screen.queryByText(/could not check for sure/)).toBeNull();
       fireEvent.change(field, { target: { value: "The effect was strong (B = 0.476)." } });
-      expect(screen.getByText(/Could not be checked.*B = 0.476/)).toBeInTheDocument();
+      expect(await screen.findByText(/could not check for sure.*B = 0.476.*it is for “Mean ease”/)).toBeInTheDocument();
     });
   });
 

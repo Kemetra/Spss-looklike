@@ -36,7 +36,7 @@ export interface Place {
 const isPath = (at: string) => /^(?:finding\|(?:path|indirect):|pls_paths|pls_indirect|sem_paths|sem_indirect|sem_total)/.test(at);
 const endOf = (at: string, { names, implied }: About) => implied[0] ?? (isPath(at) ? (names[0][names[0].length - 1] ?? null) : null);
 /** By the name of the table and of the line. */
-const kindOf = (at: string): Place["kind"] => (/levene/.test(at) ? "check" : /^(?:games_howell|tukey|scheffe|dunn|repeated_pairs|signed_rank_pairs|adjusted_pairs)\|/.test(at) ? "pair" : /total_effect|sem_total(?!_ind)/.test(at) ? "total" : /indirect/.test(at) ? "indirect" : /direct_effect/.test(at) ? "direct" : null);
+export const kindOf = (at: string): Place["kind"] => (/levene/.test(at) ? "check" : /^(?:games_howell|tukey|scheffe|dunn|repeated_pairs|signed_rank_pairs|adjusted_pairs)\|/.test(at) ? "pair" : /total_effect|sem_total(?!_ind)/.test(at) ? "total" : /indirect/.test(at) ? "indirect" : /direct_effect/.test(at) ? "direct" : null);
 
 /** The columns of the tables, by their keys. */
 const COLUMNS: Record<string, Statistic> = {
@@ -141,9 +141,17 @@ const isOfRanks = ({ analysis, method }: DataAnalysisResult) => (analysis === "c
 export const cellsOf = (r: DataAnalysisResult): { statistic: Statistic; value: number }[] =>
   r.tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
 
+/** A saved result never changes, and a text is checked again while someone writes it. */
+const known = new WeakMap<DataAnalysisResult, Place[]>();
 /** Every number of a result that a sentence can speak of. */
 export function placesOf(item: AnalysisItem, result: DataAnalysisResult): Place[] {
+  if (!known.has(result)) known.set(result, allPlaces(item, result));
+  return known.get(result)!.map((p) => ({ ...p, item }));
+}
+function allPlaces(item: AnalysisItem, result: DataAnalysisResult): Place[] {
   const told = findingsOf(result, "en");
-  const full = (p: Place) => told.find((f) => f.stat.includes(p.shown) && p.names[0].every((n) => f.names.includes(n)))?.stat ?? p.shown;
+  const byName = new Map<string, typeof told>();
+  for (const f of told) for (const n of new Set(f.names)) byName.set(n, [...(byName.get(n) ?? []), f]);
+  const full = (p: Place) => (p.names[0].length === 0 ? told : (byName.get(p.names[0][0]) ?? [])).find((f) => f.stat.includes(p.shown) && p.names[0].every((n) => f.names.includes(n)))?.stat ?? p.shown;
   return [...fromFindings(item, result), ...fromTables(item, result).map((p) => ({ ...p, shown: full(p) }))];
 }

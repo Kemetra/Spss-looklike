@@ -551,10 +551,12 @@ fn a_request_to_try_tests_until_one_is_significant_gets_a_short_list_without_rep
         *own = request.into();
     }
     let sent = asked.preview().unwrap();
-    assert!(sent
-        .instructions
-        .contains("never by what might come out. If the text asks to try"));
     assert!(sent.content.contains(request));
+    // The same wherever a person can ask for an analysis: also beside hypotheses, for a change and in a comment.
+    for task in [asked.clone(), plan(&["H one"]), change(), comments()] {
+        let told = task.preview().unwrap().instructions;
+        assert!(told.contains("never by what might come out. If the text asks to try"));
+    }
 
     // A service that does as it is told: the same comparison again and again, with other reasons.
     let again = |aim: &str| json!({"hypothesis": 0, "analysis": "compare_groups", "outcome": "V2", "group": "V1", "variables": [], "aim": aim});
@@ -564,8 +566,98 @@ fn a_request_to_try_tests_until_one_is_significant_gets_a_short_list_without_rep
     else {
         panic!("expected a plan");
     };
-    assert_eq!((steps.len(), dropped), (1, 40));
+    // Only the analysis that does not exist is counted as one that does not fit.
+    assert_eq!((steps.len(), dropped), (1, 1));
     assert_eq!(steps[0].reason, "try 0");
+}
+
+#[test]
+fn a_repeated_step_is_left_out_of_every_reply_and_not_counted() {
+    let hypothesis = "Climate affects satisfaction.";
+    let study = |own: Value| {
+        let mut all = json!({
+            "language": "en",
+            "columns": (1..5).map(|i| json!({"key": format!("V{i}"), "name": format!("column {i}"), "kind": "numeric", "distinct": 3})).collect::<Vec<_>>(),
+            "analyses": [
+                {"id": "correlation", "purpose": "x", "needsOutcome": false, "needsGroup": false, "minVariables": 2},
+                {"id": "association", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 0},
+                {"id": "factorial", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1},
+                {"id": "moderation", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1},
+            ],
+        });
+        let fields = own.as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(fields);
+        task(all)
+    };
+    let proposed = json!([
+        step(1, "correlation", "", "", &["V1", "V2"]),
+        step(1, "correlation", "", "", &["V2", "V1"]),
+        step(1, "association", "V1", "V2", &[]),
+        step(1, "association", "V2", "V1", &[]),
+        step(1, "factorial", "V1", "V2", &["V3"]),
+        step(1, "factorial", "V1", "V3", &["V2"]),
+        // Another outcome, and what acts exchanged with what changes the effect, are other analyses.
+        step(1, "factorial", "V2", "V1", &["V3"]),
+        step(1, "moderation", "V1", "V2", &["V3"]),
+        step(1, "moderation", "V1", "V3", &["V2"]),
+        step(1, "moderation", "V1", "V2", &["V3"]),
+        step(1, "correlation", "", "", &["V1", "V9"]),
+    ]);
+    let changes = json!({"bring_back": [], "cannot": [], "join": [], "leave_out": [], "note": "", "scales": [], "steps": proposed});
+    let mut comment = changes.clone();
+    comment["at"] = json!(1);
+    let known = json!([{"text": hypothesis, "analyses": []}]);
+
+    let asked = [
+        (
+            study(json!({"task": "plan", "request": "", "hypotheses": [hypothesis]})),
+            json!({"steps": proposed, "note": ""}),
+        ),
+        (
+            study(json!({"task": "change", "request": "Test it.", "hypotheses": known})),
+            changes,
+        ),
+        (
+            study(
+                json!({"task": "comments", "comments": [{"text": "Test it."}], "hypotheses": known}),
+            ),
+            json!({"comments": [comment]}),
+        ),
+        (
+            study(
+                json!({"task": "map", "sections": [{"title": "Hypotheses", "paragraphs": [hypothesis]}]}),
+            ),
+            json!({"asked": [{"at": 1, "exact": hypothesis, "lacks": ""}], "axes": [], "note": "", "steps": proposed}),
+        ),
+    ];
+    for (asked, reply) in asked {
+        let (steps, dropped) = match told(&asked, reply) {
+            Reply::Plan { steps, dropped, .. } | Reply::Map { steps, dropped, .. } => {
+                (steps, dropped)
+            }
+            Reply::Change(c) => (c.steps, c.dropped),
+            Reply::Comments { mut comments } => {
+                let c = comments.remove(0).changes;
+                (c.steps, c.dropped)
+            }
+            other => panic!("{other:?}"),
+        };
+        let kept: Vec<_> = (steps.iter())
+            .map(|s| (s.analysis.as_str(), s.group.as_deref().unwrap_or("")))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("correlation", ""),
+                ("association", "V2"),
+                ("factorial", "V2"),
+                ("factorial", "V1"),
+                ("moderation", "V2"),
+                ("moderation", "V3"),
+            ]
+        );
+        assert_eq!(dropped, 1, "only the column that does not exist");
+    }
 }
 
 #[test]

@@ -31,6 +31,11 @@ const WHOLE = list(`
   choose bootstrap bootstrapped counted percentages minus beside nobody normal curve shares repeated fixed start lists mixed reml fit fits fitted cell cells cfi tli rmsea srmr kmo icc
   equation equations modelling modeling paired unpaired separate root add adds sum sums weighted unweighted often outside behind empty sets descriptive inferential
   quartile quartiles tie ties middle logistic odds rotation kaiser conditional wide narrow intraclass absolute permutation sphericity continuity hierarchical multilevel latent covariance
+  acceptable unacceptable adequate inadequate satisfactory excellent questionable final initial guideline guidelines threshold thresholds cutoff cut-off benchmark convention conventional recommended recommendation multicollinearity collinearity concern problem issue holder holders affects affected affecting
+  mislead misleading treat treats treated preferred alike gap gaps loading starting stricter longer adding linked linking unlike belong belongs belonged refer refers stand stands stood apply applies versus vs
+  completely turning straight description hardly trend trends moment option options separation quadratic fleiss agreement jump jumps jumped log
+  prove proves proved proven everything everyone nothing certain certainly
+  noteworthy noting holding aside times double twice thrice triple single-item comparable substantial modest negligible trivial sizeable sizable noticeable marked pronounced meaningful means
   satterthwaite greenhouse geisser huynh feldt friedman kruskal wallis mann whitney wilcoxon shapiro wilk kolmogorov smirnov sobel poisson
 `);
 /** The start of words with many forms. A start that a variable can share, such as "lead" in "leadership", stands above as whole words instead. */
@@ -56,6 +61,8 @@ const WHOLE_AR = list(`
   تشتت شائع حدين اجاب اجابوا عمود اعمده جمعت مدي ارجحيه يعرض تعرض ارشادي ارشاديه توزيع طبيعي طبيعيا يستند تستند عظمي عشوائيه مقارنات يجب موجود موجوده بنائيه معادله معادلات عده جذر تربيعي نصف
   نصفيه مئين مئينات جزئي جزئيه مرتبطه مترابطه مراعاه تراعي ثنائي ثنائيه صيغه بدلا مصفوفه لوجستي متكرره مختلط هرمي فريدمان كروسكال والاس مان ويتني ويلكوكسون شابيرو ويلك كولموجوروف سميرنوف
   بواسون كرويه بواقي وصفي وصفيه استدلالي
+  اسهام اسهاما اسهامات تخص يخص قليلا كثيرا بقليل بكثير فاقرا كوصف فيكفي مقابله يجد يضيف مبني مبنيه بدونها يصعب صعب تختلف يختلفون مختلفتان ياخذ مستقيم خط وصف يصف تماما فجاه لحظه تقيس يذكر انواع نوعين حقيقيه موزونه تربيعيه
+  منبئ منبئه منبئات احادي احاديه ثنائيه قريب قريبه يليها يليه تليها تليه متعارف مقبول موصي حمله حملت اضيفت ادخلت اجمالا باختصار بعباره بمعني ملحوظ ملحوظه طفيف طفيفه ضئيل ضئيله محدود محدوده نهائي نهائيه اولي مضاعف ضعف اضعاف
 `);
 const STARTS_AR = /^[وفل]?(?:س?[ياتن])?(?:رتبط|ترابط|تعلق|ختلف|تباين|ظهر|تضح|تبين|شير|شار|ساوي|تساوي|فسر|تنبا|تنبؤ|ؤثر|تاثر|سهم|ساهم|زداد|رتفع|نخفض|كشف|وضح|اوضح|ستخدم|ختبر|تراوح|توصل|تحقق|توقع|لاحظ|ستنتج|توسط|تغير|عتمد|ضاف|ضيف|قارن|عتبر|ستطيع|حتفظ|حتاج)/;
 
@@ -74,10 +81,10 @@ const DIVIDING = list(`
 `);
 /** What may stand between "between" and the names of groups, or instead of them: "between the two groups". */
 const OF_GROUPS = list(`
-  the a two three four five both all these those them each either any one another group groups category categories mean means average averages score scores variable variables factor factors construct constructs scale scales dimension dimensions axis axes column columns result results value values number numbers model models of in on for and or their its same different other most many several remaining rest
-  مجموعه مجموعات مجموعتين فئه فئات فئتين متوسط متوسطات متوسطين متوسطي درجه درجات متغير متغيرات متغيرين بعد ابعاد محور محاور محورين عامل عوامل نتيجه نتائج قيمه قيم نموذج نماذج هذا هذه هذين هاتين كل جميع اي بعض كلا كلتا اثنين ثلاث ثلاثه اربع اربعه باقي بقيه سائر معظم افراد عينه من في و او
+  the a two three four five both all these those them each either any one another group groups category categories mean means average averages score scores variable variables factor factors construct constructs scale scales dimension dimensions axis axes column columns result results value values number numbers model models of in on for and or their its same different other most many several remaining rest data measurement measurements measure measures time times study studies answers people
+  بيانات قياس قياسين قياسات مره مرات دراسات اجابات اشخاص مجموعه مجموعات مجموعتين فئه فئات فئتين معا جميعا اجابه متوسط متوسطات متوسطين متوسطي درجه درجات متغير متغيرات متغيرين بعد ابعاد محور محاور محورين عامل عوامل نتيجه نتائج قيمه قيم نموذج نماذج هذا هذه هذين هاتين كل جميع اي بعض كلا كلتا اثنين ثلاث ثلاثه اربع اربعه باقي بقيه سائر معظم افراد عينه من في و او
 `);
-const COMPARED = /(?<!\p{L})(?:between|among|across|بين)\s[^.,،;؛:()=<>]{1,80}|(?<!\p{L})(?:before and after|after than before|قبل وبعد|بعد وقبل)(?!\p{L})/gu;
+const COMPARED = /(?<!\p{L})(?:between|among|across|بين)\s[^.,،;؛:()=<>]{1,80}?(?=\s(?:as|was|were|is|are|when|if)\s|\s?[.,،;؛:()=<>]|$)|(?<!\p{L})(?:before and after|after than before|قبل وبعد|بعد وقبل)(?!\p{L})/gu;
 /** Where a sentence compares groups, and by which words: "between new and old members". */
 export const comparedIn = (text: string) => [...text.matchAll(COMPARED)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
 export const isOfGroups = (word: string) => word.length === 1 || /^(?:between|among|across|بين)/.test(word) || formsOf(word).some((w) => OF_GROUPS.has(w));
@@ -101,7 +108,7 @@ const SAME: Record<string, string> = {
 const alias = (word: string) => SAME[word] ?? word;
 
 /** What is left of a word without its ending, when that is long enough to know it again. */
-const ENDINGS = /(?<=\p{L}{4})(?:'s|es|s)$|(?<=[\u0600-\u06ff]{3})(?:هما|هم|ها|نا|ات|ين|ون|ان|يه|ه|ا|ي)$/u;
+const ENDINGS = /(?<=\p{L}{3})['’]s$|(?<=\p{L}{4})(?:es|s)$|(?<=[\u0600-\u06ff]{3})(?:هما|هم|ها|نا|ات|ين|ون|ان|يه|ه|ا|ي)$/u;
 /** The forms that a word can have: with and without the letters that Arabic joins to it, and without its ending. */
 export function formsOf(word: string): string[] {
   const starts = [word];
@@ -119,7 +126,7 @@ export function wordsOfName(tokens: string[]): string[][] {
 export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));
 /** With these words before it, a name is what its statement is about: "The effect of workload was …", and not "Next to workload the effect was …". */
 const LEADING = list(`
-  the a an for as and or but yet so while whereas however also only both neither nor not similarly likewise finally first second secondly third thirdly then next in contrast of there is are was were no
+  the a an for as and or but yet so while whereas however also only both neither nor not similarly likewise finally first second secondly third thirdly then next in contrast of there is are was were no that
   effect effects impact influence role contribution coefficient coefficients slope relation relations relationship relationships correlation correlations association associations link between mean means average averages score scores total overall
   predictor predictors variable factor strongest best strong weak moderate positive negative significant direct higher high low lower clear small large medium
   و اما بينما فقد لقد كان كانت يكون لم لا لن ليس ليست هناك وجود توجد يوجد وجد وجدت ان كذلك ايضا كما في المقابل بين حيث تبين اتضح ل هو هي
@@ -143,4 +150,4 @@ export const isReportWord = (word: string) => {
 };
 
 /** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
-export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b/gu;
+export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|(?<=(?:علاقه|علاقات|درجه|قيمه|اثار|تاثيرات) )(?:ال)?كليه|(?<=عند )جمع|\bin (?:plain|simple|other) words\b|\b(?:simply put|put simply|worth (?:noting|mentioning))\b|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b|(?<=\b(?:not|to|can|could|may|might|will|would|do|does|did|also|\p{L}{2,}ly) )affect\b/gu;

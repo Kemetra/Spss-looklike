@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import type { AiSettingsValue } from "../ai";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
@@ -25,8 +25,10 @@ export const AiResult: React.FC<{
   const [explanation, setExplanation] = useState<AiSegment[] | null>(null);
   const [draft, setDraft] = useState<{ text: string; unverified: string[] } | null>(null);
   const explained = useMemo(() => ownersIn((explanation ?? []).map((s) => s.text).join(""), source, locale), [explanation, source, locale]);
-  // It follows what the person changes in the draft.
-  const drafted = useMemo(() => ownersIn(draft?.text ?? "", source, locale), [draft?.text, source, locale]);
+  // It follows what the person changes in the draft, without holding up the typing.
+  const written = useDeferredValue(draft?.text ?? "");
+  const drafted = useMemo(() => ownersIn(written, source, locale), [written, source, locale]);
+  const invented = draft?.unverified.filter((n) => draft.text.includes(n)) ?? [];
 
   const receive = (reply: AiReply) => {
     const kind = task?.task;
@@ -79,8 +81,8 @@ export const AiResult: React.FC<{
       {draft && (
         <>
           <textarea className="input ai-area" rows={7} dir="auto" aria-label={t.draft} value={draft.text} onChange={(e) => edit(e.target.value)} />
-          <UnverifiedNumbers numbers={draft.unverified.filter((n) => draft.text.includes(n))} />
-          <NumberOwners found={drafted} marked={draft.unverified} />
+          <UnverifiedNumbers numbers={invented} />
+          <NumberOwners found={drafted} marked={invented} />
           <div className="row-wrap">
             <CopyButton text={draft.text} />
             <label className="da-check">
