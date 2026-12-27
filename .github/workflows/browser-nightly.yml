@@ -34,8 +34,8 @@ jobs:
       - uses: ./.github/actions/app
       - uses: ./.github/actions/pages
 
-      - name: Install the R libraries that a script needs beside the app
-        run: sudo apt-get install -y --no-install-recommends r-cran-psych r-cran-broom
+      - name: Install what single scripts need beside the app, such as pdftotext
+        run: sudo apt-get install -y --no-install-recommends r-cran-psych r-cran-broom poppler-utils
 
       - name: Go through the app
         run: python e2e/run_all.py --part ${{ matrix.part }}/4 --keep "$RUNNER_TEMP/pages"

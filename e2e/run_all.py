@@ -6,8 +6,8 @@
   python e2e/run_all.py viva looks         only these
   python e2e/run_all.py --part 2/4         every fourth script, from the second on
 
-Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, a debug build
-of preview_bridge, and `pnpm build` for verify_ui.py. CHROMIUM is the browser, when it is not the one of Playwright.
+Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, pdftotext
+(poppler-utils), a debug build of preview_bridge, and `pnpm build` for verify_ui.py. CHROMIUM is the browser, when it is not the one of Playwright.
 What each script said, and its pictures, are kept in the folder of --keep.
 """
 import argparse
