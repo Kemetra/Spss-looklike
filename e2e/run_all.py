@@ -2,8 +2,8 @@
 """Runs the browser scripts of this folder, some at a time, and says which of them failed.
 
   python e2e/run_all.py                    every script
-  python e2e/run_all.py --small            the few that run on every pull request
-  python e2e/run_all.py viva looks         only these
+  python e2e/run_all.py --small            the few that run when a pull request changes the app
+  python e2e/run_all.py viva looks         only these; with --small also the few
   python e2e/run_all.py --part 2/4         every fourth script, from the second on
 
 Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, a debug build
@@ -80,7 +80,7 @@ def run(job, keep, limit):
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("names", nargs="*", help="names of scripts, without .py")
-    ask.add_argument("--small", action="store_true", help="only the few for every pull request")
+    ask.add_argument("--small", action="store_true", help="the few for pull requests")
     ask.add_argument("--part", default="1/1", help="which share of the scripts, such as 2/4")
     ask.add_argument("--jobs", type=int, default=2, help="how many run at once")
     ask.add_argument("--limit", type=int, default=900, help="seconds until a script counts as hanging")
@@ -90,7 +90,7 @@ def main():
     if shared := shared_ports():
         sys.exit("\n".join(f"Port {port} is used by more than one script: {', '.join(files)}" for port, files in sorted(shared.items())))
     known = everything()
-    jobs = chosen.names or (SMALL if chosen.small else known)
+    jobs = list(dict.fromkeys([*(SMALL if chosen.small else []), *chosen.names])) or known
     if strange := [j for j in jobs if j not in known]:
         sys.exit(f"No such script: {', '.join(strange)}")
     which, of = map(int, chosen.part.split("/"))
