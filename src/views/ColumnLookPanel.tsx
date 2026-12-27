@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useState } from "react";
 import { api } from "../api/client";
 import { ColumnOptions } from "../components/ColumnOptions";
+import { ColumnRows } from "../components/ColumnRows";
 import { Disclosure } from "../components/Disclosure";
 import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
@@ -58,6 +59,7 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary }> = ({ data }) =>
         <h2 className="sheet-title">{tx("Look at a column", "نظرة على عمود")}</h2>
         <p className="sheet-meta">{tx("See how the answers are spread before you choose an analysis. This look tests nothing, and it does not enter any result or the thesis.", "شاهد كيف تتوزع الإجابات قبل أن تختار التحليل. هذه النظرة لا تختبر شيئًا، ولا تدخل في أي نتيجة ولا في الرسالة.")}</p>
       </div>
+      <ColumnRows columns={data.columns} chosen={[first, second].filter(Boolean)} onLook={(key) => setChosen([key, ""])} />
       <div className="row-wrap">
         {pick(0, tx("Column", "العمود"), tx("Choose...", "اختر..."))}
         {first && pick(1, tx("Beside another column", "بجانب عمود آخر"), tx("None", "بدون"))}

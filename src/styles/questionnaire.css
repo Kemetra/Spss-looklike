@@ -1,3 +1,23 @@
+/* The columns of the file, one under another */
+.qn-file { display: grid; justify-items: start; gap: var(--sp-2); }
+.qn-file-rows { display: grid; gap: 2px; width: 100%; }
+.qn-file-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 9.5rem 15rem minmax(0, 1fr);
+  gap: 4px var(--sp-5);
+  padding: 8px 14px;
+  background: var(--surface-paper);
+}
+.qn-file-rows > li[data-chosen] { background: var(--accent-soft); }
+.qn-file-name { justify-self: start; min-width: 0; font-weight: 600; text-align: start; overflow-wrap: anywhere; }
+.qn-file-kind, .qn-file-needs { display: flex; align-items: center; gap: 6px; }
+.qn-file-needs { min-width: 0; color: var(--state-warn-fg); font-size: var(--text-sm); }
+.qn-file-kind > svg, .qn-file-needs > svg { flex: none; }
+.qn-file-spread { min-width: 0; }
+@media (max-width: 1100px) {
+  .qn-file-rows > li { grid-template-columns: minmax(0, 1fr) 15rem; }
+}
+
 /* Checking and preparing a questionnaire */
 .qn h3 {
   margin-bottom: var(--sp-1);
@@ -10,6 +30,8 @@
 }
 
 .qn-list {
+  display: grid;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -21,7 +43,9 @@
   gap: var(--sp-2) var(--sp-4);
   align-items: center;
   justify-content: space-between;
-  padding: var(--sp-3) 0;
+  padding: var(--sp-3) 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
 }
 
 .qn-list > li > :first-child {
@@ -65,12 +89,8 @@
 
 .qn-card {
   padding: var(--sp-5);
-  background: var(--surface-subtle);
-  border-radius: var(--r-md);
-}
-
-.qn-card .data-table {
   background: var(--surface-paper);
+  border-radius: var(--r-md);
 }
 
 .qn-answers {
@@ -85,7 +105,7 @@
 
 .qn-card .da-columns,
 .qn-items {
-  background: var(--surface-paper);
+  background: var(--surface-subtle);
 }
 
 .qn-items {
@@ -101,9 +121,6 @@
   align-items: baseline;
   justify-content: space-between;
   padding: var(--sp-1) var(--sp-3);
-}
-
-.qn-item + .qn-item {
 }
 
 .qn-reversed {
@@ -157,9 +174,6 @@
   padding: var(--sp-2) var(--sp-3);
 }
 
-.qn-order > li + li {
-}
-
 .qn-order > li > span:first-child {
   color: var(--text-muted);
 }
@@ -169,7 +183,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  background: var(--surface-paper);
+  background: var(--surface-subtle);
   border-radius: var(--r-md);
 }
 
@@ -179,9 +193,6 @@
 
 .oa-list > li {
   padding: var(--sp-3) var(--sp-4);
-}
-
-.oa-list > li + li {
 }
 
 .oa-text {
