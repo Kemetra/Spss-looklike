@@ -193,8 +193,17 @@ describe("the time of a plan", () => {
     const question = await locked([GROUPS], { at: "2026-12-27T08:00:00.000Z", from: "request", hypotheses: [] });
     const map = await locked([{ ...GROUPS, ranks: true }, LINE], { seen: 1 });
     expect(standingOf(ran({ ...GROUPS, ranks: true }, AFTER), [question, map], false)).toMatchObject({ state: "late", plan: { id: map.id }, differences: [] });
-    // What the question asked for is still as planned there.
-    expect(standingOf(ran(GROUPS, BEFORE), [question, map], false)).toMatchObject({ state: "planned", plan: { id: question.id } });
+    // What the question asked for is no plan of the thesis, so the app, the pack and the chapter all say this.
+    const [early, late] = [ran(GROUPS, BEFORE), ran(GROUPS, AFTER)];
+    const standing = (item: OutputItem) => standingOf(item, [question, map], false);
+    expect(standing(early)).toMatchObject({ state: "before", study: { id: map.id } });
+    expect(standing(late)).toMatchObject({ state: "changed", plan: { id: map.id }, differences: [{ setting: "ranks" }] });
+    expect(standing(ran(request("correlation", { variables: ["V1", "V5"] }), AFTER))?.state).toBe("exploratory");
+    // It still stands under its question, without a word that says something else there.
+    expect(resultsOf(question, [early, late], standing)[0]).toMatchObject([{ item: early, state: null }, { item: late, state: null }]);
+    // Where there is only the question, it is all there is to compare with.
+    expect(standingOf(early, [question], false)).toMatchObject({ state: "planned", plan: { id: question.id } });
+    expect(resultsOf(question, [early], (item) => standingOf(item, [question], false))[0]).toMatchObject([{ state: "planned" }]);
     // The map has it, and came after it.
     expect(standingOf(ran(LINE, BEFORE), [question, map], false)).toMatchObject({ state: "before", study: { id: map.id } });
   });

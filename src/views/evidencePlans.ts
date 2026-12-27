@@ -2,7 +2,7 @@ import { evidencePackText } from "../i18n/evidencePack";
 import { kindName, planRecordText, sayDifference, sayProposer, sayWhen } from "../i18n/planRecord";
 import type { Preparation } from "../types/dataAnalysis";
 import type { AnalysisItem } from "./outputs";
-import { namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
+import { isBesideStudy, namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 import { numberOf } from "./repeat";
 
@@ -75,7 +75,7 @@ export function packedPlans({ plans, same, standing }: PackPlans, analyses: Anal
         isSame: same.has(record.id),
         at: plan.at,
         when: sayWhen(plan.at, locale),
-        who: sayProposer(plan, locale),
+        who: `${sayProposer(plan, locale)}${isBesideStudy(plan, plans) ? ` ${t.question}` : ""}`,
         seen: plan.data.sample ? t.sample : t.seen(plan.seen),
         analyses: plan.analyses.map(({ hypotheses, request, again }, place) => {
           const names = namesIn(plan, request);
