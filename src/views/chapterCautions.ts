@@ -70,11 +70,11 @@ const WEAKENING = [
   ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "theory_small_groups"],
   ...["few_rows_per_predictor", "few_people", "few_in_answer", "few_events", "few_people_for_model", "small_model_group", "small_fair_group", "small_for_turn", "short_side", "few_studies"],
   ...["high_vif", "far_value", "many_left_out", "file_weight", "negative_variance", "constructs_not_apart", "negative_loading", "no_brant", "no_intervals"],
-  ...["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart"],
+  ...["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart", "uneven_groups", "far_people"],
 ];
 
 /** Tables that test what an analysis takes for granted. What a report warns of because of them limits its answer. */
-const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards"];
+const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards", "manova_slopes"];
 
 /** How a report begins when its model or its answer does not hold yet. */
 const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة)/;

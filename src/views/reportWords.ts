@@ -31,6 +31,7 @@ const WHOLE = list(`
   choose bootstrap bootstrapped counted percentages minus beside nobody normal curve shares repeated fixed start lists mixed reml fit fits fitted cell cells cfi tli rmsea srmr kmo icc
   equation equations modelling modeling paired unpaired separate root add adds sum sums weighted unweighted often outside behind empty sets descriptive inferential
   quartile quartiles tie ties middle logistic odds rotation kaiser conditional wide narrow intraclass absolute permutation sphericity continuity hierarchical multilevel latent covariance
+  pillai wilks hotelling lawley roy johansen harman collinearity multivariate mancova trace
   satterthwaite greenhouse geisser huynh feldt friedman kruskal wallis mann whitney wilcoxon shapiro wilk kolmogorov smirnov sobel poisson
 `);
 /** The start of words with many forms. A start that a variable can share, such as "lead" in "leadership", stands above as whole words instead. */
@@ -55,6 +56,7 @@ const WHOLE_AR = list(`
   ملف جداول تدعم يدعم مستبعد معتمد يعطي تعطي تصحيح بدايه نهايه تتم ناقص تحسب يحسب شيء شيئا صفر متوقع متوقعه مجموع صدفه اعاده مقسوم مقسوما مقسومه تفترض يفترض افتراض افتراضات تشمل يشمل معاينه
   تشتت شائع حدين اجاب اجابوا عمود اعمده جمعت مدي ارجحيه يعرض تعرض ارشادي ارشاديه توزيع طبيعي طبيعيا يستند تستند عظمي عشوائيه مقارنات يجب موجود موجوده بنائيه معادله معادلات عده جذر تربيعي نصف
   نصفيه مئين مئينات جزئي جزئيه مرتبطه مترابطه مراعاه تراعي ثنائي ثنائيه صيغه بدلا مصفوفه لوجستي متكرره مختلط هرمي فريدمان كروسكال والاس مان ويتني ويلكوكسون شابيرو ويلك كولموجوروف سميرنوف
+  بيلاي ويلكس هوتلنج روي جوهانسن هارمان مانوفا
   بواسون كرويه بواقي وصفي وصفيه استدلالي
 `);
 const STARTS_AR = /^[وفل]?(?:س?[ياتن])?(?:رتبط|ترابط|تعلق|ختلف|تباين|ظهر|تضح|تبين|شير|شار|ساوي|تساوي|فسر|تنبا|تنبؤ|ؤثر|تاثر|سهم|ساهم|زداد|رتفع|نخفض|كشف|وضح|اوضح|ستخدم|ختبر|تراوح|توصل|تحقق|توقع|لاحظ|ستنتج|توسط|تغير|عتمد|ضاف|ضيف|قارن|عتبر|ستطيع|حتفظ|حتاج)/;

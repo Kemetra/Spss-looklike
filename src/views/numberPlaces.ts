@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import { find, findingsOf } from "./findings";
+import { manovaGroups, manovaTerms } from "./manovaReport";
 import type { AnalysisItem } from "./outputs";
 import { equationsIn, SIGNS, type Statistic } from "./equations";
 import { scaleOf } from "./scaleName";
@@ -25,6 +26,8 @@ export interface Place {
   to: string | null;
   /** Names that may stand beside it and change nothing, such as the factors of a whole model. */
   around: string[];
+  /** Of one test of several results together: those results. A sentence about one of them is about another test. */
+  together?: string[];
   /** The number as the app writes it, with the rest of its test. */
   shown: string;
   /** Of a correlation: whether it is one of ranks. */
@@ -51,7 +54,7 @@ const BY_NAME = new Set([
   "descriptives", "group_stats", "correlation_descriptives", "repeated_stats", "items", "known_stats", "twice_stats", "cell_stats", "mixed_stats", "item_scores", "axis_scores", "factor_items", "growth_means", "adjusted_means",
   "correlation_pairs", "paired_correlation", "partial_pairs", "coefficients", "block_coefficients", "between_effects", "simple_effects",
   "games_howell", "tukey", "scheffe", "dunn", "repeated_pairs", "signed_rank_pairs", "adjusted_pairs", "mixed_changes", "mixed_gaps", "mixed_differences", "paired_test", "known_tests",
-  "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "joint_paths", "joint_explained",
+  "manova_stats", "manova_tests", "manova_follow", "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "joint_paths", "joint_explained",
 ]);
 /** The other lines of a comparison, which some theses report instead of the one that leads. */
 const OF_THE_GROUPS = new Set(["t_test", "welch_anova", "anova", "effect_size", "levene", "mann_whitney", "kruskal"]);
@@ -66,7 +69,7 @@ export const levelsOf = (r: DataAnalysisResult) => (find(r, "group_stats") ?? fi
 const factorsOf = (r: DataAnalysisResult) => [...new Set(["coefficients", "block_coefficients"].flatMap((id) => find(r, id)?.rows.flatMap((x) => x.label.names) ?? []))];
 const some = (...names: (string | null | undefined)[]) => names.filter((n): n is string => Boolean(n));
 
-type About = Pick<Place, "names" | "implied" | "around">;
+type About = Pick<Place, "names" | "implied" | "around" | "together">;
 
 /** Whose number a line without a name is; null when the findings of the result have to say it. */
 function unnamed(r: DataAnalysisResult, t: ResultTable, row: string): About | null {
@@ -85,6 +88,13 @@ function unnamed(r: DataAnalysisResult, t: ResultTable, row: string): About | nu
 }
 
 function named(r: DataAnalysisResult, t: ResultTable, names: string[]): About {
+  // One test of several results together: a sentence may name them, or call them the axes.
+  if (t.id === "manova_tests") {
+    const results = [...new Set(manovaTerms(r).flatMap((x) => x.follow.map((f) => f.name)))];
+    return { names: [[...names, ...results], names], implied: [], around: [...names, ...manovaGroups(r), ...results], together: results };
+  }
+  // The result stands last, and has the place of an outcome.
+  if (t.id === "manova_follow") return { names: [names.slice(0, -1)], implied: names.slice(-1), around: manovaGroups(r) };
   const others = some(r.outcome, ...(t.subject?.names ?? [])).filter((n) => !names.includes(n));
   const outcome = t.subject && t.id === "coefficients" ? t.subject.names : r.outcome ? [r.outcome] : [];
   // "Gender, Male": the line of one answer is told by the answer or by its question.
@@ -127,7 +137,9 @@ function fromFindings(item: AnalysisItem, r: DataAnalysisResult): Place[] {
     const levels = compared ? f.names.filter((n) => n !== outcome && n !== group) : [];
     const own = f.names.filter((n) => n !== outcome);
     const names = whole ? [[]] : compared ? [[group], ...(levels.length > 1 ? [levels] : [])] : [own];
-    const about: About = { names, implied: some(f.names.includes(outcome ?? "") ? outcome : null), around: whole || compared ? own : [] };
+    // One result of several: it has the place of an outcome here too, and stands first.
+    const one = r.analysis === "manova" && f.key.startsWith("result:");
+    const about: About = one ? { names: [f.names.slice(1)], implied: f.names.slice(0, 1), around: [] } : { names, implied: some(f.names.includes(outcome ?? "") ? outcome : null), around: whole || compared ? own : [] };
     const row = `finding|${f.key}`;
     return equationsIn(spelled([f.stat, f.size].filter(Boolean).join(", "))).map((e): Place => ({
       item, key: `${f.key}|${e.statistic}`, row, statistic: e.statistic, value: inLimit(e), df: e.df.map(Number), ...about, to: endOf(row, about), shown: f.stat, ranks: isOfRanks(r), kind: kindOf(f.key),

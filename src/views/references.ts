@@ -1,5 +1,6 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { find, isRobust, testKey } from "./findings";
+import { manovaTerms } from "./manovaReport";
 
 /**
  * The published source of each method, in APA form. Written by hand and looked up at Crossref on 2026-12-25; Holm (1979), which has
@@ -13,6 +14,7 @@ export const SOURCES = {
   bernal: "Lopez Bernal, J., Cummins, S., & Gasparrini, A. (2017). Interrupted time series regression for the evaluation of public health interventions: A tutorial. *International Journal of Epidemiology, 46*(1), 348–355. https://doi.org/10.1093/ije/dyw098",
   bland: "Bland, J. M., & Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet, 327*(8476), 307–310. https://doi.org/10.1016/S0140-6736(86)90837-8",
   bonett: "Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23–28. https://doi.org/10.1007/BF02294183",
+  box: "Box, G. E. P. (1949). A general distribution theory for a class of likelihood criteria. *Biometrika, 36*(3–4), 317–346. https://doi.org/10.1093/biomet/36.3-4.317",
   bradley: "Bradley, R. A., & Terry, M. E. (1952). Rank analysis of incomplete block designs: I. The method of paired comparisons. *Biometrika, 39*(3–4), 324–345. https://doi.org/10.1093/biomet/39.3-4.324",
   brant: "Brant, R. (1990). Assessing proportionality in the proportional odds model for ordinal logistic regression. *Biometrics, 46*(4), 1171–1178. https://doi.org/10.2307/2532457",
   brown: "Brown, N. J. L., & Heathers, J. A. J. (2017). The GRIM test: A simple technique detects numerous anomalies in the reporting of results in psychology. *Social Psychological and Personality Science, 8*(4), 363–369. https://doi.org/10.1177/1948550616673876",
@@ -94,6 +96,7 @@ export const SOURCES = {
   hosmer: "Hosmer, D. W., Lemeshow, S., & Sturdivant, R. X. (2013). *Applied logistic regression* (3rd ed.). Wiley. https://doi.org/10.1002/9781118548387",
   hotelling: "Hotelling, H. (1933). Analysis of a complex of statistical variables into principal components. *Journal of Educational Psychology, 24*(6), 417–441. https://doi.org/10.1037/h0071325",
   hu: "Hu, L., & Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis: Conventional criteria versus new alternatives. *Structural Equation Modeling: A Multidisciplinary Journal, 6*(1), 1–55. https://doi.org/10.1080/10705519909540118",
+  johansen: "Johansen, S. (1980). The Welch-James approximation to the distribution of the residual sum of squares in a weighted linear regression. *Biometrika, 67*(1), 85–92. https://doi.org/10.1093/biomet/67.1.85",
   joreskogCfa: "Jöreskog, K. G. (1969). A general approach to confirmatory maximum likelihood factor analysis. *Psychometrika, 34*(2), 183–202. https://doi.org/10.1007/BF02289343",
   joreskogSem: "Jöreskog, K. G. (1970). A general method for analysis of covariance structures. *Biometrika, 57*(2), 239–251. https://doi.org/10.1093/biomet/57.2.239",
   kaiserIndex: "Kaiser, H. F. (1974). An index of factorial simplicity. *Psychometrika, 39*(1), 31–36. https://doi.org/10.1007/BF02291575",
@@ -113,6 +116,7 @@ export const SOURCES = {
   mehta: "Mehta, C. R., & Patel, N. R. (1983). A network algorithm for performing Fisher’s exact test in r × c contingency tables. *Journal of the American Statistical Association, 78*(382), 427–434. https://doi.org/10.1080/01621459.1983.10477989",
   nagelkerke: "Nagelkerke, N. J. D. (1991). A note on a general definition of the coefficient of determination. *Biometrika, 78*(3), 691–692. https://doi.org/10.1093/biomet/78.3.691",
   nuijten: "Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S., & Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985–2013). *Behavior Research Methods, 48*(4), 1205–1226. https://doi.org/10.3758/s13428-015-0664-2",
+  olson: "Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. *Journal of the American Statistical Association, 69*(348), 894–908. https://doi.org/10.1080/01621459.1974.10480224",
   patterson: "Patterson, H. D., & Thompson, R. (1971). Recovery of inter-block information when block sizes are unequal. *Biometrika, 58*(3), 545–554. https://doi.org/10.1093/biomet/58.3.545",
   pearl: "Pearl, J. (1995). Causal diagrams for empirical research. *Biometrika, 82*(4), 669–688. https://doi.org/10.1093/biomet/82.4.669",
   pearson: "Pearson, K. (1896). Mathematical contributions to the theory of evolution. III. Regression, heredity, and panmixia. *Philosophical Transactions of the Royal Society of London. Series A, 187*, 253–318. https://doi.org/10.1098/rsta.1896.0007",
@@ -137,6 +141,7 @@ export const SOURCES = {
   viechtbauer: "Viechtbauer, W. (2005). Bias and efficiency of meta-analytic variance estimators in the random-effects model. *Journal of Educational and Behavioral Statistics, 30*(3), 261–293. https://doi.org/10.3102/10769986030003261",
   wagner: "Wagner, A. K., Soumerai, S. B., Zhang, F., & Ross-Degnan, D. (2002). Segmented regression analysis of interrupted time series studies in medication use research. *Journal of Clinical Pharmacy and Therapeutics, 27*(4), 299–309. https://doi.org/10.1046/j.1365-2710.2002.00430.x",
   ward: "Ward, J. H., Jr. (1963). Hierarchical grouping to optimize an objective function. *Journal of the American Statistical Association, 58*(301), 236–244. https://doi.org/10.1080/01621459.1963.10500845",
+  warne: "Warne, R. T. (2014). A primer on multivariate analysis of variance (MANOVA) for behavioral scientists. *Practical Assessment, Research & Evaluation, 19*(17), 1–10. https://doi.org/10.7275/sm63-7h70",
   weir: "Weir, J. P. (2005). Quantifying test-retest reliability using the intraclass correlation coefficient and the SEM. *The Journal of Strength and Conditioning Research, 19*(1), 231–240. https://doi.org/10.1519/15184.1",
   welch: "Welch, B. L. (1947). The generalization of ‘Student’s’ problem when several different population variances are involved. *Biometrika, 34*(1–2), 28–35. https://doi.org/10.1093/biomet/34.1-2.28",
   welchAnova: "Welch, B. L. (1951). On the comparison of several mean values: An alternative approach. *Biometrika, 38*(3–4), 330–336. https://doi.org/10.1093/biomet/38.3-4.330",
@@ -217,6 +222,9 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   prediction: ["stone"],
   steady_once: ["mcdonald", "dunnOmega", "spearmanHalves", "brownHalves", "guttman"],
   steady_twice: ["pearson", "mcgraw", "weir"],
+  manova: ["warne", "olson"],
+  manova_unequal: ["johansen", "welchAnova", "olson", "warne"],
+  mancova: ["warne", "olson"],
   mixed_design: ["maxwell"],
   mixed_design_gg: ["maxwell", "greenhouse"],
   blocks: ["cohenSteps"],
@@ -284,6 +292,9 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "same_slopes"), name: ["Brant's test of equal slopes", "اختبار برانت لتساوي الميول"], sources: ["brant"] },
   { is: (r) => has(r, "cox_coefficients"), name: ["Equal times in Cox regression (Efron)", "الأوقات المتساوية في انحدار كوكس (إيفرون)"], sources: ["efronTies"] },
   { is: (r) => has(r, "weight_shares"), name: ["Weights from known percentages (raking)", "الأوزان من النسب المعروفة (Raking)"], sources: ["deming"] },
+  { is: (r) => testKey(r) !== "manova_unequal" && (find(r, "manova_tests")?.rows.some((x) => x.label.key.endsWith("|welch")) ?? false), name: ["Test of several results for unequal spreads (Johansen)", "اختبار النتائج معًا عند عدم تساوي الانتشار (جوهانسن)"], sources: ["johansen"] },
+  { is: (r) => testKey(r) !== "manova_unequal" && r.analysis === "manova" && manovaTerms(r).some((t) => t.follow.some((f) => f.welch)), name: ["Test of each result for unequal spreads (Welch)", "اختبار كل نتيجة وحدها عند عدم تساوي الانتشار (ولش)"], sources: ["welchAnova"] },
+  { is: (r) => has(r, "manova_box"), name: ["Box's test of equal covariance matrices", "اختبار بوكس لتساوي مصفوفات التغاير"], sources: ["box"] },
   { is: (r) => has(r, "mixed_mauchly") || has(r, "repeated_mauchly"), name: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"], sources: ["mauchly"] },
   { is: (r) => r.tables.some((t) => /^(twice_)?icc$/.test(t.id) && t.columns.some((c) => c.key === "boot_low")), name: ["Bootstrap interval of the ICC", "فترة الثقة لمعامل ICC بإعادة المعاينة (Bootstrap)"], sources: ["efronBoot"] },
   { is: (r) => has(r, "twice_gap"), name: ["Limits of agreement (Bland-Altman)", "حدود الاتفاق (بلاند-ألتمان)"], sources: ["bland"] },
