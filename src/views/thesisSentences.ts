@@ -52,6 +52,15 @@ const readsLikeHeading = (l: PlanLine) => l.bold && plainText(l.text).split(" ")
 /** Bold lines stand under the headings of Word, whatever their level is. */
 const BOLD = 99;
 
+/** "Sig. = 0.003" is one sentence. */
+const sentencesIn = (text: string) =>
+  sentencesOf(text).reduce<string[]>((all, s) => {
+    const last = all[all.length - 1];
+    if (last && /(?:^|[\s(])sig\.$/i.test(last)) all[all.length - 1] = `${last} ${s}`;
+    else all.push(s);
+    return all;
+  }, []);
+
 /** The sentences of the file with the part they stand in. Rows of tables are left out: the numbers of tables are checked by themselves. */
 export function readSentences(lines: PlanLine[]): Said[] {
   const open: { level: number; role: Role | null }[] = [];
@@ -71,7 +80,7 @@ export function readSentences(lines: PlanLine[]): Said[] {
     }
     // "The first hypothesis" under "Results" is a part of the results.
     const role = open.reduceRight<Role | null>((found, o) => found ?? o.role, null) ?? "elsewhere";
-    for (const sentence of sentencesOf(text)) out.push({ text: sentence, read: spelled(sentence), role, heading, under, line });
+    for (const sentence of sentencesIn(text)) out.push({ text: sentence, read: spelled(sentence), role, heading, under, line });
   });
   return out;
 }
