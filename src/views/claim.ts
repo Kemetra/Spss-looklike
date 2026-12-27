@@ -1,4 +1,5 @@
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { sayLevel } from "./chosenSettings";
 import { clearest } from "./pairs";
 import { cellOf } from "./presentation";
 
@@ -38,7 +39,7 @@ export function claimInterval(result: DataAnalysisResult, report: AnalysisReport
     return {
       ...(turn ? { value: -value, low: -high, high: -low } : { value, low, high }),
       none: 0,
-      text: L(`${name}: ${v}, 95% CI [${from}, ${to}]`, `${name}: ${ltr(v)}، فترة الثقة 95% ${ltr(`[${from}, ${to}]`)}`),
+      text: sayLevel(L(`${name}: ${v}, 95% CI [${from}, ${to}]`, `${name}: ${ltr(v)}، فترة الثقة 95% ${ltr(`[${from}, ${to}]`)}`), result),
     };
   };
   const less = (first: string | undefined, second: string | undefined) =>

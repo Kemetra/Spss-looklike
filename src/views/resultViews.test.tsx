@@ -277,6 +277,18 @@ describe("the drawing to look into", () => {
     }
   });
 
+  it("says in the legend what decides, the interval or p", () => {
+    const view = open("en");
+    expect(screen.getByText(/evidence of a relationship: the interval does not include zero/)).toBeInTheDocument();
+    render(
+      <I18nProvider initialLocale="en">
+        <ModelExplorer view={{ ...view, byP: true }} name="Another model" />
+      </I18nProvider>,
+    );
+    expect(screen.getByText(/evidence of a relationship: p < \.05/)).toBeInTheDocument();
+    expect(screen.getByText(/Not enough evidence: p is not below \.05/)).toBeInTheDocument();
+  });
+
   it("shows the items in the view of the measurement", () => {
     const view = open("ar", "sem");
     fireEvent.click(screen.getByRole("radio", { name: "القياس" }));

@@ -4,6 +4,7 @@ import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
 import { apartName } from "./apartReport";
+import { intervalPercent } from "./chosenSettings";
 import { find, pairCounts, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
@@ -202,6 +203,18 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   for (const drawn of new Set(results.flatMap((r) => (noted(r, "boot_samples") && noted(r, "boot_seed") ? [`${noted(r, "boot_samples")}|${noted(r, "boot_seed")}`] : [])))) {
     const [samples, seed] = drawn.split("|");
     say(L(`The bootstrap intervals rest on ${samples} random samples with the seed ${seed}, so the same data give the same numbers every time.`, `تستند فترات الثقة بإعادة المعاينة (Bootstrap) إلى ${samples} عينة عشوائية ببداية ثابتة ${ltr(seed)}، ولذلك تعطي البيانات نفسها الأرقام نفسها في كل مرة.`));
+  }
+  // A setting that was changed belongs in the method, with the result it was changed for.
+  for (const [asked, sentence] of [
+    [(r: DataAnalysisResult) => intervalPercent(r) !== 95, (r: DataAnalysisResult) => L(`The confidence level of the intervals was ${intervalPercent(r)}%`, `كان مستوى فترات الثقة ${ltr(`${intervalPercent(r)}%`)}`)],
+    [(r: DataAnalysisResult) => r.details?.corrected === true, () => L("The bootstrap intervals were corrected for bias (Efron, 1987)", `صُححت فترات الثقة بإعادة المعاينة من التحيز ${ltr("(Efron, 1987)")}`)],
+    [(r: DataAnalysisResult) => r.details?.oneSided === true, () => L("The tests of the paths were one-sided", "كانت اختبارات المسارات من طرف واحد")],
+    [(r: DataAnalysisResult) => r.details?.factorScheme === true, () => L("PLS-SEM used the factor weighting scheme", `استُخدم في ${ltr("PLS-SEM")} مخطط العوامل للأوزان ${ltr("(Factor weighting)")}`)],
+  ] as const) {
+    for (const said of new Set(results.filter(asked).map(sentence))) {
+      const those = [...new Set(results.filter((r) => asked(r) && sentence(r) === said).map((r) => about(r, locale)).filter(Boolean))].join(L("; ", "؛ "));
+      say(`${said}${those && ` (${those})`}.`);
+    }
   }
   for (const matters of new Set(results.flatMap((r) => (r.matters != null ? [r.matters] : [])))) {
     const those = [...new Set(results.filter((r) => r.matters === matters).map((r) => about(r, locale)).filter(Boolean))].join(L("; ", "؛ "));

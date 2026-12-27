@@ -1,3 +1,4 @@
+import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
 import { changeTable, isModeratedMediation } from "./moderatedMediation";
 import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
@@ -438,9 +439,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [from, by, to] = row.label.names;
       byP(cell(changes, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`), ...ci(changes, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", cell(changes, i, "b")), part("t", "t", cell(changes, i, "t")));
     });
-    indirect?.rows.forEach((row, i) =>
-      byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }),
-    );
+    indirect?.rows.forEach((row, i) => {
+      const found = { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together };
+      const [b, p] = [cell(indirect, i, "b"), intervalDecides(result) ? null : chanceIn(result, "pls_indirect_boot", row.label.key)];
+      if (p === null) byInterval(indirect, i, "boot_low", "boot_high", found);
+      else byP(p, { ...found, sign: signOf(b), ...ci(indirect, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b));
+    });
     groups?.rows.forEach((row, i) =>
       byP(cell(groups, i, "p_holm"), { key: `group:${row.label.key}`, names: [...row.label.names, result.group ?? ""], main: false, label: L(`Difference between the groups in: ${route(row.label.names)}`, `الفرق بين المجموعتين في: ${route(row.label.names)}`) }, part(L("difference", "الفرق"), "b", cell(groups, i, "difference"))),
     );
@@ -453,7 +457,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const path = { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), directions: together };
       // The interval from repeated samples holds for answers that are not normal, and the usual P does not.
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(direct, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(direct, i, "boot_low", "boot_high", path, "beta");
       else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ["boot_low", "boot_high"]) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
     });
@@ -467,7 +471,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
       const pair = { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), directions: together };
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(joined, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(joined, i, "boot_low", "boot_high", pair, "r");
       else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ["boot_low", "boot_high"]) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
@@ -896,7 +900,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const b = cell(t, 0, "diff");
     byP(cell(t, 0, "p"), { key: "answer", names: [factor, outcome], label: L(`${quote(outcome)} when ${quote(factor)} is ${to} instead of ${from}`, `${quote(outcome)} عندما يكون ${quote(factor)} ${to} بدلًا من ${from}`), sign: signOf(b), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part(L("difference", "الفرق"), "b", b), part("t", "t", cell(t, 0, "t")));
   }
-  return out;
+  return sayLevelIn(out, result);
 }
 
 const FILLERS = new Set(["متوسط", "درجه", "درجات", "محور", "مجموع", "كلي", "كليه", "في", "من", "علي", "الي", "عن", "mean", "average", "score", "total", "scale", "of", "the", "and", "in", "to", "a"]);

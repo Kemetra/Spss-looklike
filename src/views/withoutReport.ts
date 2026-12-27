@@ -1,3 +1,4 @@
+import { sayLevelIn } from "./chosenSettings";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { formatNumber, formatP, rowName } from "./analysisReport";
@@ -130,7 +131,7 @@ export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult,
   const numbers = (r?: Row) => [r?.value ?? null, ...(tested ? [r?.interval ? null : (r?.p ?? null), null] : [])];
   const chance = rows[0].before.interval ? t.interval : locale === "ar" ? "القيمة الاحتمالية" : "p";
   const heads = (who: string) => [who, ...(tested ? [chance, t.verdict] : [])];
-  return {
+  const compared: AnalysisReport = {
     ...report,
     paragraphs: [
       ...(tested ? [changed.length === 0 ? t.same : t.changed(changed.map((r) => r.before.name).join(locale === "ar" ? "، " : ", "))] : []),
@@ -145,4 +146,5 @@ export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult,
       },
     ],
   };
+  return sayLevelIn(compared, all);
 }
