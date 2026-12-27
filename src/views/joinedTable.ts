@@ -56,9 +56,11 @@ export function tablesShared(sources: Source[]): TableChoice[] {
     const n = seen.get(id) ?? 0;
     seen.set(id, n + 1);
     const alone = ofKind(first, id).length === 1;
+    // The arrows from one axis to its parts are never put beside those of another axis.
+    const any = alone && id !== "sem_parts";
     const at = others.map((s) => {
       const same = ofKind(s, id);
-      return (alone && same.length === 1 ? same[0] : same.find((x) => x.t.about === t.about))?.i ?? -1;
+      return (any && same.length === 1 ? same[0] : same.find((x) => x.t.about === t.about))?.i ?? -1;
     });
     return at.includes(-1) ? [] : [{ key: alone ? id : `${id}#${n}`, title: plain(t), at: [i, ...at] }];
   });
