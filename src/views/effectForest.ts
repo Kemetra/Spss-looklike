@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
+import { intervalPercent } from "./chosenSettings";
 import { cell, find } from "./findings";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
@@ -78,7 +79,9 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
         any = true;
         const family = s.family === "pearson" && result.method !== "pearson" && s.table === "correlation_pairs" ? result.method : s.family;
         const none = family === "odds" ? 1 : 0;
-        const name = nameOf(result, family, r.label.names);
+        // An interval of another level would look like the others, so its name says it.
+        const percent = intervalPercent(result);
+        const name = `${nameOf(result, family, r.label.names)}${percent === 95 ? "" : ` (${percent}%)`}`;
         const rows = found.get(family) ?? [];
         // The same analysis saved twice stands here once.
         if (rows.some((x) => x.name === name && x.value === value && x.low === low && x.high === high)) return;
