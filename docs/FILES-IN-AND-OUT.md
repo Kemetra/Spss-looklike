@@ -92,9 +92,9 @@ The limits are 100 MB, 200,000 rows, 1,000 columns and 5 million cells. Three ma
 
 | File | Before | Now, work from before | Now, a new file |
 |---|---|---|---|
-| CSV, 150,000 rows and 33 columns, 22 MB | 2.3 s, 398 MB | 2.4 s, 402 MB | 2.5 s, 430 MB |
-| Excel, 25,000 rows and 40 columns, 5 MB | 1.0 s, 96 MB | 1.0 s, 97 MB | 1.0 s, 97 MB |
-| SPSS, 150,000 rows and 33 columns, 42 MB | 3.7 s, 475 MB | 3.8 s, 482 MB | 4.0 s, 496 MB |
+| CSV, 150,000 rows and 33 columns, 22 MB | 2.4 s, 398 MB | 2.6 s, 403 MB | 2.7 s, 431 MB |
+| Excel, 25,000 rows and 40 columns, 5 MB | 1.0 s, 97 MB | 1.1 s, 98 MB | 1.2 s, 97 MB |
+| SPSS, 150,000 rows and 33 columns, 42 MB | 4.2 s, 475 MB | 4.4 s, 482 MB | 4.5 s, 496 MB |
 
 Each is the time to open and the most memory that was in use. As work from before, every number, word and label is the same as in the version before. The SPSS file was saved again in 0.8 s.
 
