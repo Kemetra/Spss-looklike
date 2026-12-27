@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "../views/analysisChoices";
+import { ENGINE } from "../views/engineRules";
 import { DataTodayContext, type DataToday, type FileNow } from "../views/filesNow";
 import type { AnalysisItem } from "../views/outputs";
 import type { Touched } from "../views/touched";
@@ -17,7 +18,7 @@ afterEach(cleanup);
 const source = { type: "file", path: "/f.xlsx" } as const;
 const work = (sha256: string, preparation: Preparation = NO_PREPARATION) => ({ source, fileName: "f.xlsx", sheet: null, encoding: null, sha256, columns: ["age", "q1", "q2"], choices: NO_CHOICES, preparation }) as unknown as SavedSession;
 const item = (id: string, sha256: string, preparation?: Preparation): AnalysisItem => ({
-  id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { fileName: "f.xlsx", sheet: null, fileSha256: sha256 },
+  id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { analysis: "descriptives", engine: ENGINE, fileName: "f.xlsx", sheet: null, fileSha256: sha256 },
   made: { work: work(sha256, preparation), request: { variables: ["V1"], categories: [], missingCodes: [], theories: [], outcome: null, group: null }, followUp: null },
 }) as unknown as AnalysisItem;
 const open = (sha256: string) => ({ data: { fileName: "f.xlsx", sheet: null, encoding: null, sha256, rows: 10 } as unknown as DatasetSummary, source, offer: null, busy: null }) as unknown as ReturnType<typeof useDataAnalysis>;
@@ -133,4 +134,18 @@ it("says at the result itself which decisions are others now", () => {
   rerender(within(<OldNumbers item={old} data={null} />, { sha256: "b", contents: null, rows: 3 }, () => work("a", now)));
   expect(container.textContent).not.toContain("you decided");
   expect(buttons()).toEqual(["Calculate again"]);
+});
+
+it("marks a result that older rules calculated, and offers to calculate it again only where its numbers can differ", () => {
+  const by = (analysis: string, engine: number) => ({ ...item("1", "a"), result: { ...item("1", "a").result, analysis, engine } }) as AnalysisItem;
+  const now = () => work("a");
+  const { container, rerender } = render(within(<OldNumbers item={by("sem", 5)} data={null} />, null, now));
+  expect(container.textContent).toContain(`by other rules (rules 5, today ${ENGINE})`);
+  fireEvent.click(screen.getByText("Calculate again"));
+  expect(again).toHaveBeenLastCalledWith([by("sem", 5)]);
+  rerender(within(<OldNumbers item={by("regression", 5)} data={null} />, null, now));
+  expect(container.textContent).toContain("changes none of these numbers");
+  expect(buttons()).toEqual([]);
+  rerender(within([by("sem", 5), by("regression", 5)].map((i, k) => <OldMark key={k} item={i} />), null, now));
+  expect(screen.getAllByRole("img")).toHaveLength(1);
 });
