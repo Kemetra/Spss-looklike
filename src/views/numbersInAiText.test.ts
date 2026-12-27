@@ -4,7 +4,7 @@ import { buildReport } from "./analysisReport";
 import { NO_OWNERS, ownersIn } from "./numbersInAiText";
 import { placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { FITTING, itemOf, MARKED, OPEN, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TOLD, type Locale } from "./testData/sentences";
+import { AIMED, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TOLD, type Locale } from "./testData/sentences";
 
 /** Invented: trust B = 0.41, p = .003, and workload B = -0.18, p = .271. */
 function invented(locale: Locale): AnalysisItem[] {
@@ -77,6 +77,32 @@ describe("a number in a text of the assistant", () => {
     expect(read(text)).toEqual({ wrong: [], open });
   });
 
+  it.each(AIMED)("belongs to what is acted upon, in %s: %s", (ids, right, wrong) => {
+    expect(readIn(ids, right)).toEqual(NO_OWNERS);
+    const found = readIn(ids, wrong);
+    expect(found.wrong.length + found.open.length).toBeGreaterThan(0);
+  });
+  it.each(NOT_AIMED)("does not belong to another name behind it, in %s: %s", (ids, text) => {
+    expect(readIn(ids, text)).toEqual(NO_OWNERS);
+  });
+  it.each([
+    ["mediation", "Trust (B = 0.475) predicted workload and commitment."],
+    ["mediation", "Trust came first (B = 0.182), and in the next model workload (B = 0.137) predicted commitment."],
+    ["mediation", "كان معامل الثقة (ب = 0.475) وعبء العمل معروفا."],
+    ["mediation", "The direct effect of trust on commitment was 0.475 (p < .001), and the indirect effect through workload was 0.025, 95% CI [-0.005, 0.073]."],
+  ])("may be said of several names, in %s: %s", (ids, text) => {
+    expect(readIn(ids, text)).toEqual(NO_OWNERS);
+  });
+  it("is not the one that is called B", () => {
+    const names = { "Mean ease": "Version A rating", "Mean interaction": "Version B rating", "Mean satisfaction": "Intention to buy" };
+    expect(ownersIn("The B for version A rating (0.476) was larger than that for version B rating (0.137).", [itemOf("regression", resultOf("regression", "en", names))], "en")).toEqual(NO_OWNERS);
+  });
+  it("does not belong to a name that the sentence rules out", () => {
+    expect(readIn("manova", "The strongest effect of study year, F(2, 117) = 5.89, was not on trust, which hardly differed, F(2, 117) = 0.97.")).toEqual(NO_OWNERS);
+  });
+  it("is no end of an interval where it has the letter of a test", () => {
+    expect(readIn("outcomes_two", "Maths did not differ (t = -0.51).").open).toEqual(["t = -0.51"]);
+  });
   it("is found behind signs of style and as a number without its minus", () => {
     expect(read("**Workload** had an effect (B = **0.41**).").wrong).toEqual(["B = 0.41"]);
     expect(read("A higher trust went with a commitment that was lower by 0.18.").open).toEqual(["0.18"]);

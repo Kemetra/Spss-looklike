@@ -56,10 +56,16 @@ export function ownersIn(text: string, items: AnalysisItem[], locale: "ar" | "en
 interface Cell {
   value: number;
   ofP: boolean;
+  /** An end of an interval, which is no t, F or B itself. */
+  isEnd: boolean;
+  /** The first and the last name of a way through another column. */
+  outer: Set<string>;
   /** The names that it belongs to, in each way they can be told; an empty one for a line of a whole model. */
   ways: Set<string>[];
   /** What these act on, which a text may leave out. */
   target: Set<string>;
+  /** The same, or what a whole model explains. */
+  aim: Set<string>;
   /** Names that may stand beside it and change nothing. */
   neutral: Set<string>;
   /** What the whole analysis is about, which a text need not say again. */
@@ -75,6 +81,8 @@ interface Cell {
 const CHECKS = /levene|normal|shapiro|homogen|mauchly|spheric/;
 /** A sentence about what a test assumes. */
 const isOfChecks = (read: string) => ASSUMPTION.test(read) || /varianc|spheric|assumption|تباين|كرويه|افتراض/.test(read);
+/** Tables with one line for each outcome, which say what the whole model explains of it. */
+const isOfModel = (table: string) => table === "model_fit" || table.endsWith("_r2");
 const isP = (key: string) => /^p(?:_|$)/.test(key);
 const isWithin = (some: Iterable<string>, all: ReadonlySet<string>) => [...some].every((x) => all.has(x));
 const isSame = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && isWithin(a, b);
@@ -94,7 +102,7 @@ function cellsOf(item: AnalysisItem, { id }: Names): Cell[] {
       // The effect at one value of the moderator is that of the factor.
       const own = place ? place.names.map(ids) : [ids(t.id === "conditional" ? [r.model?.focal] : row.label.names)];
       const to = place?.to ? id(place.to) : null;
-      const target = t.id === "model_fit" || t.id.endsWith("_r2") ? new Set<string>() : to !== null ? new Set([to]) : ids(place ? place.implied : (t.subject?.names ?? [r.outcome]));
+      const target = isOfModel(t.id) ? new Set<string>() : to !== null ? new Set([to]) : ids(place ? place.implied : (t.subject?.names ?? [r.outcome]));
       // The line "Male" is that of gender, where the only other answer is "Female".
       const [only] = own[0];
       const ofFactor = t.columns.some((c) => c.key === "b") && own[0].size === 1 && factors.has(only) ? [new Set([factors.get(only)!])] : [];
@@ -109,7 +117,8 @@ function cellsOf(item: AnalysisItem, { id }: Names): Cell[] {
       if (typeof value !== "number") return [];
       const { key, names } = t.columns[c];
       const all = key === "w_value" ? [ids([r.model?.moderator])] : ways.map((w) => new Set([...w, ...names.map(id)]));
-      return [{ ...rest, value, ofP: isP(key), ways: all, target: all.some((w) => isWithin(target, w)) ? new Set() : target, neutral: new Set([...ids([r.group, r.second, all[0].size > 1 ? r.model?.moderator : null]), ...levels]), known: ids([r.outcome, r.model?.focal, ...(rest.kind === "indirect" && r.model?.mediators?.length === 1 ? r.model.mediators : [])]), apart }];
+      const onto = all.some((w) => isWithin(target, w)) ? new Set<string>() : target;
+      return [{ ...rest, value, ofP: isP(key), isEnd: /_(?:low|high)$/.test(key), outer: rest.kind === "indirect" ? ids([row.label.names[0], row.label.names.at(-1)]) : new Set(), ways: all, target: onto, aim: isOfModel(t.id) ? ways[0] : onto, neutral: new Set([...ids([r.group, r.second, all[0].size > 1 ? r.model?.moderator : null]), ...levels]), known: ids([r.outcome, r.model?.focal, ...(rest.kind === "indirect" && r.model?.mediators?.length === 1 ? r.model.mediators : [])]), apart }];
     }),
   );
 }
@@ -134,8 +143,8 @@ const bareIn = (read: string, equations: Equation[]) =>
     .filter((b) => !equations.some((e) => b.from < e.to && b.to > e.from));
 
 /** "Lower by 0.18" is a right way to write -0.18. */
-const isIn = (e: Read, { value, ofP }: Cell) => {
-  if (e.statistic !== null && ofP !== (e.statistic === "p")) return false;
+const isIn = (e: Read, { value, ofP, isEnd }: Cell) => {
+  if (e.statistic !== null && (isEnd || ofP !== (e.statistic === "p"))) return false;
   const ways = [value, ...(e.statistic === null && e.value > 0 ? [-value] : []), ...(e.statistic === "r2" ? [value / 100] : [])];
   return ways.some((x) => isNumber(e as Equation, x));
 };
@@ -166,6 +175,9 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boole
   if (cell.kind === "check" && !isOfChecks(read)) return false;
   if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
   if (kinds.length === 0 && cell.kind === "indirect" && !ROUTES.test(read)) return false;
+  // "Commitment had an effect on trust" is not the effect of trust on commitment, and "trust (B = 0.48) predicted workload" is another one.
+  const isAny = (names: Set<string>, of: Set<string>) => [...names].some((n) => of.has(n));
+  if (isAny(beside.by, cell.target) || isAny(beside.through, cell.outer) || (cell.aim.size > 0 && beside.goal.size > 0 && !isAny(beside.goal, cell.aim))) return false;
   const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
   if (!told) return !cell.isOneOfMany;
   const own = without(told, cell.target);
@@ -173,14 +185,13 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boole
   if (cell.ways[0].size === 0) return !isApart || new Set(cell.apart.map((names) => [...names].join())).size === 1;
   const way = cell.ways.find((w) => [...own].some((n) => w.has(n)) && isWithin(isApart ? own : without(own, cell.neutral), w));
   if (!way) return false;
-  // "Commitment had an effect on trust" is not the effect of trust on commitment.
-  const isAny = (names: Set<string>, of: Set<string>) => [...names].some((n) => of.has(n));
-  if (isAny(beside.by, cell.target) || (cell.target.size > 0 && !isAny(beside.onto, cell.target) && isAny(beside.onto, way))) return false;
   const rest = without(without(way, own), cell.known);
   // "Nurses differed from technicians (p = .006) and from doctors (p = .020)": both are pairs with the nurses.
   const first = [...all].find((n) => cell.apart.some((names) => names.has(n)));
   if (cell.kind === "pair" && !EACH_OTHER.test(read) && first !== undefined && rest.size > 0 && !own.has(first) && !rest.has(first)) return false;
-  return isWithin(rest, all) && (rest.size === 0 || !isApart || CHANGING.test(read));
+  // "Trust predicted commitment" is not told of the line of trust and workload together.
+  const isMore = (cell.kind === "indirect" ? rest : without(way, own)).size > 0;
+  return isWithin(rest, all) && (!isMore || !isApart || CHANGING.test(read));
 }
 
 /** Finds numbers that stand in a line of something else than the words beside them say. `open`: what the check above could not decide. */

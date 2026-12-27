@@ -37,7 +37,7 @@ export interface Place {
   kind: "check" | "pair" | "direct" | "indirect" | "total" | null;
 }
 /** The columns of a path stand in its order. */
-const isPath = (at: string) => /^(?:finding\|(?:path|indirect):|pls_paths|pls_indirect|sem_paths|sem_indirect|sem_total)/.test(at);
+const isPath = (at: string) => /^(?:finding\|(?:path|indirect):|pls_paths|pls_indirect|sem_paths|sem_indirect|sem_total|joint_paths)/.test(at);
 const endOf = (at: string, { names, implied }: About) => implied[0] ?? (isPath(at) ? (names[0][names[0].length - 1] ?? null) : null);
 /** By the name of the table and of the line. */
 export const kindOf = (at: string): Place["kind"] => (/levene/.test(at) ? "check" : /^(?:games_howell|tukey|scheffe|dunn|repeated_pairs|signed_rank_pairs|adjusted_pairs)\|/.test(at) ? "pair" : /total_effect|sem_total(?!_ind)/.test(at) ? "total" : /indirect/.test(at) ? "indirect" : /direct_effect/.test(at) ? "direct" : null);

@@ -142,7 +142,19 @@ export function wordsOfName(tokens: string[]): string[][] {
   const bare = tokens.map((w) => alias(w.replace(/^ال(?=\p{L}{3})/u, "")));
   const mark = markOf(tokens);
   const own = bare.filter((w, i) => (mark && i === bare.length - 1) || ((w.length > 1 || /\p{N}/u.test(w)) && !FILLERS.has(w)));
-  return (own.length > 0 ? own : bare).map((w) => [...new Set([w, alias(w.replace(ENDINGS, ""))])]);
+  return (own.length > 0 ? own : bare).map(formsOfPart);
+}
+export const formsOfPart = (word: string) => [...new Set([word, alias(word.replace(ENDINGS, ""))])];
+/** A letter inside a name or in front of it, with the word that it stands with: "Vitamin C intake", "Hepatitis B knowledge", "T cells", "attitude to e-learning". */
+export function lettersIn(name: string, tokens: string[]): { at: number; anchor: number; letter: string }[] {
+  const end = markOf(tokens) ? tokens.length - 1 : tokens.length;
+  const counts = (w: string | undefined) => w !== undefined && w.length > 1 && !FILLERS.has(w);
+  return tokens.slice(0, end).flatMap((letter, at) => {
+    if (!/^\p{L}$/u.test(letter) || letter === "و") return [];
+    const isTied = new RegExp(`(?<!\\p{L})${letter}-${tokens[at + 1]}`, "u").test(name);
+    const anchor = !isTied && counts(tokens[at - 1]) ? at - 1 : counts(tokens[at + 1]) ? at + 1 : -1;
+    return anchor < 0 ? [] : [{ at, anchor, letter }];
+  });
 }
 export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));
 /** With these words before it, a name is what its statement is about: "The effect of workload was …", and not "Next to workload the effect was …". */
@@ -171,4 +183,4 @@ export const isReportWord = (word: string) => {
 };
 
 /** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
-export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|(?:ال)?(?:اثر|اثران|اثرين|تاثير|تاثيران|تاثيرين|اثار|تاثيرات) (?:ال)?رئيس\p{L}*|بعد ضبط|\bmain drivers?\b|\b(?:is|are) concerned\b|\bthe picture\b|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|(?<=(?:علاقه|علاقات|درجه|قيمه|اثار|تاثيرات) )(?:ال)?كليه|(?<=عند )جمع|\bin (?:plain|simple|other) words\b|\b(?:simply put|put simply|worth (?:noting|mentioning))\b|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol variables?\b|\bto control for\b|(?<=\b(?:not|to|can|could|may|might|will|would|do|does|did|also|\p{L}{2,}ly) )affect\b/gu;
+export const PHRASES = /°\s?[cf](?!\p{L})|(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|(?:ال)?(?:اثر|اثران|اثرين|تاثير|تاثيران|تاثيرين|اثار|تاثيرات) (?:ال)?رئيس\p{L}*|بعد ضبط|\bmain drivers?\b|\b(?:is|are) concerned\b|\bthe picture\b|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|(?<=(?:علاقه|علاقات|درجه|قيمه|اثار|تاثيرات) )(?:ال)?كليه|(?<=عند )جمع|\bin (?:plain|simple|other) words\b|\b(?:simply put|put simply|worth (?:noting|mentioning))\b|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol variables?\b|\bto control for\b|(?<=\b(?:not|to|can|could|may|might|will|would|do|does|did|also|\p{L}{2,}ly) )affect\b/gu;

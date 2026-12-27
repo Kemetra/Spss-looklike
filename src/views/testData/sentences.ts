@@ -185,6 +185,7 @@ export const FITTING: [number, string, string][] = [
   [2, "welch", "كان متوسط الذكور في الالتزام أعلى قليلًا من متوسط الإناث (م = 3.48 مقابل م = 3.44)."],
   [1, "regression", "Although workload was expected to matter most, the strongest predictor of commitment was trust (B = 0.476, p < .001)."],
   [1, "two_way", "The main effect of gender on commitment was negligible, F(1, 114) = 0.04, p = .841."],
+  [2, "correlations", "Trust (r = .453, p < .001) and workload (r = .232, p = .011) were related to commitment."],
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
@@ -340,6 +341,13 @@ export const OPEN: [string, string][] = [
 export const RIGHT_BUT_OPEN: [string, string][] = [
   ["correlations", "Trust was asked first. Committed people had a mean of M = 3.43 (SD = 0.86)."],
   // One result of several without its name.
+  ["manova", "Trust was not affected by study year; the third variable was, F(2, 117) = 5.89."],
+  ["manova", "Trust was the same in all study years, the test results were not, F(2, 117) = 5.89."],
+  ["manova", "Study year did not affect trust (F(2, 117) = 0.97), but one of the other outcomes (F(2, 117) = 5.89)."],
+  ["manova", "Study year affected trust less, F(2, 117) = 0.97, than the other outcome, F(2, 117) = 5.89."],
+  ["manova", "Study year did not affect trust, F(2, 117) = 0.97, but the results of the students, F(2, 117) = 5.89."],
+  ["manova", "لم تؤثر السنة الدراسية في الثقة (ف = 0.97)، بل في متغير آخر (ف = 5.89)."],
+  ["manova", "لم تؤثر السنة الدراسية في الثقة (ف = 0.97) وأثرت في المتغير التابع الثالث (ف = 5.89)."],
   ["manova", "Trust did not differ by study year, the last outcome did, F(2, 117) = 5.89."],
   ["manova", "Study year affected trust less than the other outcome, F(2, 117) = 5.89."],
   ["manova", "لم تختلف الثقة باختلاف السنة الدراسية، بل المتغير الأخير (ف = 5.89)."],
@@ -524,6 +532,64 @@ export const TOLD: [ids: string, text: string, swap: Swap[]][] = [
   ["regression", "الثقة هي أقوى المتغيرات (0.476)، ثم عبء العمل (0.137).", PREDICTORS_AR],
   ["correlations", "ارتبطت الثقة بالالتزام (0.453) أكثر من ارتباط عبء العمل به (0.232).", PREDICTORS_AR],
   ["anova", "متوسط السنة الثالثة هو الأعلى (3.82)، ومتوسط السنة الأولى هو الأقل (3.24).", YEARS_AR],
+];
+/** The number stands with one name, and the sentence says of another one that it is acted upon. The second text has the number of another outcome. */
+export const AIMED: [ids: string, right: string, wrong: string][] = [
+  ["mediation", "Trust (B = 0.475) predicted commitment.", "Trust (B = 0.182) predicted commitment."],
+  ["mediation", "Only trust (B = 0.475, p < .001) had a significant effect on commitment.", "Only trust (B = 0.182, p = .027) had a significant effect on commitment."],
+  ["mediation", "Trust had a significant (B = 0.182) effect on workload.", "Trust had a significant (B = 0.475) effect on workload."],
+  ["mediation", "Trust, with B = 0.475 and p < .001, influenced commitment.", "Trust, with B = 0.182 and p = .027, influenced commitment."],
+  ["mediation", "With t = 2.23, trust predicted workload.", "With t = 2.23, trust predicted commitment."],
+  ["mediation", "Trust (B = 0.475, p < .001) and workload (B = 0.137, p = .123) predicted commitment.", "Trust (B = 0.182, p = .027) and workload (B = 0.137, p = .123) predicted commitment."],
+  ["mediation", "Trust (B = 0.475), but not workload (B = 0.137), had an effect on the mean commitment score.", "Trust (B = 0.182), but not workload (B = 0.137), had an effect on the mean commitment score."],
+  ["mediation", "Trust (B = 0.475) strengthened commitment.", "Trust (B = 0.182) strengthened commitment."],
+  ["mediation", "Trust (B = 0.475) was a strong predictor of commitment.", "Trust (B = 0.182) was a strong predictor of commitment."],
+  ["mediation", "Trust (B = 0.182) was related to workload.", "Trust (B = 0.475) was related to workload."],
+  ["mediation", "The path from trust (B = 0.182) to workload was tested.", "The path from trust (B = 0.182) to commitment was tested."],
+  ["mediation", "The higher the trust (B = 0.475), the higher the commitment.", "The higher the trust (B = 0.182), the higher the commitment."],
+  ["mediation", "Commitment was predicted by trust (B = 0.475).", "Workload was predicted by trust (B = 0.475)."],
+  ["mediation", "The indirect effect of trust on commitment through workload was B = 0.025.", "The indirect effect of workload on commitment through trust was B = 0.025."],
+  ["mediation", "The indirect effect of trust on commitment via workload was B = 0.025.", "The indirect effect of trust on workload via commitment was B = 0.025."],
+  ["mediation", "تنبأت الثقة (ب = 0.475) بالالتزام.", "تنبأت الثقة (ب = 0.182) بالالتزام."],
+  ["mediation", "أثرت الثقة (ب = 0.475) في الالتزام.", "أثرت الثقة (ب = 0.182) في الالتزام."],
+  ["mediation", "تفسر الثقة (ب = 0.475) الالتزام.", "تفسر الثقة (ب = 0.182) الالتزام."],
+  ["mediation", "كانت الثقة (ب = 0.475) منبئا بالالتزام.", "كانت الثقة (ب = 0.182) منبئا بالالتزام."],
+  ["mediation", "كان المسار من الثقة (ب = 0.182) إلى عبء العمل موجبا.", "كان المسار من الثقة (ب = 0.182) إلى الالتزام موجبا."],
+  ["manova", "Study year (F = 5.89, p = .011) had a significant effect on commitment.", "Study year (F = 5.89, p = .011) had a significant effect on trust."],
+  ["manova", "Study year (F(2, 117) = 5.89, p = .011) affected commitment.", "Study year (F(2, 117) = 5.89, p = .011) affected workload."],
+  ["manova", "The study years differed, F(2, 117) = 5.89, p = .011, in commitment.", "The study years differed, F(2, 117) = 5.89, p = .011, in workload."],
+  ["manova", "أثرت السنة الدراسية (ف = 5.89) في الالتزام.", "أثرت السنة الدراسية (ف = 5.89) في الثقة."],
+  ["route_changed", "Age (B = -0.048) had an effect on workload.", "Age (B = -0.048) had an effect on commitment."],
+  ["route_changed", "Trust predicted commitment (β = .462).", "Trust predicted workload (β = .462)."],
+  ["route_changed", "There was an effect of trust on commitment, β = .462.", "There was an effect of trust on workload, β = .462."],
+  ["regression", "Trust (B = 0.476, p < .001) predicted commitment.", "Trust (B = 0.476, p < .001) predicted workload."],
+  ["moderation", "Trust predicted commitment (B = 0.475).", "Workload predicted commitment (B = -0.011, p = .915)."],
+  ["mediation", "Trust explained workload (R² = .041).", "Trust explained commitment (R² = .041)."],
+  ["mediation", "Trust explained a part of workload (R² = .041).", "Workload (R² = .041) predicted commitment."],
+  ["mediation", "Commitment (R² = .270) was explained by workload.", "Commitment (R² = .270) predicted workload."],
+  ["mediation", "Trust had an effect on the level of commitment (B = 0.475).", "Commitment had an effect on the level of trust (B = 0.475)."],
+  ["mediation", "أثرت الثقة في مستوى الالتزام (ب = 0.475).", "أثر الالتزام في مستوى عبء العمل (ب = 0.137)."],
+  ["mediation", "The indirect effect of trust on commitment through workload was significant (B = 0.025).", "The indirect effect of trust through commitment and workload was B = 0.025."],
+  ["route_changed", "Commitment was predicted by trust (β = .462).", "Workload was predicted by trust (β = .462)."],
+  ["manova", "Commitment was affected by study year (F = 5.89).", "Commitment was affected by study year (F = 5.89 and F = 0.97)."],
+  ["joint_model", "Trust predicted use (β = .532).", "Use predicted trust (β = .532)."],
+  ["route_changed", "For commitment, the effect of trust was β = .462.", "For workload, the effect of trust was β = .462."],
+];
+/** The same words with another name behind the number that is not acted upon. */
+export const NOT_AIMED: [ids: string, text: string][] = [
+  ["mediation", "Trust (B = 0.475) was a stronger predictor of commitment than workload (B = 0.137)."],
+  ["regression", "Trust (B = 0.476) mattered more than workload did."],
+  ["regression", "Trust (B = 0.476) had three times the effect of workload."],
+  ["regression", "Trust (B = 0.476) mattered, so workload is not the only source of commitment."],
+  ["regression", "Unlike trust (B = 0.476), workload had no effect on commitment (B = 0.137)."],
+  ["regression", "The strongest predictor was trust with B = 0.476, the second workload with B = 0.137."],
+  ["regression", "Trust had an effect on commitment (B = 0.476), and workload had none (B = 0.137)."],
+  ["regression", "بخلاف الثقة (ب = 0.476)، لم يؤثر عبء العمل في الالتزام (ب = 0.137)."],
+  ["mediation", "Trust explained 4.1% of the variance in workload."],
+  ["regression", "Workload added little (B = 0.137, p = .126) once trust was in the model (B = 0.476, p < .001)."],
+  ["regression", "Commitment was related to trust (B = 0.476, p < .001)."],
+  ["welch", "There was a difference between people in the female group (M = 3.44 (SD = 0.84)) and people in the male group (M = 3.48 (SD = 0.87))."],
+  ["sem", "Ease predicted interaction weakly and satisfaction strongly (β = .326 and β = .580)."],
 ];
 export const swapped = (text: string, pairs: Swap[]) => {
   const to = new Map(pairs.flatMap(([a, b]) => [[a, b], [b, a]]));
