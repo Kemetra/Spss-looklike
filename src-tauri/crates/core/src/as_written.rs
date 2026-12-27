@@ -193,15 +193,16 @@ fn is_shortened(cell: &str) -> bool {
 /// From this whole number on, 2 to the power of 53, the next one can have the same digits here.
 const INEXACT: f64 = 9_007_199_254_740_992.0;
 
-/// Excel holds 15 digits of a number and writes zeros for the others. Another program can write longer ones.
-fn is_rounded(number: f64) -> bool {
-    if number.abs() < SAFE_BELOW {
-        return false;
-    }
+/// Whether a number has more than 15 digits, and not only zeros after the fourteenth.
+fn is_long(number: f64) -> bool {
+    number.abs() >= SAFE_BELOW && digits_of(number) >= ALL_DIGITS
+}
+
+/// The digits of a number without the zeros at the end.
+fn digits_of(number: f64) -> usize {
     let written = format!("{:e}", number.abs());
     let digits = written.split('e').next().unwrap_or_default();
-    let digits = digits.len() - usize::from(digits.contains('.'));
-    digits == ALL_DIGITS || (digits > ALL_DIGITS && number.abs() >= INEXACT)
+    digits.len() - usize::from(digits.contains('.'))
 }
 
 /// Words that count as an empty cell, such as "NA".
@@ -285,7 +286,7 @@ pub(crate) fn odd(cell: &Data, whole_times: bool) -> Option<(What, f64)> {
             let left = !whole_times && time_text(cell)? != cell_text(cell);
             left.then(|| (What::OldTimes, d.as_f64()))
         }
-        Data::Float(number) => is_rounded(*number).then_some((What::Digits, *number)),
+        Data::Float(number) => is_long(*number).then_some((What::Digits, *number)),
         _ => None,
     }
 }
@@ -293,18 +294,15 @@ pub(crate) fn odd(cell: &Data, whole_times: bool) -> Option<(What, f64)> {
 /// These cells by the columns of the people.
 pub(crate) fn odd_cells(cells: &[Odd], table: &Table) -> Vec<Noted> {
     let mut found: BTreeMap<(usize, What), (String, usize)> = BTreeMap::new();
-    // Where one number has a sixteenth digit, Excel did not write the column, and a zero at the end is a digit.
-    let rounded = cells.iter().filter(|(_, _, what, _)| *what == What::Digits);
-    let mut whole: BTreeSet<usize> = rounded.map(|(_, column, ..)| *column).collect();
-    whole.retain(|column| {
-        let mut cells = table.rows.iter().filter_map(|(_, row)| row.get(*column));
-        cells.any(|c| {
-            let digits = c.trim_start_matches('-');
-            digits.len() > ALL_DIGITS && is_digits(digits) && !digits.ends_with('0')
-        })
-    });
+    // Excel holds 15 digits of a number and writes zeros for the others. Where one number has a sixteenth digit,
+    // another program wrote the column, and a zero at the end is a digit like the others.
+    let is_exact = |what: &What, n: f64| *what == What::Digits && n.abs() < INEXACT;
+    let whole = cells
+        .iter()
+        .filter(|(_, _, what, n)| is_exact(what, *n) && digits_of(*n) > ALL_DIGITS);
+    let whole: BTreeSet<usize> = whole.map(|(_, column, ..)| *column).collect();
     for (row, column, what, number) in cells {
-        if *what == What::Digits && number.abs() < INEXACT && whole.contains(column) {
+        if is_exact(what, *number) && whole.contains(column) {
             continue;
         }
         if let Ok(at) = table.rows.binary_search_by_key(row, |(n, _)| *n) {

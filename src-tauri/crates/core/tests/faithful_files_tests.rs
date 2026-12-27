@@ -1136,7 +1136,14 @@ fn what_excel_cannot_hold_is_told_and_empty_cells_are_not() {
         let whole = 4_111_111_111_111_117.0 + more;
         sheet.write_number(r, 1, whole).unwrap();
         sheet.write_number(r, 2, 2.5e20 * more).unwrap();
+        // Sixteen digits that Excel cut, with one that a person typed again as text.
+        let typed: f64 = format!("31740512345600{r}0").parse().unwrap();
+        match r {
+            4 => sheet.write_string(r, 11, "3174051234560037").unwrap(),
+            _ => sheet.write_number(r, 11, typed).unwrap(),
+        };
     }
+    sheet.write_string(0, 11, "typed").unwrap();
     let plain = Format::new();
     sheet.merge_range(1, 3, 4, 3, "Cairo", &plain).unwrap();
     sheet.merge_range(1, 4, 2, 4, "Giza", &plain).unwrap();
@@ -1147,10 +1154,12 @@ fn what_excel_cannot_hold_is_told_and_empty_cells_are_not() {
     let (_, changes) = look(&path);
     let digits = (What::Digits, "298010112345671000", 4);
     assert_eq!(told(&changes, "card"), [digits]);
+    let digits = (What::Digits, "3174051234560010", 3);
+    assert_eq!(told(&changes, "typed"), [digits]);
     // Of two columns with one name each has its own.
     assert_eq!(told(&changes, "city"), [(What::Merged, "D2:D5", 3)]);
     assert_eq!(told(&changes, "city (2)"), [(What::Merged, "E2:E3", 1)]);
-    assert_eq!(changes.len(), 3);
+    assert_eq!(changes.len(), 4);
 }
 
 /// Four columns of codes in letters: numbers, names that are numbers, codes with a space before them, and two
@@ -1278,7 +1287,7 @@ fn a_space_before_a_code_changes_no_answer() {
     assert_eq!(said, SpssSaved::default());
 
     // SPSS counts 9 as an answer when only " 9" is none, and the other way round.
-    for (here, missing) in [("9", " 9"), (" 9", "9"), ("9", "09")] {
+    for (here, missing) in [("9", " 9"), (" 9", "9"), ("9", "09"), ("٩", "9")] {
         let (data, _, back, said) = there_and_back(&["1", here, "3"], &[], missing);
         assert_eq!(cells(&data, "q"), ["1", here, "3"], "{missing:?}");
         assert_eq!(about(&data, "q").kind, ColumnKind::Text, "{missing:?}");
@@ -1301,10 +1310,29 @@ fn two_codes_that_would_be_one_number_stay_codes() {
     assert_eq!(cells(&data, "q"), ["1", "9", "", "2"]);
     assert_eq!(back, ["1", "9", "09", "2"]);
     assert_eq!(said, SpssSaved::default());
-    // Without such a pair they are numbers, with the name.
+    // The person can say that they are numbers. Then 9 is an answer here and none in the new file.
+    let (data, ..) = there_and_back(&["1", "9", "09", "2"], &[], "09");
+    let key = about(&data, "q").key.clone();
+    let mend = json!({ "type": "numbers", "column": key, "answers": [] });
+    let data = prepared(data, json!({ "mends": [mend] }));
+    assert_eq!(values(&data, "q")[1], Some(9.0));
+    assert_eq!(saved(&data).2.left, ["q"]);
+    // Without such a pair a name stays with its code.
     let (data, _, back, _) = there_and_back(&["1", "7", "09", "2"], &names, "X");
     assert_eq!(cells(&data, "q"), ["1", "7", "Refused", "2"]);
     assert_eq!(back, ["1", "7", "09", "2"]);
+}
+
+#[test]
+fn an_empty_text_that_is_declared_as_missing_is_no_answer() {
+    let names = [("", "Not asked"), ("1", "Yes")];
+    let (data, _, back, said) = there_and_back(&["1", "", "2", ""], &names, "");
+    assert_eq!(cells(&data, "q"), ["Yes", "", "2", ""]);
+    assert_eq!(back, ["1", "", "2", ""]);
+    assert_eq!(said, SpssSaved::default());
+    // Not declared, it is one.
+    let (data, ..) = there_and_back(&["1", "", "2", ""], &names, "X");
+    assert_eq!(cells(&data, "q"), ["Yes", "Not asked", "2", "Not asked"]);
 }
 
 #[test]

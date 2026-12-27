@@ -13,6 +13,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::mend::Mend;
 use crate::output_file::replace;
 use crate::prepare::Origin;
+use crate::responses::latin_digits;
 use crate::table_file::Reading;
 use crate::written_numbers::Commas;
 use ambers::constants::{
@@ -226,12 +227,16 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
             note(What::Decimals, first.clone(), decimals.len());
         }
         let mut named = false;
+        // An empty text can have a name such as "Not asked". Declared as missing, it is no answer.
+        let mut none_is_missing = false;
         if reading.as_written && numbers.is_none() {
             // The codes that have a name, or that mean no answer.
             let declared = missing.into_iter().flatten().filter_map(|m| match m {
                 MissingSpec::StringValue(code) => Some(plain(code, true)),
                 _ => None,
             });
+            let declared: Vec<&str> = declared.collect();
+            none_is_missing = declared.contains(&"");
             let codes: BTreeSet<&str> = words.keys().map(String::as_str).chain(declared).collect();
             // A space before a text counts only where the text is such a code with it or without it.
             for cell in rows.iter_mut().filter_map(|row| row.last_mut()) {
@@ -268,13 +273,13 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                 }
             }
             for (number, cell) in (rows.iter_mut().filter_map(|row| row.last_mut())).enumerate() {
-                // An empty text can have a name such as "Not asked". A code that counts as empty is not that.
+                // A code that counts as empty is no empty text.
                 let is_code = || {
                     own.hidden
                         .binary_search_by_key(&number, |(n, _)| *n)
                         .is_ok()
                 };
-                if cell.is_empty() && reading.as_written && is_code() {
+                if cell.is_empty() && reading.as_written && (none_is_missing || is_code()) {
                     continue;
                 }
                 if let Some(label) = words.get(cell.as_str()) {
@@ -403,7 +408,10 @@ fn is_text(format: &str) -> bool {
 
 /// Whether one of these codes and another text, such as 09 and 9, would be one number.
 fn share_a_number<'a>(codes: &BTreeSet<&'a str>, mut cells: impl Iterator<Item = &'a str>) -> bool {
-    let number = |text: &str| text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+    let number = |text: &str| {
+        let number = latin_digits(text).trim().parse::<f64>().ok();
+        number.filter(|n| n.is_finite())
+    };
     let numbers = codes
         .iter()
         .filter_map(|c| Some((number(c)?.to_bits(), *c)));
@@ -1308,7 +1316,8 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
 
         if !fit {
             saved.missing.push(about.name.clone());
-        } else if !all {
+        } else if !all || (was_text && column.values.iter().flatten().any(is_code)) {
+            // Also when an answer became the number of a missing code, as 9 and 09.
             saved.left.push(about.name.clone());
         }
         let mut values = column.values.clone();
