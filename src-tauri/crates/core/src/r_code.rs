@@ -1035,6 +1035,8 @@ impl<'a> Writer<'a> {
                     ),
                 "item_table.R",
             ),
+            // Where a moderator changes the routes, the script carries the functions of the app.
+            "mediation" if !self.option("moderator").is_empty() => return Ok(None),
             "mediation" | "moderation" => {
                 let mediation = self.mode == "mediation";
                 let focal = &self.option("focal")[0];

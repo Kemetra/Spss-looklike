@@ -103,6 +103,8 @@ export const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
     { table: "effects", column: "b", row: "total_effect", name: ["Total effect", "الأثر الكلي"], range: ["ci_low", "ci_high"] },
     { table: "effects", column: "b", row: "direct_effect", name: ["Direct effect", "الأثر المباشر"], range: ["ci_low", "ci_high"] },
     { table: "indirect", column: "b", name: ["Indirect effect", "الأثر غير المباشر"], range: ["boot_low", "boot_high"] },
+    { table: "mediation_index", column: "b", name: ["Index of moderated mediation", "مؤشر الوساطة المشروطة"], range: ["boot_low", "boot_high"] },
+    { table: "indirect_change", column: "b", name: ["Change of the indirect effect", "تغير الأثر غير المباشر"], range: ["boot_low", "boot_high"] },
   ],
   moderation: [
     { table: "interaction", column: "r2_change", name: ["Added by the interaction", "ما يضيفه التفاعل"], term: "ΔR²", beside: [["p", "p"]] },

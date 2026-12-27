@@ -431,6 +431,16 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   method(
+    "routes",
+    has("conditional_indirect"),
+    L("How do you know that the indirect relationship changes, and not only that it is clear in one group and not in another?", "كيف عرفت أن العلاقة غير المباشرة تتغير، وليس فقط أنها واضحة عند بعض الناس وغير واضحة عند غيرهم؟"),
+    stats,
+    [
+      L("One test compares the values with each other. An interval without zero beside one with zero is no such test.", "اختبار واحد يقارن القيم ببعضها. أما وجود فترة ثقة خالية من الصفر بجانب فترة تشمله فليس اختبارًا لذلك."),
+      L("The reason in theory for this moderator and for the arrows that it changes, decided before the analysis.", "السبب النظري لاختيار هذا المتغير المعدِّل والأسهم التي يغيّرها، قبل إجراء التحليل."),
+    ],
+  );
+  method(
     "moderation",
     kind("moderation"),
     L("What does the interaction mean in plain words?", "ماذا يعني التفاعل بكلمات بسيطة؟"),

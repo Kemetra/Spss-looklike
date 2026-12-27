@@ -2,10 +2,10 @@ import React from "react";
 import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { detailsText } from "../i18n/details";
-import { NO_CHOICES, SPSS_WAY, detailsAsked, hasDetails, isDrawn, isSeedWrong, type Choices } from "./analysisChoices";
+import { NO_CHOICES, SPSS_WAY, detailsAsked, hasDetails, isDrawn, isSeedWrong, type Choices, type ModelInUse } from "./analysisChoices";
 import { DEFAULT_SEED, LEVELS } from "./chosenSettings";
 
-type Part = { choices: Choices; change: (patch: Partial<Choices>) => void };
+type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Partial<Choices>) => void };
 
 /** Loadings that people usually hide, in hundredths. */
 const HIDDEN = [30, 40, 50];
@@ -15,11 +15,12 @@ const { manySamples, level, corrected, seed, oneSided, factorScheme, aroundMean,
 const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, aroundMean, contrasts };
 
 /** Closed until someone needs it: what most people leave as it is. */
-export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
+export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
   const { locale } = useI18n();
   const t = detailsText[locale];
   const { kind } = choices;
-  const asked = detailsAsked(choices);
+  const { changer, mediators } = model ?? choices;
+  const asked = detailsAsked(choices, { changer, mediators });
   const [open, setOpen] = React.useState(asked);
   if (!hasDetails(choices)) return null;
   const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: t.hide };
@@ -50,7 +51,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           <span id="da-levels-hint" className="sheet-meta">{t.levelsHint}</span>
         </div>
       )}
-      {kind === "moderation" && (
+      {(kind === "moderation" || (kind === "mediation" && changer !== "")) && (
         <fieldset className="da-question">
           <legend>{t.probe}</legend>
           {[false, true].map((v) => (
@@ -61,7 +62,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           ))}
         </fieldset>
       )}
-      {kind === "mediation" && choices.mediators.length > 1 && (
+      {kind === "mediation" && changer === "" && mediators.length > 1 && (
         <>
           <label className="da-check">
             <input type="checkbox" checked={choices.contrasts} aria-describedby="da-contrasts" onChange={(e) => change({ contrasts: e.target.checked })} />

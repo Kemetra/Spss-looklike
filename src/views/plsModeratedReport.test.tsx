@@ -115,11 +115,12 @@ describe("an axis that changes an arrow", () => {
     const leads = (text: string) => findingsFor(all, text).map((f) => f.key.split(":")[0]);
     const mediates = [
       "Support mediates the relationship between Ease and Loyalty", "Ease affects Loyalty through Support", "Ease and Support affect Loyalty", "Support يتوسط العلاقة بين Ease و Loyalty", "The independent variable Ease affects the dependent variable Loyalty through Support",
-      "Organizational change in Ease affects Loyalty through Support", "تؤثر Ease في Loyalty من خلال Support",
+      "Organizational change in Ease affects Loyalty through Support", "تؤثر Ease في Loyalty من خلال Support", "لا يختلف أثر Ease عن أثر Support في Loyalty", "يوجد أثر لكل من Ease و Support على Loyalty",
     ];
     for (const text of mediates) expect(leads(text), text).toEqual(["indirect"]);
     const changes = [
       "Support moderates the relationship between Ease and Loyalty", "The effect of Ease on Loyalty depends on Support", "Support influences the relationship between Ease and Loyalty", "Support buffers the effect of Ease on Loyalty", "The effect of Ease on Loyalty varies with Support",
+      "Support has an effect on the relationship between Ease and Loyalty", "The higher the Support, the stronger the relationship between Ease and Loyalty", "The effect of Ease on Loyalty is contingent on Support", "يوجد دور لـ Support في تعديل العلاقة بين Ease و Loyalty", "يعتمد أثر Ease في Loyalty على Support",
       "Support يعدّل العلاقة بين Ease و Loyalty", "تختلف علاقة Ease بـ Loyalty حسب Support", "يؤثر Support على العلاقة بين Ease و Loyalty", "يوجد أثر للتفاعل بين Ease و Support على Loyalty", "يعزز Support العلاقة بين Ease و Loyalty", "يزيد Support من قوة العلاقة بين Ease و Loyalty",
     ];
     for (const text of changes) expect(leads(text), text).toEqual(["moderation"]);

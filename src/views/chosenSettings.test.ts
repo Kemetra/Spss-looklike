@@ -15,7 +15,7 @@ import results from "./testData/sampleResults.json";
 /** The settings of a model that a person can change, from the choice to the words of the result. */
 
 const saved = results as unknown as Record<string, DataAnalysisResult>;
-const MODELS = ["mediation", "moderation", "pls", "sem", "cfa", "route_contrasts", "around_mean"];
+const MODELS = ["mediation", "moderation", "pls", "sem", "cfa", "route_contrasts", "around_mean", "route_changed", "route_changed_twice", "route_two_groups"];
 const withSettings = (name: string, details: Details): DataAnalysisResult => ({ ...saved[name], details: { ...saved[name].details, ...details } });
 const chosen = (kind: string, patch: Partial<Choices>) => ({ ...NO_CHOICES, kind, ...patch }) as Choices;
 const words = (result: DataAnalysisResult, locale: "ar" | "en") => {

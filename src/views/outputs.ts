@@ -9,7 +9,7 @@ import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
-import { KINDS, contentsOf, inOrder, isObject, isModerations, isParts, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, contentsOf, inOrder, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { NO_FILES, type FilesNow } from "./filesNow";
 
 interface Common {
@@ -163,7 +163,7 @@ function isPreparationRecord(x: unknown): boolean {
 
 /** The parts of a mediation or moderation model; the page cannot show such a result without them. */
 const isModelRecord = (x: unknown) =>
-  isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
+  isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean" && (x.moderates === undefined || isRouteArrows(x.moderates));
 
 /** The constructs and arrows of a PLS-SEM or CB-SEM result. */
 const isStructureRecord = (x: unknown) => {

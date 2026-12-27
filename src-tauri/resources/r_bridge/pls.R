@@ -1,6 +1,6 @@
 # Thesis Studio: structural models of constructs measured by several items (PLS-SEM). Read by
 # analyze_data.R, which defines put(), note(), fail() and the other helpers, and describes the
-# contract with the app. Uses BOOT_SEED, boot_samples() and warn_about_sample() of models.R.
+# contract with the app. Uses BOOT_SEED, INSEPARABLE, boot_samples() and warn_about_sample() of models.R.
 #
 # Written from the published algorithm: Lohmoeller (1989), "Latent Variable Path Modeling with
 # Partial Least Squares", with the path weighting scheme (or the factor scheme) and standardised columns, and from the
@@ -12,7 +12,6 @@
 
 PLS_TOLERANCE <- 1e-7
 PLS_ROUNDS <- 3000L
-INSEPARABLE <- 0.02
 MANY_ROUTES <- 40L
 
 # The parts of the model that never change between samples.

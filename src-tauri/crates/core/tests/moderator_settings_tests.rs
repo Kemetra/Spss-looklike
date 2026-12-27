@@ -101,3 +101,43 @@ fn the_product_its_slopes_and_htmt_follow_the_settings() {
         "bc_low",
     );
 }
+
+#[test]
+fn a_mediation_that_changes_follows_the_settings() {
+    let Some(r) = find_rscript_executable(None) else {
+        return;
+    };
+    let data = answers();
+    let run = |details: Value, moderates: Value| {
+        let request: DataAnalysisRequest = serde_json::from_value(json!({
+            "token": data.summary.token, "analysis": "mediation", "outcome": "V5", "variables": [], "details": details,
+            "model": { "focal": "V1", "mediators": ["V6"], "moderator": "V3", "moderates": moderates },
+        }))
+        .unwrap();
+        run_analysis(&data, &request, &r).unwrap()
+    };
+    for (moderates, change) in [
+        (json!(["first"]), "mediation_index"),
+        (json!(["first", "last"]), "indirect_change"),
+    ] {
+        let run = |details| run(details, moderates.clone());
+        let usual = run(json!({}));
+        let surer = run(json!({"level": 99}));
+        let corrected = run(json!({"corrected": true}));
+        let again = run(json!({"seed": 7}));
+        for id in ["conditional_indirect", change] {
+            let of = |r: &DataAnalysisResult, col: &str| column(r, id, col);
+            for (i, low) in of(&usual, "boot_low").iter().enumerate() {
+                assert!(of(&surer, "boot_low")[i] < *low, "{id}");
+                assert!(
+                    of(&surer, "boot_high")[i] > of(&usual, "boot_high")[i],
+                    "{id}"
+                );
+            }
+            for other in [&surer, &corrected, &again] {
+                assert_eq!(of(other, "b"), of(&usual, "b"), "{id}");
+                assert_ne!(of(other, "boot_low"), of(&usual, "boot_low"), "{id}");
+            }
+        }
+    }
+}

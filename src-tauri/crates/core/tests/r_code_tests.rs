@@ -257,6 +257,10 @@ fn larger_models_carry_the_functions_of_the_app() {
     });
     let moderated = json!({"analysis": "pls", "variables": [], "structure": moderated});
     repeats(&data, nothing(), moderated, false);
+    let routes = json!({"focal": "V17", "mediators": ["V18"], "moderator": "V2", "moderates": ["first", "direct"]});
+    let routes =
+        json!({"analysis": "mediation", "outcome": "V19", "variables": [], "model": routes});
+    repeats(&data, nothing(), routes, false);
     let claim = |target: &str, place: u8| json!({"target": target, "sign": 1, "place": place});
     let theory = |a: u8, b: u8| json!({"name": "", "claims": [claim("V17", a), claim("V18", b)], "tiedEqual": false});
     let theories = json!({"analysis": "theories", "outcome": "V19", "variables": ["V17", "V18"], "theories": [theory(1, 2), theory(2, 1)]});

@@ -25,6 +25,7 @@ import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_D
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
+import { ROUTE_ROWS, ROUTE_TABLES, describeRoutes, isModeratedMediation } from "./moderatedMediation";
 import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, productName } from "./plsModeratedReport";
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
@@ -150,6 +151,7 @@ const TABLES: Record<string, Pair> = {
   ...PLS_MORE_TABLES,
   ...PLS_DETAIL_TABLES,
   ...MODERATED_TABLES,
+  ...ROUTE_TABLES,
   ...SHAKE_TABLES,
   ...FURTHER_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
@@ -509,9 +511,9 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     if (fair) return L(fair);
     const own = classicRow(t.id, l, locale) ?? raterRow(t.id, l, locale) ?? moreRow(t.id, l, locale) ?? laterRow(t.id, l, locale) ?? surveyRow(result, t.id, l, locale) ?? strongerRow(result, t.id, l, locale) ?? furtherLabel(result, t.id, l, "row", locale);
     if (own) return own;
-    if (l.names.length === 3 && t.id.startsWith("pls_moderation")) return productName(l.names, locale);
+    if (l.names.length === 3 && (t.id.startsWith("pls_moderation") || t.id === "interaction")) return productName(l.names, locale);
     if (l.names.length > 1 && isPrintedPair(t.id)) return l.names.join(" ↔ ");
-    if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
+    if (l.names.length > 1 && (t.id === "indirect" || ROUTE_ROWS.includes(t.id) || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
     if (t.id === "route_contrasts") {
@@ -742,7 +744,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const figures: ReportFigure[] = [];
   const model = result.model;
 
-  if (result.analysis === "mediation" && model) {
+  const routesReport = describeRoutes(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
+  paragraphs.push(...routesReport.paragraphs);
+  figures.push(...routesReport.figures);
+  if (result.analysis === "mediation" && model && !isModeratedMediation(result)) {
     const t = find("indirect");
     // With many routes, one sentence for all the unclear ones: the table has each of them.
     const unclear = t?.rows.filter((row, i) => row.label.names.length > 0 && (at(t, i, "boot_low") ?? 0) <= 0 && (at(t, i, "boot_high") ?? 0) >= 0).length ?? 0;
@@ -1643,7 +1648,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
   if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
@@ -1658,7 +1663,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       );
       const lost = leftOutSamples(result, (s) => ltr(s, locale), [", usually because a group is very small", "، والسبب في العادة أن إحدى المجموعات صغيرة جدًا"]);
       if (lost) footnotes.push(L(lost));
-      footnotes.push(
+      if (!isModeratedMediation(result) || find("effects")) footnotes.push(
         noteNames("partly_standardised").length > 0
           ? L(["Standardised values: in standard deviations of the result, because the factor has only two values.", "القيم المعيارية بوحدة الانحراف المعياري للنتيجة، لأن العامل له قيمتان فقط."])
           : L(["Standardised values: in standard deviations of the factor and the result.", "القيم المعيارية بوحدة الانحراف المعياري للعامل والنتيجة."]),
@@ -1837,7 +1842,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     : map
       ? [map.nodes[map.focal].name, outcome].join(comma)
       : model
-    ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
+    ? [model.focal, ...model.mediators, ...(model.moderator ? [model.moderator] : []), outcome].join(comma)
     : result.analysis === "shake" && result.shake
       ? shakeAbout(result).join(comma)
     : scale?.name
