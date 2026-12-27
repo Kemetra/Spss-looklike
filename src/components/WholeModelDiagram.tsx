@@ -72,7 +72,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
           if (!outside(where[i])) {
             return (
               <g key={i} className="path-box model-item" transform={`translate(${boxes[i][0] - LIST / 2} ${cy + BOX.h / 2 + 4})`}>
-                <rect x={0.5} y={0.5} width={LIST - 1} height={list.length * LINE + 7} rx={6} />
+                <rect x={0.5} y={0.5} width={LIST - 1} height={list.length * LINE + 7} rx={3} />
                 {list.map((item, k) => {
                   const y = 4 + (k + 0.5) * LINE;
                   return (
@@ -104,7 +104,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
                       {item.text}
                     </text>
                     <g className="path-box model-item">
-                      <rect x={edge + 0.5} y={itemY(k) - high / 2 + 0.5} width={ITEM.w - 1} height={high - 1} rx={4} />
+                      <rect x={edge + 0.5} y={itemY(k) - high / 2 + 0.5} width={ITEM.w - 1} height={high - 1} rx={3} />
                       <Words text={item.name} x={edge + (ar ? ITEM.w - 8 : 8)} y={itemY(k)} room={ITEM.room} size={12.5} side={ar ? "right" : "left"} />
                     </g>
                   </React.Fragment>
