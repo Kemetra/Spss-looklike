@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ArrowLeft, ArrowRight, Expand, Maximize, Minus, Plus, RotateCcw, Shrink, X } from "lucide-react";
+import { ClaimMark } from "../ClaimMark";
 import { Mixed } from "../Mixed";
 import { useI18n } from "../../i18n";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
@@ -28,23 +29,31 @@ function shortNames(names: string[], letters: number): string[] {
   return chosen.map((n) => (n.length > letters ? `${n.slice(0, letters - 3).trimEnd()}…${n.slice(-2)}` : n));
 }
 
-/** An estimate with its interval on a line, and where zero is. */
-const Interval: React.FC<{ of: Estimate; clear: boolean }> = ({ of, clear }) => {
-  if (of.value === null || !of.low || !of.high) return null;
-  const [from, to] = [Math.min(0, of.low.value), Math.max(0, of.high.value)];
-  const pad = (to - from) * 0.08;
-  const x = (v: number) => ((v - from + pad) / (to - from + 2 * pad)) * 240;
-  return (
-    <svg className="xp-interval" viewBox="0 0 240 40" aria-hidden="true">
-      <line x1={x(0)} x2={x(0)} y1={2} y2={26} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="4 3" />
-      <path d={`M${x(of.low.value)} 14H${x(of.high.value)}M${x(of.low.value)} 9v10M${x(of.high.value)} 9v10`} stroke="var(--mark)" strokeWidth={2} fill="none" />
-      <circle cx={x(of.value)} cy={14} r={5.5} fill={clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
-      <text x={x(0)} y={38} textAnchor="middle" fontSize={12} fill="var(--text-muted)">
-        0
-      </text>
-    </svg>
-  );
+/** Where the interval of an estimate stands. Null: it was not calculated. */
+const apart = ({ low, high }: Estimate) => (low && high ? low.value > 0 || high.value < 0 : null);
+
+/** An estimate with its interval, as it is drawn under the first sentence of a result. */
+const Interval: React.FC<{ of: Estimate }> = ({ of: { value, low, high } }) => {
+  if (value === null || !low || !high) return null;
+  // The signs before and after keep the line from left to right on an Arabic page.
+  return <ClaimMark claim={{ value, low: low.value, high: high.value, none: 0, text: `\u200e95% CI [${low.text}, ${high.text}]\u200e` }} />;
 };
+
+/** A box with a line in a file, where the paper is white. On the ground of the page it stands without one. */
+const ItemBox: React.FC<Box> = ({ x, y, w, h }) => (
+  <>
+    <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={3} fill="var(--surface-paper)" stroke="var(--border-strong)" />
+    <rect data-screen="" x={x - w / 2} y={y - h / 2} width={w} height={h} rx={3} fill="var(--surface-paper)" stroke="var(--surface-paper)" />
+  </>
+);
+
+/** What stands behind a number, so that no line runs through it: paper in a file, the ground on the page. */
+const Behind: React.FC<Box> = ({ x, y, w, h }) => (
+  <>
+    <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={3} fill="var(--surface-paper)" />
+    <rect data-screen="" x={x - w / 2} y={y - h / 2} width={w} height={h} rx={3} fill="var(--surface-canvas)" />
+  </>
+);
 
 const Facts: React.FC<{ facts: Fact[] }> = ({ facts }) => {
   if (facts.length === 0) return null;
@@ -248,9 +257,9 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       if (!clear) return tx("Not enough evidence of a relationship, by the p-value alone: no interval was calculated. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة. وهذا لا يثبت عدم وجودها.");
       return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة عكسية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.") : tx("There is evidence of a positive relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة طردية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.");
     }
-    const apart = e.low.value > 0 || e.high.value < 0;
-    if (clear && apart) return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship: the whole interval is below zero.", "توجد أدلة على علاقة عكسية: الفترة كلها أقل من الصفر.") : tx("There is evidence of a positive relationship: the whole interval is above zero.", "توجد أدلة على علاقة طردية: الفترة كلها أعلى من الصفر.");
-    if (clear !== apart) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
+    const away = apart(e);
+    if (clear && away) return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship: the whole interval is below zero.", "توجد أدلة على علاقة عكسية: الفترة كلها أقل من الصفر.") : tx("There is evidence of a positive relationship: the whole interval is above zero.", "توجد أدلة على علاقة طردية: الفترة كلها أعلى من الصفر.");
+    if (clear !== away) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
     return tx("Not enough evidence of a relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.");
   };
   const says = (a: ModelView["arrows"][number]) => `${view.axes[a.from].name} ${tx("to", "إلى")} ${view.axes[a.to].name}: ${a.estimate.text}${interval(a.estimate) && `, 95% CI ${interval(a.estimate)}`}`;
@@ -273,7 +282,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   useEffect(() => {
     if (picked) head.current?.querySelector("h3")?.scrollIntoView?.({ block: "nearest" });
   }, [picked]);
-  const thick = (value: number | null) => 1.4 + 3.6 * Math.min(1, Math.abs(value ?? 0));
+  /** Whole where the interval leaves out zero. Without an interval, the p-value has to say it. */
+  const whole = (a: ModelView["arrows"][number]) => apart(a.estimate) ?? a.clear;
   const wide = layout === "measurement";
   const itemWords = view.axes.map((a) => shortNames(a.items.map((x) => x.name), wide ? 32 : 11));
 
@@ -300,13 +310,13 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   <path d={d(line)} stroke="var(--accent)" strokeWidth={1.2} fill="none" markerEnd={view.axes[i].makes ? undefined : `url(#${id})`} markerStart={view.axes[i].makes ? `url(#${id})` : undefined} />
                   {loading.text && (
                     <>
-                      <rect x={x - 19} y={y - 9} width={38} height={18} fill="var(--surface-paper)" />
+                      <Behind x={x} y={y} w={38} h={18} />
                       <text x={x} y={y + 4.5} textAnchor="middle" direction="ltr" fontSize={12.5} fontWeight={600} fill="var(--text-primary)">
                         {loading.text}
                       </text>
                     </>
                   )}
-                  <rect x={box.x - box.w / 2} y={box.y - box.h / 2} width={box.w} height={box.h} rx={3} fill="var(--surface-paper)" stroke="var(--border-strong)" />
+                  <ItemBox {...box} />
                   <text x={wide ? box.x + (rtl ? 1 : -1) * (box.w / 2 - 9) : box.x} y={box.y + 4.5} textAnchor={wide ? "start" : "middle"} direction={dir} fontSize={13} fill="var(--text-primary)">
                     {itemWords[i][k]}
                     <title>{view.axes[i].items[k].name}</title>
@@ -320,21 +330,21 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             return (
               <g key={`${a.from}-${a.to}`} className={`xp-line ${dim(lit?.lines.has(i))} ${picked?.what === "arrow" && picked.i === i ? "is-on" : ""}`} aria-label={says(a)} {...press({ what: "arrow", i })} onPointerDown={(e) => e.stopPropagation()}>
                 <path data-screen="" className="xp-reach" d={d(curves[i])} />
-                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--accent)"} strokeWidth={thick(a.estimate.value)} strokeDasharray={a.clear ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
+                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--accent)"} strokeWidth={2} strokeDasharray={whole(a) ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
               </g>
             );
           })}
           {joined.map((j, i) => (
             <g key={`j${j.from}-${j.to}`} className={`xp-line ${dim(lit?.pairs.has(i))} ${picked?.what === "joined" && picked.i === i ? "is-on" : ""}`} aria-label={`${view.axes[j.from].name} ↔ ${view.axes[j.to].name}: ${j.text}`} {...press({ what: "joined", i })} onPointerDown={(e) => e.stopPropagation()}>
               <path data-screen="" className="xp-reach" d={d(arcs[i])} />
-              <path d={d(arcs[i])} fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeDasharray={j.clear ? undefined : "7 5"} markerEnd={`url(#${id})`} markerStart={`url(#${id})`} />
+              <path d={d(arcs[i])} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray={j.clear ? undefined : "7 5"} markerEnd={`url(#${id})`} markerStart={`url(#${id})`} />
             </g>
           ))}
           {labels.map(
             (box, i) =>
               texts[i] && (
                 <g key={i} className={`xp-number ${dim(i < arrows.length ? lit?.lines.has(i) : lit?.pairs.has(i - arrows.length))}`}>
-                  <rect x={box.x - box.w / 2} y={box.y - box.h / 2} width={box.w} height={box.h} rx={3} fill="var(--surface-paper)" />
+                  <Behind {...box} />
                   <text x={box.x} y={box.y + 5} textAnchor="middle" direction="ltr" fontSize={14.5} fontWeight={650} fill="var(--text-primary)">
                     {texts[i]}
                   </text>
@@ -349,6 +359,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             return (
               <g key={i} className={`xp-axis ${dim(lit?.axes.has(i))} ${picked?.what === "axis" && picked.i === i ? "is-on" : ""}`} aria-label={`${a.name}${a.r2 ? `, R² = ${a.r2}` : ""}`} {...press({ what: "axis", i })} onPointerDown={(e) => drag(e, i)}>
                 <ellipse cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.6} />
+                <ellipse data-screen="" cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--surface-paper)" stroke="var(--surface-paper)" strokeWidth={1.6} />
                 {lines.map((line, n) => (
                   <text key={n} x={box.x} y={box.y + 5 + (n - (all - 1) / 2) * 18} textAnchor="middle" direction={dir} fontSize={size} fontWeight={600} fill="var(--text-primary)">
                     {line}
@@ -426,10 +437,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const large95 = (e: Estimate) => (
     <p className="xp-large" dir="ltr">
       <strong>{e.text}</strong>
-      {interval(e) && <span>95% CI {interval(e)}</span>}
     </p>
   );
-  const routeClear = (e: Estimate) => Boolean(e.low && e.high && (e.low.value > 0 || e.high.value < 0));
 
   const inspector = (
     <aside ref={head} className="xp-inspector" aria-label={tx("Numbers of what is chosen", "أرقام ما تختاره")} aria-live="polite">
@@ -443,7 +452,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain([arrow.from, arrow.to])}</h3>
           <p className="xp-kind">{tx("Standardized coefficient", "المعامل المعياري")}</p>
           {large95(arrow.estimate)}
-          <Interval of={arrow.estimate} clear={arrow.clear} />
+          <Interval of={arrow.estimate} />
           <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>
           <Facts facts={arrow.facts} />
           {routeList(routesOf((t) => t.some((n, k) => n === arrow.from && t[k + 1] === arrow.to)), tx("Indirect effects through this arrow", "علاقات غير مباشرة تمر بهذا السهم"))}
@@ -454,11 +463,11 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain(path.through)}</h3>
           <p className="xp-kind">{tx("Indirect effect, standardized", "الأثر غير المباشر المعياري")}</p>
           {large95(path.estimate)}
-          <Interval of={path.estimate} clear={routeClear(path.estimate)} />
+          <Interval of={path.estimate} />
           <p className="xp-says">
             {!path.estimate.low || !path.estimate.high
               ? tx("No interval was calculated for this indirect relationship, so there is nothing to judge it by.", "لم تُحسب فترة ثقة لهذه العلاقة غير المباشرة، فلا يوجد ما نحكم به عليها.")
-              : routeClear(path.estimate)
+              : apart(path.estimate)
               ? tx("The interval of this indirect relationship does not include zero.", "فترة هذه العلاقة غير المباشرة لا تضم الصفر.")
               : tx("Not enough evidence of an indirect relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على علاقة غير مباشرة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.")}
           </p>
@@ -513,20 +522,21 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
               <>
                 <li>
                   <svg viewBox="0 0 34 10" aria-hidden="true">
-                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="3" />
+                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" />
                   </svg>
-                  {tx("Evidence of a relationship (p < .05). The thicker, the larger the coefficient.", "توجد أدلة على العلاقة (p < .05). كلما زاد السُمك زاد المعامل.")}
+                  {tx("There is evidence of a relationship: the interval does not include zero.", "توجد أدلة على العلاقة: فترة الثقة لا تضم الصفر.")}
                 </li>
                 <li>
                   <svg viewBox="0 0 34 10" aria-hidden="true">
                     <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" strokeDasharray="7 5" />
                   </svg>
-                  {tx("Not enough evidence", "لا توجد أدلة كافية")}
+                  {tx("Not enough evidence: the interval includes zero.", "لا توجد أدلة كافية: فترة الثقة تضم الصفر.")}
                 </li>
+                {view.arrows.some((a) => apart(a.estimate) === null) && <li>{tx("An arrow without an interval goes by its p-value: whole where p < .05.", "السهم الذي لم تُحسب له فترة ثقة يُرسم حسب القيمة الاحتمالية: متصل إذا كانت p < .05.")}</li>}
                 {view.arrows.some((a) => (a.estimate.value ?? 0) < 0) && (
                   <li>
                     <svg viewBox="0 0 34 10" aria-hidden="true">
-                      <line x1="1" x2="33" y1="5" y2="5" stroke="var(--minus)" strokeWidth="3" />
+                      <line x1="1" x2="33" y1="5" y2="5" stroke="var(--minus)" strokeWidth="2" />
                     </svg>
                     {tx("A negative relationship", "علاقة عكسية")}
                   </li>

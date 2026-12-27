@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, search, starredKinds, toggleStar, type GroupId, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
+import { SENTENCES, questionOf } from "./questionSentence";
 import "../styles/catalogue.css";
 
 const ICONS: Record<GroupId, typeof Scale> = {
@@ -19,6 +20,9 @@ const ICONS: Record<GroupId, typeof Scale> = {
 };
 /** The pointer crosses other names on its way to the guide, so it has to rest on one first. */
 const REST = 110;
+
+/** The analyses that ask one plain question. */
+const ASKED = Object.keys(SENTENCES) as Kind[];
 
 /** What an analysis needs, what it gives, and what to keep in mind. */
 export const GuideFacts: React.FC<{ kind: Kind }> = ({ kind }) => {
@@ -158,6 +162,17 @@ export const CataloguePanel: React.FC<{
           </label>
           {actions && <div className="page-actions">{actions}</div>}
         </div>
+        {!searching && (
+          <ul className="cat-asked" aria-label={tx("Start from your question", "ابدأ من سؤالك")}>
+            {ASKED.map((kind) => (
+              <li key={kind}>
+                <button type="button" onClick={() => onPick(kind)} onMouseEnter={() => point(kind)} onMouseLeave={() => window.clearTimeout(resting.current)} onFocus={() => show(kind)}>
+                  {questionOf(kind, locale)?.map((part, i) => ("text" in part ? part.text : <i key={i}>…</i>))}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {!searching && (
           <div className="cat-shelves">
             {shelf(tx("Favourites", "المفضلة"), starred)}
