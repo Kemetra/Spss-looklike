@@ -6,7 +6,7 @@ import { rememberThesis, samePlace } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { NO_SHELF, hasNewWork, isGlance, openEntry, type DataEntry, type DataShelf } from "./dataShelf";
-import { inOrder, isObject, type Made, type SavedSession } from "./analysisChoices";
+import { NO_PREPARATION, inOrder, isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
@@ -14,9 +14,10 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { lock, testsSeen, type LockedPlan } from "./planRecord";
 
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, unread: NOTHING_UNREAD };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], unread: NOTHING_UNREAD };
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
@@ -29,6 +30,13 @@ const movedData = (a: Made | null, b: Made | null) => {
   const place = (m: Made | null) => m && JSON.stringify([m.work.source, m.work.fileName, m.work.sheet, m.work.encoding, m.work.reading ?? null], inOrder);
   return place(a) !== place(b);
 };
+
+/** What an approval says about a plan. The rest is known by the list, or by the data that `work` describes. */
+export type PlanToLock = Pick<LockedPlan, "from" | "by" | "request" | "hypotheses" | "analyses"> & { work: SavedSession };
+
+/** A draft goes together with its writer. */
+const NO_DRAFT = { aiDraft: null, draftBy: undefined };
+const draftOf = ({ aiDraft, draftBy }: { aiDraft: string | null; draftBy?: DraftWriter }) => ({ aiDraft, ...(aiDraft !== null && draftBy && { draftBy }) });
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -51,6 +59,8 @@ export function useOutputs() {
   const now = useRef(list);
   /** The person asked for the live result with Run, so another question never takes its place. */
   const asked = useRef(true);
+  /** Counts the theses that were opened or begun, for work that ends after another one is there. */
+  const thesis = useRef(0);
 
   const put = useCallback((next: OutputsDraft) => {
     now.current = next;
@@ -103,7 +113,7 @@ export function useOutputs() {
       }
       if (live && inPlace()) {
         if (how === "again") asked.current = true;
-        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
+        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, ...NO_DRAFT } : i)));
         setSelectedId(live.id);
         return live.id;
       }
@@ -128,7 +138,7 @@ export function useOutputs() {
       const made = own && was?.made?.entry ? { ...repeated, entry: was.made.entry } : repeated;
       const result = own && was?.result.dataName ? { ...given, dataName: was.result.dataName } : given;
       if (title === null && old?.kind === "analysis") {
-        const kept = sameNumbers(old.result, result) ? {} : { aiDraft: null, earlier: [...(old.earlier ?? []), { result: old.result, made: old.made, aiDraft: old.aiDraft, replacedAt: new Date().toISOString(), names }] };
+        const kept = sameNumbers(old.result, result) ? {} : { ...NO_DRAFT, earlier: [...(old.earlier ?? []), { result: old.result, made: old.made, ...draftOf(old), replacedAt: new Date().toISOString(), names }] };
         // The analysis page may still show other data, so its updates no longer belong to this entry.
         edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
         return;
@@ -148,9 +158,9 @@ export function useOutputs() {
         left.push(i.id);
         return i;
       }
-      const { result, made, aiDraft } = i.earlier![place];
-      const newer = { result: i.result, made: i.made, aiDraft: i.aiDraft, replacedAt: new Date().toISOString(), names: {} };
-      return { ...i, result, made, aiDraft, earlier: [...i.earlier!.filter((_, n) => n !== place), newer] };
+      const { result, made } = i.earlier![place];
+      const newer = { result: i.result, made: i.made, ...draftOf(i), replacedAt: new Date().toISOString(), names: {} };
+      return { ...i, result, made, ...NO_DRAFT, ...draftOf(i.earlier![place]), earlier: [...i.earlier!.filter((_, n) => n !== place), newer] };
     });
     edit(() => next);
     return left;
@@ -170,8 +180,8 @@ export function useOutputs() {
   );
 
   const setDraft = useCallback(
-    (aiDraft: string | null) =>
-      edit((all) => all.map((i) => (i.id === now.current.liveId && i.kind === "analysis" ? { ...i, aiDraft } : i))),
+    (aiDraft: string | null, draftBy?: DraftWriter) =>
+      edit((all) => all.map((i) => (i.id === now.current.liveId && i.kind === "analysis" ? { ...i, ...NO_DRAFT, ...draftOf({ aiDraft, draftBy }) } : i))),
     [edit],
   );
 
@@ -182,6 +192,19 @@ export function useOutputs() {
       return at < 0 ? [...all, item] : [...all.slice(0, at + 1), item, ...all.slice(at + 1)];
     });
     setSelectedId(item.id);
+    return item.id;
+  };
+
+  /** Keeps an approved plan before its first analysis runs, with a note in the list that says the same for people. `written` gets the fingerprint. False when another thesis was opened meanwhile: the plan is not for that one. */
+  const lockPlan = async ({ work, analyses, ...plan }: PlanToLock, written: (fingerprint: string) => string, title: string): Promise<boolean> => {
+    const mine = thesis.current;
+    const { sha256, contents = null, rows = null, columns, preparation = NO_PREPARATION, source } = work;
+    const data = { sha256, contents, rows, sample: source.type === "sample" };
+    const record = await lock({ ...plan, analyses, at: new Date().toISOString(), columns, preparation, data, seen: testsSeen(now.current.items, work) });
+    if (thesis.current !== mine) return false;
+    const note = addText(written(record.fingerprint), title);
+    put({ ...now.current, plans: [...now.current.plans, { ...record, note }], unsaved: true });
+    return true;
   };
 
   const setText = (id: string, text: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "text" ? { ...i, text } : i)));
@@ -308,6 +331,7 @@ export function useOutputs() {
   };
 
   const startEmpty = () => {
+    thesis.current += 1;
     put(EMPTY);
     // A new thesis begins with the look that the person chose for new ones.
     takeLook(null);
@@ -346,7 +370,7 @@ export function useOutputs() {
   const saveTo = (path: string, work: SavedSession | null, workId: string | null = null, how: "chosen" | "changed" | "same" = "changed") =>
     working(() => inTurn(async () => {
       const saved = now.current;
-      const { items, chapter, viva, papers, comments, prior, words } = saved;
+      const { items, chapter, viva, papers, comments, prior, words, plans } = saved;
       const { all } = saved.shelf;
       // Its preparation may have gone on since the last saving, before another file was opened.
       const kept = work ?? all.find((e) => e.id === saved.workId)?.work ?? saved.work;
@@ -354,7 +378,7 @@ export function useOutputs() {
       const data = all.length > 0 ? { data: { open: keptId, all } } : {};
       const look = getLook();
       const savedAt = new Date().toISOString();
-      const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, look: keptLook(look) }, saved.unread);
+      const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, ...(plans.length > 0 && { plans }), look: keptLook(look) }, saved.unread);
       try {
         await api.saveOutputFile(path, doc, how !== "chosen" && path === saved.path ? saved.savedAt : null);
       } catch (e) {
@@ -362,7 +386,7 @@ export function useOutputs() {
         throw e;
       }
       rememberThesis(path);
-      put({ ...now.current, path, savedAt, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
+      put({ ...now.current, path, savedAt, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words", "plans"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
       return true;
     }));
 
@@ -375,6 +399,7 @@ export function useOutputs() {
       // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
       const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0);
       if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
+      thesis.current += 1;
       put({ ...file, liveId: null, path, unsaved: false });
       if (isObject(raw)) takeLook(raw.look);
       rememberThesis(path);
@@ -416,6 +441,7 @@ export function useOutputs() {
             comments: [...kept.comments, ...early.comments.filter((c) => !kept.comments.some((k) => k.id === c.id))],
             prior: early.prior === NO_BOARD ? kept.prior : early.prior,
             words: early.words === NO_WORDS ? kept.words : early.words,
+            plans: [...kept.plans, ...early.plans.filter((p) => !kept.plans.some((k) => k.id === p.id))],
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             // A file that was opened while the saved list was still being read joins it.
@@ -439,10 +465,10 @@ export function useOutputs() {
   }, [loaded, list, keep]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, removed, error, busy,
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
   };
 }

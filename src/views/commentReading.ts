@@ -1,3 +1,4 @@
+import { readWriter, type AiWriter } from "../ai";
 import type { AiChanges, AiStep } from "../types/ai";
 import { isObject } from "./analysisChoices";
 import type { Chapter } from "./chapter";
@@ -10,6 +11,8 @@ export interface Reading {
   /** The hypotheses of the chapter then, by id. The changes name them by their place, from 1. */
   hypotheses: string[];
   changes: AiChanges;
+  /** Missing in older readings. */
+  by?: AiWriter;
 }
 
 /** More comments in one request make a reply that is cut short. */
@@ -27,12 +30,12 @@ export function after(desk: Desk, id: string | null, asking: (card: CommentCard)
 }
 
 /** Puts what was found on the cards that were sent, in their order. */
-export function withReadings(desk: Desk, sent: string[], found: (AiChanges & { number: number })[], file: string, chapter: Chapter): Desk {
+export function withReadings(desk: Desk, sent: string[], found: (AiChanges & { number: number })[], file: string, chapter: Chapter, writer?: AiWriter): Desk {
   const by = new Map(found.map(({ number, ...changes }) => [sent[number - 1], changes]));
   const hypotheses = chapter.hypotheses.map((h) => h.id);
   return desk.map((c) => {
     const changes = by.get(c.id);
-    return changes ? { ...c, read: { file, hypotheses, changes } } : c;
+    return changes ? { ...c, read: { file, hypotheses, changes, ...(writer && { by: writer }) } } : c;
   });
 }
 
@@ -64,5 +67,6 @@ export function readReading(raw: unknown): Reading | null {
     isTexts(cannot) &&
     Number.isInteger(dropped) &&
     isText(note);
-  return whole ? { file: raw.file, hypotheses: raw.hypotheses, changes: raw.changes as unknown as AiChanges } : null;
+  const by = readWriter(raw.by);
+  return whole ? { file: raw.file, hypotheses: raw.hypotheses, changes: raw.changes as unknown as AiChanges, ...(by && { by }) } : null;
 }

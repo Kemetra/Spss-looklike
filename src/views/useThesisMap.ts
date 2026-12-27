@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { mapExample } from "../i18n/mapExample";
+import type { AiWriter } from "../ai";
 import type { AiReply } from "../types/ai";
 import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
@@ -157,7 +158,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     }
   };
   const fileName = plan?.fileName ?? "";
-  const receive = (reply: AiReply, words: Preparation["words"]) => (reply.type === "map" ? draw(sourceOfReply(reply, chosen, fileName), chosen, words) : undefined);
+  const receive = (reply: AiReply, words: Preparation["words"], by?: AiWriter) => (reply.type === "map" ? draw(sourceOfReply(reply, chosen, fileName, by), chosen, words) : undefined);
   /** The app reads the hypotheses itself, and looks for the axes in the questionnaire and in the whole plan. */
   const drawAlone = (words: Preparation["words"]) => draw(sourceOfPlan(chosen, fileName, [...(questionnaire?.lines ?? []), ...(plan?.sections.flatMap((s) => [s.title, ...s.lines]) ?? [])]), chosen, words);
   /** The same reply for data that were prepared in another way since. Nothing is sent again. */
@@ -218,8 +219,8 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   /** The data were prepared in another way after the map was drawn. */
   const stale = map?.state === "open" && map.base !== preparation;
 
-  /** Prepares the data and runs every step that is ready. `record` is kept in Output before the first result exists. */
-  const approve = async ({ record, title, words }: { record: string; title: string; words: Preparation["words"] }) => {
+  /** Prepares the data and runs every step that is ready. The plan is kept before the first result exists, with a note in Output that `record` writes. */
+  const approve = async ({ record, title, words }: { record: (fingerprint: string) => string; title: string; words: Preparation["words"] }) => {
     if (!map || map.state !== "open" || stale || questions?.open !== 0 || ready.length === 0) return;
     const { id, source, answers } = map;
     stopping.current = false;
@@ -240,12 +241,24 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       setError(problem);
       return patch(id, (m) => ({ ...m, state: "open" }));
     }
-    outputs.addText(record, title);
+    // Another file was opened while the data were prepared.
+    if (now.current?.id !== id) return;
     // Hypotheses with the same analysis share its one result.
     const places: { rows: MapRow[]; step: MapStep }[] = [
       ...first.map(({ step }) => ({ rows: [], step })),
       ...ready.map((step) => ({ rows: map.rows.filter((r) => r.steps.some((s) => sameChoices(s.choices, step.choices))), step })),
     ];
+    const planned = session.planned(places.map(({ step }) => answered(step.choices, answers)));
+    if (planned) {
+      const analyses = planned.asked.flatMap((asked, n) => (asked ? [{ hypotheses: places[n].rows.map((r) => map.rows.indexOf(r)), request: asked }] : []));
+      try {
+        // Another thesis or another file was opened meanwhile.
+        if (!(await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title)) || now.current?.id !== id) return;
+      } catch (e) {
+        setError(e);
+        return patch(id, (m) => ({ ...m, state: "open" }));
+      }
+    }
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
         .filter((r, i) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)) && map.rows.findIndex((o) => sameHypothesis(o.text, r.text)) === i)

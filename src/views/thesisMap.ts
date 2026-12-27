@@ -1,3 +1,4 @@
+import type { AiWriter } from "../ai";
 import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
@@ -16,6 +17,8 @@ import { statedSign } from "./statedDirection";
 /** What came of reading a plan, by the assistant or by the app alone. Its columns are those of the open file. */
 export interface MapSource {
   from: "ai" | "app";
+  /** Which assistant drew it. */
+  by?: AiWriter;
   /** The name of the plan file; empty for text that was pasted. */
   file: string;
   hypotheses: { text: string; kind: HypothesisKind; section: string; lacks: string }[];
@@ -106,10 +109,11 @@ export interface Drawing {
 export const sectionsForAi = (sections: PlanSection[]): AiPlanSection[] => sections.map((s) => ({ title: s.title, paragraphs: s.lines }));
 
 /** The reply about these sections. A hypothesis is always the plan's own words. */
-export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string): MapSource {
+export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string, by?: AiWriter): MapSource {
   const titles = sections.flatMap((s) => s.lines.map((_, i) => headingOf(s, i)));
   return {
     from: "ai",
+    ...(by && { by }),
     file,
     hypotheses: reply.hypotheses.map(({ paragraph, quote, lacks }) => {
       const [own] = parseHypotheses(quote.replace(/\s+/g, " "));

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { AiWriter } from "../ai";
 import type { AiStep } from "../types/ai";
 import { readChoices, type Choices } from "./analysisChoices";
 import { stepChoices } from "./assistantPlan";
@@ -21,6 +22,8 @@ export interface PlanStep {
 export interface Plan {
   id: string;
   from: "request" | "hypotheses" | "claude";
+  /** The assistant that proposed it. */
+  by: AiWriter;
   /** What was asked for, in the person's own words. */
   request: string;
   hypotheses: Pick<Hypothesis, "text" | "kind">[];
@@ -30,7 +33,7 @@ export interface Plan {
   note: string;
   state: "open" | "running" | "finished";
 }
-export type Proposal = Pick<Plan, "from" | "request" | "hypotheses" | "dropped" | "note"> & { steps: AiStep[] };
+export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note"> & { steps: AiStep[] };
 
 /** Lives in the app, so that a plan survives a look at one of its results. */
 export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
@@ -75,14 +78,24 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const isReady = (step: PlanStep) => data !== null && readChoices(data, step.choices).request !== null;
   const ready = plan?.steps.filter((s) => s.wanted && isReady(s)) ?? [];
 
-  /** Runs the ticked steps. `record` is kept in Output before the first result exists. */
-  const approve = async ({ record, title, inChapter }: { record: string | null; title: string; inChapter: boolean }) => {
+  /** Runs the ticked steps. The plan is kept before the first result exists, with a note in Output that `record` writes. */
+  const approve = async ({ record, title, inChapter }: { record: (fingerprint: string) => string; title: string; inChapter: boolean }) => {
     if (!plan || plan.state !== "open" || ready.length === 0) return;
-    const { id, hypotheses } = plan;
+    const { id, hypotheses, from, by, request } = plan;
     const places = plan.steps.flatMap((s, i) => (ready.includes(s) ? [i] : []));
     stopping.current = false;
     patch(id, (p) => ({ ...p, state: "running" }));
-    if (record) outputs.addText(record, title);
+    const planned = session.planned(places.map((i) => plan.steps[i].choices));
+    if (planned) {
+      const analyses = planned.asked.flatMap((asked, n) => (asked ? [{ hypotheses: [plan.steps[places[n]].hypothesis - 1].filter((h) => h in hypotheses), request: asked }] : []));
+      try {
+        // Another thesis or another file was opened meanwhile.
+        if (!(await outputs.lockPlan({ from, by, request, hypotheses: hypotheses.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title)) || now.current?.id !== id) return;
+      } catch (error) {
+        // Without the plan nothing runs, and each step says why.
+        return patch(id, (p) => ({ ...p, state: "finished", steps: p.steps.map((s, i) => (places.includes(i) ? { ...s, state: "failed", error } : s)) }));
+      }
+    }
     if (inChapter) {
       outputs.changeChapter((chapter, items) => {
         const missing = hypotheses.filter((h) => !chapter.hypotheses.some((x) => x.text.trim() === h.text));

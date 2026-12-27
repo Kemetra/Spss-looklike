@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Play } from "lucide-react";
-import type { AiSettingsValue } from "../ai";
+import type { AiSettingsValue, AiWriter } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
@@ -9,7 +9,7 @@ import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { AiReply, AiTask } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { readChoices, type Choices } from "./analysisChoices";
+import { asksLevel, readChoices, type Choices } from "./analysisChoices";
 import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
@@ -48,10 +48,10 @@ export const AiPlanForm: React.FC<{
       analyses: analysesForAi(data, dataAnalysisText[locale].kinds),
     });
   };
-  const receive = (reply: AiReply) => {
+  const receive = (reply: AiReply, by: AiWriter) => {
     setTask(null);
     if (reply.type !== "plan") return;
-    if (!onProposal({ from: mode, request: mode === "request" ? text.trim() : "", hypotheses, steps: reply.steps, dropped: reply.dropped, note: reply.note })) setFailed({ note: reply.note });
+    if (!onProposal({ from: mode, by, request: mode === "request" ? text.trim() : "", hypotheses, steps: reply.steps, dropped: reply.dropped, note: reply.note })) setFailed({ note: reply.note });
   };
 
   return (
@@ -117,9 +117,14 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
     const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
     return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
-  const ground = groundOf(data, planned.length, new Set(planned.flatMap((h) => h.steps.map((s) => s.choices.kind))), locale);
+  const choices = planned.flatMap((h) => h.steps.map((s) => s.choices));
+  const levels = [...new Set(choices.map((c) => (asksLevel(c) ? c.level : 95)))].sort((a, b) => a - b);
+  const ground = groundOf(data, planned.length, new Set(choices.map((c) => c.kind)), locale, levels.length > 0 ? levels : undefined);
   return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
 }
+
+/** The note of a locked plan ends with its fingerprint. Without a lock it says only what was decided. */
+export const signed = (text: string, locale: "ar" | "en") => (fingerprint: string | null) => (fingerprint ? `${text}\n\n${assistantText[locale].plan.recordFingerprint(fingerprint)}` : text);
 
 export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {
   const t = assistantText[locale].plan;
@@ -284,9 +289,9 @@ export const PlanCard: React.FC<{
             <input type="checkbox" checked={inChapter} onChange={(e) => setInChapter(e.target.checked)} />
             <span>{t.inChapter}</span>
           </label>
-          <p className="sheet-meta">{t.recorded}</p>
         </>
       )}
+      {open && plan.steps.length > 0 && <p className="sheet-meta">{t.recorded}</p>}
       {open && wanted.length > 0 && !complete && <p role="status">{t.answerFirst}</p>}
       {plan.state === "finished" && <p role="status">{t.finished}</p>}
       <div className="row-wrap">
@@ -295,7 +300,7 @@ export const PlanCard: React.FC<{
             type="button"
             className="btn btn-primary"
             disabled={busy || !complete}
-            onClick={() => session.approve({ record: plan.hypotheses.length > 0 ? recordOf(plan.hypotheses.map((h, n) => ({ ...h, steps: wanted.filter((s) => s.hypothesis === n + 1) })), data, items, locale) : null, title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
+            onClick={() => session.approve({ record: signed(recordOf(plan.hypotheses.length > 0 ? plan.hypotheses.map((h, n) => ({ ...h, steps: wanted.filter((s) => s.hypothesis === n + 1) })) : [{ text: plan.request || t.card, steps: wanted }], data, items, locale), locale), title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
           >
             <Play size={15} aria-hidden="true" />
             {t.approve(wanted.length)}
