@@ -7,10 +7,9 @@ use crate::file_scores::Found;
 use crate::reply;
 use crate::table_heads::in_two_rows;
 use crate::table_side;
-use calamine::{open_workbook_auto_from_rs, Data, Range, Reader, SheetType};
+use calamine::{Data, Range, Reader, SheetType};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
-use std::io::Cursor;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -20,9 +19,10 @@ use crate::order::{first_way, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
 use crate::table_file::{
-    content, first_rows, hidden_rows, names_below, notice, short_names, split, unmarked_utf16,
-    without_result, Content, Noticed, Reading, Table,
+    content, first_rows, names_below, notice, short_names, split, unmarked_utf16, without_result,
+    Content, Noticed, Reading, Table,
 };
+use crate::workbook_limits::{cells, formulas, hidden_rows, open, NoCells};
 use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
@@ -517,7 +517,7 @@ fn errors(range: &Range<Data>) -> impl Iterator<Item = NoResult> + '_ {
 /// then, so the formulas are only read when there is such a column.
 fn never_calculated(
     range: &Range<Data>,
-    formulas: impl FnOnce() -> Option<Range<String>>,
+    formulas: impl FnOnce(&HashSet<u32>) -> Option<HashSet<(u32, u32)>>,
 ) -> Vec<NoResult> {
     let has_values = |c: &usize| {
         range
@@ -531,13 +531,12 @@ fn never_calculated(
     else {
         return vec![];
     };
-    let Some(formulas) = formulas() else {
+    let places = columns.iter().map(|c| left + *c as u32).collect();
+    let Some(formulas) = formulas(&places) else {
         return vec![];
     };
-    let is_open = |row: usize, column: usize| {
-        let at = (top + row as u32, left + column as u32);
-        formulas.get_value(at).is_some_and(|f| !f.is_empty())
-    };
+    let is_open =
+        |row: usize, column: usize| formulas.contains(&(top + row as u32, left + column as u32));
     let rows = range.rows().enumerate();
     rows.flat_map(|(row, cells)| {
         let columns = columns.iter().copied();
@@ -554,24 +553,15 @@ fn never_calculated(
 
 /// Why a sheet cannot be read whose cells stand further apart than the app has room for. Often one cell far
 /// from the table does that, and without the empty rows and columns between them there is room.
-fn too_far_apart(range: &Range<Data>, name: &str) -> CoreError {
-    let mut rows = 0;
-    let mut columns = vec![false; range.width()];
-    for row in range.rows() {
-        let mut filled = false;
-        for (column, _) in row.iter().enumerate().filter(|(_, c)| **c != Data::Empty) {
-            (filled, columns[column]) = (true, true);
-        }
-        rows += usize::from(filled);
-    }
-    let columns = columns.into_iter().filter(|filled| *filled).count();
-    match fits(rows, columns) {
+pub(crate) fn too_far_apart(filled: impl Iterator<Item = (u32, u32)>, name: &str) -> CoreError {
+    let (rows, columns): (HashSet<u32>, HashSet<u32>) = filled.unzip();
+    match fits(rows.len(), columns.len()) {
         true => CoreError::data("far_cell", name),
         false => CoreError::data("too_many_cells", ""),
     }
 }
 
-fn fits(rows: usize, columns: usize) -> bool {
+pub(crate) fn fits(rows: usize, columns: usize) -> bool {
     rows <= MAX_ROWS + 1 && columns <= MAX_COLUMNS && rows * columns <= MAX_CELLS
 }
 
@@ -582,11 +572,7 @@ fn read_workbook(
     looking: bool,
     cell_text: fn(&Data) -> String,
 ) -> CoreResult<(Sheet, Vec<String>)> {
-    let refused = |e: calamine::Error| match e.to_string().to_lowercase() {
-        e if e.contains("password") => CoreError::data("file_password", ""),
-        e => CoreError::data("file_damaged", e),
-    };
-    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(refused)?;
+    let mut book = open(bytes)?;
     let sheets = book.sheet_names().to_vec();
     // Chart sheets are listed too, but have no cells.
     let without_cells: Vec<String> = (book.sheets_metadata().iter())
@@ -606,26 +592,13 @@ fn read_workbook(
         None => sheets.clone(),
     };
     for name in candidates {
-        let range = match book.worksheet_range(&name) {
+        let range = match cells(&mut book, &name) {
             Ok(range) => range,
-            Err(_) if without_cells.contains(&name) => continue,
+            Err(NoCells::Refused(e)) => return Err(e),
+            Err(NoCells::Unreadable) if without_cells.contains(&name) => continue,
             // Another sheet in its place would look like the one that the person meant.
-            Err(e) => {
-                use calamine::{Error, OdsError, XlsbError, XlsxError};
-                // The reader makes no room for a hundred million cells, so most of them were empty.
-                let far = matches!(
-                    e,
-                    Error::Xlsx(XlsxError::CellLimitExceeded { .. })
-                        | Error::Xlsb(XlsbError::CellLimitExceeded { .. })
-                        | Error::Ods(OdsError::CellLimitExceeded { .. })
-                );
-                let code = if far { "far_cell" } else { "sheet_unreadable" };
-                return Err(CoreError::data(code, name));
-            }
+            Err(NoCells::Unreadable) => return Err(CoreError::data("sheet_unreadable", name)),
         };
-        if !fits(range.height(), range.width()) {
-            return Err(too_far_apart(&range, &name));
-        }
         let (first, column) = range.start().unwrap_or_default();
         let grid: Grid = (first as usize + 1..)
             .zip(range.rows())
@@ -645,8 +618,8 @@ fn read_workbook(
         let mut no_result = vec![];
         if looking {
             no_result.extend(errors(&range));
-            no_result.extend(never_calculated(&range, || {
-                book.worksheet_formula(&name).ok()
+            no_result.extend(never_calculated(&range, |columns| {
+                formulas(&mut book, &name, columns)
             }));
         }
         let sheet = Sheet {
@@ -691,19 +664,37 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
+/// How many cells each row of a CSV file has, without keeping any of them. Empty lines are not rows.
+fn widths(text: &str, delimiter: u8) -> impl Iterator<Item = usize> + '_ {
+    let mut reader = csv_core::ReaderBuilder::new().delimiter(delimiter).build();
+    let mut left = text.as_bytes();
+    let mut done = false;
+    std::iter::from_fn(move || {
+        use csv_core::ReadFieldResult::{End, Field, InputEmpty, OutputFull};
+        let (mut cells, mut letters) = (0, [0; 1024]);
+        while !done {
+            let (read, taken, _) = reader.read_field(left, &mut letters);
+            left = &left[taken..];
+            match read {
+                // An empty input tells the reader that the text ends here.
+                InputEmpty | OutputFull => {}
+                Field { record_end } => {
+                    cells += 1;
+                    if record_end {
+                        return Some(cells);
+                    }
+                }
+                End => done = true,
+            }
+        }
+        None
+    })
+}
+
 /// What separates the columns: the mark that cuts the rows into as many cells as the header has. A
 /// question may hold the other marks in its title, so counting them there is not enough.
 fn delimiter_of(text: &str) -> u8 {
-    let cells = |delimiter: u8| -> Vec<usize> {
-        (csv::ReaderBuilder::new().has_headers(false).flexible(true))
-            .delimiter(delimiter)
-            .from_reader(text.as_bytes())
-            .records()
-            .take(21)
-            .map_while(Result::ok)
-            .map(|r| r.len())
-            .collect()
-    };
+    let cells = |delimiter: u8| -> Vec<usize> { widths(text, delimiter).take(21).collect() };
     let fit = |marks: &[u8]| {
         (marks.iter().copied())
             .filter_map(|d| {
@@ -762,7 +753,7 @@ pub(crate) fn read_cells(
             // A damaged file must not close the app, whatever the reader makes of it.
             let read = std::panic::catch_unwind(|| {
                 let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, cell_text)?;
-                let hidden = hidden_rows(&bytes, &read.name);
+                let hidden = hidden_rows(&bytes, &read.name).unwrap_or_default();
                 CoreResult::Ok((read, sheets, hidden))
             });
             let (read, sheets, hidden) =
@@ -820,8 +811,15 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         None => (None, &text[..]),
     };
     let delimiter = told.unwrap_or_else(|| delimiter_of(text));
+    // Counted before a row is read: a comma takes one byte in the file and 24 in memory.
+    let (mut rows, mut cells) = (0, 0);
+    for width in widths(text, delimiter) {
+        (rows, cells) = (rows + 1, cells + width);
+        if width > MAX_COLUMNS || rows > MAX_ROWS + 1 || cells > MAX_CELLS {
+            return Err(CoreError::data("too_many_cells", ""));
+        }
+    }
     let mut grid = Vec::new();
-    let mut cells = 0;
     // A cell with several lines takes several lines of the file but one row of a spreadsheet.
     let mut extra_lines = 0;
     for record in csv::ReaderBuilder::new()
@@ -845,10 +843,6 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
             .map(|c| c.matches('\n').count())
             .sum::<usize>();
         let row: Vec<String> = record.iter().map(|c| c.trim().to_string()).collect();
-        cells += row.len();
-        if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS || cells > MAX_CELLS {
-            return Err(CoreError::data("too_many_cells", ""));
-        }
         grid.push((number, row));
     }
     Ok((grid, delimiter == b';', encoding.name()))

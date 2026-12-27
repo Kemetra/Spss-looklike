@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Limits of SPSS: bytes in a name, in the label of a variable and of a value, and codes that can
 /// be declared as missing.
@@ -50,18 +51,19 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     let unreadable = || CoreError::data("sav_unreadable", "");
     // A damaged file must not close the app, whatever the reader makes of it.
     let read = std::panic::catch_unwind(|| read_sav(&bytes)).map_err(|_| unreadable())?;
-    let Some((batch, meta)) = read.map_err(|_| unreadable())? else {
-        return Err(CoreError::data("too_many_cells", ""));
-    };
+    let (batch, meta) = (read.map_err(|_| unreadable())?).map_err(|e| CoreError::data(e, ""))?;
 
     let mut labels = SpssLabels::default();
     let mut names = Vec::new();
     let mut rows = vec![Vec::with_capacity(batch.num_columns()); batch.num_rows()];
+    let mut text = 0;
     for (field, array) in batch.schema().fields().iter().zip(batch.columns()) {
         let name = field.name();
         let missing = meta.variable_missing_values.get(name);
         for (row, cell) in rows.iter_mut().zip(cells(array, missing)) {
-            row.push(cell.ok_or_else(unreadable)?);
+            let cell = cell.ok_or_else(unreadable)?;
+            text += cell.len();
+            row.push(cell);
         }
         names.push(name.clone());
         let about = meta.variable_labels.get(name).map(|l| l.trim().to_string());
@@ -84,9 +86,16 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         if !words.is_empty() {
             for cell in rows.iter_mut().filter_map(|row| row.last_mut()) {
                 if let Some(label) = words.get(cell.as_str()) {
+                    text += label.len();
+                    if text > MAX_TEXT_BYTES {
+                        return Err(CoreError::data("file_unpacks_too_large", ""));
+                    }
                     *cell = label.clone();
                 }
             }
+        }
+        if text > MAX_TEXT_BYTES {
+            return Err(CoreError::data("file_unpacks_too_large", ""));
         }
         labels.values.push(answers);
     }
@@ -193,18 +202,188 @@ fn reads_as_arabic<'a>(texts: impl Iterator<Item = &'a String>) -> bool {
     arabic > 4 * other
 }
 
-/// `None` when the file holds more than the app can open.
-fn read_sav(bytes: &[u8]) -> ambers::error::Result<Option<(RecordBatch, SpssMetadata)>> {
+/// Names of answers, once for each column that has them. A long list of towns or professions has some
+/// thousands.
+const MAX_ANSWER_NAMES: u64 = 2_000_000;
+/// Bytes of one row that are unpacked together, and of all rows. Text is as wide in there as the widest
+/// answer may be.
+const BATCH_BYTES: usize = 64 << 20;
+const MAX_ROW_BYTES: u64 = 24 << 30;
+const LONGEST_READING: Duration = Duration::from_secs(240);
+/// What is kept of the rows in memory, and the texts of all cells.
+const MAX_KEPT_BYTES: usize = 1 << 30;
+const MAX_TEXT_BYTES: usize = 500 << 20;
+
+/// A few bytes at a place of an SPSS file, in the order that the file says it uses.
+struct Places<'a> {
+    bytes: &'a [u8],
+    at: usize,
+    turned: bool,
+}
+
+impl Places<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let mut taken: [u8; N] = *self.bytes.get(self.at..)?.first_chunk()?;
+        self.at += N;
+        if self.turned {
+            taken.reverse();
+        }
+        Some(taken)
+    }
+
+    fn number(&mut self) -> Option<i32> {
+        self.take().map(i32::from_le_bytes)
+    }
+
+    fn long(&mut self) -> Option<i64> {
+        self.take().map(i64::from_le_bytes)
+    }
+
+    fn count(&mut self) -> Option<usize> {
+        self.number()?.try_into().ok()
+    }
+
+    fn skip(&mut self, bytes: usize) -> Option<()> {
+        self.at = self.at.checked_add(bytes)?;
+        (self.at <= self.bytes.len()).then_some(())
+    }
+}
+
+/// The bytes that a row takes once it is unpacked. `None` for a file that breaks off, and a code for one that
+/// the reader would grow with: it gives each column a copy of the names of its answers, and it makes room for
+/// a packed block as the file asks.
+fn bytes_of_a_row(bytes: &[u8]) -> Option<Result<usize, &'static str>> {
+    const TOO_LARGE: Option<Result<usize, &str>> = Some(Err("file_unpacks_too_large"));
+    /// Each record of a column can make the reader look at all others.
+    const MOST_STEPS: u64 = 10_000_000_000;
+    /// The same for each name in a question with several answers.
+    const MOST_LOOKS: u64 = 2_000_000_000;
+    const ZLIB: i32 = 2;
+    let mut file = Places {
+        bytes,
+        at: 64,
+        turned: false,
+    };
+    file.turned = !matches!(file.number()?, 2 | 3);
+    file.skip(4)?;
+    let zlib = file.number()? == ZLIB;
+    file.at = 176;
+    let (mut records, mut columns, mut names, mut sets) = (0u64, 0u64, 0u64, 0u64);
+    loop {
+        match file.number()? {
+            2 => {
+                let (width, labelled, missing) = (file.number()?, file.number()?, file.number()?);
+                file.skip(16)?;
+                if labelled == 1 {
+                    let label = file.count()?;
+                    file.skip(label.checked_next_multiple_of(4)?)?;
+                }
+                file.skip(8 * missing.unsigned_abs() as usize)?;
+                records += 1;
+                columns += u64::from(width >= 0);
+            }
+            3 => {
+                let count = file.count()?;
+                for _ in 0..count {
+                    file.skip(8)?;
+                    let [length] = file.take()?;
+                    file.skip((usize::from(length) + 1).next_multiple_of(8) - 1)?;
+                }
+                (file.number()? == 4).then_some(())?;
+                let shown = file.count()?;
+                file.skip(shown.checked_mul(4)?)?;
+                names = names.saturating_add(count as u64 * shown as u64);
+            }
+            6 => {
+                let lines = file.count()?;
+                file.skip(lines.checked_mul(80)?)?;
+            }
+            7 => {
+                let kind = file.number()?;
+                let (size, count) = (file.number()?, file.number()?);
+                if matches!(kind, 7 | 19) {
+                    // A name and the space after it.
+                    sets += u64::from(size.unsigned_abs()) * u64::from(count.unsigned_abs()) / 2;
+                }
+                // The reader does not ask how long these are.
+                file.skip(match kind {
+                    3 => 32,
+                    4 => 24,
+                    11 if count % 3 == 0 => 4 * usize::try_from(count).ok()?,
+                    11 => 4 * (usize::try_from(count).ok()? / 2 * 2),
+                    _ => usize::try_from(size.checked_mul(count)?).ok()?,
+                })?;
+            }
+            999 => break,
+            _ => return None,
+        }
+    }
+    file.number()?;
+    if names > MAX_ANSWER_NAMES
+        || records.saturating_mul(columns) > MOST_STEPS
+        || sets.saturating_mul(columns) > MOST_LOOKS
+    {
+        return TOO_LARGE;
+    }
+    if zlib {
+        file.long()?;
+        file.at = file.long()?.try_into().ok()?;
+        file.skip(16)?;
+        file.number()?;
+        let mut all = 0;
+        for _ in 0..file.count()? {
+            file.skip(16)?;
+            let size = file.count()?;
+            file.number()?;
+            all += size as u64;
+            if size > BATCH_BYTES || all > MAX_ROW_BYTES {
+                return TOO_LARGE;
+            }
+        }
+    }
+    Some(Ok(8 * records.max(1) as usize))
+}
+
+/// The rows of a file, or the code that says why it is more than the app can open.
+type Read = Result<(RecordBatch, SpssMetadata), &'static str>;
+
+fn read_sav(bytes: &[u8]) -> ambers::error::Result<Read> {
+    let start = Instant::now();
+    let row_bytes = bytes_of_a_row(bytes)
+        .ok_or_else(|| ambers::error::SpssError::InvalidDictionary(String::new()))?;
+    let row_bytes = match row_bytes {
+        Ok(bytes) => bytes,
+        Err(code) => return Ok(Err(code)),
+    };
     let mut scanner = ambers::scan_sav_from_reader(Cursor::new(bytes), usize::MAX)?;
-    let width = scanner.schema().fields().len();
+    let schema = Arc::new(scanner.schema());
+    let width = schema.fields().len();
     if width > MAX_COLUMNS {
-        return Ok(None);
+        return Ok(Err("too_many_cells"));
     }
     let most = MAX_ROWS.min(MAX_CELLS / width.max(1));
-    scanner.limit(most + 1);
-    let batch = scanner.collect_single()?;
-    let meta = scanner.metadata().clone();
-    Ok((batch.num_rows() <= most).then_some((batch, meta)))
+    // The reader makes room for a thousand rows at least, however wide they are, so it gets a few at a time.
+    let few = (BATCH_BYTES / row_bytes).max(1);
+    let (mut batches, mut rows, mut kept) = (vec![], 0, 0);
+    loop {
+        scanner.limit((rows + few).min(most + 1));
+        let Some(batch) = scanner.next_batch()? else {
+            break;
+        };
+        rows += batch.num_rows();
+        kept += batch.get_array_memory_size();
+        let unpacked = rows as u64 * row_bytes as u64;
+        if rows > most {
+            return Ok(Err("too_many_cells"));
+        }
+        let too_long = start.elapsed() > LONGEST_READING;
+        if kept > MAX_KEPT_BYTES || unpacked > MAX_ROW_BYTES || too_long {
+            return Ok(Err("file_unpacks_too_large"));
+        }
+        batches.push(batch);
+    }
+    let batch = arrow::compute::concat_batches(&schema, &batches)?;
+    Ok(Ok((batch, scanner.metadata().clone())))
 }
 
 /// The cells of one column as text; dates and times are written the way a person can read them.
