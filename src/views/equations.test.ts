@@ -18,12 +18,20 @@ describe("the statistics in a sentence", () => {
     ["The correlation was -.067, and then –.21; r = –.08", ["r=-0.067", "r=-0.08"]],
     ["(ر = 0.067-) وكان معامل الارتباط (-0.21)", ["r=-0.067", "r=-0.21"]],
     ["ب = 0.137، الدلالة = 0.126، ومستوى المعنوية (0.003) والاحتمال = 0.021", ["b=0.137", "p=0.126", "p=0.003", "p=0.021"]],
+    ["p-value: .003; Sig. (2-tailed) = .126; p value of .021", ["p=0.003", "p=0.126", "p=0.021"]],
+    ["r = minus .067 (ر = 0.21 -) ر = 0.067–، ر = سالب 0.35", ["r=-0.067", "r=-0.21", "r=-0.067", "r=-0.35"]],
+    ["ر = 0.453- وهي متوسطة; r = .505 – a strong one; the correlation —.232— was low", ["r=0.453", "r=0.505", "r=0.232"]],
     ["B = 0.137 (Sig. = 0.126), rs = .232, τb = .345", ["b=0.137", "p=0.126", "r=0.232", "r=0.345"]],
   ])("reads %s", (text, found) => {
     expect(brief(text)).toEqual(found);
   });
-  it.each(["The tests used a level of significance of α = .05.", "دالة عند مستوى دلالة (0.05)", "Averages above 3.40 are high.", "The answers ranged from 1.25 to 4.75.", "In 2019, 45.5 people answered.", "Table 4.12 shows this.", "“Mean trust 3.43” is its name.", "The interval was 0.36-0.63 – .505 lies in it."])("reads no statistic in: %s", (text) => {
+  it.each(["The tests used a level of significance of α = .05.", "دالة عند مستوى دلالة (0.05)", "Averages above 3.40 are high.", "The answers ranged from 1.25 to 4.75.", "In 2019, 45.5 people answered.", "Table 4.12 shows this.", "“Mean trust 3.43” is its name.", "The interval was 0.36-0.63 – .505 lies in it.", "كانت الروح المعنوية 0.85", "بفترة ثقة باحتمال 0.95"])("reads no statistic in: %s", (text) => {
     expect(brief(text)).toEqual([]);
+  });
+  it("knows where a minus may be a dash", () => {
+    const dashed = (text: string) => read(text).map((e) => e.dashed);
+    expect(dashed("ر = 0.067-) ر = –0.21، r = .505 - a strong one")).toEqual([true, true, true]);
+    expect(dashed("r = -.067, r = .505, p < .001")).toEqual([false, false, false]);
   });
   it("compares a number as it was rounded", () => {
     const [r, p, t] = ["r = .51", "p = .001", "t(112) = 0.21"].map((x) => read(x)[0]);

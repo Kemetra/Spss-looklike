@@ -29,7 +29,7 @@ const WHOLE = list(`
   matter matters mattered chance rose extra inside itself themselves nothing reason reasons important close round rows random allow allows allowing partial scored scoring yes reached reach giving gives give gave take takes taken taking make makes made making put puts keep keeps hold holds holding go goes going went gone come comes came get gets got see sees saw look looks looked say says tell tells told read reads use used using uses tend tends tended need needs
   earlier file files missing left end ends spread everyone likelihood maximum correction corrections corrected text zero cannot divided named half halves percentile percentiles chi chosen
   choose bootstrap bootstrapped counted percentages minus beside nobody normal curve shares repeated fixed start lists mixed reml fit fits fitted cell cells cfi tli rmsea srmr kmo icc
-  structural equation equations modelling modeling paired unpaired separate root add adds sum sums weighted unweighted often outside behind empty sets principal descriptive inferential
+  equation equations modelling modeling paired unpaired separate root add adds sum sums weighted unweighted often outside behind empty sets descriptive inferential
   quartile quartiles tie ties middle logistic odds rotation kaiser conditional wide narrow intraclass absolute permutation sphericity continuity hierarchical multilevel latent covariance
   satterthwaite greenhouse geisser huynh feldt friedman kruskal wallis mann whitney wilcoxon shapiro wilk kolmogorov smirnov sobel poisson
 `);
@@ -72,6 +72,15 @@ const DIVIDING = list(`
   طالب طالبه طلاب طلبه طالبات تلاميذ تلميذ معلم معلمه معلمين معلمات معلمون مدرس مدرسين موظف موظفين موظفون موظفات عاملين عاملون عميل عملاء مريض مرضي ممرض ممرضين زائر زوار مديرين مديري مدير مشرفين مشرف اسر اسره اسري اسريه اباء امهات مواطنين مستهلكين مستهلك زملاء
   مدرسه مدارس جامعه جامعات كليه كليات شركه شركات مستشفي مستشفيات مؤسسه مؤسسات مؤسسي منظمه منظمات بنك بنوك قطاع حكومي حكوميه اهلي اهليه حكومه وزاره محافظه محافظات مدينه مدن ريف ريفي حضري منطقه مناطق دوله دول
 `);
+/** What may stand between "between" and the names of groups, or instead of them: "between the two groups". */
+const OF_GROUPS = list(`
+  the a two three four five both all these those them each either any one another group groups category categories mean means average averages score scores variable variables factor factors construct constructs scale scales dimension dimensions axis axes column columns result results value values number numbers model models of in on for and or their its same different other most many several remaining rest
+  مجموعه مجموعات مجموعتين فئه فئات فئتين متوسط متوسطات متوسطين متوسطي درجه درجات متغير متغيرات متغيرين بعد ابعاد محور محاور محورين عامل عوامل نتيجه نتائج قيمه قيم نموذج نماذج هذا هذه هذين هاتين كل جميع اي بعض كلا كلتا اثنين ثلاث ثلاثه اربع اربعه باقي بقيه سائر معظم افراد عينه من في و او
+`);
+const COMPARED = /(?<!\p{L})(?:between|among|across|بين)\s[^.,،;؛:()=<>]{1,80}|(?<!\p{L})(?:before and after|after than before|قبل وبعد|بعد وقبل)(?!\p{L})/gu;
+/** Where a sentence compares groups, and by which words: "between new and old members". */
+export const comparedIn = (text: string) => [...text.matchAll(COMPARED)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+export const isOfGroups = (word: string) => word.length === 1 || /^(?:between|among|across|بين)/.test(word) || formsOf(word).some((w) => OF_GROUPS.has(w));
 export const isDividing = (word: string) => formsOf(word).some((w) => DIVIDING.has(w));
 
 /** Ordinary words that name a column when groups are told apart "by" them: "it differed by study year". */
@@ -108,10 +117,13 @@ export function wordsOfName(tokens: string[]): string[][] {
   return (own.length > 0 ? own : bare).map((w) => [...new Set([w, alias(w.replace(ENDINGS, ""))])]);
 }
 export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));
+/** Words that only look like those of a report: "relatedness" is no relation, and "نفسي" no form of "نفس". */
+const LOOKS_SO = /^(?:relational|relatedness|variety|accountability|appearance|existential|reflective|rejection|followership|[وف]?(?:لل|[بلك])?(?:ال)?(?:نفسي|زوجي|ذاتي)(?:ه|ا)?)$/;
 export const isReportWord = (word: string) => {
+  if (LOOKS_SO.test(word)) return false;
   const forms = formsOf(word);
   return forms.some((w) => WHOLE.has(w) || WHOLE_AR.has(w) || DIVIDING.has(w) || STARTS.test(w)) || (/[\u0600-\u06ff]/.test(word) && forms.some((w) => STARTS_AR.test(w)));
 };
 
 /** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
-export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|goodness of fit|model fit|internal consistency|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b/gu;
+export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b/gu;

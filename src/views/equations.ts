@@ -17,6 +17,8 @@ export interface Equation {
   lettered: boolean;
   /** A correlation of ranks: "ρ", "rs", "τ". */
   ranks: boolean;
+  /** Its minus may as well be a dash. */
+  dashed: boolean;
   text: string;
   /** Where the letter or, for one told in words, the number stands. */
   from: number;
@@ -31,7 +33,7 @@ const DIGITS = "\\d*\\.\\d{2,}(?!\\.?\\d)";
 const VALUE = `[-+]?\\s?${DIGITS}`;
 const LETTER = "beta|alpha|mean|sig\\.?|بيتا|الفا|δr[2²]|∆r[2²]|r\\^2|r[2²]|ηp?[2²]|sd|rs|τb?|[rρtfbdpmβα]|[رتفبمع]";
 const WRITTEN = new RegExp(
-  `(?<![\\p{L}\\d_])(?<letter>${LETTER})\\)?(?:[- ]values?)?\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?(?<sign>[=<>≤≥]|(?<=[a-zα-ω2²]\\s)(?:is|was|of))\\s?(?<value>${VALUE})`,
+  `(?<![\\p{L}\\d_])(?<letter>${LETTER})\\)?(?:[- ]values?)?(?:\\s?\\((?:[12]|one|two)[- ](?:tailed|sided)\\))?\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?(?<sign>[=<>≤≥]|(?<=[- ]values?\\s?):?(?=\\s?\\d*\\.)|(?<=[a-zα-ω2²]\\s)(?:is|was|of))\\s{0,6}(?<value>${VALUE})`,
   "gu",
 );
 /** Between the words for a statistic and its number: names, but no other number and no other statistic, such as the ρ of "ρ = .45". "(4 items)" may stand there. A minus belongs to the number after it. */
@@ -45,7 +47,7 @@ const TOLD: [Statistic, string][] = [
   ["beta", `(?<!\\p{L})(?:قيمه )?بيتا(?!\\p{L})${gap(60, "عند|مستوي|دلال")}`],
   ["p", `(?:القيمه الاحتماليه|قيمه (?:ال)?احتماليه|قيمه (?:ال)?دلاله|مستوي (?:ال)?دلاله|(?:ال)?دلاله الاحصائيه|\\bsig\\b\\.?)${gap(30, "عند|level")}`],
   // "ذات دلالة إحصائية بين" goes on with other words, so only these may stand between.
-  ["p", "(?:(?:مستوي|قيمه) )?ب?(?:ال)?(?:دلاله|معنويه|احتمال|احتماليه)(?: (?:ال)?(?:احصائيه|معنويه|احتماليه|محسوبه|بلغت|بلغ|كانت|هي|تساوي|قيمتها|قدرها))*\\s?[:=(]{0,2}\\s?"],
+  ["p", "(?<!\\p{L}|(?:روح|قوه) )و?(?:(?:مستوي|قيمه) )?(?:ب?(?:ال)?(?:دلاله|معنويه|احتماليه)|(?:ال)?احتمال)(?: (?:ال)?(?:احصائيه|معنويه|احتماليه|محسوبه|بلغت|بلغ|كانت|هي|تساوي|قيمتها|قدرها))*\\s?[:=(]{0,2}\\s?"],
   ["r2", `(?:معامل التحديد(?: المعدل| المصحح)?|\\br[- ]squared?\\b|\\bcoefficient of determination\\b)${gap(90, `${LIMIT}|تغير|change`)}`],
   ["mean", `(?:(?<!\\p{L}|في )[وبف]?(?:ال)?متوسط(?:ات|ي|ا|ان|ين)?(?!\\p{L})(?! (?:الفرق|الفروق|فرق|الرتب|رتب|المربعات|مربعات|التباين|المتوقع|المقياس))|(?<!on |expected )\\b(?:mean|average)s?\\b(?! (?:that|the) )(?! (?:diff|rank|square|absolute|variance|expected|gap)))${gap(90, `${LIMIT}|diff|فرق|فروق|انحراف|deviation`)}`],
   ["sd", `(?:(?<!\\p{L})[وب]?(?:ال)?انحراف (?:ال)?معياري|\\bstandard deviation\\b|\\bsd\\b)${gap(60, LIMIT)}`],
@@ -74,14 +76,18 @@ function followers(read: string, e: Equation): Equation[] {
   return [next, ...followers(read, next)];
 }
 
-/** "–.07", and the "0.07-" of Arabic files; every letter keeps its place. */
-const withMinus = (text: string) => {
-  const dashed = text.replace(/(?<=[\s=(<>])(?<!\d\s?)[–—](?=\d*\.\d)/g, "-");
-  return /[\u0600-\u06ff]/.test(text) ? dashed.replace(/(?<![\d.+-])(\d*\.\d+)-(?!\s?[\d.]|\p{L})/gu, "-$1") : dashed;
-};
+/** "minus .07"; every letter keeps its place, here and below. */
+const withWords = (text: string) => text.replace(/(?<!\p{L})(?:minus|سالب|ناقص) (?=\d*\.\d)/gu, (word) => `${" ".repeat(word.length - 1)}-`);
+/** Dashes that stand for a minus: "–.07", and "(0.07-)" in Arabic files. In "0.45- وهي" it may be a pause. */
+const withDashes = (text: string) =>
+  text
+    .replace(/(?<=[\s=(<>])(?<!\d\s?)–(?=\d*\.\d)/g, "-")
+    .replace(/(?<![\d.+-])(\d*\.\d+)(\s?)[-–](?=\s?[)\]،,؛;]|\.?\s*$)/g, "-$1$2");
 
 export function equationsIn(text: string): Equation[] {
-  const read = withMinus(text.replace(QUOTED, (name) => name.replace(/[^\s“”«»"]/g, "_")));
+  const bare = withWords(text.replace(QUOTED, (name) => name.replace(/[^\s“”«»"]/g, "_")));
+  const read = withDashes(bare);
+  const isDashed = (from: number, to: number) => bare.slice(from, to) !== read.slice(from, to) || /^\s?[-–]/.test(bare.slice(to));
   const written = [...read.matchAll(WRITTEN)].flatMap((m): Equation[] => {
     const { letter, one, two, sign, value } = m.groups!;
     const statistic = LETTERS[letter];
@@ -90,21 +96,24 @@ export function equationsIn(text: string): Equation[] {
     if (statistic === "alpha" && Number(clean) <= 0.1) return [];
     const df = [one, two].filter((x) => x !== undefined);
     const shown = /^(?:[\u0600-\u06ffρτ]|rs|τb)$/.test(letter) ? letter : SIGNS[statistic];
-    return [{ statistic, df, value: Number(clean), decimals: decimalsOf(clean), bound: bounds[sign] ?? null, lettered: true, ranks: /^(?:ρ|rs|τb?)$/.test(letter), text: `${shown}${df.length > 0 ? `(${df.join(", ")})` : ""} ${bounds[sign] ? sign : "="} ${clean}`, from: m.index, to: m.index + m[0].length }];
+    return [{ statistic, df, value: Number(clean), decimals: decimalsOf(clean), bound: bounds[sign] ?? null, lettered: true, ranks: /^(?:ρ|rs|τb?)$/.test(letter), text: `${shown}${df.length > 0 ? `(${df.join(", ")})` : ""} ${bounds[sign] ? sign : "="} ${clean}`, dashed: isDashed(m.index, m.index + m[0].length), from: m.index, to: m.index + m[0].length }];
   });
   const told = IN_WORDS.flatMap(({ statistic, form }) =>
     [...read.matchAll(form)].flatMap((m): Equation[] => {
       const clean = m.groups!.value.replace(/\s/g, "");
       const value = Number(clean);
-      if ((statistic === "p" && (LEVELS.has(value) || value > 1)) || (statistic === "alpha" && value <= 0.1)) return [];
+      // "عند مستوى دلالة 0.05" is a level, and "الدلالة = 0.001" the p of a test.
+      const isLevel = LEVELS.has(value) && (!/^ب?(?:ال)?(?:دلاله|معنويه|احتمال)/.test(m[0]) || /(?<!\p{L})(?:عند|ذات|ذو) $/u.test(read.slice(0, m.index)));
+      if ((statistic === "p" && (isLevel || value > 1)) || (statistic === "alpha" && value <= 0.1)) return [];
       const to = m.index + m[0].length;
-      return [{ statistic, df: [], value, decimals: decimalsOf(clean), bound: null, lettered: false, ranks: false, text: `${SIGNS[statistic]} = ${clean}`, from: to - m.groups!.value.length, to }];
+      const from = to - m.groups!.value.length;
+      return [{ statistic, df: [], value, decimals: decimalsOf(clean), bound: null, lettered: false, ranks: false, text: `${SIGNS[statistic]} = ${clean}`, dashed: isDashed(from, to), from, to }];
     }),
   );
   const shares = [...read.matchAll(SHARE)].map((m): Equation => {
     const percent = m.groups!.en ?? m.groups!.ar;
     const from = m.index + m[0].indexOf(percent);
-    return { statistic: "r2", df: [], value: Number(percent) / 100, decimals: decimalsOf(percent) + 2, bound: null, lettered: false, ranks: false, text: `${percent}%`, from, to: from + /^[\d.]+\s?(?:%|\p{L}+(?: \p{L}+)?)/u.exec(m[0].slice(m[0].indexOf(percent)))![0].length };
+    return { statistic: "r2", df: [], value: Number(percent) / 100, decimals: decimalsOf(percent) + 2, bound: null, lettered: false, ranks: false, dashed: false, text: `${percent}%`, from, to: from + /^[\d.]+\s?(?:%|\p{L}+(?: \p{L}+)?)/u.exec(m[0].slice(m[0].indexOf(percent)))![0].length };
   });
   // A number is read once: "SD 0.84" by its letters, and not again by its words.
   const found = [...written, ...told, ...shares];
@@ -112,6 +121,8 @@ export function equationsIn(text: string): Equation[] {
   return all.filter((e, i) => !all.slice(0, i).some((o) => o.to > e.from));
 }
 
+/** "Not significant at p = .05": a level, and no p of its own. */
+export const isLevel = (e: Equation) => e.statistic === "p" && LEVELS.has(e.value);
 /** Which group is taken from which decides the sign of these. */
 const EITHER_SIGN = new Set<Statistic>(["t", "d"]);
 /** Whether a number of the text is this saved one, rounded as the text rounds. `size`: without its sign. */
