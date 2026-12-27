@@ -2,7 +2,7 @@
 #
 # "By hand" means that the published rule is written out here once more, without a line of the app.
 here <- dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))); file_name <- commandArgs(TRUE)[1]; work <- commandArgs(TRUE)[2]
-source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); source(file.path(here, "reference_made.R")); suppressPackageStartupMessages({library(survival); library(nlme); library(psych)}); options(warn = -1)
+source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); I <- paste0("i", 1:6); source(file.path(here, "reference_pls.R")); source(file.path(here, "reference_made.R")); suppressPackageStartupMessages({library(survival); library(nlme); library(psych)}); options(warn = -1)
 D <- read.csv(file.path(work, paste0("d", file_name, ".csv")), na.strings = "", check.names = FALSE); kind <- sub("[0-9]+$", "", file_name); number <- as.integer(sub("^[a-z]+", "", file_name))
 
 # psych::alpha is KR-20 when the answers are 0 and 1. A question that everybody has right stays one of the k questions;
