@@ -1,0 +1,134 @@
+; The small installer (tauri.small.json) holds no R. It asks whether to download R from its official site and to
+; install it as a program of its own. Whatever happens to the download, the app is installed, and it has a button
+; that tries again. The words are in Arabic.nsh and English.nsh.
+
+!include "${TAURIDIR}\installer\hooks.nsh"
+!include nsDialogs.nsh
+
+Var RHere     ; 1 when this computer has an R that the app can use
+Var RWanted   ; 1 when the person wants R from here
+Var RCheckbox
+Var RAnswer
+
+; Sets RHere when the R that is written in one part of the registry is there and new enough.
+!macro LookForR ROOT VIEW
+  SetRegView ${VIEW}
+  ReadRegStr $R0 ${ROOT} "Software\R-core\R" "InstallPath"
+  ReadRegStr $R1 ${ROOT} "Software\R-core\R" "Current Version"
+  ; Takes the first number of "4.6.2". The app needs R 4 or newer.
+  IntOp $R1 $R1 + 0
+  ${If} $R0 != ""
+  ${AndIf} $R1 >= 4
+  ${AndIf} ${FileExists} "$R0\bin\Rscript.exe"
+    StrCpy $RHere 1
+  ${EndIf}
+!macroend
+
+; The page stands before the page that copies the files. Tauri has no place for it, so it comes with that one.
+!macroundef MUI_PAGE_INSTFILES
+!macro MUI_PAGE_INSTFILES
+  Page custom PageR PageLeaveR
+  !insertmacro MUI_PAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_INSTFILES
+
+  Function FindR
+    Push $R0
+    Push $R1
+    StrCpy $RHere 0
+    !insertmacro LookForR HKCU 64
+    !insertmacro LookForR HKLM 64
+    !insertmacro LookForR HKCU 32
+    !insertmacro LookForR HKLM 32
+    ; As the installer has it everywhere else.
+    !insertmacro SetContext
+    ; The R of a full installer that was here before.
+    ${If} ${FileExists} "$INSTDIR\r-runtime\bin\Rscript.exe"
+      StrCpy $RHere 1
+    ${EndIf}
+    Pop $R1
+    Pop $R0
+  FunctionEnd
+
+  Function PageR
+    ${If} $PassiveMode = 1
+      Abort
+    ${EndIf}
+    Call FindR
+    ${If} $RHere = 1
+      StrCpy $RWanted 0
+      Abort
+    ${EndIf}
+    !insertmacro MUI_HEADER_TEXT "$(rTitle)" "$(rSubtitle)"
+    nsDialogs::Create 1018
+    Pop $0
+    nsDialogs::SetRTL $(^RTL)
+    ${NSD_CreateLabel} 0 0 100% 44u "$(rWhy)"
+    Pop $0
+    ${NSD_CreateCheckbox} 0 50u 100% 12u "$(rGet)"
+    Pop $RCheckbox
+    ${If} $RWanted != 0
+      ${NSD_Check} $RCheckbox
+    ${EndIf}
+    ${NSD_CreateLabel} 0 70u 100% 44u "$(rLater)"
+    Pop $0
+    nsDialogs::Show
+  FunctionEnd
+
+  Function PageLeaveR
+    ${NSD_GetState} $RCheckbox $RWanted
+  FunctionEnd
+!macroend
+
+; An R that an earlier full installer brought stays, because nothing here takes its place.
+!macroundef NSIS_HOOK_PREINSTALL
+!macro NSIS_HOOK_PREINSTALL
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ; Without pages nobody was asked, and the app has a button for it.
+  ${If} ${Silent}
+  ${OrIf} $PassiveMode = 1
+    StrCpy $RWanted 0
+  ${EndIf}
+  ${If} $RWanted = 1
+    ; How far the download is stands among the details.
+    SetDetailsView show
+    ${Do}
+      DetailPrint "$(rGetting)"
+      SetDetailsPrint listonly
+      ; Beside the installer may lie the installer of R, brought from another computer. The dot keeps a final \ from hiding the ".
+      nsExec::ExecToLog '"$INSTDIR\${MAINBINARYNAME}.exe" --get-r "$EXEDIR\."'
+      Pop $RAnswer
+      SetDetailsPrint both
+      ${If} $RAnswer == 0
+        DetailPrint "$(rReady)"
+        ${Break}
+      ${EndIf}
+      ; The numbers are those of Problem in crates/get_r.
+      ${If} $RAnswer == 11
+        StrCpy $RAnswer "$(rOffline)"
+      ${ElseIf} $RAnswer == 12
+        StrCpy $RAnswer "$(rRefused)"
+      ${ElseIf} $RAnswer == 13
+        StrCpy $RAnswer "$(rWrongFile)"
+      ${ElseIf} $RAnswer == 14
+        StrCpy $RAnswer "$(rDisk)"
+      ${ElseIf} $RAnswer == 18
+        StrCpy $RAnswer "$(rSlow)"
+      ${Else}
+        StrCpy $RAnswer "$(rNotInstalled)"
+      ${EndIf}
+      DetailPrint "$RAnswer"
+      MessageBox MB_YESNO|MB_ICONINFORMATION "$RAnswer$\n$\n$(rAgain)" /SD IDNO IDYES +2
+      ${Break}
+    ${Loop}
+  ${EndIf}
+!macroend
+
+; The list of files of this installer does not name the R of a full one.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} ${FileExists} "$INSTDIR\r-runtime\ABOUT.txt"
+    RMDir /r "$INSTDIR\r-runtime"
+    RMDir "$INSTDIR"
+  ${EndIf}
+!macroend

@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, SpssSaved, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { ColumnsLook } from "../types/columnLook";
@@ -56,6 +56,13 @@ declare global {
 
 /** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
 export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.html";
+
+/** How far the app is with getting R. `total` is 0 while the size is not known. */
+export interface GettingR {
+  running: boolean;
+  step: { step: "downloading"; done: number; total: number } | { step: "installing" } | null;
+  problem: "offline" | "refused" | "wrong_file" | "disk" | "installer" | "stopped" | "not_windows" | "slow" | null;
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -187,7 +194,7 @@ export const api = {
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
   lookAtColumns: (token: string, columns: string[]) => callBackend<ColumnsLook>("look_at_columns", { token, columns }),
-  saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
+  saveDataset: (token: string, destPath: string) => callBackend<SpssSaved>("save_dataset", { token, destPath }),
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
@@ -257,7 +264,11 @@ export const api = {
   getRuntimeSnapshot: (adapterId?: string) =>
     callBackend<RuntimeSnapshot>("get_runtime_snapshot", { adapterId: adapterId ?? null }),
   setRscriptPath: (path: string | null) => callBackend<RuntimeSnapshot>("set_rscript_path", { path }),
-  /** Opens the browser. The app itself never downloads or installs R. */
+  /** Downloads R from its official site and starts R's own installer. Only after the person pressed the button for it. */
+  startGetR: () => callBackend<void>("start_get_r"),
+  getRProgress: () => callBackend<GettingR>("get_r_progress"),
+  stopGetR: () => callBackend<void>("stop_get_r"),
+  /** Opens the browser, for a person who installs R by hand. */
   openRDownload: async (): Promise<void> => {
     if (isTauriRuntime()) return callBackend<void>("open_r_download");
     window.open(R_DOWNLOAD, "_blank", "noopener");

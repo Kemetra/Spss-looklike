@@ -21,6 +21,7 @@ JOBS = {
     "browser": "browser",
     "build": "installer",
     "first-journey": "installer",
+    "small-journey": "installer",
     "older": "installer",
     "update": "installer",
 }

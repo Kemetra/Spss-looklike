@@ -11,6 +11,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - [Roadmap & Implementation Ledger](docs/ROADMAP-AND-LEDGER.md)
 - [Acceptance Matrix & F–J Depth Matrix](docs/ACCEPTANCE-MATRIX.md)
 - [Verification matrix of the analyses](docs/VERIFICATION-MATRIX.md) — what each number was compared with, and what was not tried
+- [Files in and out](docs/FILES-IN-AND-OUT.md) — what is kept of a CSV, Excel or SPSS file, what is said, and what is not supported
 - [Windows User & Launch Guide](docs/USER-GUIDE-WINDOWS.md)
 - [Adapter Authoring Guide](docs/ADAPTER-AUTHORING-GUIDE.md)
 
@@ -18,6 +19,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
 - `scripts/r_runtime.py`, `scripts/r_runtime.json`, `src-tauri/tauri.with-r.json` — **R inside the installer**: which R and which libraries the Windows installer brings, each file with its SHA-256, and how to choose newer ones ([Windows guide](docs/USER-GUIDE-WINDOWS.md)).
 - `scripts/licences.py` — **Licences of the parts by others**: written from the lock files whenever the installer is built, and installed beside the app
+- `src-tauri/crates/get_r/`, `src-tauri/src/getting_r.rs`, `src-tauri/installer/small.nsh`, `src-tauri/tauri.small.json` — **The small installer**: holds no R, and offers to download it from its official site and install it as a program of its own; the app has the same offer as a button ([Windows guide](docs/USER-GUIDE-WINDOWS.md#the-small-installer)).
 - `src-tauri/installer/`, `src-tauri/src/start.rs`, `src-tauri/crates/core/src/runtime.rs`, `src/components/RSetup.tsx`, `e2e/windows/` — **The first day**: the words of the Windows installer (WebView2 is inside it), what a person sees when the window cannot open, finding R, the steps to get it, and a check of the whole journey on a Windows machine without R and WebView2 ([guide and what was tested](docs/USER-GUIDE-WINDOWS.md)).
 - `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **My data** and **Analysis**: Excel, CSV and SPSS files are read into memory (`spss_file.rs` also saves the prepared data as `.sav`), R receives coded numbers only, and no rows are stored; the app keeps the place of the file, its column names and your choices, so work can continue after a restart ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
 - `src-tauri/crates/core/src/planning.rs`, `src-tauri/resources/r_bridge/planning.R`, `src/views/{PlanView,ScaleLibraryPanel,SampleSizePanel,RehearsalPanel,UseScale}.tsx` — **Before you collect**: a library of scales to reuse in any study, the number of people an analysis needs, and a rehearsal of the study on invented answers, which are never saved or exported ([plan, checks and limits](docs/plans/2026-12-25-before-you-collect.md)).
@@ -100,6 +102,7 @@ python3 e2e/command_screens.py  # needs R; a screen for any R command
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/saved_files.py  # needs R; the same results in Word, Excel, PDF and the report page, with their drawings, in every look
 python3 e2e/spss_files.py  # needs R; the comparison with SPSS, and old SPSS output files in the list, Word and Excel
+python3 e2e/files_as_written.py  # needs R; codes with zeros, dates, merged cells and labels: what the page says, and the file for SPSS
 python3 e2e/thesis_whole.py  # needs R and python-docx; the text of an invented thesis beside its results, without a fault and with planted ones
 python3 e2e/own_chapter.py  # needs R and python-docx; the chapter that the app writes from the ready example, checked by the app itself
 python3 e2e/pack_rehearsal.py  # needs R; the evidence pack as a supervisor uses it: unpacked, checked and run without the app
