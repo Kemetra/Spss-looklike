@@ -10,6 +10,8 @@ src-tauri/r-runtime/
 
 # Local application metadata databases (never commit)
 *.sqlite
+# Stores that older versions really wrote, with made-up data only.
+!src-tauri/crates/core/tests/data/saved/*.sqlite
 *.sqlite3
 *.db
 *.db-wal

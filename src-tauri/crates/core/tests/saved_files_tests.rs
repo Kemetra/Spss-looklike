@@ -344,3 +344,41 @@ fn results_never_take_the_place_of_a_data_file() {
         thesis_studio_core::evidence_pack::save(std::path::Path::new(&path("data.zip")), &[], "ar");
     assert!(over_data(pack));
 }
+
+/// Files and stores that older versions of the app really wrote (tests/data/saved/README.md). An update finds both on
+/// the computer: they open, say what they said, and can be saved again.
+#[test]
+fn work_that_older_versions_saved_opens_as_it_was() {
+    let kept = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saved");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(kept).unwrap() {
+        let file = entry.unwrap().path();
+        if file.extension().is_none_or(|e| e != "tsout") {
+            continue;
+        }
+        seen += 1;
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        // Copies: a store changes as soon as it is opened.
+        let dir = tempfile::tempdir().unwrap();
+        let (thesis, store) = (dir.path().join("a.tsout"), dir.path().join("db.sqlite"));
+        std::fs::copy(&file, &thesis).unwrap();
+        std::fs::copy(file.with_extension("sqlite"), &store).unwrap();
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+
+        let svc = AppService::open(&store, None).unwrap();
+        let path = thesis.to_str().unwrap();
+        let opened = svc.open_output_file(path).unwrap();
+        assert_eq!(opened, written, "{name}");
+        // The store was not set aside as damaged, and holds the same results and the place of the data.
+        let draft = svc.load_outputs_draft().unwrap().expect(&name);
+        assert_eq!(draft["items"], written["items"], "{name}");
+        let session = svc.load_analysis_session().unwrap().expect(&name);
+        assert_eq!(session["source"], written["work"]["source"], "{name}");
+
+        let last = written["savedAt"].as_str();
+        svc.save_output_file(path, &opened, last).unwrap();
+        assert_eq!(svc.open_output_file(path).unwrap(), written, "{name}");
+    }
+    assert!(seen >= 3, "{seen}");
+}
