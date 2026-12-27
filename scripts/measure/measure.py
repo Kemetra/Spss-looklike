@@ -21,6 +21,7 @@ import os
 import random
 import shutil
 import signal
+import socket
 import sqlite3
 import statistics
 import subprocess
@@ -45,11 +46,11 @@ SIZES = {"small": (300, 40), "middle": (5_000, 100), "large": (33_000, 150)}
 # ---------------------------------------------------------------- The app and its processes
 
 
-def memory(pid):
-    """The most memory a process ever had, in MB, or 0 when it is gone."""
+def memory(pid, which="VmRSS"):
+    """The memory of a process in MB, or 0 when it is gone. "VmHWM": the most it ever had."""
     try:
         text = Path(f"/proc/{pid}/status").read_text()
-        return next((int(line.split()[1]) / 1024 for line in text.splitlines() if line.startswith("VmHWM")), 0)
+        return next((int(line.split()[1]) / 1024 for line in text.splitlines() if line.startswith(which)), 0)
     except OSError:
         return 0
 
@@ -72,6 +73,11 @@ def children(pid):
     return found
 
 
+def answers_on(port):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 class App:
     """The app without its window. Each has a store and a temporary folder of its own."""
 
@@ -83,6 +89,8 @@ class App:
         self.temporary.mkdir(parents=True, exist_ok=True)
         self.store = Path(env.pop("STORE", self.folder / "store.sqlite"))
         env = {**os.environ, **env, "THESIS_STUDIO_BRIDGE_PORT": str(PORT), "THESIS_STUDIO_DB_PATH": str(self.store), "TMPDIR": str(self.temporary)}
+        if answers_on(PORT):
+            raise RuntimeError(f"Another app answers on port {PORT}. Its numbers would be taken for those of this one.")
         begin = time.perf_counter()
         self.process = subprocess.Popen([APP], env=env, stderr=subprocess.DEVNULL)
         while True:
@@ -94,6 +102,8 @@ class App:
                     raise RuntimeError("The app did not start") from None
                 time.sleep(0.002)
         self.started = time.perf_counter() - begin
+        if self.process.poll() is not None:
+            raise RuntimeError("The app ended, and another one answered")
 
     def __enter__(self):
         return self
@@ -141,12 +151,12 @@ class App:
         return {"token": self.token, "analysis": analysis, **fix(choices)}
 
     def analyse(self, analysis, **choices):
-        """Seconds, the most memory of R in MB, and the answer."""
+        """Seconds, the most memory of R and all that it started, in MB, and the answer."""
         most, over = [0], threading.Event()
 
         def watch():
             while not over.wait(0.02):
-                most[0] = max([most[0], *map(memory, children(self.process.pid))])
+                most[0] = max(most[0], sum(map(memory, children(self.process.pid))))
         watcher = threading.Thread(target=watch)
         watcher.start()
         try:
@@ -272,14 +282,17 @@ def files(work):
     for size in SIZES:
         for kind in ("csv", "xlsx", "sav"):
             path = data_file(work, size, kind)
-            looks, opens, most, sent = [], [], [], 0
+            looks, opens, most, again, sent = [], [], [], [], 0
             for _ in range(3):
                 with App(work / "app") as app:
                     looks.append(app.timed("preview_dataset", path=str(path), reading=NEW_FILE)[0])
                     sent = len(app.answered) / 1e6
-                    most.append(memory(app.process.pid))
+                    most.append(memory(app.process.pid, "VmHWM"))
                     opens.append(app.timed("open_dataset", path=str(path))[0])
-            line = found[f"{size} {kind}"] = {"file MB": round(path.stat().st_size / 1e6, 1), "first look s": middle(looks), "open s": middle(opens), "most memory MB": round(max(most)), "sent to the page MB": round(sent, 2)}
+                    # The open file stays in memory while the person looks at another one.
+                    app.call("preview_dataset", path=str(path), reading=NEW_FILE)
+                    again.append(memory(app.process.pid, "VmHWM"))
+            line = found[f"{size} {kind}"] = {"file MB": round(path.stat().st_size / 1e6, 1), "first look s": middle(looks), "open s": middle(opens), "most memory MB": round(max(most)), "with a second look while it is open MB": round(max(again)), "sent to the page MB": round(sent, 2)}
             print(f"  {size} {kind}: {line}", flush=True)
         with App(work / "app") as app:
             app.open(data_file(work, size))
@@ -515,18 +528,29 @@ def trouble(work):
             release.join()
             other.close()
 
-    # Killed at twenty different moments of a write of 10 MB.
-    states = {}
+    # Killed at twenty moments, spread over the time that a write of 10 MB takes. One that had ended already does not count.
+    states, ended = {}, 0
+    with App(work / "app") as app:
+        whole = statistics.median(app.timed("save_outputs_draft", draft=draft(10_000_000, "first"))[0] for _ in range(5))
     for n in range(20):
+        answered = threading.Event()
+
+        def write():
+            ignore(lambda: (app.call("save_outputs_draft", draft=draft(10_000_000, "second")), answered.set()))
         with App(work / "app") as app:
             app.call("save_outputs_draft", draft=draft(10_000_000, "first"))
-            threading.Thread(target=lambda: ignore(app.call, "save_outputs_draft", draft=draft(10_000_000, "second"))).start()
-            time.sleep(0.02 + n * 0.01)
+            writer = threading.Thread(target=write)
+            writer.start()
+            time.sleep(whole * (n + 0.5) / 20)
             app.process.kill()
+            writer.join()
         with App(work / "app", fresh=False) as app:
             mark = (app.call("load_outputs_draft") or {}).get("mark", "LOST")
+        if answered.is_set():
+            ended += 1
+        else:
             states[mark] = states.get(mark, 0) + 1
-    found["killed in the middle of a write, then opened"] = states
+    found["killed in the middle of a write, then opened"] = {**states, "had ended before, not counted": ended}
     return found
 
 
@@ -642,8 +666,9 @@ def main():
     ask.add_argument("--people", type=int, nargs="*", help="the sizes of the studies of `samples`")
     ask.add_argument("--port", type=int, help="another port, for two at once in two folders")
     given = ask.parse_args()
-    global PORT, PEOPLE
+    global PORT, WEB, PEOPLE
     PORT, PEOPLE = given.port or PORT, given.people or PEOPLE
+    WEB = PORT + 1
     if given.cores:
         os.sched_setaffinity(0, set(sorted(os.sched_getaffinity(0))[: given.cores]))
     if not APP.exists():
