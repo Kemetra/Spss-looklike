@@ -122,10 +122,12 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
         [
           [["HTMT: matrix", "HTMT: مصفوفة"], "htmt_square"],
           [["HTMT: list", "HTMT: قائمة"], "htmt"],
+          [["HTMT2: matrix", "HTMT2: مصفوفة"], "htmt2_square"],
+          [["HTMT2: list", "HTMT2: قائمة"], "htmt2"],
           [["Fornell-Larcker", "فورنل-لاركر"], "fornell_larcker"],
           [["Cross-loadings", "التشبعات المتقاطعة"], "cross_loadings"],
           [["HTMT: bootstrap", "HTMT: إعادة المعاينة"], "pls_htmt_boot"],
-          [BELOW, "htmt_forest"],
+          [BELOW, "htmt_forest", "htmt2_forest"],
         ],
       ],
       [
@@ -257,7 +259,7 @@ export const explainedIn = (analysis: AnalysisKind, locale: "ar" | "en"): Place 
 
 /** The usual guides: Cohen (1988), Hair et al. (2019), Henseler et al. (2015), Hu & Bentler (1999). Conventions, not laws. */
 const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
-const HIGHEST: Record<string, number> = { htmt: 0.9, vif: 5, srmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
+const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
 const GUIDED: Record<string, string[]> = {
   pls_loadings: ["loading", "vif"],
   loadings_square: ["loading"],
@@ -270,6 +272,8 @@ const GUIDED: Record<string, string[]> = {
   sem_fit_all: ["cfi", "tli", "rmsea", "srmr", "cfi_robust", "tli_robust", "rmsea_robust"],
   htmt: ["htmt"],
   htmt_square: ["htmt"],
+  htmt2: ["htmt2"],
+  htmt2_square: ["htmt2"],
   pls_paths: ["vif", "f2"],
   f2_square: ["f2"],
   f2_list: ["f2"],
@@ -290,6 +294,7 @@ const NAMES: Record<string, Pair> = {
   ave: ["AVE", "AVE"],
   f2: ["f²", "f²"],
   htmt: ["HTMT", "HTMT"],
+  htmt2: ["HTMT2", "HTMT2"],
   vif: ["VIF", "VIF"],
   srmr: ["SRMR", "SRMR"],
   rho_c_std: ["rho_C", "rho_C"],
@@ -327,6 +332,7 @@ const GUIDES: Record<string, number[]> = {
   loading: [0.7],
   ave: [0.5],
   htmt: [0.85, 0.9],
+  htmt2: [0.85, 0.9],
   srmr: [0.08],
   f2: [0.02, 0.15, 0.35],
   vif: [5, 10],

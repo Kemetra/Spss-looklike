@@ -1,7 +1,7 @@
 # Thesis Studio: confirmatory factor analysis and structural equation models fitted to the
 # covariances of the items by maximum likelihood (CB-SEM, as in AMOS). Read by analyze_data.R after
 # models.R and pls.R, whose helpers it uses: BOOT_SEED, boot_samples(), read_pls_model(),
-# pls_routes(), pls_htmt() and route_product().
+# pls_routes(), pls_htmt(), pls_htmt2(), htmt2_interval() and route_product().
 #
 # Written from the published formulas: Bollen (1989), "Structural Equations with Latent Variables",
 # for the model, the discrepancy and the expected information; the source of each fit measure is
@@ -440,7 +440,8 @@ sem <- function(data) {
       joined = z$C[cbind(u$i[joined], u$j[joined])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
-      indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs]
+      indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs],
+      htmt2 = pls_htmt2(R, m)[pairs]
     )
   }
   # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
@@ -467,7 +468,8 @@ sem <- function(data) {
     b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
     if (is.null(b)) next
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
-    if (all(is.finite(one))) found[[i]] <- one
+    # HTMT2, the last piece, can be missing in a sample that is good for all the rest.
+    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) found[[i]] <- one
   }
   boot <- do.call(rbind, found)
   whole <- pieces(M, z, R)
@@ -515,6 +517,10 @@ sem <- function(data) {
       do.call(put, c(list("fornell_larcker", m$lv[[shown[[i]]]]), cells))
     }
     for (i in seq_len(nrow(pairs))) do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), interval("htmt", i)))
+    for (i in seq_len(nrow(pairs))) {
+      range <- htmt2_interval(whole$htmt2[[i]], if (enough) sampled$htmt2[, i])
+      do.call(put, c(list("htmt2", ref(pairs[i, ]), htmt2 = whole$htmt2[[i]]), range[c("boot_low", "boot_high")]))
+    }
   }
 
   # The model.

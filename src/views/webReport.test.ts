@@ -67,6 +67,11 @@ describe("the detail behind a model", () => {
     expect(square.headers).toEqual(["", "A", "B"]);
     expect(square.rows).toEqual([["B", "0.950", ""], ["Y", "", "0.400"]]);
     expect(square.marks).toEqual([["high", null], [null, "good"]]);
+    const second = table("htmt2", null, ["htmt2"], [row("L2|L3", ["B", "Y"], [0.42]), row("L1|L2", ["A", "B"], [0.93])]);
+    const beside = buildReport({ ...model, tables: [...model.tables, second] }, "en").more!.tables.find((t) => t.title.startsWith("HTMT2: every pair"))!;
+    expect(beside.rows).toEqual([["B", "0.930", ""], ["Y", "", "0.420"]]);
+    expect(beside.marks).toEqual([["high", null], [null, "good"]]);
+    expect(beside.place).toMatchObject({ card: "Discriminant validity" });
   });
 
   it("puts the loading or the weight of every item in the drawing of the whole model", () => {

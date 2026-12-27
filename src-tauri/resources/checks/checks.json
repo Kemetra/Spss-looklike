@@ -2334,6 +2334,16 @@
           "en": "Interaction and satisfaction: HTMT",
           "ar": "التفاعل والرضا: مؤشر HTMT"
         }
+      },
+      {
+        "table": "htmt2",
+        "row": 0,
+        "col": "htmt2",
+        "expected": "0.241214",
+        "label": {
+          "en": "Interaction and satisfaction: HTMT2",
+          "ar": "التفاعل والرضا: مؤشر HTMT2"
+        }
       }
     ]
   },

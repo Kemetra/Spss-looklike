@@ -467,12 +467,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     L("How do you know that each axis measures one thing, and not the same thing as another axis?", "كيف تعرف أن كل محور يقيس شيئًا واحدًا، ولا يقيس نفس ما يقيسه محور آخر؟"),
     ({ result }) => {
       const [q, htmt] = [find(result, "pls_quality") ?? find(result, "sem_quality"), find(result, "htmt")];
+      const htmt2 = find(result, "htmt2");
       return [
         ...rows(q, (i) => facts(is("CR", "rho_c", cell(q, i, "rho_c")), is("AVE", "ave", cell(q, i, "ave")))),
-        ...(htmt?.rows.map((_, i) => `${rowName(htmt, i)}: ${facts(is("HTMT", "htmt", cell(htmt, i, "htmt")))}`) ?? []),
+        ...(htmt?.rows.map((_, i) => `${rowName(htmt, i)}: ${facts(is("HTMT", "htmt", cell(htmt, i, "htmt")), ...(htmt2 ? [is("HTMT2", "htmt2", cell(htmt2, i, "htmt2"))] : []))}`) ?? []),
       ];
     },
-    [L("Within an axis: composite reliability from 0.70 and AVE from 0.50 are the usual guides.", "داخل المحور: الحدود المعتادة هي 0.70 للثبات المركب و0.50 لمتوسط التباين المستخلص."), L("Between axes: HTMT up to 0.90, or 0.85 when they must be clearly apart.", "بين المحاور: HTMT حتى 0.90، أو 0.85 إذا كان يجب أن تكون متمايزة بوضوح.")],
+    [L("Within an axis: composite reliability from 0.70 and AVE from 0.50 are the usual guides.", "داخل المحور: الحدود المعتادة هي 0.70 للثبات المركب و0.50 لمتوسط التباين المستخلص."), L("Between axes: HTMT and HTMT2 up to 0.90, or 0.85 when they must be clearly apart.", "بين المحاور: HTMT وHTMT2 حتى 0.90، أو 0.85 إذا كان يجب أن تكون متمايزة بوضوح.")],
   );
   method(
     "theories",

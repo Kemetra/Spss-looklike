@@ -31,7 +31,7 @@ export const semPrintoutHeading = (table: string, column: string): Pair | undefi
 
 export const SEM_PRINTOUT_ARROWS = ["sem_paths_robust", "sem_loadings_robust", "sem_all_loadings", "sem_all_paths"];
 export const SEM_PRINTOUT_PAIRS = ["sem_axes_robust", "sem_errors_robust", "sem_all_errors"];
-const isPair = (table: string) => table === "htmt" || SEM_PRINTOUT_PAIRS.includes(table);
+const isPair = (table: string) => table === "htmt" || table === "htmt2" || SEM_PRINTOUT_PAIRS.includes(table);
 
 const LEFT: Pair = [
   "The number in the answers minus the number that the model gives. SmartPLS prints it with the opposite sign.",
@@ -279,6 +279,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   if (of("sem_total").length > 0) forest("total_forest", of("sem_total"), "beta", ["Total effects, standardised", "العلاقات الكلية المعيارية"], 0, RANGE);
   forest("sem_loadings_forest", of("sem_loadings"), "beta", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], 0.7, REACHED, LOADING_GUIDE);
   forest("htmt_forest", of("htmt"), "htmt", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
+  forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
   bars("r2_bars", "sem_r2", "r2", ["R²: share explained", "معامل التحديد R²"], ["The longer the bar, the more the model explains of that axis.", "كلما طال العمود، زاد ما يفسره النموذج من هذا المحور."]);
   bars("alpha_bars", "sem_quality", "alpha", ["Cronbach's alpha", "ألفا كرونباخ"], MEETS, 0.7);
   bars("rho_c_bars", "sem_quality", "rho_c", ["Composite reliability (rho_C)", "الثبات المركب (rho_C)"], MEETS, 0.7);
