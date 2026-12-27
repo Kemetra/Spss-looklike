@@ -7,6 +7,7 @@ import type { Estimate, Fact, ModelView } from "../../views/modelView";
 import { inLines, sizeOfName } from "../Words";
 import { smallestLetters, svgFile } from "../pictureFile";
 import { SaveDrawing } from "../SaveDrawing";
+import { PART_WIDTH } from "../StructureDiagram";
 import { useRoom } from "../useRoom";
 import { boundsOf, joinedCurve, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
 import "../../styles/explorer.css";
@@ -321,7 +322,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             return (
               <g key={`${a.from}-${a.to}`} className={`xp-line ${dim(lit?.lines.has(i))} ${picked?.what === "arrow" && picked.i === i ? "is-on" : ""}`} aria-label={says(a)} {...press({ what: "arrow", i })} onPointerDown={(e) => e.stopPropagation()}>
                 <path data-screen="" className="xp-reach" d={d(curves[i])} />
-                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--accent)"} strokeWidth={thick(a.estimate.value)} strokeDasharray={a.clear ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
+                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--accent)"} strokeWidth={a.part ? PART_WIDTH : thick(a.estimate.value)} strokeDasharray={a.clear ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
               </g>
             );
           })}
@@ -527,6 +528,14 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   </svg>
                   {tx("Not enough evidence", "لا توجد أدلة كافية")}
                 </li>
+                {view.arrows.some((a) => a.part) && (
+                  <li>
+                    <svg viewBox="0 0 34 10" aria-hidden="true">
+                      <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth={PART_WIDTH} />
+                    </svg>
+                    {tx("An axis and one that it is made of. This is no hypothesis.", "محور وأحد المحاور التي يتكوّن منها، وليس هذا فرضية")}
+                  </li>
+                )}
                 {view.arrows.some((a) => (a.estimate.value ?? 0) < 0) && (
                   <li>
                     <svg viewBox="0 0 34 10" aria-hidden="true">
