@@ -7,6 +7,7 @@ import { I18nProvider } from "../i18n";
 import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices, withoutConstruct, type Choices } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { findingsFor, findingsOf, suits } from "./findings";
 import { modelView } from "./modelView";
 import { StructurePicker } from "./StructurePicker";
 
@@ -76,6 +77,26 @@ describe("an axis that changes an arrow", () => {
     expect(modelView(result(0.2, 0.001), report)?.changes).toMatchObject([{ from: 0, by: 1, to: 2, clear: true, estimate: { value: 0.2 } }]);
     const unclear = buildReport(result(0.02, 0.6), "ar");
     expect(unclear.paragraphs.join(" ")).toContain("لا توجد أدلة كافية على أن «Support» يغيّر");
+  });
+
+  it("stands with its t value in the drawing of the t values", () => {
+    const whole = result(0.2, 0.001);
+    const items = [["L1", "Ease", 1], ["L2", "Support", 3], ["L3", "Loyalty", 5]] as const;
+    whole.tables.push(...(items.map(([key, name, n]) => table("pls_loadings", label(key, name), ["loading", "boot_se", "t", "p"], [n, n + 1].map((q) => [label(`V${q}`, `q${q}`), [0.8, 0.04, 20, 0.0001]]))) as unknown as typeof whole.tables));
+    const { more, printout } = buildReport(whole, "en", true);
+    const texts = [...more!.figures, ...printout!.figures].flatMap((f) => (f.type === "structure" ? [f.moderations?.map((m) => m.text)] : []));
+    expect(texts).toEqual([["0.200"], ["4.000"]]);
+  });
+
+  it("leaves a hypothesis about a mediator to the indirect effect", () => {
+    const both = result(0.02, 0.6);
+    both.tables.push(table("pls_indirect", null, ["b", "boot_se", "boot_low", "boot_high"], [[product, [0.2, 0.05, 0.1, 0.3]]]) as unknown as (typeof both.tables)[number]);
+    const all = findingsOf(both, "en");
+    const leads = (text: string) => findingsFor(all, text).map((f) => f.key.split(":")[0]);
+    for (const text of ["Support mediates the relationship between Ease and Loyalty", "Ease affects Loyalty through Support", "Ease and Support affect Loyalty", "Support يتوسط العلاقة بين Ease و Loyalty"]) expect(leads(text), text).toEqual(["indirect"]);
+    for (const text of ["Support moderates the relationship between Ease and Loyalty", "The effect of Ease on Loyalty depends on Support", "Support يعدّل العلاقة بين Ease و Loyalty", "تختلف علاقة Ease بـ Loyalty حسب Support"]) expect(leads(text), text).toEqual(["moderation"]);
+    const plain = { ...both, tables: both.tables.filter((t) => t.id !== "pls_moderation") };
+    expect([suits(both, "Support moderates Ease"), suits(plain, "Support moderates Ease")]).toEqual([1, 0]);
   });
 
   it("is a line from the axis to its arrow", () => {

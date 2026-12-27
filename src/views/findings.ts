@@ -926,7 +926,10 @@ export function mentioned(text: string, names: string[], plain = false): (name: 
 }
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
-export function findingsFor(all: Finding[], text: string): Finding[] {
+export function findingsFor(given: Finding[], text: string): Finding[] {
+  // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
+  const apart = asksOfChange(text.replace(VOWELS, "")) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
+  const all = apart.length > 0 ? apart : given;
   const namedBy = (plain: boolean) => {
     const share = mentioned(text, all.flatMap((f) => f.names), plain);
     return all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF));
@@ -941,19 +944,27 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
 }
 
+/** Marks that Arabic writes above and below its letters. */
+const VOWELS = /[\u064b-\u0652\u0640]/g;
+const MEDIATES = /وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i;
+const MODERATES = /معدل|(ي|ت)عدل|\bmoderat|\binteract/i;
+/** Other ways to say that a relationship is not the same for everyone. */
+const NOT_FOR_ALL = /حسب|باختلاف|[يت]ختلف|يغير|[يت]تغير|[يت]قوي|[يت]ضعف|[أا]قو[يى]|[أا]ضعف|\bdepend|\bchang|\bstrength|\bstronger|\bweak|\bdiffer/i;
+const asksOfChange = (text: string) => MODERATES.test(text) || (NOT_FOR_ALL.test(text) && !MEDIATES.test(text));
+
 /** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */
 const ASKED: [RegExp, AnalysisKind[]][] = [
-  [/وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i, ["mediation", "pls", "sem"]],
-  [/معدل|(ي|ت)عدل|\bmoderat|\binteract/i, ["moderation", "factorial"]],
+  [MEDIATES, ["mediation", "pls", "sem"]],
+  [MODERATES, ["moderation", "factorial"]],
   [/فروق|فرق|(ي|ت)ختلف|اختلاف|\bdiffer/i, ["compare_groups", "factorial", "repeated", "outcomes"]],
   [/[أا]ثر|ت[أا]ثير|(ي|ت)[ؤو]ثر|تنب[ؤو]|(ي|ت)تنب[أا]|(ي|ت)سهم|(ي|ت)فسر|\beffects?\b|\baffect|\binfluenc|\bimpact|\bpredict/i, ["regression", "blocks", "importance", "logistic", "pls", "sem"]],
   [/ارتباط|(ي|ت)رتبط|علاقة|\bcorrelat|\brelat|\bassociat/i, ["correlation", "partial", "association"]],
 ];
-const VOWELS = /[\u064b-\u0652\u0640]/g;
 /** Whether a result is of the kind that the words of a text ask for. It only decides between results that fit the text equally well. */
 export function suits(result: DataAnalysisResult, text: string): number {
   const asked = ASKED.filter(([words]) => words.test(text.replace(VOWELS, "")));
-  const at = asked.findIndex(([, kinds]) => kinds.includes(result.analysis));
+  // A PLS-SEM model answers a question about a moderator only when it has one.
+  const at = asked.findIndex(([words, kinds]) => kinds.includes(result.analysis) || (words === MODERATES && find(result, "pls_moderation") !== undefined));
   return at < 0 ? 0 : asked.length - at;
 }
 

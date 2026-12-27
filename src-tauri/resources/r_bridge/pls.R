@@ -140,8 +140,8 @@ pls_htmt <- function(R, m) {
   sums <- crossprod(m$member, A %*% m$member)
   size <- colSums(m$member)
   within <- ifelse(size > 1, (diag(sums) - size) / (size * pmax(size - 1, 1)), 1)
-  # Items without any correlation leave nothing to divide by, or what rounding makes of it.
-  within[within < 1e-12] <- NA
+  # Items without any correlation leave nothing to divide by, and what rounding makes of it is nothing too.
+  within[within < 1e-12] <- 0
   sums / outer(size, size) / sqrt(outer(within, within))
 }
 
@@ -165,7 +165,17 @@ pls_htmt2 <- function(R, m) {
   ratio
 }
 
-# The interval of an HTMT or HTMT2. Some samples can lack it, see above; when more than half do, there is none.
+# The interval of an HTMT. A sample whose items do not hang together at all has an endless one, which counts among the
+# highest; only a sample with nothing to divide either way lacks it.
+finite_or_na <- function(x) if (is.finite(x)) x else NA_real_
+htmt_interval <- function(value, x) {
+  x <- x[!is.na(x)]
+  if (!is.finite(value) || length(x) < 2L) return(list(boot_se = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
+  ends <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  list(boot_se = finite_or_na(sd(x)), boot_low = finite_or_na(ends[[1L]]), boot_high = finite_or_na(ends[[2L]]))
+}
+
+# The interval of an HTMT2. Some samples can lack it, see above; when more than half do, there is none.
 htmt2_interval <- function(value, x) {
   drawn <- length(x)
   x <- x[is.finite(x)]
@@ -221,8 +231,10 @@ pls <- function(data) {
     scores <- X %*% s$W
     places <- pls_places(m, scores, data, moderated)
     s <- pls_moderate(s, m, scores, moderated)
-    if (is.null(s)) fail("no_solution")
-    slopes <- pls_slopes(s, moderated, places, scores)
+    if (is.null(s)) fail("no_interaction")
+    slopes <- pls_slopes(s, m, moderated, places, scores)
+    # The samples need the scores of these axes only.
+    needed <- unique(c(m$lv[moderated], m$lv[unlist(m$causes[m$lv[moderated[, 3L]]])]))
   }
   if (any(1 - s$r2 < 1e-10)) fail("perfect_fit")
 
@@ -277,6 +289,7 @@ pls <- function(data) {
   found <- vector("list", samples)
   drawn <- vector("list", FIT_SAMPLES)
   turned <- NULL
+  inseparable <- 0L
   inner <- if (!is.null(up)) vector("list", samples)
   for (i in seq_len(samples)) {
     D <- given[sample.int(n, n, replace = TRUE), , drop = FALSE]
@@ -296,18 +309,23 @@ pls <- function(data) {
     b <- pls_solve(S, m, s$W)
     if (is.null(b)) next
     if (!is.null(moderated)) {
-      Z <- (D - rep(middle, each = n)) / rep(spread * sqrt(n / (n - 1)), each = n)
-      if (!is.null(up)) Z <- Z %*% raised$to
-      Z <- Z %*% b$W
+      to <- b$W[, needed, drop = FALSE]
+      if (!is.null(up)) to <- raised$to %*% to
+      to <- to / (spread * sqrt(n / (n - 1)))
+      Z <- D %*% to
+      Z <- Z - rep(colSums(middle * to), each = n)
       b <- pls_moderate(b, m, Z, moderated)
-      if (is.null(b)) next
-      turned <- pls_slopes(b, moderated, places, Z)
+      if (is.null(b)) {
+        inseparable <- inseparable + 1L
+        next
+      }
+      turned <- pls_slopes(b, m, moderated, places, Z)
     }
     found[[i]] <- unlist(pieces(b, S, turned), use.names = FALSE)
     if (!is.null(up)) inner[[i]] <- raised$pieces
   }
   boot <- do.call(rbind, found)
-  if (NROW(boot) < samples / 2) fail("too_few_rows")
+  if (NROW(boot) < samples / 2) fail(if (inseparable > samples / 4) "no_interaction" else "too_few_rows")
   whole <- pieces(s, R, if (!is.null(moderated)) slopes)
   piece_of <- rep(names(whole), lengths(whole))
   sampled <- lapply(setNames(nm = names(whole)), function(p) boot[, piece_of == p, drop = FALSE])
@@ -364,7 +382,7 @@ pls <- function(data) {
       do.call(put, c(list("fornell_larcker", shown[[i]]), row))
     }
     for (i in seq_len(nrow(pairs))) {
-      do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), htmt2_interval(whole$htmt[[i]], sampled$htmt[, i])))
+      do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = finite_or_na(whole$htmt[[i]])), htmt_interval(whole$htmt[[i]], sampled$htmt[, i])))
     }
     for (i in seq_len(nrow(pairs))) {
       do.call(put, c(list("htmt2", ref(pairs[i, ]), htmt2 = whole$htmt2[[i]]), htmt2_interval(whole$htmt2[[i]], sampled$htmt2[, i])))
@@ -410,10 +428,10 @@ pls <- function(data) {
   details <- function(table, piece, names, at = seq_along(names), test = FALSE, into = put) {
     for (i in seq_along(names)) {
       value <- whole[[piece]][[at[[i]]]]
-      found <- boot_facts(sampled[[piece]][, at[[i]]], value)
-      if (found$boot_se < 1e-10) next
+      found <- boot_facts(sampled[[piece]][, at[[i]]], value, endless = piece == "htmt")
+      if (isTRUE(found$boot_se < 1e-10)) next
       if (test) found <- append(found, tested(piece, at[[i]])[c("t", "p")], after = 3L)
-      do.call(into, c(list(table, names[[i]], b = value), found))
+      do.call(into, c(list(table, names[[i]], b = finite_or_na(value)), found))
     }
   }
   details("pls_paths_boot", "paths", arrow_refs, test = TRUE)

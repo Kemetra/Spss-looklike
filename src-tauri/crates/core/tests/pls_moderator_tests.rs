@@ -129,6 +129,29 @@ fn the_moderator_can_be_an_axis_made_of_axes() {
 }
 
 #[test]
+fn an_interaction_that_no_one_can_show_is_refused() {
+    // Three groups in two yes or no columns: nobody has a yes in both, so the product repeats the two.
+    let mut text = String::from("one,two,y1,y2\n");
+    for i in 0..300 {
+        let (one, two) = (u32::from(i % 3 == 0), u32::from(i % 3 == 1));
+        text += &format!(
+            "{one},{two},{},{}\n",
+            (i * 7 + i / 5) % 5 + one,
+            (i * 7 + i / 3) % 5 + two
+        );
+    }
+    let data = load_built_in_csv("data.csv", text.as_bytes()).unwrap();
+    let structure = json!({
+        "constructs": [{"name": "One", "items": ["one"]}, {"name": "Two", "items": ["two"]}, {"name": "Y", "items": ["y1", "y2"]}],
+        "paths": [[0, 2], [1, 2]], "moderations": [[0, 1, 2]],
+    });
+    let Some(result) = run(&data, structure, None) else {
+        return;
+    };
+    assert!(format!("{:?}", result.unwrap_err()).contains("no_interaction"));
+}
+
+#[test]
 fn moderators_that_make_no_sense_are_refused() {
     let data = answers(5);
     let wrong: [fn(&mut Value); 5] = [

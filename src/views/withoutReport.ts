@@ -14,6 +14,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "agreement_lines", value: "b", p: ["p"] },
   { table: "turning_point", value: "value", p: ["p"] },
   { table: "pls_paths", value: "b", p: ["p"] },
+  { table: "pls_moderation", value: "b", p: ["p"] },
   { table: "map_effect", value: "b", p: ["p"], only: ["held"] },
   { table: "importance", value: "share_percent", not: ["together"] },
   { table: "logit_coefficients", value: "b", p: ["p"], not: ["constant"] },

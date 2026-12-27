@@ -92,8 +92,8 @@ export function describeModerated(result: DataAnalysisResult, { locale, label, n
       "اختُبر المتغير المعدِّل على مرحلتين (Two-stage approach): الأولى النموذج بأسهمه فقط، والثانية انحدار على الدرجات مع إضافة حاصل ضرب الدرجتين المعياريتين. ولا يُحوَّل حاصل الضرب إلى درجة معيارية مرة أخرى، فمعامله هو مقدار تغير العلاقة عند زيادة المعدِّل انحرافًا معياريًا واحدًا. وكل عينة من عينات فترات الثقة تعيد المرحلتين.",
     ]),
     L([
-      "A changed arrow, and every indirect or total effect through it, is shown at the average of the moderator. The fit measures and the reliability are those of the first step.",
-      "السهم الذي يتغير، وكل أثر غير مباشر أو كلي يمر به، معروض عند متوسط المتغير المعدِّل. ومؤشرات المطابقة والثبات من المرحلة الأولى.",
+      "A changed arrow, and every indirect or total effect through it, is shown at the average of the moderator. In the same way, the moderator's own arrow to the result holds at the average of the other axis. The fit measures and the reliability are those of the first step.",
+      "السهم الذي يتغير، وكل أثر غير مباشر أو كلي يمر به، معروض عند متوسط المتغير المعدِّل. وبالمثل، سهم المتغير المعدِّل نفسه إلى النتيجة معروض عند متوسط المحور الآخر. ومؤشرات المطابقة والثبات من المرحلة الأولى.",
     ]),
   );
   if (result.tables.some((t) => t.id === "pls_slopes" && t.rows.some((r) => r.label.names.length > 0))) {

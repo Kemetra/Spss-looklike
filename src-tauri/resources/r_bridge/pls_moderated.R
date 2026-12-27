@@ -19,8 +19,9 @@ pls_moderations <- function(m) {
   at[order(at[, 3L], at[, 1L], at[, 2L]), , drop = FALSE]
 }
 
-# The second step. `scores`: standardised, a row for each person and a column for each construct.
-# Gives `s` with the new arrows, and what belongs to each product.
+# The second step. `scores`: standardised, a row for each person and a column for each construct that takes part.
+# Gives `s` with the new arrows, and what belongs to each product. NULL when a product says nothing that the axes do
+# not say already, as when nobody stands in one of the four corners of two questions with two answers.
 pls_moderate <- function(s, m, scores, at) {
   out <- s
   k <- nrow(at)
@@ -28,17 +29,18 @@ pls_moderate <- function(s, m, scores, at) {
   out$beyond <- matrix(0, nrow(scores), length(m$explained), dimnames = list(NULL, m$explained))
   for (l in m$lv[sort(unique(at[, 3L]))]) {
     mine <- which(at[, 3L] == match(l, m$lv))
-    from <- m$causes[[l]]
+    from <- m$lv[m$causes[[l]]]
     plain <- seq_along(from)
-    P <- scores[, at[mine, 1L], drop = FALSE] * scores[, at[mine, 2L], drop = FALSE]
+    P <- scores[, m$lv[at[mine, 1L]], drop = FALSE] * scores[, m$lv[at[mine, 2L]], drop = FALSE]
     centre <- colMeans(P)
     P <- P - rep(centre, each = nrow(P))
     Q <- cbind(scores[, from, drop = FALSE], P)
     n1 <- nrow(Q) - 1
     S <- crossprod(Q) / n1
     y <- crossprod(Q, scores[, l]) / n1
-    inverse <- tryCatch(solve.default(S), error = function(e) NULL)
-    if (is.null(inverse)) return(NULL)
+    # Rounding can leave a matrix without an inverse just invertible, and its numbers are noise.
+    if (qr(S, tol = 1e-9)$rank < ncol(S)) return(NULL)
+    inverse <- solve.default(S, tol = 1e-15)
     b <- drop(inverse %*% y)
     r2 <- sum(b * y)
     extra <- length(from) + seq_along(mine)
@@ -80,10 +82,10 @@ pls_places <- function(m, scores, data, at) {
 }
 
 # The slope of each moderated arrow at each place, the other moderators at their average.
-pls_slopes <- function(s, at, places, scores) {
+pls_slopes <- function(s, m, at, places, scores) {
   unlist(lapply(seq_len(nrow(at)), function(i) {
     where <- places[[i]]$at
-    if (is.null(where)) where <- range(scores[, at[i, 2L]])
+    if (is.null(where)) where <- range(scores[, m$lv[at[i, 2L]]])
     s$B[at[i, 1L], at[i, 3L]] + where * s$products$b[[i]]
   }), use.names = FALSE)
 }

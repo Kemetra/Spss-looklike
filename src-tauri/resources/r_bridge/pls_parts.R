@@ -156,7 +156,7 @@ pls_inner_measures <- function(up, samples) {
   for (kind in c("htmt", "htmt2")) for (j in seq_along(names_of)) {
     i <- at(kind)[[j]]
     value <- up$whole[[i]]
-    do.call(put, c(list(kind, names_of[[j]]), setNames(list(value), kind), htmt2_interval(value, samples[, i])))
+    do.call(put, c(list(kind, names_of[[j]]), setNames(list(finite_or_na(value)), kind), (if (kind == "htmt") htmt_interval else htmt2_interval)(value, samples[, i])))
   }
   shown <- setdiff(m$lv, m$formative)
   for (i in seq_along(shown)) {

@@ -260,6 +260,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     </span>
   );
   const interval = (e: Estimate) => (e.low && e.high ? `[${e.low.text}, ${e.high.text}]` : "");
+  const DISAGREE = tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
   const evidence = (clear: boolean, e: Estimate) => {
     // Without an interval, only the p-value can say something.
     if (!e.low || !e.high) {
@@ -268,7 +269,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     }
     const away = apart(e);
     if (clear && away) return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship: the whole interval is below zero.", "توجد أدلة على علاقة عكسية: الفترة كلها أقل من الصفر.") : tx("There is evidence of a positive relationship: the whole interval is above zero.", "توجد أدلة على علاقة طردية: الفترة كلها أعلى من الصفر.");
-    if (clear !== away) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
+    if (clear !== away) return DISAGREE;
     return tx("Not enough evidence of a relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.");
   };
   const changeName = (c: ModelView["changes"][number]) => productName([c.from, c.by, c.to].map((n) => view.axes[n].name), locale);
@@ -497,7 +498,9 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           {large95(change.estimate)}
           <Interval of={change.estimate} />
           <p className="xp-says">
-            {!change.clear
+            {change.clear !== (apart(change.estimate) ?? change.clear)
+              ? DISAGREE
+              : !change.clear
               ? tx("Not enough evidence that the strength of the arrow changes. This does not prove that it stays the same.", "لا توجد أدلة كافية على أن قوة السهم تتغير. وهذا لا يثبت أنها ثابتة.")
               : (change.estimate.value ?? 0) > 0
                 ? tx("There is evidence that the coefficient of the arrow rises as the moderator rises.", "توجد أدلة على أن معامل السهم يزيد كلما ارتفع المتغير المعدِّل.")

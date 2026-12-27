@@ -827,7 +827,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 7;
+pub const ENGINE: u32 = 8;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2408,7 +2408,9 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() {
+    // Every sample of a moderated model goes back to the answers of the people.
+    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty());
+    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT
