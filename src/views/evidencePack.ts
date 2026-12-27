@@ -49,8 +49,10 @@ export interface PackedResult {
   seeds: string[];
   /** Null when the study has no plan that could say something about it. */
   plan: PackedStanding | null;
-  /** The version of the codebook behind it; null when its data could not be read again. */
+  /** The version of the codebook behind it. Without a script it is the one that was saved with the result, if any. */
   codebook: string | null;
+  /** The version that was saved with the result; null in work from before there were any. */
+  codebookThen: string | null;
 }
 /** What the columns meant for some of the results. */
 export interface PackedBook {
@@ -157,13 +159,16 @@ function knownColumns(items: AnalysisItem[], codes: PackAsk["codes"]) {
 }
 type Known = ReturnType<typeof knownColumns>;
 
+/** So many different answers, or nearly one for each person, are words of single people. */
+const isMany = (answers: number, people: number) => answers > MOST_ANSWERS || answers * 2 > people;
+
 /** The words of single people in a result, and the columns that they come from. */
 function wordsOf({ result, made }: AnalysisItem, { clear, written }: Known): { columns: string[]; words: string[] } {
   const columns: string[] = [];
   const words: string[] = [];
   for (const [n, answers] of answersIn(result)) {
     const name = made?.work.columns[Number(n) - 1] ?? result.tables.find((t) => t.subject && numberOf(t.subject.key) === n)?.subject?.names[0] ?? "";
-    const own = written.has(name) || (!clear.has(name) && (answers.size > MOST_ANSWERS || answers.size * 2 > result.rowsUsed));
+    const own = written.has(name) || (!clear.has(name) && isMany(answers.size, result.rowsUsed));
     if (!own) continue;
     if (name) columns.push(name);
     words.push(...answers);
@@ -235,12 +240,17 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
   const versions = new Map<string, (PackedResult & { book: Codebook })[]>();
   for (const r of results) if (r.book) versions.set(r.book.version, [...(versions.get(r.book.version) ?? []), { ...r, book: r.book }]);
   const all = [...versions.values()];
-  const books = all.map((of, i): PackedBook => ({
-    version: of[0].book.version,
-    file: `codebook/${of[0].book.version}.csv`,
-    results: of.map((r) => r.n),
-    different: i > 0 ? differencesIn(all[i - 1][0].book, of[0].book) : [],
-  }));
+  /** Two books of different files say nothing about each other. */
+  const dataOf = ([{ item }]: (typeof all)[number]) => JSON.stringify([item.made?.work.fileName, item.made?.work.sheet]);
+  const books = all.map((of, i): PackedBook => {
+    const before = all.slice(0, i).reverse().find((other) => dataOf(other) === dataOf(of));
+    return {
+      version: of[0].book.version,
+      file: `codebook/${of[0].book.version}.csv`,
+      results: of.map((r) => r.n),
+      different: before ? differencesIn(before[0].book, of[0].book) : [],
+    };
+  });
   const files = all.map((of, i): PackFile => {
     const { book, code } = of[0];
     const used = of.flatMap(({ n, item: { made } }) => (made ? [{ n, keys: usedBy(keysOf(made.request, made.work.preparation ?? NO_PREPARATION), made.work.preparation ?? NO_PREPARATION) }] : []));
@@ -253,6 +263,8 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
           columns: ("code" in code && code.code.pack?.columns) || [],
           locale,
           show: (name) => answers || clear.has(name),
+          // A program can have numbered a column of names, and what several rows share can be the name of a family.
+          showNames: (c, role) => answers || (role?.type !== "unit" && (clear.has(c.code ?? c.name) || !isMany((c.allNames ?? c.answers).length, c.valid))),
           hidden: evidencePackText[locale].page.hidden,
           said: { noAnswer: Object.assign({}, ...said.map((c) => c.noAnswer)), roles: Object.assign({}, ...said.map((c) => c.roles)) },
           usedIn: ({ key }) => used.filter((u) => u.keys.has(key)).map((u) => u.n),
@@ -263,7 +275,7 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
   return { books, files };
 }
 
-function settingsFile({ item, code, seeds, plan, codebook }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
+function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
   const keys = made && keysOf(made.request, made.work.preparation ?? NO_PREPARATION);
@@ -280,7 +292,7 @@ function settingsFile({ item, code, seeds, plan, codebook }: PackedResult, { ans
       : {}),
     people: { used: result.rowsUsed, in_file: result.rowsTotal },
     collected: collectedIn(item),
-    codebook,
+    codebook: { version: codebook, file: "code" in code && codebook ? `codebook/${codebook}.csv` : null, when_calculated: codebookThen },
     ...(plan ? { plan: { state: plan.code, number: plan.plan, differences: plan.differences } } : {}),
     data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
@@ -373,7 +385,8 @@ export function packFiles(ask: PackAsk): PackFile[] {
     const report = answers ? reports[i] : without(reports[i], own[i].words);
     const code = codes.get(item.id) ?? { why: "failed" };
     const book = bookOf(item, code);
-    return { book, codebook: book?.version ?? null, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
+    const codebookThen = item.made?.work.codebook ?? null;
+    return { book, codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
   const locked = ask.plans ? packedPlans(ask.plans, analyses, (item) => folder(analyses.indexOf(item)), clear, locale) : { packed: [], files: [], unread: 0 };
   const { books, files: bookFiles } = codebooksOf(results, ask, known);

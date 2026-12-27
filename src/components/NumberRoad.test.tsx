@@ -29,7 +29,7 @@ it("says on the road of a number how the answers were collected, once the person
 });
 
 it("says whether the columns still mean what they meant when the number was calculated", () => {
-  const made = { work: { codebook: "707D-A1AE" } } as unknown as Made;
+  const made = { work: { codebook: "3A5B-5F76" } } as unknown as Made;
   const read = (today: string | undefined | null, own = made) => {
     const item = { id: "t", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: own, result: welch } as AnalysisItem;
     const preparedNow = () => (today === null ? null : ({ codebook: today } as unknown as SavedSession));
@@ -44,9 +44,9 @@ it("says whether the columns still mean what they meant when the number was calc
     unmount();
     return text;
   };
-  expect(read("707D-A1AE")).toContain("What the columns mean: version 707D-A1AE, the same as today.");
-  expect(read("1111-2222")).toContain("What the columns mean: version 707D-A1AE, today it is version 1111-2222.");
+  expect(read("3A5B-5F76")).toContain("What the columns mean: version 3A5B-5F76, the same as today.");
+  expect(read("1111-2222")).toContain("What the columns mean: version 3A5B-5F76, today it is version 1111-2222.");
   // The data are not in the thesis any more, or the result is older than the codebook.
-  for (const today of [null, undefined]) expect(read(today)).toContain("What the columns mean: version 707D-A1AE.");
+  for (const today of [null, undefined]) expect(read(today)).toContain("What the columns mean: version 3A5B-5F76.");
   expect(read("1111-2222", { work: {} } as unknown as Made)).not.toContain("What the columns mean");
 });

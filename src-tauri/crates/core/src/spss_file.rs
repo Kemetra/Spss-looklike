@@ -543,6 +543,21 @@ pub fn save(data: &Dataset, dest: &Path) -> CoreResult<()> {
     replace(dest, &bytes).map_err(|e| failed(e.to_string()))
 }
 
+/// Which of two people a column of a row of both is about, as its name ends: ` (mother)`.
+fn who<'a>(data: &Dataset, about: &'a ColumnSummary) -> &'a str {
+    let one = data.summary.joined.is_some() && about.key.ends_with(['a', 'b', 'd', 'g']);
+    (about.name.rfind(" (").filter(|_| one)).map_or("", |at| &about.name[at..])
+}
+
+/// A label has room for 255 bytes. When the text is longer, its end stays: who it is about, and the unit.
+fn label_with(text: &str, who: &str, ending: &str) -> String {
+    let body = text.strip_suffix(who).unwrap_or(text);
+    match LABEL_BYTES.checked_sub(ending.len()) {
+        Some(room) if room > LABEL_BYTES / 2 => format!("{}{ending}", cut(body, room)),
+        _ => cut(text, LABEL_BYTES).to_string(),
+    }
+}
+
 pub(crate) fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
     let mut meta = SpssMetadata::default();
     let mut arrays: Vec<(String, ArrayRef)> = Vec::new();
@@ -555,9 +570,15 @@ pub(crate) fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
             // The name of an item's number or reversed copy says which item it came from.
             (about.name != name).then(|| about.name.clone())
         });
+        let unit = about.unit.as_ref();
+        let label = label.or(unit.map(|_| about.name.clone()));
         if let Some(label) = label {
+            // A grid already says it with the name of its item.
+            let who = Some(who(data, about)).filter(|w| label.ends_with(w) || !label.contains(w));
+            let who = who.unwrap_or("");
+            let ending = unit.map_or(who.to_string(), |u| format!("{who} [{u}]"));
             meta.variable_labels
-                .insert(name.clone(), cut(&label, LABEL_BYTES).to_string());
+                .insert(name.clone(), label_with(&label, who, &ending));
         }
 
         let theme = matches!(about.origin, Some(Origin::Theme { .. }));

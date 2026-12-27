@@ -95,6 +95,17 @@ fn a_meaning_of_the_person_stands_with_the_column_and_changes_no_answer() {
     assert!(prepare(&Arc::new(base), &unknown.unwrap()).is_err());
 }
 
+/// Without the people who gave one answer, the item that is turned round still names all five.
+#[test]
+fn an_item_that_is_turned_round_names_the_answers_that_nobody_gave() {
+    let mut decided = decisions(false);
+    decided["excluded"] = json!([{ "type": "answer", "column": "V7", "text": "Always" }]);
+    let data = prepared(&families(), &decided);
+    let turned = column(&data.summary.columns, "R7");
+    assert_eq!((turned.answers.len(), turned.all_names.len()), (4, 5));
+    assert_eq!(turned.all_names[0].text, "Always");
+}
+
 #[test]
 fn a_row_of_two_people_still_knows_the_columns_that_each_of_them_answered() {
     let (apart, joined) = (
@@ -137,9 +148,38 @@ fn a_file_for_spss_keeps_what_the_columns_mean() {
         .zip(ANSWERS.iter().rev().map(|a| a.to_string()))
         .collect();
     assert_eq!(names(find("We quarrel (reversed)")), turned);
-    let age = find("Age of the parent");
+    let age = find("Age of the parent [years]");
     assert_eq!((age.valid, age.missing), (23, 1));
     assert_eq!(age.high, Some(42.0));
+}
+
+/// With both parents in one row, every column of the file for SPSS still says whose it is, also after the person wrote
+/// what the column means, and also when the words are longer than a label of SPSS.
+#[test]
+fn a_file_for_spss_says_which_of_two_people_a_column_is_about() {
+    let long = "عمر أحد الوالدين بالسنوات الكاملة ".repeat(12);
+    for text in ["Age of the parent", long.trim()] {
+        let mut decided = decisions(true);
+        decided["meanings"][0]["text"] = json!(text);
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("families.sav");
+        save(&prepared(&families(), &decided), &file).unwrap();
+        let data = open_sav(&file).unwrap();
+        let begins: String = text.chars().take(9).collect();
+        let labels: Vec<&str> = (data.summary.columns.iter())
+            .map(|c| c.description.as_deref().unwrap_or(&c.name))
+            .filter(|l| l.starts_with(&begins))
+            .collect();
+        let ends = |end: &str| labels.iter().filter(|l| l.ends_with(end)).count();
+        assert_eq!(
+            (ends(" (mother) [years]"), ends(" (father) [years]")),
+            (1, 1)
+        );
+        // The mean of both, how far apart they are, and in which direction.
+        assert_eq!((labels.len(), ends(" [years]")), (5, 5), "{labels:?}");
+        let different: std::collections::BTreeSet<&&str> = labels.iter().collect();
+        assert_eq!(different.len(), 5, "{labels:?}");
+    }
 }
 
 /// The pack of evidence makes its codebook from what the result had, not from the data as they are when it is saved.

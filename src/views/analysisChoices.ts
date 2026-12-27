@@ -817,9 +817,12 @@ export function readPreparation(raw: unknown): Preparation {
     (raw.orders === undefined || (Array.isArray(raw.orders) && raw.orders.every((o) => isObject(o) && typeof o.column === "string" && isStrings(o.answers)))) &&
     (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
     (raw.design === undefined || isDesign(raw.design)) &&
-    (raw.meanings === undefined || (Array.isArray(raw.meanings) && raw.meanings.every((m) => isObject(m) && [m.column, m.text, m.unit].every((x) => typeof x === "string")))) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
-  return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
+  if (!usable) return NO_PREPARATION;
+  const { meanings, ...rest } = raw;
+  // What a column means changes no number, so one that cannot be read takes nothing else with it.
+  const read = Array.isArray(meanings) ? meanings.filter((m) => isObject(m) && [m.column, m.text, m.unit].every((x) => typeof x === "string")) : [];
+  return { ...NO_PREPARATION, ...rest, ...(read.length > 0 && { meanings: read }) } as Preparation;
 }
 
 export const isShakeRecord = (x: unknown): x is ShakeRecord =>
@@ -874,7 +877,8 @@ export function readSession(raw: unknown): SavedSession | null {
   const { said } = raw;
   const worded = said === undefined || (isObject(said) && Object.values(said).every((t) => typeof t === "string"));
   if (!known || !usable || !drawn || !worded || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
-  return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
+  const { codebook } = raw;
+  return { ...raw, codebook: typeof codebook === "string" ? codebook : undefined, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
 /** What made a result; null when it is not there or this version cannot repeat it. The result itself can still be shown. */

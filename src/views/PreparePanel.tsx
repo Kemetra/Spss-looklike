@@ -14,7 +14,7 @@ import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation 
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf } from "./axisDirections";
 import {
-  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, type CodingDraft,
+  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, withAxis, type CodingDraft,
 } from "./questionnaire";
 import { OpenAnswersPanel } from "./OpenAnswersPanel";
 import { ScoresInFile } from "./ScoresInFile";
@@ -392,6 +392,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
   const [byHand, setByHand] = useState<string | null>(null);
   const [editing, setEditing] = useState<Axis | null>(null);
   const [editingTotal, setEditingTotal] = useState(false);
+  const [editingNew, setEditingNew] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const suggested = useMemo(() => (data ? suggestCodings(data, preparation) : []), [data, preparation]);
   const axes = useMemo(() => (data ? suggestAxes(data, preparation) : []), [data, preparation]);
@@ -460,15 +461,16 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
     setTab("analyse");
   };
   const isSaved = (axis: Axis) => preparation.axes.some((a) => a.key === axis.key);
-  const withAxis = (axis: Axis): Preparation => ({ ...preparation, axes: preparation.axes.map((a) => (a.key === axis.key ? axis : a)) });
+  const changed = (axis: Axis): Preparation => ({ ...preparation, axes: withAxis(preparation.axes, axis, false) });
   const saveAxis = async (axis: Axis) => {
-    const problem = await apply(({ axes }) => ({ axes: axes.some((a) => a.key === axis.key) ? axes.map((a) => (a.key === axis.key ? axis : a)) : [...axes, axis] }));
+    const problem = await apply(({ axes }) => ({ axes: withAxis(axes, axis, editingNew) }));
     if (problem === null) setEditing(null);
     return problem;
   };
   const edit = (axis: Axis, total: boolean) => {
     setEditing(axis);
     setEditingTotal(total);
+    setEditingNew(!isSaved(axis));
   };
   const empty = (minAnswered: number): Axis => ({ key: nextAxisKey(preparation.axes), name: "", items: [], reversed: [], min: 1, max: 5, minAnswered });
   const codedKeys = (columns: string[]) => columns.map((k) => `C${k.slice(1)}`);
@@ -498,7 +500,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
                     type="button"
                     className="btn btn-sm"
                     disabled={working || inUse}
-                    onClick={async () => setError(await apply({ codings: preparation.codings.filter((x) => x !== c) }))}
+                    onClick={async () => setError(await apply(({ codings }) => ({ codings: codings.filter((x) => x !== c) })))}
                   >
                     {q.coding.undo}
                   </button>
@@ -508,7 +510,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
           </ul>
         )}
         {suggested.map((draft) => (
-          <CodingForm key={draft.columns.join()} data={data} draft={draft} busy={working} onApprove={(c) => apply({ codings: [...preparation.codings, c] })} />
+          <CodingForm key={draft.columns.join()} data={data} draft={draft} busy={working} onApprove={(c) => apply(({ codings }) => ({ codings: [...codings, c] }))} />
         ))}
         {byHand && (
           <CodingForm
@@ -517,7 +519,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
             draft={blankCoding(data, preparation, byHand)}
             busy={working}
             onApprove={async (c) => {
-              const problem = await apply({ codings: [...preparation.codings, c] });
+              const problem = await apply(({ codings }) => ({ codings: [...codings, c] }));
               if (problem === null) setByHand(null);
               return problem;
             }}
@@ -581,7 +583,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
                       disabled={working || partOf.length > 0}
                       onClick={async () => {
                         if (editing?.key === a.key) setEditing(null);
-                        setError(await apply({ axes: preparation.axes.filter((x) => x !== a) }));
+                        setError(await apply(({ axes }) => ({ axes: axes.filter((x) => x !== a) })));
                       }}
                     >
                       {q.axis.remove}
@@ -595,7 +597,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
         {!editing && <KeepAsScale data={data} preparation={preparation} planning={planning} />}
         {editing ? (
-          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} changed={isSaved(editing) ? withAxis : null} onSave={saveAxis} onCancel={() => setEditing(null)} />
+          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} changed={editingNew ? null : changed} onSave={saveAxis} onCancel={() => setEditing(null)} />
         ) : itemColumns(data).length < 2 ? (
           <p className="sheet-meta">{q.axis.needNumbers}</p>
         ) : (
@@ -606,7 +608,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
               busy={working}
               onAxes={async (all) => setError(await apply({ axes: all }))}
               onLook={edit}
-              onMissing={async (more) => setError(await apply({ missing: [...preparation.missing, ...more] }))}
+              onMissing={async (more) => setError(await apply(({ missing }) => ({ missing: [...missing, ...more] })))}
               onAnswers={() => setTab("check")}
             />
             {axes.length > 0 && (

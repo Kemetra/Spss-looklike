@@ -558,6 +558,28 @@
         "valid": 24
       },
       {
+        "allNames": [
+          {
+            "text": "Always",
+            "value": 1
+          },
+          {
+            "text": "Often",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Rarely",
+            "value": 4
+          },
+          {
+            "text": "Never",
+            "value": 5
+          }
+        ],
         "answers": [
           {
             "count": 5,
@@ -1309,7 +1331,7 @@
           }
         ],
         "categorical": false,
-        "description": "Age of the parent",
+        "description": "Age of the parent (mother)",
         "distinct": 12,
         "doubtfulNumber": null,
         "high": 41.0,
@@ -1625,6 +1647,28 @@
         "valid": 12
       },
       {
+        "allNames": [
+          {
+            "text": "Always",
+            "value": 1
+          },
+          {
+            "text": "Often",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Rarely",
+            "value": 4
+          },
+          {
+            "text": "Never",
+            "value": 5
+          }
+        ],
         "answers": [
           {
             "count": 3,
@@ -1811,7 +1855,7 @@
           }
         ],
         "categorical": false,
-        "description": "Age of the parent",
+        "description": "Age of the parent (father)",
         "distinct": 11,
         "doubtfulNumber": null,
         "high": 42.0,
@@ -2127,6 +2171,28 @@
         "valid": 12
       },
       {
+        "allNames": [
+          {
+            "text": "Always",
+            "value": 1
+          },
+          {
+            "text": "Often",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Rarely",
+            "value": 4
+          },
+          {
+            "text": "Never",
+            "value": 5
+          }
+        ],
         "answers": [
           {
             "count": 2,
@@ -2268,7 +2334,7 @@
           }
         ],
         "categorical": false,
-        "description": "Age of the parent",
+        "description": "Age of the parent (difference)",
         "distinct": 2,
         "doubtfulNumber": null,
         "high": 6.0,
@@ -2311,7 +2377,7 @@
           }
         ],
         "categorical": false,
-        "description": "Age of the parent",
+        "description": "Age of the parent (size of the difference)",
         "distinct": 2,
         "doubtfulNumber": null,
         "high": 7.0,
@@ -3034,6 +3100,28 @@
           "valid": 24
         },
         {
+          "allNames": [
+            {
+              "text": "Always",
+              "value": 1
+            },
+            {
+              "text": "Often",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Rarely",
+              "value": 4
+            },
+            {
+              "text": "Never",
+              "value": 5
+            }
+          ],
           "answers": [
             {
               "count": 5,
@@ -3448,7 +3536,7 @@
           }
         ],
         "categorical": false,
-        "description": "Age of the parent",
+        "description": "Age of the parent [years]",
         "distinct": 13,
         "doubtfulNumber": null,
         "high": 42.0,

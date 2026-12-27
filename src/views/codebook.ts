@@ -1,4 +1,4 @@
-import type { DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { DataColumn, DatasetSummary, Preparation, Rows } from "../types/dataAnalysis";
 
 /** How the app made a column from others, which are called by name. */
 export type MadeFrom =
@@ -37,9 +37,15 @@ export interface Definition {
   /** Numbers that mean "no answer". */
   noAnswer: number[];
   axes: { name: string; turned: boolean }[];
-  /** It names what several rows share, or it says which of two people a row is about. */
-  role: { type: "unit" } | { type: "person"; people: [string, string] } | null;
+  role: Role | null;
 }
+
+/** What a column says about the rows. */
+export type Role =
+  /** It names what several rows share. `rows`: what that is, where the person said it. */
+  | { type: "unit"; rows: Rows | null }
+  /** It says which of two people a row is about, or, with `times`, at which of two times the same person answered. */
+  | { type: "person"; people: [string, string]; times: boolean };
 
 export interface Codebook {
   columns: Definition[];
@@ -52,10 +58,14 @@ type Data = Pick<DatasetSummary, "columns"> & { joined?: Pick<NonNullable<Datase
 export const columnsAnswered = ({ columns, joined }: Data): DataColumn[] => joined?.before ?? columns;
 
 const PERSON = /[abdg]$/;
-/** `V9` for `V9`, `C9`, `R9` and for one of two people, `V9a`. */
-export const fileKey = (key: string) => key.replace(PERSON, "").replace(/^[CR]/, "V");
+/** `V9` for `V9`, `C9`, `R9`, `T9x1` and for one of two people, `V9a`. */
+export const fileKey = (key: string) => key.replace(PERSON, "").replace(/^[CRTU](\d+)(x\d+)?$/, "V$1");
 
 const inOrder = <T>(all: T[]) => [...all].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+/** The questions of an axis are the same ones, whichever the person pressed first. */
+const madeInOrder = (made: MadeFrom | null) => (made && "items" in made ? { ...made, items: inOrder(made.items), turned: inOrder(made.turned) } : made);
+/** Leaves out what is not known, so that a kind of knowledge that comes later changes only the books that have it. */
+const known = (_: string, x: unknown) => (x === null || x === "" || x === false || (Array.isArray(x) && x.length === 0) ? undefined : x);
 
 /** The same text gives the same eight letters, on every computer. It tells two books apart and protects nothing. */
 function signOf(text: string): string {
@@ -70,12 +80,24 @@ function signOf(text: string): string {
   return `${hex.slice(0, 4)}-${hex.slice(4)}`;
 }
 
+const NONE: Record<string, boolean> = {};
+/** The last book of each data set. A page with many results asks for the same one again and again. */
+const lastBooks = new WeakMap<DataColumn[], { preparation: Preparation; noAnswer: Record<string, boolean>; book: Codebook }>();
+
 /**
  * One book from everything that is known about the columns: the file, and what the person decided. `noAnswer`: the
  * answers to "does 99 mean no answer?", as the choices of an analysis hold them.
  */
-export function codebookOf(data: Data, preparation: Preparation, noAnswer: Record<string, boolean> = {}): Codebook {
+export function codebookOf(data: Data, preparation: Preparation, noAnswer: Record<string, boolean> = NONE): Codebook {
   const columns = columnsAnswered(data);
+  const last = lastBooks.get(columns);
+  if (last?.preparation === preparation && last.noAnswer === noAnswer) return last.book;
+  const book = bookOf(columns, preparation, noAnswer);
+  lastBooks.set(columns, { preparation, noAnswer, book });
+  return book;
+}
+
+function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Record<string, boolean>): Codebook {
   const byKey = new Map(columns.map((c) => [c.key, c]));
   const nameOf = (key: string) => {
     const c = byKey.get(key) ?? byKey.get(key.replace(PERSON, ""));
@@ -103,8 +125,8 @@ export function codebookOf(data: Data, preparation: Preparation, noAnswer: Recor
   };
   const { joined, design } = preparation;
   const roleOf = (key: string): Definition["role"] => {
-    if (joined && key === joined.role) return { type: "person", people: [joined.first, joined.second] };
-    return key === joined?.unit || key === design?.unit ? { type: "unit" } : null;
+    if (joined && key === joined.role) return { type: "person", people: [joined.first, joined.second], times: design?.rows === "times" };
+    return key === joined?.unit || key === design?.unit ? { type: "unit", rows: key === design?.unit ? design.rows : null } : null;
   };
 
   const book = columns.map((c): Definition => {
@@ -118,7 +140,8 @@ export function codebookOf(data: Data, preparation: Preparation, noAnswer: Recor
       meaning,
       meaningBy: !meaning ? null : said?.text.trim() ? "person" : "file",
       unit: c.unit ?? "",
-      holds: c.kind === "text" ? "words" : "numbers",
+      // Whether an answer mentions a theme is 1 or 0.
+      holds: c.kind === "text" && c.origin?.type !== "theme" ? "words" : "numbers",
       made: madeOf(c),
       names: namesOf(c),
       order: preparation.orders?.find((o) => o.column === c.key)?.answers ?? [],
@@ -128,9 +151,17 @@ export function codebookOf(data: Data, preparation: Preparation, noAnswer: Recor
       role: own ? roleOf(c.key) : null,
     };
   });
-  // The place of a column, and the order in which things were decided, say nothing about what they mean.
-  const text = inOrder(book.map(({ key: _, ...d }) => ({ ...d, names: inOrder(d.names), rewritten: inOrder(d.rewritten.map((r) => ({ ...r, texts: inOrder(r.texts) }))), axes: inOrder(d.axes) })));
-  return { columns: book, version: signOf(JSON.stringify(text)) };
+  // The place of a column, and the order in which things were decided, say nothing about what they mean. The app names
+  // a turned column after the one it comes from, in the language of the screen, so that name says nothing new either.
+  const text = book.map(({ key: _, ...d }) => ({
+    ...d,
+    name: d.made && "from" in d.made && d.made.how !== "theme" ? "" : d.name,
+    names: inOrder(d.names),
+    rewritten: inOrder(d.rewritten.map((r) => ({ ...r, texts: inOrder(r.texts) }))),
+    axes: inOrder(d.axes),
+    made: madeInOrder(d.made),
+  }));
+  return { columns: book, version: signOf(JSON.stringify(inOrder(text), known)) };
 }
 
 /** The columns of the book that a result rests on, by key. `keys`: what its request and its axes name. */
@@ -139,10 +170,17 @@ export function usedBy(keys: Set<string>, { axes }: Preparation): Set<string> {
   return new Set([...keys].flatMap((k) => [k.replace(PERSON, ""), fileKey(k)]).concat(turned));
 }
 
-const HAS_WORDS = /\s/;
+/** Whether a name says something to a reader, as "Age of the parent" does. "Q7", "Q 7", "Q7 (2)" and "Question 3" do not. */
+export const saysSomething = (name: string) => (name.match(/[\p{L}\p{M}]{2,}/gu)?.length ?? 0) > 1;
+/** A number with what it stands for: "1 = public", "public (1)", "public: 1", "1- public". */
+const NAMED = /(-?\d+(?:\.\d+)?)\s*(?:[=:)–—-]|means?\s|is\s|تعني|يعني|معناه)|[=:(]\s*(-?\d+(?:\.\d+)?)/g;
+/** The same in a list: "1 public, 2 private" or "public 1, private 2". */
+const LISTED = /^(-?\d+(?:\.\d+)?)\s+\p{L}|\p{L}\s+(-?\d+(?:\.\d+)?)$/u;
 /** Whether the meaning itself says what each number of the column stands for, such as "1 = public, 2 = private". */
 function namesEach(meaning: string, { answers }: DataColumn): boolean {
-  const said = new Set(meaning.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/-?\d+(\.\d+)?/g)?.map(Number));
+  const text = meaning.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const parts = text.split(/[,،;؛/\n]/).map((part) => LISTED.exec(part.trim()));
+  const said = new Set([...text.matchAll(NAMED), ...parts].flatMap((found) => found?.slice(1).filter(Boolean).map(Number) ?? []));
   return answers.length > 0 && answers.every((a) => said.has(a.value));
 }
 /**
@@ -153,10 +191,12 @@ export function openIn(d: Definition, column: DataColumn, { noAnswer, roles }: {
   if (d.made || column.aboutReply) return [];
   const isNumbers = d.holds === "numbers";
   const few = isNumbers && column.categorical && column.distinct > 1 && d.names.length === 0;
-  const waits = column.suspectCodes.some((v) => !d.noAnswer.includes(v) && noAnswer[`${d.key}:${v}`] === undefined);
+  // With two people in one row the person was asked about the column of one of them.
+  const keys = ["", "a", "b"].map((side) => d.key + side);
+  const waits = column.suspectCodes.some((v) => !d.noAnswer.includes(v) && keys.every((key) => noAnswer[`${key}:${v}`] === undefined));
   return [
-    ...(!d.meaning && !d.role && !HAS_WORDS.test(d.name.trim()) ? (["meaning"] as const) : []),
-    ...(few && !d.unit && d.axes.length === 0 && roles[d.key] !== "amount" && !namesEach(d.meaning, column) ? (["names"] as const) : []),
+    ...(!d.meaning && !d.role && !saysSomething(d.name) ? (["meaning"] as const) : []),
+    ...(few && !d.unit && d.axes.length === 0 && keys.every((key) => roles[key] !== "amount") && !namesEach(d.meaning, column) ? (["names"] as const) : []),
     ...(isNumbers && waits ? (["code"] as const) : []),
   ];
 }
@@ -169,11 +209,15 @@ const FACETS = ["meaning", "unit", "names", "order", "rewritten", "noAnswer", "a
 export function differencesIn(before: Codebook, after: Codebook): { name: string; what: Different[] }[] {
   const old = new Map(before.columns.map((d) => [d.name, d]));
   const now = new Set(after.columns.map((d) => d.name));
-  const text = (x: unknown) => JSON.stringify(Array.isArray(x) ? inOrder(x) : x);
+  const say = (d: Definition, facet: (typeof FACETS)[number]) => {
+    const said = d[facet];
+    // Only the answers of a column have an order that says something.
+    return JSON.stringify(facet === "made" ? madeInOrder(d.made) : Array.isArray(said) && facet !== "order" ? inOrder<unknown>(said) : said);
+  };
   return [
     ...after.columns.flatMap((d) => {
       const was = old.get(d.name);
-      const what: Different[] = was ? FACETS.filter((f) => (f === "order" ? JSON.stringify(was[f]) !== JSON.stringify(d[f]) : text(was[f]) !== text(d[f]))) : ["new"];
+      const what: Different[] = was ? FACETS.filter((f) => say(was, f) !== say(d, f)) : ["new"];
       return what.length > 0 ? [{ name: d.name, what }] : [];
     }),
     ...before.columns.filter((d) => !now.has(d.name)).map((d) => ({ name: d.name, what: ["gone" as const] })),

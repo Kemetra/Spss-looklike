@@ -4,7 +4,7 @@ import { isTotal } from "./analysisChoices";
 
 /** One saved decision about the answers, and what it is about, so that one that no longer fits can be named. */
 export interface Decided {
-  what: "words" | "ways" | "group" | "order" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs" | "design";
+  what: "words" | "ways" | "group" | "order" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs" | "design" | "meaning";
   /** Names of columns, or of an axis. */
   names: string[];
   /** The answer or the value, where one is meant. */
@@ -73,6 +73,12 @@ export function decisionsIn(wanted: Preparation, data: DatasetSummary): Decided[
     })),
     ...(wanted.joined ? [{ what: "pairs" as const, names: [], put: (p: Preparation) => ({ ...p, joined: wanted.joined }), isSettled: (p: Preparation) => Boolean(p.joined) }] : []),
     ...(wanted.design ? [{ what: "design" as const, names: wanted.design.unit ? [nameOf(wanted.design.unit)] : [], put: (p: Preparation) => ({ ...p, design: wanted.design }), isSettled: (p: Preparation) => Boolean(p.design) }] : []),
+    ...(wanted.meanings ?? []).map((m): Decided => ({
+      what: "meaning",
+      names: [nameOf(m.column)],
+      put: (p) => ({ ...p, meanings: [...(p.meanings ?? []), m] }),
+      isSettled: (p) => (p.meanings ?? []).some((x) => x.column === m.column),
+    })),
   ];
 }
 
@@ -98,6 +104,6 @@ export async function replay(opened: DatasetSummary, wanted: Preparation) {
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: [] };
   } catch {
-    return applyEach(opened, { ...wanted, mends: [], orders: [], excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null, design: undefined }, steps);
+    return applyEach(opened, { ...wanted, mends: [], orders: [], excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null, design: undefined, meanings: [] }, steps);
   }
 }

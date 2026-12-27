@@ -16,6 +16,7 @@ import { PAPERS, papersText, type PaperId } from "../i18n/papers";
 import { useLook } from "../look";
 import type { DatasetSummary, Meaning, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
+import { codebookOf } from "./codebook";
 import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
 import { saveDeck, saveReports } from "./saveReports";
@@ -118,7 +119,7 @@ export const PapersView: React.FC<{
   const { words, shown: inFile } = files;
   const reportIn = useCallback(
     (l: "ar" | "en") => {
-      if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l, choices.noAnswer);
+      if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l, choices.noAnswer, codebookOf(data, preparation, choices.noAnswer).version);
       if (tab === "slides" || chosen.length === 0) return null;
       const results = analysesIn(itemsIn(chosen, words, l));
       if (tab === "method") return buildMethod(results, l);

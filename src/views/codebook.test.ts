@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import study from "../../src-tauri/crates/core/tests/data/codebook_study.json";
-import type { AnalysisReport, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisReport, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, preparationBy, readPreparation, sessionOf } from "./analysisChoices";
 import { codebookOf, columnsAnswered, differencesIn, openIn, usedBy, type Codebook } from "./codebook";
 import { codebookRows } from "./codebookTable";
@@ -13,8 +13,8 @@ const the = (name: keyof typeof cases): Case => ({ data: cases[name], preparatio
 const bookOf = ({ data, preparation }: Case, noAnswer = {}) => codebookOf(data, preparation, noAnswer);
 const find = (book: Codebook, name: string) => book.columns.find((c) => c.name === name)!;
 const said = { noAnswer: {}, roles: {} };
-const rowsOf = ({ data, preparation }: Case, show = true, locale: "ar" | "en" = "en") => {
-  const [heads, ...rows] = codebookRows({ book: bookOf({ data, preparation }), columns: columnsAnswered(data), locale, show: () => show, hidden: "[not shown]", said, usedIn: ({ key }) => (key === "V3" ? ["01", "02"] : []) });
+const rowsOf = ({ data, preparation }: Case, show = true, names = show) => {
+  const [heads, ...rows] = codebookRows({ book: bookOf({ data, preparation }), columns: columnsAnswered(data), locale: "en", show: () => show, showNames: () => names, hidden: "[not shown]", said, usedIn: ({ key }) => (key === "V3" ? ["01", "02"] : []) });
   return new Map(rows.map((r) => [r[0], Object.fromEntries(heads.map((h, i) => [h, r[i]]))]));
 };
 const textOf = (r: AnalysisReport) => (r.blocks ?? []).flatMap((b) => (b.type === "table" ? [b.title, b.headers.join(" | "), ...b.rows.map((row) => row.join(" | "))] : b.type === "text" ? [b.text] : [])).join("\n");
@@ -29,7 +29,7 @@ describe("the codebook of a study", () => {
       expect(rows.get("We quarrel (reversed)")).toMatchObject({ made: "The answers to “We quarrel” turned round: 6 minus the answer" });
       expect(rows.get("We quarrel (number)")).toMatchObject({ made: "The answers to “We quarrel” as numbers", stands_for: "1 = Never; 2 = Rarely; 3 = Sometimes; 4 = Often; 5 = Always" });
       expect(rows.get("Calm home")!.made).toBe("The mean of: The house is calm, We eat together, We quarrel (turned round). From 1 to 5, for people who answered at least 60% of them");
-      expect(rows.get("family")).toMatchObject({ role: "names what several rows share", not_said: "" });
+      expect(rows.get("family")).toMatchObject({ role: "names the people who belong together", not_said: "" });
     }
     expect(rowsOf(the("joined")).get("parent")).toMatchObject({ role: "says which of the two people a row is about: mother, father", not_said: "" });
     // The same columns, and nothing that stands only in the rows of two people.
@@ -51,10 +51,31 @@ describe("the codebook of a study", () => {
     expect(find(codebookOf(data, { ...preparation, missing: [] }, { "V3:99": true, "V3:98": false }), "age").noAnswer).toEqual([99]);
   });
 
+  it("does not take a name with a number in it for a meaning, nor every number in a meaning for a name", () => {
+    const column = (name: string, description: string | null = null) => ({ key: "V1", name, description, kind: "numeric", valid: 60, missing: 0, distinct: 3, categorical: true, labelled: false, suspectCodes: [99], origin: null, answers: [1, 2, 3].map((value) => ({ value, text: String(value), count: 20 })) }) as unknown as DataColumn;
+    const open = (c: DataColumn, asked = said) => openIn(codebookOf({ columns: [c] }, NO_PREPARATION).columns[0], c, asked);
+    for (const name of ["Q7", "Q 7", "Q7 (2)", "Question 3", "سؤال 3", "العمر"]) expect(open(column(name)), name).toContain("meaning");
+    for (const name of ["Age of the parent", "عمر الأب", "How old are you?"]) expect(open(column(name)), name).not.toContain("meaning");
+    for (const text of ["Question 1 of part 2, asked 3 times", "Rated 1 to 3", "1 = public, 2 = private"]) expect(open(column("Q7", text)), text).toContain("names");
+    for (const text of ["1 = public, 2 = private, 3 = other", "Sector: public (1), private (2), other (3)", "public 1, private 2, other 3", "١ حكومي، ٢ خاص، ٣ غير ذلك", "1- low 2- middle 3- high"]) expect(open(column("Q7", text)), text).not.toContain("names");
+    // With two people in one row the person was asked about the column of one of them.
+    const asked = { noAnswer: { "V1:99": false }, roles: { V1: "amount" } };
+    expect(open(column("Q7"), asked)).toEqual(["meaning"]);
+    expect(open(column("Q7"), { noAnswer: { "V1a:99": false }, roles: { V1b: "amount" } })).toEqual(["meaning"]);
+  });
+
+  it("finds the written question behind a theme, and calls its 1 and 0 numbers", () => {
+    const base = { description: null, valid: 9, missing: 0, distinct: 9, categorical: false, labelled: false, suspectCodes: [], origin: null, answers: [] };
+    const columns = [{ ...base, key: "V4", name: "What would you change?", kind: "text" }, { ...base, key: "T4x1", name: "Time", kind: "text", origin: { type: "theme", from: "V4", second: false, read: 9, unread: 0 } }] as unknown as DataColumn[];
+    const [question, theme] = codebookOf({ columns }, NO_PREPARATION).columns;
+    expect([question.holds, theme.holds]).toEqual(["words", "numbers"]);
+    expect(usedBy(new Set(["T4x1"]), NO_PREPARATION).has("V4")).toBe(true);
+  });
+
   it("reads the meanings back from a file for SPSS that the app wrote", () => {
     const rows = rowsOf(the("spss"));
     const by = (meaning: string) => [...rows.entries()].find(([name, r]) => r.meaning === meaning || name === meaning)![1];
-    expect(by("Age of the parent")).toMatchObject({ meaning_from: "the data file" });
+    expect(by("Age of the parent [years]")).toMatchObject({ meaning_from: "the data file" });
     expect(by("We quarrel (reversed)").stands_for).toBe("1 = Always; 2 = Often; 3 = Sometimes; 4 = Rarely; 5 = Never");
     // Nobody chose "Always", and it is an answer to the question all the same.
     expect(by("The house is calm (number)").stands_for).toContain("5 = Always");
@@ -65,14 +86,14 @@ describe("the codebook of a study", () => {
     expect(rows.get("We quarrel (number)")!.stands_for).toMatch(/^1 = \[not shown\]; /);
     expect(rows.get("parent")!.role).toBe("says which of the two people a row is about: [not shown], [not shown]");
     // What a file of SPSS says a number stands for is part of the question.
-    expect([...rowsOf(the("spss"), false).values()].map((r) => r.stands_for).join()).toContain("1 = Never");
+    expect([...rowsOf(the("spss"), false, true).values()].map((r) => r.stands_for).join()).toContain("1 = Never");
   });
 
   it("has one version for one meaning, and another one as soon as a meaning changes", () => {
     const { data, preparation } = the("apart");
     const { version } = bookOf(the("apart"));
     // Saved results hold this version. If it changes here, none of them would match the codebook of today any more.
-    expect(version).toBe("707D-A1AE");
+    expect(version).toBe("3A5B-5F76");
     expect(codebookOf({ columns: [...data.columns].reverse().map((c) => ({ ...c, valid: 3, answers: c.answers.map((a) => ({ ...a, count: 1 })) })) }, preparation).version).toBe(version);
     const [axis] = preparation.axes;
     const others: Partial<Preparation>[] = [
@@ -91,6 +112,37 @@ describe("the codebook of a study", () => {
     const stricter = data.columns.map((c) => (c.origin?.type === "score" ? { ...c, origin: { ...c.origin, minAnswered: 0.8 } } : c));
     expect(codebookOf({ columns: stricter }, preparation).version).not.toBe(version);
     expect(codebookOf(data, preparation, { "V4:3": true }).version).not.toBe(version);
+  });
+
+  it("keeps its version whatever does not change a meaning", () => {
+    const { data, preparation } = the("apart");
+    const { version } = bookOf(the("apart"));
+    const same = (columns: DataColumn[], other: Partial<Preparation> = {}) => {
+      const book = codebookOf({ columns }, { ...preparation, ...other });
+      expect(differencesIn(bookOf(the("apart")), book)).toEqual([]);
+      expect(book.version).toBe(version);
+    };
+    // People were left out, and with them everyone who gave one answer to the item that is turned round.
+    same(data.columns.map((c) => (c.origin?.type === "reversed" ? { ...c, answers: c.answers.slice(1), distinct: c.distinct - 1 } : c)));
+    // The same questions make the axis, pressed in another order.
+    const [axis] = preparation.axes;
+    const back = [...axis.items].reverse();
+    same(data.columns.map((c) => (c.origin?.type === "score" ? { ...c, origin: { ...c.origin, items: [...c.origin.items].reverse() } } : c)), { axes: [{ ...axis, items: back, reversed: [...axis.reversed].reverse() }] });
+    // The names that the app gives to columns of its own are in the language of the screen.
+    const inArabic = data.columns.map((c) => ({ ...c, name: c.name.replace("(number)", "(رقم)").replace("(reversed)", "(معكوسة)") }));
+    expect(codebookOf({ columns: inArabic }, preparation).version).toBe(version);
+  });
+
+  it("tells pairs, times and places apart", () => {
+    const { data, preparation } = the("joined");
+    const by = (rows: "pairs" | "times" | "places") => ({ data, preparation: { ...preparation, design: { rows, unit: "V1" } } });
+    expect(new Set((["pairs", "times", "places"] as const).map((rows) => bookOf(by(rows)).version)).size).toBe(3);
+    expect(rowsOf(by("times")).get("parent")!.role).toBe("says which of the two times a row is from: mother, father");
+    expect(rowsOf(by("times")).get("family")!.role).toBe("names the person, who answered more than once");
+    const text = textOf(buildDefinitions(data, by("times").preparation, "en"));
+    expect(text).toContain("Each row holds one person, named by “family”, at two times: mother and father. A difference is the answer at “mother” minus the answer at “father”.");
+    expect(text).not.toContain("two people");
+    expect(textOf(buildDefinitions(data, by("times").preparation, "ar"))).not.toContain("شخصان");
   });
 
   it("says in which columns two versions differ", () => {
@@ -116,9 +168,15 @@ describe("the codebook of a study", () => {
 
 describe("the words of the person about a column", () => {
   const { data, preparation } = the("apart");
-  it("are read back as they were, and a file with something else in their place is refused", () => {
+  it("are read back as they were, without those that are damaged", () => {
     expect(readPreparation(preparation).meanings).toEqual([{ column: "V3", text: "Age of the parent", unit: "years" }]);
-    for (const wrong of ["age", [{ column: "V3", text: "Age" }], [{ column: 3, text: "Age", unit: "" }], [null]]) expect(readPreparation({ ...preparation, meanings: wrong }), JSON.stringify(wrong)).toBe(NO_PREPARATION);
+    // One that cannot be read changes no number, so it takes nothing else with it.
+    const [good] = preparation.meanings!;
+    for (const wrong of ["age", [{ column: "V3", text: "Age" }], [{ column: 3, text: "Age", unit: "" }], [null]]) {
+      const { meanings: _, ...others } = preparation;
+      expect(readPreparation({ ...preparation, meanings: wrong }), JSON.stringify(wrong)).toEqual(others);
+      if (Array.isArray(wrong)) expect(readPreparation({ ...preparation, meanings: [...wrong, good] }).meanings).toEqual([good]);
+    }
     // Work from before there were any.
     expect(readPreparation({ ...preparation, meanings: undefined }).meanings).toBeUndefined();
   });
@@ -141,7 +199,7 @@ describe("the table of definitions", () => {
       expect(text).toContain("Answers to every item: Never = 1, Rarely = 2, Sometimes = 3, Often = 4, Always = 5.");
       expect(text).toMatch(/Version of these definitions: [0-9A-F]{4}-[0-9A-F]{4}\./);
     }
-    expect(apart).toContain("family | Names what several rows share | A name or a number for each");
+    expect(apart).toContain("family | Names the people who belong together | A name or a number for each");
     expect(apart).toContain("Rows with the same “family” go together.");
     expect(joined).toContain("Each row holds two people with the same “family”: mother and father. A difference is the answer of mother minus the answer of father. “parent” says which of the two a person is.");
     expect(joined).toContain("father, mother");
@@ -149,8 +207,21 @@ describe("the table of definitions", () => {
     expect(arabic).toContain("في كل صف شخصان لهما نفس «family»: mother وfather.");
     expect(arabic).toContain("من 30 إلى 42 years");
   });
-  it("names the answers that nobody chose", () => {
+  it("names the answers that nobody chose, unless the list gets too long with them", () => {
     const text = textOf(buildDefinitions(the("spss").data, the("spss").preparation, "en"));
     expect(text).toContain("1 = Never, 2 = Rarely, 3 = Sometimes, 4 = Often, 5 = Always");
+    const cities = ["Cairo", "Giza", "Luxor", "Aswan", "Qena", "Sohag", "Minya", "Fayoum", "Suez", "Ismailia", "Port Said", "Damietta", "Matrouh"].map((text, i) => ({ value: i + 1, text }));
+    const city = { ...the("spss").data.columns[0], key: "V1", name: "city", kind: "numeric", valid: 80, distinct: 3, labelled: true, origin: null, answers: cities.slice(0, 3).map((a) => ({ ...a, count: 20 })), allNames: cities } as unknown as DataColumn;
+    expect(textOf(buildDefinitions({ ...the("spss").data, columns: [city] }, NO_PREPARATION, "en"))).toContain("1 = Cairo, 2 = Giza, 3 = Luxor");
+  });
+  it("tells what an amount is counted in, also where it differs from person to person", () => {
+    const { data } = the("apart");
+    const income = { ...data.columns.find((c) => c.key === "V3")!, key: "V1", name: "income", description: "Income in a month", unit: "pounds", valid: 90, distinct: 90, low: 1000, high: 90000, answers: [], suspectCodes: [] };
+    expect(textOf(buildDefinitions({ ...data, columns: [income] }, NO_PREPARATION, "en"))).toContain("A number that differs from person to person (pounds)");
+  });
+  it("names the version of the words of the file, in whichever language the table is", () => {
+    const { data, preparation } = the("apart");
+    const inEnglish = { ...data, columns: data.columns.map((c) => ({ ...c, description: "in the other language" })) };
+    expect(textOf(buildDefinitions(inEnglish, preparation, "en", {}, bookOf(the("apart")).version))).toContain(`Version of these definitions: ${bookOf(the("apart")).version}.`);
   });
 });

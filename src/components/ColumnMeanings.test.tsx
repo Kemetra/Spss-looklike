@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { DatasetSummary, Meaning } from "../types/dataAnalysis";
@@ -68,5 +68,25 @@ it("keeps the written words when they could not be saved", async () => {
   fireEvent.click(button("Save the meanings"));
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect((first as HTMLInputElement).value).toBe("Kind of school");
+  expect(button("Save the meanings").disabled).toBe(false);
+});
+
+it("keeps what was typed while a save was on its way, and does not call it saved", async () => {
+  let answer = (_: null) => {};
+  const save = vi.fn((_: Meaning[]) => new Promise<null>((done) => (answer = done)));
+  render(
+    <I18nProvider initialLocale="en">
+      <ColumnMeanings data={written([])} preparation={NO_PREPARATION} choices={{ noAnswer: {}, roles: {} }} busy={false} onSave={save} />
+    </I18nProvider>,
+  );
+  fireEvent.click(screen.getByText("Write what the columns mean"));
+  const box = (row: number) => within(screen.getAllByRole("listitem")[row]).getAllByRole("textbox")[0] as HTMLInputElement;
+  fireEvent.change(box(0), { target: { value: "Kind of school" } });
+  fireEvent.click(button("Save the meanings"));
+  fireEvent.change(box(1), { target: { value: "Age of the parent" } });
+  await act(async () => answer(null));
+  expect(save).toHaveBeenCalledWith([{ column: "V1", text: "Kind of school", unit: "" }]);
+  expect(box(1).value).toBe("Age of the parent");
+  expect(screen.queryByRole("status")).toBeNull();
   expect(button("Save the meanings").disabled).toBe(false);
 });

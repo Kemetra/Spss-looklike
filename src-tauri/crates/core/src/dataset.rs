@@ -83,7 +83,8 @@ pub struct ColumnSummary {
     pub usual: Option<[f64; 3]>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
-    /// Every name that the file gives to a number of this column, also of the ones that nobody chose.
+    /// Every name that a number of this column has, also of the ones that nobody chose. For a column of the file and
+    /// for an item that was turned round.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub all_names: Vec<NamedValue>,
     /// How the app made this column; `None` for the columns of the file.
@@ -101,8 +102,9 @@ impl ColumnSummary {
 
     /// The same column for one of two people, or for the gap between them.
     pub(crate) fn end_with(&mut self, word: &str) {
-        for name in std::iter::once(&mut self.name).chain(self.code.as_mut()) {
-            *name = format!("{name} ({word})");
+        let words = [self.code.as_mut(), self.description.as_mut()];
+        for text in std::iter::once(&mut self.name).chain(words.into_iter().flatten()) {
+            *text = format!("{text} ({word})");
         }
     }
 
@@ -229,8 +231,13 @@ impl Dataset {
                 _ => vec![],
             };
             let numbers = self.summary.columns[i].kind == ColumnKind::Numeric;
-            let of_file = numbers && self.summary.columns[i].origin.is_none();
-            let names = self.columns[i].labels.iter().filter(|_| of_file);
+            // An item that was turned round takes its names from the answers in words, also the ones that nobody chose.
+            let origin = &self.summary.columns[i].origin;
+            let is_answer = matches!(origin, None | Some(Origin::Reversed { .. }));
+            let names = self.columns[i]
+                .labels
+                .iter()
+                .filter(|_| numbers && is_answer);
             let names = names.map(|(value, text)| NamedValue {
                 value: *value,
                 text: text.clone(),

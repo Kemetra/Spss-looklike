@@ -1,6 +1,6 @@
 import { codebookText } from "../i18n/codebook";
 import type { DataColumn } from "../types/dataAnalysis";
-import { openIn, type Codebook, type Definition } from "./codebook";
+import { openIn, type Codebook, type Definition, type Role } from "./codebook";
 
 type Locale = "ar" | "en";
 
@@ -11,6 +11,8 @@ export interface BookAsk {
   locale: Locale;
   /** Whether words that people wrote in a column of the file may stand in the book. */
   show: (name: string) => boolean;
+  /** The same for the names that a file gives to its numbers. They can be the names of the people themselves. */
+  showNames: (column: DataColumn, role: Role | null) => boolean;
   hidden: string;
   /** What the person said in the choices of the analyses: see `openIn`. */
   said: { noAnswer: Record<string, boolean>; roles: Record<string, string> };
@@ -29,15 +31,25 @@ export function sayMade(made: NonNullable<Definition["made"]>, locale: Locale): 
   return t.score(made.items.map((i) => (made.turned.includes(i) ? t.turned(i) : i)).join(t.comma), made.min, made.max, `${Math.round(100 * made.minAnswered)}%`);
 }
 
+/** What a column says about the rows. `word`: how a name from the file may be told. */
+export function sayRole(role: Role, locale: Locale, word: (text: string) => string = (text) => text): string {
+  const t = codebookText[locale];
+  return role.type === "unit" ? t.unit[role.rows ?? "apart"] : t.person(word(role.people[0]), word(role.people[1]), role.times);
+}
+
 /** The codebook as rows, one for each column, for a file that Excel and every program can read. */
-export function codebookRows({ book, columns, locale, show, hidden, said, usedIn }: BookAsk): string[][] {
+export function codebookRows({ book, columns, locale, show, showNames, hidden, said, usedIn }: BookAsk): string[][] {
   const t = codebookText[locale];
   const byKey = new Map(columns.map((c) => [c.key, c]));
   /** The column of the file whose words these are. */
   const source = (d: Definition) => (d.made && "from" in d.made ? d.made.from : d.name);
+  const byName = new Map(book.columns.map((d) => [d.name, d]));
   const row = (d: Definition): string[] => {
-    const word = (text: string) => (d.holds === "numbers" && !d.made && d.rewritten.length === 0 ? text : show(source(d)) ? text : hidden);
-    const names = d.names.map((n) => (n.value === null ? `${word(n.text)} = ${t.noAnswer}` : `${n.value} = ${word(n.text)}`));
+    const word = (text: string) => (show(source(d)) ? text : hidden);
+    const from = byName.get(source(d)) ?? d;
+    const isFile = from.holds === "numbers" && from.names.length > 0;
+    const canName = isFile ? showNames(byKey.get(from.key)!, from.role) : show(source(d));
+    const names = d.names.map(({ value, text }) => `${value ?? (canName ? text : hidden)} = ${value === null ? t.noAnswer : canName ? text : hidden}`);
     const open = openIn(d, byKey.get(d.key)!, said);
     return [
       d.name,
@@ -48,7 +60,7 @@ export function codebookRows({ book, columns, locale, show, hidden, said, usedIn
       (names.length > 0 ? names : d.order.map(word)).join(t.semicolon),
       d.noAnswer.join(t.semicolon),
       d.axes.map((a) => (a.turned ? t.turned(a.name) : a.name)).join(t.semicolon),
-      d.role ? (d.role.type === "unit" ? t.unit : t.person(word(d.role.people[0]), word(d.role.people[1]))) : "",
+      d.role ? sayRole(d.role, locale, word) : "",
       d.made ? sayMade(d.made, locale) : "",
       d.rewritten.map((r) => t.same(r.to === null ? t.noAnswer : typeof r.to === "number" ? String(r.to) : word(r.to), r.texts.map(word).join(t.comma))).join(t.semicolon),
       open.map((o) => t.open[o]).join(t.semicolon),

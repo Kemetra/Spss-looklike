@@ -1,3 +1,4 @@
+import type { Rows } from "../types/dataAnalysis";
 import type { Different, Open } from "../views/codebook";
 
 /** Words about what the columns of a file mean: in the table of definitions, in the pack of evidence and beside a number. */
@@ -14,10 +15,17 @@ const en = {
   theme: (from: string) => `Whether the written answer to “${from}” mentions it: 1 yes, 0 no`,
   score: (items: string, low: number, high: number, share: string) => `The mean of: ${items}. From ${low} to ${high}, for people who answered at least ${share} of them`,
   total: (items: string) => `The mean of these scores, each with the same weight: ${items}`,
-  unit: "names what several rows share",
+  /** What a column names that several rows share. `apart`: when nobody said what that is. */
+  unit: {
+    apart: "names what several rows share",
+    pairs: "names the people who belong together",
+    times: "names the person, who answered more than once",
+    places: "names the place that several people share",
+  } satisfies Record<Rows, string>,
   /** In place of the names themselves. */
   ofUnit: "A name or a number for each",
-  person: (first: string, second: string) => `says which of the two people a row is about: ${first}, ${second}`,
+  /** `times`: the same person answered twice, and the two names are of times. */
+  person: (first: string, second: string, times: boolean) => `says which of the two ${times ? "times a row is from" : "people a row is about"}: ${first}, ${second}`,
   /** Several ways of writing one answer, or a group of answers. */
   same: (to: string, texts: string) => `“${to}” stands for: ${texts}`,
   open: {
@@ -39,8 +47,11 @@ const en = {
     role: "what it says about the rows",
   } satisfies Record<Different, string>,
   /** Under the table of definitions. */
-  pairs: (first: string, second: string, unit: string) => `Each row holds two people with the same “${unit}”: ${first} and ${second}. A difference is the answer of ${first} minus the answer of ${second}.`,
-  who: (role: string) => `“${role}” says which of the two a person is.`,
+  pairs: (first: string, second: string, unit: string, times: boolean) =>
+    times
+      ? `Each row holds one person, named by “${unit}”, at two times: ${first} and ${second}. A difference is the answer at “${first}” minus the answer at “${second}”.`
+      : `Each row holds two people with the same “${unit}”: ${first} and ${second}. A difference is the answer of ${first} minus the answer of ${second}.`,
+  who: (role: string, times: boolean) => (times ? `“${role}” says which of the two times an answer is from.` : `“${role}” says which of the two a person is.`),
   shared: (unit: string) => `Rows with the same “${unit}” go together.`,
   version: (v: string) => `Version of these definitions: ${v}. The evidence pack names the version behind each result.`,
   /** Beside a number. */
@@ -58,7 +69,7 @@ const en = {
     unitExample: "Such as years",
     empty: "Nothing in the file says what it means.",
     names: (list: string) => `Its numbers have no names (${list}). If they are amounts, write what they are counted in. If they stand for something, write it, such as “1 = public, 2 = private”.`,
-    code: (list: string) => `${list} is far from the other numbers. If it means “no answer”, say so when you choose this column for an analysis.`,
+    code: (list: string, n: number) => (n === 1 ? `${list} is far from the other numbers. If it means “no answer”, say so when you choose this column for an analysis.` : `${list} are far from the other numbers. If they mean “no answer”, say so when you choose this column for an analysis.`),
     more: (n: number) => `Show the others (${n})`,
     less: "Show only what is not clear",
     save: "Save the meanings",
@@ -78,9 +89,14 @@ const ar: typeof en = {
   theme: (from) => `هل ذُكر هذا في الإجابة المكتوبة عن «${from}»: 1 نعم، 0 لا`,
   score: (items, low, high, share) => `متوسط: ${items}. من ${low} إلى ${high}، لمن أجاب عن ${share} منها على الأقل`,
   total: (items) => `متوسط هذه الدرجات، ولكل منها الوزن نفسه: ${items}`,
-  unit: "اسم ما تشترك فيه عدة صفوف",
+  unit: {
+    apart: "اسم ما تشترك فيه عدة صفوف",
+    pairs: "يبيّن الأشخاص المرتبطين ببعضهم",
+    times: "يبيّن صاحب الإجابة، وقد أجاب أكثر من مرة",
+    places: "اسم المكان الذي يجمع عدة أشخاص",
+  },
   ofUnit: "اسم أو رقم لكل منها",
-  person: (first, second) => `يبيّن أي الشخصين يخصه الصف: ${first}، ${second}`,
+  person: (first, second, times) => `${times ? "يبيّن من أي المرتين هذا الصف" : "يبيّن أي الشخصين يخصه الصف"}: ${first}، ${second}`,
   same: (to, texts) => `«${to}» تشمل: ${texts}`,
   open: {
     meaning: "معناه",
@@ -100,8 +116,11 @@ const ar: typeof en = {
     made: "ما يتكون منه",
     role: "ما يقوله عن الصفوف",
   },
-  pairs: (first, second, unit) => `في كل صف شخصان لهما نفس «${unit}»: ${first} و${second}. والفرق هو إجابة ${first} ناقص إجابة ${second}.`,
-  who: (role) => `«${role}» يبيّن أيهما صاحب الإجابة.`,
+  pairs: (first, second, unit, times) =>
+    times
+      ? `في كل صف شخص واحد يحدده «${unit}»، وإجاباته في مرتين: ${first} و${second}. والفرق هو الإجابة في «${first}» ناقص الإجابة في «${second}».`
+      : `في كل صف شخصان لهما نفس «${unit}»: ${first} و${second}. والفرق هو إجابة ${first} ناقص إجابة ${second}.`,
+  who: (role, times) => (times ? `«${role}» يبيّن من أي المرتين الإجابة.` : `«${role}» يبيّن أيهما صاحب الإجابة.`),
   shared: (unit) => `الصفوف التي لها نفس «${unit}» مرتبطة ببعضها.`,
   version: (v) => `نسخة هذه التعريفات: \u200e${v}\u200e. وتذكر حزمة الأدلة نسخة التعريفات وراء كل نتيجة.`,
   road: (v) => `معنى الأعمدة: النسخة \u2066${v}\u2069`,
@@ -117,7 +136,7 @@ const ar: typeof en = {
     unitExample: "مثل: سنة",
     empty: "لا شيء في الملف يذكر معناه.",
     names: (list) => `أرقامه بلا أسماء (${list}). إن كانت مقادير فاكتب وحدة قياسها. وإن كانت ترمز إلى شيء فاكتبه، مثل «1 = حكومي، 2 = خاص».`,
-    code: (list) => `الرقم ${list} بعيد عن باقي الأرقام. إن كان معناه «بلا إجابة» فاذكر ذلك عندما تختار هذا العمود في تحليل.`,
+    code: (list, n) => (n === 1 ? `الرقم ${list} بعيد عن باقي الأرقام. إن كان معناه «بلا إجابة» فاذكر ذلك عندما تختار هذا العمود في تحليل.` : `الأرقام ${list} بعيدة عن باقي الأرقام. إن كان معناها «بلا إجابة» فاذكر ذلك عندما تختار هذا العمود في تحليل.`),
     more: (n) => `اعرض الباقي (${n})`,
     less: "اعرض غير الواضح فقط",
     save: "احفظ المعاني",

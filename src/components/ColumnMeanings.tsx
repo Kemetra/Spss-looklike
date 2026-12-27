@@ -31,11 +31,12 @@ export const ColumnMeanings: React.FC<{
   const book = codebookOf(data, preparation, choices.noAnswer);
   const rows = columnsAnswered(data).flatMap((column, i) => (column.origin || column.aboutReply ? [] : [{ column, d: book.columns[i], open: openIn(book.columns[i], column, choices) }]));
   const waiting = rows.filter((r) => r.open.length > 0);
-  const shown = all ? rows : waiting;
+  // A row with words that are not saved yet stays where it is.
+  const shown = all ? rows : rows.filter((r) => r.open.length > 0 || drafts[r.d.key]);
   const numbers = (values: number[]) => values.map((v) => `\u2066${v}\u2069`).join(codebookText[locale].comma);
   const write = (key: string, draft: Draft) => {
     setSaved(false);
-    setDrafts({ ...drafts, [key]: { ...drafts[key], ...draft } });
+    setDrafts((now) => ({ ...now, [key]: { ...now[key], ...draft } }));
   };
   const isChanged = Object.entries(drafts).some(([key, d]) => (d.text ?? said(key)?.text ?? "") !== (said(key)?.text ?? "") || (d.unit ?? said(key)?.unit ?? "") !== (said(key)?.unit ?? ""));
 
@@ -47,31 +48,37 @@ export const ColumnMeanings: React.FC<{
     const problem = await onSave(meanings);
     setError(problem);
     setSaved(problem === null);
-    if (problem === null) setDrafts({});
+    // What was typed while this was being saved is still to be saved.
+    if (problem === null) setDrafts((now) => Object.fromEntries(Object.entries(now).filter(([key, draft]) => draft !== drafts[key])));
   };
 
   const row = ({ column, d, open }: { column: DataColumn; d: Definition; open: string[] }) => {
     const name = isolated(d.name, locale);
     // Only an amount has a unit: numbers that stand for answers are not counted in anything.
     const isAmount = d.holds === "numbers" && d.names.length === 0 && d.axes.length === 0;
+    const about = open.length > 0 ? `${id}${d.key}a` : undefined;
     return (
       <li key={d.key}>
         <strong>
           <Mixed>{d.name}</Mixed>
         </strong>
-        {open.includes("meaning") && <p className="sheet-meta">{t.empty}</p>}
-        {open.includes("names") && <p className="sheet-meta">{t.names(numbers(column.answers.map((a) => a.value).slice(0, 5)))}</p>}
-        {open.includes("code") && <p className="sheet-meta">{t.code(numbers(column.suspectCodes))}</p>}
+        {open.length > 0 && (
+          <div id={about}>
+            {open.includes("meaning") && <p className="sheet-meta">{t.empty}</p>}
+            {open.includes("names") && <p className="sheet-meta">{t.names(numbers(column.answers.map((a) => a.value).slice(0, 5)))}</p>}
+            {open.includes("code") && <p className="sheet-meta">{t.code(numbers(column.suspectCodes), column.suspectCodes.length)}</p>}
+          </div>
+        )}
         <label className="sr-only" htmlFor={`${id}${d.key}`}>
           {t.meaning(name)}
         </label>
-        <input id={`${id}${d.key}`} className="input" value={drafts[d.key]?.text ?? said(d.key)?.text ?? ""} placeholder={d.meaningBy === "file" ? d.meaning : t.meaning(name)} onChange={(e) => write(d.key, { text: e.target.value })} />
+        <input id={`${id}${d.key}`} aria-describedby={about} className="input" value={drafts[d.key]?.text ?? said(d.key)?.text ?? ""} placeholder={d.meaningBy === "file" ? d.meaning : t.meaning(name)} onChange={(e) => write(d.key, { text: e.target.value })} />
         {isAmount && (
           <>
             <label className="sr-only" htmlFor={`${id}${d.key}u`}>
               {t.unit(name)}
             </label>
-            <input id={`${id}${d.key}u`} className="input" value={drafts[d.key]?.unit ?? said(d.key)?.unit ?? ""} placeholder={`${t.unit(name)}. ${t.unitExample}`} onChange={(e) => write(d.key, { unit: e.target.value })} />
+            <input id={`${id}${d.key}u`} aria-describedby={about} className="input" value={drafts[d.key]?.unit ?? said(d.key)?.unit ?? ""} placeholder={`${t.unit(name)}. ${t.unitExample}`} onChange={(e) => write(d.key, { unit: e.target.value })} />
           </>
         )}
       </li>
@@ -83,9 +90,9 @@ export const ColumnMeanings: React.FC<{
       <div className="stack">
         <p className="sheet-meta">{t.hint}</p>
         {shown.length > 0 && <ul className="pp-meanings">{shown.map(row)}</ul>}
-        {rows.length > waiting.length && (
+        {(all || rows.length > shown.length) && rows.length > waiting.length && (
           <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t.less : t.more(rows.length - waiting.length)}
+            {all ? t.less : t.more(rows.length - shown.length)}
           </button>
         )}
         {error !== null && (
@@ -97,7 +104,7 @@ export const ColumnMeanings: React.FC<{
           <button type="button" className="btn" disabled={busy || !isChanged} onClick={() => void save()}>
             {t.save}
           </button>
-          {saved && <span role="status">{t.saved}</span>}
+          {saved && !isChanged && <span role="status">{t.saved}</span>}
         </div>
       </div>
     </Disclosure>
