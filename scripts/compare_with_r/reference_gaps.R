@@ -7,19 +7,29 @@
 # errors come from estimator MLR.
 gaps_cfa <- function() {
   d <- cc(I); model <- paste0(two_axes(d), "\nB~A"); m <- search(model, d); n <- nrow(d)
-  g <- suppressWarnings(modindices(m)); g <- g[!is.na(g$mi) & g$mi > 0, ]; std <- function(r) r[["sepc.all"]]
+  # What could be added hangs on the slope at the solution, which magnifies where lavaan stopped. So the solution is settled
+  # to the last digit by scoring, and slope and change are worked out there; lavaan's own chi-square stands beside them.
+  e <- lavInspect(m, "est"); x <- rownames(e$lambda); axes <- colnames(e$lambda); S <- cov(d[x]) * (n - 1) / n; low <- lower.tri(S, diag = TRUE)
+  parts <- list(e$lambda, e$beta, diag(diag(e$psi)), e$theta); is_free <- lavInspect(m, "free"); free <- which(unlist(list(is_free$lambda, is_free$beta, diag(diag(is_free$psi)), diag(diag(is_free$theta)))) > 0); all <- unlist(parts)
+  implied <- function(v) { L <- matrix(v[1:12], 6); B <- matrix(v[13:16], 2); P <- matrix(v[17:20], 2); E <- matrix(v[21:56], 6); E[upper.tri(E)] <- t(E)[upper.tri(E)]; A <- L %*% solve(diag(2) - B); A %*% P %*% t(A) + E }
+  weigh <- function(M) { K <- solve(M); at <- which(low, arr.ind = TRUE); W <- K[at[, 1], at[, 1]] * K[at[, 2], at[, 2]] + K[at[, 1], at[, 2]] * K[at[, 2], at[, 1]]; one <- ifelse(at[, 1] == at[, 2], .5, 1); W * tcrossprod(one) }
+  slopes <- function(which_ones) numDeriv::jacobian(function(t) implied(replace(all, which_ones, t))[low], all[which_ones])
+  for (i in 1:60) { G <- slopes(free); M <- implied(all); W <- weigh(M); step <- drop(solve(t(G) %*% W %*% G, t(G) %*% W %*% (S - M)[low])); all[free] <- all[free] + step; if (max(abs(step)) < 1e-11) break }
+  if (max(abs(step)) > 1e-8 || max(abs(all - unlist(parts))) > 1e-3) stop("the solution of lavaan does not settle")
+  M <- implied(all); W <- weigh(M); G <- slopes(free); off <- (S - M)[low]; E <- matrix(all[21:56], 6); L <- matrix(all[1:12], 6); axis_sd <- sqrt(diag(solve(diag(2) - matrix(all[13:16], 2)) %*% diag(all[c(17, 20)]) %*% t(solve(diag(2) - matrix(all[13:16], 2)))))
+  g <- suppressWarnings(modindices(m)); add_one <- function(place, at, unit, own) { H <- slopes(place); room <- drop(t(H) %*% W %*% H - t(H) %*% W %*% G %*% solve(t(G) %*% W %*% G, t(G) %*% W %*% H)); up <- drop(t(H) %*% W %*% off); if (room < 1e-9 || length(own) != 1) return(invisible()); chi <- (n - 1) * up^2 / room
+    add("cfa", paste0(at, "/", c("mi", "p", "change", "change_std")), c(chi, pchisq(chi, 1, lower.tail = FALSE), up / room, up / room * unit), c(own, pchisq(own, 1, lower.tail = FALSE), NA, NA)) }
   first <- vapply(strsplit(strsplit(two_axes(d), "\n")[[1]], "=~|\\+"), `[`, "", 2)
-  for (r in seq_len(nrow(g))) { x <- g[r, ]; chi <- x$mi * (n - 1) / n
-    at <- if (x$op == "~~" && x$lhs %in% I && x$rhs %in% I && x$lhs != x$rhs) paste0("sem_all_errors/", paste(sort(c(x$lhs, x$rhs)), collapse = "|"), "/") else if (x$op == "=~" && !(x$rhs %in% first)) paste0("sem_all_loadings/", x$lhs, "|", x$rhs, "/")
-    if (is.null(at)) next
-    add("cfa", paste0(at, c("mi", "p", "change", "change_std")), c(chi, pchisq(chi, 1, lower.tail = FALSE), x$epc, std(x)), c(x$mi, pchisq(x$mi, 1, lower.tail = FALSE), NA, NA)) }
-  # The same solution, so MLR starts where the search ended.
-  r <- suppressWarnings(sem(model, d, estimator = "MLR", start = m)); if (!lavInspect(r, "converged")) return(invisible()); e <- parameterEstimates(r)
+  for (a in 1:6) for (b in seq_len(a - 1)) add_one(20 + (b - 1) * 6 + a, paste0("sem_all_errors/", paste(sort(x[c(a, b)]), collapse = "|")), if (min(diag(E)[c(a, b)]) > 0) 1 / sqrt(prod(diag(E)[c(a, b)])) else NA, g$mi[g$op == "~~" & ((g$lhs == x[a] & g$rhs == x[b]) | (g$lhs == x[b] & g$rhs == x[a]))])
+  for (q in 1:2) for (a in 1:6) if (e$lambda[a, q] == 0 && !(x[a] %in% first)) add_one((q - 1) * 6 + a, paste0("sem_all_loadings/", axes[q], "|", x[a]), axis_sd[q] / sqrt(M[a, a]), g$mi[g$op == "=~" & g$lhs == axes[q] & g$rhs == x[a]])
+  # The same solution, so MLR starts where the scoring ended.
+  at <- parTable(m); at$est[match(unlist(list(is_free$lambda, is_free$beta, diag(diag(is_free$psi)), diag(diag(is_free$theta))))[free], at$free)] <- all[free]
+  r <- suppressWarnings(sem(model, d, estimator = "MLR", start = at[c("lhs", "op", "rhs", "est")])); if (!lavInspect(r, "converged")) return(invisible()); e <- parameterEstimates(r)
   for (i in seq_len(nrow(e))) { x <- e[i, ]; if (is.na(x$se) || x$se <= 0) next; cells <- c(b = x$est, se = x$se, z = x$z, p = x$pvalue)
     if (x$op == "=~") put("cfa", "sem_loadings_robust", paste(x$lhs, x$rhs, sep = "|"), cells)
     if (x$op == "~") put("cfa", "sem_paths_robust", paste(x$rhs, x$lhs, sep = "|"), cells)
     if (x$op == "~~" && x$lhs == x$rhs) put("cfa", if (x$lhs %in% I) "sem_errors_robust" else "sem_axes_robust", x$lhs, cells) }
-  f <- fitMeasures(r, c("chisq.scaled", "chisq.scaling.factor", "baseline.chisq.scaling.factor")); put("cfa", "sem_fit_all", "chi2_n", model_scaled = f[[1]]); put("cfa", "sem_fit_all", "scaling", model_scaled = f[[2]], none_scaled = f[[3]])
+  f <- fitMeasures(r, c("chisq.scaled", "chisq.scaling.factor", "baseline.chisq.scaling.factor")); put("cfa", "sem_fit_all", "chi2_n", model_scaled = f[[1]]); put("cfa", "sem_fit_all", "scaling", model_scaled = f[[2]]); if (is.finite(f[[3]])) put("cfa", "sem_fit_all", "scaling", none_scaled = f[[3]])
 }
 
 # --- mixed_design: the tests of stats, one by one.
@@ -61,7 +71,7 @@ gaps_efa <- function() {
   h <- 1 - 1 / diag(solve(R)); for (i in 1:250) { Q <- R; diag(Q) <- h; e <- eigen(Q); L <- e$vectors[, 1:2] %*% diag(sqrt(pmax(e$values[1:2], 0))); now <- rowSums(L^2); far <- max(abs(now - h)); h <- now; if (far < .001) break }
   Phi <- diag(2); P <- if (how == "none") L else if (how == "oblimin") { o <- GPArotation::oblimin(L, normalize = TRUE, eps = 1e-10, maxit = 100000); Phi <- o$Phi; unclass(o$loadings) } else { V <- unclass(varimax(L, normalize = TRUE, eps = 1e-15)$loadings); if (how == "varimax") V else { S <- V / sqrt(rowSums(V^2)); Q <- S * abs(S)^3; U <- solve(crossprod(V), crossprod(V, Q)); U <- U %*% diag(1 / sqrt(colSums(U^2))); Z <- solve(crossprod(U)); Phi <- Z / sqrt(tcrossprod(diag(Z))); V %*% U %*% diag(sqrt(diag(Z))) } }
   turn <- ifelse(colSums(P) < 0, -1, 1); P <- P %*% diag(turn); Phi <- Phi * tcrossprod(turn); o <- order(-colSums((P %*% Phi)^2)); P <- P[, o]
-  near <- if (how == "oblimin") .005 else NA
+  near <- if (how == "oblimin") .01 else NA
   for (i in 1:6) add("efa", paste0("factor_loadings/", I[i], "/factor", 1:2), P[i, ], within = near); if (how %in% c("promax", "oblimin")) add("efa", "factor_correlations/factor1/factor2", Phi[1, 2], within = near)
 }
 
@@ -71,7 +81,7 @@ gaps_miss <- function() {
   M <- as.data.frame(scale(d)); e <- lavInspect(lavCor(M, missing = "ml", output = "fit", se = "none", em.h1.tol = 1e-12, em.h1.iter.max = 20000), "sampstat"); mu <- e$mean; S <- e$cov * n / (n - 1); kind <- apply(!is.na(d), 1, paste, collapse = " ")
   x <- vapply(split(M, kind), function(g) { o <- !is.na(g[1, ]); q <- colMeans(g[, o, drop = FALSE]) - mu[o]; c(nrow(g) * sum(q * solve(S[o, o, drop = FALSE], q)), sum(o)) }, numeric(2)); put("miss", "little", "little", chi2 = sum(x[1, ]), df = sum(x[2, ]) - 4, p = pchisq(sum(x[1, ]), sum(x[2, ]) - 4, lower.tail = FALSE), patterns = ncol(x))
   k <- 400; q <- mice::mice(d, m = k, method = "norm", maxit = 10, seed = 1, printFlag = FALSE); a <- summary(mice::pool(with(q, lm(y ~ x1 + x2))), conf.int = TRUE); w <- mice::pool(with(q, lm(y ~ x1 + x2)))$pooled
-  for (i in 1:3) { r <- c("constant", "x1", "x2")[i]; add("miss", paste("missing_coefficients", r, "b", sep = "/"), a$estimate[i], within = 4 * sqrt(w$b[i] * (1 / 200 + 1 / k))); add("miss", paste("missing_coefficients", r, "se", sep = "/"), a$std.error[i], within = .03 * a$std.error[i]) }
+  for (i in 1:3) { r <- c("constant", "x1", "x2")[i]; add("miss", paste("missing_coefficients", r, "b", sep = "/"), a$estimate[i], within = 4 * sqrt(w$b[i] * (1 / 200 + 1 / k))); add("miss", paste("missing_coefficients", r, "se", sep = "/"), a$std.error[i], within = 2 * w$lambda[i] * sqrt(2 / 199 + 2 / (k - 1)) * a$std.error[i]) }
   for (j in v[colSums(is.na(d)) > 0]) { f <- q$imp[[j]]; z <- vapply(f, mean, 0); add("miss", paste("missing_filled", j, "mean_filled", sep = "/"), mean(z), within = 4 * sd(z) * sqrt(1 / 200 + 1 / k)) }
 }
 

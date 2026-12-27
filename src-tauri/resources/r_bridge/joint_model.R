@@ -9,7 +9,7 @@
 # correlation known from many people counts for more than one known from few.
 
 # Below this many studies, intervals are too narrow when the studies differ: in made-up tables whose true correlations
-# differed by .1, those of the arrows held the truth in 81, 86, 89 and 93 of 100 trials with 4, 6, 10 and 20 studies.
+# differed by .1, those of the arrows held the truth in 80, 86, 90 and 92 of 100 trials with 4, 6, 10 and 20 studies.
 ENOUGH_STUDIES <- 20L
 
 published_model <- function(data) {

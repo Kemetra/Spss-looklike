@@ -2008,7 +2008,10 @@ def choices(rows, check):
     out["choice_effects", row, "b"], out["choice_effects", row, "se"] = b[-1], np.sqrt(V[-1, -1])
     for i, p in enumerate(sorted(parts, key=lambda p: -reach[p])):
         out["choice_importance", i, "importance"] = 100 * reach[p] / sum(reach.values())
-        out["choice_importance", i, "chi_square"] = out["wald", p]
+        # Hotelling's test, because the errors come from the spread between n people.
+        k = sum(c is not None and c[0] == p for c in columns)
+        f = out["wald", p] * (n - k) / (k * (n - 1))
+        out["choice_importance", i, "f"], out["choice_importance", i, "p"] = f, stats.f.sf(f, k, n - k)
     blind = -n * sum(np.log(len(d)) for d in design)
     out["choice_fit", 0, "r2"] = 1 - like(b).sum() / blind
     return out
