@@ -46,6 +46,7 @@ Var RStays    ; 1 when the R that stands aside must not be removed: something fa
       ; Not written there any more after a setup that was broken off.
       ${If} $ROld == ""
         StrCpy $ROld $INSTDIR
+        StrCpy $RStays 1
       ${EndIf}
     ${EndIf}
     ${If} ${FileExists} "$ROld\r-runtime\ABOUT.txt"
@@ -148,6 +149,10 @@ Var RStays    ; 1 when the R that stands aside must not be removed: something fa
 ; An R that an earlier full installer brought stays, because nothing here takes its place.
 !macroundef NSIS_HOOK_PREINSTALL
 !macro NSIS_HOOK_PREINSTALL
+  ; Without pages nothing was put aside, but a setup that was broken off may have left it there.
+  ${If} $ROld == ""
+    StrCpy $ROld $INSTDIR
+  ${EndIf}
   Call FindRAside
   ${If} $RComes = 1
   ${AndIfNot} ${FileExists} "$INSTDIR\r-runtime\*.*"
@@ -162,6 +167,7 @@ Var RStays    ; 1 when the R that stands aside must not be removed: something fa
       ${If} "$R0 $R1 $R2" != "$R3 $R4 $R5"
         ; No room, for example. Half an R is worse than none: the app would try to use it.
         RMDir /r "$INSTDIR\r-runtime"
+        StrCpy $RAnswer "no room"
         StrCpy $RStays 1
       ${EndIf}
     ${EndIf}
@@ -169,6 +175,11 @@ Var RStays    ; 1 when the R that stands aside must not be removed: something fa
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; The page about R was left out, because there was one.
+  ${If} $RAnswer == "no room"
+  ${AndIf} $PassiveMode <> 1
+    MessageBox MB_OK|MB_ICONINFORMATION "$(rDisk)" /SD IDOK
+  ${EndIf}
   ; Without pages nobody was asked, and the app has a button for it.
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1

@@ -39,7 +39,8 @@ async function look() {
   await over(full, "1-full-over-small");
   await over(small, "2-small-over-full");
   // Without questions, where Tauri removes an app of the same version first.
-  spawnSync(small, ["/P"], { timeout: 180000 });
+  const quiet = spawnSync(small, ["/P"], { timeout: 180000 });
+  need(quiet.status === 0, `The small installer without questions ended with ${quiet.status} ${quiet.error ?? ""}`);
   await same("the small one without questions");
   // The small one as it is for somebody who never had the full one.
   fs.rmSync(own, { recursive: true });
