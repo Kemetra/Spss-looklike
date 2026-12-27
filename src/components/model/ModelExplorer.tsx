@@ -33,10 +33,10 @@ function shortNames(names: string[], letters: number): string[] {
 const apart = ({ low, high }: Estimate) => (low && high ? low.value > 0 || high.value < 0 : null);
 
 /** An estimate with its interval, as it is drawn under the first sentence of a result. */
-const Interval: React.FC<{ of: Estimate }> = ({ of: { value, low, high } }) => {
+const Interval: React.FC<{ of: Estimate; percent?: number }> = ({ of: { value, low, high }, percent = 95 }) => {
   if (value === null || !low || !high) return null;
   // The signs before and after keep the line from left to right on an Arabic page.
-  return <ClaimMark claim={{ value, low: low.value, high: high.value, none: 0, text: `\u200e95% CI [${low.text}, ${high.text}]\u200e` }} />;
+  return <ClaimMark claim={{ value, low: low.value, high: high.value, none: 0, text: `\u200e${percent}% CI [${low.text}, ${high.text}]\u200e` }} />;
 };
 
 /** A box with a line in a file, where the paper is white. On the ground of the page it stands without one. */
@@ -253,6 +253,10 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const interval = (e: Estimate) => (e.low && e.high ? `[${e.low.text}, ${e.high.text}]` : "");
   const evidence = (clear: boolean, e: Estimate) => {
     // Without an interval, only the p-value can say something.
+    if (view.byP && e.low && e.high) {
+      if (!clear) return tx("Not enough evidence of a relationship at the 5% level, by the p-value. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة عند مستوى 5% حسب القيمة الاحتمالية. وهذا لا يثبت عدم وجودها.");
+      return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship at the 5% level, by the p-value.", "توجد أدلة على علاقة عكسية عند مستوى 5% حسب القيمة الاحتمالية.") : tx("There is evidence of a positive relationship at the 5% level, by the p-value.", "توجد أدلة على علاقة طردية عند مستوى 5% حسب القيمة الاحتمالية.");
+    }
     if (!e.low || !e.high) {
       if (!clear) return tx("Not enough evidence of a relationship, by the p-value alone: no interval was calculated. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة. وهذا لا يثبت عدم وجودها.");
       return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة عكسية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.") : tx("There is evidence of a positive relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة طردية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.");
@@ -262,7 +266,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     if (clear !== away) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
     return tx("Not enough evidence of a relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.");
   };
-  const says = (a: ModelView["arrows"][number]) => `${view.axes[a.from].name} ${tx("to", "إلى")} ${view.axes[a.to].name}: ${a.estimate.text}${interval(a.estimate) && `, 95% CI ${interval(a.estimate)}`}`;
+  const says = (a: ModelView["arrows"][number]) => `${view.axes[a.from].name} ${tx("to", "إلى")} ${view.axes[a.to].name}: ${a.estimate.text}${interval(a.estimate) && `, ${view.percent ?? 95}% CI ${interval(a.estimate)}`}`;
   const press = (what: Picked) => ({
     tabIndex: 0,
     role: "button",
@@ -283,7 +287,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     if (picked) head.current?.querySelector("h3")?.scrollIntoView?.({ block: "nearest" });
   }, [picked]);
   /** Whole where the interval leaves out zero. Without an interval, the p-value has to say it. */
-  const whole = (a: ModelView["arrows"][number]) => apart(a.estimate) ?? a.clear;
+  const whole = (a: ModelView["arrows"][number]) => (view.byP ? null : apart(a.estimate)) ?? a.clear;
   const wide = layout === "measurement";
   const itemWords = view.axes.map((a) => shortNames(a.items.map((x) => x.name), wide ? 32 : 11));
 
@@ -452,7 +456,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain([arrow.from, arrow.to])}</h3>
           <p className="xp-kind">{tx("Standardized coefficient", "المعامل المعياري")}</p>
           {large95(arrow.estimate)}
-          <Interval of={arrow.estimate} />
+          <Interval percent={view.percent} of={arrow.estimate} />
           <p className="xp-says">{evidence(arrow.clear, arrow.estimate)}</p>
           <Facts facts={arrow.facts} />
           {routeList(routesOf((t) => t.some((n, k) => n === arrow.from && t[k + 1] === arrow.to)), tx("Indirect effects through this arrow", "علاقات غير مباشرة تمر بهذا السهم"))}
@@ -463,7 +467,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <h3>{chain(path.through)}</h3>
           <p className="xp-kind">{tx("Indirect effect, standardized", "الأثر غير المباشر المعياري")}</p>
           {large95(path.estimate)}
-          <Interval of={path.estimate} />
+          <Interval percent={view.percent} of={path.estimate} />
           <p className="xp-says">
             {!path.estimate.low || !path.estimate.high
               ? tx("No interval was calculated for this indirect relationship, so there is nothing to judge it by.", "لم تُحسب فترة ثقة لهذه العلاقة غير المباشرة، فلا يوجد ما نحكم به عليها.")

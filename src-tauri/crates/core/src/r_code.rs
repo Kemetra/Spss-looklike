@@ -1061,10 +1061,20 @@ impl<'a> Writer<'a> {
                         "samples_wanted <- {}\n",
                         (self.option("samples").first()).map_or("5000", String::as_str)
                     );
+                    columns += &format!(
+                        "start <- {}\n",
+                        (self.option("seed").first()).map_or("20251225", String::as_str)
+                    );
+                    columns += &flag("corrected", !self.option("corrected").is_empty());
                 } else {
                     columns += &flag("around_mean", !self.option("around_mean").is_empty());
                 }
                 columns += &flag("robust", !self.option("errors").is_empty());
+                columns += match self.option("ci_level").first().map(String::as_str) {
+                    Some("0.9") => "ends <- c(0.05, 0.95)\n",
+                    Some("0.99") => "ends <- c(0.005, 0.995)\n",
+                    _ => "ends <- c(0.025, 0.975)\n",
+                };
                 (columns, two(!mediation, "mediation.R", "moderation.R"))
             }
             _ => return Ok(None),

@@ -3,10 +3,10 @@
 # contract with the app. Uses BOOT_SEED, boot_samples() and warn_about_sample() of models.R.
 #
 # Written from the published algorithm: Lohmoeller (1989), "Latent Variable Path Modeling with
-# Partial Least Squares", with the path weighting scheme and standardised columns, and from the
+# Partial Least Squares", with the path weighting scheme (or the factor scheme) and standardised columns, and from the
 # published formulas of each quality measure (named where they are used).
 #
-# Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3
+# Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3  scheme=factor
 #          parts_C3=C1,C2 (an axis made of axes; see pls_parts.R)
 
 PLS_TOLERANCE <- 1e-7
@@ -72,11 +72,14 @@ pls_weights <- function(R, m, seen = NULL) {
     RW <- RW / size
     if (!is.null(seen)) seen(W)
     results <- t(m$P)
+    by_factor <- identical(opts[["scheme"]], "factor")
     for (round in seq_len(PLS_ROUNDS)) {
       C <- crossprod(W, RW)
-      # Path weighting: results count by their correlation, causes by their regression slopes.
+      # Path weighting: results count by their correlation, causes by their regression slopes. In the factor
+      # scheme both count by their correlation.
       E <- results * C
-      for (l in m$explained) {
+      if (by_factor) E <- E + m$P * C
+      else for (l in m$explained) {
         from <- m$causes[[l]]
         E[from, l] <- if (length(from) == 1L) C[from, l] / C[from, from] else solve.default(C[from, from], C[from, l])
       }
@@ -167,7 +170,7 @@ htmt2_interval <- function(value, x) {
   drawn <- length(x)
   x <- x[is.finite(x)]
   if (is.na(value) || length(x) < max(2, drawn / 2)) return(list(boot_se = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
-  ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  ci <- boot_ends(x, value)
   list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
 }
 
@@ -290,7 +293,7 @@ pls <- function(data) {
   sampled <- lapply(setNames(nm = names(whole)), function(p) boot[, piece_of == p, drop = FALSE])
   interval <- function(piece, i) {
     x <- sampled[[piece]][, i]
-    ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(x, whole[[piece]][[i]])
     list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # t and p of the usual kind: the value over its standard error, read from the normal curve.
@@ -300,7 +303,7 @@ pls <- function(data) {
     t <- b / ci$boot_se
     # Something fixed at 1, such as the loading of a single item, has nothing to test.
     if (ci$boot_se < 1e-10) return(list(boot_se = NA_real_, t = NA_real_, p = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
-    list(boot_se = ci$boot_se, t = t, p = 2 * pnorm(-abs(t)), boot_low = ci$boot_low, boot_high = ci$boot_high)
+    list(boot_se = ci$boot_se, t = t, p = SIDES * pnorm(-abs(t)), boot_low = ci$boot_low, boot_high = ci$boot_high)
   }
   ref <- function(...) paste(m$lv[c(...)], collapse = "|")
 

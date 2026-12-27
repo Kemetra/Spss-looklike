@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult, Details } from "../types/dataAnalysis";
+import { NO_CHOICES, isSeedWrong, readDetails, type Choices } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+import { intervalDecides, intervalPercent, readSeed, sayLevel } from "./chosenSettings";
+import { findingsOf } from "./findings";
+import { keyNumbers } from "./presentation";
+import results from "./testData/sampleResults.json";
+
+/** The settings of a model that a person can change, from the choice to the words of the result. */
+
+const saved = results as unknown as Record<string, DataAnalysisResult>;
+const MODELS = ["mediation", "moderation", "pls", "sem", "cfa", "route_contrasts", "around_mean"];
+const withSettings = (name: string, details: Details): DataAnalysisResult => ({ ...saved[name], details: { ...saved[name].details, ...details } });
+const chosen = (kind: string, patch: Partial<Choices>) => ({ ...NO_CHOICES, kind, ...patch }) as Choices;
+const words = (result: DataAnalysisResult, locale: "ar" | "en") => {
+  const report = buildReport(result, locale);
+  return JSON.stringify([report, buildReport(result, locale, true), findingsOf(result, locale), keyNumbers(result, report)]);
+};
+
+describe("the start of the random draw", () => {
+  it("is a whole number that R can take", () => {
+    expect(["", "  ", "42", " 7 ", "٤٢", "2147483647"].map(readSeed)).toEqual([null, null, 42, 7, 42, 2147483647]);
+    expect(["0", "-1", "1.5", "abc", "2147483648", "1e3"].map(readSeed)).toEqual(Array(6).fill("wrong"));
+  });
+
+  it("stops the run while it is wrong, and only where something is drawn", () => {
+    expect(isSeedWrong(chosen("pls", { seed: "x" }))).toBe(true);
+    expect(isSeedWrong(chosen("descriptives", { seed: "x" }))).toBe(false);
+  });
+});
+
+describe("what is asked of the engine", () => {
+  const all: Partial<Choices> = { level: 99, corrected: true, seed: "7", oneSided: true, factorScheme: true };
+
+  it("is nothing while nobody changed a setting", () => {
+    for (const kind of ["mediation", "moderation", "pls", "sem"]) expect(readDetails(chosen(kind, {}))).toBeNull();
+    expect(readDetails(chosen("pls", { seed: "20251225" }))).toBeNull();
+  });
+
+  it("holds only what the analysis knows", () => {
+    const drawn = { level: 99, corrected: true, seed: 7 };
+    expect(readDetails(chosen("pls", all))).toEqual({ ...drawn, oneSided: true, factorScheme: true });
+    expect(readDetails(chosen("mediation", all))).toEqual(drawn);
+    expect(readDetails(chosen("sem", all))).toEqual(drawn);
+    expect(readDetails(chosen("moderation", all))).toEqual({ level: 99 });
+    expect(readDetails(chosen("correlation", all))).toBeNull();
+  });
+});
+
+describe("the level in the words of a result", () => {
+  it("goes with the sides of the test", () => {
+    const at = (details: Details) => intervalPercent({ details } as DataAnalysisResult);
+    expect([at({}), at({ level: 90 }), at({ level: 99 }), at({ oneSided: true }), at({ level: 99, oneSided: true })]).toEqual([95, 90, 99, 90, 98]);
+    expect(intervalDecides({ details: { level: 99 } })).toBe(false);
+    expect(intervalDecides({ details: { oneSided: true } })).toBe(true);
+  });
+
+  it("changes no other 95%", () => {
+    const result = withSettings("pls", { level: 90 });
+    expect(sayLevel("95% of the people, 95% CI [1, 2], a 95% confidence interval", result)).toBe("95% of the people, 90% CI [1, 2], a 90% confidence interval");
+    expect(sayLevel("95% من الأشخاص، وفترة الثقة 95%", result)).toBe("95% من الأشخاص، وفترة الثقة 90%");
+  });
+
+  it.each(MODELS)("is the chosen one everywhere: %s", (name) => {
+    for (const locale of ["en", "ar"] as const) {
+      expect(words(saved[name], locale)).toContain("95%");
+      const said = words(withSettings(name, { level: 99 }), locale);
+      expect(said).toContain("99%");
+      expect(said.match(/.{0,60}95%.{0,30}/g) ?? []).toEqual([]);
+    }
+  });
+
+  it("is that of one side for PLS, which also says so", () => {
+    const said = words(withSettings("pls", { oneSided: true }), "en");
+    expect(said).toContain("90% ");
+    expect(said).toContain("one side only");
+    expect(said).not.toMatch(/95%/);
+    expect(words(saved.pls, "en")).not.toContain("one side only");
+  });
+});
+
+describe("the kind of interval and the weighting", () => {
+  it("are named in the result", () => {
+    const usual = words(saved.pls, "en");
+    expect(usual).toMatch(/percentile bootstrap/i);
+    expect(usual).toMatch(/path weighting/i);
+    const said = words(withSettings("pls", { corrected: true, factorScheme: true }), "en");
+    expect(said).toMatch(/bias-corrected bootstrap/i);
+    expect(said).toMatch(/factor weighting/i);
+    expect(said).not.toMatch(/percentile bootstrap|path weighting/i);
+  });
+});

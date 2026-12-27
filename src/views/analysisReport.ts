@@ -16,6 +16,7 @@ import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, rat
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
+import { ONE_SIDED, bootstrapOf, intervalDecides, intervalPercent, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
 import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
@@ -453,6 +454,10 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
+  return sayLevelIn(reportOf(given, locale, all), given);
+}
+
+function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): AnalysisReport {
   /** Numbers typed from a published study, not calculated from a file. */
   const typed = given.analysis === "published";
   // Groups of a published study read like groups of a file.
@@ -968,7 +973,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p"), low: at(direct, i, "boot_low"), high: at(direct, i, "boot_high") })) ?? [];
     // The errors of maximum likelihood are too small when the answers are not normal. The interval from
     // repeated samples does not suffer from that, so it decides wherever there is one.
-    const bySamples = (a: (typeof arrows)[number]) => sem && a.low !== null && a.high !== null;
+    const bySamples = (a: (typeof arrows)[number]) => sem && intervalDecides(result) && a.low !== null && a.high !== null;
     const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
     const route = (names: string[]) => (locale === "ar" ? "\u200f" : "\u200e") + names.join(arrow);
     const many = clear.length > 8;
@@ -1569,14 +1574,15 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const [[samples], [seed]] = ["boot_samples", "boot_seed"].map(noteNames);
     footnotes.push(
       L([
-        "Method: PLS-SEM with path weighting, on standardised items.",
-        "الطريقة: النمذجة بالمربعات الصغرى الجزئية (PLS-SEM) بمخطط أوزان المسار (Path weighting)، على فقرات معيارية.",
+        `Method: PLS-SEM with ${schemeOf(result)[0]}, on standardised items.`,
+        `الطريقة: النمذجة بالمربعات الصغرى الجزئية (PLS-SEM) ب${schemeOf(result)[1]}، على فقرات معيارية.`,
       ]),
       L([
-        `Standard errors and intervals: percentile bootstrap, ${samples} samples, seed ${seed}. t is the value divided by its standard error, and p uses the normal curve.`,
-        `الخطأ المعياري وفترات الثقة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
+        `Standard errors and intervals: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. t is the value divided by its standard error, and p uses the normal curve.`,
+        `الخطأ المعياري وفترات الثقة بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
       ]),
     );
+    if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
     const lost = leftOutSamples(result, (s) => ltr(s, locale));
     if (lost) footnotes.push(L(lost));
     if (find("pls_quality")) {
@@ -1626,8 +1632,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       const [seed] = noteNames("boot_seed");
       footnotes.push(
         L([
-          `Standard errors and intervals of the indirect relationships: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
-          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+          `Standard errors and intervals of the indirect relationships: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
         ]),
       );
       const lost = leftOutSamples(result, (s) => ltr(s, locale), [", usually because a group is very small", "، والسبب في العادة أن إحدى المجموعات صغيرة جدًا"]);
@@ -1829,9 +1835,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   ];
   const judged = inSpssOrder(result).some((t) => t.columns.some((c) => PROBABILITIES.has(c.format)) || t.rows.some((r) => PROBABILITIES.has(r.format ?? "")));
   const intervals = [...new Set(tables.flatMap((t) => [...t.headers, ...t.rows.map((r) => r[0])].flatMap((h) => /فترة الثقة (\d+%)|(\d+%) CI/.exec(h)?.slice(1).filter(Boolean) ?? [])))];
+  const [[drawnTimes], [drawnFrom]] = ["boot_samples", "boot_seed"].map(noteNames);
   const how: [string, string][] = [
-    ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
-    ...(intervals.length > 0 ? [[L(["Confidence intervals", "فترات الثقة"]), intervals.map((x) => ltr(x, locale)).join(comma)] as [string, string]] : []),
+    ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(result.details?.oneSided ? ["0.05, one-sided", "0.05 من طرف واحد"] : ["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
+    ...(intervals.length > 0 ? [[L(["Confidence intervals", "فترات الثقة"]), intervals.map((x) => ltr(x === "95%" ? `${intervalPercent(result)}%` : x, locale)).join(comma)] as [string, string]] : []),
+    ...(drawnTimes && ["mediation", "pls", "sem"].includes(result.analysis)
+      ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
+      : []),
+    ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,
     ...(typed || !hash ? [] : [[L(["Fingerprint of the file", "بصمة الملف"]), ltr(hash, locale)] as [string, string]]),
   ];

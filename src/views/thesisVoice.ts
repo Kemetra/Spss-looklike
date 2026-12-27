@@ -51,7 +51,7 @@ const ENGLISH: Rule[] = [
   ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
   [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
   ["so read it with the measures above", "so it is read together with the fit measures"],
-  ["Trust the 95% intervals more than the P column.", "The 95% intervals are more dependable here than the P column."],
+  [/Trust the (\d+)% intervals more than the P column\./, "The $1% intervals are more dependable here than the P column."],
   [
     "Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
     "A change to the model needs a reason in the theory or in the wording of the items, and a change made after seeing the data has to be stated.",
@@ -166,7 +166,7 @@ const ARABIC: Rule[] = [
   ["لا تعتمد على هذه النتيجة بعد: ", "هذه النتيجة لا يُعتمد عليها بعد: "],
   [" اقرأ العلاقات بحذر حتى تتحسن المطابقة.", " وتبقى العلاقات غير مؤكدة حتى تتحسن المطابقة."],
   ["فاقرأه مع المؤشرات السابقة", "لذلك يُقرأ مع مؤشرات المطابقة"],
-  ["اعتمد على فترات الثقة 95% أكثر من عمود القيمة الاحتمالية.", "لذلك ففترات الثقة 95% أدق هنا من عمود القيمة الاحتمالية."],
+  [/اعتمد على فترات الثقة (\d+)% أكثر من عمود القيمة الاحتمالية\./, "لذلك ففترات الثقة $1% أدق هنا من عمود القيمة الاحتمالية."],
   [
     "لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     "وتعديل النموذج يحتاج إلى سبب من النظرية أو من صياغة الفقرات، وأي تعديل بعد رؤية البيانات يجب ذكره.",

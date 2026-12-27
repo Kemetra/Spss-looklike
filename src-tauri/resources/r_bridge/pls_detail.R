@@ -3,8 +3,7 @@
 #
 # Written from published formulas: SRMR from Hu & Bentler (1998) and Henseler et al. (2014),
 # the unweighted least squares discrepancy from Dijkstra & Henseler (2015), NFI from Bentler &
-# Bonett (1980), BIC from Sharma et al. (2019), sample size from Kock & Hadaya (2018), and the
-# bias-corrected interval from Efron (1987).
+# Bonett (1980), BIC from Sharma et al. (2019) and sample size from Kock & Hadaya (2018).
 
 SPREAD_BARS <- 24L
 
@@ -47,18 +46,11 @@ pls_item_vif <- function(R, m, inside) {
   found
 }
 
-# The interval that allows for samples that lie more to one side of the value.
-bias_corrected <- function(x, value) {
-  side <- qnorm(mean(x < value) + mean(x == value) / 2)
-  if (!is.finite(side)) return(c(NA_real_, NA_real_))
-  quantile(x, pnorm(2 * side + qnorm(c(0.025, 0.975))), type = 6, names = FALSE)
-}
-
 boot_facts <- function(x, value) {
   # A sample can lack a measure, such as a root of a negative number.
   x <- x[is.finite(x)]
   if (length(x) < 2L) return(list(boot_se = 0))
-  ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  ci <- quantile(x, ENDS, type = 6, names = FALSE)
   bc <- bias_corrected(x, value)
   list(boot_mean = mean(x), bias = mean(x) - value, boot_se = sd(x),
     boot_low = ci[[1L]], boot_high = ci[[2L]], bc_low = bc[[1L]], bc_high = bc[[2L]])
@@ -136,18 +128,18 @@ pls_fit <- function(R, s, m, n) {
 }
 
 # The inverse square root method: how many people a path of this size needs, and how likely this
-# number of people was to find it. For a test to both sides, like all the tests of the app; the tables
+# number of people was to find it. For a test to both sides, unless the person chose one side; the tables
 # of the method itself are for one side.
 pls_power <- function(paths, names, n) {
-  need <- function(b, alpha, power) ceiling(((qnorm(1 - alpha / 2) + qnorm(power)) / abs(b))^2)
+  need <- function(b, alpha, power) ceiling(((qnorm(1 - alpha / SIDES) + qnorm(power)) / abs(b))^2)
   for (i in seq_along(paths)) {
     b <- paths[[i]]
-    chance <- function(alpha) 100 * pnorm(abs(b) * sqrt(n) - qnorm(1 - alpha / 2))
+    chance <- function(alpha) 100 * pnorm(abs(b) * sqrt(n) - qnorm(1 - alpha / SIDES))
     put("pls_power", names[[i]], b = b, power_05 = chance(0.05), power_01 = chance(0.01),
       need_05_80 = need(b, 0.05, 0.8), need_01_80 = need(b, 0.01, 0.8),
       need_05_90 = need(b, 0.05, 0.9), need_01_90 = need(b, 0.01, 0.9))
   }
-  least <- function(alpha, power) (qnorm(1 - alpha / 2) + qnorm(power)) / sqrt(n)
+  least <- function(alpha, power) (qnorm(1 - alpha / SIDES) + qnorm(power)) / sqrt(n)
   put("pls_least", "smallest_path", least_05_80 = least(0.05, 0.8), least_01_80 = least(0.01, 0.8),
     least_05_90 = least(0.05, 0.9), least_01_90 = least(0.01, 0.9))
 }

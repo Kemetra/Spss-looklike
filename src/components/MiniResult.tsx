@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { sayLevel } from "../views/chosenSettings";
 import { cell, find } from "../views/findings";
 import { formatNumber } from "../views/analysisReport";
 
@@ -51,7 +52,7 @@ export const MiniResult: React.FC<{ result: DataAnalysisResult; about?: string[]
   const height = lines.length * ROW + 10;
   const said = lines.map((l) => `${l.name}: ${formatNumber("b", l.value)} [${formatNumber("b", l.low)}, ${formatNumber("b", l.high)}]`).join("; ");
   return (
-    <svg className="tm-mini" viewBox={`0 0 ${WIDTH} ${height}`} width={WIDTH} height={height} role="img" aria-label={tx(`Drawing of the result with its 95% interval. ${said}`, `رسم للنتيجة مع فترة الثقة 95%. ${said}`)}>
+    <svg className="tm-mini" viewBox={`0 0 ${WIDTH} ${height}`} width={WIDTH} height={height} role="img" aria-label={sayLevel(tx(`Drawing of the result with its 95% interval. ${said}`, `رسم للنتيجة مع فترة الثقة 95%. ${said}`), result)}>
       {none !== null && <line className="tm-none" x1={x(none)} x2={x(none)} y1={1} y2={height - 1} />}
       {lines.map((l, i) => {
         const y = 5 + ROW / 2 + i * ROW;

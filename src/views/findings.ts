@@ -1,3 +1,4 @@
+import { intervalDecides, sayLevelIn } from "./chosenSettings";
 import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
@@ -434,7 +435,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const path = { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), directions: together };
       // The interval from repeated samples holds for answers that are not normal, and the usual P does not.
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(direct, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(direct, i, "boot_low", "boot_high", path, "beta");
       else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ["boot_low", "boot_high"]) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
     });
@@ -448,7 +449,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
       const pair = { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), directions: together };
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(joined, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(joined, i, "boot_low", "boot_high", pair, "r");
       else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ["boot_low", "boot_high"]) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
@@ -877,7 +878,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const b = cell(t, 0, "diff");
     byP(cell(t, 0, "p"), { key: "answer", names: [factor, outcome], label: L(`${quote(outcome)} when ${quote(factor)} is ${to} instead of ${from}`, `${quote(outcome)} عندما يكون ${quote(factor)} ${to} بدلًا من ${from}`), sign: signOf(b), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part(L("difference", "الفرق"), "b", b), part("t", "t", cell(t, 0, "t")));
   }
-  return out;
+  return sayLevelIn(out, result);
 }
 
 const FILLERS = new Set(["متوسط", "درجه", "درجات", "محور", "مجموع", "كلي", "كليه", "في", "من", "علي", "الي", "عن", "mean", "average", "score", "total", "scale", "of", "the", "and", "in", "to", "a"]);

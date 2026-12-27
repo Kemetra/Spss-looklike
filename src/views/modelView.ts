@@ -1,5 +1,6 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
+import { intervalDecides, intervalPercent } from "./chosenSettings";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -56,6 +57,10 @@ export interface ModelView {
   joined: { from: number; to: number; text: string; clear: boolean }[];
   routes: ModelRoute[];
   fit: Fact[];
+  /** How sure the intervals are, in percent. */
+  percent?: number;
+  /** The intervals have another level than the tests, so p alone says whether a relationship is clear. */
+  byP?: boolean;
 }
 
 type Row = { table: ReportTable; of: NonNullable<ReportTable["of"]>; i: number };
@@ -147,5 +152,5 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     const guide = usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, joined: measured?.joined ?? [], routes, fit };
+  return { axes, arrows, joined: measured?.joined ?? [], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
 }

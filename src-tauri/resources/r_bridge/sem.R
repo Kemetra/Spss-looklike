@@ -479,7 +479,7 @@ sem <- function(data) {
   sampled <- if (enough) lapply(setNames(nm = names(whole)), function(s) boot[, piece_of == s, drop = FALSE])
   interval <- function(piece, i) {
     if (!enough) return(list(boot_low = NA_real_, boot_high = NA_real_))
-    ci <- quantile(sampled[[piece]][, i], c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(sampled[[piece]][, i], whole[[piece]][[i]])
     list(boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # The estimate in the units of the items with its test, then the standardised value.
