@@ -69,7 +69,7 @@ Your work is kept: next time, continue from the first page. To update, run the n
 
 **Which R the app uses:** the place you chose, then the R that came with the app (`r-runtime` in its folder), then, when that one does not start, the newest R in Program Files, your own programs folder, Documents, `C:\R` and the Windows registry, then `PATH`. It never changes an R that you installed. Libraries that you add on the **R scripts** page go to a separate folder of the app, and libraries that you had installed for the same version of R stay within reach of your scripts.
 
-**What comes with the app:** R 4.6.2 and the 17 libraries of the **R scripts** page with all that they need, as their authors made them. The list with versions, licences and the fingerprint of each file is [`scripts/r_runtime.json`](../scripts/r_runtime.json); `ABOUT.txt` in `r-runtime` says where the sources are.
+**What comes with the app:** R 4.6.2 and the 17 libraries of the **R scripts** page with all that they need, as their authors made them. The list with versions, licences and the fingerprint of each file is [`scripts/r_runtime.json`](../scripts/r_runtime.json); `ABOUT.txt` in `r-runtime` says where the sources are. The licences of everything else that is inside the app are in `LICENCES.txt`, in the folder of the app.
 
 ## 2. For developers: run or build it
 
@@ -85,6 +85,7 @@ pnpm test
 pnpm tauri dev     # Launch desktop app locally
 # Optional local package (no code signing / no publishing). Without the first line it holds no R:
 python scripts/r_runtime.py src-tauri/r-runtime
+python scripts/licences.py src-tauri/licences
 pnpm tauri build --config src-tauri/tauri.with-r.json
 ```
 **A newer R or newer libraries:** run the workflow *Windows installer* by hand with a version of R and a day, such as `4.6.2 2026-12-24`. It gives a new `scripts/r_runtime.json` and starts what it names. Compare the numbers (`scripts/compare_with_r`) before you commit it.
@@ -130,7 +131,7 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |
 | A second analysis, and the thesis saved through the Windows save window; after installing again, that file opens with both results | Checked |
-| An older version (26 December 2026, numbered 0.0.9 for this) with work in it, and the new one installed over it with the choices that the installer proposes: the saved thesis, a note that was not saved in any file, the open data file and the dark pages are still there; a file that only the older version wrote opens; the same comparison calculated again gives the same numbers | Checked (`update` in the same workflow, script `e2e/windows/update_journey.cjs`) |
+| An older version (27 December 2026, numbered 0.0.9 for this) with work in it, and the new one installed over it with the choices that the installer proposes: the saved thesis, a note that was not saved in any file, the open data file and the dark pages are still there; a file that only the older version wrote opens; the same comparison calculated again gives the same numbers | Checked (`update` in the same workflow, script `e2e/windows/update_journey.cjs`) |
 | Start the app a second time while it is open: a message, and one window stays | Checked |
 | WebView2 removed afterwards: a message says what is missing | Checked |
 | Remove the app; its R goes too, the Excel and Word files stay | Checked |

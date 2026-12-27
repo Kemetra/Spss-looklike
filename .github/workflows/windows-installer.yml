@@ -96,6 +96,9 @@ jobs:
       - name: Put R and its libraries beside the app
         run: python scripts/r_runtime.py src-tauri/r-runtime --keep r-downloads
 
+      - name: Write the licences of everything that is inside the app
+        run: python scripts/licences.py src-tauri/licences
+
       - name: Build installer
         run: pnpm tauri build --bundles nsis --config src-tauri/tauri.with-r.json
 
@@ -135,6 +138,7 @@ jobs:
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Thesis Studio') | Select-Object -ExpandProperty Name
+          if (-not (Select-String -Path (Join-Path $env:LOCALAPPDATA 'Thesis Studio/LICENCES.txt') -Pattern '^react ' -Quiet)) { throw 'The licences did not come with the app' }
 
       - name: Open the demo study in the installed app
         shell: pwsh
