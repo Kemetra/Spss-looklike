@@ -2,6 +2,7 @@ import { sayLevelIn } from "./chosenSettings";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { formatNumber, formatP, rowName } from "./analysisReport";
+import { manovaTerms } from "./manovaReport";
 
 /** Where the main numbers of each result are: the value, and what tells whether it is clear. */
 const MAIN: { table: string; value: string; p?: string[]; interval?: [string, string]; only?: string[]; not?: string[] }[] = [
@@ -25,6 +26,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "outcome_tests", value: "diff", p: ["p_holm"] },
   { table: "outcome_tests", value: "f", p: ["p_holm"] },
   { table: "outcome_relations", value: "r", p: ["p_holm"] },
+  { table: "manova_tests", value: "f", p: ["p"] },
   { table: "mixed_differences", value: "diff", p: ["p_holm"] },
   { table: "mixed_tests", value: "f", p: ["p"], only: ["times_groups", "times_groups_greenhouse_geisser"] },
   { table: "block_steps", value: "r2_added", p: ["p_change"] },
@@ -93,9 +95,11 @@ function rowsOf(result: DataAnalysisResult, main: (typeof MAIN)[number], locale:
   if (!t) return [];
   const [at, p] = [column(t, [main.value]), main.p ? column(t, main.p) : -1];
   const ends = main.interval?.map((k) => column(t, [k])) ?? [];
+  // Several tests stand for one question here, and the text follows one of them.
+  const deciding = t.id === "manova_tests" ? new Set(manovaTerms(result).flatMap((x) => (x.held ? [] : [t.rows[x.lead].label.key]))) : null;
   return t.rows.flatMap((r) => {
     const value = r.cells[at];
-    if (value === null || value === undefined || (main.only && !main.only.includes(r.label.key)) || main.not?.includes(r.label.key)) return [];
+    if (value === null || value === undefined || (main.only && !main.only.includes(r.label.key)) || main.not?.includes(r.label.key) || (deciding && !deciding.has(r.label.key))) return [];
     const [low, high] = ends.map((i) => r.cells[i] ?? null);
     const interval = typeof low === "number" && typeof high === "number" ? ([low, high] as [number, number]) : null;
     const chance = p >= 0 ? (r.cells[p] ?? null) : null;
@@ -103,7 +107,7 @@ function rowsOf(result: DataAnalysisResult, main: (typeof MAIN)[number], locale:
       {
         // Codes of groups can change when a group has nobody left, but their names cannot.
         id: r.label.names.length > 0 ? r.label.names.join("|") : r.label.key,
-        name: main.only && result.outcome ? result.outcome : rowName(result, r.label, locale, t.id),
+        name: deciding ? r.label.names.join(" × ") : main.only && result.outcome ? result.outcome : rowName(result, r.label, locale, t.id),
         format: main.value, value, p: chance, interval,
         clear: interval ? interval[0] > 0 || interval[1] < 0 : chance === null ? null : chance < 0.05,
       },

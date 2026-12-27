@@ -309,11 +309,11 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           {form.stepsWrong && <p role="status">{t.stepsWrong}</p>}
         </fieldset>
       )}
-      {form.kind === "partial" && (
+      {(form.kind === "partial" || form.kind === "manova") && (
         <>
           <fieldset className="da-field">
-            <legend className="field-label">{t.held}</legend>
-            <p className="sheet-meta">{t.heldHint}</p>
+            <legend className="field-label">{form.kind === "manova" ? t.heldOrCrossed : t.held}</legend>
+            <p className="sheet-meta">{form.kind === "manova" ? t.heldOrCrossedHint : t.heldHint}</p>
             <div className="da-columns">
               {madeFirst(form.otherOptions).map((c) => (
                 <label key={c.key} className="da-check">
@@ -322,14 +322,15 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
                 </label>
               ))}
             </div>
+            {form.crossed.length > 1 && <p role="status">{t.oneMoreGrouping}</p>}
           </fieldset>
-          <div className="da-field">
+          {form.kind === "partial" && <div className="da-field">
             <label className="field-label" htmlFor="da-method">{t.method}</label>
             <select id="da-method" className="select" value={choices.method === "kendall" ? "pearson" : choices.method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
               <option value="pearson">{words.pearson}</option>
               <option value="spearman">{words.spearman}</option>
             </select>
-          </div>
+          </div>}
         </>
       )}
       {form.variables.length > 0 && form.sets.length > 0 && <Sets form={form} columns={columns} choices={choices} change={change} />}

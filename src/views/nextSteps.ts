@@ -59,6 +59,7 @@ export const RULES: Record<Kind, Rule> = {
   known_number: { steps: ["known", "size"], tests: true },
   factorial: { steps: ["crossing", "size"], tests: true },
   outcomes: { steps: ["corrected", "size"], tests: true },
+  manova: { steps: ["corrected", "size"], tests: true },
   association: { steps: ["cells", "size"], tests: true },
   correlation: { steps: ["notCause", "together", "size"], tests: true },
   partial: { steps: ["held", "notCause"], tests: true },

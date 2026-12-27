@@ -330,6 +330,7 @@ interface Owned extends Place {
   outcome: string[];
   end: string | null;
   all: ReadonlySet<string>;
+  results: string[];
 }
 /** The numbers of a regression that stand beside one answer, such as "Male", and are told of its column. */
 const OF_COLUMN = new Set<Statistic>(["b", "beta", "t", "p"]);
@@ -337,13 +338,13 @@ const owned = (names: Names, columns: ReadonlyMap<string, string>) => (p: Place)
   const [own, outcome] = [p.names.map((w) => [...new Set(w.map(names.id))]), p.implied.map(names.id)];
   const ofColumn = OF_COLUMN.has(p.statistic) && p.kind !== "pair" && own.length === 1 && own[0].length === 1 && columns.has(own[0][0]) ? [[columns.get(own[0][0])!]] : [];
   const ways = [...own, ...ofColumn];
-  return { ...p, ways, outcome, end: p.to && names.id(p.to), all: new Set([...ways.flat(), ...outcome, ...p.around.map(names.id)]) };
+  return { ...p, ways, outcome, results: (p.together ?? []).map(names.id), end: p.to && names.id(p.to), all: new Set([...ways.flat(), ...outcome, ...p.around.map(names.id)]) };
 };
 
 /** The places that a sentence speaks of: those whose names stand nearest to the number. */
 function meant(places: Owned[], near: Near, levels: Level[]): Owned[] {
   const found = places.flatMap((p) => {
-    if (!isWithin(near.names, p.all)) return [];
+    if (!isWithin(near.names, p.all) || p.results.filter((n) => near.names.has(n)).length === 1) return [];
     const outcomes = new Set(p.outcome);
     const outcome = p.outcome.length === 0 ? 0 : levels.findIndex(({ at }) => p.outcome.some((o) => at.has(o)));
     const onlyOutcome = isWithin(near.names, outcomes);

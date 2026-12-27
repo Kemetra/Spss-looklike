@@ -831,6 +831,18 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   method(
+    "manova",
+    kind("manova"),
+    L("Why did you test the results together, and not each on its own?", "لماذا اختبرت النتائج معًا، وليس كل نتيجة وحدها؟"),
+    ({ result }) => findingsOf(result, locale).filter((f) => f.main || f.clear).map(said),
+    [
+      L("The results are sides of one thing, and the hypothesis is about that thing.", "النتائج جوانب لشيء واحد، والفرضية تسأل عن هذا الشيء."),
+      L("Which of the tests was used, and why that one.", "أي الاختبارات استُخدم، ولماذا هذا الاختبار."),
+      L("The groups are compared as they are: their sizes and how equally the results are spread in them.", "حجم كل مجموعة، ومدى تساوي انتشار النتائج في المجموعات."),
+      L("A clear result together does not say in which result, or between which groups.", "وضوح النتيجة معًا لا يحدد في أي نتيجة، ولا بين أي مجموعات."),
+    ],
+  );
+  method(
     "mixed_design",
     kind("mixed_design"),
     L("How do you know that the change comes from what was done with the group?", "كيف تعرف أن التغير سببه ما حدث مع المجموعة؟"),

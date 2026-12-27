@@ -13,7 +13,7 @@ effect_codes <- function(k) rbind(diag(k - 1L), -1)
 read_groups <- function(x, key) {
   if (is_constant(x)) fail("need_two_groups", key)
   levels <- sort(unique(x))
-  if (length(levels) > MAX_CELL_GROUPS) fail("too_many_groups", key)
+  if (length(levels) > MAX_CELL_GROUPS) fail("too_many_cell_groups", key)
   codes <- effect_codes(length(levels))
   colnames(codes) <- sprintf("%s#%d", key, seq_len(ncol(codes)))
   list(key = key, levels = levels, at = match(x, levels), codes = codes, refs = vapply(levels, function(l) level_ref(key, l), ""))

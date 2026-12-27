@@ -79,6 +79,7 @@ python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates
 python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, their drawings, saved choices
 python3 e2e/axes_of_axes.py  # needs R; a PLS-SEM axis made of other axes: picking it, its drawing and tables
 python3 e2e/method_bias.py  # needs R; common-method bias: the form without arrows, the warning, an item turned the other way
+python3 e2e/manova.py  # needs R; MANOVA: the sample's question, a second grouping, something held constant
 python3 e2e/moderated_mediation.py  # needs R; mediation that changes with a moderator: picking it, its drawing and tables
 python3 e2e/pls_moderator.py  # needs R; a PLS-SEM axis that changes an arrow: picking it, its drawing and tables
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
