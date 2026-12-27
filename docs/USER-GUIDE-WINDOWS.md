@@ -6,12 +6,16 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 
 ### بالعربي
 
+![الصفحة الأولى: الصف الأول فيه ملف والبحث واللغة، وتحته مراحل الرسالة](pictures/first-page-ar.png)
+
+في الصف الأول فوق: قائمة **ملف**، واسم رسالتك، وملف البيانات، و**اسأل أو اطلب**، والبحث، وألوان الشاشة، واللغة. وتحته مراحل الرسالة بالترتيب، من **البداية** إلى **الرسالة**. وفي آخره سكريبتات R، ودراسة في مجلد، وكيف تأكدنا من الأرقام، والإعدادات.
+
 1. **نزّل ملف التثبيت** `Thesis-Studio-Setup.exe` وافتحه.
 2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
 3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تثبيت أي شيء آخر: كل ما يحسب به البرنامج موجود داخل الملف، ولهذا حجمه كبير ويستغرق التثبيت بضع دقائق.
 4. افتح البرنامج، وهو جاهز للعمل. لا تحتاج إلى تنزيل R ولا إلى معرفته.
 5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار. ولو ظهرت الأسماء خطأ بعد الفتح، اضغط **أسماء الأعمدة غير صحيحة؟**. ولو كان كل سؤال في ملفك مكتوبًا في صف وكل شخص في عمود، فاضغط **اقلب الجدول**، وملفك يبقى كما هو. ولو كان في عمود الأرقام كلام مثل «30 سنة»، أو كُتبت إجابة واحدة بأكثر من شكل، فستجد حلها في **راجع البيانات** من دون أن يتغير ملفك. وهناك أيضًا ينبهك البرنامج إلى صفوف المجموع والمتوسط التي تحت الجدول، والصفوف المخفية في Excel، والشخص المسجّل مرتين. والأسئلة الطويلة التي تأتي من Google Forms تأخذ أسماء قصيرة، ويمكنك إعادتها كاملة بزر واحد. ولو لم تعرف أي تحليل يناسبك، فابدأ من **أي تحليل أحتاج؟**.
-6. اختر الأسئلة واضغط **شغّل التحليل**. تظهر النتيجة بجانب الاختيارات.
+6. اختر الأسئلة واضغط **شغّل التحليل**. في التحليلات البسيطة تكمل جملة مثل «هل توجد فروق في … حسب …؟»، فتظهر النتيجة تحتها، وباقي الاختيارات تحت زر **الاختيارات**. وفي غيرها تظهر النتيجة بجانب الاختيارات.
 7. اضغط **احفظ في Word** واختر مكان الملف.
 8. افتح قائمة **ملف** فوق واضغط **احفظ الرسالة**، واكتب اسمًا لرسالتك. كل رسالة ملف وحدها، والقائمة نفسها تفتح رسالة أخرى أو تبدأ واحدة جديدة.
 9. لتجرّب طريقة أخرى على نفس البيانات (مثلًا الإناث فقط)، افتح **بياناتي** واضغط **اعمل نسخة**. النسخة داخل الرسالة فقط، وملفك الأصلي لا يتغير، وكل نتيجة تقول من أي نسخة جاءت.
@@ -21,16 +25,24 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 13. لو دراستك فيها قياس قبل وقياس بعد، افتح الملف الأول وكوّن محاوره، ثم افتح الملف الثاني واضغط **نفس الأشخاص في قياس آخر**. أكّد العمود الذي يبيّن من هو كل شخص، مثل الكود. تعرض الصفحة بالاسم كل من هو غير موجود في أحد الملفين أو مكرر فيه. اضغط **احفظ الملف الجديد وافتحه**، ثم **قارن بين القياسات**. ويبقى ملفاك كما هما.
 14. لو عندك ملف SPSS (بامتداد `sav`) من دراسة سابقة، افتحه مثل أي ملف. تظهر الأسئلة نفسها كأسماء للأعمدة. ولو فيه درجات محسوبة من قبل، اضغط **كوّن المحاور** وراجع ما وجده البرنامج وخذ الدرجات كمحاور. وينبهك البرنامج لو كانت في درجة قديمة غلطة، ولو كان SPSS قد ترك بعض الأشخاص خارج الحساب.
 
+![السؤال جملة، وتحتها النتيجة بأرقام خيالية](pictures/question-ar.png)
+
+![خريطة الرسالة بالمثال الجاهز: النتائج بجانب فصل النتائج](pictures/map-ar.png)
+
 شغلك محفوظ: في المرة التالية اضغط **أكمل التحليل** في الصفحة الأولى. ولتثبيت نسخة جديدة شغّل ملفها فوق القديمة.
 
 ### In English
+
+![The first page: File, search and language in the first row, and the stages of the thesis under it](pictures/first-page-en.png)
+
+The first row has the **File** menu, the name of your thesis, the data file, **Ask or change**, the search, the light or dark screen, and the language. Under it stand the stages of the thesis in their order, from **Start** to **Thesis**, and at the far end R scripts, Study in a folder, How we checked the numbers and Settings.
 
 1. Download `Thesis-Studio-Setup.exe` and open it.
 2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
 3. Choose the language and press **Next** until the end. Installing needs no internet and no other program: R, which calculates, the libraries that scripts use most, and WebView2, the part of Windows that shows the window, are inside the file. That is why the file is large and installing takes a few minutes.
 4. Open the app. It is ready to work, and you never need to open R or know about it.
 5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide. If the names are wrong after opening, press **Column names wrong?**. If each question stands in a row of your file and each person in a column, press **Turn the table round**, and your file stays as it is. Words in a column of numbers, such as "30 years", and one answer written in several ways are mended under **Check the data**, and your file stays as it is. The same place points out rows with a sum or a mean under the table, rows that Excel hides, and a person who is in the file twice. Long questions from Google Forms get short names, and one button brings the whole names back. If you do not know which analysis fits, begin with **Which analysis do I need?**.
-6. Choose the questions and run. The result appears beside the choices.
+6. Choose the questions and press **Run the analysis**. In the simple analyses you complete a sentence, such as "Does … differ by …?", the result appears under it, and every other choice is under **Choices**. In the others the result appears beside the choices.
 7. Save the result in Word.
 8. Open the **File** menu at the top, press **Save the thesis** and give your thesis a name. Each thesis is a file of its own, and the same menu opens another one or starts a new one.
 9. To try the same data another way (only the women, for example), open **My data** and press **Make a copy**. The copy is inside the thesis only, your own file never changes, and each result says which copy it came from.
@@ -39,6 +51,10 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 12. If more answers arrive after you wrote the results, save the data file in its place under the same name. The app notices it by itself and says which results are old. Press **Open the new version**, look through the new answers, then press **Calculate again**. The old numbers stay with each result, and the app tells you when the decision on a hypothesis changed. If the new file has another name, open it like any file and press **Yes, a newer version** when the app asks.
 13. For a study with a measurement before and one after, open the first file and make its axes, then open the second file and press **The same people, measured again**. Confirm the column that says who each person is, such as a code. The page names everybody who is missing in one of the files or is there twice. Press **Save the new file and open it**, then **Compare the measurements**. Your two files stay as they are. If both measurements are sheets of one file, open it and press **Put the sheets together**.
 14. If you have an SPSS file (`.sav`) from an earlier study, open it like any file. Its questions stand as the names of the columns. If it holds scores that were calculated before, press **Make the axes**, look at what the app found, and take the scores as axes. The app warns you when an old score has a mistake in it, and when SPSS had left some people out.
+
+![The question is a sentence, with the result under it. The answers are made up](pictures/question-en.png)
+
+![The thesis map with the ready example: the results beside the results chapter](pictures/map-en.png)
 
 Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
 
@@ -57,6 +73,8 @@ Your work is kept: next time, continue from the first page. To update, run the n
 
 ## 2. For developers: run or build it
 
+The pictures of this guide are taken again with `python scripts/guide_pictures.py`.
+
 Needs the Rust toolchain (MSVC target), Node.js 20+ and pnpm.
 
 ```powershell
@@ -73,18 +91,21 @@ pnpm tauri build --config src-tauri/tauri.with-r.json
 
 Uninstalling or resetting Thesis Studio metadata **never** deletes your research workspace directory. Metadata lives separately in your OS app data directory (`thesis_studio_metadata.sqlite`).
 
-## 3. Daily Research Workflow
-1. **Register local analysis root (or use the Manifest Wizard):** Open **Research → Register Local Folder** for an existing `manifest.json`, or click **Manifest Wizard** to scan a local folder read-only, automatically exclude raw/sensitive files (`.csv`, `.sav`, `.rds`), pick `thesis_v38`, `eduwell_2026`, or `custom_r_study` (Generic Adapter with `study_config.json`), and generate `manifest.json`.
-2. **Audit R & `renv.lock` (read-only):** Open **Settings → R & `renv.lock` Environment Doctor**. Compare installed R and packages against your study's lockfile and copy the manual `renv::restore(prompt = TRUE)` / `install.packages(...)` commands to run yourself in R if needed — Thesis Studio never modifies R automatically.
-3. **Review scientific gates & search evidence:** Use **Quick Evidence Search** on **Research** to jump straight to hypotheses, warnings (e.g., `Heywood`), runs, or artifacts (restricted CSV contents are never indexed). Open **Analysis & Monitor** to inspect gate checks (`Operational`, `Provenance`, `Academic Approval`, `Technical Admissibility`, `Interpretation Review`).
-4. **Run only authorized workflows:** Inspect the read-only command preview (`Rscript --vanilla invoke_approved.R ...`), worker cap, and confirm explicitly. Closing the app window while an active job runs is blocked to protect process ownership.
-5. **Inspect results, charts & compare:** Open **Results & Compare**. Filter artifacts and table rows read-only, toggle `Display: 4 decimals` vs `Full source precision`, inspect Diagnostic/Invariance/HTMT2/Forest/Fit/Sensitivity charts, and export publication-grade **SVG** or **PNG (3×)** images.
-6. **Lineage graph, academic export & advisory explainer:** Open **Evidence & Reports** to explore the interactive 5-column **Visual Lineage Graph**, diff sealed Reproducibility Passports (including `renv.lock` SHA256), export **APA 7 `.docx` + Printable HTML5 (PDF) + Markdown + CSV** bundles (with an in-app **Printable Preview** modal), pack/import SHA256-verified `.zip` archives, or draft cautious EN/AR summaries in **Advisory Explainer** (offline default or opt-in `127.0.0.1` loopback-only local LLM; aggregate public outputs only).
-7. **Arabic / English RTL:** Click `العربية (RTL)` / `English (LTR)` in the top bar at any time without duplicating screens or changing variable identifiers.
+## 3. A study in a folder, day by day
+
+This is for a study that has its own analysis files in R and a list of them (`manifest.json`). Everything is under **Study in a folder**, at the far end of the row of stages. On a narrow window it is an icon of a folder.
+
+1. **Open the study.** Press **Choose study folder** for a folder that has a `manifest.json`. For any other folder press **Prepare a new folder**: the app reads the folder without changing its files, leaves out raw and private files (`.csv`, `.sav`, `.rds`), asks for the title and the type of the study (`thesis_v38`, `eduwell_2026`, or `custom_r_study` with its `study_config.json`), and writes the `manifest.json`.
+2. **Look at the R packages.** With a study open, **Settings** has **R packages this study needs**. It compares what is installed with `renv.lock` and gives the commands to copy and run in R yourself. The app never changes your R.
+3. **See where the study stands.** **Study summary** says what is confirmed and what is still needed, and **Search the study** finds a scale, a hypothesis, a warning or a file. What is inside restricted files is never searched. **Analyses** shows each analysis with the **Conditions to run**.
+4. **Run what is allowed.** Read the **Command that will run** and the number of parallel workers, and confirm. The window does not close while a run is going on.
+5. **Read and compare.** **Results** has the tables and drawings, with four decimals or with everything the source has, and saves a drawing as SVG or PNG. **All files** lists every result file, and **Compare two sources** first checks that both measure the same thing.
+6. **Trace and hand over.** **Report** builds the draft and saves it as Word, text and tables, or through the print window as PDF. Its tabs show **Where results come from**, make a **Backup or move** copy whose files are checked when it is opened again, and **Explain results** in plain words. The explanation is written by the app itself, or by a model on your own computer (`127.0.0.1`) if you turn that on, and only from results that hold no single person or branch.
+7. **Arabic or English.** The button at the end of the first row says **English** or **العربية**, and changes the language at any time. Names of columns and variables stay as they are.
 
 ## 4. Onboarding Your Real Thesis V38 Workspace (Owner-Initiated Only)
 1. Ensure you have your extracted local analysis root (with `R/config.R`, `R/run_parallel.R`, and timestamped `outputs/`).
-2. Generate a read-only `manifest.json` either via **Research → Manifest Wizard** or from the command line:
+2. Generate a read-only `manifest.json` either with **Prepare a new folder** under **Study in a folder**, or from the command line:
    ```powershell
    python scripts/generate_manifest.py C:\Research\V38_Root --study-id thesis_v38_real --title "Thesis V38" --adapter thesis_v38
    ```
