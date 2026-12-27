@@ -20,18 +20,24 @@ high_numbers <- function(Z, e) {
     out[paste0("pls_loadings@", l, "/", b, "/loading")] <- a; out[paste0("pls_item_weights@", l, "/", b, "/weight_b")] <- e$one$w[[l]]
     if (s %% 2) { out[paste0("pls_weights@H/", l, "/weight_b")] <- e$two$w$H[[match(l, c("A", "B"))]]; out[paste0("pls_weights@H/", l, "/loading")] <- L[l, "H"] } else out[paste0("pls_loadings@H/", l, "/loading")] <- L[l, "H"]
   }
-  out["fornell_larcker_parts/B/A"] <- sum(e$one$S[, "A"] * e$one$S[, "B"]) / n1
+  # The measures of the first step stand apart: how A, B and y go together there.
+  J <- crossprod(e$one$S) / n1; out[paste0("fornell_larcker_parts/", c("B/A", "Y/A", "Y/B"))] <- c(J["A", "B"], J["A", "Y"], J["B", "Y"]); for (l in c("A", "B")) out[paste0("fornell_larcker_parts/", l, "/", l)] <- sqrt(out[[paste0("pls_quality/", l, "/ave")]])
   unlist(out)
 }
 high_everybody <- function(d) { Z <- unit(d); e <- high_steps(Z); list(Z = Z, like = list(one = e$one$w, two = e$two$w), x = high_numbers(Z, e), n = nrow(Z)) }
+# What the page shows of the second step. An inner axis stands there as an average of its answers, or as a score where a weight is negative.
+high_people <- function(d) {
+  Z <- unit(d); e <- high_steps(Z); X <- d; for (l in c("A", "B")) { b <- PLS$blocks[[l]]; w <- e$one$w[[l]] / apply(d[b], 2, sd); X[[l]] <- if (any(w < 0)) e$one$S[, l] else drop(as.matrix(d[b]) %*% (w / sum(w))) }
+  with_model(HIGH_NEXT, pls_people_and_squares("high", X[unlist(HIGH_NEXT$blocks)], e$two))
+}
 high_put <- function(case, x) for (k in names(x)) add(case, k, x[[k]])
 
 # Every sample repeats both steps.
 high_samples <- function(e) {
-  same_draws(20251225); all <- vector("list", 5000)
+  same_draws(20251225)
   rows <- lapply(1:5000, function(i) sample.int(e$n, e$n, TRUE))
   B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- e$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); f <- high_steps(Z, e$like, 1e-9); if (!is.null(f)) high_numbers(Z, f) }, mc.cores = 2))
   for (k in grep("^pls_(paths|indirect|loadings|item_weights|weights)", setdiff(names(e$x), grep("^pls_weights.*loading$", names(e$x), value = TRUE)), value = TRUE)) {
-    x <- B[, k]; at <- sub("[^/]*$", "", k); add("highb", paste0(at, c("boot_se", "boot_low", "boot_high")), c(sd(x), quantile(x, c(.025, .975), type = 6, names = FALSE)))
+    at <- strsplit(k, "/")[[1]]; sample_facts("highb", at[1], at[2], e$x[[k]], B[, k], at[1] != "pls_indirect", FALSE)
   }
 }

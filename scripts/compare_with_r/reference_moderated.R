@@ -15,7 +15,8 @@ mod_numbers <- function(Z, e, quick = FALSE) {
     out[paste0(at, c("r2_change", "f2_product", "vif"))] <- c(gain, gain / (1 - r2(whole)), 1 / (1 - summary(lm(reformulate(setdiff(c("A", "B", "C", "AB", "AC"), paste0("A", l)), paste0("A", l)), S))$r.squared))
     # The line of the drawing at each end, the other axes at their average.
     for (i in 1:3) { D <- as.data.frame(matrix(0, 2, 5, dimnames = list(NULL, c("A", "B", "C", "AB", "AC")))); ends <- pmin(pmax(c(-1, 1), min(S$A)), max(S$A)); D$A <- ends; D[[l]] <- e$places[[l]][[i]]; D[[paste0("A", l)]] <- D$A * D[[l]]
-      out[sprintf("pls_slope_lines@A|%s|Y/%s/%s", l, c("mean_less_sd", "at_mean", "mean_plus_sd")[[i]], c("y_low", "y_high"))] <- predict(whole, D) }
+      out[sprintf("pls_slope_lines@A|%s|Y/%s/%s", l, c("mean_less_sd", "at_mean", "mean_plus_sd")[[i]], c("y_low", "y_high"))] <- predict(whole, D)
+      out[sprintf("pls_slope_lines@A|%s|Y/%s/%s", l, c("mean_less_sd", "at_mean", "mean_plus_sd")[[i]], c("x_low", "x_high"))] <- ends; out[sprintf("pls_slopes@A|%s|Y/%s/w_value", l, c("mean_less_sd", "at_mean", "mean_plus_sd")[[i]])] <- places[i] }
   }
   unlist(out)
 }
@@ -26,6 +27,9 @@ mod_samples <- function(all) {
   same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(all$n, all$n, TRUE))
   B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- all$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); f <- lohmoeller(unit(X), all$e$w, 1e-9); if (is.null(f)) return(NULL); f$places <- all$e$places; mod_numbers(NULL, f, TRUE) }, mc.cores = 2))
   for (k in setdiff(colnames(B), "pls_r2/Y/r2")) {
-    x <- B[, k]; at <- sub("[^/]*$", "", k); add("plsmb", paste0(at, c("boot_se", "boot_low", "boot_high")), c(sd(x), quantile(x, c(.025, .975), type = 6, names = FALSE)))
+    at <- strsplit(k, "/")[[1]]; sample_facts("plsmb", at[1], at[2], all$x[[k]], B[, k], !at[1] %in% c("pls_indirect", "pls_total"), FALSE)
+    if (at[1] == "pls_moderation") sample_facts("plsmb", "pls_moderation_boot", at[2], all$x[[k]], B[, k], FALSE)
   }
 }
+# What the arrows and the products together leave of the result.
+mod_people <- function(d, all) { S <- as.data.frame(all$e$S); pls_people_and_squares("plsm", d, all$e, list(Y = cbind(S$A * S$B, S$A * S$C))) }

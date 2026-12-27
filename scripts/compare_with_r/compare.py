@@ -3,13 +3,14 @@
 Needs a built bridge (`cargo build -p preview_bridge`), numpy and R with packages that the app itself never uses.
 From the system (apt, r-cran-...): car, MASS, sandwich, survival, psych, lavaan, semTools, lme4, lmerTest, emmeans,
 ordinal, nnet, survey, metafor, mclust, cluster, coin, lmtest, nlme, numDeriv, effectsize, performance, pROC, vcd,
-mvtnorm, GPArotation, mice. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
+mvtnorm, GPArotation, mice, nortest. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
 
   python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
   python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
   python scripts/compare_with_r/compare.py run WORK [FILE ...]     only makes the files and runs both sides
   python scripts/compare_with_r/compare.py check WORK [quick]      only compares what is there
-  python scripts/compare_with_r/compare.py expect WORK             writes expected.json again, after a change on purpose
+  python scripts/compare_with_r/compare.py expect WORK             writes expected.json, columns.json and the lists in the matrix again,
+                                                                   after a change on purpose
 
 `check` ends with an error unless every number that `expected.json` asks for is there and agrees, and writes
 WORK/summary.json for other programs. The rules of the comparison are in gate.py, its tests in test_gate.py
@@ -31,7 +32,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables"], "slow": ["cfa", "fair", "miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables"], "slow": ["miss"]}
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
 PORT = int(os.environ.get("COMPARE_PORT", "14900"))
 
@@ -89,24 +90,28 @@ class Data:
 ID = re.compile(r"[A-Z][0-9]+[a-z]?(=.*)?$")
 
 
-def label(l):
+def label(l, names=None):
     """The person's own names in place of the short ids: `usual|all|without|V5` becomes `usual|all|without|x2`."""
-    names, parts = list(l["names"]), l["key"].split("|")
+    names, parts = list(names or l["names"]), l["key"].split("|")
     ids = [bool(ID.match(p.lstrip("~"))) for p in parts]
     if sum(ids) != len(names): return "|".join(names) or l["key"]
     return "|".join("~" * p.startswith("~") + names.pop(0) if own else p for p, own in zip(parts, ids))
 
 
 def flat(result):
-    """[(table, row, col, value)] with the person's own names, and the notes as table _note."""
+    """[(table, row, col, value, kind)] with the person's own names, and the notes as table _note. The kind is the row
+    and column with a star for every name that belongs to the file, so that it is the same in all files."""
     out = []
+    any_name = lambda l: gate.any_name(label(l, ["*"] * len(l["names"])))
     for t in result["tables"] + result.get("printout", []):
+        columns = [(label(c), any_name(c)) for c in t["columns"]]
         for i, r in enumerate(t["rows"]):
-            for c, v in zip(t["columns"], r["cells"]):
-                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, label(r["label"]), label(c), v))
+            row, any_row = label(r["label"]), any_name(r["label"])
+            for (c, any_column), v in zip(columns, r["cells"]):
+                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, row, c, v, f"{any_row}/{any_column}"))
     for n in result["notes"]:
-        out.append(("_note", 0, n["code"], "value", n["detail"]["key"] if n.get("detail") else ""))
-    out.append(("_n", 0, "rows_used", "value", result["rowsUsed"]))
+        out.append(("_note", 0, n["code"], "value", n["detail"]["key"] if n.get("detail") else "", ""))
+    out.append(("_n", 0, "rows_used", "value", result["rowsUsed"], ""))
     return out
 
 
@@ -203,9 +208,12 @@ def later_cases(s, d):
     S = dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:]), dict(name="C", items=V("x1","x2"), formative=True), dict(name="Y", items=V("y"))], paths=[[0,1],[0,3],[1,3],[2,3]])
     # An axis made of A and B, which make it up in every other file.
     H = dict(constructs=S["constructs"] + [dict(name="H", items=[], parts=[0,1], formative=s % 2 == 1)], paths=[[2,4],[4,3],[2,3]])
+    # In the covariance model an axis has two items, two have a single one, one has no arrow, and two errors go together.
+    W = dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:]), dict(name="C", items=V("x1","x2")), dict(name="D", items=V("x3")), dict(name="Y", items=V("y"))], paths=[[0,1],[1,4],[3,4]], errors=[["@i1", "@i4"]])
     high = lambda c, *marks: dict(column=c, marks=list(marks))
     claim = lambda t, place=None, sign=None: dict(target=t, **({"place": place} if place else {}), **({} if sign is None else {"sign": sign}))
     c = dict(
+      cfaw=("sem", dict(structure=W)),
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
       medf=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), moderator="@x3", moderates=["first"]))),
@@ -235,7 +243,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if s % 8 == 1: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 
@@ -244,9 +252,9 @@ def code(d, name, text):
     return next(l["value"] for l in col["answers"] if l["text"] == text)
 
 
-def about(file, sha256, people, result):
-    """What made the numbers of a file, for the summary."""
-    return dict(file=file, sha256=sha256, people=people, app=result.get("appVersion"), rules=result.get("engine"), r=result.get("rVersion"), python=platform.python_version(), numpy=np.__version__)
+def about(file, sha256, people, result, analyses):
+    """What made the numbers of a file, for the summary, and the analysis that each case is."""
+    return dict(file=file, sha256=sha256, people=people, analyses=analyses, app=result.get("appVersion"), rules=result.get("engine"), r=result.get("rVersion"), python=platform.python_version(), numpy=np.__version__)
 
 
 def ask(d, name, analysis, kw):
@@ -256,7 +264,7 @@ def ask(d, name, analysis, kw):
     try:
         result = d.run(analysis, **kw)
     except RuntimeError as e:
-        return [("_error", 0, str(e)[:300], "value", None)], {}
+        return [("_error", 0, str(e)[:300], "value", None, "")], {}
     return flat(result), result
 
 
@@ -292,9 +300,9 @@ def run(work, files, slow=()):
                 reference.result()
             with open(work / f"app_{file}.csv", "w", newline="", encoding="utf-8") as h:
                 for name, (rows, _) in got.items():
-                    csv.writer(h).writerows([file, name, *r[:4], "" if r[4] is None else r[4]] for r in rows)
+                    csv.writer(h).writerows([file, name, *r[:4], "" if r[4] is None else r[4], r[5]] for r in rows)
             # A file whose only analysis refuses names no version.
-            write_json(work / f"app_{file}.json", about(file, d.sha256, d.people, next((r for _, r in got.values() if r), {})))
+            write_json(work / f"app_{file}.json", about(file, d.sha256, d.people, next((r for _, r in got.values() if r), {}), {n: asked[n][0] for n in got}))
             print("file", file, "done", flush=True)
     finally:
         bridge.terminate()
@@ -324,13 +332,13 @@ def published(work):
                 else:
                     se=g.uniform(.08,.5); m=th+g.normal()*se; st.append([round(float(np.exp(m)),3),round(float(np.exp(m-1.96*se)),3),round(float(np.exp(m+1.96*se)),3)])
             last=one(dict(type="studies",measure="M",kind=kind,studies=[dict(name=f"S{i}",numbers=[float(z) for z in s]) for i,s in enumerate(st)]))
-            for t,i,l,c,v in flat(last): out.append(["published",f"p{j}",t,i,l,c,"" if v is None else v])
+            for t,i,l,c,v,k in flat(last): out.append(["published",f"p{j}",t,i,l,c,"" if v is None else v,k])
             for s in st: inp.append([j,kind]+s+[""]*(6-len(s)))
             j+=1
     file = work / "dpublished.csv"
     with open(file, "w", newline="") as h: csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
     with open(work / "app_published.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
-    write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last))
+    write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last, {f"p{i}": "published" for i in range(j)}))
     subprocess.run(["Rscript", HERE / "published.R", work], check=True)
 
 
@@ -355,12 +363,12 @@ def tables(work):
         below = lambda r: [[r[pairs.index((a, b))] for a in range(b)] for b in range(1, p)]
         last = call("analyse_published", request=dict(source="x", numbers=dict(type="model", names=[f"m{i + 1}" for i in range(p)], arrows=arrows,
             tables=[dict(name=f"S{i + 1}", people=n, correlations=below(r)) for i, (n, r) in enumerate(rows)])))
-        for t, i, l, c, v in flat(last): out.append(["tables", f"tables{j}", t, i, l, c, "" if v is None else v])
+        for t, i, l, c, v, k in flat(last): out.append(["tables", f"tables{j}", t, i, l, c, "" if v is None else v, k])
         for n, r in rows: inp.append([j, p, " ".join(f"{a}-{b}" for a, b in arrows), n] + ["" if x is None else x for x in r] + [""] * (10 - len(r)))
     file = work / "dtables.csv"
     with open(file, "w", newline="") as h: csv.writer(h).writerows([["j", "p", "arrows", "n"] + [f"r{i + 1}" for i in range(10)]] + inp)
     with open(work / "app_tables.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
-    write_json(work / "app_tables.json", about("tables", gate.digest(file), len(inp), last))
+    write_json(work / "app_tables.json", about("tables", gate.digest(file), len(inp), last, {f"tables{i}": "published" for i in range(12)}))
     subprocess.run(["Rscript", HERE / "tables.R", work], check=True)
 
 
@@ -389,8 +397,6 @@ m("cnt", nb=("count_coefficients","x1","b"), na=("count_fit","negative_binomial"
 W="cox_coefficients"; m("wait", hbx=(W,1,"hazard_breslow"), lr=("logrank",0,"chi2"), m1=("waiting_people",0,"median"), m2=("waiting_people",1,"median"))
 m("wgt", all=("weighted_means",0,"weighted_mean"), se=("weighted_means",0,"se"))
 for i in range(5): M["wgt",f"m{i+1}"]=("weighted_groups",i,"weighted_mean"); M["wgt",f"s{i+1}"]=("weighted_groups",i,"se")
-m("cfa", chi=("sem_test",0,"chi2"), p=("sem_test",0,"p"), cfi=("sem_fit","cfi","value"), tli=("sem_fit","tli","value"), rmsea=("sem_fit","rmsea","value"), srmr=("sem_fit","srmr","value"), beta=("sem_paths",0,"beta"))
-for i in range(6): M["cfa",f"ld{i+1}"]=("sem_loadings",f"i{i+1}","beta")
 for i,v in enumerate(("y","x1","x2")): M["outc",f"t_{v}"]=("outcome_tests",i,"t"); M["outc",f"holm{i+1}"]=("outcome_tests",i,"p_holm")
 for v in ("x1","x2","x3"): M["imp",v]=("importance",v,"share_percent")
 for i,v in enumerate(("y","x1")): M["known",f"t_{v}"]=("known_tests",i,"t"); M["known",f"lo_{v}"]=("known_tests",i,"ci_low")
@@ -430,7 +436,7 @@ def check(work, quick=False):
     expected = json.loads(gate.EXPECTED.read_text(encoding="utf-8"))
     names = None
     if quick: names = {c for c in expected["cases"] if c not in QUICK["slow"]}
-    found = gate.check(work, place, expected, QUICK["files"] if quick else None, names)
+    found = gate.check(work, place, expected, QUICK["files"] if quick else None, names, json.loads(gate.COLUMNS.read_text(encoding="utf-8")))
     if not quick:
         # A place that no package ever filled says nothing about the app.
         used = {(c, k) for f in expected["files"] for c, keys in gate.read_reference(work / f"ref_{f}.csv")[0].items() for k in keys} if found["packages"] else set()
@@ -443,10 +449,14 @@ def check(work, quick=False):
 
 def expect(work):
     seeds = {**{f: int(f) for f in FILES if f.isdigit()}, **{f: more_files.seed_of(f) for f in more_files.FILES}, "published": 5, "tables": 7}
-    expected, problems = gate.expect(work, place, FILES, seeds)
-    for p in problems: print("PROBLEM", p)
-    if problems: return False
-    gate.write_expected(expected)
+    expected, found = gate.expect(work, place, FILES, seeds)
+    for p in found.problems: print("PROBLEM", p)
+    if found.problems: return False
+    gate.write(expected)
+    columns = gate.columns_of(found, json.loads(gate.CHECKS.read_text(encoding="utf-8")))
+    gate.write(columns, gate.COLUMNS)
+    page = gate.written(gate.MATRIX.read_text(encoding="utf-8"), "gap", gate.gap_table(columns))
+    gate.MATRIX.write_text(gate.written(page, "reasons", gate.reason_table()), encoding="utf-8")
     print("Written. Read the change with git diff before it is kept.")
     return True
 

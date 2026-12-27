@@ -33,13 +33,10 @@ try1("wgt", {d<-D[!is.na(D$w)&!is.na(D$g3),]; des<-survey::svydesign(~1,weights=
 # The first item gives the axis its unit. One that goes against the others would turn the axis round, and the app then
 # takes the next. Here every way of turning the items is tried, and the way with the largest total variance counts.
 leading <- function(v, d) {W<-as.matrix(expand.grid(rep(list(c(1,-1)),length(v)))); w<-W[which.max(rowSums((W%*%cov(d[v]))*W)),]; if(2*sum(w<0)>length(v)||(2*sum(w<0)==length(v)&&w[1]<0)) w<- -w; l<-which(w>0)[1]; c(v[l],v[-l])}
-two_axes <- function(d) paste0("A=~",paste(leading(I[1:3],d),collapse="+"),"\nB=~",paste(leading(I[4:6],d),collapse="+"))
 # With few people the discrepancy can have several low points, and one search ends in the nearest. The lowest counts.
 lowest <- function(fits) {fits<-Filter(function(m) !is.null(m) && lavInspect(m,"converged"),fits); if(length(fits)==0) stop("no solution"); fits[[which.min(sapply(fits,fitMeasures,"chisq"))]]}
 search <- function(model, d, ..., tries=24) {plain<-tryCatch(suppressWarnings(sem(model,d,...)),error=function(e) NULL); from<-parTable(suppressWarnings(sem(model,d,...,do.fit=FALSE))); at<-if(!is.null(plain)&&lavInspect(plain,"converged")) coef(plain) else from$start[from$free>0]
  lowest(c(list(plain),lapply(seq_len(tries),function(i) {set.seed(i); p<-from; x<-at*exp(rnorm(length(at),0,.7)); own<-p$op[p$free>0]=="~~"&p$lhs[p$free>0]==p$rhs[p$free>0]&!grepl("^i",p$lhs[p$free>0]); x[own]<-rnorm(sum(own),mean(at[own]),.5); p$ustart[p$free>0]<-x; p$start<-p$est<-NULL; tryCatch(suppressWarnings(sem(p,d,...)),error=function(e) NULL)})))}
-try1("cfa", {d<-cc(I); f<-c("chisq","pvalue","cfi","tli","rmsea","srmr"); model<-paste0(two_axes(d),"\nB~A"); m<-search(model,d,likelihood="wishart"); {add("cfa",c("chi","p","cfi","tli","rmsea","srmr"),fitMeasures(m,f),tryCatch(fitMeasures(suppressWarnings(sem(model,d,start=m)),f),error=function(e) NA)); z<-standardizedSolution(m); add("cfa","beta",z$est.std[z$op=="~"])
- ld<-z[z$op=="=~",]; add("cfa",paste0("ld",1:6),ld$est.std[match(I,ld$rhs)])}})
 try1("icc", raters("icc",cc(I[1:4])))
 try1("kap", {d<-cc("i1","i2"); l<-sort(unique(unlist(d))); T<-table(factor(d$i1,l),factor(d$i2,l)); say<-function(row,w=NULL) {k<-suppressWarnings(psych::cohen.kappa(T,w=w)); o<-is.null(w); add("kap",paste("kappa",row,c("kappa","se"),sep="/"),if(o) c(k$kappa,sqrt(k$var.kappa)) else c(k$weighted.kappa,sqrt(k$var.weighted)))}
  if(s%%2) {q<-length(l)-1; say("linear",1-abs(outer(0:q,0:q,"-"))/q); say("quadratic",1-outer(0:q,0:q,"-")^2/q^2)} else say("plain")})
@@ -60,16 +57,17 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "gaps", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "gaps", "sem", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
 for (part in names(gaps)) try1(part, gaps[[part]]())
 slow <- s %% 8 == 1; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
-try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
-try1("high", high_put("high", high_everybody(pls_people_of())$x)); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
+for (case in c("cfa", "cfaw")) { try1(case, sem_whole(case)); if (slow) try1(paste0(case, "b"), sem_samples(case)) }
+try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_people_and_squares("pls", d, e$s); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
+try1("high", {d <- pls_people_of(); high_put("high", high_everybody(d)$x); high_people(d)}); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
 try1("bias", bias_case("bias"))
 try1("mano", manova_case("mano", c("y", "x1", "x2"), "g3")); try1("manl", manova_case("manl", c("i1", "i2", "i3", "i4"), "g2")); try1("manc", manova_case("manc", c("i5", "y", "i6"), c("g3", "g2"), c("x1", "x3")))
 for (case in c("medf", "medl", "medg", "meda")) { try1(case, mediated_case(case)); if (slow) try1(paste0(case, "b"), mediated_case(case, TRUE)) }
-try1("plsm", high_put("plsm", mod_everybody(pls_people_of())$x)); if (slow) try1("plsmb", mod_samples(mod_everybody(pls_people_of())))
+try1("plsm", {d <- pls_people_of(); all <- mod_everybody(d); high_put("plsm", all$x); mod_people(d, all)}); if (slow) try1("plsmb", mod_samples(mod_everybody(pls_people_of())))
 if (slow) {try1("plsb", pls_samples(pls_everybody(pls_people_of()))); try1("plsg", {d <- pls_people_of("g2"); pls_two_groups(d[1:9], d$g2)})}
 try1("predict", more_prediction()); for (part in names(more_shake)) try1(part, more_shake[[part]]()); try1("turn", more_turning()); try1("ask", more_ask()); try1("read", more_readers()); try1("ticks", more_ticks()); try1("must", more_must())
 try1("clu", more_clusters()); try1("prof", more_profiles()); try1("lca", more_classes()); for (part in names(more_theories)) try1(part, more_theories[[part]]()); try1("rec", more_recipes())
