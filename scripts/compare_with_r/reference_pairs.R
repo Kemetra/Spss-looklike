@@ -17,29 +17,31 @@ more_times <- function(case, X) {
   for (i in seq_along(tests)) { w <- tests[[i]]$w; put(case, "repeated_pairs", tests[[i]]$row, diff = w$estimate[[1]], se = w$stderr, t = w$statistic[[1]], p = p[i], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p_holm = p.adjust(p, "holm")[i], p_bonferroni = p.adjust(p, "bonferroni")[i]) }
   long <- data.frame(y = unlist(X, use.names = FALSE), time = factor(rep(names(X), each = nrow(X))), who = factor(rep(seq_len(nrow(X)), length(X))))
   a <- summary(aov(y ~ time + Error(who / time), long))[["Error: who:time"]][[1]]; put(case, "effect_size", "partial_eta_squared", value = a[1, 2] / sum(a[, 2])); put(case, "repeated_anova", "sphericity", f = a[1, 4], df1 = a[1, 1], df2 = a[2, 1], epsilon = 1, p = a[1, 5])
+  # Greenhouse and Geisser's epsilon, from the spreads of differences that stand apart from each other.
+  roots <- eigen(cov(as.matrix(X) %*% svd(contr.sum(length(X)))$u), only.values = TRUE)$values; e <- sum(roots)^2 / length(roots) / sum(roots^2); put_low_high(case, "effect_size", "partial_eta_squared", ends_of_eta(a[1, 4], e * a[1, 1], e * a[2, 1]))
 }
 
 # People without a change are left out, as Wilcoxon wrote and SPSS does.
 moved_ranks <- function(a, b, exact) {
   d <- round(a - b, 9); d <- d[d != 0]; r <- rank(abs(d)); test <- coin::wilcoxsign_test(a ~ b, zero.method = "Wilcoxon", distribution = if (exact) "exact" else "asymptotic")
-  list(up = r[d > 0], down = r[d < 0], z = -abs(as.numeric(coin::statistic(test))), p = as.numeric(coin::pvalue(test)), effect = effectsize::rank_biserial(d, mu = 0, ci = NULL)$r_rank_biserial)
+  list(up = r[d > 0], down = r[d < 0], z = -abs(as.numeric(coin::statistic(test))), p = as.numeric(coin::pvalue(test)), effect = effectsize::rank_biserial(d, mu = 0, ci = NULL)$r_rank_biserial, ends = ends_of_moved(d))
 }
 middles <- function(case, X) for (v in names(X)) put(case, "repeated_medians", v, n = nrow(X), median = median(X[[v]]), q1 = quantile(X[[v]], .25, type = 6)[[1]], q3 = quantile(X[[v]], .75, type = 6)[[1]])
 two_times_by_ranks <- function(case, X) {
   middles(case, X); two <- two_of(X)[[1]]; w <- moved_ranks(two$a, two$b, FALSE); up <- length(w$up); down <- length(w$down); table <- paste0("signed_ranks@", two$row)
   put(case, table, "first_higher", n = up, sum_ranks = sum(w$up), mean_rank = if (up) mean(w$up) else NA); put(case, table, "second_higher", n = down, sum_ranks = sum(w$down), mean_rank = if (down) mean(w$down) else NA)
   put(case, table, "same_value", n = nrow(X) - up - down); put(case, table, "total", n = nrow(X))
-  put(case, "wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = if (up + down <= 50) moved_ranks(two$a, two$b, TRUE)$p else NA); put(case, "effect_size", "matched_rank_biserial", value = w$effect)
+  put(case, "wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = if (up + down <= 50) moved_ranks(two$a, two$b, TRUE)$p else NA); put(case, "effect_size", "matched_rank_biserial", value = w$effect); put_low_high(case, "effect_size", "matched_rank_biserial", w$ends)
   put(case, "sign_test", "sign_test", n = up + down, p = binom.test(up, up + down)$p.value); if (up + down > 25) { z <- min(0, (min(up, down) + .5 - (up + down) / 2) / sqrt((up + down) / 4)); put(case, "sign_test", "sign_test", z = z, p_approx = 2 * pnorm(z)) }
 }
 # By hand: Dunn's comparisons on the average ranks.
 more_times_by_ranks <- function(case, X) {
   middles(case, X); n <- nrow(X); k <- length(X); R <- t(apply(X, 1, rank)); for (v in names(X)) put(case, "repeated_medians", v, mean_rank = mean(R[, v]))
-  w <- friedman.test(as.matrix(X)); put(case, "friedman", "friedman", chi2 = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put(case, "effect_size", "kendall_w", value = effectsize::kendalls_w(as.matrix(X), ci = NULL, verbose = FALSE)$Kendalls_W)
+  w <- friedman.test(as.matrix(X)); put(case, "friedman", "friedman", chi2 = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put(case, "effect_size", "kendall_w", value = effectsize::kendalls_w(as.matrix(X), ci = NULL, verbose = FALSE)$Kendalls_W); put_low_high(case, "effect_size", "kendall_w", ends_of_w(as.matrix(X)))
   two <- two_of(X); tests <- lapply(two, function(x) moved_ranks(x$a, x$b, n <= 50)); p <- vapply(tests, `[[`, 0, "p")
   z <- vapply(two, function(x) { v <- strsplit(x$row, "|", fixed = TRUE)[[1]]; (mean(R[, v[1]]) - mean(R[, v[2]])) / sqrt(k * (k + 1) / (6 * n)) }, 0); q <- 2 * pnorm(-abs(z))
   for (i in seq_along(two)) {
-    put(case, "signed_rank_pairs", two[[i]]$row, z = tests[[i]]$z, p = p[i], p_holm = p.adjust(p, "holm")[i], rank_r = tests[[i]]$effect)
+    put(case, "signed_rank_pairs", two[[i]]$row, z = tests[[i]]$z, p = p[i], p_holm = p.adjust(p, "holm")[i], rank_r = tests[[i]]$effect); put_low_high(case, "signed_rank_pairs", two[[i]]$row, tests[[i]]$ends, "effect")
     put(case, "friedman_dunn", two[[i]]$row, z = z[i], rank_diff = z[i] * sqrt(k * (k + 1) / (6 * n)), p = q[i], p_holm = p.adjust(q, "holm")[i], p_bonferroni = p.adjust(q, "bonferroni")[i])
   }
 }

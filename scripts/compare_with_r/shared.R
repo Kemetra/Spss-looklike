@@ -20,6 +20,24 @@ end_at <- function(chance, q, near, wide) uniroot(function(k) chance(k) - q, nea
 far_t <- function(t, df) { chance <- function(l) integrate(function(u) pnorm(t * u - l) * dchisq(df * u^2, df) * 2 * df * u, max(0, 1 - 8 / sqrt(2 * df)), 1 + 8 / sqrt(2 * df), rel.tol = 1e-12, subdivisions = 2000)$value; wide <- 12 * sqrt(1 + t^2 / (2 * df)); vapply(c(.975, .025), function(p) end_at(chance, p, t, wide), 0) }
 ends_of_d <- function(t, df, scale) scale * if (abs(t) > 20) far_t(t, df) else suppressWarnings(vapply(c(.975, .025), function(q) end_at(function(k) pt(t, df, k), q, t, 5), 0))
 ends_of_f <- function(f, df1, df2) vapply(c(.975, .025), function(q) if (pf(f, df1, df2) <= q) 0 else uniroot(function(k) pf(f, df1, df2, k) - q, c(0, 10 + 10 * f * df1), extendInt = "downX", tol = 1e-12)$root, 0)
+ends_of_chi <- function(x, df) vapply(c(.975, .025), function(q) if (pchisq(x, df) <= q) 0 else uniroot(function(k) pchisq(x, df, k) - q, c(0, 10 + 10 * x), extendInt = "downX", tol = 1e-12)$root, 0)
+# Of a partial eta squared, a share of the people and the comparisons (Steiger, 2004). The app never lets one end below the value itself, and shows no interval instead of [0, 0].
+ends_of_eta <- function(f, df1, df2) { far <- ends_of_f(f, df1, df2); if (far[2] == 0) return(c(NA, NA)); far <- far / (far + df1 + df2 + 1); c(far[1], max(far[2], f * df1 / (f * df1 + df2))) }
+# By hand, as no package has these: Wilson's interval for a chance whose estimate has the variance v, solved from its definition.
+ends_of_chance <- function(p, v, df) { far <- function(t) (p - t)^2 - qt(.975, df)^2 * v * t * (1 - t) / (p * (1 - p)); c(uniroot(far, c(0, p), tol = 1e-14)$root, uniroot(far, c(p, 1), tol = 1e-14)$root) }
+# How much a number moves when one row is left out.
+moves <- function(n, without) { x <- vapply(seq_len(n), without, 0); (n - 1) / n * sum((x - mean(x))^2) }
+# Two groups: every person of one against every person of the other.
+ends_of_two <- function(x, y) {
+  M <- (sign(outer(x, y, "-")) + 1) / 2; p <- mean(M); a <- var(rowMeans(M)) / length(x); b <- var(colMeans(M)) / length(y)
+  if (p %in% 0:1) return(c(NA, NA)); 2 * ends_of_chance(p, a + b, (a + b)^2 / (a^2 / (length(x) - 1) + b^2 / (length(y) - 1))) - 1
+}
+ends_of_moved <- function(d) { of <- function(d) { r <- rank(abs(d)); sum(r[d > 0]) / sum(r) }; p <- of(d); n <- length(d); if (p %in% 0:1) return(if (p == 1) c(2 * .025^(1 / n) - 1, 1) else c(-1, 1 - 2 * .025^(1 / n))); 2 * ends_of_chance(p, moves(n, function(i) of(d[-i])), n - 1) - 1 }
+ends_of_w <- function(X) {
+  R <- t(apply(X, 1, rank)); n <- nrow(R); k <- ncol(R); of <- function(R) sum((colMeans(R) - (k + 1) / 2)^2) * nrow(R) / sum((R - (k + 1) / 2)^2); w <- of(R)
+  one <- ends_of_eta((n - 1) * w / (1 - w), k - 1, (n - 1) * (k - 1)); if (anyNA(one)) one <- c(0, w); two <- ends_of_chance(w, moves(n, function(i) of(R[-i, , drop = FALSE])), n - 1); c(min(one[1], two[1]), max(one[2], two[2]))
+}
+put_low_high <- function(case, table, row, v, of = "ci") put(case, table, row, setNames(v, paste0(of, c("_low", "_high"))))
 put_ends <- function(case, key, v, z) add(case, paste0(key, c("low", "high")), v, c(z$CI_low, z$CI_high))
 
 # The values, and what made them: the file that was read, R, and the packages with their versions.

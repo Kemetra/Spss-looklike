@@ -95,6 +95,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     limit_high: ["95% of the differences, to", "95% من الفروق: إلى"],
   },
   mixed_design: {
+    ...EFFECT,
     partial_eta2: ["Partial eta squared", "مربع إيتا الجزئي"],
     epsilon: ["Epsilon", "إبسيلون"],
     mauchly: ["Mauchly", "ماوكلي"],

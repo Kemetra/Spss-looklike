@@ -92,6 +92,8 @@ export const CLASSIC_WORDS: Record<string, Pair> = {
   raw_total: ["Total", "المجموع"],
   corrected_total: ["Corrected Total", "المجموع المصحح"],
   partial_eta2: ["Partial Eta Squared", "مربع إيتا الجزئي"],
+  effect_low: ["Effect size, 95% CI, Lower", "حجم الأثر، فترة الثقة 95%: من"],
+  effect_high: ["Effect size, 95% CI, Upper", "حجم الأثر، فترة الثقة 95%: إلى"],
   p_bonferroni: ["Sig. (Bonferroni)", "القيمة الاحتمالية (بونفيروني)"],
   even_spread: ["Are the errors spread evenly? (Breusch-Pagan, Koenker)", "هل الأخطاء موزعة بالتساوي؟ (Breusch-Pagan, Koenker)"],
   straight_line: ["Is a straight line enough? (RESET)", "هل يكفي الخط المستقيم؟ (RESET)"],

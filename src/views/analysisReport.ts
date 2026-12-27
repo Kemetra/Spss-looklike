@@ -1438,12 +1438,33 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   for (const part of [fair, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
-  const etaRow = size?.rows.findIndex((r) => r.label.key === "eta_squared") ?? -1;
-  if (etaRow >= 0 && at(size, etaRow, "ci_low") === 0 && (at(find("anova"), 0, "p") ?? 1) < 0.05) {
+  // Sizes that cannot be below 0, beside the test that they belong to.
+  const oneSided: Record<string, Pair> = {
+    eta_squared: ["eta squared", "مربع إيتا"],
+    partial_eta_squared: ["partial eta squared", "مربع إيتا الجزئي"],
+    epsilon_squared: ["epsilon squared", "مربع إبسيلون"],
+    kendall_w: ["Kendall's W", "معامل كندال (W)"],
+    cramer_v: ["Cramér's V", "معامل كرامر (V)"],
+  };
+  const fromZero = size?.rows.findIndex((r) => r.label.key in oneSided) ?? -1;
+  const ownTest = ["anova", "repeated_anova", "kruskal", "friedman"].map(find).find(Boolean);
+  const ownP = find("chi_square") ? at(find("chi_square"), find("chi_square")!.rows.findIndex((r) => r.label.key === "pearson_chi2"), "p") : at(ownTest, 0, "p");
+  if (fromZero >= 0 && at(size, fromZero, "ci_low") === 0 && (ownP ?? 1) < 0.05) {
+    const [en, ar] = oneSided[size!.rows[fromZero].label.key];
     footnotes.push(
       L([
-        "The interval of eta squared starts at 0 although the test is clear. This is not a mistake: the test looks at one side only, and the 95% interval at both.",
-        "فترة الثقة لمربع إيتا تبدأ من الصفر مع أن الاختبار واضح. وهذا ليس خطأ: الاختبار ينظر إلى جهة واحدة، وفترة الثقة 95% تنظر إلى الجهتين.",
+        `The interval of ${en} starts at 0 although the test is clear. This is not a mistake: the test looks at one side only, and the 95% interval at both.`,
+        `فترة الثقة لقيمة ${ar} تبدأ من الصفر مع أن الاختبار واضح. وهذا ليس خطأ: الاختبار ينظر إلى جهة واحدة، وفترة الثقة 95% تنظر إلى الجهتين.`,
+      ]),
+    );
+  }
+  const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
+    t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
+  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high")) {
+    footnotes.push(
+      L([
+        "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",
+        "حجم أثر بدون فترة ثقة: الفرق فيه أصغر حتى مما تصنعه الصدفة وحدها في العادة، ولا يمكن حساب فترة ثقة من ذلك. وهذا لا يثبت عدم وجود فرق.",
       ]),
     );
   }

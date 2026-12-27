@@ -19,4 +19,4 @@ if (sum(changed) > 25) {
 }
 result("sign_test", "<<اختبار الإشارة|Sign test>>", sign_test)
 result("effect_size", "<<حجم الفرق|Size of the difference>>",
-  data.frame(value = w$effect, row.names = "<<الارتباط الثنائي للرتب|Matched rank-biserial correlation>>"))
+  data.frame(value = w$effect, ci_low = w$ci[[1]], ci_high = w$ci[[2]], row.names = "<<الارتباط الثنائي للرتب|Matched rank-biserial correlation>>"))

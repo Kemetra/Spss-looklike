@@ -64,6 +64,98 @@ exact_signed_rank <- function(ranks, observed) {
   min(1, sum(ways[far]) / sum(ways))
 }
 
+# The 95% intervals of the effect sizes. How often each holds the truth was counted on made-up answers, also answers
+# from 1 to 5 with many ties; docs/VERIFICATION-MATRIX.md has the shares.
+
+# Partial eta squared, from the noncentral F distribution. The value itself is never outside. Groups can be more alike
+# than chance makes them even where nothing differs. The rule then ends at [0, 0], which would read as proof of no
+# difference, so there is no interval.
+partial_eta_ci <- function(f, df1, df2) {
+  ci <- eta_squared_ci(f, df1, df2, df1 + df2 + 1)
+  if (ci[[2L]] %in% 0) return(c(NA_real_, NA_real_))
+  c(ci[[1L]], max(ci[[2L]], f * df1 / (f * df1 + df2)))
+}
+
+# Wilson's interval for a share p whose estimate has the variance v; q is how many standard errors to go.
+share_ci <- function(p, v, q) {
+  m <- q^2 * v / (p * (1 - p))
+  c(-1, 1) * sqrt(m * p * (1 - p) + m^2 / 4) / (1 + m) + (p + m / 2) / (1 + m)
+}
+
+# The rank-biserial correlation of two groups: twice the chance that someone of the first is above someone of the
+# second, minus 1. The spread of that chance is Brunner and Munzel's, so the groups may differ in spread.
+rank_biserial_ci <- function(x, y) {
+  m <- length(x)
+  n <- length(y)
+  ranks <- rank(c(x, y))
+  first <- (ranks[seq_len(m)] - rank(x)) / n
+  second <- (ranks[m + seq_len(n)] - rank(y)) / m
+  p <- mean(first)
+  a <- var(first) / m
+  b <- var(second) / n
+  if (p > 1e-12 && p < 1 - 1e-12 && a + b > 0) return(2 * share_ci(p, a + b, qt(0.975, (a + b)^2 / (a^2 / (m - 1) + b^2 / (n - 1)))) - 1)
+  # Nobody of one group is above anybody of the other, so the answers show no spread. Newcombe's fifth method
+  # takes it from the size of the chance.
+  far <- max(p, 1 - p)
+  away <- function(t) (far - t)^2 - qnorm(0.975)^2 * t * (1 - t) * (1 + ((m + n) / 2 - 1) * ((1 - t) / (2 - t) + t / (1 + t))) / (m * n)
+  low <- 2 * uniroot(away, c(0, 1 - 1e-9), tol = 1e-12)$root - 1
+  if (p > 0.5) c(low, 1) else c(-1, -low)
+}
+
+# The same for two answers of the same people: how much it moves when one person is left out.
+matched_ranks_ci <- function(moved) {
+  n <- length(moved)
+  size <- on_paper(abs(moved))
+  ranks <- rank(size)
+  signed <- sign(moved) * ranks
+  p <- (sum(signed) / sum(ranks) + 1) / 2
+  if (p < 1e-12 || p > 1 - 1e-12) {
+    # Everyone moved the same way.
+    low <- 2 * 0.025^(1 / n) - 1
+    return(if (p > 0.5) c(low, 1) else c(-1, -low))
+  }
+  # Without one person, the ranks above that person's fall by 1 and equal ones by a half.
+  by_size <- vapply(split(sign(moved), size), sum, 0)
+  at <- match(ranks, sort(unique(ranks)))
+  above <- sum(by_size) - cumsum(by_size)
+  without <- (sum(signed) - signed - above[at] - (by_size[at] - sign(moved)) / 2) / (n * (n - 1) / 2)
+  2 * share_ci(p, (n - 1) / n * sum((without - mean(without))^2) / 4, qt(0.975, n - 1)) - 1
+}
+
+# Kendall's W: the wider of two intervals. The one of partial eta squared, on the ranks, is right for a weak order;
+# for a strong order it is too narrow, and what leaving out one person changes is right.
+kendall_w_ci <- function(ranks, w) {
+  n <- nrow(ranks)
+  k <- ncol(ranks)
+  if (w > 1 - 1e-12) return(c(NA_real_, NA_real_))
+  ci <- partial_eta_ci((n - 1) * w / (1 - w), k - 1, (n - 1) * (k - 1))
+  if (anyNA(ci)) ci <- c(0, w)
+  away <- ranks - (k + 1) / 2
+  own <- rowSums(away^2)
+  left <- sum(own) - own
+  if (any(left < 1e-9)) return(ci)
+  sums <- colSums(away)
+  without <- rowSums((rep(sums, each = n) - away)^2) / (n - 1) / left
+  other <- share_ci(w, (n - 1) / n * sum((without - mean(without))^2), qt(0.975, n - 1))
+  c(min(ci[[1L]], other[[1L]]), max(ci[[2L]], other[[2L]]))
+}
+
+# Cramer's V, from the noncentral chi-square distribution. No interval instead of [0, 0], as above.
+cramer_v_ci <- function(chi2, df, most) {
+  bound <- function(prob) {
+    if (pchisq(chi2, df) <= prob) return(0)
+    tryCatch(
+      suppressWarnings(uniroot(function(l) pchisq(chi2, df, l) - prob, c(0, 10 + 4 * chi2), extendInt = "downX", tol = 1e-9)$root),
+      error = function(e) NA_real_
+    )
+  }
+  if (pchisq(chi2, df) <= 0.025) return(c(NA_real_, NA_real_))
+  ends <- pmin(1, sqrt(c(bound(0.975), bound(0.025)) / most))
+  c(ends[[1L]], max(ends[[2L]], sqrt(chi2 / most)))
+}
+
+put_effect <- function(row, value, ci) put("effect_size", row, value = value, ci_low = ci[[1L]], ci_high = ci[[2L]])
+
 compare_ranks <- function(data) {
   yv <- opts$outcome
   gv <- opts$group
@@ -95,12 +187,14 @@ compare_ranks <- function(data) {
     z <- (smaller - pairs / 2) / sqrt(spread * pairs / total)
     put("mann_whitney", "mann_whitney", u = smaller, z = z, p = two_sided(z),
       p_exact = if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else NA_real_)
-    put("effect_size", "rank_biserial", value = 2 * u / pairs - 1)
+    put_effect("rank_biserial", 2 * u / pairs - 1, rank_biserial_ci(y[g == levels[[1L]]], y[g == levels[[2L]]]))
     return(invisible())
   }
   h <- sum(n * (means - (total + 1) / 2)^2) / spread
   put("kruskal", "kruskal", h = h, df = k - 1, p = pchisq(h, k - 1, lower.tail = FALSE))
-  put("effect_size", "epsilon_squared", value = h / (total - 1))
+  share <- h / (total - 1)
+  # It is eta squared of the ranks.
+  put_effect("epsilon_squared", share, partial_eta_ci(share / (k - 1) / ((1 - share) / (total - k)), k - 1, total - k))
   # Dunn's comparisons use the ranks of the main test, so they answer the same question as it does.
   pairs <- utils::combn(k, 2L)
   gap <- means[pairs[1L, ]] - means[pairs[2L, ]]
@@ -195,7 +289,8 @@ repeated <- function(data) {
   apart <- contr.helmert(k)
   apart <- sweep(apart, 2L, sqrt(colSums(apart^2)), "/")
   put_mauchly(crossprod(apart, cov(x) %*% apart), n - 1, k - 1, "repeated_mauchly")
-  put("effect_size", "partial_eta_squared", value = ss_effect / (ss_effect + ss_error))
+  # With uneven spreads the uncorrected interval is too narrow, so this one has Greenhouse and Geisser's correction.
+  put_effect("partial_eta_squared", ss_effect / (ss_effect + ss_error), partial_eta_ci(f, gg * df1, gg * df2))
   pairs <- utils::combn(k, 2L)
   tests <- lapply(seq_len(ncol(pairs)), function(i) {
     a <- x[, pairs[1L, i]]
@@ -220,14 +315,14 @@ signed_ranks <- function(a, b) {
   d <- differences(a, b)
   moved <- d[d != 0]
   n <- length(moved)
-  if (n == 0L) return(list(n = 0L, first = numeric(), second = numeric(), z = NA_real_, p = 1, p_exact = NA_real_, effect = 0))
+  if (n == 0L) return(list(n = 0L, first = numeric(), second = numeric(), z = NA_real_, p = 1, p_exact = NA_real_, effect = 0, ci = c(NA_real_, NA_real_)))
   ranks <- rank(on_paper(abs(moved)))
   first <- ranks[moved > 0]
   second <- ranks[moved < 0]
   z <- (min(sum(first), sum(second)) - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24 - tie_sum(ranks) / 48)
   list(n = n, first = first, second = second, z = z, p = two_sided(z),
     p_exact = if (n <= EXACT_LIMIT) exact_signed_rank(ranks, sum(first)) else NA_real_,
-    effect = (sum(first) - sum(second)) / sum(ranks))
+    effect = (sum(first) - sum(second)) / sum(ranks), ci = matched_ranks_ci(moved))
 }
 
 repeated_ranks <- function(data) {
@@ -259,21 +354,23 @@ repeated_ranks <- function(data) {
       z <- min(0, (min(changed) + 0.5 - sum(changed) / 2) / sqrt(sum(changed) / 4))
       put("sign_test", "sign_test", z = z, p_approx = two_sided(z))
     }
-    put("effect_size", "matched_rank_biserial", value = w$effect)
+    put_effect("matched_rank_biserial", w$effect, w$ci)
     return(invisible())
   }
   ties <- sum(apply(ranks, 1L, tie_sum))
   if (ties == n * (k^3 - k)) fail("no_differences")
   chi2 <- 12 * n * sum((colMeans(ranks) - (k + 1) / 2)^2) / (k * (k + 1) - ties / (n * (k - 1)))
   put("friedman", "friedman", chi2 = chi2, df = k - 1, p = pchisq(chi2, k - 1, lower.tail = FALSE))
-  put("effect_size", "kendall_w", value = chi2 / (n * (k - 1)))
+  w <- chi2 / (n * (k - 1))
+  put_effect("kendall_w", w, kendall_w_ci(ranks, w))
   pairs <- utils::combn(k, 2L)
   tests <- lapply(seq_len(ncol(pairs)), function(i) signed_ranks(data[[pairs[1L, i]]], data[[pairs[2L, i]]]))
   # One kind of p-value for the whole table, by the number of people.
   p <- vapply(tests, function(w) if (n <= EXACT_LIMIT && w$n > 0L) w$p_exact else w$p, 0)
   holm <- p.adjust(p, "holm")
   for (i in seq_along(tests)) {
-    put("signed_rank_pairs", paste(vars[pairs[, i]], collapse = "|"), z = tests[[i]]$z, p = p[[i]], p_holm = holm[[i]], rank_r = tests[[i]]$effect)
+    put("signed_rank_pairs", paste(vars[pairs[, i]], collapse = "|"), z = tests[[i]]$z, p = p[[i]], p_holm = holm[[i]], rank_r = tests[[i]]$effect,
+      effect_low = tests[[i]]$ci[[1L]], effect_high = tests[[i]]$ci[[2L]])
   }
   note("pair_method", if (n <= EXACT_LIMIT) "exact" else "approximate")
   # The comparisons that SPSS prints after Friedman's test: Dunn's, on the ranks of all the measurements.
@@ -366,7 +463,8 @@ association <- function(data) {
     put_matrix("residuals", (counts - expected) / sqrt(expected * outer(1 - rowSums(counts) / n, 1 - colSums(counts) / n)), rows, cols)
   }
   if (found$exact_leads) note("fisher_leads", sprintf("%.1f", found$low))
-  put("effect_size", "cramer_v", value = sqrt(chi2 / (n * (min(dim(counts)) - 1))))
+  most <- n * (min(dim(counts)) - 1)
+  put_effect("cramer_v", sqrt(chi2 / most), cramer_v_ci(chi2, df, most))
   if (square) {
     each <- rowSums(counts)
     share <- counts[, 2L] / each
