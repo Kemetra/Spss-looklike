@@ -101,10 +101,21 @@ export function isOpenData({ work, entry }: PlanRest, source: DataSource, shelf:
   return own !== undefined && own.id === shelf.open;
 }
 
+/** What this column is called in the open file, one new name after another; null when it is not there. In the first file it still has its first name. */
+function nameNow(name: string, names: Renames, columns: string[], seen = new Set<string>()): string | null {
+  if (columns.includes(name)) return name;
+  return Object.hasOwn(names, name) && !seen.has(name) ? nameNow(names[name], names, columns, seen.add(name)) : null;
+}
+/** The columns of a plan that have another name in the open file. */
+const renamedIn = ({ work, names }: PlanRest, data: DatasetSummary): Renames => {
+  const columns = fileColumnNames(data);
+  return Object.fromEntries(work.columns.map((n) => [n, nameNow(n, names, columns) ?? n]).filter(([was, is]) => was !== is));
+};
 /** The names among these that a column of the plan has in the open file, and that the plan does not know yet; null for none. */
 export function newNames({ work, names }: PlanRest, called: Renames, data: DatasetSummary): Renames | null {
   const now = fileColumnNames(data);
-  const fresh = Object.entries(called).filter(([was, is]) => work.columns.includes(was) && !now.includes(was) && now.includes(is) && names[was] !== is);
+  const known = [...work.columns, ...Object.values(names)];
+  const fresh = Object.entries(called).filter(([was, is]) => known.includes(was) && !now.includes(was) && now.includes(is) && names[was] !== is);
   return fresh.length > 0 ? Object.fromEntries(fresh) : null;
 }
 
@@ -128,10 +139,11 @@ export interface StepNow {
 export function stepsNow({ plan, rest }: Progress, data: DatasetSummary, planned: (choices: Choices[]) => { work: SavedSession; asked: (Asked | null)[] } | null): StepNow[] | null {
   const now = planned([])?.work;
   if (!now) return null;
-  const choices = rest.steps.map((s) => choicesNow({ ...calledAs(rest.work, rest.names), choices: s.choices }, data, now.preparation));
+  const names = renamedIn(rest, data);
+  const choices = rest.steps.map((s) => choicesNow({ ...calledAs(rest.work, names), choices: s.choices }, data, now.preparation));
   const asked = planned(choices)?.asked ?? [];
   // The names that a column had are read from the earlier numbers of a result.
-  const earlier = [{ names: rest.names }] as AnalysisItem["earlier"];
+  const earlier = [{ names }] as AnalysisItem["earlier"];
   return choices.map((c, place) => {
     const request = asked[place];
     if (!request) return { choices: c, differences: null };
@@ -158,24 +170,36 @@ export function withPlaces(record: PlanRecord, chapter: Chapter): PlanRecord {
   return plan ? withRest(record, (rest) => ({ ...rest, places: plan.hypotheses.map((_, n) => sameWords(chapter, plan, n)) })) : record;
 }
 
-/** The chapter with the result of a planned analysis beside each hypothesis that it answers. */
-export function withPlanned(chapter: Chapter, items: OutputItem[], { plan, rest }: Pick<Progress, "plan" | "rest">, place: number, itemId: string): Chapter {
+/** The hypotheses of the chapter that this one of the plan became. One that was taken out and written again has its words, but not its name. */
+const placesNow = (chapter: Chapter, { plan, rest }: Pick<Progress, "plan" | "rest">, n: number): string[] =>
+  rest.places[n]?.some((id) => chapter.hypotheses.some((h) => h.id === id)) ? rest.places[n] : sameWords(chapter, plan, n);
+
+/** For each hypothesis of the plan, the other words that the chapter has for it now: none when they are the same, null when it is not there any more. */
+export function wordsNow(chapter: Chapter, of: Progress): (string[] | null)[] {
+  return of.plan.hypotheses.map(({ text }, n) => {
+    if (!of.rest.inChapter) return [];
+    const ids = placesNow(chapter, of, n);
+    return ids.length === 0 ? null : chapter.hypotheses.filter((h) => ids.includes(h.id) && !sameHypothesis(h.text, text)).map((h) => h.text);
+  });
+}
+
+/** The chapter with the result of a planned analysis beside each hypothesis that it answers. `isSame`: only where the words are still those of the plan, because the person did not see the others beside it. */
+export function withPlanned(chapter: Chapter, items: OutputItem[], of: Pick<Progress, "plan" | "rest">, place: number, itemId: string, isSame = false): Chapter {
+  const { plan } = of;
   const isMap = plan.from === "map";
-  const { hypotheses: about } = plan.analyses[place];
+  const { hypotheses: about, request } = plan.analyses[place];
   if (isMap && about.length === 0) return withDescription(chapter, itemId, items);
-  const isThere = (id: string) => chapter.hypotheses.some((h) => h.id === id);
-  // One that was taken out and written again has its words, but not its name.
-  const places = about.map((n) => (rest.places[n]?.some(isThere) ? rest.places[n] : sameWords(chapter, plan, n)));
+  const places = about.map((n) => placesNow(chapter, of, n));
   const itemOf = (id: string) => items.find((i) => i.id === id);
   return {
     ...chapter,
     hypotheses: chapter.hypotheses.map((h) => {
       const n = about[places.findIndex((ids) => ids.includes(h.id))];
-      if (n === undefined || h.results.some((l) => l.itemId === itemId)) return h;
+      if (n === undefined || h.results.some((l) => l.itemId === itemId) || (isSame && !sameHypothesis(h.text, plan.hypotheses[n].text))) return h;
       if (!isMap) return { ...h, results: [...h.results, newLink(itemId)] };
       // An older answer to the same question gives way. It stays in Output.
       const others = h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId)));
-      return { ...h, results: [...others, { ...newLink(itemId), expected: directionOf(plan.hypotheses[n].text, rest.steps[place].choices.kind) }] };
+      return { ...h, results: [...others, { ...newLink(itemId), expected: directionOf(h.text, request.analysis) }] };
     }),
   };
 }

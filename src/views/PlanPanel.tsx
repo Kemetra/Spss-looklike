@@ -210,15 +210,28 @@ export const PlanCard: React.FC<{
         {plan.steps.map((step, i) => {
           const form = readChoices(data, step.choices);
           const [name] = kinds[step.choices.kind];
-          const about = plan.hypotheses.filter((_, n) => isFor(step, n + 1));
+          const about = plan.hypotheses.flatMap(({ text }, n) => (isFor(step, n + 1) ? [{ text, now: left && isLeft(step) ? left.words[n] : [] }] : []));
           const asks = form.asGroups && step.choices.paired !== false;
           const answered = !asks && !(form.maybeTwice && step.choices.askedTwice === null) && form.askRole.every((c) => step.choices.roles[c.key]);
           return (
             <li key={i} className={`as-step${step.wanted ? "" : " as-out"}`}>
-              {about.map(({ text }) => (
-                <p key={text} className="as-hypothesis">
-                  <Mixed>{text}</Mixed>
-                </p>
+              {about.map(({ text, now }) => (
+                <React.Fragment key={text}>
+                  <p className="as-hypothesis">
+                    <Mixed>{text}</Mixed>
+                  </p>
+                  {now === null ? (
+                    <p className="callout callout-warn">{t.left.wordsGone}</p>
+                  ) : (
+                    now.map((words) => (
+                      <p key={words} className="callout callout-warn">
+                        <span>
+                          {t.left.wordsNow} <Mixed>{words}</Mixed>
+                        </span>
+                      </p>
+                    ))
+                  )}
+                </React.Fragment>
               ))}
               <div className="as-head">
                 {open ? (

@@ -3,10 +3,10 @@ import type { AiWriter } from "../ai";
 import type { AiStep } from "../types/ai";
 import { readChoices, type Choices } from "./analysisChoices";
 import { stepChoices } from "./assistantPlan";
-import { withHypotheses, type Hypothesis } from "./chapter";
+import { NEW_CHAPTER, withHypotheses, type Hypothesis } from "./chapter";
 import { ENGINE } from "./engineRules";
 import { fingerprintOf, type Asked, type Difference, type LockedPlan } from "./planRecord";
-import { isOpenData, isUnfinished, newNames, progressOf, stepsNow, type Progress } from "./planRest";
+import { isOpenData, isUnfinished, newNames, progressOf, stepsNow, wordsNow, type Progress } from "./planRest";
 import { runPlan } from "./runPlan";
 import { isStopped } from "./stopping";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -54,6 +54,8 @@ export interface Left {
   rules: boolean;
   /** Its text is not the one that was locked. */
   altered: boolean;
+  /** For each hypothesis, the other words that the chapter has for it now; null when it is not there any more. */
+  words: (string[] | null)[];
 }
 export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note"> & { steps: AiStep[] };
 
@@ -83,7 +85,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const [own, setPlan] = useState<Plan | null>(null);
   const stopping = useRef(false);
   const { data, source, preparation, calledNow } = session;
-  const { plans, running, items, shelf, liveId } = outputs;
+  const { plans, running, items, shelf, liveId, chapter } = outputs;
   /** A plan whose text is not the one that was locked. */
   const [altered, setAltered] = useState<string | null>(null);
   /** Why analyses of a plan failed before it was stopped. */
@@ -95,11 +97,11 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   // The person ran the very same analysis by hand, or in another plan. It is written down at once, because that result can be calculated again later.
   useEffect(() => {
     for (const { record: { id }, plan: { analyses }, rest, results } of waits) {
-      // The result on the page can still turn into another analysis, until a hypothesis has it.
+      // The result on the page can still turn into another analysis, until a hypothesis has it. After that, another option is a change of a planned result.
       const isKept = (itemId: string, place: number) => itemId !== liveId || (rest.inChapter && analyses[place].hypotheses.length > 0);
       const kept = results.map((itemId, place) => itemId !== null && (rest.steps[place].result !== null || isKept(itemId, place)));
       results.forEach((itemId, place) => {
-        if (itemId !== null && kept[place] && rest.steps[place].result === null) outputs.planRan(id, place, itemId);
+        if (itemId !== null && kept[place] && rest.steps[place].result === null) outputs.planRan(id, place, itemId, true);
       });
       if (!kept.includes(false)) outputs.endPlan(id, "finished");
     }
@@ -127,10 +129,10 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
       const state = results[n] !== null ? "done" : failed?.has(n) ? "failed" : "waiting";
       return { hypothesis: answers[0] ?? 0, ...(answers.length > 1 && { answers }), choices, reason: "", wanted: true, state, itemId: results[n], error: failed?.get(n) ?? null, differences };
     });
-    const left = { at, stopped: rest.stopped === true, rules: rest.engine !== ENGINE, altered: altered === id };
+    const left = { at, stopped: rest.stopped === true, rules: rest.engine !== ENGINE, altered: altered === id, words: wordsNow(chapter ?? NEW_CHAPTER, of) };
     return { of, plan: { id, from: from as Plan["from"], by, request, hypotheses, steps, dropped: 0, note: "", state: "left", left } };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `planned` reads the data and their preparation, which are both here.
-  }, [unfinished, data, source, preparation, shelf, altered, failures]);
+  }, [unfinished, data, source, preparation, shelf, altered, failures, chapter]);
   const plan = own ?? here?.plan ?? null;
   // What happens outside a drawing of the page, such as a call from Claude, sees the newest plan.
   const now = useRef(own);

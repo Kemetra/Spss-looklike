@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AiStep } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import type { Hypothesis } from "./chapter";
 import { answerCall } from "./claudeTools";
 import { ENGINE } from "./engineRules";
 import { PlanCard } from "./PlanPanel";
 import { readPlan, standingOf, type PlanRecord } from "./planRecord";
 import type { AnalysisItem } from "./outputs";
-import { restOf, type PlanRest } from "./planRest";
+import { isOpenData, restOf, type PlanRest } from "./planRest";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
@@ -327,8 +328,77 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     const b = await again();
     await look(b);
     expect(fits(b)).toEqual(fits(a));
+    // A still newer file has a third name for it.
+    answers = { ...answers, sha256: "three", contents: "the newest", columns: answers.columns.map((c) => (c.key === "V5" ? { ...c, name: "Load" } : c)) };
+    await act(() => b.current.session.refresh());
+    await act(async () => void (await b.current.session.nameColumns({ "Tension at work": "Load" })));
+    await settle();
+    expect(fits(b)).toEqual(fits(a));
+    // Going back to the first file is going back to the plan as it was approved.
+    const newest = answers;
+    answers = data;
+    await act(() => b.current.session.refresh());
+    await settle();
+    expect(fits(b)).toEqual([[], [], [], []]);
+    answers = newest;
+    await act(() => b.current.session.refresh());
+    await settle();
     await goOn(b);
     expect(ran().slice(2)).toEqual(["correlation V2,V5", "compare_groups V2,V1", "regression V2,V3,V5"]);
+  });
+
+  it("shows the words that a hypothesis has in the chapter now, and gives it a result that the person ran by hand only while they are the same", async () => {
+    const a = await interrupted();
+    const word = (change: (all: Hypothesis[]) => Hypothesis[]) => act(() => a.current.outputs.changeChapter((c) => ({ ...c, hypotheses: change(c.hypotheses) })));
+    word(([one, two, three, four]) => [one, { ...two, text: "Stress goes with score." }, { ...three, text: "Age differs by region" }, four].slice(0, 3));
+    await look(a);
+    expect(a.current.plan.plan!.left!.words).toEqual([[], [], ["Age differs by region"], null]);
+    render(<PlanCard session={a.current.plan} data={data} items={a.current.outputs.items} busy={false} onOpen={() => {}} onShowResult={() => {}} />);
+    expect(screen.getByText(/In your chapter now/)).toHaveTextContent("Age differs by region");
+    expect(screen.getByText(/not in your chapter any more/)).toBeInTheDocument();
+    await byHand(a, [1, 2]);
+    expect(states(a)).toEqual(["done", "done", "done", "waiting"]);
+    expect(linksOf(a)).toEqual([1, 1, 0]);
+    // One that is written again is the one of the plan.
+    word((all) => [...all, { id: "again", text: HYPOTHESES[3], kind: "research", results: [], comment: "" }]);
+    expect(a.current.plan.plan!.left!.words[3]).toEqual([]);
+    await goOn(a);
+    expect(linksOf(a)).toEqual([1, 1, 0, 1]);
+  });
+
+  it("does not count a result on the page that then turned into another analysis", async () => {
+    const a = await interrupted(([plan]) => void (restIn(plan).inChapter = false));
+    await look(a);
+    const { choices } = a.current.plan.plan!.steps[1];
+    act(() => a.current.session.change(choices));
+    await act(async () => void (await a.current.session.run()));
+    await settle();
+    expect(states(a)).toEqual(["done", "done", "waiting", "waiting"]);
+    // Nobody wanted it in the chapter.
+    expect(linksOf(a)).toEqual([1, 0, 0, 0]);
+    // The page calculates by itself after the first press.
+    act(() => a.current.session.change({ method: "spearman" }));
+    await settle();
+    expect(a.current.outputs.items).toHaveLength(3);
+    expect(states(a)).toEqual(["done", "waiting", "waiting", "waiting"]);
+    await goOn(a);
+    expect(a.current.plan.plan?.state).toBe("finished");
+    expect(linksOf(a)).toEqual([1, 0, 0, 0]);
+  });
+
+  it("gives a hypothesis the result on the page, and another option after that is a change of a planned result", async () => {
+    const a = await interrupted();
+    await look(a);
+    const { choices } = a.current.plan.plan!.steps[1];
+    act(() => a.current.session.change(choices));
+    await act(async () => void (await a.current.session.run()));
+    await settle();
+    expect(linksOf(a)).toEqual([1, 1, 0, 0]);
+    act(() => a.current.session.change({ method: "spearman" }));
+    await settle();
+    // As with every result that a plan gave: it says what differs, and the plan does not run it once more.
+    expect(states(a)).toEqual(["done", "done", "waiting", "waiting"]);
+    expect(standingOf(a.current.outputs.items.at(-1) as AnalysisItem, a.current.outputs.plans, false)).toMatchObject({ state: "changed", differences: [{ setting: "method", planned: "pearson", done: "spearman" }] });
   });
 
   it("asks again when the answers are prepared in another way", async () => {
@@ -364,6 +434,12 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     answers = data;
     await look(b);
     expect(asksAgain(b.current.plan.plan!)).toBe(false);
+  });
+
+  it("belongs to the made-up answers of its own language", () => {
+    const of = { work: { source: { type: "sample", locale: "ar" } }, entry: null } as unknown as PlanRest;
+    const shelf = { open: null, all: [] };
+    expect([isOpenData(of, { type: "sample", locale: "ar" }, shelf), isOpenData(of, { type: "sample", locale: "en" }, shelf), isOpenData(of, { type: "file", path: "/f.csv" }, shelf)]).toEqual([true, false, false]);
   });
 
   it("belongs to its own copy of the data", async () => {

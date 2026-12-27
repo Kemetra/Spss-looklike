@@ -229,14 +229,14 @@ export function useOutputs() {
   };
   /** The hypotheses of a plan are in the chapter now. */
   const placePlan = (id: string) => changePlan(id, (p) => withPlaces(p, now.current.chapter ?? NEW_CHAPTER));
-  /** An analysis of a plan gave this result, which goes to its hypotheses when the person wanted that. */
-  const planRan = (id: string, place: number, itemId: string) => {
+  /** An analysis of a plan gave this result, which goes to its hypotheses when the person wanted that. `byHand`: the person ran it outside the plan. */
+  const planRan = (id: string, place: number, itemId: string, byHand = false) => {
     const { plans, items, chapter } = now.current;
     const record = plans.find((p) => p.id === id);
     const progress = record && progressOf(record, items);
     if (!progress) return;
     changePlan(id, (p) => withResult(p, place, itemId));
-    if (progress.rest.inChapter) changeChapter(() => withPlanned(chapter ?? NEW_CHAPTER, items, progress, place, itemId));
+    if (progress.rest.inChapter) changeChapter(() => withPlanned(chapter ?? NEW_CHAPTER, items, progress, place, itemId, byHand));
   };
   /** The person gave columns of the data of a plan these new names. */
   const planNames = (id: string, names: Renames) => changePlan(id, (p) => withNames(p, names));
