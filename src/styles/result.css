@@ -1,4 +1,5 @@
-/* One result in four views. White paper, hairlines and numbers of one width; no card inside a card. */
+/* One result in four views. The claim stands on the page tone, and its evidence on the ground under it. No card inside a card. */
+.pane-main:has(> .an-answer) { background: var(--surface-canvas); scrollbar-gutter: auto; }
 .pane-main > .an-answer { min-width: 0; min-height: 100%; padding: 0 24px 40px; }
 .an-answer > div:first-child:not(:empty) { padding-top: 16px; }
 .rw-head {
@@ -7,7 +8,9 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px 20px;
-  padding-top: 14px;
+  margin-inline: -24px;
+  padding: 14px 24px 0;
+  background: var(--surface-paper);
 }
 .rw-name { flex: 1 1 22rem; min-width: 0; }
 .rw .an-result-title { font-size: 1.1875rem; font-weight: 700; line-height: 1.5; }
@@ -24,7 +27,7 @@
 
 /* The views stay in sight while the page of a view is scrolled. */
 .rw > .stack-page { gap: 0; }
-.rw > .stack-page > div:first-child { position: sticky; z-index: 5; top: 0; margin: 8px -24px 0 !important; padding: 0 24px; background: var(--surface-paper); }
+.rw > .stack-page > div:first-child { position: sticky; z-index: 5; top: 0; margin: 0 -24px !important; padding: 0 24px; background: var(--surface-paper); }
 .rw .page-tabs { gap: 0 4px; padding: 0; border-radius: 0; background: none; }
 .rw .page-tab { position: relative; min-height: 40px; margin-bottom: -1px; padding: 2px 12px; border-radius: 0; font-size: var(--text-sm); }
 .rw .page-tab:hover { background: none; color: var(--accent); }
@@ -32,12 +35,16 @@
 .rw .page-tab:nth-child(5) { margin-inline-start: 13px; }
 .rw .page-tab:nth-child(5)::before { content: ""; position: absolute; inset-block: 11px; inset-inline-start: -9px; width: 1px; background: var(--border-button); }
 .rw #page-tabpanel { padding-top: 18px; }
-.rw.da-stale :is(.keys, .summary-lead, .xp) { opacity: 0.45; }
+.rw.da-stale :is(.keys, .summary-claim, .xp) { opacity: 0.45; }
 .rw [hidden] { display: none; }
 
 /* Summary */
 .summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.summary-lead { max-width: 46rem; color: var(--text-primary); font-size: 1.1875rem; font-weight: 600; line-height: 1.75; text-wrap: pretty; }
+.summary-lead { max-width: 60ch; color: var(--text-primary); font-family: var(--font-say); font-size: calc(1.75rem * var(--say-scale)); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+.rw .look-app .summary-claim { margin: -18px -24px 0; padding: 18px 24px 22px; background: var(--surface-paper); }
+.claim-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
+.claim-mark svg { flex: none; width: 16.25rem; max-width: 100%; height: auto; }
+.claim-mark p { color: var(--text-secondary); font-family: var(--font-read); font-size: 0.9375rem; font-variant-numeric: tabular-nums; line-height: 1.7; }
 .keys { display: flex; flex-wrap: wrap; margin: 0; padding: 12px 0; }
 .keys > div { flex: 1 1 8.5rem; display: flex; flex-direction: column; min-width: min-content; padding-inline: 16px; }
 .keys > div:first-child { padding-inline-start: 0; }
@@ -68,7 +75,7 @@
 /* Details */
 .details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 .details-nav { display: none; }
-.details-jump { position: sticky; z-index: 2; top: 39px; display: flex; align-items: center; gap: 10px; margin-top: -10px; padding-block: 8px; background: var(--surface-paper); color: var(--text-secondary); font-size: var(--text-sm); }
+.details-jump { position: sticky; z-index: 2; top: 39px; display: flex; align-items: center; gap: 10px; margin-top: -10px; padding-block: 8px; background: var(--surface-canvas); color: var(--text-secondary); font-size: var(--text-sm); }
 .details-jump span { flex: none; }
 .details-jump .select { min-height: 36px; padding-block: 4px; font-size: var(--text-sm); }
 @container result (min-width: 47.5rem) {

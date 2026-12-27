@@ -47,6 +47,9 @@ export function pairsOf(t: ResultTable | undefined): PairFound[] {
   });
 }
 
+/** The pairs that differ, with the widest gap first. */
+export const clearest = (t: ResultTable | undefined) => pairsOf(t).filter((x) => x.clear).sort((a, b) => b.apart - a.apart);
+
 interface Words {
   say: (en: string, ar: string) => void;
   num: (key: string, v: number | null) => string;
@@ -57,7 +60,7 @@ const MOST = 6;
 
 /** Which groups differ, in whose favour and by how much. The widest gaps stand first. Says nothing when no pair is clear. */
 export function describePairs(t: ResultTable | undefined, { say, num, pText, ltr }: Words): boolean {
-  const clear = pairsOf(t).filter((x) => x.clear).sort((a, b) => b.apart - a.apart);
+  const clear = clearest(t);
   if (clear.length === 0) return false;
   const plain = (v: number) => num("diff", v).replace(/\u200e/g, "");
   const texts = clear.slice(0, MOST).map(({ higher, lower, by, range, p }) => {
