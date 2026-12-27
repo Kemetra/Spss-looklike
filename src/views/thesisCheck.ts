@@ -114,7 +114,9 @@ const EITHER_SIGN = new Set(["t_test", "effect_size", "games_howell", "tukey", "
 /** Tables that repeat numbers of others, or hold points of a drawing. */
 const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions", "prediction", "prediction_range", "prediction_groups", "theory_support", "theory_ratio", "theory_factors", "theory_prior", "surface", "shake_choices", "waiting_curve", "group_ranges", "group_dots", ...SURVEY_POINTS, ...DRAWN_ONLY, ...PLS_DRAWN_ONLY]);
 /** Results whose tables a thesis may lay out in ways these rules were not tried on: a number can match them, never differ from them. */
-const ONLY_MATCHES = new Set<string>([...Object.keys(MORE_TITLES), ...Object.keys(LATER_TITLES), ...Object.keys(SURVEY_TITLES), ...Object.keys(STRONGER_TITLES), "repeated", "association", "pls", "sem", "fairness", "cause_map", "logistic", "factorial", "find_factors", "raters", "outcomes", "checkup", "agreement", "importance", "turning", "answer_signs", "nested", "growth", "missing_answers", "profiles", "readers", "theme_counts", "published", "shake", "group_ranks", "mann_whitney", "kruskal", "dunn"]);
+const ONLY_MATCHES = new Set<string>([...Object.keys(MORE_TITLES), ...Object.keys(LATER_TITLES), ...Object.keys(SURVEY_TITLES), ...Object.keys(STRONGER_TITLES), "repeated", "association", "pls", "sem", "method_bias", "fairness", "cause_map", "logistic", "factorial", "find_factors", "raters", "outcomes", "checkup", "agreement", "importance", "turning", "answer_signs", "nested", "growth", "missing_answers", "profiles", "readers", "theme_counts", "published", "shake", "group_ranks", "mann_whitney", "kruskal", "dunn"]);
+/** Tables that look like a table of another analysis, with other numbers in it: only their own title tells them apart. */
+const ANOTHER_QUESTION = new Set(["axis_overlap", "axis_bias"]);
 /** Where the test of a whole table is looked for, once its result is known. */
 const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "robust_test", "effect_size", "model", "reliability"]);
 /** Numbers that several tables of one result share say little about which table is meant. */
@@ -665,7 +667,7 @@ function overlay({ grid, slotsOf, top, heads, names, filled, said }: Laid, { own
 
 /** Whether the numbers show that the table is this one. Without its title it takes more of them, because another study can have the same rows and columns. */
 const isWritten = ({ hits, misses, evidence, called, titled }: Overlay) =>
-  misses.length === 0 ? titled || evidence >= 2 || (called && hits.length >= 2) : titled ? hits.length >= misses.length : evidence >= 6 && hits.length >= 2 * misses.length;
+  !called && misses.some((m) => ANOTHER_QUESTION.has(m.line.tableId)) ? false : misses.length === 0 ? titled || evidence >= 2 || (called && hits.length >= 2) : titled ? hits.length >= misses.length : evidence >= 6 && hits.length >= 2 * misses.length;
 
 /** A table that the app wrote is known by its headings and the names of its rows, so each of its numbers has its place, whatever the analysis. */
 function checkWritten(laid: Laid, saved: Saved) {

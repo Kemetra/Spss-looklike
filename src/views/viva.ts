@@ -1,3 +1,4 @@
+import { biasChecks } from "./biasReport";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
@@ -454,6 +455,20 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("The aim: explaining and predicting the outcome, or testing a whole theory against the data.", "الهدف: تفسير النتيجة وتوقعها، أم اختبار نظرية كاملة أمام البيانات."),
       L("How each axis is formed from its items.", "كيف يتكون كل محور من فقراته."),
       L("A small sample alone is not a good reason.", "صغر العينة وحده ليس سببًا كافيًا."),
+    ],
+  );
+  method(
+    "method_bias",
+    kind("method_bias"),
+    L("The same people answered everything at one time. Could that alone explain your relationships?", "نفس الأشخاص أجابوا عن كل شيء في وقت واحد. هل يمكن أن يفسر هذا وحده العلاقات؟"),
+    ({ result }) => {
+      const { share, overlap } = biasChecks(result);
+      return [named(L("Held by one factor", "ما يفسره عامل واحد"), share === null ? null : `${num("percent", share)}%`), overlap ? is("VIF", "vif", overlap.value) : null];
+    },
+    [
+      L("What was done in the design: another source, time between the parts, different forms of answer.", "ما تم في التصميم: مصدر آخر، أو وقت بين الأجزاء، أو أشكال مختلفة للإجابة."),
+      L("These checks can pass while the bias is strong.", "قد تمر النتيجة من هذه الفحوص مع وجود تحيز قوي."),
+      L("How strong the bias would have to be to explain the weakest relationship.", "قوة التحيز التي تكفي لتفسير أضعف علاقة."),
     ],
   );
   const FIT = ["cfi", "tli", "rmsea", "srmr"];

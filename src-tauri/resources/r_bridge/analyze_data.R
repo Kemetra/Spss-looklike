@@ -763,7 +763,7 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
 USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
   "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "blocks", "partial", "known_number",
-  "many_answers", "counts", "waiting", "weighted", "clusters", "must_have")
+  "many_answers", "counts", "waiting", "weighted", "clusters", "must_have", "method_bias")
 # The one value that is further from the next one than three times the width of all the others.
 FAR_ALONE <- 3
 alone_of <- function(x) {
@@ -816,6 +816,7 @@ if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")
+if (mode == "method_bias") for (part in c("factors.R", "method_bias.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
 if (mode == "cause_map") source("cause_map.R", encoding = "UTF-8")
 source("tests.R", encoding = "UTF-8")
@@ -867,6 +868,7 @@ switch(mode,
   profiles = profiles(data),
   readers = readers(data),
   fairness = fairness(data),
+  method_bias = method_bias(data),
   agreement = agreement(data),
   importance = importance(data),
   turning = turning(data),

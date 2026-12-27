@@ -76,6 +76,7 @@ const TESTS: Record<string, Pair> = {
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
   sem: ["Covariance-based structural equation modelling (CB-SEM), by maximum likelihood", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بطريقة الأرجحية العظمى"],
   cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
+  method_bias: ["Harman's single-factor test and full collinearity (common-method bias)", "اختبار هارمان للعامل الواحد وفحص التداخل الكامل (Common-method bias)"],
   fairness: ["Measurement invariance by multi-group confirmatory factor analysis", "تكافؤ القياس بالتحليل العاملي التوكيدي متعدد المجموعات (Measurement invariance)"],
   agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
   turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],

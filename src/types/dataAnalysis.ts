@@ -11,6 +11,7 @@ export type AnalysisKind =
   | "pls"
   | "sem"
   | "fairness"
+  | "method_bias"
   | "theories"
   | "repeated"
   | "association"

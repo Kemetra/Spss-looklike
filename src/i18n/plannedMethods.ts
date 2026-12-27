@@ -12,6 +12,7 @@ const NAMES: Record<MethodId, Pair> = {
   items: ["The correlation of each item with its axis", "ارتباط كل فقرة بمحورها"],
   shape: ["The check of a normal distribution", "فحص التوزيع الطبيعي"],
   factors: ["Exploratory factor analysis", "التحليل العاملي الاستكشافي"],
+  bias: ["Common-method bias", "تحيز الطريقة المشتركة"],
   cfa: ["Confirmatory factor analysis", "التحليل العاملي التوكيدي"],
   pearson: ["Pearson's correlation", "معامل ارتباط بيرسون"],
   spearman: ["Spearman's correlation", "معامل ارتباط سبيرمان"],
