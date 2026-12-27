@@ -2469,10 +2469,8 @@ impl AppService {
             "thesis_studio_evidence_{}.csv",
             &report.content_sha256[..8]
         ));
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        crate::output_file::remember(&md_path);
-        crate::output_file::remember(&csv_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
         Ok(serde_json::json!({
             "report": report,
             "markdownPath": md_path.display().to_string(),
@@ -2605,12 +2603,10 @@ impl AppService {
         let docx_path = out_dir.join(format!("thesis_studio_apa7_{loc}_{tag}.docx"));
         let html_path = out_dir.join(format!("thesis_studio_printable_{loc}_{tag}.html"));
 
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        fs::write(&docx_path, &docx_bytes)?;
-        fs::write(&html_path, html_str.as_bytes())?;
-        crate::output_file::remember(&docx_path);
-        crate::output_file::remember(&html_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
+        crate::output_file::replace(&docx_path, &docx_bytes)?;
+        crate::output_file::replace(&html_path, html_str.as_bytes())?;
 
         Ok(AcademicExportResult {
             report,

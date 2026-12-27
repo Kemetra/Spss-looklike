@@ -39,8 +39,8 @@ const KINDS: readonly (readonly [start: string, said: Said])[] = [
 /** Whether a calculation, a file or the work that the app keeps found no more room on the disk. Every page can meet it. */
 export const isDiskFull = (error: unknown) => errorWords(error).startsWith("data_error|disk_full|");
 const DISK_FULL: Words = [
-  "The disk is full, so this did not work. What was saved before is unchanged. Free some space, then try again. A file can also be saved in a place on another disk.",
-  "القرص ممتلئ، فلم تتم العملية. وما كان محفوظًا من قبل لم يتغير. أفرغ بعض المساحة ثم حاول مرة أخرى. ويمكنك أيضًا حفظ الملف في مكان على قرص آخر.",
+  "The disk is full, so this did not work. What was saved before is unchanged. Free some space, then try again. If you were saving a file, you can also choose a place on another disk.",
+  "القرص ممتلئ، فلم تتم العملية. وما كان محفوظًا من قبل لم يتغير. أفرغ بعض المساحة ثم حاول مرة أخرى. وإن كنت تحفظ ملفًا فيمكنك أيضًا اختيار مكان على قرص آخر.",
 ];
 
 /** The words of an error itself, without the "Error:" that a browser puts before them. */

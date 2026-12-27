@@ -489,16 +489,29 @@ def trouble(work):
         place = disk.place / "thesis.tsout"
         app.call("save_output_file", path=str(place), doc=thesis)
         whole = place.read_bytes()
+        # A backup of a study, and the same study with more in it.
+        study = work / "study"
+        shutil.rmtree(study, ignore_errors=True)
+        shutil.copytree(ROOT / "fixtures/v38_fictional", study)
+        workspace = app.call("register_workspace", rootPath=str(study))["workspace"]["id"]
+        backup = disk.place / "backup.zip"
+        app.call("export_archive", workspaceId=workspace, destZip=str(backup))
+        older = backup.read_bytes()
+        for table in study.rglob("*.csv"):
+            with table.open("a") as f:
+                f.write(random.Random(1).randbytes(100_000).hex() + "\n")
         disk.fill(20_000)
         later = {**thesis, "items": ["y" * 1000] * 300}
         for name, cmd, args in (
             ("thesis", "save_output_file", dict(path=str(place), doc=later)),
+            ("backup of a study", "export_archive", dict(workspaceId=workspace, destZip=str(backup))),
             ("SPSS file", "save_dataset", dict(token=app.token, destPath=str(disk.place / "copy.sav"))),
             *((ending, "export_reports", dict(destPath=str(disk.place / f"out.{ending}"), docs=[{**doc, "paragraphs": [random.Random(i).randbytes(3000).hex() for i in range(60)]}], look=look)) for ending in ("docx", "xlsx", "pdf", "html")),
         ):
             found[f"{name} on a full disk"] = app.refusal(cmd, **args) or "it worked"
         found["the thesis that was there"] = "whole" if place.read_bytes() == whole else "CHANGED"
-        found["files left by the attempts"] = sorted(p.name for p in disk.place.iterdir() if p.name not in ("thesis.tsout", "filler"))
+        found["the backup that was there"] = "whole" if backup.read_bytes() == older else "CHANGED"
+        found["files left by the attempts"] = sorted(p.name for p in disk.place.iterdir() if p.name not in ("thesis.tsout", "backup.zip", "filler"))
 
     with Disk(work / "disk-store", 8) as disk:
         with App(work / "app", STORE=disk.place / "store.sqlite") as app:

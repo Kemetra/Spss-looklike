@@ -41,7 +41,7 @@ pub enum CoreError {
     #[error("CSV error: {0}")]
     Csv(csv::Error),
     #[error("Archive error: {0}")]
-    Zip(#[from] zip::result::ZipError),
+    Zip(zip::result::ZipError),
 }
 
 impl CoreError {
@@ -86,6 +86,15 @@ impl From<csv::Error> for CoreError {
     }
 }
 
+impl From<zip::result::ZipError> for CoreError {
+    fn from(e: zip::result::ZipError) -> Self {
+        match e {
+            zip::result::ZipError::Io(io) if is_full(&io) => Self::data("disk_full", ""),
+            e => Self::Zip(e),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for CoreError {
     fn from(e: rusqlite::Error) -> Self {
         match e.sqlite_error_code() {
@@ -113,6 +122,7 @@ mod tests {
         for e in [
             CoreError::from(full()),
             CoreError::from(csv::Error::from(full())),
+            CoreError::from(zip::result::ZipError::Io(full())),
         ] {
             assert_eq!(String::from(e), "data_error|disk_full|");
         }

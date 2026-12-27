@@ -36,8 +36,8 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
       {notKept && theses.can && (
         <div className="callout callout-err thesis-notice" role="alert">
           <p>{notKept === "full" ? t.notKeptFull : t.notKept}</p>
-          <button type="button" className="btn btn-sm" onClick={theses.save} disabled={theses.saving}>
-            {t.save}
+          <button type="button" className="btn btn-sm" onClick={notKept === "full" ? theses.saveElsewhere : theses.save} disabled={theses.saving}>
+            {notKept === "full" ? t.saveElsewhere : t.save}
           </button>
         </div>
       )}
