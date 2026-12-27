@@ -61,6 +61,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   known_number: { group: "differences", name: ["Compare with a known number", "مقارنة برقم معروف"], term: ["one-sample t", "ت لعينة واحدة"], also: "one-sample t test binomial اختبار ت لعينة واحدة" },
   mixed_design: { group: "differences", name: ["Groups before and after", "مجموعات قبل وبعد"], term: ["mixed ANOVA", "تباين مختلط"], also: "mixed anova control experimental تجريبية ضابطة قبلي بعدي" },
   outcomes: { group: "differences", name: ["Many results in one table", "نتائج كثيرة في جدول"], term: ["Holm", "هولم"], also: "bonferroni holm multiple comparisons بونفيروني" },
+  manova: { group: "differences", name: ["Groups on several results at once", "مجموعات في عدة نتائج معًا"], term: ["MANOVA", "MANOVA"], also: "mancova multivariate analysis of variance discriminant pillai wilks hotelling تحليل التباين المتعدد المتغيرات بيلاي ويلكس مانوفا" },
 
   repeated: { group: "time", name: ["Same people, more than once", "نفس الأشخاص أكثر من مرة"], term: ["paired t", "ت المترابطة"], also: "paired t-test repeated measures wilcoxon friedman عينات مرتبطة قياسات متكررة ويلكوكسون فريدمان قبلي بعدي" },
   growth: { group: "time", name: ["Three times or more", "ثلاث مرات أو أكثر"], term: ["growth model", "نموذج النمو"], also: "growth curve longitudinal منحنى النمو تتبعي" },

@@ -14,6 +14,7 @@ import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
 import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, raterWords } from "./ratersReport";
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
+import { manovaGroups } from "./manovaReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
 import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isClear, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
@@ -1325,6 +1326,12 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `Two of the groups hardly share any values here: ${x}. The adjusted averages compare people at a value that hardly anyone in both groups has, so they rest on a guess and not on the answers.`,
       `توجد مجموعتان لا تكادان تشتركان في أي قيم هنا: ${x}. المتوسطات المعدلة تقارن أشخاصًا عند قيمة لا يكاد يوجد عندها أحد من المجموعتين، فهي تقوم على التقدير وليس على الإجابات.`,
     ],
+    ...(result.analysis === "manova" && {
+      groups_apart: (x: string): Pair => [
+        `Two of the groups hardly share any values here: ${x}. Holding it constant then compares people at a value that hardly anyone in both groups has, so the result rests on a guess and not on the answers.`,
+        `توجد مجموعتان لا تكادان تشتركان في أي قيم هنا: ${x}. وتثبيته يقارن أشخاصًا عند قيمة لا يكاد يوجد عندها أحد من المجموعتين، فالنتيجة تقوم على التقدير وليس على الإجابات.`,
+      ],
+    }),
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -1518,7 +1525,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   }
   const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
     t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
-  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high")) {
+  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
     footnotes.push(
       L([
         "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",
@@ -1856,7 +1863,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       ? scale.name
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
-      : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
+      : [result.outcome, result.analysis === "manova" ? manovaGroups(result).join(" × ") : question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : (!typed && pairedTitle(result)) || TITLES[typed ? "published" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : apartName(result);
   const facts: [string, string][] = [

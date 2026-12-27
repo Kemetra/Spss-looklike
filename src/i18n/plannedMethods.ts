@@ -23,6 +23,7 @@ const NAMES: Record<MethodId, Pair> = {
   anova: ["One-way analysis of variance", "تحليل التباين الأحادي"],
   anova_two: ["Two-way analysis of variance", "تحليل التباين الثنائي"],
   ancova: ["Analysis of covariance", "تحليل التباين المصاحب"],
+  manova: ["Multivariate analysis of variance", "تحليل التباين المتعدد"],
   repeated: ["Analysis of variance for repeated measurements", "تحليل التباين للقياسات المتكررة"],
   mann_whitney: ["Mann-Whitney test", "اختبار مان ويتني"],
   kruskal: ["Kruskal-Wallis test", "اختبار كروسكال واليس"],
