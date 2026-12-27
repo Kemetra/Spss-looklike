@@ -13,9 +13,11 @@ interface Axis {
   name: string;
   /** Nothing measures it yet: it needs items, or two axes that it is made of. */
   needs?: "items" | "axes";
+  /** For an axis that is made of axes: they make it up, or are sides of it. Missing where the method has no such choice. */
+  madeUp?: boolean;
 }
 type Ends = readonly [from: number, to: number];
-/** `part`: the thin arrow from an axis to one that it is made of. */
+/** `part`: the thin arrow between an axis and one that it is made of, named in this order whichever way it points. */
 type Picked = { axis: number } | { arrow: Ends } | { part: Ends };
 /** What was done or refused last. `turn`: the arrow that stands in the way and could be turned. */
 interface Said {
@@ -94,9 +96,13 @@ export const ModelEditor: React.FC<{
     if (goTo) root.current?.querySelector<HTMLElement | SVGElement>(`[data-at="${goTo.id}"]`)?.focus();
   }, [goTo]);
 
-  const { boxes, curves, left, top, width, height } = useMemo(() => placeForEditing(axes.length, [...paths, ...parts], rtl), [axes.length, paths, parts, rtl]);
-  /** Everything that is drawn between two axes, in the order of `curves`. */
-  const lines = [...paths.map((arrow) => ({ arrow })), ...parts.map((part) => ({ part }))];
+  const makes = ([of]: Ends) => axes[of]?.madeUp;
+  /** The thin arrow goes to the axis where the others make it up. */
+  const drawn = (part: Ends): Ends => (makes(part) ? [part[1], part[0]] : part);
+  /** Everything that is drawn between two axes, with its ends. */
+  const lines = [...paths.map((arrow) => ({ arrow, ends: arrow as Ends })), ...parts.map((part) => ({ part, ends: drawn(part) }))];
+  const shape = JSON.stringify(lines.map((l) => l.ends));
+  const { boxes, curves, left, top, width, height } = useMemo(() => placeForEditing(axes.length, JSON.parse(shape) as Ends[], rtl), [axes.length, shape, rtl]);
   const nameOf = (i: number) => axes[i]?.name ?? "";
   // The lists may have taken away what was chosen here.
   const axis = picked && "axis" in picked && axes[picked.axis] ? picked.axis : null;
@@ -106,7 +112,7 @@ export const ModelEditor: React.FC<{
 
   const say = (no: NoArrow, from: number, to: number): Said => {
     if (no.why === "itself") return { no: true, text: t.no.itself };
-    if (no.why === "inside") return { no: true, text: [from, to].includes(no.of) ? t.no.part(nameOf(no.of), nameOf(no.axis)) : t.no.inside(nameOf(no.axis), nameOf(no.of)) };
+    if (no.why === "inside") return { no: true, text: [from, to].includes(no.of) ? t.no.part(nameOf(no.of), nameOf(no.axis), makes([no.of, no.axis])) : t.no.inside(nameOf(no.axis), nameOf(no.of)) };
     if (no.why === "circle") return { no: true, text: t.no.circle([...no.way, no.way[0]].map(nameOf).join(rtl ? " ← " : " → ")) };
     if (no.why === "there") return { no: true, text: t.no.there(nameOf(from), nameOf(to)) };
     const canTurn = whyNoTurn(paths, to, from) === null;
@@ -191,8 +197,8 @@ export const ModelEditor: React.FC<{
   const between = ([from, to]: Ends) => <strong className="row-wrap"><Mixed>{nameOf(from)}</Mixed> <Arrow size={15} aria-hidden="true" /> <Mixed>{nameOf(to)}</Mixed></strong>;
   /** What the choice is, or what can be done next. */
   const hint = () => {
-    if (part) return t.part(nameOf(part[0]), nameOf(part[1]));
-    if (axis === null) return parts.length > 0 ? `${t.start} ${t.thin}` : t.start;
+    if (part) return t.part(nameOf(part[0]), nameOf(part[1]), makes(part));
+    if (axis === null) return [t.start, parts.some((p) => !makes(p)) && t.thin, parts.some(makes) && t.thinUp].filter(Boolean).join(" ");
     const held = whyNoEnd(parts, axis);
     if (aims) return t.aim(nameOf(axis));
     if (held) return say(held, axis, axis).text;
@@ -229,7 +235,7 @@ export const ModelEditor: React.FC<{
           )}
           {part && (
             <>
-              {between(part)}
+              {between(drawn(part))}
               <button type="button" className="btn btn-sm" data-at="act" onClick={() => onItems(part[0])}>{t.toAxes}</button>
             </>
           )}
@@ -252,7 +258,7 @@ export const ModelEditor: React.FC<{
         {lines.map((l, i) => {
           const { a, m, b } = curves[i];
           const line = `M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`;
-          const [from, to] = "arrow" in l ? l.arrow : l.part;
+          const name = "arrow" in l ? t.arrow(nameOf(l.arrow[0]), nameOf(l.arrow[1])) : t.thinArrow(nameOf(l.part[0]), nameOf(l.part[1]), makes(l.part));
           const is = [arrow && arrowId(arrow), part && partId(part)].includes(idOf(l));
           const width = "part" in l ? PART_WIDTH : is ? 3.5 : 2;
           return (
@@ -263,7 +269,7 @@ export const ModelEditor: React.FC<{
               tabIndex={aims ? -1 : 0}
               data-at={idOf(l)}
               aria-pressed={is}
-              aria-label={("part" in l ? t.thinArrow : t.arrow)(nameOf(from), nameOf(to))}
+              aria-label={name}
               onClick={(e) => (e.stopPropagation(), aims || press(l, false))}
               onKeyDown={(e) => onKey(e, l, middle(i))}
             >

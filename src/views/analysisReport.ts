@@ -8,7 +8,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { madeSentences, partsOf, thinArrows } from "./madeOfAxes";
+import { madeSentences, partsOf, stagesFootnotes, thinArrows } from "./madeOfAxes";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
@@ -895,7 +895,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         );
       }
     }
-    if (sem) paragraphs.push(...madeSentences(result, semTools));
+    paragraphs.push(...madeSentences(result, semTools));
     const htmt = find("htmt");
     const close = htmt?.rows.filter((_, i) => (at(htmt, i, "htmt") ?? 0) > HIGH_HTMT).map((r) => r.label.names.map(quote).join(locale === "ar" ? " و" : " and ")) ?? [];
     if (close.length > 0) {
@@ -1000,8 +1000,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       figures.push(measurementFigure(result, structure, semTools));
     }
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
-    const within = sem ? partsOf(result, (key, v) => formatNumber(key, v, undefined, digits ?? undefined)) : [];
-    const thin = thinArrows(within);
+    const within = partsOf(result, (key, v) => formatNumber(key, v, undefined, digits ?? undefined));
+    const thin = thinArrows(within.length > 0 ? structure.constructs : []);
     if (structure.paths.length > 0) figures.push({
       type: "structure",
       caption: L([
@@ -1530,6 +1530,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     );
     const lost = leftOutSamples(result, (s) => ltr(s, locale));
     if (lost) footnotes.push(L(lost));
+    if (structure.constructs.some((c) => c.parts)) footnotes.push(...stagesFootnotes({ locale }));
     if (find("pls_quality")) {
       footnotes.push(
         L([
@@ -1546,11 +1547,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         footnotes.push(L(["These come from the measurement model, the same axes and items without the arrows, because the arrows would only show the correlations that they allow.", "وهي من نموذج القياس، أي نفس المحاور والفقرات بدون الأسهم، لأن الأسهم لا تُظهر إلا الارتباطات التي تسمح بها."]));
       }
     }
-    const formative = structure.constructs.filter((c) => c.formative).map((c) => c.name);
-    if (formative.length > 0) {
-      const names = formative.join(locale === "ar" ? "، " : ", ");
-      footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
-    }
+    const formative = (ofAxes: boolean) => structure.constructs.filter((c) => c.formative && Boolean(c.parts) === ofAxes).map((c) => c.name).join(locale === "ar" ? "، " : ", ");
+    const [byItems, byAxes] = [formative(false), formative(true)];
+    if (byItems) footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${byItems}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${byItems}.`]));
+    if (byAxes) footnotes.push(L([`Made up of other axes (formative), so reliability does not apply: ${byAxes}.`, `محاور تكوّنها محاور أخرى (نموذج تكويني)، فلا ينطبق عليها الثبات: ${byAxes}.`]));
   }
   footnotes.push(...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));

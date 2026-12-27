@@ -146,6 +146,30 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 7000})
             result.screenshot(path=SHOTS / "7-pls-groups.png")
             page.set_viewport_size({"width": 1280, "height": 860})
+            # An axis that is made of two of them, in two stages: the arrows go to it, and the groups are not compared.
+            button("أضف محورًا").click()
+            whole = page.locator(".da-construct").last
+            whole.get_by_role("textbox").first.fill("التجربة")
+            whole.get_by_role("textbox").first.press("Enter")
+            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
+            for name in ("السهولة", "التفاعل"):
+                whole.get_by_role("checkbox", name=name, exact=True).check()
+            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
+            page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="التجربة").check()
+            settled(60_000)
+            expect(arrows).to_have_count(2)
+            expect(page.get_by_role("heading", name="العلاقات في كل مجموعة")).to_have_count(0)
+            expect(page.get_by_text("لا يقارن البرنامج بين مجموعتين")).to_be_visible()
+            page.get_by_role("heading", name="الفقرات (التشبعات): التجربة").wait_for()
+            whole.get_by_label(re.compile("^هذه المحاور هي التي تكوّنه")).check()
+            settled(60_000)
+            page.get_by_role("heading", name="الفقرات المكوِّنة للمحور (الأوزان): التجربة").wait_for()
+            whole.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "7-pls-made-form.png")
+            shell.answer(page)
+            expect(result).to_contain_text("تكوّنه محاوره")
+            expect(result.locator(".xp-line")).to_have_count(4)
+            shot("7-pls-made-of-axes")
+            shell.tables(page)
 
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
             shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")

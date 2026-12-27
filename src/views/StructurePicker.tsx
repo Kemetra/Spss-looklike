@@ -6,7 +6,6 @@ import { ModelEditor } from "../components/model/ModelEditor";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Construct } from "../types/dataAnalysis";
-import { partArrows } from "./madeOfAxes";
 import { historyFor, changed, modelOf, undone, type ModelHistory } from "./modelEdits";
 import { MAX_CONSTRUCTS, besideName, leadsTo, partsFor, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
 
@@ -69,7 +68,7 @@ const ItemList: React.FC<{ empty: boolean; summary: string; children: React.Reac
 };
 
 /** "This axis is made of other axes": instead of items, it takes axes that have items of their own. */
-const MadeOf: React.FC<{ choices: Choices; at: number; nameOf: (i: number) => string; change: (patch: Partial<Choices>) => void }> = ({ choices, at, nameOf, change }) => {
+const MadeOf: React.FC<{ sem: boolean; choices: Choices; at: number; nameOf: (i: number) => string; change: (patch: Partial<Choices>) => void }> = ({ sem, choices, at, nameOf, change }) => {
   const { locale } = useI18n();
   const s = dataAnalysisText[locale].structure;
   const { constructs, paths } = choices;
@@ -85,7 +84,7 @@ const MadeOf: React.FC<{ choices: Choices; at: number; nameOf: (i: number) => st
         <input type="checkbox" checked={Boolean(parts)} onChange={() => edit({ items: [], parts: parts ? undefined : [] })} />
         <span>
           {s.madeOf}
-          <span className="sheet-meta"> {s.madeOfHint}</span>
+          <span className="sheet-meta"> {sem ? s.madeOfHint : s.madeOfHintPls}</span>
         </span>
       </label>
       {parts && (
@@ -176,8 +175,8 @@ export const StructurePicker: React.FC<{
   const comma = locale === "ar" ? "، " : ", ";
   const sources = (to: number) => paths.filter(([, b]) => b === to).map(([from]) => nameOf(from));
   const inside = new Set(form.parts);
-  const madeHere = (i: number) => form.sem && !form.fair && constructs[i].parts !== undefined;
-  const parts = partArrows(form.constructs).map(({ from, to }) => [from, to] as const);
+  const madeHere = (i: number) => !form.fair && constructs[i].parts !== undefined;
+  const parts = form.constructs.flatMap((c, of) => (c.parts ?? []).map((axis) => [of, axis] as const));
   const needsOf = (i: number) => {
     const { items, parts: own } = form.constructs[i];
     if (madeHere(i)) return (own?.length ?? 0) < 2 ? "axes" : undefined;
@@ -211,7 +210,7 @@ export const StructurePicker: React.FC<{
                 </button>
               </div>
               <ItemList empty={items.length === 0} summary={madeHere(i) ? `${s.itsAxes} (${t.selected(form.constructs[i].parts?.length ?? 0)})` : `${s.items} (${t.selected(items.length)})`}>
-                {form.sem && !form.fair && <MadeOf choices={choices} at={i} nameOf={nameOf} change={change} />}
+                {!form.fair && <MadeOf sem={form.sem} choices={choices} at={i} nameOf={nameOf} change={change} />}
                 {!madeHere(i) && <div className="da-columns">
                   {form.options
                     .filter((o) => owner(o.key) < 0 || owner(o.key) === i)
@@ -234,12 +233,12 @@ export const StructurePicker: React.FC<{
                   <label className="da-check">
                     <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
                     <span>
-                      {s.formative}
-                      <span className="sheet-meta"> {s.formativeHint}</span>
+                      {madeHere(i) ? s.partsMake : s.formative}
+                      <span className="sheet-meta"> {madeHere(i) ? s.partsMakeHint : s.formativeHint}</span>
                     </span>
                   </label>
                 )}
-                {!form.sem && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
+                {!form.sem && !form.layered && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
               </ItemList>
             </div>
           );
@@ -303,7 +302,7 @@ export const StructurePicker: React.FC<{
       {!form.fair && constructs.length > 1 && (
         <figure className="da-figure" aria-label={t.model.preview}>
           <ModelEditor
-            axes={constructs.map((_, i) => ({ name: nameOf(i), needs: needsOf(i) }))}
+            axes={constructs.map((_, i) => ({ name: nameOf(i), needs: needsOf(i), madeUp: form.sem ? undefined : form.constructs[i].formative }))}
             paths={paths}
             parts={parts}
             label={t.model.preview}
@@ -350,7 +349,8 @@ export const StructurePicker: React.FC<{
       )}
       {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
 
-      {!form.sem && paths.length > 0 && form.groups.length > 0 && (
+      {form.layered && <p className="sheet-meta">{s.madeLess}</p>}
+      {!form.sem && !form.layered && paths.length > 0 && form.groups.length > 0 && (
         <div className="da-field stack">
           <label className="field-label" htmlFor="da-model-group">
             {s.compare}
@@ -367,7 +367,7 @@ export const StructurePicker: React.FC<{
 
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}{constructs.some((_, i) => madeHere(i)) && ` ${s.madeUnfinished}`}</p>}
       {form.twoAlone && !form.unfinished && <p className="callout callout-warn">{s.twoAlone(form.twoAlone)}</p>}
-      {form.elsewhere.length > 0 && <p className="callout callout-warn">{s.onlySem(form.elsewhere.join(comma))}</p>}
+      {form.elsewhere.length > 0 && <p className="callout callout-warn">{s.onlyModels(form.elsewhere.join(comma))}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
     </>

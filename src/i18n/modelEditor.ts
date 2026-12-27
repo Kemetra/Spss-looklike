@@ -6,8 +6,11 @@ const en = {
   axis: (name: string) => `Axis “${name}”`,
   arrow: (from: string, to: string) => `Arrow from “${from}” to “${to}”`,
   thin: "A thin arrow goes from an axis to one that it is made of.",
-  thinArrow: (of: string, axis: string) => `Thin arrow: “${of}” is made of “${axis}”`,
-  part: (of: string, axis: string) => `“${axis}” is one of the axes that “${of}” is made of. This thin arrow is no hypothesis, so it cannot be turned or taken away here. What an axis is made of is chosen in the list above.`,
+  thinUp: "A thin arrow goes to an axis from one that helps to make it up.",
+  thinArrow: (of: string, axis: string, makes?: boolean) => (makes ? `Thin arrow: “${axis}” helps to make up “${of}”` : `Thin arrow: “${of}” is made of “${axis}”`),
+  /** `makes`: the axis is one of those that make it up. Missing where the method knows sides of an axis alone. */
+  part: (of: string, axis: string, makes?: boolean) =>
+    `${makes ? `“${axis}” is one of the axes that make up “${of}”.` : `“${axis}” is one of the axes that “${of}” is made of.`} This thin arrow is no hypothesis, so it cannot be turned or taken away here. What an axis is made of${makes === undefined ? "" : ", and whether its axes make it up,"} is chosen in the list above.`,
   arrowTo: "Arrow to...",
   aim: (from: string) => `Now choose the axis that “${from}” leads to.`,
   cancel: "Cancel",
@@ -30,7 +33,7 @@ const en = {
     back: (from: string, to: string) => `“${to}” leads to “${from}” already, and two axes cannot lead to each other here.`,
     orTurn: "You can turn that arrow.",
     inside: (axis: string, of: string) => `“${axis}” is inside “${of}”, so no arrow can start or end at it. Draw the arrow with “${of}”.`,
-    part: (of: string, axis: string) => `“${axis}” is one of the axes that “${of}” is made of. The thin arrow between them says so, and no other can stand beside it.`,
+    part: (of: string, axis: string, makes?: boolean) => `“${axis}” is one of the axes that ${makes ? `make up “${of}”` : `“${of}” is made of`}. The thin arrow between them says so, and no other can stand beside it.`,
     circle: (way: string) => `This arrow would close a circle, which this method cannot calculate: ${way}.`,
   },
 };
@@ -43,8 +46,10 @@ const ar: ModelEditorWords = {
   axis: (name) => `محور «${name}»`,
   arrow: (from, to) => `سهم من «${from}» إلى «${to}»`,
   thin: "السهم الرفيع يخرج من محور إلى محور يتكوّن منه.",
-  thinArrow: (of, axis) => `سهم رفيع: «${of}» يتكوّن من «${axis}»`,
-  part: (of, axis) => `«${axis}» من المحاور التي يتكوّن منها «${of}». هذا السهم الرفيع ليس فرضية، فلا يُعكس ولا يُحذف من هنا. اختر ما يتكوّن منه المحور من القائمة بالأعلى.`,
+  thinUp: "السهم الرفيع يصل إلى محور من محور يساهم في تكوينه.",
+  thinArrow: (of, axis, makes) => (makes ? `سهم رفيع: «${axis}» يساهم في تكوين «${of}»` : `سهم رفيع: «${of}» يتكوّن من «${axis}»`),
+  part: (of, axis, makes) =>
+    `${makes ? `«${axis}» من المحاور التي تكوّن «${of}».` : `«${axis}» من المحاور التي يتكوّن منها «${of}».`} هذا السهم الرفيع ليس فرضية، فلا يُعكس ولا يُحذف من هنا. اختر ما يتكوّن منه المحور${makes === undefined ? "" : "، وهل محاوره هي التي تكوّنه،"} من القائمة بالأعلى.`,
   arrowTo: "سهم إلى...",
   aim: (from) => `اختر الآن المحور الذي يؤدي إليه «${from}».`,
   cancel: "إلغاء",
@@ -67,7 +72,7 @@ const ar: ModelEditorWords = {
     back: (from, to) => `«${to}» يؤدي إلى «${from}» بالفعل، ولا يؤدي محوران كل منهما إلى الآخر هنا.`,
     orTurn: "يمكنك أن تعكس ذلك السهم.",
     inside: (axis, of) => `«${axis}» داخل «${of}»، فلا يبدأ منه سهم ولا يصل إليه. ارسم السهم مع «${of}».`,
-    part: (of, axis) => `«${axis}» من المحاور التي يتكوّن منها «${of}». السهم الرفيع بينهما يقول ذلك، ولا يُرسم سهم آخر بجانبه.`,
+    part: (of, axis, makes) => `«${axis}» من المحاور التي ${makes ? "تكوّن" : "يتكوّن منها"} «${of}». السهم الرفيع بينهما يقول ذلك، ولا يُرسم سهم آخر بجانبه.`,
     circle: (way) => `هذا السهم يغلق دائرة، وهذه الطريقة لا تستطيع حسابها: ${way}.`,
   },
 };

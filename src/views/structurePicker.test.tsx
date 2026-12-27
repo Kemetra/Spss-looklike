@@ -281,10 +281,64 @@ describe("an axis that is made of axes, on its drawing", () => {
     expect(readChoices(data, now).request!.structure!.paths).toEqual([[4, 0]]);
   });
 
+  /** The axes whose boxes are nearest to where a line begins and ends. */
+  const endsOf = (line: Element) => {
+    const [x, y, , , toX, toY] = line.querySelector("path[marker-end]")!.getAttribute("d")!.match(/-?[\d.]+/g)!.map(Number);
+    const boxes = [...document.querySelectorAll(".model-axis rect")].map((r) => ["x", "y", "width", "height"].map((k) => Number(r.getAttribute(k))));
+    const far = (i: number, [a, b]: number[]) => Math.hypot(boxes[i][0] + boxes[i][2] / 2 - a, boxes[i][1] + boxes[i][3] / 2 - b);
+    return [[x, y], [toX, toY]].map((end) => now.constructs[boxes.map((_, i) => i).sort((i, j) => far(i, end) - far(j, end))[0]].name);
+  };
+
+  it("points its thin arrows the other way in PLS-SEM where these axes make it up, and says so", () => {
+    render(<Page start={{ ...model([0, 1, 2], [[3, 4]]), kind: "pls" }} />);
+    expect(endsOf(thin("Trust")!)).toEqual(["Service", "Trust"]);
+    fireEvent.click(thin("Trust")!);
+    expect(screen.getByText(/^“Trust” is one of the axes that “Service” is made of\. .* What an axis is made of, and whether its axes make it up, is chosen in the list above\.$/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/These axes make it up/));
+    expect(thin("Trust")).toBeNull();
+    const up = button("Thin arrow: “Trust” helps to make up “Service”");
+    expect(endsOf(up)).toEqual(["Trust", "Service"]);
+    expect(endsOf(button("Arrow from “Service” to “Loyalty”"))).toEqual(["Service", "Loyalty"]);
+    fireEvent.click(up);
+    expect(screen.getByText(/^“Trust” is one of the axes that make up “Service”\. This thin arrow is no hypothesis/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn it" })).toBeNull();
+    fireEvent.click(document.querySelector("svg.path-diagram")!);
+    expect(screen.getByText(/A thin arrow goes to an axis from one that helps to make it up\.$/)).toBeTruthy();
+    draw("Service", "Trust");
+    expect(screen.getByText(/^“Trust” is one of the axes that make up “Service”\. The thin arrow between them says so/)).toBeTruthy();
+    // The tick is a change of the model like any other.
+    fireEvent.click(button("Undo"));
+    expect(now.constructs[3].formative).toBe(false);
+    expect(endsOf(thin("Trust")!)).toEqual(["Service", "Trust"]);
+  });
+
+  it("says what PLS-SEM leaves out for such a model, whatever is changed on the drawing", () => {
+    render(<Page start={{ ...model([0, 1], [[3, 4]]), kind: "pls" }} />);
+    const said = () => screen.queryByText(/the app does not compare two groups, predict new people, or rate importance and performance/);
+    draw("Ease", "Service");
+    expect([now.paths, said() !== null]).toEqual([[[3, 4], [2, 3]], true]);
+    fireEvent.click(button("Arrow from “Ease” to “Service”"));
+    fireEvent.click(button("Turn it"));
+    fireEvent.click(button("Take it away"));
+    expect([now.paths, said() !== null, now.constructs[3].parts]).toEqual([[[3, 4]], true, [0, 1]]);
+    // A thin arrow is the reason for the sentence, and no key and no button of the drawing takes it away.
+    fireEvent.click(thin("Trust")!);
+    thin("Trust")!.focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Delete" });
+    expect([now.constructs[3].parts, said() !== null]).toEqual([[0, 1], true]);
+    fireEvent.click(screen.getAllByLabelText(/This axis is made of other axes/).find((e) => (e as HTMLInputElement).checked)!);
+    expect(said()).toBeNull();
+    fireEvent.click(button("Undo"));
+    expect(said()).toBeTruthy();
+  });
+
   it("speaks Arabic too", () => {
     render(<Page start={model([0, 1, 2])} locale="ar" />);
     fireEvent.click(screen.getByRole("button", { name: "سهم رفيع: «Service» يتكوّن من «Trust»" }));
     expect(screen.getByText(/هذا السهم الرفيع ليس فرضية/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "اختر محاوره" })).toBeTruthy();
+    act(() => put({ kind: "pls", constructs: now.constructs.map((c) => (c.parts ? { ...c, formative: true } : c)) }));
+    fireEvent.click(screen.getByRole("button", { name: "سهم رفيع: «Trust» يساهم في تكوين «Service»" }));
+    expect(screen.getByText(/^«Trust» من المحاور التي تكوّن «Service»\. .* وهل محاوره هي التي تكوّنه، من القائمة بالأعلى\.$/)).toBeTruthy();
   });
 });

@@ -31,7 +31,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, and published studies.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published"], "slow": ["cfa", "fair", "miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "made1", "published"], "slow": ["cfa", "fair", "miss", "madepls"]}
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
 PORT = int(os.environ.get("COMPARE_PORT", "14900"))
 

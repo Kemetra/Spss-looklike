@@ -506,6 +506,46 @@
     "numbers": {"number": 87, "p": 15, "count": 1, "error": 32}
    }
   ],
+  "madepls": [
+   {
+    "files": ["made1", "made5"],
+    "numbers": {"number": 435, "error": 84, "interval": 168, "p": 43}
+   },
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 400, "error": 77, "interval": 154, "p": 38}
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 529, "error": 100, "interval": 200, "p": 51}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 318, "error": 62, "interval": 124, "p": 30}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 503, "error": 95, "interval": 190, "p": 48}
+   },
+   {
+    "files": ["made7"],
+    "numbers": {"number": 342, "error": 67, "interval": 134, "p": 33}
+   }
+  ],
+  "madeplsf": [
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 373, "error": 69, "interval": 138, "p": 35}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 292, "error": 55, "interval": 110, "p": 28}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 475, "error": 86, "interval": 172, "p": 44}
+   }
+  ],
   "madeway": [
    {
     "files": ["made1", "made5"],

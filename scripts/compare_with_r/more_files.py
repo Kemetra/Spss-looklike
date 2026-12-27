@@ -167,11 +167,11 @@ def make_made(r, i):
     return names, gaps(r, [list(row) for row in zip(*columns)], .01 * (i % 2 == 0))
 
 
-def made_model(i, names, outside):
+def made_model(i, names, outside, makes_up=False):
     """The axes in the order of the form; the one that is made of others has no items."""
     items = lambda axis: ["@" + n for n in names if n[0] == axis]
     parts = parts_of(i)
-    axes = [dict(name=p.upper(), items=items(p)) for p in parts] + [dict(name="H", items=[], parts=list(range(len(parts))))]
+    axes = [dict(name=p.upper(), items=items(p)) for p in parts] + [dict(name="H", items=[], parts=list(range(len(parts))), formative=makes_up)]
     if not outside: return dict(constructs=axes, paths=[])
     k = len(parts)
     return dict(constructs=axes + [dict(name="X", items=items("x")), dict(name="Y", items=items("y"))], paths=[[k + 1, k], [k, k + 2]] + ([[k + 1, k + 2]] if i % 2 else []))
@@ -206,7 +206,10 @@ def cases(name, code, names):
     if kind == "made":
         # Two parts and nothing else is a question without an answer.
         alone = {} if len(parts_of(i)) == 2 else dict(made=("sem", dict(structure=made_model(i, names, False))))
-        return dict(alone, madeway=("sem", dict(structure=made_model(i, names, True))))
+        # PLS-SEM: H as what its parts have in common, and in every second file as what they make up.
+        ways = dict(alone, madeway=("sem", dict(structure=made_model(i, names, True))), madepls=("pls", dict(structure=made_model(i, names, True))))
+        if i % 2 == 0: ways["madeplsf"] = ("pls", dict(structure=made_model(i, names, True, True)))
+        return ways
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))

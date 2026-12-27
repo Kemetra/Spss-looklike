@@ -1,6 +1,6 @@
-//! An axis that is made of other axes (a factor of the second order), with the numbers of lavaan 0.6-17
-//! on the same made-up answers. More files are compared by scripts/compare_with_r. Tests that need R are
-//! skipped without it.
+//! An axis that is made of other axes, with the numbers of lavaan 0.6-17 (a factor of the second order)
+//! and of plspm 0.6.0 (in two stages) on the same made-up answers. More files are compared by
+//! scripts/compare_with_r. Tests that need R are skipped without it.
 
 use serde_json::{json, Value};
 use thesis_studio_core::data_analysis::{
@@ -9,6 +9,15 @@ use thesis_studio_core::data_analysis::{
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::CoreResult;
+
+fn has_r() -> bool {
+    let found = find_rscript_executable(None).is_some();
+    if !found {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        eprintln!("SKIPPED: R is not installed");
+    }
+    found
+}
 
 /// Three items for each of A, B, C and Y. A, B and C share something, and Y follows from it.
 fn answers() -> Dataset {
@@ -46,19 +55,15 @@ fn model(
     analysis: &str,
     constructs: &[Value],
     paths: &[[usize; 2]],
-) -> Option<CoreResult<DataAnalysisResult>> {
-    let Some(r) = find_rscript_executable(None) else {
-        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
-        eprintln!("SKIPPED: R is not installed");
-        return None;
-    };
+    group: Option<&str>,
+) -> CoreResult<DataAnalysisResult> {
     let data = answers();
     let request: DataAnalysisRequest = serde_json::from_value(json!({
-        "token": data.summary.token, "analysis": analysis, "variables": [],
+        "token": data.summary.token, "analysis": analysis, "variables": [], "group": group,
         "structure": { "constructs": constructs, "paths": paths },
     }))
     .unwrap();
-    Some(run_analysis(&data, &request, &r))
+    run_analysis(&data, &request, &find_rscript_executable(None).unwrap())
 }
 
 /// `sem_parts:L5` is the table of the axis L5.
@@ -88,10 +93,10 @@ fn whole() -> Vec<Value> {
 
 #[test]
 fn an_axis_made_of_axes_has_the_numbers_of_lavaan() {
-    let Some(result) = model("sem", &whole(), &[[4, 3]]) else {
+    if !has_r() {
         return;
-    };
-    let result = result.unwrap();
+    }
+    let result = model("sem", &whole(), &[[4, 3]], None).unwrap();
     // lavaan searched on answers divided by 20, where its last digits stand still.
     let near = |table: &str, row: &str, col: &str, lavaan: f64| {
         let app = cell(&result, table, row, col);
@@ -156,29 +161,87 @@ fn an_axis_made_of_axes_has_the_numbers_of_lavaan() {
 
 #[test]
 fn three_parts_and_nothing_else_fit_as_well_as_the_parts_alone_and_that_is_said() {
+    if !has_r() {
+        return;
+    }
     let three = [
         axis("A", 1),
         axis("B", 4),
         axis("C", 7),
         made_of("H", &[0, 1, 2]),
     ];
-    let Some(result) = model("sem", &three, &[]) else {
-        return;
-    };
-    let result = result.unwrap();
+    let result = model("sem", &three, &[], None).unwrap();
     assert_eq!(cell(&result, "sem_test", "model", "df"), 24.0);
     assert!(result.notes.iter().any(|n| n.code == "parts_not_tested"));
 }
 
+/// plspm ran twice: with A, B and C in the place of H, and with their scores as its items.
+#[test]
+fn pls_goes_through_two_stages_with_the_numbers_of_plspm() {
+    if !has_r() {
+        return;
+    }
+    for (makes_up, path, r2, table, column, parts) in [
+        (
+            false,
+            0.570_162_048_2,
+            0.325_084_761_2,
+            "pls_loadings:L5",
+            "loading",
+            [0.800_455_559_4, 0.797_055_526_5, 0.827_281_842_7],
+        ),
+        (
+            true,
+            0.570_947_824_9,
+            0.325_981_418_8,
+            "pls_weights:L5",
+            "weight_b",
+            [0.320_701_911_6, 0.449_846_153_5, 0.462_867_797_3],
+        ),
+    ] {
+        let mut constructs = whole();
+        constructs[4]["formative"] = json!(makes_up);
+        let result = model("pls", &constructs, &[[4, 3]], None).unwrap();
+        let near = |table: &str, row: &str, col: &str, plspm: f64| {
+            let app = cell(&result, table, row, col);
+            assert!(
+                (app - plspm).abs() < 1e-6,
+                "{table} {row} {col}: {app}, plspm {plspm}"
+            );
+        };
+        near("pls_paths", "L5|L4", "b", path);
+        near("pls_r2", "L4", "r2", r2);
+        for (part, plspm) in ["L1", "L2", "L3"].iter().zip(parts) {
+            near(table, part, column, plspm);
+        }
+        // The items of a part have their loadings from the first stage, whatever H is.
+        near("pls_loadings:L1", "V1", "loading", 0.833_542_642_9);
+        // Every sample goes through both stages, so the parts have an interval too.
+        assert!(cell(&result, table, "L1", "boot_se") > 0.0);
+        // What needs the answers of new people, or two groups, is not worked out in two stages.
+        assert!(result.tables.iter().all(|t| t.id != "pls_predict"));
+    }
+}
+
+/// A group is chosen only where that is what is refused.
+fn group_of(code: &str) -> Option<&'static str> {
+    match code {
+        "parts_without_groups" | "parts_in_models_only" => Some("V7"),
+        _ => None,
+    }
+}
+
 #[test]
 fn models_that_cannot_be_answered_are_named_before_the_run() {
+    if !has_r() {
+        return;
+    }
     let [a, b, y] = [axis("A", 1), axis("B", 4), axis("Y", 10)];
     let c = axis("C", 7);
     let refused = |analysis: &str, constructs: &[Value], paths: &[[usize; 2]], code: &str| {
-        let Some(result) = model(analysis, constructs, paths) else {
-            return;
-        };
-        let error = result.unwrap_err().to_string();
+        let error = model(analysis, constructs, paths, group_of(code))
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(code), "{error}, and not {code}");
     };
     let two = made_of("H", &[0, 1]);
@@ -212,12 +275,11 @@ fn models_that_cannot_be_answered_are_named_before_the_run() {
         &[[0, 2]],
         "part_with_arrow",
     );
-    refused(
-        "pls",
-        &[a.clone(), b.clone(), y.clone(), two.clone()],
-        &[[3, 2]],
-        "parts_in_sem_only",
-    );
+    let in_pls = [a.clone(), b.clone(), y.clone(), two.clone()];
+    refused("pls", &in_pls, &[[3, 2]], "parts_without_groups");
+    // Nothing leads to the axis or from it, so PLS-SEM has nothing to find its weights by.
+    refused("pls", &in_pls, &[], "choose_columns");
+    refused("fairness", &in_pls, &[], "parts_in_models_only");
     // An older app does not know `parts`, and finds an axis without items.
     refused(
         "sem",

@@ -311,27 +311,29 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   const sem = kind === "sem" || fair;
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
+  /** With an axis that is made of axes, PLS-SEM works in two stages, without groups and without levels out of 100. */
+  const layered = kind === "pls" && constructs.some((c) => c.parts);
   const usable = constructs.map(({ parts: within, ...c }, i) => {
     const items = within ? [] : c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
-    const parts = kind === "sem" && within ? partsFor(constructs, i).filter((p) => within.includes(p)) : [];
-    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range, ...(parts.length > 0 && { parts }) };
+    const parts = !fair && within ? partsFor(constructs, i).filter((p) => within.includes(p)) : [];
+    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem || layered ? undefined : c.range, ...(parts.length > 0 && { parts }) };
   });
   const made = usable.filter((c) => c.parts);
   /** An arrow starts and ends at the axis that is made of them. */
   const parts = made.flatMap((c) => c.parts ?? []);
   const paths = fair ? [] : arrows.filter((ends) => !ends.some((i) => parts.includes(i)));
-  /** Two axes have one correlation, which cannot give two loadings unless the axis is tied to another one. */
-  const twoAlone = made.length === 1 && parts.length === 2 && usable.length === 3 ? made[0].name : "";
-  const elsewhere = kind === "sem" ? [] : constructs.filter((c) => c.parts).map((c) => c.name.trim());
+  /** Two axes have one correlation, which cannot give CB-SEM two loadings unless the axis is tied to another one. */
+  const twoAlone = sem && made.length === 1 && parts.length === 2 && usable.length === 3 ? made[0].name : "";
+  const elsewhere = !fair ? [] : constructs.filter((c) => c.parts).map((c) => c.name.trim());
   // Columns with two answers, or a few for `fairness`, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
     return real.length >= 2 && real.length <= (fair ? MAX_COMPARED : 2) && !taken.has(c.key);
   });
-  const group = (!sem || fair) && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const group = (!sem || fair) && !layered && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
   const unfinished = usable.some((c) => (c.items.length === 0 && (c.parts?.length ?? 0) < 2) || c.name === "");
-  const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
+  const alone = usable.filter((_, i) => !parts.includes(i) && !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
   // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
@@ -339,7 +341,7 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = fair ? usable.length > 0 && fewEqual.length === 0 && group !== "" : sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
-  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, parts, twoAlone, elsewhere, complete: enough && !unfinished && !sameName && !twoAlone };
+  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, parts, layered, twoAlone, elsewhere, complete: enough && !unfinished && !sameName && !twoAlone };
 }
 
 /** The choices without one construct. The arrows and the parts of the others keep their ends. */
