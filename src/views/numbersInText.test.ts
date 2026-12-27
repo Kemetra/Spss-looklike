@@ -237,6 +237,8 @@ const MARKED: [number, string, string][] = [
   [1, "correlations", "Trust correlated with commitment. Workload correlated with commitment as well (r = .453)."],
   [1, "correlations", "ارتبطت الثقة بالالتزام. وارتبط عبء العمل بالالتزام أيضًا (ر = 0.453)."],
   [1, "regression", "Workload was significant (B = .137, p < .001)."],
+  [1, "regression", "Trust predicted commitment. Workload had a significant positive effect on commitment, B = .476, t(116) = 5.93, p < .001."],
+  [1, "regression", "تنبأت الثقة بالالتزام. وكان لعبء العمل أثر دال في الالتزام (ب = 0.476، ت = 5.933)."],
 ];
 /** It stays open whose number it is, or the results do not know a name of the sentence. */
 const OPEN: [string, string][] = [
@@ -368,6 +370,12 @@ const RIGHT_BUT_OPEN: [string, string][] = [
   ["regression", "توقعت الفرضية الثانية أثرًا لعبء العمل في الالتزام (ب = 0.137) بدلالة 0.05، وقد رُفضت."],
   ["mediation", "Trust affects commitment in total by B = 0.500. Workload takes little of it, so the direct effect is B = 0.475."],
   ["partial", "Trust and commitment were related. Workload did not account for that relation (r = .482)."],
+  ["ancova", "The adjusted means of commitment differed by study year. Trust was used as a covariate, F(2, 116) = 5.38, p = .006."],
+  ["ancova", "The years differed in commitment. Trust had been held constant, F(2, 116) = 5.38, p = .006."],
+  ["regression", "The effect of trust on commitment was tested. Workload did not change the result (B = .476, p < .001)."],
+  ["regression", "Trust predicted commitment. Workload was in the same model (B = .476, p < .001)."],
+  ["regression", "تؤثر الثقة في الالتزام. ولم يؤثر عبء العمل في النتيجة (ب = 0.476، الدلالة = 0.000)."],
+  ["regression", "تنبأت الثقة بالالتزام. وكان عبء العمل متغيرًا ضابطًا (ب = 0.476)."],
 ];
 /** The results of a whole study, saved side by side. */
 const STUDY = ["descriptives", "welch", "anova", "kruskal", "mann_whitney", "correlation", "correlations", "partial", "regression", "mediation", "moderation", "two_way", "ancova", "paired", "repeated", "before_after_groups", "steps"].join(",");

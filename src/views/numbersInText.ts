@@ -172,6 +172,9 @@ const ASIDE = /(?<!\p{L})(?:unlike|than|when|if|once|beyond|given|besides|(?:tog
 /** What follows a number and says whose it is: "r = .51 between trust and commitment", "ب = 0.48 للثقة". */
 const TAIL = /^[\s)\]"”»]*(?:(?:for|of|in|between|among|with|on|by)\s|(?:من|بين|في|لدي|عند|مع)\s|ل(?!ا\s|م\s|ن\s|كن|ان|ذلك|ذا|يس))/u;
 const TIED = /^\s(?:with|who had|having|whose)\s(?!.*coefficient)[^,;]{0,40}$/;
+/** After a name that only stands in the same model, or acts on a number that was told of before: "workload did not change the effect". */
+const IN_PASSING =
+  /\b(?:controls?|controlled|covariates?|constant|mediat(?:or|ed?s?)|moderat(?:or|ed?s?)|second factor|removed|taken (?:into|out)|partialled|(?:in|part of) the (?:same )?(?:model|equation|regression|analysis))\b|\bthe (?:effects?|results?|coefficient|difference|relation|relationship|correlation|association|slope|findings?|picture|estimate)\b|ضابط|مصاحب|ثابت|وسيط|معدل|(?:في|ضمن) (?:ال)?(?:نموذج|معادله|تحليل)|(?<!\p{L})ال(?:نتيجه|نتائج|اثر|تاثير|معامل|فرق|فروق|علاقه|ارتباط)(?!\p{L})/u;
 const OPENING = /[,،;؛:.(]/;
 
 /** Sentences about the assumptions of a test. */
@@ -200,6 +203,8 @@ interface Near {
   others: Set<string>;
   /** Those that their statement is about, and that do not only stand beside it: "next to workload". */
   leading: Set<string>;
+  /** One of them only stands in the same model. */
+  passing: boolean;
   /** Every name since the number before, also those of another statement. */
   since: Set<string>;
   /** Those of the names that stand after the number. */
@@ -290,14 +295,15 @@ function groupsIn(read: string, equations: Equation[], { mentions, strange, divi
     const isTied = nearest && isAside(nearest) && TIED.test(read.slice(nearest.to, from));
     const own = isTied ? [nearest] : all.filter((m) => m.strength !== "loose" && !isAside(m));
     const odd = strange.some((t) => (inside(t, [begin, from]) && !isAside(t)) || isAfter(t));
+    const isPassing = (m: Mention) => m.to <= from && IN_PASSING.test(read.slice(m.to, from));
     const leading = own.filter((m) => {
       const at = Math.max(begin, ...[...read.slice(begin, m.from).matchAll(/[,،:;؛(]/g)].map((c) => begin + c.index + 1));
       const lead = own.find((x) => x.from >= at)!;
-      return m.from >= from || isLeading(read.slice(at, lead.from));
+      return m.from >= from || (isLeading(read.slice(at, lead.from)) && !isPassing(m));
     });
     // "Unlike trust (B = 0.48), workload …"
     const said = own.length === 0 && !odd ? all.filter((m) => m.strength !== "loose") : own;
-    return { equations: block, before: gap, near: { names: idsOf(said), others: idsOf(all), leading: idsOf(leading), since: idsOf(mentions.filter((m) => inside(m, [gapAt, from]))), after: idsOf(own.filter(isAfter)), onto: idsOf(own.filter((m) => ACTS_ON.test(read.slice(0, m.from)))), by: idsOf(own.filter((m) => ACTED_ON_BY.test(read.slice(0, m.from)))), strange: odd, unknown: strange.length > 0 || dividing.length > 0, full: said.every((m) => m.strength === "full"), unread: /[=<>]/.test(read.slice(begin, from)) } };
+    return { equations: block, before: gap, near: { names: idsOf(said), others: idsOf(all), leading: idsOf(leading), passing: own.some(isPassing), since: idsOf(mentions.filter((m) => inside(m, [gapAt, from]))), after: idsOf(own.filter(isAfter)), onto: idsOf(own.filter((m) => ACTS_ON.test(read.slice(0, m.from)))), by: idsOf(own.filter((m) => ACTED_ON_BY.test(read.slice(0, m.from)))), strange: odd, unknown: strange.length > 0 || dividing.length > 0, full: said.every((m) => m.strength === "full"), unread: /[=<>]/.test(read.slice(begin, from)) } };
   });
 }
 /** "trust, workload, and age": the comma ends no statement. */
@@ -554,7 +560,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isHere = (p: Owned) => isWithin(near.names, p.all) || p.ways.some((w) => isWithin(w, at));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
     // The same p comes from many tests by chance.
-    if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere)) return { e, state: "differs", now: one, owner, names: [...near.names] };
+    if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
     return { e, state: "unknown", owner, found: cells.some((c) => c.statistic === e.statistic && isNumber(e, c.value)), ...(!owner && one && !nearAssumption && { now: one, names: [...near.names] }) };
   }
 }
