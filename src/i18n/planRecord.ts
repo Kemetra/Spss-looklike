@@ -68,10 +68,11 @@ const en = {
   claudeApp: "the Claude app",
   /** For the thesis, so nothing here speaks to the person. */
   chapter: {
-    locked: (when: string, print: string) => `The analyses were fixed in a plan on ${when}, before any test of these data. SHA-256 of the plan: ${print}.`,
+    locked: (when: string) => `The analyses were fixed in a plan on ${when}, before any test of these data.`,
     late: (when: string) => `This analysis was approved on ${when}, after other tests of the same data.`,
     changed: (when: string, what: string) => `This analysis differs from the plan of ${when}: ${what}.`,
     exploratory: "This analysis was not in the plan, so its result is exploratory.",
+    before: "This analysis was run before the plan of the analyses was approved.",
   },
   and: "; ",
 };
@@ -130,10 +131,11 @@ const ar: typeof en = {
   },
   claudeApp: "تطبيق Claude",
   chapter: {
-    locked: (when, print) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات. بصمة الخطة (SHA-256): ${print}.`,
+    locked: (when) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
     late: (when) => `اعتُمد هذا التحليل بتاريخ ${when}، بعد اختبارات أخرى على البيانات نفسها.`,
     changed: (when, what) => `يختلف هذا التحليل عن الخطة المعتمدة بتاريخ ${when}: ${what}.`,
     exploratory: "لم يكن هذا التحليل في الخطة، لذلك تُعد نتيجته استكشافية.",
+    before: "أُجري هذا التحليل قبل اعتماد خطة التحليلات.",
   },
   and: "؛ ",
 };

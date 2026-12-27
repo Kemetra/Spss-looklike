@@ -6,9 +6,11 @@ import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
 import { disagreeing, isLimited, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { laterChanges } from "./chapterLater";
+import { besidePlan, lockedOn } from "./chapterPlan";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import type { PlansNow } from "./plansNow";
 import { beforeNames } from "./publication";
 import { LONGEST, columnsIn } from "./resultNames";
 import { inThesisVoice } from "./thesisVoice";
@@ -115,8 +117,15 @@ interface Count {
 /** The report of each result, which does not change while the person writes in the chapter. */
 const reports = new WeakMap<DataAnalysisResult, { look: Look; locale: Locale; report: AnalysisReport }>();
 
+/** What the thesis knows of its locked plans, and what a name in the file is called in the language of the chapter. */
+export interface Planned {
+  standing: PlansNow["standing"];
+  called: (name: string) => string;
+}
+const NOT_PLANNED: Planned = { standing: () => null, called: (name) => name };
+
 /** The results chapter as Word receives it and the page shows it. Every number comes from a saved result. */
-export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale): AnalysisReport {
+export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, planned = NOT_PLANNED): AnalysisReport {
   // The numbers are written as the look that is chosen now says.
   const now = getLook();
   const reportOf: ReportOf = (r) => {
@@ -126,13 +135,13 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     reports.set(r, { look: now, locale, report });
     return report;
   };
-  const write = (before: Count) => writeChapter(chapter, items, look, locale, reportOf, before);
+  const write = (before: Count) => writeChapter(chapter, items, look, locale, reportOf, before, planned);
   // The text names tables at the end, whose numbers are known only once all the others are counted.
   const first = write({ tables: 0, figures: 0 });
   return (first.more ? write(first.count) : first).report;
 }
 
-function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, reportOf: ReportOf, end: Count): { report: AnalysisReport; count: Count; more: boolean } {
+function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, reportOf: ReportOf, end: Count, { standing, called }: Planned): { report: AnalysisReport; count: Count; more: boolean } {
   const d = documentText(locale, chapter.feminine);
   const comma = locale === "ar" ? "، " : ", ";
   const voice = (text: string) => keepTogether(inThesisVoice(text, locale));
@@ -240,6 +249,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     tests.forEach((name) => say(`• ${name}.`));
     const many = testedTogether(parts);
     if (parts.length > 0) say(many > 0 ? `${d.level} ${d.many(many)}` : d.level);
+    lockedOn(parts.flatMap(({ linked }) => linked.map((l) => l.item)), standing, locale).forEach((sentence) => say(sentence));
   }
 
   if (before.length > 0) {
@@ -299,6 +309,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       else if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
       const planned = plannedFor(chapter, item, locale);
       if (planned) say(d.planned(planned));
+      say(besidePlan(item, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called));
       if (item.why?.trim()) say(d.why(item.why.trim()));
       shown.put();
       // The sentences about pairs are chosen for this hypothesis. The others describe the whole result, so they stand once.
