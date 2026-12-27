@@ -11,6 +11,7 @@ export type AnalysisKind =
   | "pls"
   | "sem"
   | "fairness"
+  | "method_bias"
   | "theories"
   | "repeated"
   | "association"
@@ -436,6 +437,16 @@ export interface Details {
   contrasts?: boolean;
   /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
   shape?: boolean;
+  /** The models: how sure the intervals are, in percent, when it is not 95. */
+  level?: number;
+  /** The models: bootstrap intervals corrected for bias, not those of the percentiles. */
+  corrected?: boolean;
+  /** The models: where the drawing of samples starts, when it is not the start of the app. */
+  seed?: number;
+  /** PLS-SEM: tests to one side, with the intervals that go with them. */
+  oneSided?: boolean;
+  /** PLS-SEM: the factor weighting scheme, not the path weighting scheme. */
+  factorScheme?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */

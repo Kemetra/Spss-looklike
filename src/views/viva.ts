@@ -1,3 +1,5 @@
+import { biasChecks } from "./biasReport";
+import { intervalDecides, sayLevel } from "./chosenSettings";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
@@ -99,10 +101,10 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     }
     out.push({ id, topic, ask, evidence, cover });
   };
-  const from = (item: AnalysisItem, text: string): Piece => ({ item, text });
+  const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
   const said = (f: Finding) => `${f.label}: ${f.stat}`;
   /** The person's own reason stands before the numbers of the entry. */
-  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [from(i, L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`))] : []);
+  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
   const main = (i: AnalysisItem) => findingsOf(i.result, locale).filter((f) => f.main);
 
   /** One question about a choice, with evidence from every entry that made it. */
@@ -414,14 +416,18 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     stats,
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],
   );
+  const throughOthers = (r: DataAnalysisResult) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r);
+  // Only PLS-SEM has a p for each route, and it decides when the interval has another level.
+  const byP = used.filter((i) => throughOthers(i.result)).map((i) => i.result.analysis === "pls" && !intervalDecides(i.result));
   method(
     "indirect",
-    (r) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r),
+    throughOthers,
     L("How did you test the indirect relationship, and can one round of answers show it?", "كيف اختبرت العلاقة غير المباشرة؟ وهل تكفي إجابات جُمعت مرة واحدة لإظهارها؟"),
     (i) => findingsOf(i.result, locale).filter((f) => f.key.startsWith("indirect:")).map(said),
     [
       L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي."),
-      L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار."),
+      ...(byP.every(Boolean) ? [] : [L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار.")]),
+      ...(byP.some(Boolean) ? [L("In PLS-SEM the interval has another level than the test, so p below .05 is the evidence of the route.", `في ${ltr("PLS-SEM")} مستوى فترة الثقة مختلف عن مستوى الاختبار، لذلك فالدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}.`)] : []),
       L("The order of the variables comes from theory. Answers collected once cannot show what comes first.", "ترتيب المتغيرات مصدره النظرية، والإجابات التي جُمعت مرة واحدة لا تبين أيها يأتي أولًا."),
     ],
   );
@@ -454,6 +460,20 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("The aim: explaining and predicting the outcome, or testing a whole theory against the data.", "الهدف: تفسير النتيجة وتوقعها، أم اختبار نظرية كاملة أمام البيانات."),
       L("How each axis is formed from its items.", "كيف يتكون كل محور من فقراته."),
       L("A small sample alone is not a good reason.", "صغر العينة وحده ليس سببًا كافيًا."),
+    ],
+  );
+  method(
+    "method_bias",
+    kind("method_bias"),
+    L("The same people answered everything at one time. Could that alone explain your relationships?", "نفس الأشخاص أجابوا عن كل شيء في وقت واحد. هل يمكن أن يفسر هذا وحده العلاقات؟"),
+    ({ result }) => {
+      const { share, overlap } = biasChecks(result);
+      return [named(L("Held by one factor", "ما يفسره عامل واحد"), share === null ? null : `${num("percent", share)}%`), overlap ? is("VIF", "vif", overlap.value) : null];
+    },
+    [
+      L("What was done in the design: another source, time between the parts, different forms of answer.", "ما تم في التصميم: مصدر آخر، أو وقت بين الأجزاء، أو أشكال مختلفة للإجابة."),
+      L("These checks can pass while the bias is strong.", "قد تمر النتيجة من هذه الفحوص مع وجود تحيز قوي."),
+      L("How strong the bias would have to be to explain the weakest relationship.", "قوة التحيز التي تكفي لتفسير أضعف علاقة."),
     ],
   );
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
@@ -1143,6 +1163,11 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     const { kind: decision } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
+    /** The level that the results behind this hypothesis have. With two different ones no number is named. */
+    const shown = (words: string) => {
+      const said = [...new Set(linked.map((l) => sayLevel(words, l.item.result)))];
+      return said.length > 1 ? L("Which values are still possible: the confidence interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة تعرضها.") : (said[0] ?? words);
+    };
     const numbers = linked.flatMap((l) => l.chosen.map((f) => from(l.item, said(f))));
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => from(l.item, s)));
     tests += numbers.length;
@@ -1165,7 +1190,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     if (decision === "unsupported" || decision === "not_rejected") {
       add("hypothesis", `${id}:nothing`, L(`There was no sufficient evidence in the test of ${text}. Does that mean that there is nothing there?`, `لم توجد أدلة كافية عند اختبار ${text}. هل يعني هذا أنه لا يوجد شيء؟`), [...numbers, ...size], [
         L("No. Lack of evidence is not evidence of absence.", "لا. عدم كفاية الأدلة ليس دليلًا على عدم الوجود."),
-        L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها."),
+        shown(L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها.")),
         L("Possible reasons: the size of the sample, the measurement, or a small or absent difference.", "أسباب محتملة: حجم العينة، أو القياس، أو أن الفرق صغير أو غير موجود."),
       ]);
     }

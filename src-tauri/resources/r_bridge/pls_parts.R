@@ -113,16 +113,16 @@ pls_inner_measures <- function(up, samples) {
   R <- up$given
   inner <- unlist(up$made$parts, use.names = FALSE)
   at <- function(piece) which(up$kind == piece)
-  interval <- function(x) {
-    ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  interval <- function(x, value) {
+    ci <- boot_ends(x, value)
     list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   tested <- function(x, value) {
-    ci <- interval(x)
+    ci <- interval(x, value)
     # The loading of a single item is 1 and has nothing to test.
     if (ci$boot_se < 1e-10) return(list(boot_se = NA_real_, t = NA_real_, p = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
     t <- value / ci$boot_se
-    append(ci, list(t = t, p = 2 * pnorm(-abs(t))), after = 1L)
+    append(ci, list(t = t, p = SIDES * pnorm(-abs(t))), after = 1L)
   }
   for (l in up$measured) {
     b <- m$items[[l]]

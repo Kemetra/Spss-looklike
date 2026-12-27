@@ -7,9 +7,11 @@
  * (docs/VERIFICATION-MATRIX.md), so they are marked and not taken away. No number changes here.
  */
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { intervalPercent } from "./chosenSettings";
 
 type Pair = readonly [en: string, ar: string];
-const UNSURE_FROM = 0.025;
+/** The share that an interval leaves out at one end. */
+const unsureFrom = (result: DataAnalysisResult) => (100 - intervalPercent(result)) / 200;
 export const UNSURE: Pair = ["Unsure: ", "غير مؤكدة: "];
 
 export interface LostSamples {
@@ -19,10 +21,11 @@ export interface LostSamples {
   unsure: boolean;
 }
 
-export function lostSamples({ notes }: DataAnalysisResult): LostSamples | null {
+export function lostSamples(result: DataAnalysisResult): LostSamples | null {
+  const { notes } = result;
   const count = (code: string) => Number(notes.find((n) => n.code === code)?.detail.key ?? 0);
   const [asked, lost] = [count("boot_samples"), count("boot_dropped")];
-  return asked > 0 && lost > 0 ? { asked, lost, used: asked - lost, unsure: lost / asked > UNSURE_FROM } : null;
+  return asked > 0 && lost > 0 ? { asked, lost, used: asked - lost, unsure: lost / asked > unsureFrom(result) } : null;
 }
 
 export const isUnsure = (result: DataAnalysisResult, column: string) => /^boot_(low|high)$/.test(column) && lostSamples(result)?.unsure === true;

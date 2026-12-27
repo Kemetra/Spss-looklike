@@ -120,7 +120,7 @@ export const StructurePicker: React.FC<{
       <fieldset className="da-field stack">
         <legend className="field-label">{s.constructs}</legend>
         <p className="sheet-meta">{s.constructsHint}</p>
-        {form.sem && <p className="sheet-meta">{form.fair ? s.fairItems : s.itemsNeeded}</p>}
+        {form.sem && <p className="sheet-meta">{form.bias ? s.biasItems : form.fair ? s.fairItems : s.itemsNeeded}</p>}
         {constructs.map((c, i) => {
           const items = form.constructs[i].items;
           return (
@@ -243,7 +243,7 @@ export const StructurePicker: React.FC<{
         )}
       </fieldset>
 
-      {!form.fair && ends.length > 1 && (
+      {!form.fair && !form.bias && ends.length > 1 && (
         <fieldset className="da-field stack">
           <legend className="field-label">{s.arrows}</legend>
           <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
@@ -273,7 +273,7 @@ export const StructurePicker: React.FC<{
 
       {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
 
-      {form.sem && <ItemPairs form={form} change={(errors) => change({ errors })} />}
+      {form.sem && !form.bias && <ItemPairs form={form} change={(errors) => change({ errors })} />}
 
       {form.fair && (
         <div className="da-field stack">
@@ -328,7 +328,7 @@ export const StructurePicker: React.FC<{
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{form.layered ? s.partsUnfinished : s.unfinished}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
-      {!form.fair && paths.length > 0 && (
+      {!form.fair && !form.bias && paths.length > 0 && (
         <figure className="da-figure" aria-label={t.model.preview}>
           <StructureDiagram constructs={ends.map((i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from: ends.indexOf(from), to: ends.indexOf(to), text: "", clear: true }))} moderations={form.moderations.map((m) => m.map((i) => ends.indexOf(i))).map(([from, by, to]) => ({ from, by, to, text: "", clear: true }))} label={t.model.preview} />
         </figure>

@@ -273,7 +273,9 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
     );
   }
   if (find("pls_power")) {
-    const sides = byNewRules(result)
+    const sides = result.details?.oneSided
+      ? [", for a test to one side, as chosen for this result", "، لاختبار من اتجاه واحد كما اختير لهذه النتيجة"]
+      : byNewRules(result)
       ? [", for tests to both sides like all the tests here. SmartPLS prints the numbers for one side, which are smaller: its 5% level is the 10% level of a test to both sides", "، لاختبار من الاتجاهين مثل كل الاختبارات هنا. برنامج SmartPLS يعرض أرقام الاتجاه الواحد، وهي أقل: مستوى 5% فيه يساوي مستوى 10% في اختبار الاتجاهين"]
       : [", for a test to one side", "، لاختبار من اتجاه واحد"];
     note(

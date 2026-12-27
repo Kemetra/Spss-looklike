@@ -107,6 +107,11 @@ const tool: Question = {
       next: { kind: "fairness", why: ["If a question means something else to one group, a difference in averages says little. This checks it first.", "إذا فهمت إحدى المجموعتين سؤالًا بمعنى آخر، فالفرق بين المتوسطات لا يدل على الكثير. هذا التحليل يفحص ذلك أولًا."] },
     },
     {
+      text: ["Whether one way of answering stands behind everything", "هل طريقة الإجابة الواحدة وراء كل النتائج؟"],
+      example: ["The same people answered all the axes at one time", "نفس الأشخاص أجابوا عن كل المحاور في وقت واحد"],
+      next: { kind: "method_bias", why: ["It does Harman's test and looks at the overlap of the axes (common-method bias), and says how much these checks can miss.", "يحسب اختبار هارمان وتداخل المحاور (تحيز الطريقة المشتركة)، ويوضح ما قد لا تكشفه هذه الفحوص."] },
+    },
+    {
       text: ["What experts think of the items", "رأي الخبراء في الفقرات"],
       example: ["Eight professors marked each item as suitable or not", "ثمانية أساتذة حكموا على كل فقرة: مناسبة أم لا"],
       next: { kind: "raters", set: { rating: "experts" }, why: ["It counts how many experts found each item suitable, and compares that with guessing (content validity).", "يعد من وجد كل فقرة مناسبة من الخبراء، ويقارن ذلك بالتخمين (صدق المحتوى)."] },

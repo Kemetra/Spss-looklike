@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import { ModelExplorer } from "../components/model/ModelExplorer";
 import { placeChanges } from "../components/model/layout";
 import { StructureDiagram } from "../components/StructureDiagram";
 import { I18nProvider } from "../i18n";
@@ -66,6 +67,23 @@ describe("an axis that changes an arrow", () => {
     expect(now.paths).toEqual([[0, 2], [1, 2]]);
     fireEvent.click(screen.getByRole("button", { name: /^Remove .*Support × Ease/ }));
     expect(now.moderations).toEqual([]);
+  });
+
+  it("goes by its p and names the level when its interval has another one", () => {
+    // p says yes and the interval holds zero.
+    const wide = { ...result(0.05, 0.03), details: { level: 99 } } as DataAnalysisResult;
+    const report = buildReport(wide, "en");
+    expect(JSON.stringify([report, findingsOf(wide, "en")])).not.toContain("95%");
+    render(
+      <I18nProvider initialLocale="en">
+        <ModelExplorer view={modelView(wide, report)!} name="A model" />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Support.*Ease.*: 0\.05|Ease.*Support.*: 0\.05/ }));
+    const panel = screen.getByRole("complementary").textContent!;
+    expect(panel).toContain("There is evidence that the coefficient of the arrow rises");
+    expect(panel).toContain("99% CI");
+    expect(panel).not.toContain("do not agree");
   });
 
   it("is said, drawn and named in the report", () => {
