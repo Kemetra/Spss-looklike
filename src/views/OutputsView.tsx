@@ -8,6 +8,7 @@ import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { RText } from "../components/RText";
 import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
@@ -35,6 +36,7 @@ import { NextSteps } from "../components/NextSteps";
 import { isLinked } from "./chapter";
 import type { StepPage } from "./nextSteps";
 import type { useTheses } from "./useTheses";
+import "../styles/blocks.css";
 import "../styles/ease.css";
 import { OldMark, OldNumbers } from "../components/OldNumbers";
 import { RepeatPanel } from "./RepeatPanel";
@@ -223,14 +225,9 @@ export const OutputsView: React.FC<{
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
-    <div className="stack stack-page">
+    <div className="stack stack-page blocks">
       {/* The menu names the page already, so with results on it the title is only for a screen reader. */}
-      <div className={items.length > 0 ? "sr-only" : "page-header"}>
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+      {items.length > 0 ? <h1 className="sr-only">{t.title}</h1> : <PageHeader title={t.title} subtitle={t.subtitle} />}
 
       {error !== null && !theses.notice?.failed && (
         <p className="callout callout-err" role="alert">

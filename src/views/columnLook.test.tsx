@@ -23,7 +23,7 @@ const about = [
   { key: "V2", name: "Hours", kind: "numeric", distinct: 30 },
   { key: "V3", name: "Town", kind: "text", distinct: 3 },
   { key: "V4", name: "Own words", kind: "text", distinct: 40 },
-] as DataColumn[];
+].map((c) => ({ valid: 40, missing: 2, answers: [], suspectCodes: [], ...c })) as unknown as DataColumn[];
 const names = (l: ColumnsLook) => l.columns.map((c) => about.find((a) => a.key === c.key)!.name);
 const shown = (l: ColumnsLook, locale: "en" | "ar" = "en") => shownLook(l, about, names(l), locale);
 

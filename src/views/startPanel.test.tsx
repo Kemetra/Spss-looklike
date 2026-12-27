@@ -29,3 +29,8 @@ it("says what to do with a folder that is not ready", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Demo: X" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/last button|آخر زر/);
 });
+
+it("has one strong button", () => {
+  const { container } = show();
+  expect(container.querySelectorAll(".btn-primary")).toHaveLength(1);
+});

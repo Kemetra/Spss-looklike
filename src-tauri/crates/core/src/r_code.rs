@@ -5,10 +5,10 @@
 //! numbers itself. Common analyses have a script written to be read (`resources/r_code`); the others,
 //! and a readable script that misses a number, carry the app's own functions.
 
+use crate::analysis_run::{run_for_file, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT};
 use crate::data_analysis::{
-    axis, is_left_out, is_reversed, is_total, run_analysis, run_for_file, script_args,
-    AnalysisKind, DataAnalysisRequest, DataAnalysisResult, WorkDir, PARTS, RUN_PREFIX, SCRIPT,
-    SEM_TIME_LIMIT,
+    axis, is_left_out, is_reversed, is_total, run_analysis, script_args, AnalysisKind,
+    DataAnalysisRequest, DataAnalysisResult, PARTS, SCRIPT,
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};

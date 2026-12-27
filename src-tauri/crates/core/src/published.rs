@@ -1,9 +1,10 @@
 //! Checks and analyses of numbers that the person typed from the tables of a published study.
 //! No data file is involved. R computes every number; the typed names never reach it.
 
+use crate::analysis_run::{run_script, WorkDir, RUN_PREFIX, TIME_LIMIT};
 use crate::data_analysis::{
-    add_cell, fill_rows, run_script, AnalysisKind, CorrelationMethod, DataAnalysisResult,
-    ResultLabel, ResultNote, WorkDir, RUN_PREFIX, TIME_LIMIT,
+    add_cell, fill_rows, AnalysisKind, CorrelationMethod, DataAnalysisResult, ResultLabel,
+    ResultNote,
 };
 use crate::error::{CoreError, CoreResult};
 use serde::Deserialize;

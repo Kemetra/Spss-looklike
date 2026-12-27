@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
+import { Check, CircleHelp, CircleX, Clock, LoaderCircle, Minus, Play, Undo2, type LucideIcon } from "lucide-react";
 import { describingLines } from "../components/ChapterNeeds";
 import { PlanSays, PlannedMethods } from "../components/PlannedMethods";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
 import { Mixed, NameOption } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
@@ -24,6 +25,14 @@ import { NumberQuestions } from "./StepQuestions";
 import { analysesIn, formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
 import type { OutputItem } from "./outputs";
 import type { MapSession, ThesisMap } from "./useThesisMap";
+
+/** A state in words, with its icon. */
+const State: React.FC<{ icon: LucideIcon; className?: string; children: React.ReactNode }> = ({ icon: Icon, className = "tm-muted", children }) => (
+  <span className={`tm-state ${className}`}>
+    <Icon size={15} aria-hidden="true" />
+    <span>{children}</span>
+  </span>
+);
 
 /** The columns of the steps: axes filled, plain columns outlined. */
 const Chips: React.FC<{ data: DatasetSummary; steps: MapStep[] }> = ({ data, steps }) => {
@@ -109,7 +118,7 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
   const chips = [...new Set(list.flatMap((d) => d.names))].map((name) => ({ name, axis: isAxis(name) }));
   const stateOf = (steps: MapStep[]) => {
     const failed = steps.find((s) => s.state === "failed");
-    if (failed) return <span className="tm-failed">{`${m.failed}: ${explainError(failed.error, locale)}`}</span>;
+    if (failed) return <State icon={CircleX} className="tm-failed">{`${m.failed}: ${explainError(failed.error, locale)}`}</State>;
     const done = steps.filter((s) => s.state === "done").length;
     if (done === steps.length)
       return (
@@ -123,7 +132,7 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
           <LoaderCircle size={16} aria-hidden="true" /> {steps.length > 1 ? t.finished(done, steps.length) : m.running}
         </span>
       );
-    return <span className="tm-muted">{done > 0 ? t.finished(done, steps.length) : m.next}</span>;
+    return <State icon={Clock}>{done > 0 ? t.finished(done, steps.length) : m.next}</State>;
   };
   return (
     <div role="rowgroup" className="tm-row tm-before">
@@ -157,7 +166,7 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
               ))}
             </div>
             <div role="cell" className="tm-states" aria-live={open ? undefined : "polite"}>
-              {open && <span className="tm-muted">{m.waits}</span>}
+              {open && <State icon={Clock}>{m.waits}</State>}
               {(open ? [] : describingLines(list, locale)).map(({ kind }) => (
                 <div key={kind}>{stateOf(list.filter((d) => d.kind === kind).map((d) => d.step))}</div>
               ))}
@@ -250,17 +259,18 @@ export const MapBoard: React.FC<{
       const about = step.alone && keysOf(step.alone.choices).flatMap((k) => data.columns.filter((c) => c.key === k).map((c) => c.name));
       return item?.kind === "analysis" ? <MiniResult result={item.result} about={about} /> : <Check size={16} aria-hidden="true" />;
     }
-    if (step.state === "failed") return <span className="tm-failed">{`${t.failed}: ${explainError(step.error, locale)}`}</span>;
+    if (step.state === "failed") return <State icon={CircleX} className="tm-failed">{`${t.failed}: ${explainError(step.error, locale)}`}</State>;
     if (step.state === "running")
       return (
         <span className="tm-running">
           <LoaderCircle size={16} aria-hidden="true" /> {t.running}
         </span>
       );
-    if (!open) return <span className="tm-muted">{t.next}</span>;
-    if (shared.some((s) => s.answer === null && s.outcome === step.choices.outcome && step.choices.kind === "regression")) return <span className="tm-muted">{t.waitsAnswer}</span>;
+    if (!open) return <State icon={Clock}>{t.next}</State>;
+    if (shared.some((s) => s.answer === null && s.outcome === step.choices.outcome && step.choices.kind === "regression")) return <State icon={CircleHelp}>{t.waitsAnswer}</State>;
     const fits = isReady(data, step, answers);
-    return <span className="tm-muted">{fits ? t.waits : answers.once === false || !waiting ? t.cannot : t.waitsAnswer}</span>;
+    if (fits) return <State icon={Clock}>{t.waits}</State>;
+    return answers.once === false || !waiting ? <State icon={CircleX}>{t.cannot}</State> : <State icon={CircleHelp}>{t.waitsAnswer}</State>;
   };
 
   const lane = (row: MapRow) => {
@@ -354,14 +364,14 @@ export const MapBoard: React.FC<{
 
   return (
     <div className="stack stack-page tm-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{thesisMapText[locale].title}</h1>
-          <p className="page-subtitle" role="status">
+      <PageHeader
+        title={thesisMapText[locale].title}
+        subtitle={
+          <span role="status">
             {t.summary(rows.length, whole.length, asked.filter((n) => n.key === undefined).length)} {open && waiting && t.questionsLeft(questions!.open)}
-          </p>
-        </div>
-        {open ? (
+          </span>
+        }
+        actions={open ? (
           <button type="button" className="btn btn-primary btn-large" disabled={busy || session.busy !== null || stale || waiting || ready.length === 0} onClick={approve}>
             <Play size={17} aria-hidden="true" />
             {t.approve(count && count + session.before.length)}
@@ -371,7 +381,7 @@ export const MapBoard: React.FC<{
             {map.state === "running" ? t.stop : t.restart}
           </button>
         )}
-      </div>
+      />
 
       {(session.error ?? notSettled) !== null && (
         <p className="callout callout-err" role="alert">

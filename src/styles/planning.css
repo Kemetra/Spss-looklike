@@ -25,9 +25,21 @@
 
 .pl-axis {
   margin: 0;
+  min-width: 0;
   padding: var(--sp-4);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface-paper);
+}
+
+.pl-axis > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 0;
+}
+
+.qn-card .pl-axis {
+  background: var(--surface-subtle);
 }
 
 .pl-axis .da-field {
@@ -42,6 +54,7 @@
 
 .qn-list > li > .qn-card {
   flex: 1 1 100%;
+  padding-inline: 0;
 }
 
 .pl-match {
@@ -140,7 +153,9 @@
   display: flex;
   gap: var(--sp-3);
   justify-content: space-between;
-  padding-block-end: var(--sp-2);
+  padding: var(--sp-2) 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
 }
 
 /* The responses of an open questionnaire */

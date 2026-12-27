@@ -39,17 +39,6 @@
   align-items: end;
 }
 
-.words-unused {
-  display: grid;
-  gap: var(--sp-2);
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.words-unused li {
-  display: flex;
-  gap: var(--sp-3);
-  align-items: center;
+.words-unused > li {
   justify-content: space-between;
 }

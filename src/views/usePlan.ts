@@ -110,9 +110,10 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
 
   return {
     plan, propose, editStep, answer, isReady, ready, approve,
-    /** The step that runs is finished first. */
+    /** Ends the step that runs, and does not begin the ones after it. */
     stop: () => {
       stopping.current = true;
+      void session.stop().catch(() => {});
     },
     clear: () => put(null),
     current: () => now.current,
