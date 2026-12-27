@@ -29,6 +29,10 @@ src-tauri/licences/
 *.sas7bdat
 *.xlsx
 *.xls
+# Made-up answers, for the tests of what a file keeps.
+!src-tauri/crates/core/tests/data/files/study.sav
+!src-tauri/crates/core/tests/data/files/tables.xls
+!src-tauri/crates/core/tests/data/files/tables.xlsx
 
 # Local environment, secrets, logs, exports & scratch runs
 .env

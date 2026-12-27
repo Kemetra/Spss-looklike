@@ -28,6 +28,14 @@ describe("the data files of a thesis", () => {
     expect(parked(one, session("C:\\T\\f.sav", { reading: { ...byQuestion, arabicLetters: true } })).all).toHaveLength(2);
   });
 
+  it("are two entries when codes such as 007 are words in one and numbers in the other, which is no work of the person", () => {
+    const written = { header: null, decimalComma: false, answerOrder: 2, asWritten: true };
+    const one = parked(NO_SHELF, session());
+    const two = parked(one, session(undefined, { reading: written }));
+    expect(two.all).toHaveLength(2);
+    expect(two.all.map(isGlance)).toEqual([true, true]);
+  });
+
   it("never hold the fictional sample", () => {
     const sample = session("", { source: { type: "sample", locale: "ar" } });
     expect(withOpen(NO_SHELF, sample)).toBe(NO_SHELF);
