@@ -26,7 +26,7 @@ import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, 
 import { groupable, joinOf } from "./mends";
 import type { OutputItem } from "./outputs";
 import { isQuestion } from "./questionOrRequest";
-import { columnsOf } from "./PlanPanel";
+import { columnsOf, signed } from "./PlanPanel";
 import { itemColumns, questionName } from "./questionnaire";
 import { NumberQuestions } from "./StepQuestions";
 import { formOf, sameKeys } from "./thesisMap";
@@ -368,7 +368,7 @@ export const ChangeView: React.FC<{
                   </ul>
                 </div>
               </div>
-              {task && <AiSend settings={ai} task={task} onReply={(reply) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale), locale)} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
+              {task && <AiSend settings={ai} task={task} onReply={(reply, by) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale), locale, by)} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
               <div className="row-wrap">
                 <button type="button" className="link" onClick={session.byHand}>
                   {t.words.byHand}
@@ -655,7 +655,7 @@ export const ChangeView: React.FC<{
             type="button"
             className="btn btn-primary btn-large"
             disabled={!session.ready || busy}
-            onClick={() => effect && void session.approve({ record: recordOf(draft, data, preparation, effect, chapter, items, locale), title: t.record.title, locale })}
+            onClick={() => effect && void session.approve({ record: signed(recordOf(draft, data, preparation, effect, chapter, items, locale), locale), title: t.record.title, locale })}
           >
             <Check size={18} aria-hidden="true" />
             {t.approve}

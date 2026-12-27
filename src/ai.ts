@@ -37,6 +37,19 @@ export const connectionOf = (s: AiSettingsValue): AiConnection => ({
   localPort: s.provider === "local" ? s.localPort : null,
 });
 
+/** `default_model` in `provider.rs`. A model on this computer has none. */
+export const DEFAULT_MODELS: Record<AiProvider, string> = { gemini: "gemini-3.8-flash", openai: "gpt-6.3-astra", claude: "claude-opus-5-6", local: "" };
+
+/** Who wrote a text, or proposed something, for the person. "claude_app": the Claude app on this computer, which does not say its model. */
+export interface AiWriter {
+  service: AiProvider | "claude_app";
+  model: string;
+  at: string;
+}
+export const writerNow = (s: AiSettingsValue): AiWriter => ({ service: s.provider, model: s.models[s.provider]?.trim() || DEFAULT_MODELS[s.provider], at: new Date().toISOString() });
+const isWriter = (x: Partial<AiWriter>) => [x.service, x.model, x.at].every((v) => typeof v === "string");
+export const readWriter = (x: unknown): AiWriter | undefined => (typeof x === "object" && x !== null && isWriter(x) ? (x as AiWriter) : undefined);
+
 /** Models that Ollama runs on its own servers, although they are asked through this computer. */
 export const isCloudModel = (s: AiSettingsValue) => s.provider === "local" && /[:-]cloud$/i.test((s.models.local ?? "").trim());
 
