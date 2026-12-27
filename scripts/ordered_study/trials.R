@@ -22,7 +22,8 @@ asked <- commandArgs(TRUE)
 files <- as.integer(asked[[2L]])
 part <- if (length(asked) > 3L) as.integer(asked[3:4]) else c(1L, 1L)
 quiet <- function(run) tryCatch(suppressWarnings(run), error = function(e) NULL)
-percent <- function(x) 100 * mean(x, na.rm = TRUE)
+# A share of fewer than a tenth of the files says nothing.
+percent <- function(x) if (length(x) < files / 10) NA else 100 * mean(x, na.rm = TRUE)
 
 # Three axes with four items each, all pairs of axes .4 together.
 LOADS <- c(0.8, 0.7, 0.6, 0.7)
@@ -55,6 +56,15 @@ fit_row <- function(k, form, n) {
     list(a = quiet(as_numbers(X)), b = quiet(ordered_model(X, m)), wrong_a = quiet(as_numbers(Y)), wrong_b = quiet(ordered_model(Y, m)))
   })
   get <- function(who, of, ...) unlist(lapply(each, function(e) if (!is.null(e[[who]])) of(e[[who]], ...)))
+  # An impossible solution, by the same rule for both: a loading above 1, an axis with a spread below zero, which leaves no
+  # link, or links that no three axes can have together.
+  odd <- function(o) {
+    if (anyNA(c(o$loadings, o$links))) return(TRUE)
+    C <- diag(3L)
+    C[lower.tri(C)] <- o$links
+    any(abs(o$loadings) > 1) || min(eigen(C + t(C) - diag(3L), TRUE, TRUE)$values) < 0
+  }
+  none <- function(who) percent(vapply(each, function(e) is.null(e[[who]]), TRUE))
   true <- c(rep(LOADS, 3L), rep(0.4, 3L))
   inside <- function(se) function(o) if (!is.null(o[[se]])) abs(c(o$loadings, o$links) - true) < qnorm(0.975) * o[[se]]
   loads <- rep(c(TRUE, FALSE), c(12L, 3L))
@@ -65,8 +75,8 @@ fit_row <- function(k, form, n) {
     find_a = percent(get("wrong_a", function(o) o$p < 0.05)), find_b = percent(get("wrong_b", function(o) o$test[["p"]] < 0.05)),
     cover_load = percent(get("b", function(o) inside("standard_se")(o)[loads])), cover_link = percent(get("b", function(o) inside("standard_se")(o)[!loads])),
     cover_load_new = percent(get("b", function(o) inside("observed_se")(o)[loads])),
-    none_a = percent(vapply(each, function(e) is.null(e$a), TRUE)), none_b = percent(vapply(each, function(e) is.null(e$b), TRUE)),
-    odd_b = percent(get("b", function(o) o$impossible)))
+    odd_a = percent(get("a", odd)), odd_b = percent(get("b", odd)),
+    none_a = none("a"), none_b = none("b"), none_wrong_a = none("wrong_a"), none_wrong_b = none("wrong_b"))
 }
 
 # Two groups of 200. The second stands half a standard deviation higher; "moved": its first item is also harder to agree with.
@@ -79,28 +89,36 @@ group_row <- function(k, form, n = 200L) {
     Y <- rbind(people(n, k, form, 2L, 4L, LOADS), people(n, k, form, 2L, 4L, LOADS, mean = 0.5, moved = 0.4))
     list(a = quiet(fair_as_numbers(X, group)), b = quiet(ordered_groups(X, group, g)), wrong_a = quiet(fair_as_numbers(Y, group)), wrong_b = quiet(ordered_groups(Y, group, g)))
   })
-  # The app does not go by p. It says that a step does not hold when CFI falls by more than .010 or RMSEA rises by more than .015.
+  # The page does not go by p (fairReport.ts). A step is not supported when CFI falls by more than .010 and RMSEA rises by
+  # more than .015. When only one of them does, the page calls it not clear.
+  three <- function(p, cfi, rmsea) {
+    past <- (cfi < -0.010) + (rmsea > 0.015)
+    c(p = percent(p < 0.05), not = percent(past == 2), open = percent(past == 1))
+  }
   a <- function(who, step) {
     of <- lapply(each, function(e) e[[who]][[paste("fair_changes", step)]])
     of <- of[lengths(of) > 0L]
-    c(percent(vapply(of, function(o) o$p < 0.05, TRUE)), percent(vapply(of, function(o) o$cfi_change < -0.010 || o$rmsea_change > 0.015, TRUE)))
+    pick <- function(name) vapply(of, `[[`, 0, name)
+    three(pick("p"), pick("cfi_change"), pick("rmsea_change"))
   }
   b <- function(who, step) {
-    if (step == "cuts" && k < 4L) return(c(NA, NA))
+    if (step == "cuts" && k < 4L) return(c(p = NA, not = NA, open = NA))
     of <- lapply(each, `[[`, who)
     of <- of[lengths(of) > 0L]
     before <- ORDERED_STEPS[[match(step, ORDERED_STEPS) - 1L]]
-    c(percent(vapply(of, function(o) o[[step]]$change[["p"]] < 0.05, TRUE)),
-      percent(vapply(of, function(o) { gap <- o[[step]]$fit - o[[before]]$fit; gap[["cfi"]] < -0.010 || gap[["rmsea"]] > 0.015 }, TRUE)))
+    gap <- function(name) vapply(of, function(o) o[[step]]$fit[[name]] - o[[before]]$fit[[name]], 0)
+    three(vapply(of, function(o) o[[step]]$change[["p"]], 0), gap("cfi"), gap("rmsea"))
   }
+  none <- function(who) percent(vapply(each, function(e) is.null(e[[who]]), TRUE))
   # The difference of the first axis in standard deviations. In the prototype the unit is the first group's.
   d_b <- function(o) o$intercepts$means$mean[[1L]] / sqrt(o$intercepts$fit_of$x[[match("cov 1@1", o$intercepts$labels)]])
   steps <- c(load_a = a("a", "loadings"), load_b = b("b", "loadings"), cuts_b = b("b", "cuts"), level_a = a("a", "intercepts"), level_b = b("b", "intercepts"),
     find_a = a("wrong_a", "intercepts"), find_b = b("wrong_b", "intercepts"))
-  names(steps) <- sub("1$", "_p", sub("2$", "_cfi", names(steps)))
+  names(steps) <- sub(".", "_", names(steps), fixed = TRUE)
+  middle <- function(x) if (length(x) < files / 10) NA else mean(x)
   data.frame(answers = k, form = form, as.list(steps),
-    d_a = mean(unlist(lapply(each, function(e) e$a[["fair_means:group=2 C1"]]$d))), d_b = mean(unlist(lapply(each, function(e) if (!is.null(e$b)) d_b(e$b)))),
-    none_a = percent(vapply(each, function(e) is.null(e$a), TRUE)), none_b = percent(vapply(each, function(e) is.null(e$b), TRUE)))
+    d_a = middle(unlist(lapply(each, function(e) e$a[["fair_means:group=2 C1"]]$d))), d_b = middle(unlist(lapply(each, function(e) if (!is.null(e$b)) d_b(e$b)))),
+    none_a = none("a"), none_b = none("b"), none_wrong_a = none("wrong_a"), none_wrong_b = none("wrong_b"))
 }
 
 rows <- expand.grid(n = c(100L, 200L, 400L), form = names(CUTS), k = 2:7, stringsAsFactors = FALSE)

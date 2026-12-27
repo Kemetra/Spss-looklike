@@ -29,6 +29,17 @@ numbers_of <- function(l, m) {
     "chi-square" = f[["chisq.scaled"]], "p of the fit" = f[["pvalue.scaled"]], CFI = f[["cfi.scaled"]], TLI = f[["tli.scaled"]],
     RMSEA = f[["rmsea.scaled"]], SRMR = f[["srmr"]])
 }
+# The numbers before they are standardised, in the order of the prototype: loadings, arrows, what is joined.
+raw_of <- function(l, m, u) {
+  e <- parameterEstimates(l)
+  items <- rownames(m$member)
+  left <- ifelse(u$kind == "L", m$lv[u$j], ifelse(u$kind == "T", items[u$i], m$lv[u$i]))
+  right <- ifelse(u$kind %in% c("L", "T"), items[ifelse(u$kind == "L", u$i, u$j)], m$lv[u$j])
+  sign <- c(L = "=~", B = "~", P = "~~", T = "~~")[u$kind]
+  at <- match(paste(left, sign, right), paste(e$lhs, e$op, e$rhs))
+  at[is.na(at)] <- match(paste(right, sign, left), paste(e$lhs, e$op, e$rhs))[is.na(at)]
+  e[at, c("est", "se")]
+}
 mine <- function(o, m) {
   many <- sum(m$member)
   list("cut points" = unlist(o$moments$cuts), "correlations behind the answers" = o$moments$R[lower.tri(o$moments$R)], loadings = o$loadings,
@@ -39,7 +50,10 @@ mine <- function(o, m) {
 PARTS <- commandArgs(TRUE)
 if (length(PARTS) == 0L) PARTS <- c("numbers", "groups", "awkward", "time")
 worst <- function(apart, ours, theirs) {
-  for (what in names(ours)) apart[[what]] <- max(apart[[what]], abs(ours[[what]] - theirs[[what]]), na.rm = TRUE)
+  for (what in names(ours)) {
+    if (!identical(is.na(unname(ours[[what]])), is.na(unname(theirs[[what]])))) stop(what, ": only one of the two has a number")
+    apart[[what]] <- max(apart[[what]], abs(ours[[what]] - theirs[[what]]), na.rm = TRUE)
+  }
   apart
 }
 show <- function(apart) for (what in names(apart)) cat(sprintf("  %-34s %.1e\n", what, apart[[what]]))
@@ -61,10 +75,20 @@ if ("numbers" %in% PARTS) {
       next
     }
     files <- files + 1L
-    theirs <- numbers_of(l$fit, m)
+    raw <- raw_of(l$fit, m, o$u)
+    theirs <- c(numbers_of(l$fit, m), list("arrows" = raw$est[o$u$kind == "B"], "errors of the arrows" = raw$se[o$u$kind == "B"],
+      "every number not standardised" = raw$est, "errors of these" = raw$se))
+    ours <- c(mine(o, m), list("arrows" = o$x[o$u$kind == "B"], "errors of the arrows" = o$se[o$u$kind == "B"], "every number not standardised" = o$x, "errors of these" = o$se))
+    # With arrows lavaan gives no error for the correlation of two axes.
+    if (shape != 2L) {
+      z <- standardizedSolution(l$fit)
+      z <- z[z$op == "~~" & z$lhs %in% m$lv & z$rhs %in% m$lv & z$lhs != z$rhs, ]
+      ours[["errors of the links"]] <- o$standard_se[-seq_len(sum(m$member))]
+      theirs[["errors of the links"]] <- z$se
+    }
     usual <- numbers_of(by_lavaan(X, m)$fit, m)[["errors of the loadings"]]
     theirs[["errors, as lavaan has them now"]] <- usual
-    ours <- c(mine(o, m), list("errors, as lavaan has them now" = o$observed_se[seq_along(usual)]))
+    ours[["errors, as lavaan has them now"]] <- o$observed_se[seq_along(usual)]
     apart <- worst(apart, ours, theirs)
     newer <- c(newer, usual / theirs[["errors of the loadings"]] - 1)
   }
@@ -93,13 +117,20 @@ steps_for <- function(m, cuts, G, step) {
 if ("groups" %in% PARTS) {
   cat("\n== Groups: the largest difference over all files and steps ==\n")
   apart <- list()
-  files <- 0L
-  for (k in 3:7) for (form in names(CUTS)[1:2]) for (G in 2:3) for (axes in 2:3) {
+  files <- skipped <- 0L
+  for (k in 3:7) for (form in names(CUTS)) for (G in 2:3) for (axes in 2:3) {
     m <- model_for(axes, 4L)
-    of <- lapply(seq_len(G), function(g) people(250, k, form, axes, 4L, c(0.8, 0.7, 0.6, 0.7), mean = 0.3 * (g - 1), moved = if (g == 2L) 0.3 else 0))
+    # When answers lean strongly, only few answers and many people leave no answer out in a group.
+    if (form == "strong" && k > 4L) next
+    n <- if (form == "strong") 1000 else 250
+    of <- lapply(seq_len(G), function(g) people(n, k, form, axes, 4L, c(0.8, 0.7, 0.6, 0.7), mean = 0.3 * (g - 1), moved = if (g == 2L) 0.3 else 0))
     X <- do.call(rbind, of)
-    group <- rep(letters[seq_len(G)], each = 250)
-    if (any(vapply(of, function(x) any(apply(x, 2L, function(v) length(unique(v))) < k), TRUE))) next
+    group <- rep(letters[seq_len(G)], each = n)
+    if (any(vapply(of, function(x) any(apply(x, 2L, function(v) length(unique(v))) < k), TRUE))) {
+      skipped <- skipped + 1L
+      cat("  left out, an answer is missing in a group:", k, form, G, axes, "\n")
+      next
+    }
     o <- ordered_groups(X, group, m)
     files <- files + 1L
     before <- NULL
@@ -125,7 +156,7 @@ if ("groups" %in% PARTS) {
       before <- l
     }
   }
-  cat(files, "files compared, four steps each\n")
+  cat(files, "files compared, four steps each,", skipped, "not\n")
   show(apart)
 }
 
@@ -155,6 +186,10 @@ if ("awkward" %in% PARTS) {
   told("60 people, 30 items", closed_up(people(60, 5L, "leaning", 5L, 6L)), model_for(5L, 6L))
   told("two axes that are one", people(200, 4L, link = 1), m)
   told("items that have nothing in common", people(200, 4L, loads = 0.05), m)
+  told("an axis with one item", X[, 1:4], model_of_axes(c("C1", "C2"), list(C1 = c("i1", "i2", "i3"), C2 = "i4"), character()))
+  opts$errors <- c("i1:i2", "i3:i4")
+  told("a model that cannot be told apart: one axis, four items, two pairs of errors joined", people(300, 5L, axes = 1L, each = 4L), model_for(1L, 4L))
+  opts$errors <- NULL
   Y <- X
   Y[cbind(sample(200, 60, TRUE), sample(6, 60, TRUE))] <- NA
   told("empty answers (lavaan leaves these people out, as the app does)", Y, m)

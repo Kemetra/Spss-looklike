@@ -54,9 +54,9 @@ two_items <- function(a, b, r) {
   list(share = share, slope = cells(height, numeric(length(a)), numeric(length(b)), 0))
 }
 
-# The correlation behind two items, by maximum likelihood with the cut points held. NA when it has no best value before 1 or
-# -1, as when everybody who chose a rare answer to one item chose the lowest answer to the other. lavaan then gives the place
-# where its search stopped, such as -.95, and says nothing.
+# The correlation behind two items, by maximum likelihood with the cut points held. NA when it still gets better at .99 or
+# -.99, as when everybody who chose a rare answer to one item chose the lowest answer to the other. lavaan then gives the
+# place where its search stopped, such as -.95, and says nothing.
 behind <- function(counts, a, b) {
   if (length(counts) == 4L && any(counts == 0)) counts <- counts + (if (counts[1L] == 0 || counts[4L] == 0) 0.5 else -0.5) * c(1, -1, -1, 1)
   n <- sum(counts)
@@ -74,9 +74,9 @@ behind <- function(counts, a, b) {
   for (round in 1:60) {
     step <- now$step
     repeat {
-      if (!is.finite(step) || abs(now$r) > 0.99) return(NA_real_)
+      if (!is.finite(step) || (abs(now$r) > 0.9899 && step * now$r > 0)) return(NA_real_)
       if (abs(step) < 1e-11) return(now$r)
-      if (abs(now$r + step) < 0.9999) {
+      if (abs(now$r + step) < 0.99) {
         new <- look(now$r + step)
         if (new$value >= now$value - 1e-9) break
       }
@@ -213,6 +213,8 @@ closed_up <- function(X) {
 ordered_model <- function(X, m) {
   X <- closed_up(X[complete.cases(X), , drop = FALSE])
   for (v in colnames(X)) if (max(X[, v]) < 2L) fail("constant_column", v)
+  # The spread of the only item of an axis is not in the correlations, so such an axis cannot be placed.
+  if (any(lengths(m$items) < 2L)) fail("axis_of_one_item", m$lv[lengths(m$items) < 2L][[1L]])
   s <- ordered_moments(X)
   u <- sem_unknowns(m)
   u <- u[!(u$kind == "T" & u$i == u$j), ]
@@ -231,9 +233,13 @@ ordered_model <- function(X, m) {
   weight <- 1 / diag(s$doubt)
   fit <- least_squares(seen, weight, sem_start(s$R, m, a), of)
   if (is.null(fit)) fail("no_solution")
+  # As in sem.R: two numbers that only count together give a table of slopes with nothing left in one direction.
+  info <- crossprod(fit$slope, weight * fit$slope)
+  if (min(eigen(info / tcrossprod(sqrt(diag(info))), TRUE, TRUE)$values) < 1e-9) fail("not_identified")
   middle <- crossprod(weight * fit$slope, s$doubt %*% (weight * fit$slope))
   spread <- fit$inverse %*% middle %*% fit$inverse
-  # lavaan since 0.7-3 also counts how the slopes themselves move ("observed" in place of "expected").
+  # lavaan since 0.7-3 also counts how the slopes themselves move ("observed" in place of "expected"). It counts everybody
+  # there, and one person less in the rest.
   pull <- function(x) {
     there <- of(x)
     -drop(crossprod(there$slope, weight * (seen - there$is)))
@@ -243,7 +249,7 @@ ordered_model <- function(X, m) {
     (pull(fit$x + e) - pull(fit$x - e)) / 2e-5
   }, fit$x)
   bend <- tryCatch(solve((bend + t(bend)) / 2), error = function(e) NULL)
-  observed <- if (!is.null(bend)) bend %*% middle %*% bend
+  observed <- if (!is.null(bend)) bend %*% middle %*% bend * (s$n / (s$n - 1))^2
   df <- length(seen) - nrow(u)
   # As lavaan does, the test and the errors count one person less.
   n <- s$n - 1
@@ -270,9 +276,11 @@ ordered_model <- function(X, m) {
     impossible = any(communal > 1) || any(eigen(M$C, TRUE, TRUE)$values < 0))
 }
 
-# Several groups, for items with three answers or more. Each step keeps the equalities of the one before.
+# Several groups, for items with three answers or more. Each step keeps the equalities of the one before. Errors of items
+# that go together are not built here.
 ORDERED_STEPS <- c("pattern", "cuts", "loadings", "intercepts")
 ordered_groups <- function(X, group, m, steps = ORDERED_STEPS) {
+  if (length(opts$errors) > 0L) fail("joined_errors_in_groups")
   each <- lapply(split(seq_len(nrow(X)), group), function(rows) ordered_moments(X[rows, , drop = FALSE]))
   G <- length(each)
   p <- each[[1L]]$p
