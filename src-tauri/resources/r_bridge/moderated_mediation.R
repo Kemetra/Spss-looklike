@@ -3,7 +3,7 @@
 # Hayes (2015), "An Index and Test of Linear Moderated Mediation": the equations are ordinary regressions with products,
 # an indirect relationship is worked out at chosen values of the moderator, and the index is how much it changes with one
 # more point of the moderator. Where both of its arrows change, it is no straight line in a quantity and has no single
-# index, so its values at the highest and the lowest place are compared instead. Intervals are percentile bootstrap.
+# index, so its values at the highest and the lowest place are compared instead. Intervals come from the bootstrap.
 
 # The slopes of one equation from cross-products of all the columns. NULL: this sample cannot tell them apart.
 product_slopes <- function(S, use, to, held) {
@@ -124,7 +124,7 @@ moderated_mediation <- function(data) {
   if (boot$dropped > INSEPARABLE * boot$samples) fail(if (nrow(data) < 30L) "too_few_rows" else "no_interaction")
   each <- length(places) + 1L
   put_sampled <- function(table, row, j, ...) {
-    ci <- quantile(boot$values[, j], c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(boot$values[, j], value[[j]])
     put(table, row, ..., b = value[[j]], boot_se = sd(boot$values[, j]), boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   for (i in seq_len(k)) {

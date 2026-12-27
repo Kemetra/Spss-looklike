@@ -76,6 +76,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["Whether the items work alike in the groups, step by step", "هل تعمل الفقرات بالطريقة نفسها في كل مجموعة، خطوة بخطوة"],
     mind: ["About 100 people or more in each group are better.", "الأفضل نحو 100 شخص أو أكثر في كل مجموعة."],
   },
+  method_bias: {
+    method: ["Harman's test and full collinearity", "اختبار هارمان والتداخل الكامل"],
+    needs: ["Two axes or more, answered by the same people in one questionnaire", "محوران أو أكثر أجاب عنهما نفس الأشخاص في استبيان واحد"],
+    gives: ["The share of one factor, the overlap of the axes, and how strong the bias would have to be", "نصيب العامل الواحد، وتداخل المحاور، وقوة التحيز التي تكفي لتفسير كل علاقة"],
+    mind: ["Passing these checks does not show that there is no bias.", "اجتياز هذه الفحوص لا يثبت عدم وجود تحيز."],
+  },
   test_items: {
     method: ["Classical item analysis: difficulty, discrimination, KR-20", "تحليل أسئلة الاختبار: الصعوبة والتمييز وKR-20"],
     needs: ["The answers to a test, and its key", "إجابات الاختبار ومفتاح التصحيح"],

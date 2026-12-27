@@ -419,4 +419,15 @@ describe("results added after these rules were written", () => {
     expect(p("0.0214")).not.toContain("x");
     expect(p("0.0333")).toBe(". ?");
   });
+
+  it("never calls a number wrong because of a check for common-method bias", () => {
+    const bias = saved(sample.method_bias as unknown as DataAnalysisResult);
+    const overlap = word([["Predictor", "VIF"], ["Ease", "1.45"], ["Interaction", "1.09"], ["Satisfaction", "1.29"]], "Table 1: VIF of the predictors");
+    const pairs = word([["Variables", "r", "p"], ["Ease and Interaction", "0.31", "0.001"], ["Ease and Satisfaction", "0.47", "<0.001"], ["Interaction and Satisfaction", "0.22", "0.015"]], "Table 2: Pearson correlation between the axes");
+    for (const t of [overlap, pairs]) expect(JSON.stringify(check(t, [bias]))).not.toContain('"state":"differs"');
+    // Under the title that the app gives it, a changed number is still found.
+    const own = buildReport(bias.result, "en").tables.find((t) => t.rows[0].includes("1.328") && t.rows[0][0] === "Ease")!;
+    const copied = word([own.headers, ...own.rows.map((r) => r.map((c) => (c === "1.328" ? "1.828" : c)))], own.title);
+    expect(JSON.stringify(check(copied, [bias]))).toContain('"state":"differs"');
+  });
 });

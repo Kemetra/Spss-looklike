@@ -47,6 +47,7 @@ export const RULES: Record<Kind, Rule> = {
   reliability: { steps: ["items"], tool: true },
   steadiness: { steps: ["halves"], tool: true },
   find_factors: { steps: ["axes", "reliability"], tool: true },
+  method_bias: { steps: ["reliability"], tool: true },
   fairness: { steps: ["fairYes", "fairNo"], tool: true },
   test_items: { steps: ["weak"], tool: true },
   answer_signs: { steps: ["without"], tool: true },

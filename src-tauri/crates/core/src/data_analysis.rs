@@ -78,6 +78,7 @@ const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
 const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
@@ -86,7 +87,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 48] = [
+pub(crate) const PARTS: [(&str, &str); 49] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -123,6 +124,7 @@ pub(crate) const PARTS: [(&str, &str); 48] = [
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
     ("studies.R", STUDIES),
@@ -158,6 +160,8 @@ pub enum AnalysisKind {
     Sem,
     /// Do the items measure the same in the groups of `group`, so that comparing them is fair?
     Fairness,
+    /// Whether one way of answering could stand behind the axes (common-method bias).
+    MethodBias,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -266,6 +270,7 @@ impl AnalysisKind {
             Self::Pls => "pls",
             Self::Sem => "sem",
             Self::Fairness => "fairness",
+            Self::MethodBias => "method_bias",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -428,6 +433,21 @@ pub struct Details {
     /// Descriptives: skewness, kurtosis and the tests of a normal shape.
     #[serde(skip_serializing_if = "is_false")]
     pub shape: bool,
+    /// The models: how sure the intervals are, in percent, when it is not 95.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// The models: bootstrap intervals corrected for bias, not those of the percentiles.
+    #[serde(skip_serializing_if = "is_false")]
+    pub corrected: bool,
+    /// The models: where the drawing of samples starts, when it is not the start of the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
+    /// PLS-SEM: tests to one side, with the intervals that go with them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub one_sided: bool,
+    /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
+    #[serde(skip_serializing_if = "is_false")]
+    pub factor_scheme: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -437,26 +457,38 @@ fn is_false(b: &bool) -> bool {
 
 /// The other number of samples a person can ask for; 5,000 are drawn without asking.
 pub(crate) const MANY_SAMPLES: u32 = 10_000;
+/// R takes no larger start for its random numbers.
+const LAST_SEED: u32 = i32::MAX as u32;
 
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
     fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        use AnalysisKind::{Mediation, Moderation, Pls, Sem};
         let analysis = req.analysis;
-        let moderated = analysis == AnalysisKind::Moderation
-            || (analysis == AnalysisKind::Mediation
-                && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        let moderated = analysis == Moderation
+            || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        let drawn = matches!(analysis, Mediation | Pls | Sem);
+        let pls = analysis == Pls;
         let used = Self {
-            samples: self.samples.filter(|_| {
-                matches!(
-                    analysis,
-                    AnalysisKind::Mediation | AnalysisKind::Pls | AnalysisKind::Sem
-                )
-            }),
+            samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
             around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
+            level: (self.level).filter(|l| *l != 95 && (drawn || analysis == Moderation)),
+            corrected: self.corrected && drawn,
+            seed: self.seed.filter(|_| drawn),
+            one_sided: self.one_sided && pls,
+            factor_scheme: self.factor_scheme && pls,
         };
+        if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown level of an interval".into(),
+            ));
+        }
+        if used.seed.is_some_and(|s| !(1..=LAST_SEED).contains(&s)) {
+            return Err(CoreError::InvalidArgument("Unknown start".into()));
+        }
         if used.samples.is_some_and(|s| s != MANY_SAMPLES) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of samples".into(),
@@ -475,10 +507,20 @@ impl Details {
         let mut args = vec![];
         args.extend(self.samples.map(|s| format!("samples={s}")));
         args.extend(self.levels.map(|l| format!("levels={l}")));
+        args.extend(self.level.map(|l| {
+            let share = if l == 90 { "0.9" } else { "0.99" };
+            format!("ci_level={share}")
+        }));
+        args.extend(self.seed.map(|s| format!("seed={s}")));
+        if self.factor_scheme {
+            args.push("scheme=factor".into());
+        }
         for (name, on) in [
             ("around_mean", self.around_mean),
             ("contrasts", self.contrasts),
             ("shape", self.shape),
+            ("corrected", self.corrected),
+            ("one_sided", self.one_sided),
         ] {
             if on {
                 args.push(format!("{name}=yes"));
@@ -1428,7 +1470,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls | AnalysisKind::Sem | AnalysisKind::Fairness => {
+        AnalysisKind::Pls
+        | AnalysisKind::Sem
+        | AnalysisKind::Fairness
+        | AnalysisKind::MethodBias => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -2018,11 +2063,15 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let count = s.constructs.len();
     let fairness = req.analysis == AnalysisKind::Fairness;
     let sem = fairness || req.analysis == AnalysisKind::Sem;
-    if fairness && (req.group.is_none() || !s.paths.is_empty()) {
+    let bias = req.analysis == AnalysisKind::MethodBias;
+    let items_in_all: usize = s.constructs.iter().map(|c| c.items.len()).sum();
+    if fairness && (req.group.is_none() || !s.paths.is_empty())
+        || bias && (req.group.is_some() || !s.paths.is_empty() || items_in_all < 3)
+    {
         return Err(incomplete());
     }
     if count < if sem { 1 } else { 2 }
-        || (s.paths.is_empty() && !sem)
+        || (s.paths.is_empty() && !sem && !bias)
         || s.constructs
             .iter()
             .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())

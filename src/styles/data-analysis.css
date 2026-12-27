@@ -780,6 +780,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }
 .an-more[open] summary { margin-bottom: var(--sp-2); }
+.an-more > * + :is(.da-field, .da-question) { margin-top: var(--sp-4); }
 
 .da-try summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .da-try { margin-bottom: var(--sp-3); }

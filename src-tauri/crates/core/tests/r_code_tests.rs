@@ -287,6 +287,30 @@ fn larger_models_carry_the_functions_of_the_app() {
     );
 }
 
+/// The script draws and cuts as the person asked the app to.
+#[test]
+fn a_model_with_settings_of_its_own() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let details =
+        json!({"level": 99, "corrected": true, "seed": 7, "oneSided": true, "factorScheme": true});
+    let model = |mediators: Value, moderator: Value| json!({"focal": "V17", "mediators": mediators, "moderator": moderator, "serial": false});
+    let mediation = json!({"analysis": "mediation", "outcome": "V19", "variables": [], "model": model(json!(["V18"]), Value::Null), "details": details});
+    let code = repeats(&data, nothing(), mediation, true);
+    assert!(code.code.contains("set.seed(") && code.code.contains("0.995"));
+    let moderation = json!({"analysis": "moderation", "outcome": "V19", "variables": [], "model": model(json!([]), json!("V18")), "details": {"level": 90}});
+    repeats(&data, nothing(), moderation, true);
+    let structure = json!({
+        "constructs": [{"name": "A", "items": ["V4", "V5", "V6"]}, {"name": "B", "items": ["V9", "V10", "V11"]}],
+        "paths": [[0, 1]],
+    });
+    let pls =
+        json!({"analysis": "pls", "variables": [], "structure": structure, "details": details});
+    repeats(&data, nothing(), pls, false);
+}
+
 /// People left out of one run only, and analyses added later.
 #[test]
 fn newer_questions() {
@@ -301,6 +325,12 @@ fn newer_questions() {
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
     repeats(&data, nothing(), sem, false);
+    let axes = json!([
+        construct("السهولة", &["V4", "V5", "V6"]),
+        construct("الرضا", &["V13"])
+    ]);
+    let bias = json!({"analysis": "method_bias", "variables": [], "structure": {"constructs": axes, "paths": []}});
+    repeats(&data, nothing(), bias, false);
     for request in [
         json!({"analysis": "agreement", "outcome": "V19", "variables": [], "model": {"focal": "V17", "moderator": "V18"}}),
         json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),

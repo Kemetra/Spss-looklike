@@ -4,7 +4,14 @@
 # The models are ordinary regressions, as described in Hayes, "Introduction to Mediation,
 # Moderation, and Conditional Process Analysis". Written from the published formulas.
 
-BOOT_SEED <- 20251225L
+BOOT_SEED <- if (is.null(opts[["seed"]])) 20251225L else as.integer(opts[["seed"]])
+# How sure an interval is meant to be, and to how many sides a test looks. A test to one side goes with
+# the interval that leaves its 5% on each side, as in SmartPLS: 90% instead of 95%.
+SIDES <- if (is.null(opts[["one_sided"]])) 2L else 1L
+ENDS <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) c(0.025, 0.975) else {
+  outside <- 1 - if (is.null(opts[["ci_level"]])) 0.95 else as.numeric(opts[["ci_level"]])
+  c(outside / SIDES, 1 - outside / SIDES)
+}
 # The share of samples that may lose an interaction before it is refused.
 INSEPARABLE <- 0.02
 # One percentile interval needs thousands of samples. With tens of thousands of people a thousand
@@ -14,6 +21,18 @@ boot_samples <- function(n, heavy = n > 20000L) {
   if (!heavy) return(asked)
   if (asked > 5000L) note("fewer_samples")
   1000L
+}
+
+# The interval that allows for samples that lie more to one side of the value (Efron, 1987).
+bias_corrected <- function(x, value) {
+  side <- qnorm(mean(x < value) + mean(x == value) / 2)
+  if (!is.finite(side)) return(c(NA_real_, NA_real_))
+  quantile(x, pnorm(2 * side + qnorm(ENDS)), type = 6, names = FALSE)
+}
+
+# The interval of a value from its samples, of the kind that the person chose.
+boot_ends <- function(x, value) {
+  if (is.null(opts[["corrected"]])) quantile(x, ENDS, type = 6, names = FALSE) else bias_corrected(x, value)
 }
 
 two_values <- function(x) length(unique(x)) == 2L
@@ -82,12 +101,12 @@ wald <- function(fit, terms) {
   list(f = f, df1 = length(terms), df2 = fit$df, p = pf(f, length(terms), fit$df, lower.tail = FALSE))
 }
 
-# A weighted sum of coefficients with its test and 95% interval.
+# A weighted sum of coefficients with its test and interval.
 estimate <- function(fit, weights) {
   terms <- names(weights)
   b <- sum(weights * fit$b[terms])
   se <- sqrt(sum(weights * (fit$V[terms, terms, drop = FALSE] %*% weights)))
-  half <- qt(0.975, fit$df) * se
+  half <- qt(ENDS[[2L]], fit$df) * se
   list(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), fit$df), ci_low = b - half, ci_high = b + half)
 }
 
@@ -156,7 +175,7 @@ route_values <- function(slopes, all_routes) {
   }, 0)
 }
 
-# Percentile bootstrap: people are drawn with replacement and every equation is estimated again.
+# Bootstrap: people are drawn with replacement and every equation is estimated again.
 # Only sums of products are needed, so all samples come from one matrix of products. `each` turns the
 # cross-products of one sample into its values, or gives NULL for a sample that has none.
 boot_products <- function(Z, each) {
@@ -244,7 +263,7 @@ mediation <- function(data) {
   boot <- boot_routes(Z, k, serial, all_routes)
   if (NROW(boot$values) < boot$samples / 2) fail("too_few_rows")
   put_route <- function(row, b, sampled) {
-    ci <- quantile(sampled, c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(sampled, b)
     put("indirect", row, b = b, boot_se = sd(sampled), boot_low = ci[[1L]], boot_high = ci[[2L]], std_effect = b * size)
   }
   for (i in seq_along(all_routes)) {
@@ -258,7 +277,7 @@ mediation <- function(data) {
       one <- pairs[[1L, j]]
       other <- pairs[[2L, j]]
       gap <- boot$values[, one] - boot$values[, other]
-      ci <- quantile(gap, c(0.025, 0.975), type = 6, names = FALSE)
+      ci <- boot_ends(gap, value[[one]] - value[[other]])
       put("route_contrasts", sprintf("route%d-route%d", one, other), b = value[[one]] - value[[other]], boot_se = sd(gap), boot_low = ci[[1L]], boot_high = ci[[2L]])
     }
   }

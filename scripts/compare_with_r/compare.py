@@ -187,6 +187,7 @@ def cases(s, d):
       agr=("agreement", dict(outcome="@y", model=dict(focal="@x1", moderator="@x2"))),
       amap=("answer_map", dict(outcome="@o", group="@g3")),
       miss=("missing_answers", dict(outcome="@y", variables=V("x1","x2"), further=dict(others=V("x3")))),
+      bias=("method_bias", dict(variables=[], structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])] + ([dict(name="X", items=V("x1","x2")), dict(name="Y", items=V("y"))] if s % 2 else []), paths=[]))),
       fair=("fairness", dict(group="@g2", structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])], paths=[]))),
     )
     return c | later_cases(s, d)

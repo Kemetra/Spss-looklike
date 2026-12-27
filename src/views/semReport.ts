@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
+import { bootstrapOf, intervalDecides } from "./chosenSettings";
 import { leftOutSamples } from "./lostSamples";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
@@ -199,6 +200,8 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
   if (note("not_normal")) {
     const [lead, leadAr] = note("no_intervals")
       ? ["There are no intervals from repeated samples to go by instead, so the P column is uncertain.", "ولا توجد فترات ثقة من إعادة المعاينة تحل محله، لذلك فعمود القيمة الاحتمالية غير مؤكد."]
+      : !intervalDecides(result)
+      ? ["The intervals from repeated samples do not suffer from that. Their level is not the usual 95%, so the P column still leads here, and it is uncertain.", "وفترات الثقة من إعادة المعاينة لا تتأثر بذلك. لكن مستواها ليس المستوى المعتاد، لذلك يبقى عمود القيمة الاحتمالية هو الأساس هنا، وهو غير مؤكد."]
       : ["The 95% intervals from repeated samples do not suffer from that, so they lead here and not the P column.", "وفترات الثقة 95% من إعادة المعاينة لا تتأثر بذلك، لذلك فهي الأساس هنا وليس عمود القيمة الاحتمالية."];
     say(
       `The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. ${lead}`,
@@ -227,8 +230,8 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
     ],
     ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."],
     Boolean(samples) && [
-      `95% intervals of the standardised values: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
-      `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+      `95% intervals of the standardised values: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+      `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
     ],
     leftOutSamples(result, ltr, [": an item had one answer only in them, or the search found no solution", "، لأن فقرة أخذت فيها إجابة واحدة فقط، أو لأن البحث لم يجد حلًا"]) ?? undefined,
     result.tables.some((t) => t.id === "sem_fit") && [
@@ -251,7 +254,7 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
   const { find, at } = readers(result);
   const clear = (t: ResultTable | undefined, i: number) => {
     const [p, low, high] = ["p", "boot_low", "boot_high"].map((c) => at(t, i, c));
-    return low !== null && high !== null ? low > 0 || high < 0 : p !== null && p < 0.05;
+    return low !== null && high !== null && intervalDecides(result) ? low > 0 || high < 0 : p !== null && p < 0.05;
   };
   const same = (a: ResultLabel, b: string[]) => a.names.length === b.length && a.names.every((n, i) => n === b[i]);
   const joined = find("sem_joined");
