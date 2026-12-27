@@ -188,6 +188,33 @@ So the intervals hold: with many lost samples they are, if anything, a little to
 
 On the made-up files the app refused with a reason, and never gave a number, in these cases: a group that is empty in a two-way table, a group too small for a model, an outcome that a factor separates perfectly, robust errors that do not exist, factors that do not fit, an axis with a negative variance, and a model without a solution. `hard_files_tests.rs` holds difficult files, `interrupted_tests.rs` holds an R that is stopped, silent or out of disk space.
 
+## What the app takes a column for, and what each kind of file keeps
+
+The kind of a column is a guess, and a wrong one changes results. Where the app guesses, the person sees it and can change it:
+
+| In the file | What the app does | What the person can do |
+|---|---|---|
+| Whole numbers with ten different values or fewer, such as 1 to 5 or 1 = Cairo | Asks before the run whether they are amounts or codes. The items of an axis, of a factor analysis and of a model count as amounts | Answer |
+| More different whole numbers, such as the codes of 27 governorates | Takes them for amounts. When the name says "code", "city", "branch" and the like, it asks as above (`codedNumbers.test.ts`) | Answer. Under any other name nothing is asked: write the names of the groups in the file |
+| Ordered words, such as "often" | Groups, in the order of the words. They become numbers only when the person gives each word its number | Change the order; give the numbers |
+| 99, 999, -1 and the like, far from the other answers; 9 after a scale of 1 to 7; a code that the file calls "no answer" | Points at them and changes nothing | Say that they are no answer. With 8 and 9 both used after a scale of 1 to 7, nothing shows that they are codes |
+| A code of digits | A number, so 0012 is 12. With more than 15 digits that a number cannot hold, it stays a text, so that two people never become one (`kept_columns_tests.rs`) | |
+| "1,200" where the comma can mean two things; words among numbers | Says how it was read | Choose the other way; mend the words |
+
+What stays when a file is opened, and when the data are saved for SPSS (.sav, the only kind that the app writes) and opened again. `kept_columns_tests.rs` holds it; the saved files were also read by the R package `haven`.
+
+| | CSV | Excel | SPSS (.sav) | Saved as .sav and opened again |
+|---|---|---|---|---|
+| Numbers, words, empty cells | kept | kept | kept | the same, to the last digit |
+| Names of the answers | the words themselves | the words themselves | kept; lost for a number with decimals (1.5 = "one and a half") | kept |
+| The full question beside a short name | the heading | the heading | kept | kept, up to 255 bytes |
+| "This code is no answer" | the file cannot say it | the file cannot say it | the cells come in as empty, and the code is not named | said by the person: kept, up to three codes in a column. Said by an SPSS file: the cells are empty now |
+| Order of words | the file cannot say it | the file cannot say it | through the numbers | kept once the words have numbers |
+| Days and times | text such as 2026-03-01 | the same text | the same text | text, no longer a day for SPSS |
+| Percent | "45%" is a text, and the app offers to read the number | 0.45 | the number | as it was read |
+| Nominal, ordinal or scale | the file cannot say it | the file cannot say it | not read, because SPSS often sets it by counting the answers | written for amounts, words, and words that got numbers; "unknown" where only the person can say |
+| How a score or a turned item was made | | | | the label of a turned item names the item; of a score only its name stays. The rule stays in the file of the thesis |
+
 ## `BLOCKED`: needs something that is not here
 
 | What | Needs |
