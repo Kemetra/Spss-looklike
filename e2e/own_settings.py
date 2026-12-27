@@ -184,6 +184,8 @@ def main():
                 # The stage that is open stays in sight when the letters or the window change.
                 page.wait_for_timeout(300)
                 assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"), size
+                # And every other stage can be seen without sliding the row.
+                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"), size
                 # English titles are said in the serif made for Latin letters.
                 assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"Source Serif'), size
                 # In the high contrast of Windows the open stage still stands out.
