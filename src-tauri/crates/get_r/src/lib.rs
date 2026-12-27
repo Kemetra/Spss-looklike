@@ -167,6 +167,66 @@ pub fn get_r(
     done
 }
 
+/// The proxy in the settings of Windows, which many universities need. One that only a script (PAC) names is not found.
+fn system_proxy() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Registry::{
+            RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+        };
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+        let mut on = 0u32;
+        let mut size = std::mem::size_of_val(&on) as u32;
+        // SAFETY: `size` is the size of `on`, and the unused output may be null.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                wide("ProxyEnable").as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&raw mut on).cast(),
+                &mut size,
+            )
+        };
+        if status != 0 || on == 0 {
+            return None;
+        }
+        let mut text = [0u16; 2048];
+        let mut size = std::mem::size_of_val(&text) as u32;
+        // SAFETY: `size` is the size of `text`; the call ends the text with a zero.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                wide("ProxyServer").as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                text.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        let end = text.iter().position(|c| *c == 0)?;
+        if status == 0 {
+            return proxy_in(&String::from_utf16_lossy(&text[..end]));
+        }
+    }
+    None
+}
+
+/// The address out of `host:80`, `http://host:80` or `http=host:80;https=host:80`. Another kind, such as SOCKS, is left out.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn proxy_in(setting: &str) -> Option<String> {
+    let parts: Vec<&str> = setting.split([';', ' ']).map(str::trim).collect();
+    let of = |kind: &str| parts.iter().find_map(|part| part.strip_prefix(kind));
+    let plain = parts.iter().copied().find(|part| !part.contains('='));
+    let address = of("https=").or(plain).or(of("http="))?;
+    let host = address.strip_prefix("http://").unwrap_or(address);
+    let host = host.trim_end_matches('/');
+    (!host.is_empty() && !host.contains("//")).then(|| format!("http://{host}"))
+}
+
 const FOLDER: &str = "thesis-studio-r-";
 
 /// Removes what a download left behind when the app was closed in the middle of it.
@@ -209,7 +269,20 @@ fn the_same(file: &Path, sha256: &str) -> Result<File, Problem> {
         options.share_mode(FILE_SHARE_READ);
     }
     let unreadable = |_| Problem::Disk;
-    let mut held = options.open(file).map_err(unreadable)?;
+    // A program against viruses can hold a new file for a moment.
+    let mut held = (0..5)
+        .find_map(|_| {
+            let open = options.open(file);
+            match &open {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    std::thread::sleep(Duration::from_millis(400));
+                    None
+                }
+                _ => Some(open),
+            }
+        })
+        .unwrap_or_else(|| options.open(file))
+        .map_err(unreadable)?;
     if held.metadata().map_err(unreadable)?.len() > LARGEST {
         return Err(Problem::WrongFile);
     }
@@ -222,7 +295,7 @@ fn the_same(file: &Path, sha256: &str) -> Result<File, Problem> {
     Ok(held)
 }
 
-/// Asks one address after the other, and all of them once more after a moment. The answer keeps the file from being changed.
+/// Asks one address after the other, and all of them once more after a moment, then without the proxy of Windows. The answer keeps the file from being changed.
 fn download(
     addresses: &[String],
     sha256: &str,
@@ -233,6 +306,7 @@ fn download(
 ) -> Result<File, Problem> {
     let end = Instant::now() + patience.all;
     let mut worst = Problem::Offline;
+    let proxy = system_proxy();
     for round in 0..2 {
         if round > 0 {
             let next = Instant::now() + patience.again;
@@ -250,8 +324,16 @@ fn download(
             if silent.is_some() && silent == site {
                 continue;
             }
-            let got = fetch(address, file, patience, end, stop, tell)
-                .and_then(|()| the_same(file, sha256));
+            let got = fetch(
+                address,
+                proxy.as_deref().filter(|_| round == 0),
+                file,
+                patience,
+                end,
+                stop,
+                tell,
+            )
+            .and_then(|()| the_same(file, sha256));
             match got {
                 Ok(held) => return Ok(held),
                 Err(p @ (Problem::Disk | Problem::Stopped | Problem::Slow)) => return Err(p),
@@ -268,15 +350,21 @@ fn download(
     Err(worst)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fetch(
     address: &str,
+    proxy: Option<&str>,
     file: &Path,
     patience: Patience,
     end: Instant,
     stop: &AtomicBool,
     tell: &impl Fn(Step),
 ) -> Result<(), Problem> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let mut settings = ureq::Agent::config_builder();
+    if let Some(proxy) = proxy.and_then(|at| ureq::Proxy::new(at).ok()) {
+        settings = settings.proxy(Some(proxy));
+    }
+    let agent: ureq::Agent = settings
         .timeout_connect(Some(patience.connect))
         .timeout_recv_response(Some(patience.silence))
         .http_status_as_error(false)
@@ -441,6 +529,24 @@ mod tests {
         assert!(addresses
             .iter()
             .all(|a| a.starts_with("https://") && a.ends_with(&r.file_name())));
+    }
+
+    #[test]
+    fn the_proxy_of_windows_is_read_in_each_form() {
+        for (setting, address) in [
+            ("proxy.uni.edu:8080", Some("http://proxy.uni.edu:8080")),
+            (
+                "http://proxy.uni.edu:8080/",
+                Some("http://proxy.uni.edu:8080"),
+            ),
+            ("http=a:80;https=b:81", Some("http://b:81")),
+            ("http=a:80", Some("http://a:80")),
+            ("socks=127.0.0.1:1080", None),
+            ("socks5://127.0.0.1:1080", None),
+            ("", None),
+        ] {
+            assert_eq!(proxy_in(setting).as_deref(), address, "{setting}");
+        }
     }
 
     #[test]

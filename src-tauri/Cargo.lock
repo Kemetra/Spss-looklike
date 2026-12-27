@@ -5386,6 +5386,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "ureq",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6244,7 +6245,6 @@ dependencies = [
  "ureq-proto",
  "utf8-zero",
  "webpki-root-certs",
- "winreg",
 ]
 
 [[package]]
