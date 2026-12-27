@@ -1,0 +1,181 @@
+import type { DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+
+/** How the app made a column from others, which are called by name. */
+export type MadeFrom =
+  | { how: "coded" | "theme"; from: string }
+  /** Every answer counts as `sum` minus itself. */
+  | { how: "reversed"; from: string; sum: number }
+  | { how: "score" | "total"; items: string[]; turned: string[]; min: number; max: number; minAnswered: number };
+
+/** Words of the file that the person gave another meaning: several ways of writing one answer, a group of answers, or a word among numbers. */
+export interface Rewritten {
+  texts: string[];
+  /** null: no answer. */
+  to: string | number | null;
+  grouped: boolean;
+}
+
+/** What is not known about a column until the person says it. */
+export type Open = "meaning" | "names" | "code";
+
+/** What one column means, with one person in each row. Nothing here is guessed: what neither the file nor the person said is empty. */
+export interface Definition {
+  key: string;
+  /** As the file calls it, or as the person called what the app made. */
+  name: string;
+  meaning: string;
+  meaningBy: "file" | "person" | null;
+  /** What its numbers are counted in. Only the person can say it. */
+  unit: string;
+  holds: "words" | "numbers";
+  made: MadeFrom | null;
+  /** What its numbers stand for. A null value counts as no answer. */
+  names: { value: number | null; text: string }[];
+  /** The answers of a column of words from the first to the last, where the person put them in order. */
+  order: string[];
+  rewritten: Rewritten[];
+  /** Numbers that mean "no answer". */
+  noAnswer: number[];
+  axes: { name: string; turned: boolean }[];
+  /** It names what several rows share, or it says which of two people a row is about. */
+  role: { type: "unit" } | { type: "person"; people: [string, string] } | null;
+}
+
+export interface Codebook {
+  columns: Definition[];
+  /** Two books say the same when they have the same version, whatever the order of the columns and however many people answered. */
+  version: string;
+}
+
+type Data = Pick<DatasetSummary, "columns"> & { joined?: Pick<NonNullable<DatasetSummary["joined"]>, "before"> | null };
+/** The columns with one person in each row, also where two people share a row now. */
+export const columnsAnswered = ({ columns, joined }: Data): DataColumn[] => joined?.before ?? columns;
+
+const PERSON = /[abdg]$/;
+/** `V9` for `V9`, `C9`, `R9` and for one of two people, `V9a`. */
+export const fileKey = (key: string) => key.replace(PERSON, "").replace(/^[CR]/, "V");
+
+const inOrder = <T>(all: T[]) => [...all].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+
+/** The same text gives the same eight letters, on every computer. It tells two books apart and protects nothing. */
+function signOf(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    a = Math.imul(a ^ unit, 2654435761);
+    b = Math.imul(b ^ unit, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  const hex = (a >>> 0).toString(16).toUpperCase().padStart(8, "0");
+  return `${hex.slice(0, 4)}-${hex.slice(4)}`;
+}
+
+/**
+ * One book from everything that is known about the columns: the file, and what the person decided. `noAnswer`: the
+ * answers to "does 99 mean no answer?", as the choices of an analysis hold them.
+ */
+export function codebookOf(data: Data, preparation: Preparation, noAnswer: Record<string, boolean> = {}): Codebook {
+  const columns = columnsAnswered(data);
+  const byKey = new Map(columns.map((c) => [c.key, c]));
+  const nameOf = (key: string) => {
+    const c = byKey.get(key) ?? byKey.get(key.replace(PERSON, ""));
+    return c?.code ?? c?.name ?? key;
+  };
+  /** The column that a person answered, behind its numbers or its turned copy. */
+  const answered = (key: string) => nameOf(fileKey(key));
+  const codes = new Map<string, Set<number>>();
+  const isCode = (key: string, value: number) => codes.set(fileKey(key), (codes.get(fileKey(key)) ?? new Set()).add(value));
+  preparation.missing.forEach((m) => isCode(m.column, m.value));
+  for (const [id, yes] of Object.entries(noAnswer)) if (yes) isCode(id.split(":")[0], Number(id.slice(id.indexOf(":") + 1)));
+
+  const madeOf = ({ key, origin }: DataColumn): MadeFrom | null => {
+    if (!origin || origin.type === "pair" || origin.type === "difference") return null;
+    if (origin.type === "coded" || origin.type === "theme") return { how: origin.type, from: nameOf(origin.from) };
+    if (origin.type === "reversed") return { how: "reversed", from: answered(origin.from), sum: origin.min + origin.max };
+    const items = origin.items.map((k) => (origin.total ? nameOf(k) : answered(k)));
+    const turned = origin.total ? [] : (preparation.axes.find((a) => a.key === key)?.reversed ?? []).map(answered);
+    return { how: origin.total ? "total" : "score", items, turned, min: origin.min, max: origin.max, minAnswered: origin.minAnswered };
+  };
+  const namesOf = (c: DataColumn): Definition["names"] => {
+    if (c.origin?.type === "coded") return c.origin.answers;
+    if (c.kind !== "numeric" || !c.labelled || c.origin?.type === "theme") return [];
+    return (c.allNames ?? c.answers).map(({ value, text }) => ({ value, text }));
+  };
+  const { joined, design } = preparation;
+  const roleOf = (key: string): Definition["role"] => {
+    if (joined && key === joined.role) return { type: "person", people: [joined.first, joined.second] };
+    return key === joined?.unit || key === design?.unit ? { type: "unit" } : null;
+  };
+
+  const book = columns.map((c): Definition => {
+    const own = !c.origin;
+    const said = preparation.meanings?.find((m) => own && m.column === c.key);
+    const meaning = c.description?.trim() || (own && c.code ? c.name : "") || (own ? c.question?.trim() ?? "" : "");
+    const mends = (preparation.mends ?? []).filter((m) => m.column === c.key);
+    return {
+      key: c.key,
+      name: c.code ?? c.name,
+      meaning,
+      meaningBy: !meaning ? null : said?.text.trim() ? "person" : "file",
+      unit: c.unit ?? "",
+      holds: c.kind === "text" ? "words" : "numbers",
+      made: madeOf(c),
+      names: namesOf(c),
+      order: preparation.orders?.find((o) => o.column === c.key)?.answers ?? [],
+      rewritten: mends.flatMap((m): Rewritten[] => (m.type === "same" ? [{ texts: m.texts, to: m.to, grouped: m.grouped === true }] : m.answers.map((a) => ({ texts: [a.text], to: a.value, grouped: false })))),
+      noAnswer: own ? [...(codes.get(c.key) ?? [])].sort((a, b) => a - b) : [],
+      axes: own ? preparation.axes.flatMap((a) => (a.items.some((k) => fileKey(k) === c.key) ? [{ name: a.name, turned: a.reversed.some((k) => fileKey(k) === c.key) }] : [])) : [],
+      role: own ? roleOf(c.key) : null,
+    };
+  });
+  // The place of a column, and the order in which things were decided, say nothing about what they mean.
+  const text = inOrder(book.map(({ key: _, ...d }) => ({ ...d, names: inOrder(d.names), rewritten: inOrder(d.rewritten.map((r) => ({ ...r, texts: inOrder(r.texts) }))), axes: inOrder(d.axes) })));
+  return { columns: book, version: signOf(JSON.stringify(text)) };
+}
+
+/** The columns of the book that a result rests on, by key. `keys`: what its request and its axes name. */
+export function usedBy(keys: Set<string>, { axes }: Preparation): Set<string> {
+  const turned = axes.filter((a) => keys.has(a.key)).flatMap((a) => a.reversed.map((k) => `R${fileKey(k).slice(1)}`));
+  return new Set([...keys].flatMap((k) => [k.replace(PERSON, ""), fileKey(k)]).concat(turned));
+}
+
+const HAS_WORDS = /\s/;
+/** Whether the meaning itself says what each number of the column stands for, such as "1 = public, 2 = private". */
+function namesEach(meaning: string, { answers }: DataColumn): boolean {
+  const said = new Set(meaning.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/-?\d+(\.\d+)?/g)?.map(Number));
+  return answers.length > 0 && answers.every((a) => said.has(a.value));
+}
+/**
+ * What the book cannot say about a column of the file. A short name such as Q7 says nothing to a reader. Numbers without
+ * names can be amounts or stand for something, and only the person knows which. `roles`: what the person said about that.
+ */
+export function openIn(d: Definition, column: DataColumn, { noAnswer, roles }: { noAnswer: Record<string, boolean>; roles: Record<string, string> }): Open[] {
+  if (d.made || column.aboutReply) return [];
+  const isNumbers = d.holds === "numbers";
+  const few = isNumbers && column.categorical && column.distinct > 1 && d.names.length === 0;
+  const waits = column.suspectCodes.some((v) => !d.noAnswer.includes(v) && noAnswer[`${d.key}:${v}`] === undefined);
+  return [
+    ...(!d.meaning && !d.role && !HAS_WORDS.test(d.name.trim()) ? (["meaning"] as const) : []),
+    ...(few && !d.unit && d.axes.length === 0 && roles[d.key] !== "amount" && !namesEach(d.meaning, column) ? (["names"] as const) : []),
+    ...(isNumbers && waits ? (["code"] as const) : []),
+  ];
+}
+
+/** What a column says in another way than in an earlier book. */
+export type Different = "new" | "gone" | "meaning" | "unit" | "names" | "order" | "rewritten" | "noAnswer" | "axes" | "made" | "role";
+const FACETS = ["meaning", "unit", "names", "order", "rewritten", "noAnswer", "axes", "made", "role"] as const;
+
+/** The columns that two books describe in different ways, by name. */
+export function differencesIn(before: Codebook, after: Codebook): { name: string; what: Different[] }[] {
+  const old = new Map(before.columns.map((d) => [d.name, d]));
+  const now = new Set(after.columns.map((d) => d.name));
+  const text = (x: unknown) => JSON.stringify(Array.isArray(x) ? inOrder(x) : x);
+  return [
+    ...after.columns.flatMap((d) => {
+      const was = old.get(d.name);
+      const what: Different[] = was ? FACETS.filter((f) => (f === "order" ? JSON.stringify(was[f]) !== JSON.stringify(d[f]) : text(was[f]) !== text(d[f]))) : ["new"];
+      return what.length > 0 ? [{ name: d.name, what }] : [];
+    }),
+    ...before.columns.filter((d) => !now.has(d.name)).map((d) => ({ name: d.name, what: ["gone" as const] })),
+  ];
+}

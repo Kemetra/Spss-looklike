@@ -1,4 +1,7 @@
+import { codebookText } from "../i18n/codebook";
 import type { AnalysisReport, DataColumn, DatasetSummary, Preparation, ReportBlock } from "../types/dataAnalysis";
+import { upper } from "../i18n/planRecord";
+import { codebookOf, columnsAnswered } from "./codebook";
 
 /** Answers are listed only when they are few and each is shared by several people. */
 const MOST_ANSWERS = 12;
@@ -10,41 +13,54 @@ const isPersonal = (c: DataColumn) => c.valid > 0 && c.distinct >= 20 && c.disti
 
 const listable = (c: DataColumn) => c.answers.length > 0 && c.distinct <= MOST_ANSWERS && (c.kind === "text" ? c.distinct * 2 <= c.valid : true);
 
-/** What each column of the file means and how its answers became numbers: the table of definitions for the appendix. */
-export function buildDefinitions(data: DatasetSummary, preparation: Preparation, locale: "ar" | "en"): AnalysisReport {
+/** What each column of the file means and how its answers became numbers: the table of definitions for the appendix. `noAnswer`: see `codebookOf`. */
+export function buildDefinitions(data: DatasetSummary, preparation: Preparation, locale: "ar" | "en", noAnswer: Record<string, boolean> = {}): AnalysisReport {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const comma = L(", ", "، ");
   const ltr = (s: string | number) => (ar ? `\u200e${s}\u200e` : String(s));
   const range = (low: number, high: number) => L(`${low} to ${high}`, `من ${ltr(low)} إلى ${ltr(high)}`);
-  const columns = data.columns;
+  const t = codebookText[locale];
+  const columns = columnsAnswered(data);
   const byKey = new Map(columns.map((c) => [c.key, c]));
+  const book = codebookOf(data, preparation, noAnswer);
+  const defined = new Map(book.columns.map((d) => [d.key, d]));
   /** The column of the file behind a coded or reversed one. */
   const root = (key: string): string => {
     const origin = byKey.get(key)?.origin;
     return origin && (origin.type === "coded" || origin.type === "reversed") ? root(origin.from) : key;
   };
   const blocks: ReportBlock[] = [];
-  const missing = (c: DataColumn) => preparation.missing.filter((m) => root(m.column) === c.key).map((m) => m.value);
+  const missing = (c: DataColumn) => defined.get(c.key)?.noAnswer ?? [];
+  const counted = (c: DataColumn, text: string) => (c.unit ? `${text} ${c.unit}` : text);
 
   const values = (c: DataColumn, scale: [number, number] | null): string => {
     const coded = columns.find((x) => x.origin?.type === "coded" && x.origin.from === c.key)?.origin;
+    // The names of families or firms say who took part.
+    if (defined.get(c.key)?.role?.type === "unit") return t.ofUnit;
     if (coded?.type === "coded") return coded.answers.map((a) => `${a.text} = ${a.value === null ? L("no answer", "بلا إجابة") : ltr(a.value)}`).join(comma);
     if (isPersonal(c)) return c.kind === "text" ? L("Written answer", "إجابة مكتوبة") : L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر");
     if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : L("Written answer", "إجابة مكتوبة");
     const answers = c.answers.filter((a) => !missing(c).includes(a.value));
-    if (listable(c) && c.labelled) return answers.map((a) => (a.text === String(a.value) ? ltr(a.value) : `${ltr(a.value)} = ${a.text}`)).join(comma);
+    // An answer that nobody chose belongs to the question too.
+    const named = (c.allNames ?? []).filter((a) => !missing(c).includes(a.value) && !answers.some((x) => x.value === a.value));
+    const all = c.labelled ? [...answers, ...named].sort((a, b) => a.value - b.value) : [];
+    if (c.labelled && c.distinct <= MOST_ANSWERS && all.length > 0 && all.length <= MOST_ANSWERS) return all.map((a) => (a.text === String(a.value) ? ltr(a.value) : `${ltr(a.value)} = ${a.text}`)).join(comma);
     if (scale) return range(...scale);
     // The ends of the column include the codes for no answer, so they are told only without such codes.
-    if (answers.length > 0) return range(Math.min(...answers.map((a) => a.value)), Math.max(...answers.map((a) => a.value)));
-    return c.low != null && c.high != null && missing(c).length === 0 ? `${L("A number,", "رقم،")} ${range(c.low, c.high)}` : L("A number", "رقم");
+    if (answers.length > 0) return counted(c, range(Math.min(...answers.map((a) => a.value)), Math.max(...answers.map((a) => a.value))));
+    return c.low != null && c.high != null && missing(c).length === 0 ? counted(c, `${L("A number,", "رقم،")} ${range(c.low, c.high)}`) : counted(c, L("A number", "رقم"));
   };
 
   const axes = preparation.axes.filter((a) => byKey.get(a.key)?.origin?.type !== "score" || !(byKey.get(a.key)!.origin as { total: boolean }).total);
   const totals = preparation.axes.filter((a) => !axes.includes(a));
   const placed = new Set<string>();
   /** A short name such as Q7 or AGE says nothing to a reader. */
-  const meaning = (c: DataColumn) => c.description?.trim() || (c.code || /\s/.test(c.name.trim()) ? c.name : L("[Meaning]", "[المعنى]"));
+  const meaning = (c: DataColumn) => {
+    if (c.description?.trim() || c.code || /\s/.test(c.name.trim())) return c.description?.trim() || c.name;
+    const role = defined.get(c.key)?.role;
+    return role ? upper(role.type === "unit" ? t.unit : t.person(...role.people)) : L("[Meaning]", "[المعنى]");
+  };
   const shortName = (c: DataColumn) => c.code ?? (/\s/.test(c.name.trim()) && !c.description?.trim() ? "" : c.name);
 
   /** Gives back the answers when all rows share them, so that they are told once and not in each row. */
@@ -89,5 +105,11 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   put(axes.length > 0 ? L("Columns outside the axes", "أعمدة خارج المحاور") : L("The columns of the file", "أعمدة الملف"), others);
   // The person's own details usually stand first in a questionnaire.
   if (at > 0) blocks.unshift(...blocks.splice(at));
+  const note = (text: string) => blocks.push({ type: "text", tone: "note", text });
+  const { joined, design } = preparation;
+  const called = (key: string) => defined.get(key)?.name ?? key;
+  if (joined) note(`${t.pairs(joined.first, joined.second, called(joined.unit))} ${t.who(called(joined.role))}`);
+  else if (design?.unit) note(t.shared(called(design.unit)));
+  if (blocks.length > 0) note(t.version(book.version));
   return { locale, title: L("Definitions of the variables", "تعريف متغيرات الدراسة"), paragraphs: [], tables: [], footnotes: [], blocks };
 }

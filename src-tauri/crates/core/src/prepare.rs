@@ -38,7 +38,20 @@ pub struct Preparation {
     /// What the rows have to do with each other. It changes no value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub design: Option<Design>,
+    /// What columns of the file mean, where the person wrote it. It changes no value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub meanings: Vec<Meaning>,
     pub words: Words,
+}
+
+/// What a column of the file asks or measures, and what its numbers are counted in, in the person's words.
+/// An empty one was not said.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Meaning {
+    pub column: String,
+    pub text: String,
+    pub unit: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -237,6 +250,7 @@ impl Preparation {
             && self.axes.is_empty()
             && self.joined.is_none()
             && self.design.is_none()
+            && self.meanings.is_empty()
     }
 }
 
@@ -368,6 +382,13 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
     data.preparation = preparation.clone();
     leave_out(&mut data, file, base, &preparation.excluded)?;
     let base = file;
+    for meaning in &preparation.meanings {
+        let i = index(base, &meaning.column)?;
+        let said = |text: &str| Some(text.trim().to_string()).filter(|t| !t.is_empty());
+        let about = &mut data.summary.columns[i];
+        about.unit = said(&meaning.unit);
+        about.description = said(&meaning.text).or(about.description.take());
+    }
     for rule in &preparation.missing {
         let i = index(base, &rule.column)?;
         if data.summary.columns[i].kind != ColumnKind::Numeric {
@@ -454,6 +475,8 @@ pub(crate) fn add_column(
         high: None,
         usual: None,
         answers: vec![],
+        all_names: vec![],
+        unit: None,
         origin: Some(origin),
         about_reply: false,
     });

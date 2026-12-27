@@ -1,0 +1,3965 @@
+{
+  "apart": {
+    "columns": [
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "F1",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "F10",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "F11",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "F12",
+            "value": 4.0
+          },
+          {
+            "count": 2,
+            "text": "F2",
+            "value": 5.0
+          },
+          {
+            "count": 2,
+            "text": "F3",
+            "value": 6.0
+          },
+          {
+            "count": 2,
+            "text": "F4",
+            "value": 7.0
+          },
+          {
+            "count": 2,
+            "text": "F5",
+            "value": 8.0
+          },
+          {
+            "count": 2,
+            "text": "F6",
+            "value": 9.0
+          },
+          {
+            "count": 2,
+            "text": "F7",
+            "value": 10.0
+          },
+          {
+            "count": 2,
+            "text": "F8",
+            "value": 11.0
+          },
+          {
+            "count": 2,
+            "text": "F9",
+            "value": 12.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 12,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V1",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "family",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "father",
+            "value": 1.0
+          },
+          {
+            "count": 12,
+            "text": "mother",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V2",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "parent",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "30",
+            "value": 30.0
+          },
+          {
+            "count": 2,
+            "text": "31",
+            "value": 31.0
+          },
+          {
+            "count": 2,
+            "text": "32",
+            "value": 32.0
+          },
+          {
+            "count": 2,
+            "text": "33",
+            "value": 33.0
+          },
+          {
+            "count": 2,
+            "text": "34",
+            "value": 34.0
+          },
+          {
+            "count": 2,
+            "text": "35",
+            "value": 35.0
+          },
+          {
+            "count": 1,
+            "text": "36",
+            "value": 36.0
+          },
+          {
+            "count": 2,
+            "text": "37",
+            "value": 37.0
+          },
+          {
+            "count": 2,
+            "text": "38",
+            "value": 38.0
+          },
+          {
+            "count": 1,
+            "text": "39",
+            "value": 39.0
+          },
+          {
+            "count": 2,
+            "text": "40",
+            "value": 40.0
+          },
+          {
+            "count": 2,
+            "text": "41",
+            "value": 41.0
+          },
+          {
+            "count": 1,
+            "text": "42",
+            "value": 42.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 13,
+        "doubtfulNumber": null,
+        "high": 42.0,
+        "key": "V3",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 30.0,
+        "missing": 1,
+        "name": "age",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          31.0,
+          35.0,
+          41.0
+        ],
+        "valid": 23
+      },
+      {
+        "answers": [
+          {
+            "count": 8,
+            "text": "1",
+            "value": 1.0
+          },
+          {
+            "count": 8,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 8,
+            "text": "3",
+            "value": 3.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 3,
+        "doubtfulNumber": null,
+        "high": 3.0,
+        "key": "V4",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.0,
+        "missing": 0,
+        "name": "city",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 3.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 4,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V5",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "The house is calm",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 24,
+            "text": "Rarely",
+            "value": 1.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V6",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We eat together",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 2.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 3.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V7",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We quarrel",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 4,
+        "doubtfulNumber": null,
+        "high": 4.0,
+        "key": "C5",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "The house is calm (number)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V5",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          2.0,
+          4.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 24,
+            "text": "Rarely",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "C6",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We eat together (number)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V6",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "C7",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (number)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V7",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "R7",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (reversed)",
+        "origin": {
+          "from": "C7",
+          "max": 5,
+          "min": 1,
+          "type": "reversed"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "1.3333333333",
+            "value": 1.3333333333333333
+          },
+          {
+            "count": 2,
+            "text": "1.6666666667",
+            "value": 1.6666666666666667
+          },
+          {
+            "count": 4,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 4,
+            "text": "2.3333333333",
+            "value": 2.3333333333333335
+          },
+          {
+            "count": 6,
+            "text": "2.6666666667",
+            "value": 2.6666666666666665
+          },
+          {
+            "count": 4,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "3.3333333333",
+            "value": 3.3333333333333335
+          },
+          {
+            "count": 1,
+            "text": "3.6666666667",
+            "value": 3.6666666666666665
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 8,
+        "doubtfulNumber": null,
+        "high": 3.6666666666666665,
+        "key": "S1",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.3333333333333333,
+        "missing": 0,
+        "name": "Calm home",
+        "origin": {
+          "items": [
+            "C5",
+            "C6",
+            "R7"
+          ],
+          "max": 5,
+          "min": 1,
+          "minAnswered": 0.6,
+          "partial": 0,
+          "total": false,
+          "type": "score",
+          "unscored": 0
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.6666666666666667,
+          2.6666666666666665,
+          3.3333333333333335
+        ],
+        "valid": 24
+      }
+    ],
+    "joined": null,
+    "preparation": {
+      "axes": [
+        {
+          "items": [
+            "C5",
+            "C6",
+            "C7"
+          ],
+          "key": "S1",
+          "max": 5,
+          "min": 1,
+          "minAnswered": 0.6,
+          "name": "Calm home",
+          "reversed": [
+            "C7"
+          ]
+        }
+      ],
+      "codings": [
+        {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "columns": [
+            "V5",
+            "V6",
+            "V7"
+          ]
+        }
+      ],
+      "design": {
+        "rows": "pairs",
+        "unit": "V1"
+      },
+      "joined": null,
+      "meanings": [
+        {
+          "column": "V3",
+          "text": "Age of the parent",
+          "unit": "years"
+        }
+      ],
+      "missing": [
+        {
+          "column": "V3",
+          "value": 99.0
+        }
+      ],
+      "words": {
+        "coded": "number",
+        "reversed": "reversed"
+      }
+    }
+  },
+  "joined": {
+    "columns": [
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "F1",
+            "value": 1.0
+          },
+          {
+            "count": 1,
+            "text": "F10",
+            "value": 2.0
+          },
+          {
+            "count": 1,
+            "text": "F11",
+            "value": 3.0
+          },
+          {
+            "count": 1,
+            "text": "F12",
+            "value": 4.0
+          },
+          {
+            "count": 1,
+            "text": "F2",
+            "value": 5.0
+          },
+          {
+            "count": 1,
+            "text": "F3",
+            "value": 6.0
+          },
+          {
+            "count": 1,
+            "text": "F4",
+            "value": 7.0
+          },
+          {
+            "count": 1,
+            "text": "F5",
+            "value": 8.0
+          },
+          {
+            "count": 1,
+            "text": "F6",
+            "value": 9.0
+          },
+          {
+            "count": 1,
+            "text": "F7",
+            "value": 10.0
+          },
+          {
+            "count": 1,
+            "text": "F8",
+            "value": 11.0
+          },
+          {
+            "count": 1,
+            "text": "F9",
+            "value": 12.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 12,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V1",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "family",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "33",
+            "value": 33.0
+          },
+          {
+            "count": 1,
+            "text": "33.5",
+            "value": 33.5
+          },
+          {
+            "count": 1,
+            "text": "34",
+            "value": 34.0
+          },
+          {
+            "count": 1,
+            "text": "34.5",
+            "value": 34.5
+          },
+          {
+            "count": 1,
+            "text": "35",
+            "value": 35.0
+          },
+          {
+            "count": 1,
+            "text": "36",
+            "value": 36.0
+          },
+          {
+            "count": 1,
+            "text": "36.5",
+            "value": 36.5
+          },
+          {
+            "count": 1,
+            "text": "37",
+            "value": 37.0
+          },
+          {
+            "count": 1,
+            "text": "37.5",
+            "value": 37.5
+          },
+          {
+            "count": 1,
+            "text": "38",
+            "value": 38.0
+          },
+          {
+            "count": 1,
+            "text": "38.5",
+            "value": 38.5
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 11,
+        "doubtfulNumber": null,
+        "high": 38.5,
+        "key": "V3",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 33.0,
+        "missing": 1,
+        "name": "age",
+        "origin": {
+          "from": [
+            "V3a",
+            "V3b"
+          ],
+          "items": [],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          33.5,
+          36.0,
+          38.0
+        ],
+        "valid": 11
+      },
+      {
+        "answers": [
+          {
+            "count": 4,
+            "text": "1",
+            "value": 1.0
+          },
+          {
+            "count": 4,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 4,
+            "text": "3",
+            "value": 3.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 3,
+        "doubtfulNumber": null,
+        "high": 3.0,
+        "key": "V4",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.0,
+        "missing": 0,
+        "name": "city",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "2.5",
+            "value": 2.5
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.5,
+        "key": "C5",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 2.5,
+        "missing": 0,
+        "name": "The house is calm",
+        "origin": {
+          "from": [
+            "C5a",
+            "C5b"
+          ],
+          "items": [],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.5,
+          2.5,
+          2.5
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "2",
+            "value": 2.0
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "C6",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We eat together",
+        "origin": {
+          "from": [
+            "C6a",
+            "C6b"
+          ],
+          "items": [],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 3,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "2.5",
+            "value": 2.5
+          },
+          {
+            "count": 2,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 3,
+            "text": "3.5",
+            "value": 3.5
+          },
+          {
+            "count": 2,
+            "text": "4",
+            "value": 4.0
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 4.0,
+        "key": "C7",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We quarrel",
+        "origin": {
+          "from": [
+            "C7a",
+            "C7b"
+          ],
+          "items": [],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 3,
+            "text": "2.5",
+            "value": 2.5
+          },
+          {
+            "count": 2,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "3.5",
+            "value": 3.5
+          },
+          {
+            "count": 3,
+            "text": "4",
+            "value": 4.0
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 4.0,
+        "key": "R7",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We quarrel (reversed)",
+        "origin": {
+          "from": [
+            "R7a",
+            "R7b"
+          ],
+          "items": [],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          3.0,
+          4.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "2.1666666667",
+            "value": 2.1666666666666665
+          },
+          {
+            "count": 1,
+            "text": "2.1666666667",
+            "value": 2.166666666666667
+          },
+          {
+            "count": 2,
+            "text": "2.3333333333",
+            "value": 2.333333333333333
+          },
+          {
+            "count": 1,
+            "text": "2.3333333333",
+            "value": 2.3333333333333335
+          },
+          {
+            "count": 2,
+            "text": "2.5",
+            "value": 2.5
+          },
+          {
+            "count": 1,
+            "text": "2.6666666667",
+            "value": 2.6666666666666665
+          },
+          {
+            "count": 1,
+            "text": "2.6666666667",
+            "value": 2.666666666666667
+          },
+          {
+            "count": 2,
+            "text": "2.8333333333",
+            "value": 2.833333333333333
+          },
+          {
+            "count": 1,
+            "text": "2.8333333333",
+            "value": 2.8333333333333335
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 9,
+        "doubtfulNumber": null,
+        "high": 2.8333333333333335,
+        "key": "S1",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 2.1666666666666665,
+        "missing": 0,
+        "name": "Calm home",
+        "origin": {
+          "from": [
+            "S1a",
+            "S1b"
+          ],
+          "items": [
+            "C5",
+            "C6",
+            "R7"
+          ],
+          "type": "pair"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.166666666666667,
+          2.5,
+          2.833333333333333
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "30",
+            "value": 30.0
+          },
+          {
+            "count": 1,
+            "text": "31",
+            "value": 31.0
+          },
+          {
+            "count": 1,
+            "text": "32",
+            "value": 32.0
+          },
+          {
+            "count": 1,
+            "text": "33",
+            "value": 33.0
+          },
+          {
+            "count": 1,
+            "text": "34",
+            "value": 34.0
+          },
+          {
+            "count": 1,
+            "text": "35",
+            "value": 35.0
+          },
+          {
+            "count": 1,
+            "text": "36",
+            "value": 36.0
+          },
+          {
+            "count": 1,
+            "text": "37",
+            "value": 37.0
+          },
+          {
+            "count": 1,
+            "text": "38",
+            "value": 38.0
+          },
+          {
+            "count": 1,
+            "text": "39",
+            "value": 39.0
+          },
+          {
+            "count": 1,
+            "text": "40",
+            "value": 40.0
+          },
+          {
+            "count": 1,
+            "text": "41",
+            "value": 41.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 12,
+        "doubtfulNumber": null,
+        "high": 41.0,
+        "key": "V3a",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 30.0,
+        "missing": 0,
+        "name": "age (mother)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          31.0,
+          35.0,
+          40.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V5a",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "The house is calm (mother)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "Rarely",
+            "value": 1.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V6a",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We eat together (mother)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 3,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 3,
+            "text": "Never",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 2,
+            "text": "Sometimes",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V7a",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We quarrel (mother)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 3.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": 3.0,
+        "key": "C5a",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "The house is calm (number) (mother)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V5a",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          1.0,
+          3.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "Rarely",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "C6a",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We eat together (number) (mother)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V6a",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 3,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 4.0
+          },
+          {
+            "count": 3,
+            "text": "Always",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "C7a",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (number) (mother)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V7a",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 3,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 3,
+            "text": "Never",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "R7a",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (reversed) (mother)",
+        "origin": {
+          "from": "C7a",
+          "max": 5,
+          "min": 1,
+          "type": "reversed"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "1.3333333333",
+            "value": 1.3333333333333333
+          },
+          {
+            "count": 1,
+            "text": "1.6666666667",
+            "value": 1.6666666666666667
+          },
+          {
+            "count": 3,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "2.3333333333",
+            "value": 2.3333333333333335
+          },
+          {
+            "count": 3,
+            "text": "2.6666666667",
+            "value": 2.6666666666666665
+          },
+          {
+            "count": 1,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 1,
+            "text": "3.3333333333",
+            "value": 3.3333333333333335
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 7,
+        "doubtfulNumber": null,
+        "high": 3.3333333333333335,
+        "key": "S1a",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.3333333333333333,
+        "missing": 0,
+        "name": "Calm home (mother)",
+        "origin": {
+          "items": [
+            "C5a",
+            "C6a",
+            "R7a"
+          ],
+          "max": 5,
+          "min": 1,
+          "minAnswered": 0.6,
+          "partial": 0,
+          "total": false,
+          "type": "score",
+          "unscored": 0
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.6666666666666667,
+          2.3333333333333335,
+          3.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "30",
+            "value": 30.0
+          },
+          {
+            "count": 1,
+            "text": "31",
+            "value": 31.0
+          },
+          {
+            "count": 1,
+            "text": "32",
+            "value": 32.0
+          },
+          {
+            "count": 1,
+            "text": "33",
+            "value": 33.0
+          },
+          {
+            "count": 1,
+            "text": "34",
+            "value": 34.0
+          },
+          {
+            "count": 1,
+            "text": "35",
+            "value": 35.0
+          },
+          {
+            "count": 1,
+            "text": "37",
+            "value": 37.0
+          },
+          {
+            "count": 1,
+            "text": "38",
+            "value": 38.0
+          },
+          {
+            "count": 1,
+            "text": "40",
+            "value": 40.0
+          },
+          {
+            "count": 1,
+            "text": "41",
+            "value": 41.0
+          },
+          {
+            "count": 1,
+            "text": "42",
+            "value": 42.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 11,
+        "doubtfulNumber": null,
+        "high": 42.0,
+        "key": "V3b",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 30.0,
+        "missing": 1,
+        "name": "age (father)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          31.0,
+          35.0,
+          41.0
+        ],
+        "valid": 11
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 3.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V5b",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "The house is calm (father)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "Rarely",
+            "value": 1.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V6b",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We eat together (father)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "Never",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 3.0
+          },
+          {
+            "count": 3,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 3,
+            "text": "Sometimes",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V7b",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We quarrel (father)",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": 4.0,
+        "key": "C5b",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 2.0,
+        "missing": 0,
+        "name": "The house is calm (number) (father)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V5b",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          4.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "Rarely",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "C6b",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 2.0,
+        "missing": 0,
+        "name": "We eat together (number) (father)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V6b",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 3,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 3,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 4.0
+          },
+          {
+            "count": 2,
+            "text": "Always",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "C7b",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (number) (father)",
+        "origin": {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "from": "V7b",
+          "type": "coded"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 3,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 3,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 2,
+            "text": "Never",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "R7b",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "We quarrel (reversed) (father)",
+        "origin": {
+          "from": "C7b",
+          "max": 5,
+          "min": 1,
+          "type": "reversed"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "1.6666666667",
+            "value": 1.6666666666666667
+          },
+          {
+            "count": 1,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "2.3333333333",
+            "value": 2.3333333333333335
+          },
+          {
+            "count": 3,
+            "text": "2.6666666667",
+            "value": 2.6666666666666665
+          },
+          {
+            "count": 3,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 1,
+            "text": "3.3333333333",
+            "value": 3.3333333333333335
+          },
+          {
+            "count": 1,
+            "text": "3.6666666667",
+            "value": 3.6666666666666665
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 7,
+        "doubtfulNumber": null,
+        "high": 3.6666666666666665,
+        "key": "S1b",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.6666666666666667,
+        "missing": 0,
+        "name": "Calm home (father)",
+        "origin": {
+          "items": [
+            "C5b",
+            "C6b",
+            "R7b"
+          ],
+          "max": 5,
+          "min": 1,
+          "minAnswered": 0.6,
+          "partial": 0,
+          "total": false,
+          "type": "score",
+          "unscored": 0
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.6666666666666665,
+          3.3333333333333335
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 5,
+            "text": "-7",
+            "value": -7.0
+          },
+          {
+            "count": 6,
+            "text": "6",
+            "value": 6.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": 6.0,
+        "key": "V3d",
+        "kind": "numeric",
+        "labelled": false,
+        "low": -7.0,
+        "missing": 1,
+        "name": "age (difference)",
+        "origin": {
+          "absolute": false,
+          "from": [
+            "V3a",
+            "V3b"
+          ],
+          "type": "difference"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          -7.0,
+          6.0,
+          6.0
+        ],
+        "valid": 11
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "6",
+            "value": 6.0
+          },
+          {
+            "count": 5,
+            "text": "7",
+            "value": 7.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": 7.0,
+        "key": "V3g",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 6.0,
+        "missing": 1,
+        "name": "age (size of the difference)",
+        "origin": {
+          "absolute": true,
+          "from": [
+            "V3a",
+            "V3b"
+          ],
+          "type": "difference"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "unit": "years",
+        "usual": [
+          6.0,
+          6.0,
+          7.0
+        ],
+        "valid": 11
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "-2",
+            "value": -2.0
+          },
+          {
+            "count": 1,
+            "text": "-2",
+            "value": -1.9999999999999998
+          },
+          {
+            "count": 3,
+            "text": "-0.6666666667",
+            "value": -0.6666666666666665
+          },
+          {
+            "count": 3,
+            "text": "-0.3333333333",
+            "value": -0.3333333333333335
+          },
+          {
+            "count": 1,
+            "text": "-0.3333333333",
+            "value": -0.33333333333333304
+          },
+          {
+            "count": 1,
+            "text": "1",
+            "value": 0.9999999999999998
+          },
+          {
+            "count": 2,
+            "text": "1",
+            "value": 1.0
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 7,
+        "doubtfulNumber": null,
+        "high": 1.0,
+        "key": "S1d",
+        "kind": "numeric",
+        "labelled": false,
+        "low": -2.0,
+        "missing": 0,
+        "name": "Calm home (difference)",
+        "origin": {
+          "absolute": false,
+          "from": [
+            "S1a",
+            "S1b"
+          ],
+          "type": "difference"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          -1.9999999999999998,
+          -0.3333333333333335,
+          1.0
+        ],
+        "valid": 12
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "0.3333333333",
+            "value": 0.33333333333333304
+          },
+          {
+            "count": 3,
+            "text": "0.3333333333",
+            "value": 0.3333333333333335
+          },
+          {
+            "count": 3,
+            "text": "0.6666666667",
+            "value": 0.6666666666666665
+          },
+          {
+            "count": 1,
+            "text": "1",
+            "value": 0.9999999999999998
+          },
+          {
+            "count": 2,
+            "text": "1",
+            "value": 1.0
+          },
+          {
+            "count": 1,
+            "text": "2",
+            "value": 1.9999999999999998
+          },
+          {
+            "count": 1,
+            "text": "2",
+            "value": 2.0
+          }
+        ],
+        "categorical": false,
+        "description": null,
+        "distinct": 7,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "S1g",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 0.33333333333333304,
+        "missing": 0,
+        "name": "Calm home (size of the difference)",
+        "origin": {
+          "absolute": true,
+          "from": [
+            "S1a",
+            "S1b"
+          ],
+          "type": "difference"
+        },
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          0.3333333333333335,
+          0.6666666666666665,
+          1.9999999999999998
+        ],
+        "valid": 12
+      }
+    ],
+    "joined": {
+      "before": [
+        {
+          "answers": [
+            {
+              "count": 2,
+              "text": "F1",
+              "value": 1.0
+            },
+            {
+              "count": 2,
+              "text": "F10",
+              "value": 2.0
+            },
+            {
+              "count": 2,
+              "text": "F11",
+              "value": 3.0
+            },
+            {
+              "count": 2,
+              "text": "F12",
+              "value": 4.0
+            },
+            {
+              "count": 2,
+              "text": "F2",
+              "value": 5.0
+            },
+            {
+              "count": 2,
+              "text": "F3",
+              "value": 6.0
+            },
+            {
+              "count": 2,
+              "text": "F4",
+              "value": 7.0
+            },
+            {
+              "count": 2,
+              "text": "F5",
+              "value": 8.0
+            },
+            {
+              "count": 2,
+              "text": "F6",
+              "value": 9.0
+            },
+            {
+              "count": 2,
+              "text": "F7",
+              "value": 10.0
+            },
+            {
+              "count": 2,
+              "text": "F8",
+              "value": 11.0
+            },
+            {
+              "count": 2,
+              "text": "F9",
+              "value": 12.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 12,
+          "doubtfulNumber": null,
+          "high": null,
+          "key": "V1",
+          "kind": "text",
+          "labelled": false,
+          "low": null,
+          "missing": 0,
+          "name": "family",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": null,
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 12,
+              "text": "father",
+              "value": 1.0
+            },
+            {
+              "count": 12,
+              "text": "mother",
+              "value": 2.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 2,
+          "doubtfulNumber": null,
+          "high": null,
+          "key": "V2",
+          "kind": "text",
+          "labelled": false,
+          "low": null,
+          "missing": 0,
+          "name": "parent",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": null,
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 2,
+              "text": "30",
+              "value": 30.0
+            },
+            {
+              "count": 2,
+              "text": "31",
+              "value": 31.0
+            },
+            {
+              "count": 2,
+              "text": "32",
+              "value": 32.0
+            },
+            {
+              "count": 2,
+              "text": "33",
+              "value": 33.0
+            },
+            {
+              "count": 2,
+              "text": "34",
+              "value": 34.0
+            },
+            {
+              "count": 2,
+              "text": "35",
+              "value": 35.0
+            },
+            {
+              "count": 1,
+              "text": "36",
+              "value": 36.0
+            },
+            {
+              "count": 2,
+              "text": "37",
+              "value": 37.0
+            },
+            {
+              "count": 2,
+              "text": "38",
+              "value": 38.0
+            },
+            {
+              "count": 1,
+              "text": "39",
+              "value": 39.0
+            },
+            {
+              "count": 2,
+              "text": "40",
+              "value": 40.0
+            },
+            {
+              "count": 2,
+              "text": "41",
+              "value": 41.0
+            },
+            {
+              "count": 1,
+              "text": "42",
+              "value": 42.0
+            }
+          ],
+          "categorical": false,
+          "description": "Age of the parent",
+          "distinct": 13,
+          "doubtfulNumber": null,
+          "high": 42.0,
+          "key": "V3",
+          "kind": "numeric",
+          "labelled": false,
+          "low": 30.0,
+          "missing": 1,
+          "name": "age",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "unit": "years",
+          "usual": [
+            31.0,
+            35.0,
+            41.0
+          ],
+          "valid": 23
+        },
+        {
+          "answers": [
+            {
+              "count": 8,
+              "text": "1",
+              "value": 1.0
+            },
+            {
+              "count": 8,
+              "text": "2",
+              "value": 2.0
+            },
+            {
+              "count": 8,
+              "text": "3",
+              "value": 3.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 3,
+          "doubtfulNumber": null,
+          "high": 3.0,
+          "key": "V4",
+          "kind": "numeric",
+          "labelled": false,
+          "low": 1.0,
+          "missing": 0,
+          "name": "city",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            1.0,
+            2.0,
+            3.0
+          ],
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 6,
+              "text": "Never",
+              "value": 1.0
+            },
+            {
+              "count": 6,
+              "text": "Often",
+              "value": 2.0
+            },
+            {
+              "count": 6,
+              "text": "Rarely",
+              "value": 3.0
+            },
+            {
+              "count": 6,
+              "text": "Sometimes",
+              "value": 4.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 4,
+          "doubtfulNumber": null,
+          "high": null,
+          "key": "V5",
+          "kind": "text",
+          "labelled": false,
+          "low": null,
+          "missing": 0,
+          "name": "The house is calm",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": null,
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 24,
+              "text": "Rarely",
+              "value": 1.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 1,
+          "doubtfulNumber": null,
+          "high": null,
+          "key": "V6",
+          "kind": "text",
+          "labelled": false,
+          "low": null,
+          "missing": 0,
+          "name": "We eat together",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": null,
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 5,
+              "text": "Always",
+              "value": 1.0
+            },
+            {
+              "count": 5,
+              "text": "Never",
+              "value": 2.0
+            },
+            {
+              "count": 4,
+              "text": "Often",
+              "value": 3.0
+            },
+            {
+              "count": 5,
+              "text": "Rarely",
+              "value": 4.0
+            },
+            {
+              "count": 5,
+              "text": "Sometimes",
+              "value": 5.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 5,
+          "doubtfulNumber": null,
+          "high": null,
+          "key": "V7",
+          "kind": "text",
+          "labelled": false,
+          "low": null,
+          "missing": 0,
+          "name": "We quarrel",
+          "origin": null,
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": null,
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 6,
+              "text": "Never",
+              "value": 1.0
+            },
+            {
+              "count": 6,
+              "text": "Rarely",
+              "value": 2.0
+            },
+            {
+              "count": 6,
+              "text": "Sometimes",
+              "value": 3.0
+            },
+            {
+              "count": 6,
+              "text": "Often",
+              "value": 4.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 4,
+          "doubtfulNumber": null,
+          "high": 4.0,
+          "key": "C5",
+          "kind": "numeric",
+          "labelled": true,
+          "low": 1.0,
+          "missing": 0,
+          "name": "The house is calm (number)",
+          "origin": {
+            "answers": [
+              {
+                "text": "Never",
+                "value": 1
+              },
+              {
+                "text": "Rarely",
+                "value": 2
+              },
+              {
+                "text": "Sometimes",
+                "value": 3
+              },
+              {
+                "text": "Often",
+                "value": 4
+              },
+              {
+                "text": "Always",
+                "value": 5
+              }
+            ],
+            "from": "V5",
+            "type": "coded"
+          },
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            1.0,
+            2.0,
+            4.0
+          ],
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 24,
+              "text": "Rarely",
+              "value": 2.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 1,
+          "doubtfulNumber": null,
+          "high": 2.0,
+          "key": "C6",
+          "kind": "numeric",
+          "labelled": true,
+          "low": 2.0,
+          "missing": 0,
+          "name": "We eat together (number)",
+          "origin": {
+            "answers": [
+              {
+                "text": "Never",
+                "value": 1
+              },
+              {
+                "text": "Rarely",
+                "value": 2
+              },
+              {
+                "text": "Sometimes",
+                "value": 3
+              },
+              {
+                "text": "Often",
+                "value": 4
+              },
+              {
+                "text": "Always",
+                "value": 5
+              }
+            ],
+            "from": "V6",
+            "type": "coded"
+          },
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 5,
+              "text": "Never",
+              "value": 1.0
+            },
+            {
+              "count": 5,
+              "text": "Rarely",
+              "value": 2.0
+            },
+            {
+              "count": 5,
+              "text": "Sometimes",
+              "value": 3.0
+            },
+            {
+              "count": 4,
+              "text": "Often",
+              "value": 4.0
+            },
+            {
+              "count": 5,
+              "text": "Always",
+              "value": 5.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 5,
+          "doubtfulNumber": null,
+          "high": 5.0,
+          "key": "C7",
+          "kind": "numeric",
+          "labelled": true,
+          "low": 1.0,
+          "missing": 0,
+          "name": "We quarrel (number)",
+          "origin": {
+            "answers": [
+              {
+                "text": "Never",
+                "value": 1
+              },
+              {
+                "text": "Rarely",
+                "value": 2
+              },
+              {
+                "text": "Sometimes",
+                "value": 3
+              },
+              {
+                "text": "Often",
+                "value": 4
+              },
+              {
+                "text": "Always",
+                "value": 5
+              }
+            ],
+            "from": "V7",
+            "type": "coded"
+          },
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            1.0,
+            3.0,
+            5.0
+          ],
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 5,
+              "text": "Always",
+              "value": 1.0
+            },
+            {
+              "count": 4,
+              "text": "Often",
+              "value": 2.0
+            },
+            {
+              "count": 5,
+              "text": "Sometimes",
+              "value": 3.0
+            },
+            {
+              "count": 5,
+              "text": "Rarely",
+              "value": 4.0
+            },
+            {
+              "count": 5,
+              "text": "Never",
+              "value": 5.0
+            }
+          ],
+          "categorical": true,
+          "description": null,
+          "distinct": 5,
+          "doubtfulNumber": null,
+          "high": 5.0,
+          "key": "R7",
+          "kind": "numeric",
+          "labelled": true,
+          "low": 1.0,
+          "missing": 0,
+          "name": "We quarrel (reversed)",
+          "origin": {
+            "from": "C7",
+            "max": 5,
+            "min": 1,
+            "type": "reversed"
+          },
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            1.0,
+            3.0,
+            5.0
+          ],
+          "valid": 24
+        },
+        {
+          "answers": [
+            {
+              "count": 1,
+              "text": "1.3333333333",
+              "value": 1.3333333333333333
+            },
+            {
+              "count": 2,
+              "text": "1.6666666667",
+              "value": 1.6666666666666667
+            },
+            {
+              "count": 4,
+              "text": "2",
+              "value": 2.0
+            },
+            {
+              "count": 4,
+              "text": "2.3333333333",
+              "value": 2.3333333333333335
+            },
+            {
+              "count": 6,
+              "text": "2.6666666667",
+              "value": 2.6666666666666665
+            },
+            {
+              "count": 4,
+              "text": "3",
+              "value": 3.0
+            },
+            {
+              "count": 2,
+              "text": "3.3333333333",
+              "value": 3.3333333333333335
+            },
+            {
+              "count": 1,
+              "text": "3.6666666667",
+              "value": 3.6666666666666665
+            }
+          ],
+          "categorical": false,
+          "description": null,
+          "distinct": 8,
+          "doubtfulNumber": null,
+          "high": 3.6666666666666665,
+          "key": "S1",
+          "kind": "numeric",
+          "labelled": false,
+          "low": 1.3333333333333333,
+          "missing": 0,
+          "name": "Calm home",
+          "origin": {
+            "items": [
+              "C5",
+              "C6",
+              "R7"
+            ],
+            "max": 5,
+            "min": 1,
+            "minAnswered": 0.6,
+            "partial": 0,
+            "total": false,
+            "type": "score",
+            "unscored": 0
+          },
+          "strayCells": 0,
+          "strayText": [],
+          "suspectCodes": [],
+          "usual": [
+            1.6666666666666667,
+            2.6666666666666665,
+            3.3333333333333335
+          ],
+          "valid": 24
+        }
+      ],
+      "fileColumns": [
+        "family",
+        "parent",
+        "age",
+        "city",
+        "The house is calm",
+        "We eat together",
+        "We quarrel"
+      ],
+      "leftOut": [],
+      "leftOutTotal": 0,
+      "otherRows": 0,
+      "role": "parent",
+      "roles": [
+        "mother",
+        "father"
+      ],
+      "unit": "family",
+      "units": 12
+    },
+    "preparation": {
+      "axes": [
+        {
+          "items": [
+            "C5",
+            "C6",
+            "C7"
+          ],
+          "key": "S1",
+          "max": 5,
+          "min": 1,
+          "minAnswered": 0.6,
+          "name": "Calm home",
+          "reversed": [
+            "C7"
+          ]
+        }
+      ],
+      "codings": [
+        {
+          "answers": [
+            {
+              "text": "Never",
+              "value": 1
+            },
+            {
+              "text": "Rarely",
+              "value": 2
+            },
+            {
+              "text": "Sometimes",
+              "value": 3
+            },
+            {
+              "text": "Often",
+              "value": 4
+            },
+            {
+              "text": "Always",
+              "value": 5
+            }
+          ],
+          "columns": [
+            "V5",
+            "V6",
+            "V7"
+          ]
+        }
+      ],
+      "design": {
+        "rows": "pairs",
+        "unit": "V1"
+      },
+      "joined": {
+        "first": "mother",
+        "role": "V2",
+        "second": "father",
+        "unit": "V1"
+      },
+      "meanings": [
+        {
+          "column": "V3",
+          "text": "Age of the parent",
+          "unit": "years"
+        }
+      ],
+      "missing": [
+        {
+          "column": "V3",
+          "value": 99.0
+        }
+      ],
+      "words": {
+        "coded": "number",
+        "reversed": "reversed"
+      }
+    }
+  },
+  "spss": {
+    "columns": [
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "F1",
+            "value": 1.0
+          },
+          {
+            "count": 2,
+            "text": "F10",
+            "value": 2.0
+          },
+          {
+            "count": 2,
+            "text": "F11",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "F12",
+            "value": 4.0
+          },
+          {
+            "count": 2,
+            "text": "F2",
+            "value": 5.0
+          },
+          {
+            "count": 2,
+            "text": "F3",
+            "value": 6.0
+          },
+          {
+            "count": 2,
+            "text": "F4",
+            "value": 7.0
+          },
+          {
+            "count": 2,
+            "text": "F5",
+            "value": 8.0
+          },
+          {
+            "count": 2,
+            "text": "F6",
+            "value": 9.0
+          },
+          {
+            "count": 2,
+            "text": "F7",
+            "value": 10.0
+          },
+          {
+            "count": 2,
+            "text": "F8",
+            "value": 11.0
+          },
+          {
+            "count": 2,
+            "text": "F9",
+            "value": 12.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 12,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V1",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "family",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 12,
+            "text": "father",
+            "value": 1.0
+          },
+          {
+            "count": 12,
+            "text": "mother",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 2,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V2",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "parent",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 2,
+            "text": "30",
+            "value": 30.0
+          },
+          {
+            "count": 2,
+            "text": "31",
+            "value": 31.0
+          },
+          {
+            "count": 2,
+            "text": "32",
+            "value": 32.0
+          },
+          {
+            "count": 2,
+            "text": "33",
+            "value": 33.0
+          },
+          {
+            "count": 2,
+            "text": "34",
+            "value": 34.0
+          },
+          {
+            "count": 2,
+            "text": "35",
+            "value": 35.0
+          },
+          {
+            "count": 1,
+            "text": "36",
+            "value": 36.0
+          },
+          {
+            "count": 2,
+            "text": "37",
+            "value": 37.0
+          },
+          {
+            "count": 2,
+            "text": "38",
+            "value": 38.0
+          },
+          {
+            "count": 1,
+            "text": "39",
+            "value": 39.0
+          },
+          {
+            "count": 2,
+            "text": "40",
+            "value": 40.0
+          },
+          {
+            "count": 2,
+            "text": "41",
+            "value": 41.0
+          },
+          {
+            "count": 1,
+            "text": "42",
+            "value": 42.0
+          }
+        ],
+        "categorical": false,
+        "description": "Age of the parent",
+        "distinct": 13,
+        "doubtfulNumber": null,
+        "high": 42.0,
+        "key": "V3",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 30.0,
+        "missing": 1,
+        "name": "age",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          31.0,
+          35.0,
+          41.0
+        ],
+        "valid": 23
+      },
+      {
+        "answers": [
+          {
+            "count": 8,
+            "text": "1",
+            "value": 1.0
+          },
+          {
+            "count": 8,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 8,
+            "text": "3",
+            "value": 3.0
+          }
+        ],
+        "categorical": true,
+        "description": null,
+        "distinct": 3,
+        "doubtfulNumber": null,
+        "high": 3.0,
+        "key": "V4",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.0,
+        "missing": 0,
+        "name": "city",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          2.0,
+          3.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 3.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": "The house is calm",
+        "distinct": 4,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V5",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "The_house_is_calm",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 24,
+            "text": "Rarely",
+            "value": 1.0
+          }
+        ],
+        "categorical": true,
+        "description": "We eat together",
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V6",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We_eat_together",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 2.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 3.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": "We quarrel",
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": null,
+        "key": "V7",
+        "kind": "text",
+        "labelled": false,
+        "low": null,
+        "missing": 0,
+        "name": "We_quarrel",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": null,
+        "valid": 24
+      },
+      {
+        "allNames": [
+          {
+            "text": "Never",
+            "value": 1
+          },
+          {
+            "text": "Rarely",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Often",
+            "value": 4
+          },
+          {
+            "text": "Always",
+            "value": 5
+          }
+        ],
+        "answers": [
+          {
+            "count": 6,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 6,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 6,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 6,
+            "text": "Often",
+            "value": 4.0
+          }
+        ],
+        "categorical": true,
+        "description": "The house is calm (number)",
+        "distinct": 4,
+        "doubtfulNumber": null,
+        "high": 4.0,
+        "key": "V8",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "C5",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          2.0,
+          4.0
+        ],
+        "valid": 24
+      },
+      {
+        "allNames": [
+          {
+            "text": "Never",
+            "value": 1
+          },
+          {
+            "text": "Rarely",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Often",
+            "value": 4
+          },
+          {
+            "text": "Always",
+            "value": 5
+          }
+        ],
+        "answers": [
+          {
+            "count": 24,
+            "text": "Rarely",
+            "value": 2.0
+          }
+        ],
+        "categorical": true,
+        "description": "We eat together (number)",
+        "distinct": 1,
+        "doubtfulNumber": null,
+        "high": 2.0,
+        "key": "V9",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 2.0,
+        "missing": 0,
+        "name": "C6",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "valid": 24
+      },
+      {
+        "allNames": [
+          {
+            "text": "Never",
+            "value": 1
+          },
+          {
+            "text": "Rarely",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Often",
+            "value": 4
+          },
+          {
+            "text": "Always",
+            "value": 5
+          }
+        ],
+        "answers": [
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 1.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 2.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": "We quarrel (number)",
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "V10",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "C7",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 24
+      },
+      {
+        "allNames": [
+          {
+            "text": "Always",
+            "value": 1
+          },
+          {
+            "text": "Often",
+            "value": 2
+          },
+          {
+            "text": "Sometimes",
+            "value": 3
+          },
+          {
+            "text": "Rarely",
+            "value": 4
+          },
+          {
+            "text": "Never",
+            "value": 5
+          }
+        ],
+        "answers": [
+          {
+            "count": 5,
+            "text": "Always",
+            "value": 1.0
+          },
+          {
+            "count": 4,
+            "text": "Often",
+            "value": 2.0
+          },
+          {
+            "count": 5,
+            "text": "Sometimes",
+            "value": 3.0
+          },
+          {
+            "count": 5,
+            "text": "Rarely",
+            "value": 4.0
+          },
+          {
+            "count": 5,
+            "text": "Never",
+            "value": 5.0
+          }
+        ],
+        "categorical": true,
+        "description": "We quarrel (reversed)",
+        "distinct": 5,
+        "doubtfulNumber": null,
+        "high": 5.0,
+        "key": "V11",
+        "kind": "numeric",
+        "labelled": true,
+        "low": 1.0,
+        "missing": 0,
+        "name": "R7",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "valid": 24
+      },
+      {
+        "answers": [
+          {
+            "count": 1,
+            "text": "1.3333333333",
+            "value": 1.3333333333333333
+          },
+          {
+            "count": 2,
+            "text": "1.6666666667",
+            "value": 1.6666666666666667
+          },
+          {
+            "count": 4,
+            "text": "2",
+            "value": 2.0
+          },
+          {
+            "count": 4,
+            "text": "2.3333333333",
+            "value": 2.3333333333333335
+          },
+          {
+            "count": 6,
+            "text": "2.6666666667",
+            "value": 2.6666666666666665
+          },
+          {
+            "count": 4,
+            "text": "3",
+            "value": 3.0
+          },
+          {
+            "count": 2,
+            "text": "3.3333333333",
+            "value": 3.3333333333333335
+          },
+          {
+            "count": 1,
+            "text": "3.6666666667",
+            "value": 3.6666666666666665
+          }
+        ],
+        "categorical": false,
+        "description": "Calm home",
+        "distinct": 8,
+        "doubtfulNumber": null,
+        "high": 3.6666666666666665,
+        "key": "V12",
+        "kind": "numeric",
+        "labelled": false,
+        "low": 1.3333333333333333,
+        "missing": 0,
+        "name": "Calm_home",
+        "origin": null,
+        "strayCells": 0,
+        "strayText": [],
+        "suspectCodes": [],
+        "usual": [
+          1.6666666666666667,
+          2.6666666666666665,
+          3.3333333333333335
+        ],
+        "valid": 24
+      }
+    ],
+    "joined": null,
+    "preparation": {
+      "axes": [],
+      "codings": [],
+      "missing": [],
+      "words": {
+        "coded": "number",
+        "reversed": "reversed"
+      }
+    }
+  }
+}

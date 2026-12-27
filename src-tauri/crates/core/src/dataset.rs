@@ -56,6 +56,9 @@ pub struct ColumnSummary {
     /// What the SPSS file calls the column, such as `a1`, when its question stands as the name here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// What its numbers are counted in, such as years, when the person said it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     pub kind: ColumnKind,
     pub valid: usize,
     pub missing: usize,
@@ -80,6 +83,9 @@ pub struct ColumnSummary {
     pub usual: Option<[f64; 3]>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
+    /// Every name that the file gives to a number of this column, also of the ones that nobody chose.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub all_names: Vec<NamedValue>,
     /// How the app made this column; `None` for the columns of the file.
     pub origin: Option<Origin>,
     /// A survey program wrote it about the reply itself, such as its number or its time.
@@ -100,12 +106,19 @@ impl ColumnSummary {
         }
     }
 
-    /// Goes back to the name of the file, with the question beside it.
+    /// Goes back to the name of the file, with the question beside it, unless the person said what it means.
     pub(crate) fn go_by_code(&mut self) {
         if let Some(code) = self.code.take() {
-            self.description = Some(std::mem::replace(&mut self.name, code));
+            let question = std::mem::replace(&mut self.name, code);
+            self.description.get_or_insert(question);
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NamedValue {
+    pub value: i64,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -216,6 +229,13 @@ impl Dataset {
                 _ => vec![],
             };
             let numbers = self.summary.columns[i].kind == ColumnKind::Numeric;
+            let of_file = numbers && self.summary.columns[i].origin.is_none();
+            let names = self.columns[i].labels.iter().filter(|_| of_file);
+            let names = names.map(|(value, text)| NamedValue {
+                value: *value,
+                text: text.clone(),
+            });
+            let names = names.collect();
             let ends = |c: Option<&(f64, usize)>| c.filter(|_| numbers).map(|c| c.0);
             let col = &mut self.summary.columns[i];
             col.low = ends(counts.first());
@@ -236,6 +256,7 @@ impl Dataset {
             col.missing = self.summary.rows - valid;
             col.distinct = counts.len();
             col.answers = answers;
+            col.all_names = names;
             col.suspect_codes = suspects;
             let categorical = self.is_categorical(i);
             self.summary.columns[i].categorical = categorical;
@@ -1075,6 +1096,8 @@ pub(crate) fn build_dataset(
             high: None,
             usual: None,
             answers: vec![],
+            all_names: vec![],
+            unit: None,
             origin: None,
             about_reply,
         });

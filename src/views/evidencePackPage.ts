@@ -1,3 +1,4 @@
+import { codebookText } from "../i18n/codebook";
 import { evidencePackText } from "../i18n/evidencePack";
 import { directionOn } from "../i18n/direction";
 import type { ReportTable } from "../types/dataAnalysis";
@@ -47,7 +48,7 @@ summary{cursor:pointer}
 const unique = (texts: string[]) => [...new Set(texts)];
 
 /** The page to start from: what the pack holds, how to check it, and what it does not hold. */
-export function packPage({ answers, results, hypotheses, changes, plans, left }: PackFacts, locale: Locale): string {
+export function packPage({ answers, results, hypotheses, changes, codebooks, plans, left }: PackFacts, locale: Locale): string {
   const { page: t, why } = evidencePackText[locale];
   const [own, said] = [nameIn(locale), sentenceIn(locale)];
   const comma = locale === "ar" ? "، " : ", ";
@@ -62,6 +63,9 @@ export function packPage({ answers, results, hypotheses, changes, plans, left }:
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
   const hasPlans = plans.list.length > 0 || plans.old || plans.unread > 0;
+  /** Which columns say something else than in the version before, and what. */
+  const different = ({ different: all }: PackFacts["codebooks"][number]) =>
+    list(all.map((d) => `${own(d.name)}: ${plain(d.what.map((w) => codebookText[locale].different[w]).join(comma))}`));
   const planned = ({ plan }: PackedResult) => (plan ? `${plain(plan.state)}${plan.plan === null ? "" : ` (${link(`#p${plan.plan}`, t.planN(plan.plan))})`}` : "");
   const parts = [
     `<h1>${plain(t.title)}</h1>`,
@@ -99,6 +103,9 @@ export function packPage({ answers, results, hypotheses, changes, plans, left }:
         ]
       : []),
     changes.length > 0 ? `<h2>${plain(t.changes)}</h2>${list(changes.map((c) => `${own(c.day)}: ${c.sentences.map(said).join(" ")}`))}` : "",
+    codebooks.length > 0
+      ? `<h2>${plain(t.codebook)}</h2>${p(t.codebookLead)}${codebooks.length > 1 ? p(t.codebookSeveral) : ""}${list(codebooks.map((b) => `${link(b.file, b.version)}: ${b.results.map((n) => link(`#r${n}`, name({ n }))).join(comma)}${different(b)}`))}`
+      : "",
     `<h2>${plain(t.results)}</h2>`,
     table(
       [t.result, t.about, t.people, t.numbers, ...(hasPlans ? [t.besidePlan] : []), t.files],
@@ -121,7 +128,7 @@ export function packPage({ answers, results, hypotheses, changes, plans, left }:
     `<h2>${plain(t.left)}</h2>`,
     list(left.map(said)),
     `<h2>${plain(t.all)}</h2>`,
-    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : []), ...(plans.list.some((x) => x.file) ? [t.filePlans] : [])].map(words)),
+    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : []), ...(plans.list.some((x) => x.file) ? [t.filePlans] : []), ...(codebooks.length > 0 ? [t.fileCodebook] : [])].map(words)),
   ];
   return `<!doctype html>
 <html lang="${locale}" dir="${DIR[locale]}">

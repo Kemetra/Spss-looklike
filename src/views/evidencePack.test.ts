@@ -220,6 +220,40 @@ describe("a pack of evidence", () => {
     expect(collected(undefined, undefined)).toBeNull();
   });
 
+  it("says what the columns meant behind each result, and what changed between two of them", () => {
+    const columns = ["Name", "Age", "I like it"].map((name, i) => ({ key: `V${i + 1}`, name, kind: i ? "numeric" : "text", valid: 2, missing: 0, distinct: 2, answers: i ? [] : [{ value: 1, text: "Zahraa", count: 1 }, { value: 2, text: "Mirfat", count: 1 }], suspectCodes: [] }));
+    const one = (id: string, preparation: object) => item(id, { made: made(preparation, { variables: ["V2"] }) });
+    const axes = [{ name: "Liking", items: ["V3"], reversed: ["V3"], minAnswered: 0.8 }];
+    const items = [one("correlation", { axes }), one("reliability", { axes }), one("welch", { axes, missing: [{ column: "V2", value: 99 }] })];
+    const codes = new Map(items.map((i) => [i.id, ran(i, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]));
+    const files = packFiles(ask(items, { codes }));
+    const books = JSON.parse(file(files, "study.json")).codebooks as { version: string; file: string; results: string[]; different: object[] }[];
+    expect(books.map((b) => [b.results, b.different])).toEqual([[["01", "02"], []], [["03"], [{ name: "Age", what: ["noAnswer"] }]]]);
+    expect(books[0].version).not.toBe(books[1].version);
+    items.forEach((_, i) => expect(JSON.parse(file(files, `results/0${i + 1}/settings.json`)).codebook).toBe(books[i < 2 ? 0 : 1].version));
+    const [heads, ...rows] = file(files, "results.csv").trim().split("\r\n").map((l) => l.split(","));
+    expect(heads.at(-2)).toBe("codebook");
+    expect(rows.map((r) => r.at(-2))).toEqual([books[0].version, books[0].version, books[1].version]);
+    const [first, second] = books.map((b) => file(files, b.file));
+    expect(first).toMatch(/\r\nAge,.*,01 02\r\n/);
+    expect(second).toMatch(/\r\nAge,[^\r]*,99,[^\r]*,03\r\n/);
+    // The item is reversed in both, and no answer of a person is there.
+    for (const text of [first, second]) {
+      expect(text).toContain("Liking (turned round)");
+      expect(text).not.toMatch(/Zahraa|Mirfat/);
+    }
+    const shown = page(files).body.textContent!.replace(/[\u2066-\u2069\u200e\u200f]/g, "");
+    expect(shown).toContain(evidencePackText.en.page.codebookSeveral);
+    expect(shown).toContain(`${books[1].version}: `);
+    expect(shown).toContain("Age: which numbers mean “no answer”");
+    for (const b of books) expect(page(files).querySelector(`a[href="${b.file}"]`)?.textContent).toContain(b.version);
+    // A result whose data could not be read again has no version, and nothing is said about its columns.
+    const none = packFiles(ask([items[0]], { codes: new Map([["correlation", { why: "changed" as const }]]) }));
+    expect(JSON.parse(file(none, "results/01/settings.json")).codebook).toBeNull();
+    expect(none.some((f) => f.name.startsWith("codebook/"))).toBe(false);
+    expect(page(none).body.textContent).not.toContain(evidencePackText.en.page.codebook);
+  });
+
   it("lists every result, and why one has no code", () => {
     const items = [item("correlation"), item("studies_means", { made: null })];
     const codes = new Map<string, CodeOf>([["correlation", { why: "changed" }], ["studies_means", { why: "published" }]]);

@@ -97,6 +97,8 @@ export interface DataColumn {
   question?: string;
   /** What an SPSS file calls the column, such as `a1`, while its question stands as the name here. */
   code?: string;
+  /** What its numbers are counted in, such as years, where the person said it. */
+  unit?: string;
   kind: "numeric" | "text";
   valid: number;
   missing: number;
@@ -117,6 +119,8 @@ export interface DataColumn {
   usual?: [number, number, number] | null;
   /** Every different answer with its count; empty when there are many. */
   answers: { value: number; text: string; count: number }[];
+  /** Every name that the file gives to a number of this column, also of the ones that nobody chose. */
+  allNames?: { value: number; text: string }[];
   /** How the app made this column; null for the columns of the file. */
   origin: ColumnOrigin | null;
   /** A survey program wrote it about the reply itself, such as its number or its time. */
@@ -167,6 +171,15 @@ export interface Joined {
   leftOutTotal: number;
   otherRows: number;
   fileColumns: string[];
+  /** All columns as they were with one person in each row. Missing in the tests of older parts. */
+  before?: DataColumn[];
+}
+
+/** What a column of the file asks or measures, and what its numbers are counted in, in the person's words. An empty one was not said. */
+export interface Meaning {
+  column: string;
+  text: string;
+  unit: string;
 }
 
 export interface Axis {
@@ -246,6 +259,8 @@ export interface DesignRecord {
 export interface Preparation {
   /** Missing as long as nobody said how the answers were collected. What the file shows is never put here. */
   design?: Design;
+  /** What the person wrote about columns. It changes no value. */
+  meanings?: Meaning[];
   /** Applied first, so that everything else is about the answers as they are now. */
   mends?: Mend[];
   orders?: AnswerOrder[];
@@ -1223,8 +1238,8 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
-  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. */
-  pack?: { data: string | null; dataSha256: string; written: string[] };
+  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. `columns`: all of them as this result had them, with one person in each row. */
+  pack?: { data: string | null; dataSha256: string; written: string[]; columns?: DataColumn[] };
 }
 
 /** Mirrors `file_now.rs`: how a file stands on the disk. `table` is missing for contents that were named as known, and where the table is no longer there. */

@@ -1,4 +1,4 @@
-import type { AnalysisReport, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisReport, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { needsDirection, resolve, type Chapter } from "./chapter";
 import type { Desk } from "./comments";
@@ -140,13 +140,16 @@ export function dataIn(data: DatasetSummary, preparation: Preparation, words: Th
   const say = sayWithin(data.columns.map((c) => c.name), wanted);
   const texts = <A extends { text: string }>(answers: A[]) => answers.map((a) => ({ ...a, text: wanted(a.text) }));
   // A column keeps its name in the file, and the translation is its meaning.
-  const columns = data.columns.map((c) => ({
+  const inWords = (c: DataColumn): DataColumn => ({
     ...c,
     description: c.description?.trim() ? wanted(c.description) : say(c.name) === c.name ? c.description : say(c.name),
     answers: texts(c.answers),
+    ...(c.unit && { unit: wanted(c.unit) }),
+    ...(c.allNames && { allNames: texts(c.allNames) }),
     origin: c.origin?.type === "coded" ? { ...c.origin, answers: texts(c.origin.answers) } : c.origin,
-  }));
-  return [{ ...data, columns }, { ...preparation, axes: preparation.axes.map((a) => ({ ...a, name: say(a.name) })) }];
+  });
+  const { joined } = data;
+  return [{ ...data, columns: data.columns.map(inWords), ...(joined?.before && { joined: { ...joined, before: joined.before.map(inWords) } }) }, { ...preparation, axes: preparation.axes.map((a) => ({ ...a, name: say(a.name) })) }];
 }
 
 export const vivaIn = (viva: Viva, words: ThesisWords, locale: Locale): Viva => {
@@ -216,7 +219,7 @@ export function namesIn({ items, chapter, papers, prior, viva, comments, data }:
   Object.values(viva).forEach((a) => add("texts")(a.text));
   comments.forEach((c) => add("texts")(c.reply));
   // The rest of the open file: these can stand in the definitions, and be translated before their first result.
-  for (const c of data?.columns ?? []) [c.name, c.description, ...(c.labelled ? c.answers.map((a) => a.text) : [])].forEach(add("data"));
+  for (const c of [...(data?.columns ?? []), ...(data?.joined?.before ?? [])]) [c.name, c.description, c.unit, ...(c.allNames ?? []).map((a) => a.text), ...(c.labelled ? c.answers.map((a) => a.text) : [])].forEach(add("data"));
   return [...found.values()];
 }
 
