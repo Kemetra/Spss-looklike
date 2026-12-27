@@ -44,17 +44,17 @@ With 200 people:
 - **Links between axes**, which carry the hypotheses, are at most .02 too low in the app when answers are spread out, .01 to .04 when they lean, and .02 to .10 when they lean strongly.
 - **The wrong model** is found more often as numbers in most lines. Part of that is the other side of refusing too many right ones: with two answers that lean strongly it is 37% against 24%.
 - **The test of fit** refuses too many right models in both ways with few people. With 100 people it is 9% to 50% as numbers and 2% to 14% as ordered; with 400 people 5% to 11% and 2% to 9%. The limits written down before the run (3% to 8%) are therefore not met everywhere by either.
-- **Intervals of the ordered way** should hold the true value 95 times in 100, and 92 to 97 was the limit written down before the run. For loadings they hold it 86 to 93 times with 100 people, 92 to 94 with 200 and 93 to 95 with 400. For the links between axes it is 85 to 93, 88 to 95 and 92 to 95. So with 200 people the links miss the limit in 9 of the 18 lines, all of them with answers that lean, and with 400 in 3. The intervals of the app were not counted here; the [verification matrix](../VERIFICATION-MATRIX.md) has them for another set of files.
-- **Impossible solutions**, such as a loading above 1, are more frequent in the ordered way. With 100 people and two answers of which most people chose one it is 20% to 51%, against 4% to 23% as numbers. With strongly leaning answers a further 15% have no result at all as numbers, and 3% as ordered. With 200 people and two strongly leaning answers it is 15% against 2%, and in every other line with 200 or more at most 4%.
+- **Intervals of the ordered way** should hold the true value 95 times in 100, and 92 to 97 was the limit written down before the run. For loadings they hold it 86 to 93 times with 100 people, 92 to 94 with 200 and 93 to 95 with 400. For the links between axes it is 85 to 93, 88 to 95 and 92 to 95. So with 200 people the links miss the limit in 9 of the 18 lines, all of them with answers that lean, and with 400 in 3. The loadings miss it just barely in 3 lines with 200 people. The intervals of the app were not counted here; the [verification matrix](../VERIFICATION-MATRIX.md) has them for another set of files.
+- **Impossible solutions**, such as a loading above 1, are more frequent in the ordered way. With 100 people and two answers of which most people chose one it is 20% to 51%, against 4% to 23% as numbers. With strongly leaning answers a further 15% have no result at all as numbers, and 3% as ordered. With 200 people and two strongly leaning answers it is 15% against 2%, and in every other line with 200 or more at most 4%. An axis with a spread below zero counts here for the ordered way and as no result for the app, which stops there; that is 1 file in 100 in the worst line.
 - The shares and averages are those of the files that gave a result. `fit.csv` names how many did not (`none_`) and how many were impossible (`odd_`).
 
-All 54 lines are in `scripts/ordered_study/fit.csv`. They go with Rhemtulla, Brosseau-Liard and Savalei ([2012](https://psychmodels.ucdavis.edu/sites/g/files/dgvnsk12156/files/inline-files/rhemtullabrosseauliardsavalei_pm.pdf)), who also tried cut points that lean. Their advice is the ordered way below five answers, numbers from five answers on when the sample is small and the cut points are about even, and either way with six or seven.
+All 54 lines are in `scripts/ordered_study/fit.csv`. They go with Rhemtulla, Brosseau-Liard and Savalei ([2012](https://psychmodels.ucdavis.edu/sites/g/files/dgvnsk12156/files/inline-files/rhemtullabrosseauliardsavalei_pm.pdf)), who also tried cut points that lean. Their advice is the ordered way below five answers, numbers from five answers on when the sample is small and the cut points are about symmetric, and either way with six or seven.
 
 ## The two ways side by side
 
 | | `lavaan` in the app | Own code in base R |
 |---|---|---|
-| Same numbers | | Loadings, arrows, links, their errors, chi-square, p, CFI, TLI, RMSEA and SRMR agree to 0.00002 on 108 files (2 to 7 answers, 150 and 400 people, with and without arrows and joined errors) |
+| Same numbers | | Loadings, links, arrows before they are standardised, the errors of all of these, chi-square, p, CFI, TLI, RMSEA and SRMR agree to 0.00002 on 108 files (2 to 7 answers, 150 and 400 people, with and without arrows and joined errors) |
 | Between groups | | Chi-square, p, CFI, RMSEA and the averages of the four steps agree to 0.00002 on 48 files (3 to 7 answers, two and three groups); the test of a step to 0.012 in chi-square and 0.001 in p |
 | 20 items, 200 people, 5 answers | 0.8 s | 0.1 s |
 | 40 items, 1,000 people, 7 answers | 8.2 s | 1.6 s |
@@ -65,7 +65,7 @@ All 54 lines are in `scripts/ordered_study/fit.csv`. They go with Rhemtulla, Bro
 | When a version changes | Numbers can move. Since 0.7-3 the standard errors of WLSMV are [worked out in another way](https://lavaan.ugent.be/history/dot7.html): on the 108 files the middle change is +1.4%, and single errors move from -9% to +56% | Numbers move only when we change them |
 | Who checks it | Another program has to be found. `lavaan` is the second source for `sem` and `fairness` today, and it cannot check itself | `lavaan` |
 
-The table compares with the classic errors (`information.bread = "expected"`). The prototype also gives the errors that `lavaan` has since 0.7-3, and they agree to 0.00001. In the trials above the intervals from the new errors held the true loading a little more often (92, 93.5 and 94 times in 100 with 100, 200 and 400 people, against 91, 93 and 94). Which of the two the app shows is left to the build.
+The table compares with the classic errors (`information.bread = "expected"`). The prototype also gives the errors that `lavaan` has since 0.7-3, and they agree to 0.00001. In the trials above the intervals from the new errors held the true loading a little more often (92, 93.5 and 94 times in 100 with 100, 200 and 400 people, against 91, 93 and 94), and from 200 people on they met the limit of 92 in every line. Which of the two the app shows is left to the build.
 
 ## Files that go wrong
 
@@ -102,12 +102,14 @@ The page calls a step "not supported" when CFI falls by more than .010 and RMSEA
 | leaning | 48% to 70% | 23% to 59% | 80% to 93% | 55% to 86% |
 | strong, three and four answers | 27% to 41% | 11% to 16% | 69% to 80% | 33% to 55% |
 
+With even answers the way of today is ahead with three and four of them, and the ordered one with five to seven, where it also calls a scale that is the same in both a little more often not supported (2% to 4% against 1% at most). By the p-value the way of today is ahead everywhere.
+
 All lines are in `scripts/ordered_study/groups.csv`. A share of fewer than 40 files stands as NA there. Nothing should be built here.
 
 ## What has to be built
 
 1. A choice in the form of the covariance model. The default and every number of today stay as they are.
-2. One group, and only people who answered every item, as today.
+2. One group, and only people who answered every item, as today. Standardised arrows with their errors are still to be written; the prototype gives the arrows only before they are standardised.
 3. The caution that stands under five answers today should also look at how far the answers lean, and name this choice.
 4. Below 200 people a caution, and one on the intervals of the links when answers lean and there are fewer than 400; the stops and cautions of the table above, each with its reason.
 5. No repeated samples until they have been tried for this method. The errors come from the formula.
@@ -137,7 +139,7 @@ The first form of this page advised not to build it. It took the usual questionn
 
 `scripts/ordered_study/` holds everything: `ordered.R` (the prototype, which reads `sem.R` of the app), `made_up.R`, `side_by_side.R` (needs `lavaan`; about three minutes at most for each of its parts `numbers`, `groups`, `awkward` and `time`) and `trials.R` (`fit 400` and `groups 400`, together about two hours on one processor; the numbers at the end divide the work). Run on 2026-12-27 with R 4.6.2 and the `lavaan` 0.7-4 of the installer, on Linux.
 
-Two things were put right after trials had run, and all of them were run again. At first only the plain p-value of the app was counted; its results are now read as its pages read them, with the scaled test when answers are far from normal and with the limits for CFI and RMSEA between groups. Then an independent review found that the study had read those limits wrongly, as if passing one of them were enough.
+Two things were put right after trials had run, and all of them were run again. At first only the plain p-value of the app was counted; its results are now read as its pages read them, with the scaled test when answers are far from normal and with the limits for CFI and RMSEA between groups. Then a second look by another Claude session, which had not written any of it, found that the study had read those limits wrongly, as if passing one of them were enough.
 
 ## The first look
 

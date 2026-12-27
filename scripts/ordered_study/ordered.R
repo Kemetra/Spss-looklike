@@ -276,8 +276,8 @@ ordered_model <- function(X, m) {
     impossible = any(communal > 1) || any(eigen(M$C, TRUE, TRUE)$values < 0))
 }
 
-# Several groups, for items with three answers or more. Each step keeps the equalities of the one before. Errors of items
-# that go together are not built here.
+# Several groups, for items with three answers or more. Each step keeps the equalities of the one before. Only for axes that
+# all go together, without arrows and without errors that go together.
 ORDERED_STEPS <- c("pattern", "cuts", "loadings", "intercepts")
 ordered_groups <- function(X, group, m, steps = ORDERED_STEPS) {
   if (length(opts$errors) > 0L) fail("joined_errors_in_groups")
