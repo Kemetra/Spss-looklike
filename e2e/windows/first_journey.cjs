@@ -16,18 +16,39 @@ const excel = path.join(work, "ردود الاستبيان.xlsx");
 const word = path.join(work, "جدول المقارنة.docx");
 const thesis = path.join(work, "رسالة الماجستير.tsout");
 
-/** The site of R sometimes breaks a connection off. That says nothing about the app, so it is asked again. */
-async function download(address, read) {
-  for (let i = 1; ; i++) {
-    try {
-      const answer = await fetch(address);
-      if (answer.status >= 500 && i < 4) throw new Error(`it answered ${answer.status}`);
-      return { answer, content: await read(answer) };
-    } catch (e) {
-      say(`${address} broke off (try ${i} of 4): ${e.cause ?? e}`);
-      if (i === 4) throw e;
-      await sleep(i * 5000);
+/**
+ * What an address of the site of R leads to. The site sometimes breaks a connection off, is down, or refuses GitHub's
+ * machines for a while because they ask too often (429). That says nothing about the app, so it is asked again, for seven
+ * minutes, or ten when it asks for more patience itself or stays silent. Every other answer, such as a page that is not
+ * there, comes back at once.
+ */
+async function download(read, address, ...copies) {
+  const waits = [5, 15, 40, 120, 240];
+  const begin = Date.now();
+  for (let i = 0; ; i++) {
+    const problems = [];
+    let asked = 0;
+    for (const place of [address, ...copies]) {
+      try {
+        // The limit also holds for reading: a site that accepts the call and stays silent would use up the time of the job.
+        const answer = await fetch(place, { signal: AbortSignal.timeout(120000) });
+        const refused = answer.status === 429 || answer.status >= 500;
+        // A copy may be behind the site; only the site itself says that a file is not there.
+        if (!refused && (place === address || answer.ok)) {
+          const content = await read(answer);
+          if (problems.length) say(`${problems.join("; ")}. Taken from ${place}`);
+          return { answer, content };
+        }
+        problems.push(`${place} answered ${answer.status}`);
+        if (refused) asked = Math.max(asked, Number(answer.headers.get("retry-after")) || 0);
+      } catch (e) {
+        problems.push(`${place}: ${e.cause ?? e}`);
+      }
     }
+    const wait = Math.max(waits[i] ?? 0, Math.min(asked, 120));
+    need(i < waits.length && Date.now() - begin + wait * 1000 < 600000, `The site of R gave no answer for minutes. Unless its address has died, that says nothing about the app: ${problems.join("; ")}`);
+    say(`${problems.join("; ")}. Asked again in ${wait} seconds`);
+    await sleep(wait * 1000);
   }
 }
 
@@ -38,12 +59,16 @@ async function installR() {
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
   spawnSync("ipconfig", ["/flushdns"]);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
-  const { answer, content: text } = await download(address, (page) => page.text());
+  const { answer, content: text } = await download((page) => page.text(), address);
   const next = /url=([^"'\s>]+\.exe)/i.exec(text);
   // What came instead tells a site that is down from a page that has changed.
   need(next, `The address of R no longer leads to its installer. ${answer.url} answered ${answer.status}: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
   const file = path.join(os.tmpdir(), "R-setup.exe");
-  const { content } = await download(new URL(next[1], address), (program) => program.arrayBuffer());
+  const program = new URL(next[1], address);
+  // The same file on two other sites of CRAN. The address above has no copy, because it is the one that the app gives.
+  const copies = ["cran.rstudio.com", "cran.r-project.org"].map((site) => new URL(program.pathname, `https://${site}`).href);
+  const { answer: installer, content } = await download((bytes) => bytes.arrayBuffer(), program.href, ...copies);
+  need(installer.ok, `The installer of R is not at its address: ${installer.url} answered ${installer.status}`);
   fs.writeFileSync(file, Buffer.from(content));
   say(`R downloaded: ${next[1]}, ${Math.round(fs.statSync(file).size / 1e6)} MB`);
   // Not spawnSync: the app must be watched while R is being copied. "/CURRENTUSER" is what a person without rights gets.
