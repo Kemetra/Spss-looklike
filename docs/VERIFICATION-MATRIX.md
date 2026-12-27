@@ -1,13 +1,13 @@
 # Verification matrix of the analyses
 
-Every analysis that a person can choose, what its numbers were compared with, and what was not tried. The status says that the comparison passed on 2026-12-26; it says nothing about SPSS or AMOS as programs, because neither was run for this project. "Printed output" is output that others published.
+Every analysis that a person can choose, what its numbers were compared with, and what was not tried. The status says that the comparison passed on 2026-12-26 or 27; it says nothing about SPSS or AMOS as programs, because neither was run for this project. "Printed output" is output that others published.
 
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 599 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 114,966 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 140,569 numbers of the app agree with the other side. The app itself uses none of these programs.
 
-**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 173 numbers hang on random draws that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
+**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
 **How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. `quick` and `test_gate.py` run on every pull request (`numbers-and-pages.yml`), with the packages that `.github/scripts/reference_r.sh` installs.
 
@@ -24,33 +24,33 @@ Two kinds of comparison stand behind each row:
 | `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
 | `pls` | PASS | 18 Python | 11,255 (plspm; samples, hidden people and groups by hand, same draws) |
-| `sem` | PASS | 19 printed AMOS output, 21 Python | 1,520 (lavaan, semTools) |
-| `fairness` | PASS | 21 Python | 81 (lavaan) |
+| `sem` | PASS | 19 printed AMOS output, 21 Python | 6,466 (lavaan, semTools) |
+| `fairness` | PASS | 21 Python | 3,267 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
 | `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,045 (stats, car, effectsize, coin) |
 | `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 3,562 (stats, vcd) |
-| `cause_map` | PASS | 6 Python | 160 (stats) |
+| `cause_map` | PASS | 6 Python | 730 (stats, sensemakr) |
 | `agreement` | PASS | 7 Python | 240 (stats) |
 | `importance` | PASS | 5 Python | 320 (stats) |
 | `turning` | PASS | 5 Python | 1,008 (stats, by hand) |
 | `answer_signs` | PASS | `six_questions_tests`: `signs_of_not_reading_name_the_rows_of_the_file` | 76 (by hand) |
-| `published` | PASS | `survey_tests`: `thirteen_trials_give_the_numbers_of_metafor`; `stronger_tests`: `a_model_on_published_tables` | 835 (metafor) |
+| `published` | PASS | `survey_tests`: `thirteen_trials_give_the_numbers_of_metafor`; `stronger_tests`: `a_model_on_published_tables` | 1,891 (metafor) |
 | `ask` | PASS | `data_analysis_tests`: `a_question_about_a_regression_matches_statsmodels` | 546 (stats, emmeans) |
 | `prediction` | PASS | 6 Python | 504 (by hand, same draws) |
 | `shake` | PASS | 17 Python | 4,043 (stats, sandwich, lmtest) |
 | `logistic` | PASS | 12 printed SPSS or PROCESS output, 9 Python | 2,168 (stats, pROC) |
 | `factorial` | PASS | 16 printed SPSS or PROCESS output, 7 Python | 7,130 (car, emmeans) |
-| `find_factors` | PASS | 8 printed SPSS or PROCESS output, 10 Python | 184 (psych, own loop) |
+| `find_factors` | PASS | 8 printed SPSS or PROCESS output, 10 Python | 457 (psych, GPArotation, own loop) |
 | `raters` | PASS | 3 printed SPSS or PROCESS output, 16 Python | 2,452 (psych) |
 | `outcomes` | PASS | 6 Python | 1,920 (stats, effectsize) |
 | `checkup` | PASS | 8 Python | 280 (stats) |
 | `nested` | PASS | 7 Python | 1,480 (lme4, lmerTest, performance) |
 | `growth` | PASS | 7 Python | 320 (lme4) |
 | `readers` | PASS | 6 Python | 1,240 (psych) |
-| `missing_answers` | PASS | 7 Python | 96 (stats) |
-| `profiles` | PASS | 7 Python | 3,102 (mclust, poLCA, by hand; one chance value by other draws) |
+| `missing_answers` | PASS | 7 Python | 431 (stats, lavaan, mice; filled answers by other draws) |
+| `profiles` | PASS | 7 Python | 3,165 (mclust, poLCA, by hand; one chance value by other draws) |
 | `steadiness` | PASS | 11 Python | 199 (psych, lavaan) |
-| `mixed_design` | PASS | 10 Python | 114 (car) |
+| `mixed_design` | PASS | 10 Python | 15,264 (stats, car, effectsize) |
 | `blocks` | PASS | 4 Python | 4,120 (stats, car) |
 | `partial` | PASS | 4 Python | 80 (stats) |
 | `known_number` | PASS | 3 printed SPSS or PROCESS output, 8 Python | 1,120 (stats, effectsize) |
@@ -66,13 +66,13 @@ Two kinds of comparison stand behind each row:
 | `clusters` | PASS | 4 Python | 1,007 (cluster; clouds by other draws) |
 | `must_have` | PASS | 5 Python | 983 (by hand, same draws) |
 | `recipes` | PASS | 7 Python | 3,382 (by hand) |
-| `choices` | PASS | 7 Python | 706 (survival; intervals of the shares by other draws) |
+| `choices` | PASS | 7 Python | 730 (survival; intervals of the shares by other draws) |
 
 `PASS` is about the numbers that were compared. The next table names those that were not.
 
 ### Shown in the app, but compared with no other program: `NOT RUN`
 
-At least one column of each of these tables has no stored value and no counterpart on the made-up files; the other columns may have one. Most are a plain count, an average, or a number that follows from one that was compared (the odds ratio beside its coefficient). The ones that would be worth a comparison of their own: the modification indices and robust errors of `sem`, the loadings after rotation of `find_factors`, the pairs of `mixed_design`, the filled answers of `missing_answers`, and the steps of `fairness`.
+At least one column of each of these tables has no stored value and no counterpart on the made-up files; the other columns may have one. Most are a plain count, an average, or a number that follows from one that was compared (the odds ratio beside its coefficient).
 
 <!-- gap -->
 | Analysis | Tables with such a column | Names |
@@ -154,7 +154,11 @@ The comparison counts these numbers by themselves and never as agreement, and it
 |---|---|---|---|
 | `waiting` | The median is the first time when half or fewer are left | `survival` takes the middle when exactly half are left for a while | SPSS |
 | `many_answers`, ordered | Standard errors from the expected information | `ordinal` uses the observed one | SPSS (PLUM); compared with the expected one worked out apart |
-| `sem` | Chi-square with n − 1 | `lavaan` uses n unless told otherwise | AMOS; compared with `likelihood = "wishart"` |
+| `sem` | Chi-square with n − 1, covariances with n | `lavaan` uses n for both unless told otherwise | AMOS; compared with `likelihood = "wishart"`, and what could be added with its chi-square put on n − 1 |
+| `find_factors`, oblimin | Stops when a round gains less than .0001 | `GPArotation` goes on to the very top | SPSS; the loadings and correlations lie within .01 of the top |
+| `mixed_design` | Huynh and Feldt's epsilon ends at 1 | `car` shows it above 1 | SPSS; the p-values are the same |
+| `cause_map` | A missing cause takes one more degree of freedom from the interval | `sensemakr` leaves that out of the ends | Cinelli and Hazlett (2020) |
+| `choices` | t and F with the number of people behind them | `survival` uses the normal and the chi-square curve | With few people those say too much, see below |
 | `find_factors`, principal axis | Stops when the shares change by less than .001 | `psych` goes on longer | SPSS; compared with a loop of its own |
 | `weighted` | People without an answer count as a part of the sample that is not looked at | a plain `svydesign` drops them | Lumley (2010); compared with `subset()` |
 | `compare_groups` | The interval of eta squared divides by the number of people | `effectsize` divides by the degrees of freedom | Steiger (2004) |
@@ -203,7 +207,27 @@ Every effect size of the tests has a 95% interval. For the rank tests no one for
 - When the groups are even more alike than chance makes them, the noncentral rule ends at [0, 0]. That would read as proof, so the app shows no interval and says why. The one-way eta squared of `compare_groups` still follows the rule as it is.
 - The intervals of a mixed design are not in `compare.py`; `effect_interval_tests.rs` holds the d of a change against `compare_groups` on the change itself.
 
+## How often are the later analyses right?
+
+Agreement with a package does not say that a method is right with few people. So the nine analyses that came last (`theories`, `cause_map`, `preferences`, `choices`, `must_have`, `recipes`, `trend_change`, `profiles` and the model on published studies) were read once more against their papers, and those whose answer rests on an approximation were tried on made-up data whose truth is known: 1,000 files for each case with `scripts/compare_with_r/later_trials.R`, and 200 for the hidden groups. A test should find something that is not there in 5 of 100 files, and an interval should hold the truth in 95.
+
+| What | Counted | Result |
+|---|---|---|
+| `choices`: a level, and a whole part | Found although it moves nobody; 10 to 50 people | 3 to 6 and 4 to 6 of 100. **Repaired:** with the normal and the chi-square curve it was up to 10 and 13 of 100 with 10 to 15 people |
+| `preferences`: strengths from ranks | Interval holds the truth; 10 to 100 people | 95 to 98 of 100 |
+| `preferences`: are all options equal? | Found although they are; 8 to 100 people | 2 to 5 of 100. **Repaired:** the analysis stopped without a result when a few people agreed on nearly everything; now only this test is left out |
+| Model on published studies, whose true correlations are the same | Arrows held; a right model rejected; 4 to 20 studies | 95 to 96; 3 to 4 of 100 |
+| The same, when the true correlations differ by .1 | 4, 6, 10 and 20 studies | 80, 86, 90 and 92; 25, 16, 10 and 8 of 100. This is the method as published, so the numbers stay. **New:** the page warns below 20 studies when they differ |
+| `trend_change`: slope after the change, and the last period | Found although nothing changed; 12 to 50 periods | 4 to 7 of 100 |
+| `trend_change`: the jump | The same | 6 of 100 without memory between the periods, 8 to 10 with it in 12 to 20 periods, 6 in 50 |
+| `profiles`: one hidden group more | Found although it is not there; 150 to 200 people | 3 of 100 without any group, 6 with answers on a scale of 1 to 5, and 6 for a third group beside two real ones |
+| `profiles`: another column | Differs between groups although it has nothing to do with them; groups 1.5 and 2.5 apart | 13 and 8 of 100 with 60 people, 10 and 7 with 100, 6 and 7 with 200, 8 and 6 with 400 |
+| `theories`: errors of the standardised slopes | The formula against a numerical delta method; interval holds the truth | The same to 11 digits; 89 of 100 with 15 people, 92 with 30, 94 with 100 |
+
 ## Limits that are known
+
+- **Hidden groups that lie close together:** a difference in another column is found a little too often, and with fewer than 200 people clearly too often (see above). The page says below 500 people that the file is small for this analysis.
+- **A jump in a short series** whose periods remember each other is found a little too often (see above).
 
 - **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. What another method would need is in `docs/plans/2026-12-26-ordered-answers.md`.
 - **Rows that belong together** (two people of one branch, a manager and the employees) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".

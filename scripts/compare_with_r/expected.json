@@ -96,7 +96,8 @@
   "couple6": {"sha256": "6ff8f6eaa425b47fe93100a4c0f5d7da83b4a53d4245f752336a4e8575356201", "people": 150, "seed": 6006},
   "couple7": {"sha256": "e2db56ee8877fff00336719adcc8f8f7b4cca133ba099708e68c566afe7d6b3f", "people": 360, "seed": 6007},
   "couple8": {"sha256": "b246820d6c95d12e6f51165c408b335162ad9cee0960f4f650abf974aa31c9e2", "people": 976, "seed": 6008},
-  "published": {"sha256": "118d26eb06fb17b5aceb00c2702f18da22325a5998c6e28ce69d3ab71453664d", "people": 190, "seed": 5}
+  "published": {"sha256": "118d26eb06fb17b5aceb00c2702f18da22325a5998c6e28ce69d3ab71453664d", "people": 190, "seed": 5},
+  "tables": {"sha256": "eec7e1c35e38a1133bbaba0c05e027e3af02083c5a846be004adcbe319d7bf5e", "people": 129, "seed": 7}
  },
  "cases": {
   "agr": [
@@ -187,8 +188,22 @@
   ],
   "cfa": [
    {
-    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "38", "39"],
-    "numbers": {"number": 26, "p": 6, "count": 1, "interval": 2, "error": 5}
+    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "28", "29", "30", "32", "33", "35", "39"],
+    "numbers": {"number": 112, "p": 38, "count": 1, "interval": 2, "error": 18}
+   },
+   {
+    "files": ["27"],
+    "numbers": {"number": 106, "p": 38, "count": 1, "interval": 2, "error": 18},
+    "none": ["sem_all_errors/i1|i4/change_std", "sem_all_errors/i2|i4/change_std", "sem_all_errors/i3|i4/change_std", "sem_all_errors/i4|i5/change_std", "sem_all_errors/i4|i6/change_std"]
+   },
+   {
+    "files": ["31"],
+    "numbers": {"number": 103, "p": 35, "count": 1, "interval": 2, "error": 18}
+   },
+   {
+    "files": ["34"],
+    "numbers": {"number": 102, "p": 38, "count": 1, "interval": 2, "error": 18},
+    "none": ["sem_all_errors/i1|i2/change_std", "sem_all_errors/i1|i6/change_std", "sem_all_errors/i2|i3/change_std", "sem_all_errors/i2|i4/change_std", "sem_all_errors/i2|i5/change_std", "sem_all_errors/i2|i6/change_std", "sem_all_errors/i3|i6/change_std", "sem_all_errors/i4|i6/change_std", "sem_all_errors/i5|i6/change_std"]
    },
    {
     "files": ["36"],
@@ -198,6 +213,10 @@
     "files": ["37"],
     "failed": "no solution",
     "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["38"],
+    "numbers": {"number": 109, "p": 37, "count": 1, "interval": 2, "error": 18}
    }
   ],
   "chi": [
@@ -292,7 +311,12 @@
   ],
   "cmap": [
    {
-    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
+    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "35", "36", "37", "38", "39"],
+    "numbers": {"number": 12, "error": 1, "interval": 6}
+   },
+   {
+    "files": ["21", "34"],
+    "failed": "Implied bound on r2dz.x >= 1. Impossible kd value. Try a lower kd.",
     "numbers": {"number": 3, "error": 1}
    }
   ],
@@ -336,12 +360,20 @@
   ],
   "efa": [
    {
-    "files": ["0", "2", "3", "4", "7", "8", "9", "10", "12", "14", "16", "18", "19", "20", "22", "24", "26", "29", "31", "32", "33", "39"],
-    "numbers": {"number": 8}
+    "files": ["0", "3", "4", "7", "8", "12", "16", "19", "20", "24", "31", "32", "39"],
+    "numbers": {"number": 20}
    },
    {
     "files": ["1", "5", "6", "11", "13", "15", "17", "21", "23", "25", "28", "30", "35", "38"],
     "refused": "data_error|factors_do_not_fit|"
+   },
+   {
+    "files": ["2", "10", "14", "18", "22", "26"],
+    "numbers": {"number": 8, "by chance": 13}
+   },
+   {
+    "files": ["9", "29", "33"],
+    "numbers": {"number": 21}
    },
    {
     "files": ["27", "34", "36", "37"],
@@ -351,20 +383,16 @@
   "fair": [
    {
     "files": ["0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "15", "16", "17", "18", "19", "20", "21", "22", "26", "28", "29", "32", "33", "39"],
-    "numbers": {"number": 3}
+    "numbers": {"number": 80, "p": 35, "error": 2, "interval": 4}
    },
    {
     "files": ["1", "31", "35"],
-    "failed": "lavaan ERROR: fit measures not available if model did not converge",
+    "failed": "no solution",
     "refused": "data_error|no_solution|"
    },
    {
-    "files": ["14", "30", "34", "37", "38"],
+    "files": ["14", "23", "30", "34", "37", "38"],
     "failed": "lavaan ERROR: sample covariance matrix is not positive-definite",
-    "refused": "data_error|model_group_too_small|aa"
-   },
-   {
-    "files": ["23"],
     "refused": "data_error|model_group_too_small|aa"
    },
    {
@@ -512,8 +540,8 @@
   ],
   "miss": [
    {
-    "files": ["0", "1", "3", "5", "6", "7", "8", "13", "15", "16", "17", "18", "22", "23", "25", "27", "28", "29", "31", "32", "33", "36", "38", "39"],
-    "numbers": {"number": 2, "error": 2}
+    "files": ["0", "1", "3", "5", "6", "7", "8", "13", "15", "16", "17", "18", "22", "23", "25", "28", "29", "31", "32", "33", "36", "38", "39"],
+    "numbers": {"number": 5, "error": 2, "p": 1, "by chance": 10}
    },
    {
     "files": ["2", "4", "9", "10", "11", "12", "19", "20", "21", "24", "26", "30", "35"],
@@ -524,17 +552,30 @@
     "refused": "data_error|too_few_answers|x2"
    },
    {
+    "files": ["27"],
+    "numbers": {"number": 5, "error": 2, "p": 1, "by chance": 9}
+   },
+   {
     "files": ["37"],
     "refused": "data_error|too_few_answers|x3"
    }
   ],
   "mixd": [
    {
-    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "35", "36", "38", "39"],
-    "numbers": {"number": 3}
+    "files": ["0", "1", "6", "7", "14", "16", "18", "19", "22", "26", "33", "35", "38", "39"],
+    "numbers": {"number": 179, "interval": 108, "p": 91, "count": 12}
+   },
+   {
+    "files": ["2", "3", "8", "11", "12", "20", "24", "25", "29", "30", "32", "36"],
+    "numbers": {"number": 113, "interval": 66, "p": 55, "count": 9}
+   },
+   {
+    "files": ["4", "5", "9", "10", "13", "15", "17", "21", "23", "27", "28", "31"],
+    "numbers": {"number": 262, "interval": 160, "p": 137, "count": 15}
    },
    {
     "files": ["34", "37"],
+    "failed": "not enough 'y' observations",
     "refused": "data_error|group_too_small|kb"
    }
   ],
@@ -615,19 +656,19 @@
   "offer": [
    {
     "files": ["offer1", "offer6", "offer7"],
-    "numbers": {"count": 16, "number": 37, "error": 5, "p": 8, "interval": 10, "by chance": 6}
+    "numbers": {"count": 16, "number": 40, "error": 5, "p": 8, "interval": 10, "by chance": 6}
    },
    {
     "files": ["offer2", "offer8"],
-    "numbers": {"count": 20, "number": 45, "error": 7, "p": 10, "interval": 14, "by chance": 6}
+    "numbers": {"count": 20, "number": 48, "error": 7, "p": 10, "interval": 14, "by chance": 6}
    },
    {
     "files": ["offer3"],
-    "numbers": {"count": 14, "number": 33, "error": 4, "p": 7, "interval": 8, "by chance": 6}
+    "numbers": {"count": 14, "number": 36, "error": 4, "p": 7, "interval": 8, "by chance": 6}
    },
    {
     "files": ["offer4", "offer5"],
-    "numbers": {"count": 18, "number": 41, "error": 6, "p": 9, "interval": 12, "by chance": 6}
+    "numbers": {"count": 18, "number": 44, "error": 6, "p": 9, "interval": 12, "by chance": 6}
    }
   ],
   "omega": [
@@ -1101,6 +1142,78 @@
    {
     "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
     "numbers": {"count": 2, "number": 14, "error": 4, "p": 3, "interval": 6}
+   }
+  ],
+  "tables0": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 26, "count": 3, "interval": 12, "p": 6, "error": 2}
+   }
+  ],
+  "tables1": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 41, "count": 6, "interval": 22, "p": 9, "error": 3}
+   }
+  ],
+  "tables10": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 40, "count": 6, "interval": 22, "p": 8, "error": 4}
+   }
+  ],
+  "tables11": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 70, "count": 10, "interval": 40, "p": 17, "error": 5}
+   }
+  ],
+  "tables2": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 40, "count": 6, "interval": 22, "p": 8, "error": 4}
+   }
+  ],
+  "tables3": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 70, "count": 10, "interval": 40, "p": 17, "error": 5}
+   }
+  ],
+  "tables4": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 26, "count": 3, "interval": 12, "p": 6, "error": 2}
+   }
+  ],
+  "tables5": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 41, "count": 6, "interval": 22, "p": 9, "error": 3}
+   }
+  ],
+  "tables6": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 40, "count": 6, "interval": 22, "p": 8, "error": 4}
+   }
+  ],
+  "tables7": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 70, "count": 10, "interval": 40, "p": 17, "error": 5}
+   }
+  ],
+  "tables8": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 26, "count": 3, "interval": 12, "p": 6, "error": 2}
+   }
+  ],
+  "tables9": [
+   {
+    "files": ["tables"],
+    "numbers": {"number": 41, "count": 6, "interval": 22, "p": 9, "error": 3}
    }
   ],
   "test": [
