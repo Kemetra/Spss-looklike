@@ -23,10 +23,9 @@ put_grid <- function(...) invisible()
 asked <- commandArgs(TRUE)
 files <- as.integer(asked[[2L]])
 part <- if (length(asked) > 3L) as.integer(asked[3:4]) else c(1L, 1L)
-said <- ""
-quiet <- function(run) tryCatch(suppressWarnings(run), error = function(e) { said <<- conditionMessage(e); NULL })
+quiet <- function(run) tryCatch(suppressWarnings(run), error = function(e) NULL)
 # One file without a result is a finding. A row without any result of the app means that the app has moved on from this script.
-needs_the_app <- function(each) if (all(vapply(each, function(e) is.null(e$a), TRUE))) stop("the app gave no result at all: ", said)
+needs_the_app <- function(each) if (all(vapply(each, function(e) is.null(e$a), TRUE))) stop("the app gave no result at all: ", app_said)
 # A share of fewer than a tenth of the files says nothing.
 percent <- function(x) if (length(x) < files / 10) NA else 100 * mean(x, na.rm = TRUE)
 
@@ -34,6 +33,7 @@ percent <- function(x) if (length(x) < files / 10) NA else 100 * mean(x, na.rm =
 LOADS <- c(0.8, 0.7, 0.6, 0.7)
 m <- model_for(3L, 4L)
 
+app_said <- ""
 # One repeated sample is enough here, because no interval of the app is counted.
 ask_the_app <- function(what, m, data, ...) {
   opts <<- list(constructs = m$lv, samples = 1L, ...)
@@ -42,7 +42,7 @@ ask_the_app <- function(what, m, data, ...) {
   # The app starts its draws at a number of its own. Without this every made-up file after the first would be the same.
   draws <- .Random.seed
   on.exit(assign(".Random.seed", draws, globalenv()))
-  what(data)
+  withCallingHandlers(what(data), error = function(e) app_said <<- conditionMessage(e))
   told
 }
 as_numbers <- function(X) {
