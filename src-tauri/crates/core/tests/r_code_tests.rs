@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use thesis_studio_core::data_analysis::{
-    run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultRow,
+    run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultRow, ResultTable,
 };
 use thesis_studio_core::dataset::{load_built_in_csv, Column, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
@@ -285,7 +285,7 @@ fn newer_questions() {
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
     repeats(&data, nothing(), sem, false);
     // An axis without items, because it is made of the two before it.
-    let whole = json!({
+    let mut whole = json!({
         "constructs": [
             construct("السهولة", &["V4", "V5", "V6"]),
             construct("التفاعل", &["V9", "V10", "V11"]),
@@ -297,6 +297,14 @@ fn newer_questions() {
     let sem = json!({"analysis": "sem", "variables": [], "structure": whole});
     let code = repeats(&data, nothing(), sem, false);
     assert!((code.result.tables.iter()).any(|t| t.id == "sem_parts"));
+    // In two stages, where these axes are sides of it, and where they make it up.
+    for (makes, table) in [(false, "pls_loadings"), (true, "pls_weights")] {
+        whole["constructs"][2]["formative"] = json!(makes);
+        let pls = json!({"analysis": "pls", "variables": [], "structure": whole});
+        let code = repeats(&data, nothing(), pls, false);
+        let of_whole = |t: &ResultTable| t.id == table && (t.subject.iter()).any(|s| s.key == "L3");
+        assert!(code.result.tables.iter().any(of_whole), "{table}");
+    }
     for request in [
         json!({"analysis": "agreement", "outcome": "V19", "variables": [], "model": {"focal": "V17", "moderator": "V18"}}),
         json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),
