@@ -20,6 +20,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.choose }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The version that the update starts from: the first one that brought R along and drew the pages as they are now, with
+  # calculation rules 3. It stays the same, so that the older the app gets, the longer the way that is tried.
+  OLDER: 6b35e2326147a1e5c53d1cb1525719c37c61720e
+
 jobs:
   choose:
     runs-on: ubuntu-latest
@@ -203,11 +208,112 @@ jobs:
           path: ${{ runner.temp }}/journey
           if-no-files-found: ignore
 
+  # The installer of the older version. Main builds it once and keeps it for every branch; GitHub forgets what nobody
+  # asked for in seven days, and then it is built again.
+  older:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.installer != 'false' && !inputs.choose }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/cache/restore@v4
+        id: kept
+        with:
+          path: older-setup.exe
+          key: older-setup-${{ env.OLDER }}
+
+      - uses: actions/checkout@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ env.OLDER }}
+          path: older
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.kept.outputs.cache-hit != 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          node-version: 22
+
+      # Every version so far calls itself 0.1.0, and the installer treats the same number as a repair, not as an update.
+      - name: Build it, with a lower number
+        if: steps.kept.outputs.cache-hit != 'true'
+        working-directory: older
+        run: |
+          pnpm install --frozen-lockfile
+          python scripts/r_runtime.py src-tauri/r-runtime
+          pnpm tauri build --bundles nsis --config src-tauri/tauri.with-r.json --config '{"version":"0.0.9"}'
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe ../older-setup.exe
+
+      # A pull request would keep a copy that only it can see, and there is not room for many.
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        with:
+          path: older-setup.exe
+          key: older-setup-${{ env.OLDER }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: older-setup.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+  # Somebody who has worked with the older version installs the new one over it.
+  update:
+    needs: [build, older]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Thesis-Studio-Setup.exe
+          path: setup
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: older-setup.exe
+          path: setup
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Take R and WebView2 away
+        shell: pwsh
+        run: ./e2e/windows/bare_computer.ps1
+
+      - name: Work with the older version, then update it
+        shell: pwsh
+        run: |
+          python -m pip install --quiet openpyxl
+          Set-Location e2e/windows
+          npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
+          node update_journey.cjs ../../setup/older-setup.exe ../../setup/Thesis-Studio-Setup.exe "$env:RUNNER_TEMP/update"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-pictures
+          path: ${{ runner.temp }}/update
+          if-no-files-found: ignore
+
   # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
   # A run by hand that only chooses R ends red here: skipped, it would stand on the branch as if the installer had passed.
   passed:
     name: Windows installer passed
-    needs: [choose, build, first-journey]
+    needs: [choose, build, first-journey, older, update]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

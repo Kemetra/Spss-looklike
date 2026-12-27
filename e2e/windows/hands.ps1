@@ -1,8 +1,8 @@
 # The hands of a person at the computer: presses the buttons of the installer, fills the file windows of
 # Windows and takes pictures of the whole screen. Playwright only reaches inside the app's own window.
 param(
-  [Parameter(Mandatory)][ValidateSet('wizard', 'file', 'message', 'shot')][string]$Do,
-  [string]$Program,   # wizard: the installer to run
+  [Parameter(Mandatory)][ValidateSet('wizard', 'file', 'message', 'shot', 'version')][string]$Do,
+  [string]$Program,   # wizard: the installer to run; version: the program to look at
   [string]$Path,      # file: what to write in the file window
   [string]$Process = 'thesis-studio',
   [string]$Shots,
@@ -81,6 +81,7 @@ function Wait-Dialog([int]$seconds) {
 
 switch ($Do) {
   'shot' { Shot $Name }
+  'version' { Write-Output (Get-Item -LiteralPath $Program).VersionInfo.ProductVersion }
   'message' {
     $d = Wait-Dialog 30
     Start-Sleep -Milliseconds 500

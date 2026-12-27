@@ -130,6 +130,7 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |
 | A second analysis, and the thesis saved through the Windows save window; after installing again, that file opens with both results | Checked |
+| An older version (26 December 2026, numbered 0.0.9 for this) with work in it, and the new one installed over it with the choices that the installer proposes: the saved thesis, a note that was not saved in any file, the open data file and the dark pages are still there; a file that only the older version wrote opens; the same comparison calculated again gives the same numbers | Checked (`update` in the same workflow, script `e2e/windows/update_journey.cjs`) |
 | Start the app a second time while it is open: a message, and one window stays | Checked |
 | WebView2 removed afterwards: a message says what is missing | Checked |
 | Remove the app; its R goes too, the Excel and Word files stay | Checked |
