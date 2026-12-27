@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 import shell
 from data_analysis import ROOT, wait
 
-BRIDGE, UI = 14781, 14782
+BRIDGE, UI = 14937, 14938
 AXIS, ITEM = "سهولة الاستخدام", "سهولة 5: تعمل جيدًا على هاتفي"
 LIKING, SEX, AGE = "الرضا عن المنصة", "النوع", "العمر"
 
