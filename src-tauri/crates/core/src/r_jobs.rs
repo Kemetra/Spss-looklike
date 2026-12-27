@@ -1,8 +1,8 @@
 //! The person's own R scripts, and the R libraries those scripts need. Both run in a separate R
-//! process, one at a time, for as long as they need. Menu analyses are in `data_analysis` and
+//! process, one at a time, for as long as they need. Menu analyses are in `analysis_run` and
 //! share nothing with these but the code that starts R.
 
-use crate::data_analysis::{WorkDir, SCRIPT_PREFIX};
+use crate::analysis_run::{WorkDir, SCRIPT_PREFIX};
 use crate::dataset::{extension, ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
