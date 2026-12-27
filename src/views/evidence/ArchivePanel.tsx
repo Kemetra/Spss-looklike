@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import type { ArchiveImportResult, ExportManifest, WorkspaceOverview } from "../../types/domain";
 import { api, pickDirectoryDialog, pickOpenFileDialog, pickSaveFileDialog } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { PageHeader } from "../../components/PageHeader";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 
 export const ArchivePanel: React.FC<{ overview: WorkspaceOverview }> = ({ overview }) => {
@@ -64,15 +65,7 @@ export const ArchivePanel: React.FC<{ overview: WorkspaceOverview }> = ({ overvi
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{tx("Back up the study or move it", "احفظ نسخة من الدراسة أو انقلها")}</h1>
-        <p className="page-subtitle">
-          {tx(
-            "Useful for sending the results to your supervisor or opening them on another computer.",
-            "تفيدك لإرسال النتائج إلى مشرفك أو فتحها على جهاز آخر.",
-          )}
-        </p>
-      </div>
+      <PageHeader title={tx("Back up the study or move it", "احفظ نسخة من الدراسة أو انقلها")} subtitle={tx("Useful for sending the results to your supervisor or opening them on another computer.", "تفيدك لإرسال النتائج إلى مشرفك أو فتحها على جهاز آخر.")} />
 
       {error && (
         <div className="callout callout-err" role="alert">

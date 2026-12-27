@@ -263,7 +263,8 @@
 
 .look-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  /* The four stand in one row, or two and two where the row is narrower than that. */
+  grid-template-columns: repeat(auto-fit, minmax(clamp(190px, (796px - 100%) * 999, 50% - var(--sp-3)), 1fr));
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }

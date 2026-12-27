@@ -563,6 +563,11 @@
   font-weight: 500;
 }
 
+/* The words stay beside their sign, also where they need two lines. */
+.page-state > .state-icon + * {
+  max-width: calc(100% - 30px);
+}
+
 .page-state .state-icon {
   color: var(--accent);
 }
@@ -830,8 +835,7 @@
 
 /* A way back stands above the title, as a quiet button. */
 .link.an-back,
-.link.th-back,
-.back-link {
+.link.th-back {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
@@ -852,8 +856,7 @@
 }
 
 .link.an-back:hover,
-.link.th-back:hover,
-.back-link:hover {
+.link.th-back:hover {
   background: var(--accent-soft);
   color: var(--frame);
 }
@@ -2132,6 +2135,16 @@ ul.prose {
     border-inline-end: 0;
   }
 
+  /* The four pages of a study stand in a row there, so that none is hidden. */
+  .study-pages {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .study-pages .study-page {
+    width: auto;
+  }
+
   .writing-group {
     grid-template-columns: 1fr;
   }
@@ -2156,6 +2169,16 @@ ul.prose {
     width: auto;
     max-height: 34%;
     border-inline-end: 0;
+  }
+
+  /* The four pages of a study stand in a row there, so that none is hidden. */
+  [data-large-text] .study-pages {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  [data-large-text] .study-pages .study-page {
+    width: auto;
   }
 }
 

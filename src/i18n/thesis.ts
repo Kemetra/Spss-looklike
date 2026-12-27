@@ -1,4 +1,5 @@
 import { outputsText } from "./outputs";
+import { unknownError } from "./unknownError";
 
 /** Texts of the page that compares the tables of a thesis with the saved results. */
 const en = {
@@ -128,5 +129,5 @@ export const thesisText = { en, ar };
 export function explainThesisError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const [marker, code] = raw.split("|");
-  return (marker === "data_error" && thesisText[locale].errors[code]) || `${outputsText[locale].unknownError} ${raw}`;
+  return (marker === "data_error" && thesisText[locale].errors[code]) || unknownError(error, locale);
 }

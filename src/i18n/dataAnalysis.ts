@@ -3,6 +3,7 @@ import { spssFileError } from "./spssFiles";
 import type { AnalysisKind } from "../types/dataAnalysis";
 import { questionnaireText } from "./questionnaire";
 import { planningText } from "./planning";
+import { unknownError } from "./unknownError";
 
 const en = {
   nav: "My data",
@@ -448,7 +449,6 @@ const en = {
     factors_do_not_fit: "The calculation did not settle on this number of axes. Try a smaller number.",
     save_failed: "The Word file could not be saved here. If it is open in Word, close it and try again. If not, choose another folder, such as Documents.",
   } as Record<string, string>,
-  unknownError: "Something went wrong.",
 };
 
 const ar: typeof en = {
@@ -894,7 +894,6 @@ const ar: typeof en = {
     profiles_not_found: "تعذر العثور على هذا العدد من الأنواع في البيانات. جرّب عددًا أقل.",
     save_failed: "تعذر حفظ ملف Word هنا. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
   },
-  unknownError: "حدث خطأ.",
 };
 
 export const dataAnalysisText = { en, ar };
@@ -905,7 +904,7 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
   const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code] ?? spssFileError(code, locale);
-  if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
+  if (marker !== "data_error" || !text) return unknownError(error, locale);
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
   return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small" || code === "truths_too_strong")

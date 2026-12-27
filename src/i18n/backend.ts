@@ -1,4 +1,5 @@
 import { shortNameById } from "../study/names";
+import { coreError } from "./unknownError";
 
 /** Arabic for the fixed English sentences written by the Rust core and the bundled sample studies. */
 const EXACT: Record<string, string> = {
@@ -302,7 +303,7 @@ export function plainEnglish(text: string): string {
     const match = text.match(pattern);
     if (match) return render(match);
   }
-  return text;
+  return coreError(text, "en") ?? text;
 }
 
 /** Falls back to the original English, isolated left-to-right, when no Arabic exists. */
@@ -313,5 +314,7 @@ export function translateBackendText(text: string): string {
     const match = text.match(pattern);
     if (match) return render(match);
   }
+  const error = coreError(text, "ar");
+  if (error) return error;
   return /[A-Za-z]/.test(text) && !/[\u0600-\u06FF]/.test(text) ? `\u2066${text}\u2069` : text;
 }

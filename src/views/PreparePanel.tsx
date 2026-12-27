@@ -610,7 +610,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         )}
       </section>
       <OpenAnswersPanel session={session} />
-      <OrderAnswers key={data.fileName} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
+      <OrderAnswers key={`order ${data.fileName}`} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
       <JoinSection data={data} busy={working} apply={apply} />
     </div>
   );

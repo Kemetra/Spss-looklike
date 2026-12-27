@@ -1,6 +1,6 @@
 # Thesis Studio — UX Specification & Visual System
 
-**Date:** 2026-12-24  
+**Date:** 2026-12-27  
 **Scope:** Unified desktop workflow, visual language, tokens, component/state contracts, bilingual EN/AR RTL rules, and visual/accessibility validation record.
 
 ## 1. Primary User Profile & Explicit Assumptions
@@ -24,7 +24,7 @@ The head of a page stands on the page tone across the window and the rest on the
 
 ## 3. Information Architecture
 
-The menu follows the order of the work. Its names are the `data-menu` values that the browser scripts use.
+The frame stands on top in two rows. The second row is the menu, and it follows the order of the work. The names of its entries are the `data-menu` values that the browser scripts use.
 
 | Menu | Pages | Primary researcher job |
 |---|---|---|
@@ -40,11 +40,15 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 | **How we checked the numbers** (`checks`) | One page | See below. |
 | **Settings** (`settings`) | One page | Language, text size and theme; what the open thesis has of its own (look, decimals, stars, what its new analyses begin with, language of its files); the level that never changes and where R is; the optional AI; the app inside Claude; my settings in a file, and the way back to the original ones. |
 
-The menu folds to its icons for a wider page, and the app remembers it; each icon then says its name when it is pointed at. The bar above has the **File** menu, the name of the open thesis with what is saved of it, the open data file, the box that finds any page, analysis or saved result (Ctrl K), and the language switch, on every page.
+The **first row** has the **File** menu, the name of the open thesis with what is saved of it, the open data file, **Ask or change**, the box that finds any page, analysis or saved result (Ctrl K), the switch between the light and the dark theme, and the language switch, on every page. The **second row** has the seven stages of the thesis, from Start to Thesis, where Output also says how many results it holds. R scripts, Study in a folder, How we checked the numbers and Settings stand smaller at its far end. The stage that is open has the tone of the page, so the page seems to hang from it.
 
-Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use. The question "Which analysis do I need?" stands first in the side pane, above the search and the list, because it serves the person who does not know any of the names. A short name must make sense without the heading above it.
+Where the window is narrow or the letters are large, the four entries at the far end show their icons only, each with its name for a screen reader and when it is pointed at, and the stages stand closer. Where they still do not fit, the row slides, the open stage is brought into sight, and the side that has more of it fades out. No page has a menu at its side: what stands beside a page is the list of its own things, such as the saved results on Output or the parts of a study.
 
-**How we checked the numbers** opens from the menu on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
+Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use. The question "Which analysis do I need?" stands first in the guide beside the list, because it serves the person who does not know any of the names. A short name must make sense without the heading above it.
+
+Rules for **the question as a sentence** (`QuestionSentence.tsx`, `questionSentence.ts`): six simple analyses are asked as one sentence, such as "Does … differ by …?", at the head of their page. Each gap in it opens the list of columns that fits there, and never offers what the form would refuse. The form with every other choice is folded under **Choices** and stays in step with the sentence. It starts open where a required answer stands only there.
+
+**How we checked the numbers** opens from the second row on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
 
 Rules for **the four views of a result**: a result is one report in four views (`ResultWorkspace.tsx`), and none of them calculates. **Summary** has the answer, the few numbers that carry it and its drawing. **Scientific details** has every table and note with a list of them beside it. **Checks and evidence** has what to watch, the checks that can be made, who is in the result and how it was calculated. **Publication** shows the page as it will be saved, with what goes in it (`publication.ts`). Key numbers (`presentation.ts`) are read from cells of the tables, letter for letter; an analysis without key numbers of its own still has all four views. The app remembers whether a person begins with the summary or with the tables. A warning never leaves a file when the sentences are left out. The answers of single people, and tables about single people such as those who pull a regression most, are in a file only after the person asks for them by name. A file that leaves such a table out says so in its notes. On the page these tables have no number, so that every other table has the same number on the page and in the file.
 
@@ -112,7 +116,7 @@ Rules for **The supervisor's comments**: the Word file is only read. A newer fil
 
 Rules for **Earlier studies**: "no sufficient evidence" on both sides counts as agreement and is never called proof that there is nothing. Different answers are not called a real difference between two sizes unless R compared the sizes. When a result turns into one about other groups, nothing is judged until the person confirms. The app writes who agrees and who differs, never why. A study that is written is one line with its verdict, and opens again; a study or a result that is taken out can be brought back with all that was written on it.
 
-The foot of the menu always says that files stay local and whether R was found. Fictional data says so on its own pages. A running analysis shows a banner on every page.
+The frame says nothing about R as long as it works. When it was not found, a line at the head of every page says so and leads to **Settings**, which also says which R is used. Fictional data says so on its own pages. A running analysis shows a banner on every page.
 
 ## 4. Researcher Journey Map (Happy + Unhappy Paths)
 
@@ -124,9 +128,9 @@ The foot of the menu always says that files stay local and whether R was found. 
 6. **Second study reuse:** Switch to `EduWell-2026` — identical unified shell and workflows with zero V38 hardcoded counts or screens.
 
 ## 5. Design Tokens (`src/styles/tokens.css`)
-- **Menu and bar:** `--shell` and its ink, line, hover and field colours; nothing else sets their colours
-- **Teal ink:** `--frame: #00525A`
-- **Surfaces:** `--surface-canvas: #F3F7F7`, `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
+- **Frame:** navy, `--shell: #17294A` and its ink, line, hover and field colours; nothing else sets their colours
+- **Ink of headings and choices:** `--frame: #17294A`
+- **Surfaces:** the ground `--surface-canvas: #DAE3F0`, the page tone `--surface-paper: #F5F7FA` (`#FFFFFF` in what looks like paper), `--surface-subtle: #EAF0F8`, `--surface-hover: #CBD8EA`
 - **Text:** `--text-primary: #141E30`, `--text-secondary: #2F3C54`, `--text-muted: #43516A`
 - **Lines:** `--border-subtle: #C9D4E4`, `--border-button: #A3B4CE`, `--border-strong: #5C7092` (fields), `--border-focus` = `--mark`
 - **Accent:** `--accent: #17294A`, `--accent-hover: #0E1C36`, `--accent-soft: #CBD8EA`, `--accent-tint: #A3B4CE`
@@ -139,7 +143,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 ## 6. Component & State Contract Map
 | Component | Domain Contracts Consumed | Required States |
 |---|---|---|
-| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Menu, open file, study outline, running banner, language switch on every page |
+| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Both rows of the frame, open file, study outline, running banner, line about a missing R, theme and language switch on every page |
 | `FileMenu` | `useTheses`, recent theses, `useExport` | Nothing yet, not saved in a file, saved, changed, saving, running analysis; an entry that waits says why |
 | `ActionMenu` | `Act`, `Entry` | Closed, open under its button or at the pointer, entry that cannot be used with its reason, entry that deletes; works with the keyboard alone |
 | `ThesisList` | Recent theses | Open thesis marked, others with their "⋯", empty list not shown |
@@ -180,7 +184,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - p stands inside its sentence, before the full stop. A bracket of numbers is one left-to-right piece that never breaks (`setText`).
 
 ## 7. Bilingual EN/AR & RTL Rules
-- The first launch is Arabic. The switch is in the top bar on every page and the choice is remembered.
+- The first launch is Arabic. The switch is at the end of the first row on every page and the choice is remembered.
 - Interface copy lives in `src/i18n/en.ts` and `ar.ts`, or beside its element through `tx(english, arabic)`.
 - The Rust core writes English. `tb()` turns its sentences into Arabic or plainer English (`src/i18n/backend.ts`); an unknown sentence shows as written, isolated left-to-right.
 - Layout uses CSS logical properties (`margin-inline`, `padding-inline`, `border-inline-start`, `text-align: start`).
@@ -189,7 +193,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
 ### Text size, keyboard and screen readers
-- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the top bar may take two lines, and the menu scrolls on its own.
+- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the first row may take two lines and the box of **Ask or change** hangs from the row, so that it stays in the window; the stages stand closer, and slide where they do not fit.
 - The first Tab stop is a link that skips to the page. When a button replaces its own part of the page, focus goes to the new heading (`Chooser.tsx`).
 - Keys: Ctrl+N new thesis, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+K find. In Output, F2 renames the open result and Alt+↑ or Alt+↓ moves it. They go by the place of the key, so they work while the keyboard writes Arabic. Ctrl+S on the R scripts page saves the script. F5, Ctrl+R and Ctrl+P do nothing, because they would load the screen again or print its buttons.
 - In a menu the arrows, Home, End, the first letter, Enter, Escape and Tab work as in Windows, and focus goes back to the button.
