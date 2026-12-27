@@ -62,6 +62,10 @@ Output, Thesis and R scripts. The Plan page has no way to a file. It needs none:
 
 First what can mislead, then what costs steps. All were seen in both languages, but the eighth only in English. The last column says how to see that a repair worked.
 
+**Done:** 1, for the 15 analyses that a plan can name (`PLANNED` in `assistantPlan.ts`): each has only the columns of its own
+places, also when the app looks whether it was run already. The journey "supervisor" fails if a foreign name comes back.
+**Open:** the others, such as PLS, can still be named with columns of the analysis before them.
+
 | | Repair | What happens now | Where | How to see that it worked |
 | --- | --- | --- | --- | --- |
 | 1 | Name an analysis by its own columns | After the supervisor's change, a correlation of two axes is called "Satisfaction, Year, Satisfaction, Ease of use". Two of the names are left from the comparison before. The numbers are right, and Output names the result rightly. The wrong name is on the page that lists what was changed | `partsOf` in `src/views/assistantPlan.ts` gives the outcome and the group of any kind | The journey "supervisor" finds no such name |
