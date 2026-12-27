@@ -61,12 +61,12 @@ async function windowOfApp() {
   }
 }
 
-/** Installs the newest R from the address that the app gives, while the app is open. */
 /** The site of R sometimes breaks a connection off. That says nothing about the app, so it is asked again. */
 async function download(address, read) {
   for (let i = 1; ; i++) {
     try {
       const answer = await fetch(address);
+      if (answer.status >= 500 && i < 4) throw new Error(`it answered ${answer.status}`);
       return { answer, content: await read(answer) };
     } catch (e) {
       say(`${address} broke off (try ${i} of 4): ${e.cause ?? e}`);
@@ -76,6 +76,7 @@ async function download(address, read) {
   }
 }
 
+/** Installs the newest R from the address that the app gives, while the app is open. */
 async function installR() {
   // bare_computer.ps1 closed the way to the site of R.
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
