@@ -4,6 +4,7 @@
 
 use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
+use crate::design::{columns_of_places, record_of_design, sign_of, Design, DesignRecord, Rows};
 use crate::error::{CoreError, CoreResult};
 use crate::join::{join, Join};
 use crate::mend::{mend, AnswerOrder, Mend, MendRecord};
@@ -34,6 +35,9 @@ pub struct Preparation {
     pub axes: Vec<Axis>,
     /// Applied last, so that both people have their own scores.
     pub joined: Option<Join>,
+    /// What the rows have to do with each other. It changes no value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design: Option<Design>,
     pub words: Words,
 }
 
@@ -232,6 +236,7 @@ impl Preparation {
             && self.themes.is_empty()
             && self.axes.is_empty()
             && self.joined.is_none()
+            && self.design.is_none()
     }
 }
 
@@ -392,9 +397,26 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
         add_axis(&mut data, axis, &preparation.words)?;
     }
     data.refresh();
-    match &preparation.joined {
-        Some(wanted) => join(&data, wanted, &preparation.words),
-        None => Ok(data),
+    let mut data = match &preparation.joined {
+        Some(wanted) => join(&data, wanted, &preparation.words)?,
+        None => data,
+    };
+    data.look_at_design();
+    Ok(data)
+}
+
+impl Dataset {
+    /// What the person said about the rows, or what the file shows of it.
+    pub(crate) fn look_at_design(&mut self) {
+        self.summary.design = record_of_design(self).map(|design| DesignRecord {
+            same: columns_of_places(self),
+            ..design
+        });
+        // Somebody who said that rows go together is still helped by the column that tells the two people apart.
+        let apart = |d: &Design| d.rows == Rows::Apart;
+        let open =
+            !self.preparation.design.as_ref().is_some_and(apart) && self.summary.joined.is_none();
+        self.summary.design_sign = open.then(|| sign_of(self)).flatten();
     }
 }
 
@@ -661,6 +683,8 @@ pub struct PreparationRecord {
     pub differences: Vec<DifferenceRecord>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mended: Vec<MendRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design: Option<DesignRecord>,
 }
 
 /// Codes of one question that take part in a result.
@@ -719,6 +743,7 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
             other_rows: j.other_rows,
         }),
         excluded: data.summary.excluded.clone(),
+        design: record_of_design(data),
         ..Default::default()
     };
     let mut seen: Vec<String> = Vec::new();

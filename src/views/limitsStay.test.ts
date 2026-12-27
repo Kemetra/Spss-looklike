@@ -30,6 +30,11 @@ const LIMITS: [name: string, code: string, en: string, ar: string][] = [
   ["sem", "not_normal", "chi-square may come out too high and the errors too small", "فقد يزيد مربع كاي عن حقيقته"],
   ["sem", "no_intervals", "This model is not stable on these data", "هذا النموذج غير مستقر"],
   ["unfair", "small_fair_group", "real differences between them are easily missed", "يسهل ألا تظهر فروق حقيقية"],
+  ["correlation", "rows_not_apart", "is no evidence for or against a hypothesis", "ليست دليلًا مع أي فرضية أو ضدها"],
+  ["regression", "same_for_place", "is no evidence for or against a hypothesis", "ليس دليلًا مع أي فرضية أو ضدها"],
+  ["correlation", "places_ignored", "People of one place are often alike", "وأفراد المكان الواحد يتشابهون غالبًا"],
+  ["descriptives", "rows_counted", "The numbers here count rows", "والأرقام هنا تعد الصفوف"],
+  ["correlation", "rows_may_share", "this result looks surer than it is", "تبدو مؤكدة أكثر من حقيقتها"],
 ];
 
 describe("a limit of a result", () => {

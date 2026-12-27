@@ -76,7 +76,7 @@ const SizePart: React.FC<{ mine: Mine; study: PriorStudy; entry: PriorEntry; onC
   const t = priorText[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const size = sizeOf(item, finding);
+  const size = finding.withheld ? null : sizeOf(item, finding);
   if (!size) return null;
   const asked = sizeRequest(size, entry, study);
   const compared = currentComparison(size, entry, study);

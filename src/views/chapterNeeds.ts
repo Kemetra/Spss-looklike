@@ -193,6 +193,8 @@ export function describingLeft(chapter: Chapter, items: OutputItem[], data: Data
 export interface Yours {
   /** Hypotheses and questions without a result. */
   untested: Hypothesis[];
+  /** Their results are no evidence, because the tests do not suit the way the answers were collected. */
+  unfit: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
   /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
@@ -209,6 +211,7 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
   const tested = all.filter((x) => x.linked.length > 0);
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
+    unfit: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "withheld").map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
