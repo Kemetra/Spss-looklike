@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::join::Joined;
 use crate::mend::{Mended, Mixed, Stray};
-use crate::order::{has_order, numbered};
+use crate::order::{first_way, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
 use crate::table_file::{
@@ -335,15 +335,14 @@ pub fn look_at_table_file(
     read_table_file(path, sheet, encoding, reading, true)
 }
 
-/// The order that is kept with the work: 0 when no answers in words have one by themselves.
+/// The way of ordering that is kept with the work: the first one that gives these codes, and 0 when no
+/// answers in words have an order by themselves.
 pub(crate) fn order_kept(data: &Dataset, order: u8) -> u8 {
     let columns = data.summary.columns.iter().zip(&data.columns);
-    let mut words = columns.filter(|(about, _)| about.kind == ColumnKind::Text);
-    if order > 0 && words.any(|(_, c)| has_order(&c.labels)) {
-        order
-    } else {
-        0
-    }
+    (columns.filter(|(about, _)| about.kind == ColumnKind::Text))
+        .map(|(_, c)| first_way(&c.labels, order))
+        .max()
+        .unwrap_or(0)
 }
 
 fn read_table_file(

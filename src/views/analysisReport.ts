@@ -17,6 +17,7 @@ import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult,
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
+import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
@@ -164,10 +165,13 @@ const TABLES: Record<string, Pair> = {
   map_checks: ["Does the data agree with the map?", "هل تتفق البيانات مع الخريطة؟"],
 };
 
-/** Names of the bands that cut a scale into 3 or 5 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
+/** Names of the bands that cut a scale into 3 to 7 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
 const LEVELS: Record<number, Pair[]> = {
   3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
+  4: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  6: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  7: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["medium", "متوسط"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Where each level of agreement ends, one line for each scale of answers. */
 export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {
@@ -175,7 +179,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   return [...new Set(result.preparation.scores.map((s) => `${s.min},${s.max}`))].flatMap((range) => {
     const [min, max] = range.split(",").map(Number);
     const k = levelsOf(result, { min, max });
-    if (!LEVELS[k]) return [];
+    if (!LEVELS[k] || (!result.details?.levels && !byScaleRules(result) && ![3, 5].includes(k))) return [];
     return [LEVELS[k].map((pair, i) => `${pair[at]} ${ltr(`≤ ${(min + ((i + 1) * (max - min)) / k).toFixed(2)}`, locale)}`).join(locale === "ar" ? "، " : ", ")];
   });
 }

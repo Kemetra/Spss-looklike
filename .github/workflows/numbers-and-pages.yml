@@ -67,8 +67,6 @@ jobs:
     if: ${{ !cancelled() && needs.choose.outputs.browser != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # Shown, but it does not stop a pull request until it has proved steady.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/app
@@ -98,3 +96,16 @@ jobs:
           path: ${{ runner.temp }}/pages
           if-no-files-found: ignore
           retention-days: 14
+
+  # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
+  passed:
+    name: Numbers and pages passed
+    needs: [choose, numbers, browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/passed.py

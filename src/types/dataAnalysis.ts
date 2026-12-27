@@ -423,7 +423,7 @@ export interface Factoring {
 export interface Details {
   /** How often people are drawn again for an interval, when it is not 5,000. */
   samples?: number;
-  /** Words for 3 or 5 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
+  /** Words for 3, 5 or 7 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
   levels?: number;
   /** Moderation: one standard deviation around the mean of the moderator instead of percentiles. */
   aroundMean?: boolean;

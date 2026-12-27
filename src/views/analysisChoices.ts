@@ -107,7 +107,7 @@ export interface Choices extends TheoryChoices {
   /** 10,000 samples behind the intervals of a model instead of 5,000. */
   manySamples: boolean;
   /** How many words for the mean of an item or an axis; empty for as many as the scale has answers. */
-  levels: "" | "3" | "5" | "none";
+  levels: "" | "3" | "5" | "7" | "none";
   /** Moderation: at the mean of the moderator and one standard deviation around it, instead of percentiles. */
   aroundMean: boolean;
   /** Mediation: the routes against each other. */
@@ -663,7 +663,7 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
 }
 
 /** `LATEST` in `order.rs`. */
-const ANSWER_ORDER = 1;
+const ANSWER_ORDER = 2;
 /** A file that was just chosen: the app looks for the first and the last row of the table itself, for names that say what was asked, and for the order of the answers. */
 export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, propose: true };
 /** The person decides something about a new file. The numbers of its answers have no results behind them yet. */
@@ -780,7 +780,7 @@ export function readSession(raw: unknown): SavedSession | null {
     [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     (choices.expected === undefined || (isObject(choices.expected) && Object.values(choices.expected).every((x) => typeof x === "boolean"))) &&
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "oblimin", "varimax", "none"].some((x) => x === choices.rotation) &&
-    [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "none"].some((x) => x === choices.levels) &&
+    [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "7", "none"].some((x) => x === choices.levels) &&
     (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
     [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&

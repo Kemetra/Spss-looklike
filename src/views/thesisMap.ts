@@ -136,7 +136,7 @@ export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: cry
 export const newStep = (choices: Choices, reason = "", why?: Why): MapStep => ({ choices, reason, ...(why && { why }), state: "waiting", itemId: null, error: null });
 
 export function toAxis(data: DatasetSummary, { key, name, items, turn }: MapAxis): Axis {
-  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)));
+  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)), itemColumns(data));
   return { key, name, items, reversed: items.filter((k) => turn[k] === true), min, max, minAnswered: 0.8 };
 }
 

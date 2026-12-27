@@ -696,11 +696,11 @@ item_table <- function(data) {
   ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
   # Averages that are equal on paper must share a rank and a level.
   on_paper <- function(x) signif(x, 12L)
-  # Bands of equal width, a convention for scales of 3 and 5 options: 1 to 1.80, up to 2.60 ... The
-  # person can ask for 3 or 5 levels on any scale, or for none.
+  # Bands of equal width, one for each option of a scale of 3 to 7: with five, 1 to 1.80, up to 2.60 ...
+  # The person can ask for 3, 5 or 7 levels on any scale, or for none.
   level_of <- function(m, lo, hi) {
     k <- if (is.null(opts$levels)) hi - lo + 1 else as.numeric(opts$levels)
-    if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
+    if (!k %in% 3:7) return(rep(NA_real_, length(m)))
     edges <- on_paper(lo + seq_len(k - 1) * (hi - lo) / k)
     vapply(on_paper(m), function(v) 1 + sum(v > edges), 0)
   }
