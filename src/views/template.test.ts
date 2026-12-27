@@ -73,8 +73,12 @@ const chapter: Chapter = {
     { id: "h2", text: "Trust goes with passing", kind: "null", results: [newLink("passing"), newLink("gone")], comment: "" },
   ],
 };
+/** The same analysis for the women alone, whose rows are known in the study of the template. */
+const only = { column: "V2", text: "female", groups: 2 };
+const women = item("women", { chosen: ["V3", "S1"], kind: "correlation" });
+women.made = { ...women.made!, leaveOut: [1, 3], request: { ...women.made!.request, only, leaveOut: [1, 3] } };
 const make = (items: OutputItem[], now: (made: Made) => SavedSession | null = () => today) => templateOf({ items, chapter, look: keptLook(DEFAULT_LOOK), work: today, data, now });
-const ALL = [ages, alpha, difference, mood, passing];
+const ALL = [ages, alpha, difference, mood, passing, women];
 const { file } = make(ALL);
 const opened = (raw: unknown = JSON.parse(JSON.stringify(file))) => readTemplate(raw) as Template;
 
@@ -88,12 +92,12 @@ beforeEach(() => {
 describe("what a template holds", () => {
   it("holds the questions, the columns and the decisions, and nothing of the people, the results or the person", () => {
     const bytes = JSON.stringify(file);
-    expect(bytes).not.toMatch(/PRIVATE|77\.123|answers\.csv|reason/);
+    expect(bytes).not.toMatch(/PRIVATE|77\.123|answers\.csv|reason|leaveOut/);
     expect(Object.keys(file).sort()).toEqual(["about", "chapter", "columns", "format", "look", "noAnswer", "preparation", "reading", "steps", "v"]);
     expect(file.columns.map((c) => c.name)).toEqual(["", "sex", "age", "trust 1", "trust 2", "trust 3", "mood", "passed", ""]);
     expect(file.preparation).toEqual({ mends: [], orders: [], missing: [{ column: "V4", value: 9 }], codings: [MOOD], axes: [TRUST], words: { coded: "number", reversed: "reversed" } });
     expect(file.noAnswer).toEqual({ "V3:99": true });
-    expect(file.steps.map((s) => [s.title.en, s.request.analysis])).toEqual([["en ages", "descriptives"], ["en alpha", "reliability"], ["en difference", "compare_groups"], ["en mood", "correlation"], ["en passing", "logistic"]]);
+    expect(file.steps.map((s) => [s.title.en, s.request.analysis])).toEqual([["en ages", "descriptives"], ["en alpha", "reliability"], ["en difference", "compare_groups"], ["en mood", "correlation"], ["en passing", "logistic"], ["en women", "correlation"]]);
     expect(file.chapter).toEqual({
       number: "5", feminine: false, before: [{ step: "1", expected: null }],
       hypotheses: [
@@ -108,7 +112,7 @@ describe("what a template holds", () => {
     expect(Object.keys(file.steps[2].choices).sort()).toEqual(["group", "kind", "outcome", "paired"]);
     // An option that changes nothing here can matter in other data.
     expect(file.steps[3].choices.robust).toBe(true);
-    expect(wordsIn(file)).toEqual(["bad", "good", "yes"]);
+    expect(wordsIn(file)).toEqual(["bad", "good", "yes", "female"]);
     expect(decisionsOf(file, data).map((d) => d.what)).toEqual(["missing", "missing", "numbers", "axis"]);
   });
 
@@ -116,12 +120,13 @@ describe("what a template holds", () => {
     const script = { id: "script", title: null, addedAt: "x", kind: "script" } as unknown as OutputItem;
     const without = { ...difference, id: "without", made: { ...difference.made!, leaveOut: [3] } };
     const old = { ...ages, id: "old", made: null };
+    const table = { ...old, id: "table", result: { ...ages.result, analysis: "joined", joined: { sources: [] } } } as unknown as OutputItem;
     const gone = item("gone", { kind: "correlation", chosen: ["S1", "V3"], roles: { V3: "amount" } });
     gone.made!.work.preparation = { ...PREPARED, axes: [{ ...TRUST, key: "S1", name: "Something else", items: ["V6", "V3"] }] };
     const twin = { ...difference, id: "twin" };
     const other = { ...ages, id: "other", made: { ...ages.made!, entry: { id: "other data" } } };
-    const { file, left, behind } = make([script, without, old, gone, difference, twin, other], (made) => (made.entry ? null : today));
-    expect(left.map(({ item, why }) => [item.id, why])).toEqual([["script", "no_choices"], ["without", "rows"], ["old", "no_choices"], ["gone", "old_axis"], ["other", "other_data"]]);
+    const { file, left, behind } = make([script, without, old, table, gone, difference, twin, other], (made) => (made.entry ? null : today));
+    expect(left.map(({ item, why }) => [item.id, why])).toEqual([["script", "no_choices"], ["without", "rows"], ["old", "no_choices"], ["table", "joined"], ["gone", "old_axis"], ["other", "other_data"]]);
     expect(file.steps.map((s) => s.title.en)).toEqual(["en difference"]);
     expect(file.chapter?.hypotheses[0].results).toEqual([{ step: "1", expected: 0 }]);
     expect(behind).toEqual(["people", "words", "written"]);
@@ -133,7 +138,7 @@ describe("a template that is opened", () => {
     expect(readTemplate({ format: "thesis-studio-output", v: 1, items: [] })).toBeNull();
     expect(readTemplate({ ...file, columns: "x" })).toBeNull();
     const newer = opened({ ...file, steps: [...file.steps, { ...file.steps[0], choices: { kind: "of_tomorrow" } }] });
-    expect([newer.steps.length, newer.unread]).toEqual([5, 1]);
+    expect([newer.steps.length, newer.unread]).toEqual([6, 1]);
   });
 
   const other = (patch: Record<string, [string, Partial<DataColumn>] | null>) => FIELDS.slice(1, 8).flatMap(([name, p]) => (patch[name] === null ? [] : [patch[name] ?? ([name, p] as [string, Partial<DataColumn>])]));
@@ -147,9 +152,9 @@ describe("a template that is opened", () => {
     // Nobody wrote 99 in these data, so there is nothing to decide about it.
     expect(all.map((p) => [p.decided.what, p.decided.names, p.lacks, p.turned])).toEqual([["missing", ["trust 1"], [], undefined], ["numbers", ["mood"], [], undefined], ["axis", ["Trust"], ["trust 3"], ["Trust B"]]]);
     const lacks = (on: (p: (typeof all)[number]) => boolean) => t.steps.map((s) => lacksOf(s, t, agreed(t, all, on), here, renames));
-    expect(lacks(isOn)).toEqual([[], ["Trust B", "trust 3"], ["Trust"], ["Trust"], ["Trust"]]);
+    expect(lacks(isOn)).toEqual([[], ["Trust B", "trust 3"], ["Trust"], ["Trust"], ["Trust"], ["Trust"]]);
     // The person says that two questions are enough. The check of three questions still cannot run.
-    expect(lacks(() => true)).toEqual([[], ["trust 3"], [], [], []]);
+    expect(lacks(() => true)).toEqual([[], ["trust 3"], [], [], [], []]);
     expect(agreed(t, all, () => true).preparation.axes).toEqual([{ ...TRUST, items: ["V4", "V5"] }]);
     // Without its numbers a question in words is no amount.
     expect(lacks((p) => (p as (typeof all)[number]).decided.what !== "numbers")[3]).toEqual(["mood"]);
@@ -223,6 +228,17 @@ describe("a template that is opened", () => {
     run.mockClear();
     await expect(repeatStep(gone.steps[4], gone.place, {}, { today: { work: gone.work, whole: true } })).rejects.toMatchObject({ code: "answers_gone" });
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("asks about the same group again by its answer, never by the rows of the first study, and names a group that is not there", async () => {
+    const there = await begin([...other({ sex: ["gender", words("male", "other", "female")] })].reverse(), { sex: "gender" });
+    await repeatStep(there.steps[5], there.place, there.renames, { today: { work: there.work, whole: true } });
+    expect(run.mock.lastCall![0]).toMatchObject({ only: { column: "V7", text: "female", groups: 2 } });
+    expect(run.mock.lastCall![0].leaveOut).toBeUndefined();
+    const t = opened();
+    const raw = dataset(other({ sex: ["sex", words("male", "other")] }), "new");
+    const lacks = t.steps.map((s) => lacksOf(s, t, agreed(t, proposalsIn(t, raw, {}), isOn), raw, {}));
+    expect(lacks).toEqual([[], [], [], [], [], ["sex: female"]]);
   });
 
   it("calculates nothing on decisions that do not fit, and says which and why", async () => {

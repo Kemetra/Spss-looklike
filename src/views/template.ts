@@ -5,12 +5,13 @@ import {
   movePreparation, requestAgain, sessionOf, type Choices, type Made, type SavedSession,
 } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
-import { changedSince, checkNow, isOwnOnly } from "./decisions";
+import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday } from "./decisions";
 import { chosenWords, followWords, moveWords, type ChosenWords } from "./followWords";
+import { isTable } from "./joinedFit";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { guessRange } from "./questionnaire";
-import { answersIn, asksTheSame, followUpBy, isStep, keysOf, numberOf, withKeys, type Asked, type Renames, type Reopened, type Step } from "./repeat";
+import { answersIn, asksTheSame, followUpBy, groupNow, isStep, keysOf, numberOf, withKeys, type Asked, type Renames, type Reopened, type Step } from "./repeat";
 import { applyEach, decisionsIn, type Decided } from "./replay";
 
 type InBoth = Record<"ar" | "en", string>;
@@ -54,7 +55,7 @@ const ABOUT: InBoth = {
 };
 
 /** Why a result of the list gives no step of the template. */
-export type WhyLeft = "no_choices" | "other_data" | "old_axis" | "pairs" | "rows" | "written" | "cannot";
+export type WhyLeft = "no_choices" | "joined" | "other_data" | "old_axis" | "pairs" | "rows" | "written" | "cannot";
 
 const text = (x: unknown) => JSON.stringify(x);
 const pick = <T extends object>(from: T, names: (keyof T)[]) => Object.fromEntries(names.map((n) => [n, from[n]])) as Partial<T>;
@@ -75,26 +76,32 @@ function lean(choices: Choices, keeps: (keyof Choices)[], isSame: (choices: Choi
 function stepOf(item: Step, now: SavedSession | null, data: DatasetSummary, id: string): { step: TemplateStep; noAnswer: Choices["noAnswer"] } | WhyLeft {
   const { made } = item;
   if (!now) return "other_data";
-  if (made.leaveOut) return "rows";
+  const group = made.request.only;
+  // Row numbers say nothing about another file. A group is found there by its answer.
+  if (made.leaveOut && !group) return "rows";
   const preparation = now.preparation ?? NO_PREPARATION;
   if (preparation.joined) return "pairs";
   if (isOwnOnly(changedSince(made, now))) return "old_axis";
   const isHere = isSameData(made.work, data);
   const move = isHere ? (key: string) => key : keyMover(made.work, data);
-  // The check of an axis is about the axis as it is today.
-  const items = checkNow(made, now)?.items;
-  const asked = { ...withKeys(made.request, move), ...(items && { variables: items }) };
+  // The check of an axis, and a model with it, are about the axis as it is today.
+  const axes = axesToday(made, now);
+  const asked = requestToday(withKeys({ ...made.request, leaveOut: undefined }, move), axes);
+  const only = asked.only && groupNow(asked.only, preparation.mends);
   // The ideas in written answers are found by reading them, and other people wrote other answers.
   if ([...keysOf(asked, { ...preparation, excluded: [] })].some((key) => /^[TU]/.test(key))) return "written";
   const { chosen, said } = answersIn(item, isHere ? made.work.choices : moveChoices(made.work, data));
-  const followed = followWords({ ...chosen, ...(items && { chosen: items }), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
+  const followed = followWords({ ...choicesToday(chosen, axes), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
   if (chosen.event && !followed.event) return "cannot";
   const about = followUpBy(made.followUp, move);
   // The reason that the person wrote is theirs.
   const followUp = about?.shake ? { ...about, shake: { ...about.shake, reason: "" } } : about;
-  const requestOf = (choices: Choices) => requestAgain(data, { work: { ...now, choices }, followUp });
+  const requestOf = (choices: Choices) => {
+    const all = requestAgain(data, { work: { ...now, choices }, followUp });
+    return all && only ? { ...all, only } : all;
+  };
   const request = requestOf(followed);
-  const same = { ...asked, ...(followUp?.shake && { shake: followUp.shake }) };
+  const same = { ...asked, ...(only && { only }), ...(followUp?.shake && { shake: followUp.shake }) };
   if (!request || !asksTheSame(request, same)) return "cannot";
   // The answers that the app chose by itself stay chosen: in other data it could choose others.
   const keeps: (keyof Choices)[] = ["kind", "noAnswer", ...(request.event !== null && request.event !== undefined ? ["event" as const] : []), ...(request.more?.order ? ["against" as const] : [])];
@@ -131,7 +138,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
   let noAnswer = noAnswerOf(NO_CHOICES, work.choices);
   for (const item of items) {
     if (item.kind === "text") continue;
-    const found = isStep(item) ? stepOf(item, now(item.made), data, String(steps.length + 1)) : "no_choices";
+    const found = isTable(item) ? "joined" : isStep(item) ? stepOf(item, now(item.made), data, String(steps.length + 1)) : "no_choices";
     if (typeof found === "string") {
       left.push({ item, why: found });
       continue;
@@ -185,7 +192,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
 
 /** Every answer in words that stands in the template, for the person to read before it goes to somebody. */
 export function wordsIn({ preparation: p, steps }: Pick<TemplateFile, "preparation" | "steps">): string[] {
-  const chosen = steps.flatMap(({ choices, said }) => [...Object.values(said), ...(choices.accepted ?? []), ...(choices.order ?? []), choices.against ?? ""]);
+  const chosen = steps.flatMap(({ choices, said, request }) => [...Object.values(said), request.only?.text ?? "", ...(choices.accepted ?? []), ...(choices.order ?? []), choices.against ?? ""]);
   const prepared = [...p.codings.flatMap((c) => c.answers.map((a) => a.text)), ...(p.orders ?? []).flatMap((o) => o.answers), ...(p.mends ?? []).flatMap((m) => (m.type === "same" ? [m.to, ...m.texts] : []))];
   return [...new Set([...prepared, ...chosen])].filter(Boolean);
 }
@@ -336,7 +343,7 @@ export function agreed(t: Template, proposals: Proposal[], isOn: (p: Proposal) =
   };
 }
 
-/** What an analysis needs and does not have: names of columns, or of axes that were not agreed to. */
+/** What an analysis needs and does not have: names of columns, of axes that were not agreed to, or the answer of the only group that it is about. */
 export function lacksOf({ made }: Pick<Asked, "made">, t: Template, { preparation }: Pick<Template, "preparation">, file: DatasetSummary, renames: Renames): string[] {
   const { nameOf, has } = present(t, file, renames);
   const isThere = (key: string): boolean => {
@@ -350,7 +357,11 @@ export function lacksOf({ made }: Pick<Asked, "made">, t: Template, { preparatio
   };
   const keys = new Set<string>();
   withKeys(made.request, (key) => (keys.add(key), key));
-  return [...new Set([...keys].filter((key) => !isThere(key)).map((key) => (key.startsWith("S") ? t.preparation.axes.find((a) => a.key === key)?.name ?? key : nameOf(key))))];
+  const { only } = made.request;
+  const column = only?.column.startsWith("V") && file.columns.find((c) => !c.origin && c.categorical && ownName(c) === nameOf(only.column));
+  const isGroup = !only || !column || column.answers.some((a) => groupNow({ ...only, text: a.text }, preparation.mends).text === only.text);
+  const names = [...keys].filter((key) => !isThere(key)).map((key) => (key.startsWith("S") ? t.preparation.axes.find((a) => a.key === key)?.name ?? key : nameOf(key)));
+  return [...new Set([...names, ...(isGroup ? [] : [`${nameOf(only.column)}: ${only.text}`])])];
 }
 
 /** Columns that held words in the study of the template and hold numbers here, or the other way round. */
