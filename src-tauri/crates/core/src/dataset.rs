@@ -22,7 +22,7 @@ use crate::table_file::{
     content, first_rows, hidden_rows, names_below, notice, short_names, split, unmarked_utf16,
     without_result, Content, Noticed, Reading, Table,
 };
-use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
+use crate::written_numbers::{loses_digits, with_unit, Commas, DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -854,7 +854,30 @@ fn suspect_codes(column: &Column) -> Vec<f64> {
     let low = rest.iter().copied().fold(f64::INFINITY, f64::min);
     let high = rest.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     found.retain(|c| (*c > 0.0 && high * 1.5 < *c) || (*c < 0.0 && low >= 0.0));
+    if present(&9.0) && !found.contains(&9.0) && !named.contains(&9.0) {
+        let unnamed = |c: &f64| !column.labels.contains_key(&(*c as i64));
+        found.extend(nine_after_a_gap(&rest).into_iter().filter(unnamed));
+    }
     [named, found].concat()
+}
+
+/// 9, or 8 and 9, on a scale that ends shortly before them, such as 1 to 7 and then 9. The numbers of the
+/// scale itself follow each other without a gap. `rest`: the answers without 9.
+fn nine_after_a_gap(rest: &[f64]) -> Vec<f64> {
+    const SHORTEST: f64 = 3.0;
+    let mut end = 0.0;
+    while rest.contains(&(end + 1.0)) {
+        end += 1.0;
+    }
+    let eight = end < 8.0 && rest.contains(&8.0);
+    let on_scale = |v: &f64| v.fract() == 0.0 && (1.0..=end).contains(v);
+    let clear = rest.iter().all(|v| on_scale(v) || (eight && *v == 8.0));
+    let codes = if eight { vec![8.0, 9.0] } else { vec![9.0] };
+    if end >= SHORTEST && clear && codes[0] > end + 1.0 {
+        codes
+    } else {
+        vec![]
+    }
 }
 
 /// The name of a code that stands for an empty answer.
@@ -984,7 +1007,8 @@ pub(crate) fn build_dataset(
         } else {
             cells.iter().filter(|c| !is_missing(c)).count()
         };
-        let kind = if valid > 0 && numeric == valid {
+        let too_long = cells.iter().any(|c| loses_digits(c));
+        let kind = if valid > 0 && numeric == valid && !too_long {
             ColumnKind::Numeric
         } else {
             ColumnKind::Text
@@ -999,7 +1023,7 @@ pub(crate) fn build_dataset(
             let texts = || cells.iter().filter(|c| !is_missing(c));
             let united = |c: &&String| with_unit(c).is_some();
             let like_numbers = numeric + texts().filter(united).count();
-            if like_numbers * 10 >= valid * 8 && like_numbers > 0 {
+            if like_numbers * 10 >= valid * 8 && like_numbers > 0 && !too_long {
                 let doubtful = doubtful.clone();
                 mixed.insert(key.clone(), Mixed { numbers, doubtful });
             }
