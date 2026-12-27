@@ -8,11 +8,11 @@ const [MOST_PEOPLE, MOST_VALUES] = [400, 30];
 const [WIDE, SIDE, LEAST] = [420, 14, 40];
 
 /** How the answers of one column are spread: a dot for each person where there is room, else a bar for each answer. Counts only; nothing is calculated here. */
-export const DotColumn: React.FC<{ column: DataColumn }> = ({ column: c }) => {
+export const DotColumn: React.FC<{ column: DataColumn; /** A strip in a list of columns that has the name already. */ strip?: boolean }> = ({ column: c, strip = false }) => {
   const { tx } = useI18n();
   const answers = c.answers.filter((a) => a.count > 0);
   const missing = c.missing > 0 && <span className="sheet-meta">{tx(`${c.missing} empty`, `${c.missing} فارغة`)}</span>;
-  const head = (
+  const head = !strip && (
     <figcaption>
       <Mixed>{c.name}</Mixed> {missing}
     </figcaption>
@@ -20,7 +20,7 @@ export const DotColumn: React.FC<{ column: DataColumn }> = ({ column: c }) => {
   if (answers.length === 0) {
     const [low, high] = [c.low, c.high];
     return (
-      <figure className="dots">
+      <figure className={strip ? "dots dots-strip" : "dots"}>
         {head}
         <p className="sheet-meta">
           {typeof low === "number" && typeof high === "number"
@@ -36,7 +36,7 @@ export const DotColumn: React.FC<{ column: DataColumn }> = ({ column: c }) => {
   // Answers in words have no place on a scale of numbers.
   if (c.labelled || c.kind === "text") {
     return (
-      <figure className="dots">
+      <figure className={strip ? "dots dots-strip" : "dots"}>
         {head}
         <ul>
           {answers.map((a) => (
@@ -61,7 +61,7 @@ export const DotColumn: React.FC<{ column: DataColumn }> = ({ column: c }) => {
   const size = Math.min(8, Math.max(2, Math.min(...gaps) - 1), Math.max(2, 130 / most));
   const tall = Math.max(LEAST, most * size);
   return (
-    <figure className="dots">
+    <figure className={strip ? "dots dots-strip" : "dots"}>
       {head}
       <svg viewBox={`0 0 ${WIDE} ${tall + 24}`} style={{ direction: "ltr" }} role="img" aria-label={answers.map((a) => `${a.text}: ${a.count}`).join(tx(", ", "، "))}>
         {answers.map((a) =>

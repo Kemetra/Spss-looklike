@@ -90,6 +90,41 @@
   border-radius: var(--r-md);
 }
 
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+/* A list of things, one under another: told apart by their height and by the tone under the pointer. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 4px var(--sp-4);
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+}
+
+.rows > li:hover {
+  background: var(--surface-subtle);
+}
+
+/* A list beside what is read or written, such as the parts of a chapter. */
+.side-list {
+  padding: var(--sp-4);
+  background: var(--surface-subtle);
+  border-radius: var(--r-md);
+}
+
 .index li > button {
   min-height: 44px;
 }
