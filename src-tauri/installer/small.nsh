@@ -9,6 +9,13 @@ Var RHere     ; 1 when this computer has an R that the app can use
 Var RWanted   ; 1 when the person wants R from here
 Var RCheckbox
 Var RAnswer
+Var RComes    ; 1 when the R that stands aside goes to the folder of this installation
+Var ROld      ; the folder of the app that was here before, when it has an R
+
+; Over an older version the installer proposes to remove that one first, and its uninstaller takes the R of a full
+; installer along. So this R stands aside under another name from the first page until the files are copied.
+!define R_ASIDE "r-runtime-kept"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE SetRAside   ; the first page, Welcome, takes it
 
 ; Sets RHere when the R that is written in one part of the registry is there and new enough.
 !macro LookForR ROOT VIEW
@@ -31,6 +38,44 @@ Var RAnswer
   !insertmacro MUI_PAGE_INIT
   !insertmacro MUI_PAGEDECLARATION_INSTFILES
 
+  Function SetRAside
+    Call GetPreviousInstallLocation
+    StrCpy $ROld $PreviousInstallDir
+    ${If} $ROld == ""
+      Return
+    ${EndIf}
+    ${If} ${FileExists} "$ROld\r-runtime\ABOUT.txt"
+      Rename "$ROld\r-runtime" "$ROld\${R_ASIDE}"
+    ${EndIf}
+  FunctionEnd
+
+  ; Also when the person stops half-way.
+  Function .onGUIEnd
+    ${If} $ROld == ""
+    ${OrIfNot} ${FileExists} "$ROld\${R_ASIDE}\ABOUT.txt"
+      Return
+    ${EndIf}
+    ${If} ${FileExists} "$ROld\${MAINBINARYNAME}.exe"
+      Rename "$ROld\${R_ASIDE}" "$ROld\r-runtime"
+    ${Else}
+      ; The app was removed and none came in its place.
+      RMDir /r "$ROld\${R_ASIDE}"
+      RMDir "$ROld"
+    ${EndIf}
+  FunctionEnd
+
+  ; It comes along when its app is gone, or stood in the same folder. Otherwise it stays with its app.
+  Function FindRAside
+    StrCpy $RComes 0
+    ${If} $ROld != ""
+    ${AndIf} ${FileExists} "$ROld\${R_ASIDE}\bin\Rscript.exe"
+      ${If} $ROld == $INSTDIR
+      ${OrIfNot} ${FileExists} "$ROld\${MAINBINARYNAME}.exe"
+        StrCpy $RComes 1
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
+
   Function FindR
     Push $R0
     Push $R1
@@ -42,7 +87,9 @@ Var RAnswer
     ; As the installer has it everywhere else.
     !insertmacro SetContext
     ; The R of a full installer that was here before.
+    Call FindRAside
     ${If} ${FileExists} "$INSTDIR\r-runtime\bin\Rscript.exe"
+    ${OrIf} $RComes = 1
       StrCpy $RHere 1
     ${EndIf}
     Pop $R1
@@ -82,6 +129,15 @@ Var RAnswer
 ; An R that an earlier full installer brought stays, because nothing here takes its place.
 !macroundef NSIS_HOOK_PREINSTALL
 !macro NSIS_HOOK_PREINSTALL
+  Call FindRAside
+  ${If} $RComes = 1
+    ClearErrors
+    Rename "$ROld\${R_ASIDE}" "$INSTDIR\r-runtime"
+    ; The person chose a folder on another disk.
+    ${If} ${Errors}
+      CopyFiles /SILENT "$ROld\${R_ASIDE}" "$INSTDIR\r-runtime"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

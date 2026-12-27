@@ -68,6 +68,7 @@ Your work is kept: next time, continue from the first page. To update, run the n
 - The file is opened only when it is exactly the R that the full installer brings (its SHA-256 is in [`scripts/r_runtime.json`](../scripts/r_runtime.json)).
 - Every analysis of the menu runs with this R alone. Libraries for your own scripts are added on the **R scripts** page.
 - If WebView2, a part of Windows 10 and 11, is missing, the small installer downloads it from Microsoft, and cannot go on without it. The full installer brings it.
+- **Over the full one:** the R that the full one brought stays, also when you let the installer remove the earlier version first, and the page does not appear. The full one over the small one brings its R. Your work stays in both cases.
 - Removing the app leaves this R on the computer. Windows removes it under **Installed apps**.
 
 بالعربي: النسخة الصغيرة هي البرنامج نفسه من غير R. أثناء التثبيت تسألك صفحة: **نزّل R وثبّته؟** ولو لم ينجح التنزيل يقول لك السبب ويكمل تثبيت البرنامج، وبعدها تضغط **أحضر R وثبّته** من داخله في أي وقت. ومن غير إنترنت استخدم النسخة الكاملة.
@@ -147,7 +148,8 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | The small installer without R and without a way to its site: it offers R, says why it did not come, and the app opens and says the same at its own button | Checked (`small-journey`, script `e2e/windows/small_journey.cjs`) |
 | The small installer with R's installer beside it: R becomes a program of its own, an analysis gives the averages of the Excel file, and removing the app leaves R | Checked (same job) |
 | The small installer's download from the real site of R | Tried in the same job. When the site does not give the file to GitHub's machine, the job says `NOT PROVED TODAY` and goes on |
-| The small installer where WebView2 is missing; over a full one, and a full one over it | `NOT RUN` |
+| The small installer over an older full one with the choices that it proposes, then the full and the small one of one version over each other: R and the work stay | Checked (`update (small)`, scripts `e2e/windows/update_journey.cjs` and `over_journey.cjs`) |
+| The small installer where WebView2 is missing | `NOT RUN` |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |
