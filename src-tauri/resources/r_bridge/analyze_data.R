@@ -843,7 +843,7 @@ if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "pred
 if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
-if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
+if (mode == "profiles") for (part in c("share.R", "profiles.R")) source(part, encoding = "UTF-8")
 if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("share.R", "pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
