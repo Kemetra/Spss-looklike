@@ -661,6 +661,27 @@ fn a_repeated_step_is_left_out_of_every_reply_and_not_counted() {
 }
 
 #[test]
+fn the_steps_that_are_too_many_are_counted_once() {
+    let names: Vec<String> = (1..8).map(|i| format!("V{i}")).collect();
+    let asked = task(json!({
+        "language": "en", "task": "plan", "request": "Test all of them.", "hypotheses": [],
+        "columns": names.iter().map(|k| json!({"key": k, "name": k, "kind": "numeric", "distinct": 30})).collect::<Vec<_>>(),
+        "analyses": [{"id": "correlation", "purpose": "x", "needsOutcome": false, "needsGroup": false, "minVariables": 2}],
+    }));
+    let mut steps: Vec<Value> = (0..names.len())
+        .flat_map(|a| (a + 1..names.len()).map(move |b| (a, b)))
+        .take(14)
+        .map(|(a, b)| step(0, "correlation", "", "", &[&names[a], &names[b]]))
+        .collect();
+    steps.extend(steps.clone());
+    let Reply::Plan { steps, dropped, .. } = told(&asked, json!({"steps": steps, "note": ""}))
+    else {
+        panic!("no plan");
+    };
+    assert_eq!((steps.len(), dropped), (12, 2));
+}
+
+#[test]
 fn a_map_sends_the_ticked_sections_in_one_count_and_no_answers() {
     let sent = map().preview().unwrap();
     assert!(!sent.content.contains("ROW-MARKER"));

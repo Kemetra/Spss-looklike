@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reasonOf } from "../i18n/thesisWording";
+import { changeLook, DEFAULT_LOOK } from "../look";
 import type { Look } from "../look";
 import type { PlanLine } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
@@ -110,6 +111,14 @@ describe("what is said of a number", () => {
     expect(why("regression", "Trust explained 27.1% of the variance in commitment.")[0][0]).toMatch(/^Your results have 27\.1% for all factors of the model of “Commitment” together\./);
     expect(why("regression", "Workload had an effect on commitment (p < .05).")[0][0]).toMatch(/^The app cannot tell which of your results this belongs to: p < \.05\. For “Workload”/);
     expect(why("regression", "Workload had an effect on commitment (B = 0.777).")[0][0]).toMatch(/^No saved result gives B = 0\.777\..* For “Workload” and “Commitment” your results give: B = 0\.137/);
+  });
+  it("shows a number in the decimals of the thesis, also after they are changed", () => {
+    const text = "Workload had a strong effect on commitment (B = 0.476).";
+    expect(why("regression", text)[0][0]).toContain("B = 0.137, t(116) = 1.541");
+    changeLook({ digits: 2 });
+    expect(why("regression", text)[0][0]).toContain("B = 0.14, t(116) = 1.54");
+    changeLook(DEFAULT_LOOK);
+    expect(why("regression", text)[0][0]).toContain("B = 0.137, t(116) = 1.541");
   });
   it("writes every reason in both languages", () => {
     for (const [ids, text] of [...MARKED.map(([, ids, text]) => [ids, text]), ...OPEN]) for (const both of why(ids, text)) for (const reason of both) expect(reason).toMatch(/^(?!.*(undefined|null|\[object)).{20,}$/);

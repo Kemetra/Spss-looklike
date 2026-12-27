@@ -64,9 +64,10 @@ const bounds: Record<string, Equation["bound"]> = { "<": "<", "≤": "<", ">": "
 
 /** A name between quotes, such as “Mean trust”, is no word for a statistic. */
 export const QUOTED = /[“«"][^“”«»"]{1,120}[”»"]/g;
-/** "The means were 3.43 and 3.46, respectively." */
+/** "The means were 3.43 and 3.46, respectively", "3.44 (SD = 0.84) and 3.48 (SD = 0.87)". */
 const EACH = /respectively|علي (?:ال)?(?:توالي|ترتيب)/;
-const NEXT = new RegExp(`^\\)?\\s?(?:[,،]\\s?(?:and |و\\s?)?|and |و\\s?)\\(?(?<value>${VALUE})`, "u");
+const AND = "\\s?(?:[,،]\\s?(?:and |و\\s?)?|and |و\\s?)";
+const NEXT = new RegExp(`^(?:\\)${AND}\\(|(?:\\s?\\([^()]{1,30}\\))?${AND}\\(?)(?<value>${VALUE})`, "u");
 function followers(read: string, e: Equation): Equation[] {
   const m = e.df.length === 0 ? NEXT.exec(read.slice(e.to)) : null;
   if (!m) return [];

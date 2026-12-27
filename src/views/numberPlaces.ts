@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { getLook, type Look } from "../look";
 import { formatNumber } from "./analysisReport";
 import { find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
@@ -141,12 +142,14 @@ const isOfRanks = ({ analysis, method }: DataAnalysisResult) => (analysis === "c
 export const cellsOf = (r: DataAnalysisResult): { statistic: Statistic; value: number }[] =>
   r.tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
 
-/** A saved result never changes, and a text is checked again while someone writes it. */
-const known = new WeakMap<DataAnalysisResult, Place[]>();
+/** A saved result never changes, and a text is checked again while someone writes it. The look of the thesis decides how a number is shown. */
+const known = new WeakMap<DataAnalysisResult, { look: Look; places: Place[] }>();
 /** Every number of a result that a sentence can speak of. */
 export function placesOf(item: AnalysisItem, result: DataAnalysisResult): Place[] {
-  if (!known.has(result)) known.set(result, allPlaces(item, result));
-  return known.get(result)!.map((p) => ({ ...p, item }));
+  const look = getLook();
+  let kept = known.get(result);
+  if (kept?.look !== look) known.set(result, (kept = { look, places: allPlaces(item, result) }));
+  return kept.places.map((p) => ({ ...p, item }));
 }
 function allPlaces(item: AnalysisItem, result: DataAnalysisResult): Place[] {
   const told = findingsOf(result, "en");

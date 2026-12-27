@@ -115,7 +115,7 @@ function cellsOf(item: AnalysisItem, { id }: Names): Cell[] {
 }
 
 type Read = Omit<Equation, "statistic"> & { statistic: Equation["statistic"] | null };
-const BARE = /(?<![\p{L}\p{N}_.])[-+]?\d*\.\d{2,}(?!\.?\d)/gu;
+const BARE = /(?:(?<![\p{L}\p{N}_.])|(?<=(?<![\p{L}\p{N}_])و))[-+]?\d*\.\d{2,}(?!\.?\d)/gu;
 /** Before a number: "its p-value is below .001", and "< .001" in a line of a table. */
 const BELOW = /(?:[<≤]|(?<!\p{L})(?:below|under|(?:less|smaller|lower) than|(?:اقل|اصغر|ادني) من))\s?$/u;
 const ABOVE = /(?:[>≥]|(?<!\p{L})(?:above|over|(?:more|greater|larger|higher) than|exceeds?|(?:اكبر|اعلي|اكثر) من|[يت]تجاوز|[يت]زيد (?:عن|علي)))\s?$/u;

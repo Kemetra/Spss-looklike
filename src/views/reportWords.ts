@@ -20,6 +20,8 @@ const WHOLE = list(`
   study studies research thesis paper chapter section heading aim objective purpose hypothesis hypotheses null alternative test tests tested testing analysis analyses model models method procedure step steps block blocks stage phase result results finding findings outcome outcomes evidence conclusion interpretation theory literature sample samples population group groups category categories pair pairs case cases variable variables factor factors predictor predictors dependent independent mediator mediators moderator moderators mediating moderating mediation moderation covariate covariates construct constructs dimension dimensions domain subscale term terms
   effect effects impact influence role relation relations relationship relationships association associations correlation correlations link links connection difference differences change changes gap gaps increase decrease gain rise fall drop interaction interactions prediction significance importance strength direction magnitude reliability consistency validity normality homogeneity
   time times place places way ways order side line kind type form fact respect regard contrast comparison view words word example instance note hand addition
+  due post hoc hsd sds non grow grows grew grown tied closely uncertain tiny located fairly ahead fell fallen far away like
+  drives beat beats beaten lacked lay lies pattern patterns excludes exclude lose loses lost turn turns moved moves
   accept accepts accepted supports supported lead leads led leading depend depends depended agree agrees agreed controls controlled controlling express expressed rises risen raise raises raised
   determination reliable reliably valid consistent high-order overall-model whereby namely approximately roughly exactly merely barely considerably substantially markedly noticeably marginally modestly statistically practically theoretically empirically jointly independently separately individually simultaneously
   previous following current former latter above-mentioned aforementioned said mentioned noted seen given shown listed stated discussed detailed tabulated
@@ -61,6 +63,7 @@ const WHOLE_AR = list(`
   تشتت شائع حدين اجاب اجابوا عمود اعمده جمعت مدي ارجحيه يعرض تعرض ارشادي ارشاديه توزيع طبيعي طبيعيا يستند تستند عظمي عشوائيه مقارنات يجب موجود موجوده بنائيه معادله معادلات عده جذر تربيعي نصف
   نصفيه مئين مئينات جزئي جزئيه مرتبطه مترابطه مراعاه تراعي ثنائي ثنائيه صيغه بدلا مصفوفه لوجستي متكرره مختلط هرمي فريدمان كروسكال والاس مان ويتني ويلكوكسون شابيرو ويلك كولموجوروف سميرنوف
   بواسون كرويه بواقي وصفي وصفيه استدلالي
+  ايجابا سلبا رغم معظم تلتها تلاها تلته سواء ظلت ظل يكاد تكاد متنبئ متنبئا متنبئات ثلاث ضابط ضابطا ادخال يعدل تعدل يغير فاق فاقت يفوق تفوق
   اسهام اسهاما اسهامات تخص يخص قليلا كثيرا بقليل بكثير فاقرا كوصف فيكفي مقابله يجد يضيف مبني مبنيه بدونها يصعب صعب تختلف يختلفون مختلفتان ياخذ مستقيم خط وصف يصف تماما فجاه لحظه تقيس يذكر انواع نوعين حقيقيه موزونه تربيعيه
   منبئ منبئه منبئات احادي احاديه ثنائيه قريب قريبه يليها يليه تليها تليه متعارف مقبول موصي حمله حملت اضيفت ادخلت اجمالا باختصار بعباره بمعني ملحوظ ملحوظه طفيف طفيفه ضئيل ضئيله محدود محدوده نهائي نهائيه اولي مضاعف ضعف اضعاف
 `);
@@ -74,7 +77,7 @@ const LOOSE = list(`
 
 /** Kinds of people and of places. "Teachers and managers did not differ" compares groups that the saved result may not have, and "customer satisfaction" is not "job satisfaction". */
 const DIVIDING = list(`
-  student students pupil pupils teacher teachers employee employees worker workers staff patient patients nurse nurses doctor doctors customer customers user users visitor visitors adult adults child children undergraduate undergraduates graduate graduates learner learners professionals citizen citizens client clients consumer consumers manager managers leader leaders supervisor supervisors colleague colleagues parent parents family families household households
+  resident residents inhabitants student students pupil pupils teacher teachers employee employees worker workers staff patient patients nurse nurses doctor doctors customer customers user users visitor visitors adult adults child children undergraduate undergraduates graduate graduates learner learners professionals citizen citizens client clients consumer consumers manager managers leader leaders supervisor supervisors colleague colleagues parent parents family families household households
   school schools university universities college colleges company companies hospital hospitals organisation organisations organization organizations institution institutions firm firms bank banks sector sectors public private government governmental department departments faculty faculties city cities country countries region regions district urban rural
   طالب طالبه طلاب طلبه طالبات تلاميذ تلميذ معلم معلمه معلمين معلمات معلمون مدرس مدرسين موظف موظفين موظفون موظفات عاملين عاملون عميل عملاء مريض مرضي ممرض ممرضين زائر زوار مديرين مديري مدير مشرفين مشرف اسر اسره اسري اسريه اباء امهات مواطنين مستهلكين مستهلك زملاء
   مدرسه مدارس جامعه جامعات كليه كليات شركه شركات مستشفي مستشفيات مؤسسه مؤسسات مؤسسي منظمه منظمات بنك بنوك قطاع حكومي حكوميه اهلي اهليه حكومه وزاره محافظه محافظات مدينه مدن ريف ريفي حضري منطقه مناطق دوله دول
@@ -117,6 +120,13 @@ export function formsOf(word: string): string[] {
   return [...new Set(starts.flatMap((w) => [w, w.replace(ENDINGS, ""), w.replace(/ت(?:ه|ها|هم|هما|نا)$/, "ه")]).map(alias))].filter((w) => w.length > 1 || w === word);
 }
 
+/** "Committed" and "satisfied" say that somebody has much of what "commitment" and "satisfaction" name. */
+const ABOUT = /(?:ment|ation|action|ion|ance|ence|t?ed|d|ied|ating|ing)$/;
+export function isFormOf(word: string, name: string): boolean {
+  const stem = name.replace(ABOUT, "");
+  return stem.length >= 5 && stem !== name && word !== name && /^(?:t?ed|d|ied|ating|ing)$/.test(word.startsWith(stem) ? word.slice(stem.length) : "");
+}
+
 /** The words of a name that count, each in its forms. */
 export function wordsOfName(tokens: string[]): string[][] {
   const bare = tokens.map((w) => alias(w.replace(/^ال(?=\p{L}{3})/u, "")));
@@ -150,4 +160,4 @@ export const isReportWord = (word: string) => {
 };
 
 /** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
-export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|(?<=(?:علاقه|علاقات|درجه|قيمه|اثار|تاثيرات) )(?:ال)?كليه|(?<=عند )جمع|\bin (?:plain|simple|other) words\b|\b(?:simply put|put simply|worth (?:noting|mentioning))\b|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b|(?<=\b(?:not|to|can|could|may|might|will|would|do|does|did|also|\p{L}{2,}ly) )affect\b/gu;
+export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|(?:ال)?(?:اثر|اثران|اثرين|تاثير|تاثيران|تاثيرين|اثار|تاثيرات) (?:ال)?رئيس\p{L}*|بعد ضبط|\bmain drivers?\b|\b(?:is|are) concerned\b|\bthe picture\b|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|(?<=(?:علاقه|علاقات|درجه|قيمه|اثار|تاثيرات) )(?:ال)?كليه|(?<=عند )جمع|\bin (?:plain|simple|other) words\b|\b(?:simply put|put simply|worth (?:noting|mentioning))\b|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b|(?<=\b(?:not|to|can|could|may|might|will|would|do|does|did|also|\p{L}{2,}ly) )affect\b/gu;

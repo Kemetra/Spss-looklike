@@ -108,6 +108,8 @@ describe("a number in a text of the assistant", () => {
     const open = (text: string) => ownersIn(text, SAVED[localeOf(text)], localeOf(text)).open;
     expect(open("The effect was strong, B = 0.41.")).toEqual([{ said: "B = 0.41", owner: ["Trust"] }]);
     expect(open("كان الأثر قويًا (B = 0.41).")).toEqual([{ said: "B = 0.41", owner: ["الثقة"] }]);
+    // Two columns have this average.
+    expect(ownersIn("The mean was high (M = 3.43).", savedOf("correlations", "en"), "en").open).toEqual([{ said: "M = 3.43", owner: [] }]);
     // Many tests can have the same p, and nothing has the first number.
     expect(open("Workload mattered (p = .003). Motivation did, too (B = 0.77).")).toEqual([{ said: "p = .003", owner: [] }, { said: "B = 0.77", owner: [] }]);
   });
@@ -137,12 +139,25 @@ describe("what an assistant writes about a result", () => {
     ["regression", "فسر النموذج 31.5٪ من التباين في الالتزام.", "31.5%", "the model explains 27.1%"],
     ["sem", "Ease and interaction went together (0.292).", "0.292", "that of interaction and satisfaction"],
     ["sem", "Interaction had a value of 0.292.", "0.292", "the other name is missing"],
+    ["moderation", "A trust of 2.75 is low.", "2.75", "a level of workload"],
+    ["pls", "The explained variance of satisfaction was 0.065.", "0.065", "that of interaction"],
+    ["reliability", "Alpha should be α = 0.70.", "α = 0.70", "no result and no limit"],
+    ["mediation", "Workload significantly predicted commitment (p = .027).", "p = .027", "that of trust on workload"],
+    ["regression", "كانت النتائج واضحة: 0.476 و0.045.", "0.476, 0.045", "no name, and the second is written beside its and"],
+    ["welch", "The difference was significant (p < .01).", "p < .01", "no p is below it"],
+    ["regression", "The coefficients were 0.476, 0.137 and 0.045 for trust and workload.", "0.476, 0.137, 0.045", "three numbers for two names"],
   ])("leaves open in %s: %s", (ids, text, open) => {
-    expect(readIn(ids, text)).toEqual({ wrong: [], open: [open] });
+    expect(readIn(ids, text)).toEqual({ wrong: [], open: open.split(/, (?=0)/) });
   });
   it.each([
     ["mediation", "Trust had an indirect effect of 0.025 on commitment."],
     ["route_contrasts", "All routes together: 0.030."],
+    ["mediation", "The indirect effect of trust on commitment was tested. It was 0.025."],
+    ["moderation", "At a workload of 2.75, the effect of trust was 0.482."],
+    ["pls", "The explained variance of interaction was 0.065."],
+    ["reliability", "Alpha should be above α = 0.70."],
+    ["regression", "The correlation of the predictors did not exceed r = 0.80."],
+    ["welch", "The difference was not significant (p < .01)."],
     ["mediation", "The total effect of trust on commitment was 0.500, of which 0.475 was direct and 0.025 went through workload."],
     ["regression", "Multicollinearity was not a problem, as the VIF was 1.04 for both trust and workload."],
     ["regression", "Gender had a coefficient of 0.045."],

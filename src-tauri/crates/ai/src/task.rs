@@ -1297,10 +1297,12 @@ fn different(steps: impl Iterator<Item = Option<Step>>, most: usize) -> (Vec<Ste
     for step in steps {
         match step {
             Some(step) if kept.iter().any(|k| is_same(k, &step)) => {}
-            Some(step) if kept.len() < most => kept.push(step),
-            _ => dropped += 1,
+            Some(step) => kept.push(step),
+            None => dropped += 1,
         }
     }
+    dropped += kept.len().saturating_sub(most);
+    kept.truncate(most);
     (kept, dropped)
 }
 
