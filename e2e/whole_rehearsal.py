@@ -30,7 +30,7 @@ SAMPLE = ROOT / "src-tauri/resources/sample/questionnaire_ar.csv"
 SEX, SEX_NOW = "النوع", "الجنس"
 EASE, TEACHER, LIKING = "سهولة الاستخدام", "التفاعل مع المعلم", "الرضا عن المنصة"
 FIRST, FIRST_NOW = "سهولة 1: المنصة سهلة الاستخدام", "سهولة 1: المنصه سهلة الاستخدام"
-PHONE = "سهولة 5: تعمل جيدًا على هاتفي"
+PHONE, WHOLE = "سهولة 5: تعمل جيدًا على هاتفي", "التجربة"
 MADE, REACHED = 14, 9  # of 14 results: five of the first ten, both groups, and both versions of the model
 item = lambda name: re.match(r"(سهولة|تفاعل|رضا) \d", name)
 
@@ -43,8 +43,11 @@ def this_year(path):
     people = []
     for _ in range(150):
         row = {name: value for name, value in chance.choice(before).items() if not name.startswith("متوسط")}
+        # Who has a good day says so about the platform and about the teacher.
+        day = chance.choice([-1, 0, 1])
         for name in filter(item, row):
-            row[name] = "" if chance.random() < 0.01 else str(min(5, max(1, int(row[name]) + chance.choice([-1, 0, 0, 0, 1]))))
+            by = 0 if name.startswith("رضا") or chance.random() < 0.4 else -day if name.startswith("سهولة 4") else day
+            row[name] = "" if chance.random() < 0.01 else str(min(5, max(1, int(row[name]) + by + chance.choice([-1, 0, 0, 0, 1]))))
         people.append({{SEX: SEX_NOW, FIRST: FIRST_NOW}.get(name, name): value for name, value in row.items()})
     with path.open("w", encoding="utf-8", newline="") as f:
         out = csv.DictWriter(f, list(people[0])[::-1])
@@ -197,11 +200,21 @@ def main():
                 page.get_by_role("group", name=f"يؤدي إلى «{outcome}»").get_by_role("checkbox", name=cause).check()
                 choose(f"arrow {cause} > {outcome}")
             run()
-            # Another version of it, and what is different in the two.
-            page.get_by_role("group", name=f"يؤدي إلى «{LIKING}»").get_by_role("checkbox", name=TEACHER).uncheck()
-            choose(f"without the arrow {TEACHER} > {LIKING}")
-            run()
             shot("3-model")
+            # Another version of it: the platform and the teacher are sides of one experience, and that leads to liking.
+            page.get_by_label("حدّث النتيجة وحدها عندما أغيّر اختيارًا").uncheck()
+            button("أضف محورًا").click()
+            whole = page.locator(".da-construct").last
+            whole.get_by_role("textbox").fill(WHOLE)
+            whole.get_by_role("textbox").press("Enter")
+            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
+            for part in (EASE, TEACHER):
+                whole.get_by_role("checkbox", name=part, exact=True).check()
+                choose(f"{WHOLE} is made of {part}")
+            page.get_by_role("group", name=f"يؤدي إلى «{LIKING}»").get_by_role("checkbox", name=WHOLE).check()
+            choose(f"arrow {WHOLE} > {LIKING}")
+            run()
+            shot("3-model-of-axes")
             shell.go(page, "outputs")
             button("قارنه بنسخة أخرى من هذا النموذج").click()
             join = page.locator(".join")
@@ -273,8 +286,8 @@ def main():
                 (r, n), (own, people_) = correlation(after[entry["id"]]), by_hand(people, sex, least(), [PHONE])
                 assert abs(r - own) < 1e-9 and n == people_, (sex, r, own, n, people_)
             # Both models have the axis under the same name, so they have the same items now, and the person did not choose them again.
-            models = [i["result"]["structure"] for i in after.values() if i["result"]["analysis"] == "sem"]
-            assert [[len(c["items"]) for c in m["constructs"]] for m in models] == [[4, 4, 4]] * 2
+            models = [i["result"]["structure"]["constructs"] for i in after.values() if i["result"]["analysis"] == "sem"]
+            assert [[len(c["items"]) for c in m] for m in models] == [[4, 4, 4], [4, 4, 4, 0]] and models[1][3]["parts"] == [0, 1], models
 
             # 7. Both tables still have the earlier numbers, and say so until the person takes the new ones.
             shell.go(page, "outputs")
