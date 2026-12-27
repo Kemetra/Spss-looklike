@@ -386,7 +386,11 @@ function describeJoint({ report, say, warn, foot, find, notes, num, plain, pText
   const q = at(spread, 0, "p");
   if (q !== null && q < 0.05) say("The studies differ from each other more than chance explains, so a new study may find something else. The table shows the range for each correlation.", "الدراسات تختلف فيما بينها أكثر مما تفسره الصدفة، فقد تجد دراسة جديدة شيئًا مختلفًا. والجدول يوضح المدى المتوقع لكل ارتباط.");
   const [few, single] = ["few_studies", "one_study_pairs"].map((c) => notes(c)[0]);
-  if (few) warn(`There are only ${few} studies, so how much studies differ is known poorly.`, `عدد الدراسات ${ltr(few)} فقط، لذلك لا نعرف جيدًا مدى اختلاف الدراسات.`);
+  if (few && q !== null && q < 0.05) warn(
+    `The studies differ, and there are only ${few} of them. The intervals of the arrows are then somewhat too narrow, and a right model is rejected too often. Be careful with an arrow that is only just clear.`,
+    `الدراسات تختلف فيما بينها، وعددها ${ltr(few)} فقط. في هذه الحالة تكون فترات الثقة للأسهم أضيق من اللازم إلى حد ما، ويُرفض النموذج الصحيح أكثر من اللازم. فاحذر من السهم الذي تجاوز حد الدلالة بقليل.`,
+  );
+  else if (few) warn(`There are only ${few} studies, so how much studies differ is known poorly.`, `عدد الدراسات ${ltr(few)} فقط، لذلك لا نعرف جيدًا مدى اختلاف الدراسات.`);
   if (single) say(`Correlations that come from one study only: ${single}.`, `ارتباطات جاءت من دراسة واحدة فقط، وعددها ${ltr(single)}.`);
   const odd = notes("impossible_table");
   if (odd.length > 0) warn(`The correlations of these studies cannot all come from the same people, so one of them was printed or typed wrong: ${list(odd)}.`, `ارتباطات هذه الدراسات لا يمكن أن تأتي كلها من نفس الأشخاص، فيوجد رقم خطأ في البحث أو في الكتابة: ${list(odd)}.`);

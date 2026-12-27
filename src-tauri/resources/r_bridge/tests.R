@@ -513,3 +513,13 @@ mcnemar <- function(data) {
     first_percent = 100 * sum(counts[2L, ]) / n, second_percent = 100 * sum(counts[, 2L]) / n, diff_percent = 100 * (dropped - gained) / n,
     ci_low_percent = 100 * (hi - lo - half), ci_high_percent = 100 * (hi - lo + half))
 }
+
+# Are several estimates all zero, when their spread `V` was found from the differences between people? This is
+# Hotelling's test, which allows for a spread that comes from few people. Without a number when there are too few of
+# them, or when so many people agree that some spread is zero.
+people_test <- function(b, V, people) {
+  df <- length(b)
+  size <- if (people > df + 1L) tryCatch(sum(b * solve(V, b)), error = function(e) NA_real_) else NA_real_
+  f <- if (is.na(size) || size < 0) NA_real_ else size * (people - df) / (df * (people - 1))
+  list(f = f, df1 = df, df2 = people - df, p = if (is.na(f)) NA_real_ else pf(f, df, people - df, lower.tail = FALSE))
+}

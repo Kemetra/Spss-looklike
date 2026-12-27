@@ -49,7 +49,9 @@ try1("known", {ps<-c(); for(v in c("y","x1")){w<-t.test(D[[v]],mu=9); ps<-c(ps,w
 try1("desc", {x<-D$y[!is.na(D$y)]; n<-length(x); add("desc",c("mean","sd","q1","q3","skew","kurt","sw","ks"),c(mean(x),sd(x),quantile(x,c(.25,.75),type=6),psych::skew(x,type=2),psych::kurtosi(x,type=2),shapiro.test(x)$statistic,suppressWarnings(ks.test(x,"pnorm",mean(x),sd(x)))$statistic))})
 try1("chk", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); f<-fitted(m); u<-resid(m)^2; m2<-update(m,.~.+I(f^2)+I(f^3)); i<-which.max(cooks.distance(m)); add("chk",c("bp","reset","sw","dw","low","cook","stud"),c(nrow(d)*summary(lm(u~x1+x2,d))$r.squared,anova(m,m2)$F[2],shapiro.test(resid(m))$statistic,sum(diff(resid(m))^2)/sum(resid(m)^2),min(coef(m)[2]-dfbeta(m)[,2]),cooks.distance(m)[i],rstudent(m)[i]))})
 # Cinelli and Hazlett (2020), as in the package sensemakr.
-try1("cmap", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); a<-coef(summary(m))["x1",]; df<-m$df.residual; rv<-function(f) if(f<=0) 0 else (sqrt(f^4+4*f^2)-f^2)/2; f<-abs(a[3])/sqrt(df); fa<-f-abs(qt(.025,df-1))/sqrt(df-1); add("cmap",c("b","se","gone","unclear"),c(a[1:2],100*rv(f),100*rv(fa)))})
+try1("cmap", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); a<-coef(summary(m))["x1",]; df<-m$df.residual; rv<-function(f) if(f<=0) 0 else (sqrt(f^4+4*f^2)-f^2)/2; f<-abs(a[3])/sqrt(df); fa<-f-abs(qt(.025,df-1))/sqrt(df-1); add("cmap",c("b","se","gone","unclear"),c(a[1:2],100*rv(f),100*rv(fa)))
+ # A missing cause one to three times as strong as x2. It takes one more degree of freedom, as in the paper; sensemakr leaves that out of the ends.
+ b<-suppressWarnings(sensemakr::ovb_bounds(m,"x1",benchmark_covariates="x2",kd=1:3)); for(i in seq_len(nrow(b))) {at<-paste0("hidden_cause/x2|x",i,"/"); put("cmap","hidden_cause",paste0("x2|x",i),r2_factor=100*b$r2dz.x[i],r2_result=100*b$r2yz.dx[i],b=b$adjusted_estimate[i]); add("cmap",paste0(at,c("ci_low","ci_high")),b$adjusted_estimate[i]+c(-1,1)*qt(.975,df-1)*b$adjusted_se[i],c(b$adjusted_lower_CI[i],b$adjusted_upper_CI[i]))}})
 try1("agr", {d<-cc("y","x1","x2"); m1<-lm(y~x1+x2,d); m<-lm(y~x1+x2+I(x1^2)+I(x1*x2)+I(x2^2),d); h<-anova(m1,m); add("agr",c("dr2","p"),c(summary(m)$r.squared-summary(m1)$r.squared,h$`Pr(>F)`[2])); for(i in 1:2){L<-c(0,0,0,1,c(1,-1)[i],1); add("agr",paste0(c("c","s"),i),c(sum(L*coef(m)),sqrt(t(L)%*%vcov(m)%*%L)))}})
 try1("amap", {d<-cc("o","g3"); T<-table(d); T<-T[,colSums(T)>0]; w<-suppressWarnings(chisq.test(T,correct=FALSE)); k<-MASS::corresp(matrix(T,nrow(T)),nf=min(dim(T))-1)$cor; add("amap",c("chi","first"),c(w$statistic,100*k[1]^2/sum(k^2)))})
 try1("miss", {d<-cc("y","x1","x2"); a<-coef(summary(lm(y~x1+x2,d))); add("miss",c("b1","b2","se1","se2"),a[2:3,1:2])})
@@ -58,8 +60,9 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "pls", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "gaps", "pls", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
+for (part in names(gaps)) try1(part, gaps[[part]]())
 slow <- s %% 8 == 1; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
 try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
 if (slow) {try1("plsb", pls_samples(pls_everybody(pls_people_of()))); try1("plsg", {d <- pls_people_of("g2"); pls_two_groups(d[1:9], d$g2)})}

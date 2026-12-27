@@ -99,6 +99,14 @@ describe("how people choose", () => {
     expect(said).not.toMatch(/In “free return”/);
     expect(buildReport(results.choices, "en").figures?.map((f) => f.type)).toEqual(["shares", "forest"]);
   });
+  it("reads the test of a part from new and from older results", () => {
+    const stats = (r: DataAnalysisResult) => findingsOf(r, "en").filter((f) => f.key.startsWith("choice:")).map((f) => f.stat);
+    expect(stats(results.choices)[0]).toMatch(/^χ²\(\d+\) = /);
+    const tables = results.choices.tables.map((t) => t.id !== "choice_importance" ? t : {
+      ...t, columns: ["importance", "f", "df1", "df2", "p"].map((key) => ({ key, names: [] })), rows: t.rows.map((r) => ({ ...r, cells: [50, 4.2, 2, 38, 0.02] })),
+    });
+    expect(stats({ ...results.choices, tables })[0]).toMatch(/^F\(2, 38\) = 4\.20/);
+  });
 });
 
 describe("a model on published studies", () => {
@@ -116,6 +124,14 @@ describe("a model on published studies", () => {
     expect(text(good)).not.toMatch(/It misses most/);
     expect(buildReport(r, "en").footnotes.join(" ")).toMatch(/typed by the researcher/);
     expect(buildReport(r, "en").title).toMatch(/A model tested on published studies/);
+  });
+
+  it("warns that few studies which differ make the intervals too narrow", () => {
+    const few = noted(results.joint_model, "few_studies", "6");
+    const said = (p: number) => (buildReport(changed(few, "joint_spread", "between", { p }), "en").cautions ?? []).join(" ");
+    expect(said(0.001)).toMatch(/there are only 6 of them\. The intervals of the arrows are then somewhat too narrow/);
+    expect(said(0.4)).toMatch(/There are only 6 studies/);
+    expect(said(0.4)).not.toMatch(/too narrow/);
   });
 
   const draft: PublishedDraft = {

@@ -767,7 +767,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, "choice_importance");
     t?.rows.forEach((row, i) => {
       const name = row.label.names.join(" - ");
-      byP(cell(t, i, "p"), { key: `choice:${row.label.key}`, names: [name], label: L(`${quote(name)} in the choices of people`, `${quote(name)} في اختيارات الأشخاص`) }, part("χ²", "chi2", cell(t, i, "chi_square"), [cell(t, i, "df")]));
+      byP(cell(t, i, "p"), { key: `choice:${row.label.key}`, names: [name], label: L(`${quote(name)} in the choices of people`, `${quote(name)} في اختيارات الأشخاص`) }, // Results from before the test allowed for few people hold a chi-square.
+        t.columns.some((c) => c.key === "f") ? part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]) : part("χ²", "chi2", cell(t, i, "chi_square"), [cell(t, i, "df")]));
     });
   }
 

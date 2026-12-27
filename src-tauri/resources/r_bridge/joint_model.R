@@ -8,6 +8,10 @@
 # Cheung, 2014). Then the arrows are fitted to that one table by weighted least squares, so that a
 # correlation known from many people counts for more than one known from few.
 
+# Below this many studies, intervals are too narrow when the studies differ: in made-up tables whose true correlations
+# differed by .1, those of the arrows held the truth in 81, 86, 89 and 93 of 100 trials with 4, 6, 10 and 20 studies.
+ENOUGH_STUDIES <- 20L
+
 published_model <- function(data) {
   p <- as.integer(opts$measures)
   arrows <- do.call(rbind, lapply(strsplit(opts$arrows, "-", fixed = TRUE), as.integer))
@@ -20,7 +24,6 @@ published_model <- function(data) {
   known <- colSums(!is.na(R))
   if (any(known == 0L)) fail("pair_in_no_study", pair_ref(which(known == 0L)[[1L]]))
   for (i in which(!apply(R, 1L, joint_possible, p = p, pairs = pairs))) note("impossible_table", paste0("study", i))
-  if (k < 5L) note("few_studies", k)
   if (any(known == 1L)) note("one_study_pairs", sum(known == 1L))
 
   one <- joint_table(R, n, p, pairs)
@@ -36,7 +39,9 @@ published_model <- function(data) {
       new_low = if (sum(has) > 2L) max(-1, one$r[[i]] - z * far) else NA_real_, new_high = if (sum(has) > 2L) min(1, one$r[[i]] + z * far) else NA_real_)
   }
   q_df <- sum(known) - nrow(pairs)
-  if (q_df > 0L) put("joint_spread", "between", q = one$q, df = q_df, p = pchisq(one$q, q_df, lower.tail = FALSE))
+  q_p <- if (q_df > 0L) pchisq(one$q, q_df, lower.tail = FALSE) else 1
+  if (q_df > 0L) put("joint_spread", "between", q = one$q, df = q_df, p = q_p)
+  if (k < 5L || (k < ENOUGH_STUDIES && q_p < 0.05)) note("few_studies", k)
 
   m <- joint_layout(p, arrows, pairs)
   fit <- joint_fit(one$r, one$V, m)

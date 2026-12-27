@@ -3,7 +3,7 @@
 Needs a built bridge (`cargo build -p preview_bridge`), numpy and R with packages that the app itself never uses.
 From the system (apt, r-cran-...): car, MASS, sandwich, survival, psych, lavaan, semTools, lme4, lmerTest, emmeans,
 ordinal, nnet, survey, metafor, mclust, cluster, coin, lmtest, nlme, numDeriv, effectsize, performance, pROC, vcd,
-mvtnorm. From conda-forge (r-...): plspm, poLCA, bain; put their folder into R_LIBS.
+mvtnorm, GPArotation, mice. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
 
   python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
   python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
@@ -28,10 +28,10 @@ sys.path.insert(0, str(HERE))
 import gate, more_files
 
 JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
-# Questionnaires by their seed, files of other shapes by their name, and published studies.
-FILES = [str(s) for s in range(40)] + more_files.FILES + ["published"]
+# Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
+FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published"], "slow": ["cfa", "fair", "miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables"], "slow": ["cfa", "fair", "miss"]}
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
 PORT = int(os.environ.get("COMPARE_PORT", "14900"))
 
@@ -269,8 +269,8 @@ def run(work, files, slow=()):
     bridge = start(work)
     try:
         for file in files:
-            if file == "published":
-                published(work)
+            if file in ("published", "tables"):
+                (published if file == "published" else tables)(work)
                 continue
             d, asked, script = prepare(work, file)
             with ThreadPoolExecutor(JOBS) as jobs:
@@ -320,6 +320,36 @@ def published(work):
     with open(work / "app_published.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
     write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last))
     subprocess.run(["Rscript", HERE / "published.R", work], check=True)
+
+
+def tables(work):
+    """Models of three to five measures on the made-up correlation tables of several studies, compared with metafor."""
+    g = np.random.default_rng(7); out, inp, last = [], [], {}
+    models = [(3, [[0, 1], [1, 2]]), (4, [[0, 2], [1, 2], [2, 3]]), (4, [[0, 1], [0, 2], [1, 3], [2, 3]]), (5, [[0, 2], [1, 2], [2, 3], [3, 4], [0, 4]])]
+    for j in range(12):
+        p, arrows = models[j % 4]
+        pairs = [(a, b) for b in range(p) for a in range(b)]
+        k, spread, rows = int([4, 7, 12, 20][j // 3]), float([0, .06, .15][j % 3]), []
+        load = g.uniform(.4, .8, p)
+        for i in range(k):
+            n = int(g.integers(40, 500))
+            # What two measures share differs from study to study, so the true correlations do too.
+            own = np.clip(load + g.normal(size=p) * spread, .1, .95)
+            x = g.normal(size=(n, 1)) * own + g.normal(size=(n, p)) * np.sqrt(1 - own**2)
+            r = np.corrcoef(x.T)
+            # Every third study leaves a correlation out.
+            gone = int(g.integers(len(pairs))) if i % 3 == 2 else -1
+            rows.append((n, [None if q == gone else round(float(r[a, b]), 3) for q, (a, b) in enumerate(pairs)]))
+        below = lambda r: [[r[pairs.index((a, b))] for a in range(b)] for b in range(1, p)]
+        last = call("analyse_published", request=dict(source="x", numbers=dict(type="model", names=[f"m{i + 1}" for i in range(p)], arrows=arrows,
+            tables=[dict(name=f"S{i + 1}", people=n, correlations=below(r)) for i, (n, r) in enumerate(rows)])))
+        for t, i, l, c, v in flat(last): out.append(["tables", f"tables{j}", t, i, l, c, "" if v is None else v])
+        for n, r in rows: inp.append([j, p, " ".join(f"{a}-{b}" for a, b in arrows), n] + ["" if x is None else x for x in r] + [""] * (10 - len(r)))
+    file = work / "dtables.csv"
+    with open(file, "w", newline="") as h: csv.writer(h).writerows([["j", "p", "arrows", "n"] + [f"r{i + 1}" for i in range(10)]] + inp)
+    with open(work / "app_tables.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
+    write_json(work / "app_tables.json", about("tables", gate.digest(file), len(inp), last))
+    subprocess.run(["Rscript", HERE / "tables.R", work], check=True)
 
 
 # Where each reference value stands in the result of the app.
@@ -400,7 +430,7 @@ def check(work, quick=False):
 
 
 def expect(work):
-    seeds = {**{f: int(f) for f in FILES if f.isdigit()}, **{f: more_files.seed_of(f) for f in more_files.FILES}, "published": 5}
+    seeds = {**{f: int(f) for f in FILES if f.isdigit()}, **{f: more_files.seed_of(f) for f in more_files.FILES}, "published": 5, "tables": 7}
     expected, problems = gate.expect(work, place, FILES, seeds)
     for p in problems: print("PROBLEM", p)
     if problems: return False
