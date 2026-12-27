@@ -62,8 +62,9 @@ Output, Thesis and R scripts. The Plan page has no way to a file. It needs none:
 
 First what can mislead, then what costs steps. All were seen in both languages, but the eighth only in English. The last column says how to see that a repair worked.
 
-**Done:** 1. An analysis now has only the columns of its own places, also when the app looks whether it was run already.
-The journey "supervisor" fails if a foreign name comes back.
+**Done:** 1, for the 15 analyses that a plan can name (`PLANNED` in `assistantPlan.ts`): each has only the columns of its own
+places, also when the app looks whether it was run already. The journey "supervisor" fails if a foreign name comes back.
+**Open:** the others, such as PLS, can still be named with columns of the analysis before them.
 
 | | Repair | What happens now | Where | How to see that it worked |
 | --- | --- | --- | --- | --- |
