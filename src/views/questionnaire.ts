@@ -162,14 +162,14 @@ function numbersFor(seen: Set<number>): (position: number) => number {
 
 /** Shorter scales that say "somewhat" on both sides: without the plain answers, without a middle, or without both. */
 const SHORTER_THAN_SEVEN = ["13457", "123567", "1357"];
-/** So few answers cannot show that a place was never offered. */
-const FEW_TO_TELL = 30;
+/** Fewer people than this at every question cannot show that a place was never offered. */
+const ENOUGH_TO_TELL = 50;
 /** The same for the places of seven; null when the answers seen leave it open which ones the question offered. */
-function numbersOfSeven(seen: Set<number>, cells: number): ((position: number) => number) | null {
+function numbersOfSeven(seen: Set<number>, people: number): ((position: number) => number) | null {
   const order = [...seen].sort();
   // Whoever offers an answer on one side offers the same on the other.
   if (new Set(order.flatMap((p) => [p, 8 - p])).size === 7) return (p) => p;
-  return SHORTER_THAN_SEVEN.includes(order.join("")) && cells >= FEW_TO_TELL ? (p) => order.indexOf(p) + 1 : null;
+  return SHORTER_THAN_SEVEN.includes(order.join("")) && people >= ENOUGH_TO_TELL ? (p) => order.indexOf(p) + 1 : null;
 }
 
 const number = (text: string): number | undefined => {
@@ -218,7 +218,7 @@ const placesOf = (family: number, c: DataColumn) => c.answers.map((a) => place(f
 function draftFor(family: number, columns: DataColumn[], sure: boolean): CodingDraft {
   const seen = new Set(columns.flatMap((c) => placesOf(family, c)));
   const top = FAMILIES[family].length;
-  const toNumber = !sure ? null : top === 7 ? numbersOfSeven(seen, answersOf(columns).reduce((n, a) => n + a.count, 0)) : numbersFor(seen);
+  const toNumber = !sure ? null : top === 7 ? numbersOfSeven(seen, Math.max(...columns.map((c) => c.valid))) : numbersFor(seen);
   const shared = new Set(columns.flatMap((c) => [...sharing(family, c)]));
   const outer = seen.has(1) || seen.has(top);
   return sortDraft({
@@ -248,14 +248,18 @@ const FIVES = FAMILIES.map((_, f) => f).filter((f) => !LONGER.some(([longer]) =>
 /** Scales of seven whose two sides are not alike, so that only all seven answers together show them. */
 const UNEVEN = [8, 9];
 
-/** Names that say nothing about what the items have in common. */
-const NUMBERED_ONLY = ["item", "question", "col", "column", "var", "variable", "سؤال", "السؤال", "فقره", "الفقره", "عباره", "العباره", "بند", "البند"];
+/** Words that say nothing about what the items have in common. */
+const NUMBERED_ONLY = new Set(
+  "item items question statement no number col column var variable part section scale axis factor dimension سؤال فقره عباره بند رقم محور بعد جزء قسم مقياس عامل متغير".split(" "),
+);
 /** What says that columns offered the same answers: the grid of an online form, or the axis in their names. "" when nothing does. */
 function unitOf(c: DataColumn): string {
   const grid = plainText(c.question ?? /^(.+?)\s*\[.+\]$/s.exec(c.name)?.[1] ?? "");
   if (grid) return `grid ${grid}`;
-  const axis = plainText(axisName(c.name) ?? "");
-  return axis.length > 2 && !NUMBERED_ONLY.includes(axis) ? `axis ${axis}` : "";
+  // Up to the last number: "Part 1 Q1" and "Part 2 Q1" are items of two parts.
+  const axis = plainText(/^(.+?)[\s_\-.:]*[0-9٠-٩]+[^0-9٠-٩]*$/s.exec(c.name)?.[1] ?? "");
+  const tells = /\p{N}/u.test(axis) || axis.split(" ").some((word) => word.length > 2 && !NUMBERED_ONLY.has(word.replace(/^ال/, "")));
+  return tells ? `axis ${axis}` : "";
 }
 function byUnit(columns: DataColumn[]) {
   const units = new Map<string, DataColumn[]>();
@@ -291,22 +295,26 @@ function kindsOf(columns: DataColumn[]): Map<DataColumn, Kind> {
     // "Somewhat agree" beside "neutral" is no scale of seven by itself: "somewhat disagree" must be there too.
     const seen = patternOf(longer, better);
     if (!seen.includes("3") || !seen.includes("5")) continue;
+    const isWhole = (list: DataColumn[]) => ["12345", "1245"].includes(patternOf(five, list));
+    // Only a grid says for sure that a column with all five answers was offered seven. A name that both share does not.
+    const mixed = (unit: string) => !unit.startsWith("grid ") && columns.some((c) => unitOf(c) === unit && isFive(c) && !better.includes(c) && isWhole([c]));
     const units = [...byUnit(better)]
-      .map(([unit, own]): [string, DataColumn[]] => [unit, unit ? columns.filter((c) => unitOf(c) === unit && (own.includes(c) || (isFive(c) && fits(longer, c)))) : own])
+      .map(([unit, own]): [string, DataColumn[]] => [unit, unit && !mixed(unit) ? columns.filter((c) => unitOf(c) === unit && (own.includes(c) || (isFive(c) && fits(longer, c)))) : own])
       .filter(([, own]) => !UNEVEN.includes(longer) || patternOf(longer, own) === "1234567");
     if (units.length === 0) continue;
     for (const [unit, own] of units) {
       const all = patternOf(longer, own);
       for (const c of own) {
         const alone = patternOf(longer, [c]);
-        // Nothing says that these columns belong together, and this one could be a shorter scale by itself.
-        const sure = unit !== "" || alone === all || !SHORTER_THAN_SEVEN.includes(alone);
+        const fitsIn = (shorter: string) => shorter !== all && [...alone].every((p) => shorter.includes(p));
+        // Nothing says that these columns belong together, and this one could be of a shorter scale.
+        const sure = unit !== "" || alone === all || !SHORTER_THAN_SEVEN.some(fitsIn);
         kinds.set(c, { family: longer, sure, offered: all });
       }
     }
     // The same words with five answers elsewhere in the file: only a named part that has them all is surely one of five.
     for (const [unit, own] of byUnit(columns.filter(isFive))) {
-      const sure = unit !== "" && ["12345", "1245"].includes(patternOf(five, own));
+      const sure = unit !== "" && isWhole(own) && !units.some(([longerUnit]) => longerUnit === unit);
       for (const c of own) kinds.set(c, { family: five, sure, offered: "" });
     }
   }
@@ -388,6 +396,8 @@ const [MANY_AT_TOP, SHARE_AT_TOP] = [50, 0.2];
 /** Lowest and highest option, as a starting point: the answers seen need not reach both ends. `beside`: all items of the file. */
 export function guessRange(columns: DataColumn[], beside: DataColumn[] = columns): [number, number] {
   const [low, high] = widestRange(columns);
+  // Whoever gave the answers their numbers knew the scale.
+  if (columns.every((c) => c.origin?.type === "coded")) return [low, high];
   const all = columns.flatMap((c) => c.answers);
   const top = Math.max(...all.map((a) => a.value));
   if (top <= 3 || top >= high) return [low, high];

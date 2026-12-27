@@ -13,7 +13,7 @@ const column = (key: string, answers: { value: number; text: string; count: numb
   key, name: key, description: null, kind: "text", valid: answers.reduce((n, a) => n + a.count, 0), missing: 0, distinct: answers.length,
   strayText: [], categorical: true, labelled: false, suspectCodes: [], answers, origin: null, ...patch,
 });
-const words = (key: string, texts: string[], patch: Partial<DataColumn> = {}) => column(key, texts.map((text, i) => ({ value: i + 1, text, count: 9 })), patch);
+const words = (key: string, texts: string[], patch: Partial<DataColumn> = {}) => column(key, texts.map((text, i) => ({ value: i + 1, text, count: 15 })), patch);
 const counts = (key: string, list: number[]) => column(key, list.flatMap((count, i) => (count > 0 ? [{ value: i + 1, text: String(i + 1), count }] : [])), { kind: "numeric" });
 const file = (...columns: DataColumn[]): DatasetSummary => ({ token: "t", sha256: "s", fileName: "f", sheet: null, sheets: [], encoding: null, rows: 50, preview: [], columns });
 const coded = (...columns: DataColumn[]) => suggestCodings(file(...columns), NO_PREPARATION);
@@ -77,7 +77,7 @@ describe("answers that leave the scale open", () => {
 
   it("are asked about when too few people answered to miss the middle", () => {
     const six = SEVEN.filter((t) => t !== "Neutral");
-    const few = column("V1", six.map((text, i) => ({ value: i + 1, text, count: 3 })));
+    const few = column("V1", six.map((text, i) => ({ value: i + 1, text, count: 8 })));
     expect(new Set(coded(few)[0].answers.map((a) => a.value))).toEqual(new Set([undefined]));
   });
 });
@@ -98,6 +98,28 @@ describe("columns of seven answers beside others", () => {
       expect(found.map((d) => d.columns)).toEqual([["V1"], ["V2"]]);
       expect(found[0].values["Strongly agree"]).toBe(7);
       expect(new Set(Object.values(found[1].values))).toEqual(new Set([undefined]));
+    }
+  });
+
+  it.each([
+    ["Part 1 Q", "Part 2 Q"], ["Section 1 - Q", "Section 2 - Q"], ["المحور 1 عبارة ", "المحور 2 عبارة "],
+  ])("keep a part of five apart from a part of seven: %s", (seven, five) => {
+    const found = drafted(...[1, 2, 3].flatMap((i) => [words(`A${i}`, SEVEN, { name: `${seven}${i}` }), words(`B${i}`, FIVE, { name: `${five}${i}` })]));
+    expect(found.map((d) => d.columns)).toEqual([["A1", "A2", "A3"], ["B1", "B2", "B3"]]);
+    expect(FIVE.map((t) => found[1].values[t])).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it.each(["Statement ", "العبارة رقم ", "Trust "])("are asked about when all five answers stand beside seven under one name: %s", (name) => {
+    const found = drafted(words("V1", SEVEN, { name: `${name}1` }), words("V2", FIVE, { name: `${name}2` }), words("V3", ["Neutral", "Agree"], { name: `${name}3` }));
+    expect(found.map((d) => d.columns)).toEqual([["V1"], ["V2", "V3"]]);
+    expect(new Set(Object.values(found[1].values))).toEqual(new Set([undefined]));
+  });
+
+  it("are asked about when they could be of a shorter scale that lacks an answer", () => {
+    const six = SEVEN.filter((t) => t !== "Neutral");
+    for (const texts of [six, six.slice(0, 5), ["Strongly disagree", "Somewhat disagree", "Somewhat agree"]]) {
+      const found = drafted(words("V1", SEVEN, { name: "Q1" }), words("V2", texts, { name: "Q2" }));
+      expect(new Set(Object.values(found.find((d) => d.columns.includes("V2"))!.values))).toEqual(new Set([undefined]));
     }
   });
 
@@ -137,6 +159,11 @@ describe("the range of an axis", () => {
     const four = counts("V1", [20, 30, 60, 60]);
     expect(guessRange([four], [four, counts("V2", [9, 9, 9, 9, 9])])).toEqual([1, 5]);
     expect(guessRange([four], [four, counts("V2", [20, 30, 60, 60])])).toEqual([1, 4]);
+  });
+
+  it("is that of the numbers that a person gave to the words", () => {
+    const answers = FIVE.map((text, i) => ({ text, value: i + 1 }));
+    expect(guessRange([{ ...counts("R1", [20, 30, 60, 60]), origin: { type: "coded", from: "V1", answers } as DataColumn["origin"] }])).toEqual([1, 5]);
   });
 
   it("does not take the one 5 of an item for a mistake where the others end at 4", () => {
