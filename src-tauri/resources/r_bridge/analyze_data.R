@@ -249,6 +249,13 @@ compare_groups <- function(data) {
     half <- qt(0.975, n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
     put("group_ranges", refs[[i]], mean = m[[i]], ci_low = m[[i]] - half, ci_high = m[[i]] + half)
   }
+  # How many people of each group gave each value, for one dot for each person on the screen. A count of 1 points at
+  # one person, so no saved file, script or picture has it.
+  if (length(y) <= 400L && length(unique(y)) <= 30L) for (i in seq_len(k)) {
+    own <- y[g == levels[[i]]]
+    values <- sort(unique(own))
+    for (j in seq_along(values)) put(paste0("group_dots:", refs[[i]]), as.character(j), value = values[[j]], people = sum(own == values[[j]]))
+  }
 }
 
 # 95% interval of Cohen's d from the noncentral t distribution.

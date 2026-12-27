@@ -8,7 +8,7 @@ use thesis_studio_core::data_analysis::{
 };
 use thesis_studio_core::dataset::{load_built_in_csv, Column, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
-use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest, ROW_TABLES};
+use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest, DOTS, ROW_TABLES};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::themes::written_answers;
 use thesis_studio_core::AppService;
@@ -50,7 +50,8 @@ fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bo
         println!("{}", code.code);
     }
     assert_eq!(code.same, code.numbers, "{request}");
-    let cells = (code.result.tables.iter())
+    assert!(!code.code.contains("\ngroup_dots:"));
+    let cells = (code.result.tables.iter().filter(|t| t.id != DOTS))
         .flat_map(|t| t.rows.iter().flat_map(|r| &r.cells))
         .flatten()
         .count();

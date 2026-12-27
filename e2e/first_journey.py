@@ -60,6 +60,7 @@ def main():
             button("استخدم هذا الملف").click()
             button("اختر التحليل").click()
             page.locator('.cat-entry[data-kind="compare_groups"]').click()
+            shell.choices(page)
             page.locator("#da-outcome").select_option("V2")
             page.locator("#da-group").select_option("V1")
             page.locator("input[name=da-paired]").first.check()

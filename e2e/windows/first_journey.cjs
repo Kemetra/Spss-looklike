@@ -171,6 +171,9 @@ function lock(folder) {
   const pick = async (id, name) => page.locator(id).selectOption(await page.locator(`${id} option`, { hasText: name }).first().getAttribute("value"));
   const compare = async () => {
     await page.locator('.cat-entry[data-kind="compare_groups"]').click();
+    // The question stands as a sentence, and the form is among the choices.
+    await page.locator(".question-choices").waitFor();
+    if ((await page.locator(".question-choices").getAttribute("aria-expanded")) === "false") await page.locator(".question-choices").click();
     await pick("#da-outcome", "الرضا");
     await pick("#da-group", "النوع");
     await page.locator("input[name=da-paired]").first().check();
