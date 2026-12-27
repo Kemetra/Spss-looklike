@@ -46,6 +46,7 @@ import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
+import { DesignFit, DesignQuestion } from "../components/DesignQuestion";
 import { ChangesNote, FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
@@ -67,6 +68,7 @@ import { AcceptedAnswers, RatingTaskChoice } from "./RatersPicker";
 import { classicText } from "../i18n/classicAnalyses";
 import { furtherText } from "../i18n/further";
 import { sixQuestionsText } from "../i18n/sixQuestions";
+import { studyDesignText } from "../i18n/studyDesign";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
@@ -97,6 +99,7 @@ import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
+import { fitOf } from "./studyDesign";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
 import { StopCalculation, StoppedNote } from "../components/StopCalculation";
@@ -239,7 +242,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab, picking, setPicking,
   } = session;
-  const { kind, method, completeRows, robust, paired } = choices;
+  const { kind, method, completeRows, robust } = choices;
+  const paired = form ? form.paired : choices.paired;
   const { items, chapter } = outputs;
   const load = importText[locale];
   const before = oldFileText[locale];
@@ -544,10 +548,37 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {tx("All analyses", "كل التحليلات")}
     </button>
   );
+  const goJoin = () => {
+    setTab("prepare");
+    setPart({ id: "qn-join" });
+  };
+  const fit = data && form ? fitOf(data, preparation.design, { kind, group: form.group, second: form.second }) : null;
+  /** What is wrong between this analysis and the way the answers were collected. It stands above the Run button. */
+  const fitNote = data && form && (
+    <DesignFit
+      data={data}
+      preparation={preparation}
+      asked={{ kind, group: form.group, second: form.second }}
+      onJoin={goJoin}
+      onNested={(unit) => {
+        rememberKind("nested");
+        change({ kind: "nested", others: [], ...(unit && { group: unit }) });
+      }}
+    />
+  );
+  /** The one answer about the whole file. While nobody gave it and the file shows a sign, it is open. */
+  const collected = data && fit !== null && (
+    <details key={`${data.fileName} ${fit === "unsaid"}`} className="an-more" open={fit === "unsaid" && data.designSign !== undefined && data.designSign !== null}>
+      <summary>
+        {studyDesignText[locale].title} {fit === "unsaid" && <span className="sheet-meta">{studyDesignText[locale].unsaid}</span>}
+      </summary>
+      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} onSave={(design) => prepare({ ...preparation, design, words: q.words })} onJoin={goJoin} />
+    </details>
+  );
   /** Whether the groups are the same people. It decides the test, so it stands with the question until it is answered. */
   const whoQuestion = form && (
     <>
-      {form.asGroups && form.outcome && form.group && (
+      {form.asGroups && form.outcome && form.group && !data?.design && (
         <PairedQuestion name="da-paired" paired={paired} change={change}>
           <div className="callout callout-info qn-hint">
             <span>{t.pairedStop}</span>
@@ -598,6 +629,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         }}
       />
       {adviceNote}
+      {!report && fitNote}
       {noNumbers}
       {askedAbove && whoQuestion}
       {runButton(panes)}
@@ -633,6 +665,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
+            {(!sentence || report) && fitNote}
             {!sentence && noNumbers}
             {Object.keys(places).length > 0 && !places.chosen && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
@@ -800,6 +833,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {form.matters === "wrong" && <span role="status">{kind === "correlation" ? six.mattersWrongR : six.mattersWrong}</span>}
               </details>
             )}
+
+            {collected}
 
             <DetailsPicker key={kind} choices={choices} model={form.model} change={change} sides={form.hasSides} />
 

@@ -432,15 +432,22 @@ fn tell_apart<'a>(
     // An answer without a name is shown as its code, and that can be the name of another one.
     let mut bare: BTreeSet<&str> = cells.collect();
     bare.retain(|c| !c.is_empty() && !words.contains_key(*c));
-    let mut times: BTreeMap<String, usize> = BTreeMap::new();
-    for name in words.values().map(String::as_str).chain(bare) {
-        *times.entry(without_marks(name)).or_default() += 1;
-    }
     let mut same = BTreeSet::new();
-    for (code, name) in words.iter_mut() {
-        if times[&without_marks(name)] > 1 {
-            *name = format!("{name} ({code})");
-            same.insert(code.clone());
+    // "Other (N)" can be the name of a third code, so once is not always enough.
+    for _ in 0..3 {
+        let mut times: BTreeMap<String, usize> = BTreeMap::new();
+        for name in words
+            .values()
+            .map(String::as_str)
+            .chain(bare.iter().copied())
+        {
+            *times.entry(without_marks(name)).or_default() += 1;
+        }
+        for (code, name) in words.iter_mut() {
+            if times[&without_marks(name)] > 1 {
+                *name = format!("{name} ({code})");
+                same.insert(code.clone());
+            }
         }
     }
     same

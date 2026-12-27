@@ -74,7 +74,8 @@ function decisionRemark(claim: Claim, entries: ChapterEntry[], items: OutputItem
   const fits = (d: Decision) => verdictNow(d) === claim.verdict || (claim.throughNull && claim.verdict === "yes" && d.kind === "opposite");
   const wrong = claim.about.map((i) => entries[i]).filter((e) => !fits(e.decision));
   if (wrong.length === 0) return null;
-  const known = wrong.filter((e) => verdictNow(e.decision) !== null);
+  // A result that is no evidence speaks against every claim of a decision.
+  const known = wrong.filter((e) => verdictNow(e.decision) !== null || e.decision.kind === "withheld");
   const told = known.length > 0 ? known : wrong;
   const old = known.length > 0 && known.every((e) => decisionsBefore(e, items, locale).some(fits));
   return {

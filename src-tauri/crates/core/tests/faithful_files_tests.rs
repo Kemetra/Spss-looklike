@@ -1301,6 +1301,13 @@ fn a_space_before_a_code_changes_no_answer() {
     assert_eq!(cells(&data, "q"), ["Cairo (C)", "Cairo", "Aswan", "Giza"]);
     assert_eq!(told(&changes, "q"), [(What::SameName, "Cairo (C)", 1)]);
     assert_eq!(back, ["C", "Cairo", "A", "Giza"]);
+
+    // Not even when the name that the app would give is taken.
+    let names = [("N", "Other"), ("S", "Other"), ("X", "Other (N)")];
+    let (data, _, back, _) = there_and_back(&["N", "S", "X"], &names, "Y");
+    let shown = ["Other (N) (N)", "Other (S)", "Other (N) (X)"];
+    assert_eq!(cells(&data, "q"), shown);
+    assert_eq!(back, ["N", "S", "X"]);
 }
 
 #[test]

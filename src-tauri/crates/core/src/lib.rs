@@ -10,6 +10,7 @@ pub mod data_analysis;
 pub mod data_check;
 pub mod dataset;
 pub mod db;
+pub mod design;
 pub mod directions;
 mod drawing;
 pub mod error;

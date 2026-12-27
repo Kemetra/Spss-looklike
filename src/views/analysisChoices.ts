@@ -5,6 +5,7 @@ import { DEFAULT_SEED, readSeed } from "./chosenSettings";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
+import { NEEDS } from "./studyDesign";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
@@ -468,10 +469,8 @@ export function readMatters(choices: Choices): number | null | "wrong" {
 export const SPSS_WAY = { factorCount: "", countRule: "eigenvalue", extraction: "components", rotation: "varimax" } as const satisfies Partial<Choices>;
 
 const DRAWN = ["mediation", "pls", "sem"];
-/** No intervals, or a rule that is made for 95%. The same list stands in `has_level` of data_analysis.rs. */
-const ONE_LEVEL = ["descriptives", "item_table", "theories", "cause_map", "answer_signs", "find_factors", "published", "prediction", "shake", "checkup", "profiles", "answer_map", "clusters", "must_have", "recipes", "method_bias"];
-/** Analyses whose intervals can have another level than 95%. */
-export const asksLevel = ({ kind, rating }: Pick<Choices, "kind"> & Partial<Pick<Choices, "rating">>) => !ONE_LEVEL.includes(kind) && !(kind === "raters" && rating === "experts");
+/** Analyses whose intervals can have another level than 95%. The others have none, or a rule that is made for 95%. */
+export const asksLevel = ({ kind, rating }: Pick<Choices, "kind"> & Partial<Pick<Choices, "rating">>) => NEEDS[kind].level && !(kind === "raters" && rating === "experts");
 
 /** Analyses with small choices that most people leave alone. */
 export const hasDetails = (choices: Parameters<typeof asksLevel>[0]) => ["descriptives", "item_table", "find_factors"].includes(choices.kind) || asksLevel(choices);
@@ -520,7 +519,9 @@ export function readFactorCount({ factorCount }: Pick<Choices, "factorCount">, i
 
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
-  const { kind, chosen, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, chosen, method, completeRows, roles, noAnswer } = choices;
+  /** Whoever said of the whole file how its rows go together is not asked about two of its groups again. */
+  const paired = data.design ? false : choices.paired;
   const { columns } = data;
   const model = isModel(kind) ? readModel(columns, choices) : null;
   const structure = isStructural(kind) ? readStructure(columns, choices) : null;
@@ -672,7 +673,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
         }
       : null;
 
-  return { more, single, many, model, structure, theories, asGroups, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, cause, further, numeric, listed, options, variables, askRole, suspects, matters, answers, event, seconds, second, constants, factorCount, opinions, accepted, hasSides, request };
+  return { more, single, many, model, structure, theories, asGroups, paired, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, cause, further, numeric, listed, options, variables, askRole, suspects, matters, answers, event, seconds, second, constants, factorCount, opinions, accepted, hasSides, request };
 }
 
 export type DataSource = { type: "file"; path: string } | { type: "sample"; locale: "ar" | "en" };
@@ -701,6 +702,8 @@ export interface SavedSession {
   savedAt: string;
   /** People in the data as prepared. Missing in work saved before there was a list of files. */
   rows?: number;
+  /** How many pairs, people or places the rows belong to, how many rows share theirs, and which columns say the same about a whole place. Only where the person named the column by which the rows go together. */
+  together?: { units: number; shared: number; same: string[] };
 }
 
 /** Everything that made one result, so that it can be made again. It holds no rows of the file. */
@@ -777,6 +780,7 @@ export function sessionOf(data: DatasetSummary, source: DataSource, choices: Cho
     autoUpdate,
     savedAt: new Date().toISOString(),
     rows: data.rows,
+    ...(data.design?.unit && { together: { units: data.design.units, shared: data.design.shared, same: data.design.same ?? [] } }),
   };
 }
 
@@ -798,6 +802,9 @@ const isExclusion = (e: unknown) =>
     ? Array.isArray(e.rows) && e.rows.every((r) => Number.isInteger(r))
     : typeof e.column === "string" && (e.type === "answer" ? typeof e.text === "string" : e.type === "range" && [e.below, e.above].every((x) => x === undefined || Number.isFinite(x))));
 
+const ROWS = ["apart", "pairs", "times", "places"];
+export const isDesign = (d: unknown) => isObject(d) && ROWS.some((r) => r === d.rows) && (d.unit === null || typeof d.unit === "string");
+
 export function readPreparation(raw: unknown): Preparation {
   if (!isObject(raw) || !Array.isArray(raw.missing) || !Array.isArray(raw.codings) || !Array.isArray(raw.axes)) return NO_PREPARATION;
   const usable =
@@ -808,6 +815,7 @@ export function readPreparation(raw: unknown): Preparation {
     (raw.mends === undefined || (Array.isArray(raw.mends) && raw.mends.every(isMend))) &&
     (raw.orders === undefined || (Array.isArray(raw.orders) && raw.orders.every((o) => isObject(o) && typeof o.column === "string" && isStrings(o.answers)))) &&
     (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
+    (raw.design === undefined || isDesign(raw.design)) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
@@ -963,6 +971,8 @@ export function preparationBy(before: Preparation, newKey: (old: string) => stri
     codings: before.codings.map((c) => ({ ...c, columns: all(c.columns) })).filter((c) => c.columns.length > 0),
     themes: (before.themes ?? []).map((s) => ({ ...s, column: newKey(s.column) })).filter((s) => s.column),
     axes: before.axes.map((a) => ({ ...a, items: all(a.items), reversed: all(a.reversed) })).filter((a) => a.items.length > 1),
+    // An answer about a column that is gone is asked again.
+    ...(before.design && { design: before.design.unit === null ? before.design : newKey(before.design.unit) ? { ...before.design, unit: newKey(before.design.unit) } : undefined }),
     joined: before.joined && newKey(before.joined.unit) && newKey(before.joined.role) ? { ...before.joined, unit: newKey(before.joined.unit), role: newKey(before.joined.role) } : null,
   };
 }

@@ -217,8 +217,37 @@ export interface AnswerOrder {
   answers: string[];
 }
 
+/** What the rows of a file have to do with each other. Mirrors `design.rs`. */
+export type Rows =
+  /** Every row is another person. */
+  | "apart"
+  /** Two people or more who answered about one thing. */
+  | "pairs"
+  /** The same people again at another time. */
+  | "times"
+  /** Many people of each school, class or company. */
+  | "places";
+/** The answer of the person. `unit`: the column that names what rows share; null when the file does not say it. */
+export interface Design {
+  rows: Rows;
+  unit: string | null;
+}
+/** The same beside what it means for the rows. `unit` is a name; `units`: how many it names; `shared`: rows that share theirs with another row. */
+export interface DesignRecord {
+  rows: Rows;
+  unit: string | null;
+  units: number;
+  shared: number;
+  /** Of the data only: the columns that say the same about everybody in a place, such as the type of a school. */
+  same?: string[];
+  /** Set where a result is read by an answer that the person gave after it was calculated. No file holds it. */
+  later?: true;
+}
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
+  /** Missing as long as nobody said how the answers were collected. What the file shows is never put here. */
+  design?: Design;
   /** Applied first, so that everything else is about the answers as they are now. */
   mends?: Mend[];
   orders?: AnswerOrder[];
@@ -390,6 +419,9 @@ export interface DatasetSummary {
   columns: DataColumn[];
   /** Set when a row stands for a unit with two people. */
   joined?: Joined | null;
+  design?: DesignRecord;
+  /** Columns by which the rows seem to go together. Only a sign, never an answer: `design` holds what the person said. */
+  designSign?: { unit: string; role?: string };
   excluded?: ExcludedPeople | null;
   preview: string[][];
 }
@@ -700,6 +732,8 @@ export interface DataAnalysisResult {
     excluded?: ExcludedPeople | null;
     differences?: { name: string; absolute: boolean }[];
     mended?: MendRecord[];
+    /** Missing when nobody had said it. */
+    design?: DesignRecord;
   };
   rowsUsed: number;
   rowsTotal: number;

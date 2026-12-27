@@ -14,7 +14,7 @@ import { isStep } from "../views/repeat";
 function useChanged(item: OutputItem): Changed[] {
   const { preparedNow } = useDataToday();
   const now = isStep(item) ? preparedNow(item.made) : null;
-  return useMemo(() => (now && isStep(item) ? changedSince(item.made, now) : []), [now, item]);
+  return useMemo(() => (now && isStep(item) ? changedSince(item.made, now, item.result.notes) : []), [now, item]);
 }
 
 /** Whether an older version of the app calculated a result by rules that can give other numbers. */
@@ -28,7 +28,7 @@ export function useOldOnes(items: OutputItem[]): OutputItem[] {
       items.filter((i) => {
         if (old.some((o) => o.id === i.id) || byOther(i)) return true;
         const now = isStep(i) ? preparedNow(i.made) : null;
-        return now !== null && isStep(i) && changedSince(i.made, now).length > 0;
+        return now !== null && isStep(i) && changedSince(i.made, now, i.result.notes).length > 0;
       }),
     [items, old, preparedNow],
   );
