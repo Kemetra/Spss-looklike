@@ -7,6 +7,8 @@ import { findingsOf } from "./findings";
 import { lostSamples } from "./lostSamples";
 import { modelView } from "./modelView";
 import { keyNumbers } from "./presentation";
+import type { AnalysisItem } from "./outputs";
+import { vivaQuestions } from "./viva";
 import { withoutReport } from "./withoutReport";
 import results from "./testData/sampleResults.json";
 
@@ -65,6 +67,14 @@ describe("the level in the words of a result", () => {
     expect(sayLevel("95% من الأشخاص، وفترة الثقة 95%", result)).toBe("95% من الأشخاص، وفترة الثقة 90%");
   });
 
+  it("leaves the words of the person alone", () => {
+    const result = withSettings("pls", { level: 99 });
+    expect(sayLevel("“My 95% interval”: 95% interval [1, 2]", result)).toBe("“My 95% interval”: 99% interval [1, 2]");
+    expect(sayLevel("«فترة الثقة 95%»: فترة الثقة 95%", result)).toBe("«فترة الثقة 95%»: فترة الثقة 99%");
+    const item = { id: "a", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result, why: "I report the 95% interval" } as AnalysisItem;
+    expect(JSON.stringify(vivaQuestions([item], null, "en"))).toContain("The reason you wrote: I report the 95% interval");
+  });
+
   it.each(MODELS)("is the chosen one everywhere: %s", (name) => {
     for (const locale of ["en", "ar"] as const) {
       expect(words(saved[name], locale)).toContain("95%");
@@ -105,6 +115,20 @@ describe("a relationship through other axes", () => {
     const narrow = routed({ level: 90 }, 0.07, [0.01, 0.2]);
     expect([clear(narrow), route(narrow)]).toEqual([false, false]);
     expect(text(narrow)).not.toMatch(/Indirect routes (with|whose)/);
+  });
+
+  it("is defended by what decided it", () => {
+    const cover = (name: string, details: Details) => {
+      const item = { id: "a", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: withSettings(name, details) } as AnalysisItem;
+      return vivaQuestions([item], null, "en").find((q) => q.id === "method:indirect")!.cover.join(" ");
+    };
+    const [interval, p] = [/interval that leaves out zero/, /p below \.05 is the evidence/];
+    for (const [name, details] of [["pls", {}], ["mediation", { level: 90 }], ["sem", { level: 90 }]] as const) {
+      expect(cover(name, details)).toMatch(interval);
+      expect(cover(name, details)).not.toMatch(p);
+    }
+    expect(cover("pls", { level: 90 })).toMatch(p);
+    expect(cover("pls", { level: 90 })).not.toMatch(interval);
   });
 
   it("goes by its interval as before when nobody chose a level", () => {

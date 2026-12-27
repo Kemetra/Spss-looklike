@@ -286,7 +286,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   useEffect(() => {
     if (picked) head.current?.querySelector("h3")?.scrollIntoView?.({ block: "nearest" });
   }, [picked]);
-  /** Whole where the interval leaves out zero. Without an interval, the p-value has to say it. */
+  /** Whole where the interval leaves out zero. Without an interval, or with one of another level than the test, p has to say it. */
   const whole = (a: ModelView["arrows"][number]) => (view.byP ? null : apart(a.estimate)) ?? a.clear;
   const wide = layout === "measurement";
   const itemWords = view.axes.map((a) => shortNames(a.items.map((x) => x.name), wide ? 32 : 11));
@@ -530,15 +530,15 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   <svg viewBox="0 0 34 10" aria-hidden="true">
                     <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" />
                   </svg>
-                  {tx("There is evidence of a relationship: the interval does not include zero.", "توجد أدلة على العلاقة: فترة الثقة لا تضم الصفر.")}
+                  {view.byP ? tx("There is evidence of a relationship: p < .05.", "توجد أدلة على العلاقة: p < .05.") : tx("There is evidence of a relationship: the interval does not include zero.", "توجد أدلة على العلاقة: فترة الثقة لا تضم الصفر.")}
                 </li>
                 <li>
                   <svg viewBox="0 0 34 10" aria-hidden="true">
                     <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" strokeDasharray="7 5" />
                   </svg>
-                  {tx("Not enough evidence: the interval includes zero.", "لا توجد أدلة كافية: فترة الثقة تضم الصفر.")}
+                  {view.byP ? tx("Not enough evidence: p is not below .05.", "لا توجد أدلة كافية: p ليست أقل من .05.") : tx("Not enough evidence: the interval includes zero.", "لا توجد أدلة كافية: فترة الثقة تضم الصفر.")}
                 </li>
-                {view.arrows.some((a) => apart(a.estimate) === null) && <li>{tx("An arrow without an interval goes by its p-value: whole where p < .05.", "السهم الذي لم تُحسب له فترة ثقة يُرسم حسب القيمة الاحتمالية: متصل إذا كانت p < .05.")}</li>}
+                {!view.byP && view.arrows.some((a) => apart(a.estimate) === null) && <li>{tx("An arrow without an interval goes by its p-value: whole where p < .05.", "السهم الذي لم تُحسب له فترة ثقة يُرسم حسب القيمة الاحتمالية: متصل إذا كانت p < .05.")}</li>}
                 {view.arrows.some((a) => (a.estimate.value ?? 0) < 0) && (
                   <li>
                     <svg viewBox="0 0 34 10" aria-hidden="true">

@@ -33,13 +33,15 @@ export const intervalDecides = ({ details }: Settled) => details?.level === unde
 /** Whether a result is clear: by its interval, or by p < .05 when the interval has another level. */
 export const isClear = (result: Settled, low: number, high: number, p: number | null) => (intervalDecides(result) || p === null ? low > 0 || high < 0 : p < 0.05);
 
+/** What stands in quotes is a name or a reason that the person wrote, so it stays as it is. */
+const QUOTED = /(“[^”]*”|«[^»]*»)/;
 const ENGLISH = /95%(?= (?:confidence |bias-corrected )?(?:intervals?|CI)\b)/g;
 const ARABIC = /((?:فترة|فترات) (?:الثقة|ثقتها)(?: المصححة)? \u200e?)95%/g;
 
 /** The sentences of the app name intervals of 95%. This puts the level of the result in its place. */
 export function sayLevel(text: string, result: Settled): string {
   const percent = `${intervalPercent(result)}%`;
-  return percent === "95%" ? text : text.replace(ENGLISH, percent).replace(ARABIC, `$1${percent}`);
+  return percent === "95%" ? text : text.split(QUOTED).map((s, i) => (i % 2 === 1 ? s : s.replace(ENGLISH, percent).replace(ARABIC, `$1${percent}`))).join("");
 }
 
 /** The same for every text of a report, wherever it stands. */
