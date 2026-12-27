@@ -293,4 +293,5 @@ On the made-up files the app refused with a reason, and never gave a number, in 
 | What | Needs |
 |---|---|
 | The same analysis in SPSS and AMOS themselves | A licence. The trial file for SPSS is made by `scripts/make_spss_trial.py` |
+| Files that the app saves for SPSS, opened in SPSS itself | A licence. The commands and the files are in [`tests/data/files`](../src-tauri/crates/core/tests/data/files/README.md); what PSPP and R say of them is in [Files in and out](FILES-IN-AND-OUT.md) |
 | The numbers of a real thesis | The files of the researcher, on their own computer. Nothing real belongs in this repository |

@@ -8,7 +8,7 @@
 
 Needs what the scripts need: R, Playwright, python-docx, python-pptx, openpyxl and lxml for Python, Node, a debug build
 of preview_bridge, `pnpm build` for verify_ui.py, pdftotext (poppler-utils) for same_everywhere.py, and the R libraries
-psych and broom for command_screens.py. CHROMIUM is the browser, when it is not the one of Playwright.
+psych and broom for command_screens.py and foreign for files_as_written.py. CHROMIUM is the browser, when it is not the one of Playwright.
 What each script said, and its pictures, are kept in the folder of --keep.
 """
 import argparse

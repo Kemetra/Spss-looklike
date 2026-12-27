@@ -2,6 +2,7 @@ pub mod adapters;
 mod analysis_run;
 pub mod apart;
 pub mod archive;
+pub mod as_written;
 pub mod column_look;
 pub mod comments_file;
 pub mod comparison;

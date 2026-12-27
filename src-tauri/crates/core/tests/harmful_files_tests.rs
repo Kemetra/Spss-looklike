@@ -103,7 +103,8 @@ fn opens(name: &str, bytes: &[u8]) -> (usize, usize) {
 }
 
 fn table(path: &Path) -> CoreResult<()> {
-    let new = serde_json::from_value(serde_json::json!({ "propose": true })).unwrap();
+    let new =
+        serde_json::from_value(serde_json::json!({ "propose": true, "asWritten": true })).unwrap();
     look_at_table_file(path, None, None, Some(new)).map(|_| ())
 }
 
