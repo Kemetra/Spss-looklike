@@ -80,7 +80,7 @@ impl Assistant {
         } else {
             "models"
         };
-        let mut request = agent(Duration::from_secs(20)).get(self.url(to, path));
+        let mut request = agent(to.provider, Duration::from_secs(20)).get(self.url(to, path));
         for (name, value) in self.headers(to)? {
             request = request.header(name, value);
         }
@@ -113,7 +113,7 @@ impl Assistant {
                 chat_body(model, &preview, task.schema(to.provider == Provider::Local)),
             )
         };
-        let mut request = agent(REPLY_WAIT)
+        let mut request = agent(to.provider, REPLY_WAIT)
             .post(self.url(to, path))
             .header("content-type", "application/json");
         for (name, value) in self.headers(to)? {
@@ -168,8 +168,14 @@ impl Drop for Assistant {
     }
 }
 
-fn agent(wait: Duration) -> Agent {
-    Agent::config_builder()
+fn agent(provider: Provider, wait: Duration) -> Agent {
+    let settings = Agent::config_builder();
+    // What is meant for this computer must not go to the proxy of a university.
+    let settings = match provider {
+        Provider::Local => settings.proxy(None),
+        _ => settings,
+    };
+    settings
         .timeout_global(Some(wait))
         .timeout_connect(Some(Duration::from_secs(15)))
         // A redirect could carry the key to another address.
@@ -286,4 +292,17 @@ fn claude_text(reply: &Value) -> Result<String, AiError> {
         .next_back()
         .map(str::to_string)
         .ok_or(AiError::Unreadable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_model_on_this_computer_is_asked_without_a_proxy() {
+        assert!(agent(Provider::Local, REPLY_WAIT)
+            .config()
+            .proxy()
+            .is_none());
+    }
 }

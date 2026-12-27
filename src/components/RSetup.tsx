@@ -11,12 +11,13 @@ const PROGRESS_EVERY = 500;
 const megabytes = (bytes: number) => Math.round(bytes / 1e6);
 
 /** The button that gets R. The app goes on with it while the person looks at other pages, so each page asks how far it is. */
-const GetR: React.FC<{ onReady: () => void }> = ({ onReady }) => {
+const GetR: React.FC<{ onReady: () => Promise<void> }> = ({ onReady }) => {
   const { locale } = useI18n();
   const t = rSetupText[locale];
   const [now, setNow] = useState<GettingR | null>(null);
   const [round, setRound] = useState(0);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const seeReady = useRef(onReady);
   seeReady.current = onReady;
 
@@ -32,11 +33,14 @@ const GetR: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           if (next.running) timer = window.setTimeout(look, PROGRESS_EVERY);
           else if (wasRunning && !next.problem) {
             setReady(true);
-            seeReady.current();
+            void seeReady.current().finally(() => live && setReady(false));
           }
           wasRunning = next.running;
         },
-        () => {},
+        // One lost answer must not leave the page standing at "Downloading".
+        () => {
+          if (live && wasRunning) timer = window.setTimeout(look, PROGRESS_EVERY);
+        },
       );
     look();
     return () => {
@@ -47,8 +51,13 @@ const GetR: React.FC<{ onReady: () => void }> = ({ onReady }) => {
 
   const start = async () => {
     setReady(false);
-    await api.startGetR();
-    setRound((n) => n + 1);
+    setFailed(null);
+    try {
+      await api.startGetR();
+      setRound((n) => n + 1);
+    } catch (e) {
+      setFailed(String(e));
+    }
   };
 
   const step = now?.running ? now.step : null;
@@ -72,7 +81,7 @@ const GetR: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   return (
     <div className="r-auto stack">
       <span>{t.getWhy}</span>
-      {problem && <p role="alert">{problem}</p>}
+      {(failed ?? problem) && <p role="alert">{failed ?? problem}</p>}
       {ready && <p role="status">{t.finished}</p>}
       <div>
         <button type="button" className="btn btn-primary" onClick={start}>
@@ -120,7 +129,7 @@ export const RSetup: React.FC<{ runtime: RuntimeSnapshot; onRuntimeChange: (rt: 
       <p>{t.why[problem]}</p>
       {api.isTauri() && (
         <>
-          <GetR onReady={() => void look(null, t.notYet)} />
+          <GetR onReady={() => look(null, t.notYet)} />
           <h3>{t.byYourself}</h3>
         </>
       )}

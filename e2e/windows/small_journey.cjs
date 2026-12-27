@@ -95,9 +95,9 @@ const beside = (file, ...args) =>
   spawnSync("ipconfig", ["/flushdns"]);
   const real = spawnSync(app, ["--get-r", path.dirname(setup)], { encoding: "utf8" });
   console.log(real.stdout.trim());
-  // 12: the site refuses GitHub's machines now and then, which says nothing about the app. Then this step proves only that it is told apart.
-  need([0, 12].includes(real.status), `Getting R from its site ended with ${real.status}`);
-  say(real.status === 0 ? "R came from its real site" : "NOT PROVED TODAY: the site of R refused the download");
+  // The site refuses GitHub's machines now and then (12) or breaks off (11), which says nothing about the app.
+  need([0, 11, 12].includes(real.status), `Getting R from its site ended with ${real.status}`);
+  say(real.status === 0 ? "R came from its real site" : "NOT PROVED TODAY: the site of R did not give the file");
 
   // 6. Removing the app leaves R, a program of its own.
   spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);

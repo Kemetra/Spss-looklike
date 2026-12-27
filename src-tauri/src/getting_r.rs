@@ -5,8 +5,9 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{Manager, State};
-use thesis_studio_get_r::{get_r, Problem, Step};
+use thesis_studio_get_r::{get_r, Patience, Problem, Step};
 
 #[derive(Default)]
 pub struct GettingR(Arc<Shared>);
@@ -51,7 +52,7 @@ pub fn start_get_r(app: tauri::AppHandle, state: State<'_, GettingR>) {
     }
     let near: Vec<PathBuf> = app.path().download_dir().into_iter().collect();
     std::thread::spawn(move || {
-        let ended = get_r(&near, &shared.stop, |step| {
+        let ended = get_r(&near, Patience::default(), &shared.stop, |step| {
             shared.change(|now| now.step = Some(step));
         });
         shared.change(|now| {
@@ -75,8 +76,8 @@ pub fn stop_get_r(state: State<'_, GettingR>) {
     state.0.stop.store(true, Ordering::Relaxed);
 }
 
-/// `thesis-studio.exe --get-r [FOLDER]`, where the folder may already hold the installer of R. Writes one short line
-/// for each tenth, which the installer of the app shows. Returns the exit code, or `None` when nobody asked for this.
+/// `thesis-studio.exe --get-r [FOLDER]`, where the folder may already hold the installer of R. Writes a short line
+/// now and then, which the installer of the app shows. Returns the exit code, or `None` when nobody asked for this.
 pub fn asked_by_installer() -> Option<i32> {
     use std::io::Write;
     let mut args = std::env::args_os().skip(1);
@@ -85,10 +86,15 @@ pub fn asked_by_installer() -> Option<i32> {
     }
     let near: Vec<PathBuf> = args.map(PathBuf::from).collect();
     let told = Mutex::new(None);
-    let ended = get_r(&near, &AtomicBool::new(false), |step| {
+    // The installer has no button to stop it, and the app has one. A slow line gets R there.
+    let patience = Patience {
+        all: Duration::from_secs(12 * 60),
+        ..Patience::default()
+    };
+    let ended = get_r(&near, patience, &AtomicBool::new(false), |step| {
         let line = match step {
             Step::Downloading { done, total } if total > 0 => {
-                format!("R: {} %", done * 10 / total * 10)
+                format!("R: {} %", done * 50 / total * 2)
             }
             Step::Downloading { .. } => "R: ...".into(),
             Step::Installing => "R: 100 %".into(),

@@ -61,7 +61,7 @@ export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.
 export interface GettingR {
   running: boolean;
   step: { step: "downloading"; done: number; total: number } | { step: "installing" } | null;
-  problem: "offline" | "refused" | "wrong_file" | "disk" | "installer" | "stopped" | "not_windows" | null;
+  problem: "offline" | "refused" | "wrong_file" | "disk" | "installer" | "stopped" | "not_windows" | "slow" | null;
 }
 
 function isTauriRuntime(): boolean {

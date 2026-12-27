@@ -58,6 +58,8 @@ pub enum Problem {
     Stopped = 16,
     /// R has an installer of this kind only for Windows.
     NotWindows = 17,
+    /// The file was still coming when the time for it was over.
+    Slow = 18,
 }
 
 /// How long to wait. The tests wait less.
@@ -121,35 +123,62 @@ impl Wanted {
 
 /// Downloads R and installs it. The installer of R is not downloaded when it already lies in one of the folders
 /// `near`, for a person who brought it from another computer.
-pub fn get_r(near: &[PathBuf], stop: &AtomicBool, tell: impl Fn(Step)) -> Result<(), Problem> {
+pub fn get_r(
+    near: &[PathBuf],
+    patience: Patience,
+    stop: &AtomicBool,
+    tell: impl Fn(Step),
+) -> Result<(), Problem> {
     if !cfg!(windows) {
         return Err(Problem::NotWindows);
     }
     let wanted = wanted();
     let name = wanted.file_name();
     for file in near.iter().map(|folder| folder.join(&name)) {
-        if let Some(_held) = the_same(&file, &wanted.sha256) {
+        if let Ok(_held) = the_same(&file, &wanted.sha256) {
+            if stop.load(Ordering::Relaxed) {
+                return Err(Problem::Stopped);
+            }
             tell(Step::Installing);
             return install(&file);
         }
     }
-    let folder = std::env::temp_dir().join(format!("thesis-studio-r-{}", std::process::id()));
+    let temporary = std::env::temp_dir();
+    forget_old(&temporary);
+    let folder = temporary.join(format!("{FOLDER}{}", std::process::id()));
     std::fs::create_dir_all(&folder).map_err(|_| Problem::Disk)?;
     let file = folder.join(&name);
     let done = download(
         &wanted.addresses(),
         &wanted.sha256,
         &file,
-        Patience::default(),
+        patience,
         stop,
         &tell,
     )
     .and_then(|_held| {
+        if stop.load(Ordering::Relaxed) {
+            return Err(Problem::Stopped);
+        }
         tell(Step::Installing);
         install(&file)
     });
     let _ = std::fs::remove_dir_all(&folder);
     done
+}
+
+const FOLDER: &str = "thesis-studio-r-";
+
+/// Removes what a download left behind when the app was closed in the middle of it.
+fn forget_old(temporary: &Path) {
+    const LONGEST: Duration = Duration::from_secs(2 * 60 * 60);
+    for entry in std::fs::read_dir(temporary).into_iter().flatten().flatten() {
+        let ours = entry.file_name().to_string_lossy().starts_with(FOLDER);
+        let age = entry.metadata().and_then(|m| m.modified()).ok();
+        if ours && age.and_then(|at| at.elapsed().ok()) > Some(LONGEST) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// Starts R's own installer for this person alone, without a window and without the question of Windows.
@@ -169,8 +198,8 @@ fn install(program: &Path) -> Result<(), Problem> {
     }
 }
 
-/// The open file when it is the one we know. While it is held, Windows lets nobody change it before it is started.
-fn the_same(file: &Path, sha256: &str) -> Option<File> {
+/// The open file when it is the one we know; `Disk` when it cannot be read. While it is held, Windows lets nobody change it before it is started.
+fn the_same(file: &Path, sha256: &str) -> Result<File, Problem> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -179,14 +208,18 @@ fn the_same(file: &Path, sha256: &str) -> Option<File> {
         const FILE_SHARE_READ: u32 = 1;
         options.share_mode(FILE_SHARE_READ);
     }
-    let mut held = options.open(file).ok()?;
-    if held.metadata().ok()?.len() > LARGEST {
-        return None;
+    let unreadable = |_| Problem::Disk;
+    let mut held = options.open(file).map_err(unreadable)?;
+    if held.metadata().map_err(unreadable)?.len() > LARGEST {
+        return Err(Problem::WrongFile);
     }
     let mut sum = Sha256::new();
-    std::io::copy(&mut held, &mut sum).ok()?;
-    held.rewind().ok()?;
-    (hex::encode(sum.finalize()) == sha256).then_some(held)
+    std::io::copy(&mut held, &mut sum).map_err(unreadable)?;
+    held.rewind().map_err(unreadable)?;
+    if hex::encode(sum.finalize()) != sha256 {
+        return Err(Problem::WrongFile);
+    }
+    Ok(held)
 }
 
 /// Asks one address after the other, and all of them once more after a moment. The answer keeps the file from being changed.
@@ -217,12 +250,12 @@ fn download(
             if silent.is_some() && silent == site {
                 continue;
             }
-            match fetch(address, file, patience, end, stop, tell) {
-                Ok(()) => match the_same(file, sha256) {
-                    Some(held) => return Ok(held),
-                    None => worst = Problem::WrongFile,
-                },
-                Err(p @ (Problem::Disk | Problem::Stopped)) => return Err(p),
+            let got = fetch(address, file, patience, end, stop, tell)
+                .and_then(|()| the_same(file, sha256));
+            match got {
+                Ok(held) => return Ok(held),
+                Err(p @ (Problem::Disk | Problem::Stopped | Problem::Slow)) => return Err(p),
+                Err(Problem::WrongFile) => worst = Problem::WrongFile,
                 Err(Problem::Offline) => silent = site,
                 Err(p) if worst == Problem::Offline => worst = p,
                 Err(_) => {}
@@ -297,6 +330,9 @@ fn fetch(
             return Err(Problem::Stopped);
         }
         let now = Instant::now();
+        if now >= end && done > 0 {
+            return Err(Problem::Slow);
+        }
         if now >= quiet_until || now >= end {
             return Err(Problem::Offline);
         }
@@ -480,12 +516,57 @@ mod tests {
     }
 
     #[test]
+    fn a_line_that_is_too_slow_is_not_called_no_connection() {
+        let half = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf".to_string();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.write_all(half.as_bytes()).unwrap();
+            std::thread::sleep(Duration::from_secs(10));
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let patience = Patience {
+            silence: Duration::from_secs(8),
+            all: Duration::from_secs(1),
+            ..QUICK
+        };
+        let file = folder.path().join("R.exe");
+        let got = download(&[at], "", &file, patience, &AtomicBool::new(false), &|_| {});
+        assert_eq!(got.err(), Some(Problem::Slow));
+    }
+
+    #[test]
+    fn only_old_folders_of_our_own_are_removed() {
+        let temporary = tempfile::tempdir().unwrap();
+        let make = |name: &str, hours: u64| {
+            let folder = temporary.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            let at = std::time::SystemTime::now() - Duration::from_secs(hours * 60 * 60);
+            // Windows opens a folder for this only with a special flag.
+            #[cfg(unix)]
+            File::open(&folder).unwrap().set_modified(at).unwrap();
+            let _ = at;
+            folder
+        };
+        let old = make("thesis-studio-r-1", 5);
+        let new = make("thesis-studio-r-2", 0);
+        let other = make("something", 5);
+        forget_old(temporary.path());
+        assert_eq!(old.exists(), cfg!(windows));
+        assert!(new.exists() && other.exists());
+    }
+
+    #[test]
     fn a_file_that_is_already_here_counts_only_when_it_is_the_same() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("R.exe");
-        assert!(the_same(&file, &sum("R")).is_none());
+        assert_eq!(the_same(&file, &sum("R")).err(), Some(Problem::Disk));
         std::fs::write(&file, "R").unwrap();
-        assert!(the_same(&file, &sum("R")).is_some());
-        assert!(the_same(&file, &sum("another")).is_none());
+        assert!(the_same(&file, &sum("R")).is_ok());
+        assert_eq!(
+            the_same(&file, &sum("another")).err(),
+            Some(Problem::WrongFile)
+        );
     }
 }

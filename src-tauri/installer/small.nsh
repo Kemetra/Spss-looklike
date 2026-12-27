@@ -113,6 +113,8 @@ Var RAnswer
         StrCpy $RAnswer "$(rWrongFile)"
       ${ElseIf} $RAnswer == 14
         StrCpy $RAnswer "$(rDisk)"
+      ${ElseIf} $RAnswer == 18
+        StrCpy $RAnswer "$(rSlow)"
       ${Else}
         StrCpy $RAnswer "$(rNotInstalled)"
       ${EndIf}

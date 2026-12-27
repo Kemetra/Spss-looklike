@@ -10,8 +10,9 @@ hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-# The operating system's own TLS and certificates, so that university proxies and antivirus work.
-ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
+# The operating system's own TLS and certificates, for antivirus programs and universities that look inside connections,
+# and the proxy that is written in the settings of Windows. A proxy that only a script (PAC) names is not found.
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "win-system-proxy"] }
 
 [dev-dependencies]
 tempfile = "3"

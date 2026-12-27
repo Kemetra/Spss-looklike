@@ -67,6 +67,19 @@ it("says why there is no R, and tries again with the same button", async () => {
   expect(api.startGetR).toHaveBeenCalledTimes(2);
 });
 
+it("goes on after a lost answer, and says when the start itself fails", async () => {
+  await open();
+  await press(t.get);
+  vi.mocked(api.getRProgress).mockRejectedValueOnce("lost");
+  await wait(600);
+  now = { ...idle, problem: "offline" };
+  await wait(600);
+  expect(screen.getByRole("alert").textContent).toBe(t.problem.offline);
+  vi.mocked(api.startGetR).mockRejectedValueOnce("no command");
+  await press(t.get);
+  expect(screen.getByRole("alert").textContent).toBe("no command");
+});
+
 it("stops without calling it a problem", async () => {
   await open();
   await press(t.get);

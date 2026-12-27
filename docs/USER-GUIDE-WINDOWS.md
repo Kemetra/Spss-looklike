@@ -60,10 +60,10 @@ Your work is kept: next time, continue from the first page. To update, run the n
 
 ### The small installer
 
-`Thesis-Studio-Setup.exe` is the main one: everything is inside, and it needs no internet. `Thesis-Studio-Setup-Small.exe` is the same app without R and its 17 libraries. While it installs, a page asks whether to **download R and install it**. With a yes, R comes from its official site (about 90 MB) and is installed for you as a program of its own, without the rights of an administrator.
+`Thesis-Studio-Setup.exe` is the main one: everything is inside, and it needs no internet. `Thesis-Studio-Setup-Small.exe` is the same app without R and its 17 libraries. While it installs, a page asks whether to **download R and install it**. With a yes, R comes from its official site (about 90 MB) and is installed for you as a program of its own. It needs no rights of an administrator; only when the installer itself was started as an administrator does R go to `C:\Program Files\R`.
 
-- **R is here already** (4 or newer): the page does not appear.
-- **The download does not work,** because there is no internet or the site of R is busy: the installer says which, offers to try again, and installs the app all the same. You can prepare your data, and **Get R and install it** in the app tries again.
+- **R is here already** (4 or newer, installed by its own installer): the page does not appear.
+- **The download does not work,** because there is no internet, the site of R is busy, or the line is so slow that R has not arrived after 12 minutes: the installer says which, offers to try again, and installs the app all the same. You can prepare your data, and **Get R and install it** in the app tries again.
 - **A computer without internet:** put `R-4.6.2-win.exe`, downloaded elsewhere, in the folder of the installer, or in Downloads for the button in the app. It is used instead of a download.
 - The file is opened only when it is exactly the R that the full installer brings (its SHA-256 is in [`scripts/r_runtime.json`](../scripts/r_runtime.json)).
 - Every analysis of the menu runs with this R alone. Libraries for your own scripts are added on the **R scripts** page.
@@ -146,8 +146,8 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed, and the app finds it by itself | Checked (R's installer ran silently and as an administrator, so R went to `C:\Program Files\R`) |
 | The small installer without R and without a way to its site: it offers R, says why it did not come, and the app opens and says the same at its own button | Checked (`small-journey`, script `e2e/windows/small_journey.cjs`) |
 | The small installer with R's installer beside it: R becomes a program of its own, an analysis gives the averages of the Excel file, and removing the app leaves R | Checked (same job) |
-| The small installer's download from the real site of R | Tried in the same job. When the site refuses GitHub's machine, the job says `NOT PROVED TODAY` and goes on |
-| The small installer where WebView2 is missing | `NOT RUN` |
+| The small installer's download from the real site of R | Tried in the same job. When the site does not give the file to GitHub's machine, the job says `NOT PROVED TODAY` and goes on |
+| The small installer where WebView2 is missing; over a full one, and a full one over it | `NOT RUN` |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |
