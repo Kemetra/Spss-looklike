@@ -48,10 +48,6 @@
   flex: none;
   width: 28px;
   height: 28px;
-  fill: var(--shell-ink);
-  stroke: var(--shell);
-  stroke-width: 3.4;
-  stroke-linecap: round;
 }
 
 .topbar .top-file,
