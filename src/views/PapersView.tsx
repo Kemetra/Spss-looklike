@@ -1,10 +1,10 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import { BarsFigure } from "../components/BarsFigure";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
@@ -92,7 +92,7 @@ export const PapersView: React.FC<{
   onOpenData: () => void;
   onBack: () => void;
 }> = ({ outputs, data, preparation, first = "method", onOpenData, onBack }) => {
-  const { locale, dir } = useI18n();
+  const { locale } = useI18n();
   const t = papersText[locale];
   const look = useLook();
   const { items, papers, setPapers, chapter } = outputs;
@@ -144,7 +144,6 @@ export const PapersView: React.FC<{
     });
   };
 
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const field = (key: "study" | "author" | "place") => (
     <label className="field-over">
       <span className="field-label">{t[key]}</span>
@@ -169,13 +168,7 @@ export const PapersView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        <p className="sheet-meta">{t.subtitle}</p>
-      </header>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       <PageTabs
         upright
         label={t.title}

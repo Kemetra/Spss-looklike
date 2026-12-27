@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Link2, Minus, Plus } from "lucide-react";
+import { Check, Link2, Minus, Plus } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
 import { Mixed } from "../components/Mixed";
 import { OldMark } from "../components/OldNumbers";
+import { PageHeader } from "../components/PageHeader";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
@@ -56,7 +57,7 @@ export const ChapterView: React.FC<{
   onMap: () => void;
   onData: () => void;
 }> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData }) => {
-  const { locale, dir } = useI18n();
+  const { locale } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
   const shownItems = useItemsShown(items);
@@ -146,7 +147,6 @@ export const ChapterView: React.FC<{
   const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
   const old = entries.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
   const needs = countNeeds(found ?? [], yours);
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   const markOf = (e: ChapterEntry) => {
     // The words of the decision are those of the page beside it.
@@ -199,13 +199,7 @@ export const ChapterView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        {entries.length === 0 ? <p className="page-subtitle">{t.subtitle}</p> : <p className="sheet-meta">{t.progress(tested, entries.length)}</p>}
-      </header>
+      <PageHeader title={t.title} subtitle={entries.length === 0 ? t.subtitle : t.progress(tested, entries.length)} back={{ label: t.back, onClick: onBack }} />
       {analyses.length === 0 && <p className="callout callout-warn">{t.noResults}</p>}
       {mixesVersions(chapter, items) && <p className="callout callout-warn">{t.mixed}</p>}
       {entries.length === 0 && (
@@ -370,7 +364,7 @@ export const ChapterView: React.FC<{
   return (
     <div className="stack stack-page an-page ch-page">
       <WorkPanes setupLabel={t.outline} setup={setup} strip={t.outline} place="chapter" alone={entries.length === 0}>
-        {entries.length > 0 && <ChapterPaper chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, { keys: true })} />}
+        {entries.length > 0 && <ChapterPaper later={offered} chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, { keys: true })} />}
       </WorkPanes>
     </div>
   );

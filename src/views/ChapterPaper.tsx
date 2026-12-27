@@ -27,7 +27,9 @@ export const ChapterPaper: React.FC<{
   /** "Hypothesis 2", in the language of the screen. */
   nameOf: (id: string) => string;
   onPart: (id: string) => void;
-}> = ({ chapter, items, file: { files, save, saving, saved }, part, nameOf, onPart }) => {
+  /** Results wait to be linked, which comes before saving. */
+  later: boolean;
+}> = ({ chapter, items, file: { files, save, saving, saved }, part, nameOf, onPart, later }) => {
   const { locale } = useI18n();
   const t = chapterText[locale];
   const look = useLook();
@@ -61,6 +63,7 @@ export const ChapterPaper: React.FC<{
         saving={saving && t.saving}
         saved={saved}
         hint={t.inWord}
+        later={later}
       />
       {untested > 0 && <p className="sheet-meta cw-note">{t.untested(untested)}</p>}
       {old.length > 0 && (
