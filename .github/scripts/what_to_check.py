@@ -55,6 +55,8 @@ RULES = [
     (r"e2e/\w+\.py$", {"browser"}),
     (r"\.github/requirements\.txt$|\.github/actions/app/", {"numbers", "browser"}),
     (r"\.github/actions/pages/", {"browser"}),
+    # Every check on Linux installs with it.
+    (r"\.github/scripts/apt\.sh$", {"rust", "numbers", "browser"}),
     (r"\.github/scripts/test_share\.py$", {"rust", "windows"}),
     (r"\.github/workflows/ci\.yml$", {"pages", "pages_windows", "rust", "windows"}),
     (r"\.github/workflows/numbers-and-pages\.yml$", {"numbers", "browser"}),
