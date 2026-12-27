@@ -1,0 +1,84 @@
+name: Every number beside those of R packages
+
+# Pull requests compare one file of every shape (numbers-and-pages.yml). This compares all of them, which takes one
+# machine more than an hour, so six share the files and a seventh looks at everything together.
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/compare-nightly.yml"
+      - ".github/scripts/reference_r.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: files, part ${{ matrix.part }} of 6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/app
+
+      - name: Install the packages to compare with
+        run: .github/scripts/reference_r.sh "$RUNNER_TEMP/r-libraries"
+
+      - name: Run the app and the packages
+        env:
+          R_LIBS: ${{ runner.temp }}/r-libraries
+          COMPARE_JOBS: 4
+        run: python scripts/compare_with_r/compare.py run "$RUNNER_TEMP/compare" --part ${{ matrix.part }}/6
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: comparison-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/compare
+            !${{ runner.temp }}/compare/*.sqlite*
+          retention-days: 14
+
+  # Also when a part failed: the files that are there are still worth a look, and one that is missing is an error.
+  check:
+    name: Every number agrees
+    needs: run
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the Python libraries
+        run: python -m pip install --quiet -r .github/requirements.txt
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: comparison-*
+          path: ${{ runner.temp }}/compare
+          merge-multiple: true
+
+      - name: Compare
+        run: python scripts/compare_with_r/compare.py check "$RUNNER_TEMP/compare"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: summary
+          path: ${{ runner.temp }}/compare/summary.json
+          if-no-files-found: ignore
+          retention-days: 14
