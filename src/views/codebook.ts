@@ -161,7 +161,7 @@ function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Recor
     axes: inOrder(d.axes),
     made: madeInOrder(d.made),
   }));
-  return { columns: book, version: signOf(JSON.stringify(inOrder(text), known)) };
+  return { columns: book, version: signOf(inOrder(text).map((d) => JSON.stringify(d, known)).join("\n")) };
 }
 
 /** The columns of the book that a result rests on, by key. `keys`: what its request and its axes name. */

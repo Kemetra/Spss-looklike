@@ -35,7 +35,7 @@ WORDS = {
         "papers": "Papers of the thesis", "definitions": "Definitions", "preview": "Preview", "write": "Write what the columns mean", "two": "2 columns are not clear yet", "clear": "Every column has a meaning",
         "names": "Its numbers have no names (1, 2, 3)", "meaning": "What “{}” asks or measures", "unit": "What “{}” is counted in", "save": "Save the meanings", "saved": "Saved.",
         "word": "Save in Word", "age": ["Age of the parent", "years"], "sector": "Work: 1 = public, 2 = private, 3 = none",
-        "range": "A number (years)", "way": "Reversed", "version": r"Version of these definitions: ([0-9A-F]{4}-[0-9A-F]{4})",
+        "hours": "Hours of sleep in a night", "range": "A number (years)", "way": "Reversed", "version": r"Version of these definitions: ([0-9A-F]{4}-[0-9A-F]{4})",
         "pack": "Evidence pack for your supervisor", "savePack": "Save the pack", "done": re.compile("^Saved"),
         "role": "says which of the two people a row is about: father, mother", "turned": f"{AXIS} (turned round)",
         "made": f"The mean of: {', '.join(ITEMS[:3])}, {REVERSED} (turned round). From 1 to 5",
@@ -47,7 +47,7 @@ WORDS = {
         "papers": "أوراق الرسالة", "definitions": "جدول التعريفات", "preview": "معاينة", "write": "اكتب معنى الأعمدة", "two": "عمودان غير واضحين بعد", "clear": "كل عمود له معنى",
         "names": "أرقامه بلا أسماء (1، 2، 3)", "meaning": "عمّ يسأل «{}» أو ماذا يقيس", "unit": "وحدة قياس «{}»", "save": "احفظ المعاني", "saved": "تم الحفظ.",
         "word": "احفظ في Word", "age": ["عمر أحد الوالدين", "سنة"], "sector": "العمل: ١ حكومي، ٢ خاص، ٣ لا يعمل",
-        "range": "رقم (سنة)", "way": "معكوسة", "version": r"نسخة هذه التعريفات: ([0-9A-F]{4}-[0-9A-F]{4})",
+        "hours": "ساعات النوم في الليلة", "range": "رقم (سنة)", "way": "معكوسة", "version": r"نسخة هذه التعريفات: ([0-9A-F]{4}-[0-9A-F]{4})",
         "pack": "حزمة أدلة لمشرفك", "savePack": "احفظ الحزمة", "done": re.compile("^تم الحفظ"),
         "role": "يبيّن أي الشخصين يخصه الصف: father، mother", "turned": f"{AXIS} (معكوسة)", "made": f"متوسط: {'، '.join(ITEMS[:3])}، {REVERSED} (معكوسة). من 1 إلى 5",
     },
@@ -180,10 +180,13 @@ def main():
                 with zipfile.ZipFile(pack) as z:
                     text = lambda name: z.read(name).decode("utf-8-sig")
                     books = json.loads(text("study.json"))["codebooks"]
-                    settings = [json.loads(text(f"results/0{n}/settings.json"))["codebook"] for n in (1, 2, 3)]
+                    told = [json.loads(text(f"results/0{n}/settings.json"))["codebook"] for n in (1, 2, 3)]
                     table = {r["column"]: r for r in csv.DictReader(io.StringIO(text(f"codebook/{version}.csv")))}
                     page_text = text("README.html")
+                settings = [t["version"] for t in told]
                 assert [b["version"] for b in books] == settings and settings[1:] == [old, version], (books, settings)
+                # The pack reads the data again and finds the version that the app saved with each result.
+                assert [t["when_calculated"] for t in told] == settings, told
                 assert [[(d["name"], d["what"]) for d in b["different"]] for b in books] == [[], [("parent", ["role"])], [("age", ["meaning", "unit"]), ("sector", ["meaning"])]], books
                 assert all(v in page_text for v in settings)
                 assert (table["age"]["meaning"], table["age"]["unit"], table["age"]["no_answer"]) == (*w["age"], "99"), table["age"]
@@ -198,6 +201,25 @@ def main():
                 definitions()
                 expect(paper).to_contain_text(w["age"][0])
                 assert re.search(w["version"], plain(paper.inner_text())).group(1) == version
+
+                # 7. In another file nothing is decided but the meaning of one column. It is there again too.
+                other = work / f"{language}-other.csv"
+                other.write_text("person,hours\n" + "".join(f"P{n:02},{4 + n % 5}\n" for n in range(1, 41)), encoding="utf-8")
+                shell.go(page, shell.DATA)
+                page.evaluate("(f) => window.dropped('drop', [f])", str(other))
+                page.locator("section.sheet .btn-primary", has_text=w["file"]).click()
+                expect(page.locator("section.sheet .btn-primary", has_text=w["file"])).to_have_count(0)
+                definitions()
+                fold.locator(".disclosure-btn").click()
+                fold.get_by_label(re.compile(w["meaning"].format(".?hours.?"))).fill(w["hours"])
+                button(w["save"]).click()
+                expect(fold.get_by_role("status")).to_have_text(w["saved"])
+                # The work is written down a moment after the last change.
+                page.wait_for_timeout(1000)
+                page.reload()
+                shell.resume(page)
+                definitions()
+                expect(paper).to_contain_text(w["hours"])
                 page.set_viewport_size({"width": 900, "height": 800})
                 fold.locator(".disclosure-btn").click()
                 page.locator(".pp-meanings").or_(fold.get_by_role("button").first).first.wait_for()
