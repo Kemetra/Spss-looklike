@@ -138,12 +138,12 @@ def main():
             other = lambda now: {i for i in first if now[i] != first[i]}
             assert len(other(results())) == 2 and len(asked) == 18, asked
 
-            # 5. Tried again and stopped by the person: what is done stays, the rest waits.
+            # 5. Tried again and stopped by the person: what is done stays, and the one that was running waits with the rest.
             button("حاول مرة أخرى", panel).click()
-            button("توقف بعد هذه", panel).click()
+            button("أوقف", panel).click()
             expect(panel).to_contain_text("توقف التكرار", timeout=90000)
             stopped = other(results())
-            assert 2 < len(stopped) < 6, stopped
+            assert 2 <= len(stopped) < 6, stopped
             expect(page.locator(".old-mark")).to_have_count(6 - len(stopped))
             button("أكمل", panel).click()
             expect(panel).to_contain_text("انتهى حساب", timeout=90000)
@@ -152,10 +152,10 @@ def main():
             expect(notice).to_have_count(0)
             shot("4-done")
 
-            # 6. Six results have other numbers, the other nine are the same to the last digit, and nine calculations were saved.
+            # 6. Six results have other numbers, the other nine are the same to the last digit, and nine calculations were saved. The one that was stopped is asked for once more.
             last = results()
             assert len(other(last)) == 6, other(last)
-            assert len(asked) == 15 + 6 + 1, asked
+            assert len(asked) in (15 + 6 + 1, 15 + 6 + 2), asked
             kinds = sorted(first[i]["analysis"] for i in other(last))
             assert kinds == sorted(["item_table", "descriptives", "reliability", "correlation", "regression", "compare_groups"]), kinds
             assert not errors, errors

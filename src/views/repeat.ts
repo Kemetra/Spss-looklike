@@ -270,9 +270,11 @@ export interface RepeatOptions {
   next?: Preparation;
   /** The same data with the decisions of today. `whole`: all of them take the place of those behind the result, and not only the mended answers. */
   today?: { work: SavedSession; whole: boolean } | null;
+  /** The name by which the calculation can be stopped. */
+  run?: string;
 }
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next, today }: RepeatOptions = {}) {
+export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next, today, run }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -351,7 +353,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     for (const [question, n] of unread) notices.push({ code: "unread_answers", detail: `${question}: ${n}` });
   }
 
-  const result = await api.runDataAnalysis(request);
+  const result = await api.runDataAnalysis(request, run);
   if (!saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),

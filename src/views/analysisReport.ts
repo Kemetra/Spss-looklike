@@ -527,7 +527,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1247,6 +1247,26 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `The factors explain nearly all of “${x}”, down to the rounding of the numbers. That happens when “${x}” is calculated from them, as a total is from its own axes. The tests above are then no evidence.`,
       `العوامل تفسر «${x}» كله تقريبًا، ولا يبقى إلا تقريب الأرقام. يحدث هذا عندما يكون «${x}» محسوبًا منها، كمجموع محسوب من محاوره. وفي هذه الحالة لا تُعد الاختبارات السابقة دليلًا على شيء.`,
     ],
+    uneven_spread: (x) => [
+      `The results are not spread alike for everyone, so the usual errors are too small here and the p-values are not safe: ${x}. Run it again with “robust standard errors (HC3)”, which allow for that.`,
+      `تشتت النتائج ليس متساويًا عند الجميع، لذلك فالأخطاء المعيارية المعتادة هنا أصغر من اللازم ولا يُعتمد على القيم الاحتمالية: ${x}. أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.`,
+    ],
+    bent_pair: (x) => [
+      `The relationship is bent and not a straight line: ${x}. One coefficient does not describe it, and can be near zero although the two are clearly related. Look at the scatter plot.`,
+      `العلاقة منحنية وليست خطًا مستقيمًا: ${x}. معامل واحد لا يصفها، وقد يكون قريبًا من الصفر مع أن الارتباط واضح. راجع مخطط الانتشار.`,
+    ],
+    bent_relation: (x) => [
+      `The relationship with the result is bent and not a straight line: ${x}. One slope does not describe it. The analysis “Turning point” can show where it changes.`,
+      `العلاقة مع النتيجة منحنية وليست خطًا مستقيمًا: ${x}. ميل واحد لا يصفها. ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.`,
+    ],
+    curve_or_interaction: (x) => [
+      `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
+      `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ],
+    groups_apart: (x) => [
+      `Two of the groups hardly share any values here: ${x}. The adjusted averages compare people at a value that hardly anyone in both groups has, so they rest on a guess and not on the answers.`,
+      `توجد مجموعتان لا تكادان تشتركان في أي قيم هنا: ${x}. المتوسطات المعدلة تقارن أشخاصًا عند قيمة لا يكاد يوجد عندها أحد من المجموعتين، فهي تقوم على التقدير وليس على الإجابات.`,
+    ],
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -1418,12 +1438,33 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   for (const part of [fair, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
-  const etaRow = size?.rows.findIndex((r) => r.label.key === "eta_squared") ?? -1;
-  if (etaRow >= 0 && at(size, etaRow, "ci_low") === 0 && (at(find("anova"), 0, "p") ?? 1) < 0.05) {
+  // Sizes that cannot be below 0, beside the test that they belong to.
+  const oneSided: Record<string, Pair> = {
+    eta_squared: ["eta squared", "مربع إيتا"],
+    partial_eta_squared: ["partial eta squared", "مربع إيتا الجزئي"],
+    epsilon_squared: ["epsilon squared", "مربع إبسيلون"],
+    kendall_w: ["Kendall's W", "معامل كندال (W)"],
+    cramer_v: ["Cramér's V", "معامل كرامر (V)"],
+  };
+  const fromZero = size?.rows.findIndex((r) => r.label.key in oneSided) ?? -1;
+  const ownTest = ["anova", "repeated_anova", "kruskal", "friedman"].map(find).find(Boolean);
+  const ownP = find("chi_square") ? at(find("chi_square"), find("chi_square")!.rows.findIndex((r) => r.label.key === "pearson_chi2"), "p") : at(ownTest, 0, "p");
+  if (fromZero >= 0 && at(size, fromZero, "ci_low") === 0 && (ownP ?? 1) < 0.05) {
+    const [en, ar] = oneSided[size!.rows[fromZero].label.key];
     footnotes.push(
       L([
-        "The interval of eta squared starts at 0 although the test is clear. This is not a mistake: the test looks at one side only, and the 95% interval at both.",
-        "فترة الثقة لمربع إيتا تبدأ من الصفر مع أن الاختبار واضح. وهذا ليس خطأ: الاختبار ينظر إلى جهة واحدة، وفترة الثقة 95% تنظر إلى الجهتين.",
+        `The interval of ${en} starts at 0 although the test is clear. This is not a mistake: the test looks at one side only, and the 95% interval at both.`,
+        `فترة الثقة لقيمة ${ar} تبدأ من الصفر مع أن الاختبار واضح. وهذا ليس خطأ: الاختبار ينظر إلى جهة واحدة، وفترة الثقة 95% تنظر إلى الجهتين.`,
+      ]),
+    );
+  }
+  const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
+    t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
+  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high")) {
+    footnotes.push(
+      L([
+        "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",
+        "حجم أثر بدون فترة ثقة: الفرق فيه أصغر حتى مما تصنعه الصدفة وحدها في العادة، ولا يمكن حساب فترة ثقة من ذلك. وهذا لا يثبت عدم وجود فرق.",
       ]),
     );
   }

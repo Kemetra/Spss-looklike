@@ -5,7 +5,7 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 599 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 113,474 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 114,966 numbers of the app agree with the other side. The app itself uses none of these programs.
 
 **How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 173 numbers hang on random draws that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
@@ -16,7 +16,7 @@ Two kinds of comparison stand behind each row:
 | Analysis | Status | Stored values, or the test that holds them | Numbers on made-up files (compared with) |
 |---|---|---|---|
 | `descriptives` | PASS | 5 printed SPSS or PROCESS output, 9 Python | 640 (stats, psych) |
-| `compare_groups` | PASS | 2 NIST, 12 printed SPSS or PROCESS output, 19 Python | 8,783 (stats, car, coin, effectsize) |
+| `compare_groups` | PASS | 2 NIST, 12 printed SPSS or PROCESS output, 19 Python | 8,941 (stats, car, coin, effectsize) |
 | `correlation` | PASS | 2 printed SPSS or PROCESS output, 6 Python | 4,320 (stats, psych) |
 | `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
@@ -27,8 +27,8 @@ Two kinds of comparison stand behind each row:
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 1,520 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 81 (lavaan) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
-| `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 8,309 (stats, car, effectsize, coin) |
-| `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 3,412 (stats, vcd) |
+| `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,045 (stats, car, effectsize, coin) |
+| `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 3,562 (stats, vcd) |
 | `cause_map` | PASS | 6 Python | 160 (stats) |
 | `agreement` | PASS | 7 Python | 240 (stats) |
 | `importance` | PASS | 5 Python | 320 (stats) |
@@ -39,7 +39,7 @@ Two kinds of comparison stand behind each row:
 | `prediction` | PASS | 6 Python | 504 (by hand, same draws) |
 | `shake` | PASS | 17 Python | 4,043 (stats, sandwich, lmtest) |
 | `logistic` | PASS | 12 printed SPSS or PROCESS output, 9 Python | 2,168 (stats, pROC) |
-| `factorial` | PASS | 16 printed SPSS or PROCESS output, 7 Python | 6,682 (car, emmeans) |
+| `factorial` | PASS | 16 printed SPSS or PROCESS output, 7 Python | 7,130 (car, emmeans) |
 | `find_factors` | PASS | 8 printed SPSS or PROCESS output, 10 Python | 184 (psych, own loop) |
 | `raters` | PASS | 3 printed SPSS or PROCESS output, 16 Python | 2,452 (psych) |
 | `outcomes` | PASS | 6 Python | 1,920 (stats, effectsize) |
@@ -129,6 +129,17 @@ At least one column of each of these tables has no stored value and no counterpa
 - **Repaired:** the assistant's number check let three kinds of invented numbers pass unmarked (see `crates/ai/src/numbers.rs`).
 - **The app was right where a package was not:** `mauchly.test()` and `car` put the number of times where the number of differences belongs (a gap below .00001 in p); `effectsize` stops its search for the ends of an interval too early (eta squared .1511 instead of .1495); `multinom()` stops before the top; `bain` draws its volumes at random and leans to one side (.846 where the exact volume is .784); `mclustBootstrapLRT()` searches once. In each case the other side was worked out from the definition, and what the package says by itself is kept and counted.
 
+### When a result warns about its own assumptions
+
+These notes change no number and choose no other test. A small p alone never raises one, because in a large file everything is significant: what is wrong also has to be large enough to matter. The shares come from 400 made-up files of 30 to 1,000 people for each case.
+
+| Warning | Raised when | Files without the fault | Files with a clear fault, 120 people |
+|---|---|---|---|
+| `uneven_spread` (regression, steps, moderation, "ask") | Koenker's test below .01 and errors by HC3 at least 1.15 times as large | 0 to 1.5%; up to 4.5% where the errors are skewed | 84 to 98% |
+| `bent_pair`, `bent_relation` | A square explains 5% more of the result, with p below .01 divided by the number of tests | 0 to 1.8% | 100% (a U shape) |
+| `curve_or_interaction` (moderation) | The interaction is significant, and no longer when both factors may bend | none of 500 real interactions | 94% of 500 curves (200 people) |
+| `groups_apart` (covariance analysis) | Less than 40% of two groups lie where both have people | none from 30 people in each group | 81% at two standard deviations (100 in each group) |
+
 ### Differences that wait for a decision
 
 | Analysis | What | How often |
@@ -173,6 +184,24 @@ Share of intervals that hold the true number, with its standard error:
 | 30 to 50% | 90 | .983 (.010) | .961 (.010) | .956 (.022) | 1.000 (.000) |
 
 So the intervals hold: with many lost samples they are, if anything, a little too wide. This is true for answers from a normal distribution and a model that is right. It says nothing about a wrong model. From 2.5% on, the page says how many samples were lost and that the interval is less sure; whether such intervals should disappear is the owner's decision, and this table gives no reason for it.
+
+## Do the intervals of the effect sizes hold what they promise?
+
+Every effect size of the tests has a 95% interval. For the rank tests no one formula is agreed on, so the choice was made by counting: 2,000 made-up files for each of 81 cases, most of them answers from 1 to 5 with many ties, from 10 people upwards. `scripts/compare_with_r/effect_intervals.R` repeats it (some minutes).
+
+| Effect size | How the interval is worked out | Share of intervals that hold the truth, lowest and highest case |
+|---|---|---|
+| Rank-biserial correlation, two groups | Brunner and Munzel's spread in Wilson's interval; Newcombe's fifth method when the groups do not overlap | .935 to .976 |
+| Rank-biserial correlation, the same people twice | What leaving out one person changes, in Wilson's interval | .958 to .988 |
+| Epsilon squared | Noncentral F on the ranks | .932 to .977 |
+| Kendall's W | The wider of noncentral F on the ranks and what leaving out one person changes | .927 to .979 |
+| Cramér's V | Noncentral chi-square | .919 to .999 |
+| Partial eta squared, the same people several times | Noncentral F with Greenhouse and Geisser's correction | .950 to .980 |
+
+- `effectsize` puts another interval beside the rank-biserial correlations. It takes the spread that the ranks have when nothing differs, and on the same kinds of files it held the truth in 67 to 96 of 100 files for two groups and, for a strong change of the same people, in as few as 4 of 100. So the app does not follow it.
+- Partial eta squared of a two-way design uses the noncentral F, and d of a change the noncentral t, as `compare_groups` does. Without equal spreads there is no interval of partial eta squared (robust errors).
+- When the groups are even more alike than chance makes them, the noncentral rule ends at [0, 0]. That would read as proof, so the app shows no interval and says why. The one-way eta squared of `compare_groups` still follows the rule as it is.
+- The intervals of a mixed design are not in `compare.py`; `effect_interval_tests.rs` holds the d of a change against `compare_groups` on the change itself.
 
 ## Limits that are known
 

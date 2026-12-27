@@ -68,8 +68,11 @@ async function installR() {
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
   spawnSync("ipconfig", ["/flushdns"]);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
-  const next = /url=([^"'\s>]+\.exe)/i.exec(await (await fetch(address)).text());
-  need(next, "The address of R no longer leads to its installer");
+  const answer = await fetch(address);
+  const text = await answer.text();
+  const next = /url=([^"'\s>]+\.exe)/i.exec(text);
+  // What came instead tells a site that is down from a page that has changed.
+  need(next, `The address of R no longer leads to its installer. ${answer.url} answered ${answer.status}: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
   const file = path.join(os.tmpdir(), "R-setup.exe");
   fs.writeFileSync(file, Buffer.from(await (await fetch(new URL(next[1], address))).arrayBuffer()));
   say(`R downloaded: ${next[1]}, ${Math.round(fs.statSync(file).size / 1e6)} MB`);

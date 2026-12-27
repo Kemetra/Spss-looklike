@@ -4,6 +4,7 @@ import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainThesisError } from "../i18n/thesis";
@@ -119,15 +120,7 @@ export const MapStart: React.FC<{
 
   return (
     <div className="stack stack-page tm-start">
-      <div className="tm-hero">
-        <h1 className="page-title">{t.title}</h1>
-        <p className="page-subtitle">{t.subtitle}</p>
-        {onBack && (
-          <button type="button" className="link" onClick={onBack}>
-            {t.back}
-          </button>
-        )}
-      </div>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={onBack ? { label: t.back, onClick: onBack } : undefined} />
 
       <div className="tm-files">
         <FileCard icon={FileText} name={plan ? plan.fileName || t.pasted : null} label={t.plan} hint={t.planHint} facts={plan ? t.words(plan.words) : ""} ready={t.planReady} disabled={busy} onPick={pickPlan} onRemove={map.dropPlan} removeLabel={t.remove(t.plan)} />

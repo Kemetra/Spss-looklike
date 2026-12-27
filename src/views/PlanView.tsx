@@ -1,4 +1,5 @@
 import React from "react";
+import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { useI18n } from "../i18n";
 import { planningText } from "../i18n/planning";
@@ -18,12 +19,7 @@ export const PlanView: React.FC<{ planning: Planning; onAnalyse: (path: string) 
   const t = planningText[locale];
   return (
     <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+      <PageHeader title={t.title} subtitle={t.subtitle} />
       <PageTabs<PlanTab>
         label={t.tabsLabel}
         tabs={(["scales", "sample", "rehearsal", "choices", "responses"] as const).map((id) => ({ id, label: t.tabs[id] }))}

@@ -58,6 +58,7 @@ CONVENTIONS = {
     ("cfa", "*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
     ("efa", "h*"): "The search stops when the shares move by less than .001 (SPSS); psych goes on longer.",
     ("aov", "effect_size/eta_squared/ci_*"): "The interval of eta squared divides by the number of people (Steiger, 2004); effectsize divides by the degrees of freedom.",
+    ("chi*", "effect_size/cramer_v/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition. The app never lets the upper end fall below the value itself, and shows no interval instead of [0, 0].",
     ("known", "known_tests/*/effect_*"): "effectsize searches for the ends of the interval and can stop too early, and R's own non-central t loses its digits for large effects; the reference solves the same definition.",
     ("*pair*", "effect_size/cohen_dz/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition.",
     ("t", "effect_size/cohen_d/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition.",

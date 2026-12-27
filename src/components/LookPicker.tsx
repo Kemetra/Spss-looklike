@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Check } from "lucide-react";
 import { useI18n } from "../i18n";
 import { looksText } from "../i18n/looks";
 import { FONT_LETTERS, LOOK_STYLES, SIZES, changeLook, earlierSetups, isNumbered, useLook } from "../look";
@@ -49,6 +50,7 @@ export const LookSettings: React.FC = () => {
             <span className="look-name">
               <input type="radio" name="look" checked={look.style === style} onChange={() => changeLook({ style })} />
               <strong>{t.styles[style][0]}</strong>
+              {look.style === style && <Check className="look-tick" size={18} aria-hidden="true" />}
             </span>
             <span className="sheet-meta">{t.styles[style][1]}</span>
             <span className="look-sample on-paper" aria-hidden="true">

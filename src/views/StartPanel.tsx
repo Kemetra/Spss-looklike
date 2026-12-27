@@ -3,7 +3,9 @@ import { AlertTriangle } from "lucide-react";
 import type { DemoFixture } from "../types/domain";
 import { pickDirectoryDialog } from "../api/client";
 import { useI18n } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
 import { ManifestWizard } from "./ManifestWizard";
+import "../styles/home.css";
 
 const DEMO_LABELS: Record<string, { en: string; ar: string }> = {
   "Demo: V38 Fictional": { en: "Logistics service quality", ar: "جودة الخدمات اللوجستية" },
@@ -42,20 +44,20 @@ export const StartPanel: React.FC<{
 
   return (
     <div className="start">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{onClose ? tx("Open another study", "افتح دراسة أخرى") : t.research.emptyTitle}</h1>
-          <p className="page-subtitle">{t.research.emptyDesc}</p>
-        </div>
-        {onClose && (
-          <button type="button" className="btn" onClick={onClose}>
-            {t.common.close}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title={onClose ? tx("Open another study", "افتح دراسة أخرى") : t.research.emptyTitle}
+        subtitle={t.research.emptyDesc}
+        actions={
+          onClose && (
+            <button type="button" className="btn" onClick={onClose}>
+              {t.common.close}
+            </button>
+          )
+        }
+      />
 
       {!onClose && (
-        <div className="callout row-wrap" style={{ marginTop: 20 }}>
+        <div className="callout row-wrap start-note">
           <span>{tx("Do you have the answers of a questionnaire in Excel or SPSS? Then you do not need this page.", "معك إجابات استبيان في ملف Excel أو SPSS؟ إذن لا تحتاج إلى هذه الصفحة.")}</span>
           <button type="button" className="btn btn-sm" onClick={onOpenData}>
             {tx("Go to My data", "اذهب إلى «بياناتي»")}
@@ -64,7 +66,7 @@ export const StartPanel: React.FC<{
       )}
 
       {error && (
-        <div className="callout callout-err" role="alert" style={{ marginTop: 20 }}>
+        <div className="callout callout-err start-note" role="alert">
           <AlertTriangle size={16} aria-hidden="true" />
           <span>
             {tx("The study could not be opened. If you never used this folder here, prepare it with the last button first.", "تعذّر فتح الدراسة. لو كانت أول مرة تستخدم هذا المجلد هنا، فجهّزه أولًا من آخر زر في الصفحة.")}{" "}
@@ -84,8 +86,7 @@ export const StartPanel: React.FC<{
           </button>
           {showPathBox && (
             <form
-              className="row-wrap"
-              style={{ gridColumn: "1 / -1", marginTop: 10 }}
+              className="row-wrap start-path"
               onSubmit={(e) => {
                 e.preventDefault();
                 register(manualPath);

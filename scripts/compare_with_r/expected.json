@@ -120,7 +120,7 @@
   "anc": [
    {
     "files": ["0", "6", "14", "16", "18", "22", "26", "38"],
-    "numbers": {"number": 35, "error": 10, "p": 23, "interval": 20}
+    "numbers": {"number": 43, "error": 10, "p": 23, "interval": 20}
    },
    {
     "files": ["1", "7", "19", "33", "35", "39"],
@@ -128,7 +128,7 @@
    },
    {
     "files": ["2", "8", "12", "20", "24", "30", "32", "34", "36"],
-    "numbers": {"number": 31, "error": 6, "p": 14, "interval": 12}
+    "numbers": {"number": 39, "error": 6, "p": 14, "interval": 12}
    },
    {
     "files": ["3", "11", "25", "29"],
@@ -136,7 +136,7 @@
    },
    {
     "files": ["4", "10", "28"],
-    "numbers": {"number": 40, "error": 15, "p": 35, "interval": 30}
+    "numbers": {"number": 48, "error": 15, "p": 35, "interval": 30}
    },
    {
     "files": ["5", "9", "13", "15", "17", "21", "27", "31"],
@@ -202,22 +202,37 @@
   ],
   "chi": [
    {
-    "files": ["0", "1", "6", "7", "16", "18", "19", "22", "26", "33", "35", "38", "39"],
-    "numbers": {"number": 51, "count": 3, "p": 1}
+    "files": ["0", "1", "6", "7", "16", "18", "19", "22", "26", "33", "35", "38"],
+    "numbers": {"number": 51, "count": 3, "p": 1, "interval": 2}
    },
    {
-    "files": ["2", "3", "8", "11", "12", "20", "24", "25", "29", "30", "32", "34", "36"],
-    "numbers": {"number": 39, "count": 3, "p": 1}
+    "files": ["2", "3", "8", "11", "12", "20", "24", "29", "30", "32", "34", "36"],
+    "numbers": {"number": 39, "count": 3, "p": 1, "interval": 2}
    },
    {
     "files": ["4", "5", "9", "10", "13", "14", "15", "17", "21", "23", "27", "28", "31", "37"],
-    "numbers": {"number": 63, "count": 3, "p": 1}
+    "numbers": {"number": 63, "count": 3, "p": 1, "interval": 2}
+   },
+   {
+    "files": ["25"],
+    "numbers": {"number": 39, "count": 3, "p": 1},
+    "none": ["effect_size/cramer_v/ci_high", "effect_size/cramer_v/ci_low"]
+   },
+   {
+    "files": ["39"],
+    "numbers": {"number": 51, "count": 3, "p": 1},
+    "none": ["effect_size/cramer_v/ci_high", "effect_size/cramer_v/ci_low"]
    }
   ],
   "chi2": [
    {
-    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
-    "numbers": {"number": 22, "count": 2, "p": 4, "interval": 2}
+    "files": ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "31", "32", "33", "34", "36", "37", "38", "39"],
+    "numbers": {"number": 22, "count": 2, "p": 4, "interval": 4}
+   },
+   {
+    "files": ["8", "30", "35"],
+    "numbers": {"number": 22, "count": 2, "p": 4, "interval": 2},
+    "none": ["effect_size/cramer_v/ci_high", "effect_size/cramer_v/ci_low"]
    }
   ],
   "chk": [
@@ -296,20 +311,20 @@
   "cwil": [
    {
     "files": ["couple1", "couple3", "couple4"],
-    "numbers": {"count": 7, "number": 12, "p": 3}
+    "numbers": {"count": 7, "number": 12, "p": 3, "interval": 2}
    },
    {
     "files": ["couple2"],
-    "numbers": {"count": 7, "number": 11, "p": 3},
+    "numbers": {"count": 7, "number": 11, "p": 3, "interval": 2},
     "none": ["signed_ranks@trust (head)|trust (deputy)/first_higher/mean_rank"]
    },
    {
     "files": ["couple5", "couple6"],
-    "numbers": {"count": 7, "number": 13, "p": 4}
+    "numbers": {"count": 7, "number": 13, "p": 4, "interval": 2}
    },
    {
     "files": ["couple7", "couple8"],
-    "numbers": {"count": 7, "number": 13, "p": 3},
+    "numbers": {"count": 7, "number": 13, "p": 3, "interval": 2},
     "none": ["wilcoxon/wilcoxon/p_exact"]
    }
   ],
@@ -365,7 +380,7 @@
   "fried": [
    {
     "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
-    "numbers": {"count": 4, "number": 43, "p": 31}
+    "numbers": {"count": 4, "number": 55, "p": 31, "interval": 2}
    }
   ],
   "grow": [
@@ -441,15 +456,20 @@
   "kw": [
    {
     "files": ["0", "1", "6", "7", "16", "18", "19", "22", "26", "33", "35", "38", "39"],
-    "numbers": {"count": 4, "number": 27, "p": 19}
+    "numbers": {"count": 4, "number": 27, "p": 19, "interval": 2}
    },
    {
-    "files": ["2", "3", "8", "11", "12", "20", "24", "25", "29", "30", "32", "34", "36"],
-    "numbers": {"count": 3, "number": 18, "p": 10}
+    "files": ["2", "3", "8", "11", "20", "24", "25", "29", "30", "32", "34", "36"],
+    "numbers": {"count": 3, "number": 18, "p": 10, "interval": 2}
    },
    {
     "files": ["4", "5", "9", "10", "13", "14", "15", "17", "21", "23", "27", "28", "31", "37"],
-    "numbers": {"count": 5, "number": 38, "p": 31}
+    "numbers": {"count": 5, "number": 38, "p": 31, "interval": 2}
+   },
+   {
+    "files": ["12"],
+    "numbers": {"count": 3, "number": 18, "p": 10},
+    "none": ["effect_size/epsilon_squared/ci_high", "effect_size/epsilon_squared/ci_low"]
    }
   ],
   "lca": [
@@ -573,11 +593,11 @@
   "mw": [
    {
     "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "13", "15", "16", "17", "18", "19", "20", "22", "25", "26", "28", "29", "31", "32", "33", "39"],
-    "numbers": {"count": 2, "number": 9, "p": 1}
+    "numbers": {"count": 2, "number": 9, "p": 1, "interval": 2}
    },
    {
     "files": ["11", "14", "21", "23", "24", "27", "30", "34", "35", "36", "37", "38"],
-    "numbers": {"count": 2, "number": 9, "p": 2}
+    "numbers": {"count": 2, "number": 9, "p": 2, "interval": 2}
    }
   ],
   "nested": [
@@ -1009,7 +1029,7 @@
   "rep": [
    {
     "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
-    "numbers": {"count": 4, "number": 29, "error": 10, "p": 21, "interval": 12}
+    "numbers": {"count": 4, "number": 29, "error": 10, "p": 21, "interval": 14}
    }
   ],
   "shc": [
@@ -1218,19 +1238,19 @@
   "two": [
    {
     "files": ["0", "6", "7", "16", "18", "19", "22", "26", "33", "39"],
-    "numbers": {"number": 36, "error": 11, "p": 26, "interval": 26}
+    "numbers": {"number": 44, "error": 11, "p": 26, "interval": 26}
    },
    {
     "files": ["1", "35", "38"],
-    "numbers": {"number": 33, "error": 11, "p": 25, "interval": 26}
+    "numbers": {"number": 41, "error": 11, "p": 25, "interval": 26}
    },
    {
     "files": ["2", "3", "8", "11", "12", "20", "25", "29", "32", "36"],
-    "numbers": {"number": 32, "error": 7, "p": 17, "interval": 18}
+    "numbers": {"number": 40, "error": 7, "p": 17, "interval": 18}
    },
    {
     "files": ["4", "5", "9", "10", "13", "15", "17", "28"],
-    "numbers": {"number": 41, "error": 16, "p": 38, "interval": 36}
+    "numbers": {"number": 49, "error": 16, "p": 38, "interval": 36}
    },
    {
     "files": ["14"],
@@ -1238,11 +1258,11 @@
    },
    {
     "files": ["21", "23"],
-    "numbers": {"number": 38, "error": 16, "p": 37, "interval": 36}
+    "numbers": {"number": 46, "error": 16, "p": 37, "interval": 36}
    },
    {
     "files": ["24", "30", "34"],
-    "numbers": {"number": 29, "error": 7, "p": 16, "interval": 18}
+    "numbers": {"number": 37, "error": 7, "p": 16, "interval": 18}
    },
    {
     "files": ["27"],
@@ -1284,16 +1304,16 @@
   "wil": [
    {
     "files": ["0", "2", "3", "4", "5", "7", "8", "9", "10", "12", "13", "15", "17", "18", "19", "20", "22", "26", "28", "29", "31", "32", "33", "39"],
-    "numbers": {"count": 7, "number": 13, "p": 3},
+    "numbers": {"count": 7, "number": 13, "p": 3, "interval": 2},
     "none": ["wilcoxon/wilcoxon/p_exact"]
    },
    {
     "files": ["1", "6", "16", "25"],
-    "numbers": {"count": 7, "number": 13, "p": 4}
+    "numbers": {"count": 7, "number": 13, "p": 4, "interval": 2}
    },
    {
     "files": ["11", "14", "21", "23", "24", "27", "30", "34", "35", "36", "37", "38"],
-    "numbers": {"count": 7, "number": 12, "p": 3}
+    "numbers": {"count": 7, "number": 12, "p": 3, "interval": 2}
    }
   ]
  }

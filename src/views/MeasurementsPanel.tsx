@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
+import { CircleCheck, CircleX, FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { Mixed, NameOption } from "../components/Mixed";
@@ -340,7 +340,10 @@ const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: 
     <div className="stack ms-part">
       <h3>{t.found}</h3>
       <ul className="ms-counts">
-        <li className={found.matched > 0 ? "is-ok" : "is-bad"}>{t.matched(found.matched)}</li>
+        <li className={found.matched > 0 ? "is-ok" : "is-bad"}>
+          {found.matched > 0 ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}
+          {t.matched(found.matched)}
+        </li>
         {facts.map((f, i) => f.missing > 0 && <li key={i}>{t.missing(iso(names[i]), f.missing)}</li>)}
         {nameless > 0 && <li>{t.namelessAll(nameless)}</li>}
       </ul>

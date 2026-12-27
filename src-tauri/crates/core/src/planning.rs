@@ -2,7 +2,7 @@
 //! invented answers. R invents the answers, uses them and forgets them; only summaries come back,
 //! so invented rows cannot be saved, exported or opened as data.
 
-use crate::data_analysis::{run_in_folder, RawRow, WorkDir, RUN_PREFIX, TIME_LIMIT};
+use crate::analysis_run::{run_in_folder, RawRow, WorkDir, RUN_PREFIX, TIME_LIMIT};
 use crate::error::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

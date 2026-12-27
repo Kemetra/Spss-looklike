@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Play } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
+import { PageHeader } from "../components/PageHeader";
 import { SpssTrial } from "../components/SpssTrial";
 import { TableScroll } from "../components/TableScroll";
 import { useI18n } from "../i18n";
@@ -10,6 +11,7 @@ import { numberChecksText } from "../i18n/numberChecks";
 import { useLook } from "../look";
 import type { NumberCheckResult } from "../types/dataAnalysis";
 import { CHECKS, SOURCES, checksReport, showLike } from "./numberChecks";
+import "../styles/blocks.css";
 import "../styles/data-analysis.css";
 import { saveReports } from "./saveReports";
 import { SavedFiles } from "../components/SavedFiles";
@@ -73,28 +75,28 @@ export const NumberChecksView: React.FC = () => {
   };
 
   return (
-    <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
-
-      <section className="sheet stack">
-        <div className="row-wrap">
-          <button type="button" className="btn btn-primary" onClick={run} disabled={running !== null}>
-            <Play size={15} aria-hidden="true" />
-            {t.run}
-          </button>
-          {finishedAt && api.isTauri() && (
-            <button type="button" className="btn" onClick={save}>
-              <FileDown size={15} aria-hidden="true" />
-              {t.save}
+    <div className="stack stack-page blocks">
+      <PageHeader
+        title={t.title}
+        subtitle={t.subtitle}
+        actions={
+          <div className="page-actions">
+            {finishedAt && api.isTauri() && (
+              <button type="button" className="btn" onClick={save}>
+                <FileDown size={15} aria-hidden="true" />
+                {t.save}
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" onClick={run} disabled={running !== null}>
+              <Play size={15} aria-hidden="true" />
+              {t.run}
             </button>
-          )}
-          <span role="status">{running !== null ? t.progress(running, CHECKS.length) : ""}</span>
-        </div>
+          </div>
+        }
+      />
+
+      <div className="stack checks-now">
+        <p role="status">{running !== null ? t.progress(running, CHECKS.length) : ""}</p>
         {saved && <SavedFiles files={[saved]} />}
         {summary && (
           <p className={bad > 0 ? "callout callout-err" : "checks-summary"} role={bad > 0 ? "alert" : "status"}>
@@ -106,7 +108,7 @@ export const NumberChecksView: React.FC = () => {
             {explainError(error, locale)}
           </p>
         )}
-      </section>
+      </div>
 
       {api.isTauri() && <SpssTrial />}
 
