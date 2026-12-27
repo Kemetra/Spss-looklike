@@ -309,7 +309,7 @@ export interface Noticed {
   withoutResult?: WithoutResult[];
 }
 /** Mirrors `as_written.rs`. */
-export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers";
+export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers" | "one_answer" | "old_times";
 export interface Change {
   what: ChangeKind;
   column: string;
@@ -330,6 +330,8 @@ export interface SpssSaved {
   answers: string[];
   texts: string[];
   missing: string[];
+  /** The codes of their answers, or the names of these, are not all in the new file. */
+  left: string[];
   sets: string[];
   weightedBy: string | null;
   /** The file before counted people by this column, and the new one does not. */

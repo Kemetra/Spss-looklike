@@ -316,6 +316,8 @@ impl Dataset {
 pub struct SpssLabels {
     pub descriptions: Vec<Option<String>>,
     pub values: Vec<BTreeMap<i64, String>>,
+    /// The numbers of the column are names of other codes, such as 2019 for "a", so they stay words.
+    pub named: Vec<bool>,
 }
 
 pub fn extension(path: &Path) -> String {
@@ -414,8 +416,9 @@ fn read_table_file(
         noticed.without_result = without_result(&cells.no_result, &table);
     }
     let first = cells.first_column;
-    let mut changes = as_written::merged(&cells.merged, first, turned.as_ref(), &table);
-    changes.extend(as_written::lengths(&cells.lengths, &table));
+    table.noted = as_written::merged(&cells.merged, first, turned.as_ref(), &table);
+    let odd = as_written::odd_cells(&cells.odd, &table);
+    table.noted.extend(odd);
     let mut dataset = build_dataset(
         table,
         file_name(path),
@@ -425,7 +428,6 @@ fn read_table_file(
         reading,
     )?;
     reading.answer_order = order_kept(&dataset, reading.answer_order);
-    dataset.summary.changes.splice(0..0, changes);
     let whole = dataset.summary.columns.iter().map(|c| c.name.as_str());
     let short = short_names(whole, reading.two_rows);
     noticed.under_one_question = short.len();
@@ -497,7 +499,7 @@ struct Sheet {
     /// How many empty columns stand before the first one.
     first_column: usize,
     no_result: Vec<NoResult>,
-    lengths: Vec<Length>,
+    odd: Vec<Odd>,
     /// Kept by the reader of old Excel files. Those of the others are read with the hidden rows.
     merged: Vec<Region>,
 }
@@ -505,8 +507,9 @@ struct Sheet {
 /// The first row and column of cells that were merged, and the last ones, as the file counts them from 0.
 pub(crate) type Region = [u32; 4];
 
-/// A cell that holds a length of time: its row, its place in the row of the grid, and the days.
-pub(crate) type Length = (usize, usize, f64);
+/// A cell that is read in another way than Excel holds it: its row, its place in the row of the grid, what is
+/// another way, and the number.
+pub(crate) type Odd = (usize, usize, What, f64);
 
 /// A cell with a formula and no result. It is read as empty.
 pub(crate) struct NoResult {
@@ -532,15 +535,12 @@ fn errors(range: &Range<Data>) -> impl Iterator<Item = NoResult> + '_ {
     })
 }
 
-/// The cells of a sheet that hold a length of time.
-fn lengths(range: &Range<Data>) -> impl Iterator<Item = Length> + '_ {
+fn odd_cells(range: &Range<Data>, whole_times: bool) -> impl Iterator<Item = Odd> + '_ {
     let first = range.start().map_or(1, |(row, _)| row as usize + 1);
-    range
-        .used_cells()
-        .filter_map(move |(row, column, cell)| match cell {
-            Data::DateTime(d) if !d.is_datetime() => Some((first + row, column, d.as_f64())),
-            _ => None,
-        })
+    range.used_cells().filter_map(move |(row, column, cell)| {
+        let (what, number) = as_written::odd(cell, whole_times)?;
+        Some((first + row, column, what, number))
+    })
 }
 
 /// Formulas that no program calculated yet, as in a file that a script wrote. The whole column looks empty
@@ -653,7 +653,7 @@ fn read_workbook(
             }));
         }
         let sheet = Sheet {
-            lengths: lengths(&range).collect(),
+            odd: odd_cells(&range, times != Times::DaysOnly).collect(),
             merged: merged_cells(&book, &name),
             no_result,
             first_column: column as usize,
@@ -699,7 +699,7 @@ impl Times {
     }
 }
 
-fn cell_text(cell: &Data) -> String {
+pub(crate) fn cell_text(cell: &Data) -> String {
     match cell {
         Data::Empty | Data::Error(_) => String::new(),
         Data::Float(f) => format!("{f}"),
@@ -790,7 +790,7 @@ pub(crate) struct Cells {
     pub first_column: usize,
     /// Looked for only when the person looks at the file.
     pub no_result: Vec<NoResult>,
-    pub lengths: Vec<Length>,
+    pub odd: Vec<Odd>,
     pub merged: Vec<Region>,
 }
 
@@ -817,7 +817,7 @@ pub(crate) fn read_cells(
             Cells {
                 hidden: layout.hidden,
                 merged: layout.merged,
-                lengths: read.lengths,
+                odd: read.odd,
                 first_column: read.first_column,
                 no_result: read.no_result,
                 grid: read.grid,
@@ -833,7 +833,7 @@ pub(crate) fn read_cells(
                 hidden: vec![],
                 first_column: 0,
                 no_result: vec![],
-                lengths: vec![],
+                odd: vec![],
                 merged: vec![],
                 grid,
                 sheet: None,
@@ -1099,11 +1099,17 @@ pub(crate) fn build_dataset(
                 cells,
             });
         };
+        let noted = table.noted.iter().filter(|(column, ..)| *column == i);
+        noted.for_each(|(_, what, example, cells)| note((*what, example.clone(), *cells)));
         let mut codes = None;
         let kind = if valid > 0 && numeric == valid {
-            let digits = as_written::digits(&cells, &numbers, reading.as_written);
-            codes = (digits.codes).then(|| digits.changes[0].1.clone());
-            digits.changes.into_iter().for_each(&mut note);
+            if spss.named.get(i) == Some(&true) {
+                codes = cells.iter().find(|c| !empty(c)).cloned();
+            } else {
+                let digits = as_written::digits(&cells, &numbers, reading.as_written);
+                codes = (digits.codes).then(|| digits.changes[0].1.clone());
+                digits.changes.into_iter().for_each(&mut note);
+            }
             match codes {
                 Some(_) => ColumnKind::Text,
                 None => ColumnKind::Numeric,

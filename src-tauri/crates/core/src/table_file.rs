@@ -1,6 +1,7 @@
 //! What a chosen file really is, and where the table inside it begins. A file can carry the wrong
 //! ending, come packed in a zip, have titles above the names of its columns, or have no names at all.
 
+use crate::as_written::Noted;
 use crate::dataset::{file_name, is_missing, Grid, NoResult, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
 use crate::table_heads;
@@ -232,6 +233,8 @@ pub(crate) struct Table {
     pub header: Option<usize>,
     /// Rows at the end that do not look like people. They are still among `rows`.
     pub below: usize,
+    /// What is known of some of its cells before they are read.
+    pub noted: Vec<Noted>,
 }
 
 impl Table {
@@ -264,6 +267,7 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> Co
             rows: grid,
             header: Some(0),
             below: 0,
+            noted: vec![],
         },
         _ => {
             // In a newer version of the file the row can be empty, and the names one lower.
@@ -288,6 +292,7 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> Co
                 rows,
                 header: (!usual).then_some(number),
                 below: 0,
+                noted: vec![],
             }
         }
     };

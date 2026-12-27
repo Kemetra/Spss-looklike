@@ -3,6 +3,7 @@
 //! the person confirms, never by the order of the rows, and nobody is left out without being named.
 //! The rules are in `docs/plans/2026-12-26-several-measurements.md`.
 
+use crate::as_written::Change;
 use crate::data_check::plain;
 use crate::dataset::{
     build_dataset, extension, file_name, ColumnKind, Dataset, SpssLabels, MAX_CELLS, MAX_COLUMNS,
@@ -91,6 +92,8 @@ pub struct TimeFacts {
     pub nameless_total: usize,
     /// People of the other measurements who are not in this one.
     pub missing: usize,
+    /// What is read in another way than it stands in the file.
+    pub changes: Vec<Change>,
 }
 
 /// `rows`: where the person stands in each file, as the spreadsheet counts.
@@ -180,10 +183,11 @@ fn who(text: &str) -> String {
         .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | 'ـ'))
         .collect();
     let text = (text.split_whitespace().collect::<Vec<_>>().join(" ")).to_lowercase();
-    // One file can hold a code as a number, and the other as a text with zeros before it.
-    match text.trim_start_matches('0') {
+    // One file can hold a code as a number, and the other as a text with zeros or a plus before it.
+    let digits = text.strip_prefix('+').unwrap_or(&text);
+    match digits.trim_start_matches('0') {
         "" => text,
-        short if text.bytes().all(|b| b.is_ascii_digit()) => short.to_string(),
+        short if digits.bytes().all(|b| b.is_ascii_digit()) => short.to_string(),
         _ => text,
     }
 }
@@ -698,6 +702,7 @@ fn compute(how: &Combining, files: &[Dataset]) -> CoreResult<Computed> {
                     .collect(),
                 nameless_total: nameless.len(),
                 missing: apart.iter().filter(|p| p.rows[t].is_none()).count(),
+                changes: summary.changes.clone(),
             }
         })
         .collect();
@@ -825,6 +830,7 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
             .collect(),
         header: None,
         below: 0,
+        noted: vec![],
     };
     // A code that is a word in the files stays one.
     let reading = Reading {

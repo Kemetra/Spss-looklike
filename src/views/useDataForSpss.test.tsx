@@ -8,7 +8,7 @@ import type { SpssSaved } from "../types/dataAnalysis";
 import { useDataForSpss } from "./useDataForSpss";
 import type { Notice } from "./useTheses";
 
-const nothing: SpssSaved = { questions: [], answers: [], texts: [], missing: [], sets: [], weightedBy: null, weightLeft: null };
+const nothing: SpssSaved = { questions: [], answers: [], texts: [], missing: [], left: [], sets: [], weightedBy: null, weightLeft: null };
 const save = vi.spyOn(client.api, "saveDataset");
 beforeEach(() => {
   vi.spyOn(client, "pickSaveFileDialog").mockResolvedValue("/T/answers.sav");
@@ -34,16 +34,17 @@ it("only says where the file is when SPSS took everything", async () => {
 });
 
 it("names what SPSS has no room for, and the weight that it will use, and stays until it is read", async () => {
-  save.mockResolvedValue({ questions: ["long one"], answers: [], texts: ["essay"], missing: ["income", "age"], sets: ["$media"], weightedBy: "w", weightLeft: null });
+  save.mockResolvedValue({ questions: ["long one"], answers: [], texts: ["essay"], missing: ["income", "age"], left: ["region"], sets: ["$media"], weightedBy: "w", weightLeft: null });
   for (const locale of ["en", "ar"] as const) {
     const { notice, lines } = await saved(locale);
     expect(notice.warn).toBe(true);
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     expect(lines[1]).toContain("long one");
     expect(lines[2]).toContain("essay");
     expect(lines[3]).toMatch(/income.*age/);
-    expect(lines[4]).toContain("$media");
-    expect(lines[5]).toContain("SPSS");
+    expect(lines[4]).toContain("region");
+    expect(lines[5]).toContain("$media");
+    expect(lines[6]).toContain("SPSS");
   }
   save.mockResolvedValue({ ...nothing, weightLeft: "w" });
   const { notice, lines } = await saved();

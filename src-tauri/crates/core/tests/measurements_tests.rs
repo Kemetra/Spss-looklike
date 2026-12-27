@@ -41,7 +41,8 @@ impl Study {
                 let path = PathBuf::from(t.file.path.as_deref().unwrap());
                 match path.extension().is_some_and(|e| e == "sav") {
                     true => open_sav(&path).unwrap(),
-                    false => load_table_file(&path, t.file.sheet.as_deref(), None, None).unwrap(),
+                    false => load_table_file(&path, t.file.sheet.as_deref(), None, t.file.reading)
+                        .unwrap(),
                 }
             })
             .collect()
@@ -306,6 +307,28 @@ fn a_code_is_the_same_as_a_number_and_as_a_text() {
     let found = study.look();
     assert_eq!(found.keys[0], ["Student ID", "code"]);
     assert_eq!((found.matched, found.apart_total), (4, 1));
+}
+
+#[test]
+fn a_telephone_number_is_the_same_with_a_plus_and_without() {
+    let phones = |plus: &str| -> String {
+        let rows = (1..5).map(|i| format!("{plus}201001234{},{}\n", 100 + i * 77, i % 3));
+        format!("phone,Q1\n{}", rows.collect::<String>())
+    };
+    let mut study = Study::of(&[("before", phones("+")), ("after", phones(""))]);
+    for whole in [false, true] {
+        for time in 0..2 {
+            let reading =
+                serde_json::json!({ "header": null, "decimalComma": false, "asWritten": whole });
+            study.how["times"][time]["reading"] = reading;
+        }
+        let found = study.look();
+        assert_eq!(found.keys[0], ["phone", "phone"]);
+        assert_eq!((found.matched, found.apart_total), (4, 0));
+        // What the reading of a file changes is told of each of them.
+        let told = found.times.iter().map(|t| t.changes.len());
+        assert_eq!(told.collect::<Vec<_>>(), [usize::from(whole), 0]);
+    }
 }
 
 #[test]

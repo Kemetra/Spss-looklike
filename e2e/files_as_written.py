@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Codes, times, merged cells and what an SPSS file says of its columns: kept as they are written, or told. A file for SPSS takes them all along.
 
-Needs R, Playwright for Python, and a debug build of preview_bridge. SHOW=folder keeps the pictures. The files are made up (tests/data/files).
+Needs R with its library foreign, Playwright for Python, and a debug build of preview_bridge. SHOW=folder keeps the pictures. The files are made up (tests/data/files).
 """
 import os
 import re

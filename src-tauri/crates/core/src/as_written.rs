@@ -3,7 +3,7 @@
 //! can (`Reading::as_written`) and says the rest in `DatasetSummary::changes`, so that nothing changes without a
 //! word.
 
-use crate::dataset::{Length, Region};
+use crate::dataset::{cell_text, cell_text_with_time, Odd, Region};
 use crate::table_file::Table;
 use calamine::Data;
 use serde::Serialize;
@@ -33,8 +33,12 @@ pub enum What {
     SameName,
     /// Names of answers such as 1.5, which the app shows as numbers.
     Decimals,
-    /// Text of an SPSS file that holds only numbers is read as numbers.
+    /// Text that holds only numbers is read as numbers: text of an SPSS file, and 1E2.
     Numbers,
+    /// Two codes with one name are one answer, as earlier versions read them.
+    OneAnswer,
+    /// Days and times as earlier versions read them, such as a day without the time beside it.
+    OldTimes,
 }
 
 /// One column in which it happened.
@@ -114,7 +118,7 @@ pub(crate) fn digits(cells: &[String], numbers: &[Option<f64>], keep: bool) -> D
         Some((what, first, 1 + found.count()))
     };
     let as_it_stands = |(c, n): (&str, f64)| {
-        let shortened = is_cut_by_excel(c) || looks_shortened(c);
+        let shortened = is_shortened(c) || looks_shortened(c);
         !(shortened || has_zero(c) || is_phone(c) || loses_digits(c, n))
     };
     // Nearly every column, and a large file has millions of cells.
@@ -124,7 +128,7 @@ pub(crate) fn digits(cells: &[String], numbers: &[Option<f64>], keep: bool) -> D
             changes: vec![],
         };
     }
-    let shortened = count(What::Shortened, &|c, _| is_cut_by_excel(c));
+    let shortened = count(What::Shortened, &|c, _| is_shortened(c));
     let plain = || filled().filter(|(c, _)| is_digits(c));
     let longest = plain().map(|(c, _)| c.chars().count()).max();
     let long_enough = longest.is_some_and(|l| l >= CODE_LETTERS);
@@ -159,19 +163,40 @@ pub(crate) fn digits(cells: &[String], numbers: &[Option<f64>], keep: bool) -> D
     } else {
         changes.extend(count(What::Zeros, &|c, _| has_zero(c)));
         changes.extend(count(What::Digits, &loses_digits));
+        if let Some((cell, number)) = filled().find(|(c, _)| looks_shortened(c)) {
+            let cells = filled().filter(|(c, _)| looks_shortened(c)).count();
+            changes.push((What::Numbers, format!("{cell} = {number}"), cells));
+        }
     }
     Digits { codes, changes }
 }
 
+/// Digits that every program writes when a number has them.
+const ALL_DIGITS: usize = 15;
+
 /// 2.98E+13: at most six digits of a longer number. Excel writes numbers of less than eleven digits in full.
-fn is_cut_by_excel(cell: &str) -> bool {
-    let Some((digits, power)) = cell.split_once("E+") else {
+/// LibreOffice, R and others write fifteen digits or more, and shorten only a number that is longer still.
+fn is_shortened(cell: &str) -> bool {
+    let by_excel = cell.contains("E+");
+    let Some((digits, power)) = cell.split_once("E+").or_else(|| cell.split_once("e+")) else {
         return false;
     };
     let digits = digits.trim_start_matches('-').replace('.', "");
-    (1..=6).contains(&digits.len())
-        && digits.bytes().all(|b| b.is_ascii_digit())
-        && power.parse::<usize>().is_ok_and(|p| p >= 10)
+    let Some(power) = power.parse::<usize>().ok().filter(|_| is_digits(&digits)) else {
+        return false;
+    };
+    let all_that_fit = (ALL_DIGITS..=power).contains(&digits.len());
+    all_that_fit || (by_excel && power >= 10 && digits.len() <= 6)
+}
+
+/// Excel holds 15 digits of a number and writes zeros for the others. Of a longer number that another program
+/// wrote, 9,007,199,254,740,992 is the first one that can have other digits here.
+pub(crate) fn is_rounded(number: f64) -> bool {
+    let written = format!("{:e}", number.abs());
+    let digits = written.split('e').next().unwrap_or_default();
+    let digits = digits.len() - usize::from(digits.contains('.'));
+    let whole = number.abs() < 2f64.powi(53);
+    number.abs() >= SAFE_BELOW && (digits == ALL_DIGITS || (digits > ALL_DIGITS && !whole))
 }
 
 /// Words that count as an empty cell, such as "NA".
@@ -184,6 +209,9 @@ pub(crate) fn words_for_empty(
     Some((What::Empty, first, 1 + found.count()))
 }
 
+/// Something about a column of the table: its place, what is read in another way, an example, and the cells.
+pub(crate) type Noted = (usize, What, String, usize);
+
 /// The places of the people whose cells were merged with the one above or beside them, by column. In a table
 /// that was turned round, `turned` has the column that each row of the file became.
 pub(crate) fn merged(
@@ -191,48 +219,47 @@ pub(crate) fn merged(
     first_column: usize,
     turned: Option<&BTreeMap<usize, usize>>,
     table: &Table,
-) -> Vec<Change> {
+) -> Vec<Noted> {
+    let width = table.rows.iter().map(|(_, r)| r.len()).max().unwrap_or(0);
     let mut found: BTreeMap<usize, (String, usize)> = BTreeMap::new();
     let place = |row: u32| table.rows.partition_point(|(n, _)| *n <= row as usize);
     for [top, left, bottom, right] in regions {
-        let (first, last, column, columns) = match turned {
+        // The people and the columns that the region covers. A damaged file can name the last cell first.
+        let (first, last, columns) = match turned {
             None => {
-                let columns = right.saturating_sub(*left) as usize + 1;
-                (
-                    top,
-                    bottom,
-                    (*left as usize).checked_sub(first_column),
-                    columns,
-                )
+                let columns = *left as usize..*right as usize + 1;
+                let from = columns.start.checked_sub(first_column);
+                let end = columns.end.saturating_sub(first_column);
+                (top, bottom, from.map(|from| from..end.min(width)))
             }
             Some(turned) => {
                 let rows = *top as usize + 1..(*bottom as usize + 2).max(*top as usize + 1);
                 let mut columns = turned.range(rows).map(|(_, column)| *column);
-                let column = columns.next();
-                let last = columns.next_back().or(column).unwrap_or_default();
-                (left, right, column, 1 + last - column.unwrap_or(last))
+                let from = columns.next();
+                let last = columns.next_back().or(from).unwrap_or_default();
+                (left, right, from.map(|from| from..last + 1))
             }
         };
-        let Some(column) = column else {
+        let Some(columns) = columns.filter(|c| !c.is_empty()) else {
             continue;
         };
-        // A damaged file can name the last cell first.
-        let people = place(last.saturating_add(1)).saturating_sub(place(*first));
+        let (above, end) = (place(*first), place(last.saturating_add(1)));
         // The first cell has the value, unless it stands above the people.
-        let begins = place(first.saturating_add(1)) - place(*first);
-        let empty = (people * columns).saturating_sub(begins);
+        let value = place(first.saturating_add(1)) > above;
+        let is_empty =
+            |row: &(usize, Vec<String>)| row.1.get(columns.start).is_none_or(String::is_empty);
+        if value && is_empty(&table.rows[above]) {
+            continue;
+        }
+        let empty = end.saturating_sub(above) * columns.len();
+        let empty = empty.saturating_sub(usize::from(value));
         if empty > 0 {
             let cells = |row: u32, column: u32| format!("{}{}", letters(column), row + 1);
             let example = format!("{}:{}", cells(*top, *left), cells(*bottom, *right));
-            found.entry(column).or_insert((example, 0)).1 += empty;
+            found.entry(columns.start).or_insert((example, 0)).1 += empty;
         }
     }
-    let about = |(column, (example, cells))| Change {
-        what: What::Merged,
-        column: table.name_of(column),
-        example,
-        cells,
-    };
+    let about = |(column, (example, cells))| (column, What::Merged, example, cells);
     found.into_iter().map(about).collect()
 }
 
@@ -245,55 +272,89 @@ fn letters(column: u32) -> String {
     }
 }
 
-/// The columns of the people that hold lengths of time.
-pub(crate) fn lengths(lengths: &[Length], table: &Table) -> Vec<Change> {
-    let mut found: BTreeMap<usize, (String, usize)> = BTreeMap::new();
-    for (row, column, days) in lengths {
-        if table.rows.binary_search_by_key(row, |(n, _)| *n).is_ok() {
-            let seconds = (days * 86_400.0).round() as i64;
-            let example = || crate::spss_file::clock(seconds.saturating_mul(1_000_000));
-            found.entry(*column).or_insert_with(|| (example(), 0)).1 += 1;
+/// What is read in another way of a cell that Excel holds as a number.
+pub(crate) fn odd(cell: &Data, whole_times: bool) -> Option<(What, f64)> {
+    match cell {
+        Data::DateTime(d) if !d.is_datetime() => Some((What::Days, d.as_f64())),
+        Data::DateTime(d) => {
+            let left = !whole_times && time_text(cell)? != cell_text(cell);
+            left.then(|| (What::OldTimes, d.as_f64()))
+        }
+        Data::Float(number) => is_rounded(*number).then_some((What::Digits, *number)),
+        _ => None,
+    }
+}
+
+/// These cells by the columns of the people.
+pub(crate) fn odd_cells(cells: &[Odd], table: &Table) -> Vec<Noted> {
+    let mut found: BTreeMap<(usize, What), (String, usize)> = BTreeMap::new();
+    for (row, column, what, number) in cells {
+        if let Ok(at) = table.rows.binary_search_by_key(row, |(n, _)| *n) {
+            let example = || match what {
+                What::Days => {
+                    let seconds = (number * 86_400.0).round() as i64;
+                    crate::spss_file::clock(seconds.saturating_mul(1_000_000))
+                }
+                _ => table.rows[at].1.get(*column).cloned().unwrap_or_default(),
+            };
+            let entry = found.entry((*column, *what));
+            entry.or_insert_with(|| (example(), 0)).1 += 1;
         }
     }
-    let about = |(column, (example, cells))| Change {
-        what: What::Days,
-        column: table.name_of(column),
-        example,
-        cells,
-    };
+    let about = |((column, what), (example, cells))| (column, what, example, cells);
     found.into_iter().map(about).collect()
 }
 
-/// The time of the day, or the length of time, that an OpenDocument file writes as PT10H30M00S.
+/// The time of the day, or the length of time, that an OpenDocument file writes as PT10H30M00.5S.
 fn clock(iso: &str) -> Option<String> {
+    let (sign, iso) = match iso.strip_prefix('-') {
+        Some(rest) => (-1, rest),
+        None => (1, iso),
+    };
     let (hours, rest) = iso.strip_prefix("PT")?.split_once('H')?;
     let (minutes, rest) = rest.split_once('M')?;
-    let seconds = rest.strip_suffix('S')?.split(['.', ',']).next()?;
-    let number = |text: &str| text.parse::<u32>().ok();
-    let (h, m, s) = (number(hours)?, number(minutes)?, number(seconds)?);
-    Some(format!("{h:02}:{m:02}:{s:02}"))
+    let seconds = rest.strip_suffix('S')?.replace(',', ".");
+    let number = |text: &str| text.parse::<u32>().ok().map(i64::from);
+    let (h, m, s) = (
+        number(hours)?,
+        number(minutes)?,
+        seconds.parse::<f64>().ok()?,
+    );
+    // Excel holds thousandths of a second, and all kinds of files say the same here.
+    let parts = (0.0..=60.0)
+        .contains(&s)
+        .then(|| (s * 1000.0).round() as i64)?;
+    let micros = ((h * 60 + m) * 60_000 + parts) * 1000;
+    Some(crate::spss_file::clock(sign * micros))
 }
 
 /// 2024-03-01T10:30:15 as a person writes it. At midnight only the day is left.
 fn moment(iso: &str) -> Option<String> {
     let (day, time) = iso.split_once('T')?;
-    let time = time.split(['.', ',', 'Z', '+']).next()?;
-    let time = if time.len() == 5 {
-        format!("{time}:00")
-    } else {
-        time.to_string()
-    };
-    let fits = time.len() == 8 && time.split(':').all(|p| p.parse::<u8>().is_ok());
-    fits.then(|| match time.as_str() {
-        "00:00:00" => day.to_string(),
-        _ => format!("{day} {time}"),
-    })
+    let time = time.split(['Z', '+']).next()?;
+    let (hours, rest) = time.split_once(':')?;
+    let (minutes, seconds) = rest.split_once(':').unwrap_or((rest, "0"));
+    match clock(&format!("PT{hours}H{minutes}M{seconds}S"))?.as_str() {
+        "00:00:00" => Some(day.to_string()),
+        time => Some(format!("{day} {time}")),
+    }
 }
 
 /// The text of a cell that holds a day or a time, with everything that the file says. `None` for the others.
 pub(crate) fn time_text(cell: &Data) -> Option<String> {
     match cell {
-        Data::DateTime(_) => Some(crate::dataset::cell_text_with_time(cell)),
+        Data::DateTime(d) => Some(match d.to_ymd_hms_milli() {
+            (.., 0) => cell_text_with_time(cell),
+            _ if !d.is_datetime() => cell_text(cell),
+            (year, month, day, h, m, s, milli) => {
+                let time = format!("{h:02}:{m:02}:{s:02}.{milli:03}");
+                let time = time.trim_end_matches('0');
+                match d.as_f64() < 1.0 {
+                    true => time.to_string(),
+                    false => format!("{year:04}-{month:02}-{day:02} {time}"),
+                }
+            }
+        }),
         Data::DateTimeIso(iso) => moment(iso),
         Data::DurationIso(iso) => clock(iso),
         _ => None,

@@ -57,6 +57,8 @@ pub struct FromSpss {
     meta: SpssMetadata,
     /// Its texts have to be read with Arabic letters.
     arabic: bool,
+    /// Codes keep the spaces before them.
+    as_written: bool,
     /// By the key of the column.
     columns: BTreeMap<String, Own>,
 }
@@ -86,6 +88,19 @@ impl FromSpss {
     fn text(&self, text: &str) -> String {
         let arabic = self.arabic.then(|| as_arabic(text)).flatten();
         arabic.unwrap_or_else(|| text.to_string())
+    }
+
+    fn code(&self, code: &str) -> String {
+        self.text(plain(code, self.as_written))
+    }
+}
+
+/// SPSS fills a text up with spaces at its end. Those before it can tell two codes apart, which earlier versions
+/// passed over.
+fn plain(code: &str, as_written: bool) -> &str {
+    match as_written {
+        true => code.trim_end(),
+        false => code.trim(),
     }
 }
 
@@ -146,13 +161,26 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                     shown: shown.unwrap_or(format.to_packed()),
                 }),
         };
+        if let (Some(kind), Some(numbers), false) = (kind, numbers, reading.as_written) {
+            let numbers = numbers.iter().flatten().filter(|v| v.is_finite());
+            let other = |v: &f64| {
+                let before = day_before(kind, *v);
+                before.is_none() || before != time_text(kind, *v)
+            };
+            let mut others = numbers.filter(other);
+            if let Some(first) = others.next() {
+                let example = day_before(kind, first).unwrap_or_else(|| first.to_string());
+                note(What::OldTimes, example, 1 + others.count());
+            }
+        }
         // Words such as "NA", which count as empty cells too.
         let mut unsaid = vec![];
         let cells = cells(array, missing, kind, reading.as_written).ok_or_else(unreadable)?;
         for (number, (row, cell)) in rows.iter_mut().zip(cells).enumerate() {
             row.push(match cell {
                 Cell::Said(cell) => {
-                    if !cell.is_empty() && (is_missing(&cell) || is_no_number(&cell)) {
+                    let said = cell.trim();
+                    if !said.is_empty() && (is_missing(said) || is_no_number(said)) {
                         unsaid.push((number, cell.clone()));
                     }
                     text += cell.len();
@@ -184,11 +212,17 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                 }
                 Value::Numeric(v) => decimals.push(format!("{v} = {text}")),
                 Value::String(code) if !text.is_empty() => {
-                    words.insert(code.trim().to_string(), text.to_string());
+                    let code = plain(code, reading.as_written);
+                    // For a column of such codes that is read as numbers.
+                    if let Some(number) = code.trim().parse().ok().filter(|_| reading.as_written) {
+                        answers.insert(number, text.to_string());
+                    }
+                    words.insert(code.to_string(), text.to_string());
                 }
                 _ => {}
             }
         }
+        let mut named = false;
         if let Some(first) = decimals.first() {
             note(What::Decimals, first.clone(), decimals.len());
         }
@@ -201,6 +235,19 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                 words = apart;
                 let cells = cells().filter(|c| same.contains(*c)).count();
                 note(What::SameName, words[first].clone(), cells);
+            } else if !same.is_empty() {
+                let name = |code: &String| without_marks(words.get(code).unwrap_or(code));
+                let codes: BTreeSet<&String> = cells().filter(|c| !c.is_empty()).collect();
+                let mut once = BTreeSet::new();
+                let twice = codes
+                    .into_iter()
+                    .map(name)
+                    .filter(|n| !once.insert(n.clone()));
+                let twice: BTreeSet<String> = twice.collect();
+                if let Some(first) = twice.first() {
+                    let cells = cells().filter(|c| twice.contains(&name(c))).count();
+                    note(What::OneAnswer, first.clone(), cells);
+                }
             }
             for (number, cell) in (rows.iter_mut().filter_map(|row| row.last_mut())).enumerate() {
                 // An empty text can have a name such as "Not asked". A code that counts as empty is not that.
@@ -218,6 +265,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                         return Err(CoreError::data("file_unpacks_too_large", ""));
                     }
                     let code = std::mem::replace(cell, label.clone());
+                    named |= reading.as_written && *label != code.trim();
                     if is_missing(label) {
                         unsaid.push((number, code));
                     }
@@ -230,6 +278,19 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         if text > MAX_TEXT_BYTES {
             return Err(CoreError::data("file_unpacks_too_large", ""));
         }
+        // A space before a text counts only where the text without it is a code with a name.
+        let mut spaced = rows.iter_mut().filter_map(|row| row.last_mut());
+        let mut spaced = spaced.by_ref().filter(|c| c.starts_with(' ')).peekable();
+        if spaced.peek().is_some() {
+            let codes: BTreeSet<&String> = own.codes.values().collect();
+            for cell in spaced {
+                let short = cell.trim().to_string();
+                if !codes.contains(&short) {
+                    *cell = short;
+                }
+            }
+        }
+        labels.named.push(named);
         labels.values.push(answers);
         own.hidden.append(&mut unsaid);
         own.hidden.sort();
@@ -265,6 +326,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     let mut spss = FromSpss {
         meta,
         arabic: reading.arabic_letters,
+        as_written: reading.as_written,
         columns: BTreeMap::new(),
     };
     for (i, mut own) in columns.into_iter().enumerate() {
@@ -295,7 +357,9 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     for (i, field) in batch.schema().fields().iter().enumerate() {
         let format = spss.meta.format(field.name()).unwrap_or_default();
         let about = &data.summary.columns[i];
-        if is_text(format) && about.kind == ColumnKind::Numeric && about.valid > 0 {
+        let told = |c: &Change| c.what == What::Numbers && c.column == about.name;
+        let is_numbers = about.kind == ColumnKind::Numeric && about.valid > 0;
+        if is_text(format) && is_numbers && !changes.iter().any(told) {
             let first = data.columns[i].values.iter().flatten().next();
             changes.push(Change {
                 what: What::Numbers,
@@ -669,9 +733,9 @@ fn cells<'a>(
     let texts = array.as_string_view_opt()?;
     Some(Box::new(texts.iter().map(move |text| {
         // A long text can end in the middle of a letter.
-        let text = text.unwrap_or_default().trim_end_matches('\u{fffd}').trim();
-        let declared =
-            |m: &MissingSpec| matches!(m, MissingSpec::StringValue(s) if s.trim() == text);
+        let text = text.unwrap_or_default().trim_end_matches('\u{fffd}');
+        let text = plain(text, as_written);
+        let declared = |m: &MissingSpec| matches!(m, MissingSpec::StringValue(s) if plain(s, as_written) == text);
         match !text.is_empty() && specs.iter().any(declared) {
             true => Cell::Missing(text.to_string()),
             false => Cell::Said(text.to_string()),
@@ -681,6 +745,7 @@ fn cells<'a>(
 
 const DAY: f64 = 86_400.0;
 const MOMENT: &str = "%Y-%m-%d %H:%M:%S%.f";
+const MINUTE: &str = "%Y-%m-%d %H:%M";
 
 /// A day or a time as a person writes it. A time that SPSS hides behind a day stands beside it. `None` for a
 /// number that is none.
@@ -872,6 +937,13 @@ fn seconds(cells: &[&str], before: Option<&str>) -> Option<(Vec<Option<f64>>, i3
             .flatten()
             .map(|m| m as f64 / 1e6)
     };
+    // Many programs leave the seconds out.
+    let minute = |cell: &str| {
+        let moment = NaiveDateTime::parse_from_str(cell, MINUTE).ok()?;
+        let since = moment - first_day.and_hms_opt(0, 0, 0)?;
+        let same = moment.date() > first_day && moment.format(MINUTE).to_string() == cell;
+        same.then(|| since.num_seconds() as f64)
+    };
     let time = |cell: &str| {
         let (negative, plain) = match cell.strip_prefix('-') {
             Some(rest) => (true, rest),
@@ -889,7 +961,8 @@ fn seconds(cells: &[&str], before: Option<&str>) -> Option<(Vec<Option<f64>>, i3
         let rest = m * 60_000_000 + (s * 1e6).round() as i64;
         let micros = h.checked_mul(3_600_000_000)?.checked_add(rest)?;
         let micros = if negative { -micros } else { micros };
-        (parts.next().is_none() && clock(micros) == cell).then(|| micros as f64 / 1e6)
+        let same = parts.next().is_none() && clock(micros) == cell;
+        same.then_some(micros as f64 / 1e6)
     };
     let all = |read: &dyn Fn(&str) -> Option<f64>| -> Option<Vec<Option<f64>>> {
         let numbers = cells.iter().map(|c| match c.is_empty() {
@@ -917,6 +990,8 @@ fn seconds(cells: &[&str], before: Option<&str>) -> Option<(Vec<Option<f64>>, i3
     } else if let Some(moments) = all(&|c| moment(c).or_else(|| day(c))) {
         let format = shows(&["DATETIME", "YMDHMS"]).filter(|_| parts == 0);
         (moments, format.unwrap_or(shown("DATETIME", 20)))
+    } else if let Some(minutes) = all(&|c| minute(c).or_else(|| day(c))) {
+        (minutes, "DATETIME17".into())
     } else {
         let times = all(&time)?;
         let longest = cells.iter().filter_map(|c| c.split('.').next());
@@ -944,6 +1019,9 @@ pub struct SpssSaved {
     /// They have more codes for "no answer" than SPSS can declare, or longer ones, so some of these are empty
     /// cells now.
     pub missing: Vec<String>,
+    /// The codes of their answers, the names of these, or what was declared as "no answer" are not all in the new
+    /// file, because the app reads the column in another way, or the person mended it.
+    pub left: Vec<String>,
     /// Questions with several answers whose columns are not all there any more.
     pub sets: Vec<String>,
     /// SPSS counts people by this column as soon as it opens the file, as it did in the file before.
@@ -989,6 +1067,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             Mend::Numbers { column, .. } | Mend::Same { column, .. } => column == key,
         })
     };
+    let mut befores = Vec::with_capacity(names.len());
     // By the name in the file before: the name in the new one.
     let mut still: BTreeMap<&str, &str> = BTreeMap::new();
     for (i, name) in names.iter().enumerate() {
@@ -1009,6 +1088,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
         let key = place.as_ref().map(|(key, _)| key.as_str());
         let mended = key.is_some_and(is_mended);
         let own = (key.zip(spss)).and_then(|(key, s)| Some((s, s.columns.get(key)?)));
+        befores.push(own);
         let format = own.and_then(|(s, own)| s.meta.format(&own.name));
         let was_text = format.is_some_and(is_text);
         if let Some((s, own)) = own {
@@ -1057,7 +1137,6 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
         let before: Vec<MissingSpec> = before.collect();
         let all = before.len() == declared.len();
         let (specs, fit) = missing_specs(before, &marked);
-        let has_room = fit && all;
         let is_code = |code: &f64| is_declared(&specs, *code);
         // The names of the answers of a column of numbers as the file has them.
         let named = |wanted: &dyn Fn(f64) -> bool| -> Vec<(f64, String)> {
@@ -1116,7 +1195,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             added.shown.push((arrays.len(), shown));
             let width = u32::from(shown.to_be_bytes()[2]);
             (meta.variable_display_widths.entry(name.clone())).or_insert(width);
-            if !has_room {
+            if !fit {
                 saved.missing.push(about.name.clone());
             }
             if !specs.is_empty() {
@@ -1142,7 +1221,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             let mut missing_texts = vec![];
             if let Some((s, own)) = own.filter(|_| was_text && !mended) {
                 let codes = declared.iter().filter_map(|m| match m {
-                    MissingSpec::StringValue(code) => Some(s.text(code.trim())),
+                    MissingSpec::StringValue(code) => Some(s.code(code)),
                     _ => None,
                 });
                 let (fit, long): (Vec<_>, Vec<_>) = codes.partition(|c| c.len() <= MISSING_BYTES);
@@ -1165,7 +1244,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
                 let labels: Vec<(Value, String)> = labels
                     .filter_map(|(code, text)| match code {
                         Value::String(code) if !own.codes.is_empty() => {
-                            Some((Value::String(s.text(code.trim())), s.text(text.trim())))
+                            Some((Value::String(s.code(code)), s.text(text.trim())))
                         }
                         _ => None,
                     })
@@ -1185,7 +1264,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
                         .insert(name.clone(), labels.collect());
                 }
             } else if !declared.is_empty() {
-                saved.missing.push(about.name.clone());
+                saved.left.push(about.name.clone());
             }
             for cell in &mut cells {
                 *cell = short(cell, TEXT_BYTES, &about.name, &mut saved.texts);
@@ -1207,8 +1286,10 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             continue;
         }
 
-        if !has_room {
+        if !fit {
             saved.missing.push(about.name.clone());
+        } else if !all {
+            saved.left.push(about.name.clone());
         }
         let mut values = column.values.clone();
         if let Some(rows) = rows.filter(|_| !specs.is_empty()) {
@@ -1269,9 +1350,17 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
         }
         arrays.push((name.clone(), Arc::new(Float64Array::from(values))));
     }
+    for ((about, name), before) in data.summary.columns.iter().zip(&names).zip(befores) {
+        let all = before.is_none_or(|(s, own)| has_names(s, own, &meta, name));
+        if !all && !saved.left.contains(&about.name) {
+            saved.left.push(about.name.clone());
+        }
+    }
     if let Some(s) = spss {
         about_file(s, &still, &mut meta, &mut saved);
+        // A weight of 1 for everybody makes no difference.
         saved.weighted_by = (meta.weight_variable.as_ref())
+            .filter(|_| data.summary.weighted_by.is_some())
             .and_then(|weight| names.iter().position(|n| n == weight))
             .map(|i| data.summary.columns[i].name.clone());
         let left = data.summary.weighted_by.clone();
@@ -1339,6 +1428,26 @@ impl Added {
         }
         Some(bytes)
     }
+}
+
+/// Whether the names that the file before had for the codes of a column are all in the new file.
+fn has_names(before: &FromSpss, own: &Own, meta: &SpssMetadata, name: &str) -> bool {
+    let now = meta.value_labels(name);
+    let names = before.meta.value_labels(&own.name).into_iter().flatten();
+    let mut names = names.filter(|(_, text)| !text.trim().is_empty());
+    names.all(|(code, text)| {
+        let code = match code {
+            Value::String(code) => Value::String(before.code(code)),
+            number => number.clone(),
+        };
+        // A text that is read as a number.
+        let number = || match &code {
+            Value::String(code) => Some(Value::Numeric(code.trim().parse().ok()?)),
+            Value::Numeric(_) => None,
+        };
+        let now = now.and_then(|now| now.get(&code).or_else(|| now.get(&number()?)));
+        now.is_some_and(|now| before.text(text.trim()).starts_with(now.as_str()))
+    })
 }
 
 /// What the file before said about all of its columns together. `still`: their names now.

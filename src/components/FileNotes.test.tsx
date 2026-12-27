@@ -202,12 +202,15 @@ it("says the same under the open data in one line, which is open when something 
   // The codes stand among the things to check, with a way to make numbers of them.
   expect(quiet.textContent).not.toContain("007");
   expect(note([empty, { what: "digits", column: "n", example: "12345678901234567", cells: 1 }])!.open).toBe(true);
+  // Each column that loses something is named, however many there are.
+  const lost = ["n1", "n2", "n3", "n4", "n5"].map((column): Change => ({ what: "digits", column, example: "12345678901234567", cells: 1 }));
+  for (const { column } of lost) expect(note(lost)!.textContent).toContain(column);
   expect(note([codes])).toBeNull();
   expect(note()).toBeNull();
 });
 
 it("has words for every kind of change in both languages", () => {
-  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers"] as const;
+  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers", "one_answer", "old_times"] as const;
   for (const locale of ["ar", "en"]) {
     localStorage.setItem("thesis-studio-locale", locale);
     show({}, null, [], kinds.map((what) => ({ what, column: `c_${what}`, example: "1", cells: 1 })));

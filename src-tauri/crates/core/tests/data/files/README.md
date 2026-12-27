@@ -5,7 +5,7 @@ Read by `faithful_files_tests.rs` and `e2e/files_as_written.py`. What is kept of
 | File | What is in it | Made by |
 |---|---|---|
 | `study.sav` | Labels, missing codes, formats, roles, a weight, notes, a set of answers, Arabic | `pspp study.sps` (PSPP 2.0.0) |
-| `tables.xlsx` | Codes with zeros, a card number, days, times, lengths of time, percent, money, merged cells, `NA` | `python3 tables.py` (openpyxl) |
+| `tables.xlsx` | Codes with zeros, a card number, days, times, thousandths of a second, lengths of time, percent, money, merged cells, `NA` | `python3 tables.py` (openpyxl) |
 | `tables.xls`, `tables.ods` | The same | `soffice --headless --convert-to xls tables.xlsx`, and `ods` (LibreOffice 24.2) |
 
 A new file has another time inside it. The tests look at what the files say, not at their bytes.

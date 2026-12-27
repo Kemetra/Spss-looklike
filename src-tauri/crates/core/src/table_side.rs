@@ -72,11 +72,11 @@ pub(crate) fn turn_cells(cells: &mut Cells, columns: &BTreeMap<usize, usize>) {
         Some(NoResult { row, column, error })
     });
     let no_result = no_result.collect();
-    let lengths = cells.lengths.iter().filter_map(|(row, column, days)| {
+    let odd = cells.odd.iter().filter_map(|(row, column, what, number)| {
         let (row, column) = place(*row, *column)?;
-        Some((row, column, *days))
+        Some((row, column, *what, *number))
     });
-    cells.lengths = lengths.collect();
+    cells.odd = odd.collect();
     cells.no_result = no_result;
     cells.grid = turn(&cells.grid, cells.first_column);
     // The rows of the file are questions now, and an empty question shows by itself.

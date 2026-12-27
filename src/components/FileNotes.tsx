@@ -16,7 +16,7 @@ type Look = NonNullable<Session["look"]>;
 /** So many columns with formulas and no result are named. */
 const NAMED = 3;
 /** What is lost in the file itself, or for good, comes first. */
-const CHANGES: ChangeKind[] = [...LOST, "codes", "zeros", "empty", "missing", "same_name", "days", "numbers", "decimals"];
+const CHANGES: ChangeKind[] = [...LOST, "codes", "zeros", "empty", "missing", "same_name", "one_answer", "days", "old_times", "numbers", "decimals"];
 /** How many cells it is says more than how one of them is written. */
 const COUNTED: ChangeKind[] = ["empty", "merged", "missing"];
 /** Other names can be long again, so they are made short where that says enough. */
@@ -75,8 +75,10 @@ export const ChangesNote: React.FC<{ changes?: Change[]; quiet?: boolean }> = ({
   const found = CHANGES.map((what) => ({ what, columns: changes.filter((c) => c.what === what) })).filter((c) => c.columns.length > 0);
   if (found.length === 0) return null;
   const listOf = (what: ChangeKind, columns: Change[]) => {
-    const named = columns.slice(0, NAMED).map((c) => t.changedColumn(isolated(c.column, locale), isolated(c.example, locale), COUNTED.includes(what) ? c.cells : null));
-    const others = columns.length - NAMED;
+    // Of what is lost, each column needs the person.
+    const most = LOST.includes(what) ? columns.length : NAMED;
+    const named = columns.slice(0, most).map((c) => t.changedColumn(isolated(c.column, locale), isolated(c.example, locale), COUNTED.includes(what) ? c.cells : null));
+    const others = columns.length - most;
     return [...named, ...(others > 0 ? [t.moreColumns(others)] : [])].join(locale === "ar" ? "، " : ", ");
   };
   const list = (

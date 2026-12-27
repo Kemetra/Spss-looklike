@@ -8,7 +8,7 @@ import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useTheses } from "./useTheses";
 import { isolated } from "../i18n/direction";
 
-const LEFT = ["questions", "answers", "texts", "missing", "sets"] as const satisfies (keyof SpssSaved)[];
+const LEFT = ["questions", "answers", "texts", "missing", "left", "sets"] as const satisfies (keyof SpssSaved)[];
 
 /** Saving the open data as a file for SPSS, with the columns that were prepared. The person's own file stays as it is. */
 export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnalysis>, { setNotice }: ReturnType<typeof useTheses>) {
