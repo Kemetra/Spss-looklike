@@ -18,3 +18,5 @@
 .r-steps span { max-width: 75ch; color: var(--text-secondary); font-size: var(--text-sm); }
 .r-steps .r-get { grid-column: 2; margin-top: var(--sp-2); }
 .r-address { user-select: all; overflow-wrap: anywhere; }
+.r-setup h3 { margin: 0; font-size: var(--text-md); }
+.r-auto > span { max-width: 75ch; }

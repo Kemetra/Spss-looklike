@@ -240,6 +240,16 @@ describe("PLS-SEM report", () => {
     expect(words(0.95, 0.72)).not.toContain("are different from one another: every");
   });
 
+  it("says why a limit of the fit in samples is missing", () => {
+    const words = (high: number | null, locale: "ar" | "en") => {
+      const fit = table("pls_fit_boot", "d_g", ["b", "boot_mean", "high_95"], [cells("saturated", [], [1.0, 1.4, high as number])]);
+      return buildReport({ ...pls(0.8, 0.5), printout: [fit] }, locale, true).printout!.notes.join(" ");
+    };
+    expect(words(null, "en")).toContain("an average or a limit that rests on these samples is left out");
+    expect(words(null, "ar")).toContain("لا نهاية لقيمة d_G");
+    expect(words(2.1, "en")).not.toContain("is left out");
+  });
+
   it("lets HTMT2 speak where it says something else than HTMT", () => {
     const none = null as unknown as number;
     const report = (first: number, second: number | null, high: number | null) => {

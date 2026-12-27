@@ -47,6 +47,10 @@ describe("a file under another name", () => {
     const ordered = { header: null, decimalComma: false, answerOrder: 1 };
     expect(readingOf(session("/a.csv"), { ...seen(NAMES), reading: ordered })?.answerOrder).toBeUndefined();
     expect(readingOf(session("/a.csv", { reading: ordered }), seen(NAMES))?.answerOrder).toBe(1);
+    // And by whether a code such as 007 was a word or the number 7.
+    const written = { header: null, decimalComma: false, asWritten: true };
+    expect(readingOf(session("/a.csv"), { ...seen(NAMES), reading: written })?.asWritten).toBeUndefined();
+    expect(readingOf(session("/a.csv", { reading: written }), seen(NAMES))?.asWritten).toBe(true);
   });
 
   it("is recognised by the names in an SPSS file, whatever its columns are called on the page", () => {

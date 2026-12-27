@@ -14,7 +14,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
 3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تثبيت أي شيء آخر: كل ما يحسب به البرنامج موجود داخل الملف، ولهذا حجمه كبير ويستغرق التثبيت بضع دقائق.
 4. افتح البرنامج، وهو جاهز للعمل. لا تحتاج إلى تنزيل R ولا إلى معرفته.
-5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار. ولو ظهرت الأسماء خطأ بعد الفتح، اضغط **أسماء الأعمدة غير صحيحة؟**. ولو كان كل سؤال في ملفك مكتوبًا في صف وكل شخص في عمود، فاضغط **اقلب الجدول**، وملفك يبقى كما هو. ولو كان في عمود الأرقام كلام مثل «30 سنة»، أو كُتبت إجابة واحدة بأكثر من شكل، فستجد حلها في **راجع البيانات** من دون أن يتغير ملفك. وهناك أيضًا ينبهك البرنامج إلى صفوف المجموع والمتوسط التي تحت الجدول، والصفوف المخفية في Excel، والشخص المسجّل مرتين. والأسئلة الطويلة التي تأتي من Google Forms تأخذ أسماء قصيرة، ويمكنك إعادتها كاملة بزر واحد. ولو لم تعرف أي تحليل يناسبك، فابدأ من **أي تحليل أحتاج؟**.
+5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار. ولو ظهرت الأسماء خطأ بعد الفتح، اضغط **أسماء الأعمدة غير صحيحة؟**. ولو كان كل سؤال في ملفك مكتوبًا في صف وكل شخص في عمود، فاضغط **اقلب الجدول**، وملفك يبقى كما هو. ولو كان في عمود الأرقام كلام مثل «30 سنة»، أو كُتبت إجابة واحدة بأكثر من شكل، فستجد حلها في **راجع البيانات** من دون أن يتغير ملفك. وهناك أيضًا ينبهك البرنامج إلى صفوف المجموع والمتوسط التي تحت الجدول، والصفوف المخفية في Excel، والشخص المسجّل مرتين. والأسئلة الطويلة التي تأتي من Google Forms تأخذ أسماء قصيرة، ويمكنك إعادتها كاملة بزر واحد. والأكواد مثل 007 وأرقام الهواتف تبقى كما هي مكتوبة، وما لا يستطيع البرنامج أن يقرأه كما هو، كالخانات المدمجة، يخبرك به قبل أن تستخدم الملف. ولو لم تعرف أي تحليل يناسبك، فابدأ من **أي تحليل أحتاج؟**.
 6. اختر الأسئلة واضغط **شغّل التحليل**. في التحليلات البسيطة تكمل جملة مثل «هل توجد فروق في … حسب …؟»، فتظهر النتيجة تحتها، وباقي الاختيارات تحت زر **الاختيارات**. وفي غيرها تظهر النتيجة بجانب الاختيارات.
 7. اضغط **احفظ في Word** واختر مكان الملف.
 8. افتح قائمة **ملف** فوق واضغط **احفظ الرسالة**، واكتب اسمًا لرسالتك. كل رسالة ملف وحدها، والقائمة نفسها تفتح رسالة أخرى أو تبدأ واحدة جديدة.
@@ -23,7 +23,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 11. لو كليتك تطلب شكلًا معينًا، افتح **ملف** ثم **إعدادات هذه الرسالة**، واختر شكل الجداول وعدد الأرقام بعد العلامة والنجوم. الاختيارات تُحفظ مع هذه الرسالة وحدها.
 12. لو وصلتك ردود جديدة بعد أن كتبت النتائج، احفظ ملف البيانات في مكانه وبنفس الاسم. ينبهك البرنامج وحده، ويقول أي نتيجة أصبحت قديمة. اضغط **افتح النسخة الجديدة**، راجع الإجابات الجديدة، ثم اضغط **أعد الحساب**. الأرقام القديمة تبقى محفوظة مع كل نتيجة، ويقول لك البرنامج لو تغيّر القرار في أي فرض. ولو نزل الملف الجديد باسم آخر، افتحه كأي ملف، واضغط **نعم، نسخة أحدث** عندما يسألك البرنامج.
 13. لو دراستك فيها قياس قبل وقياس بعد، افتح الملف الأول وكوّن محاوره، ثم افتح الملف الثاني واضغط **نفس الأشخاص في قياس آخر**. أكّد العمود الذي يبيّن من هو كل شخص، مثل الكود. تعرض الصفحة بالاسم كل من هو غير موجود في أحد الملفين أو مكرر فيه. اضغط **احفظ الملف الجديد وافتحه**، ثم **قارن بين القياسات**. ويبقى ملفاك كما هما.
-14. لو عندك ملف SPSS (بامتداد `sav`) من دراسة سابقة، افتحه مثل أي ملف. تظهر الأسئلة نفسها كأسماء للأعمدة. ولو فيه درجات محسوبة من قبل، اضغط **كوّن المحاور** وراجع ما وجده البرنامج وخذ الدرجات كمحاور. وينبهك البرنامج لو كانت في درجة قديمة غلطة، ولو كان SPSS قد ترك بعض الأشخاص خارج الحساب.
+14. لو عندك ملف SPSS (بامتداد `sav`) من دراسة سابقة، افتحه مثل أي ملف. تظهر الأسئلة نفسها كأسماء للأعمدة. ولو فيه درجات محسوبة من قبل، اضغط **كوّن المحاور** وراجع ما وجده البرنامج وخذ الدرجات كمحاور. وينبهك البرنامج لو كانت في درجة قديمة غلطة، ولو كان SPSS قد ترك بعض الأشخاص خارج الحساب. ولو أردت أن ترجع إلى SPSS بعد تجهيز بياناتك، افتح **بياناتي** واضغط **احفظ البيانات بصيغة SPSS**. يبقى في الملف الجديد وصف الأسئلة وأسماء الإجابات والأكواد المفقودة كما كانت، ويقول لك البرنامج لو لم يتسع SPSS لشيء.
 
 ![السؤال جملة، وتحتها النتيجة بأرقام خيالية](pictures/question-ar.png)
 
@@ -41,7 +41,7 @@ The first row has the **File** menu, the name of your thesis, the data file, **A
 2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
 3. Choose the language and press **Next** until the end. Installing needs no internet and no other program: R, which calculates, the libraries that scripts use most, and WebView2, the part of Windows that shows the window, are inside the file. That is why the file is large and installing takes a few minutes.
 4. Open the app. It is ready to work, and you never need to open R or know about it.
-5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide. If the names are wrong after opening, press **Column names wrong?**. If each question stands in a row of your file and each person in a column, press **Turn the table round**, and your file stays as it is. Words in a column of numbers, such as "30 years", and one answer written in several ways are mended under **Check the data**, and your file stays as it is. The same place points out rows with a sum or a mean under the table, rows that Excel hides, and a person who is in the file twice. Long questions from Google Forms get short names, and one button brings the whole names back. If you do not know which analysis fits, begin with **Which analysis do I need?**.
+5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide. If the names are wrong after opening, press **Column names wrong?**. If each question stands in a row of your file and each person in a column, press **Turn the table round**, and your file stays as it is. Words in a column of numbers, such as "30 years", and one answer written in several ways are mended under **Check the data**, and your file stays as it is. The same place points out rows with a sum or a mean under the table, rows that Excel hides, and a person who is in the file twice. Long questions from Google Forms get short names, and one button brings the whole names back. Codes such as 007 and telephone numbers stay as they are written, and what the app cannot read as it stands, such as merged cells, it tells you before you use the file. If you do not know which analysis fits, begin with **Which analysis do I need?**.
 6. Choose the questions and press **Run the analysis**. In the simple analyses you complete a sentence, such as "Does … differ by …?", the result appears under it, and every other choice is under **Choices**. In the others the result appears beside the choices.
 7. Save the result in Word.
 8. Open the **File** menu at the top, press **Save the thesis** and give your thesis a name. Each thesis is a file of its own, and the same menu opens another one or starts a new one.
@@ -50,7 +50,7 @@ The first row has the **File** menu, the name of your thesis, the data file, **A
 11. If your faculty asks for a certain look, open **File**, then **Settings of this thesis**, and choose the look of the tables, the decimals and the stars. They are saved with this thesis alone.
 12. If more answers arrive after you wrote the results, save the data file in its place under the same name. The app notices it by itself and says which results are old. Press **Open the new version**, look through the new answers, then press **Calculate again**. The old numbers stay with each result, and the app tells you when the decision on a hypothesis changed. If the new file has another name, open it like any file and press **Yes, a newer version** when the app asks.
 13. For a study with a measurement before and one after, open the first file and make its axes, then open the second file and press **The same people, measured again**. Confirm the column that says who each person is, such as a code. The page names everybody who is missing in one of the files or is there twice. Press **Save the new file and open it**, then **Compare the measurements**. Your two files stay as they are. If both measurements are sheets of one file, open it and press **Put the sheets together**.
-14. If you have an SPSS file (`.sav`) from an earlier study, open it like any file. Its questions stand as the names of the columns. If it holds scores that were calculated before, press **Make the axes**, look at what the app found, and take the scores as axes. The app warns you when an old score has a mistake in it, and when SPSS had left some people out.
+14. If you have an SPSS file (`.sav`) from an earlier study, open it like any file. Its questions stand as the names of the columns. If it holds scores that were calculated before, press **Make the axes**, look at what the app found, and take the scores as axes. The app warns you when an old score has a mistake in it, and when SPSS had left some people out. To go back to SPSS with the data you prepared, open **My data** and press **Save the data for SPSS**. The new file keeps the questions, the names of the answers and the missing codes as they were, and the app tells you when SPSS has no room for something.
 
 ![The question is a sentence, with the result under it. The answers are made up](pictures/question-en.png)
 
@@ -58,11 +58,25 @@ The first row has the **File** menu, the name of your thesis, the data file, **A
 
 Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
 
+### The small installer
+
+`Thesis-Studio-Setup.exe` is the main one: everything is inside, and it needs no internet. `Thesis-Studio-Setup-Small.exe` is the same app without R and its 17 libraries. While it installs, a page asks whether to **download R and install it**. With a yes, R comes from its official site (about 90 MB) and is installed for you as a program of its own. It needs no rights of an administrator; only when the installer itself was started as an administrator does R go to `C:\Program Files\R`.
+
+- **R is here already** (4 or newer, installed by its own installer): the page does not appear.
+- **The download does not work,** because there is no internet, the site of R is busy, or the line is so slow that R has not arrived after 12 minutes: the installer says which, offers to try again, and installs the app all the same. You can prepare your data, and **Get R and install it** in the app tries again.
+- **A computer without internet:** put `R-4.6.2-win.exe`, downloaded elsewhere, in the folder of the installer, or in Downloads for the button in the app. It is used instead of a download.
+- The file is opened only when it is exactly the R that the full installer brings (its SHA-256 is in [`scripts/r_runtime.json`](../scripts/r_runtime.json)).
+- Every analysis of the menu runs with this R alone. Libraries for your own scripts are added on the **R scripts** page.
+- If WebView2, a part of Windows 10 and 11, is missing, the small installer downloads it from Microsoft, and cannot go on without it. The full installer brings it.
+- Removing the app leaves this R on the computer. Windows removes it under **Installed apps**.
+
+بالعربي: النسخة الصغيرة هي البرنامج نفسه من غير R. أثناء التثبيت تسألك صفحة: **نزّل R وثبّته؟** ولو لم ينجح التنزيل يقول لك السبب ويكمل تثبيت البرنامج، وبعدها تضغط **أحضر R وثبّته** من داخله في أي وقت. ومن غير إنترنت استخدم النسخة الكاملة.
+
 ### When something stops you
 
 | What you see | What to do |
 |---|---|
-| The app asks for R, although it brings its own | A program against viruses may have taken a part of it. Run the installer of the app again, or follow the four steps on the page: the app then uses the R that you install. |
+| The app asks for R, although it brings its own | A program against viruses may have taken a part of it. Run the installer of the app again, or press **Get R and install it** on the page. The page also has four steps for doing it by hand. The app then uses that R. |
 | You want the app to use another R | In **Settings**, choose the folder of that R (its name looks like `R-4.6.2`). The choice is remembered. |
 | "R needs an update" | Install the newest R beside the old one (the app needs R 4 or newer). |
 | A message that names WebView2 when the app opens | Agree, and Microsoft's download of WebView2 opens; install it and open the app again, or run the installer of the app again. |
@@ -87,7 +101,10 @@ pnpm tauri dev     # Launch desktop app locally
 python scripts/r_runtime.py src-tauri/r-runtime
 python scripts/licences.py src-tauri/licences
 pnpm tauri build --config src-tauri/tauri.with-r.json
+# The small installer, from the program that was just built (it takes the place of the other in the same folder):
+pnpm tauri bundle --bundles nsis --config src-tauri/tauri.small.json
 ```
+
 **A newer R or newer libraries:** run the workflow *Windows installer* by hand with a version of R and a day, such as `4.6.2 2026-12-24`. It gives a new `scripts/r_runtime.json` and starts what it names. Compare the numbers (`scripts/compare_with_r`) before you commit it.
 
 Uninstalling or resetting Thesis Studio metadata **never** deletes your research workspace directory. Metadata lives separately in your OS app data directory (`thesis_studio_metadata.sqlite`).
@@ -127,6 +144,10 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | The app installed in a folder with an Arabic name and a space: its R starts, and removing leaves nothing behind | Checked |
 | Open an Excel file with an Arabic name and folder through the Windows file window | Checked |
 | A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed, and the app finds it by itself | Checked (R's installer ran silently and as an administrator, so R went to `C:\Program Files\R`) |
+| The small installer without R and without a way to its site: it offers R, says why it did not come, and the app opens and says the same at its own button | Checked (`small-journey`, script `e2e/windows/small_journey.cjs`) |
+| The small installer with R's installer beside it: R becomes a program of its own, an analysis gives the averages of the Excel file, and removing the app leaves R | Checked (same job) |
+| The small installer's download from the real site of R | Tried in the same job. When the site does not give the file to GitHub's machine, the job says `NOT PROVED TODAY` and goes on |
+| The small installer where WebView2 is missing; over a full one, and a full one over it | `NOT RUN` |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |

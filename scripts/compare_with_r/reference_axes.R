@@ -1,37 +1,40 @@
-# Reference values for an axis made of axes in PLS-SEM: the disjoint two-stage approach of Sarstedt and others (2019),
-# worked out on the answers of the people with lohmoeller() of reference_pls.R. Read by reference.R.
-# A, B, C and y are the axes of that file; H is made of A and B, and is made up of them (formative) in every other file.
-HIGH_FIRST <- list(blocks = PLS$blocks, formative = "C", causes = list(A = "C", B = "C", Y = c("A", "B", "C")))
-HIGH_NEXT <- list(blocks = list(H = c("A", "B"), C = c("x1", "x2"), Y = "y"), formative = if (s %% 2) c("C", "H") else "C", causes = list(H = "C", Y = c("H", "C")))
-with_model <- function(model, e) { kept <- PLS; on.exit(PLS <<- kept); PLS <<- model; e }
+# Reference values for an axis made of axes in PLS-SEM: the disjoint two-stage approach of Sarstedt and others (2019).
+# Read by reference.R after reference_pls.R, whose functions do both steps, each time with another model in PLS. plspm
+# has to agree with both. A, B, C and y are the axes of that file; H is made of A and B, and is made up of them
+# (formative) in every other file.
+HIGH_FIRST <- list(case = "high", blocks = PLS$blocks, formative = "C", causes = list(A = "C", B = "C", Y = c("A", "B", "C")))
+HIGH_NEXT <- list(case = "high", blocks = list(C = c("x1", "x2"), Y = "y", H = c("A", "B")), formative = if (s %% 2) c("C", "H") else "C", causes = list(H = "C", Y = c("H", "C")))
+HIGH_INNER <- HIGH_NEXT$blocks$H; HIGH_PAIRS <- list(c("A", "B"), c("A", "Y"), c("B", "Y"))
 
-high_steps <- function(Z, like = NULL, stop_at = 1e-11) {
-  one <- with_model(HIGH_FIRST, lohmoeller(Z, like$one, stop_at)); if (is.null(one)) return(NULL)
-  Z2 <- unit(cbind(one$S[, c("A", "B")], Z[, c("x1", "x2", "y")])); two <- with_model(HIGH_NEXT, lohmoeller(Z2, like$two, stop_at)); if (is.null(two)) return(NULL)
-  list(one = one, two = two, Z2 = Z2)
+# In the second step an inner axis is an average of its answers, or a score where a weight is negative.
+high_everybody <- function(d) {
+  one <- with_model(HIGH_FIRST, pls_everybody(d)); X <- d
+  for (l in HIGH_INNER) { b <- PLS$blocks[[l]]; w <- one$s$w[[l]] / apply(d[b], 2, sd); X[[l]] <- if (any(w < 0)) one$s$S[, l] else drop(as.matrix(d[b]) %*% (w / sum(w))) }
+  X <- X[unlist(HIGH_NEXT$blocks)]; list(one = one, two = with_model(HIGH_NEXT, pls_everybody(X)), d = d, X = X, n = nrow(d))
 }
-high_numbers <- function(Z, e) {
-  n1 <- nrow(Z) - 1; S <- e$two$S; L <- crossprod(e$Z2, S) / n1; L1 <- crossprod(Z, e$one$S) / n1; out <- list()
-  y <- qr.coef(qr(S[, c("H", "C")]), S[, "Y"]); h <- sum(S[, "C"] * S[, "H"]) / n1
-  out[c("pls_paths/H|Y/b", "pls_paths/C|Y/b", "pls_paths/C|H/b")] <- c(y, h); out["pls_indirect/C|H|Y/b"] <- h * y[["H"]]
-  out[c("pls_r2/H/r2", "pls_r2/Y/r2")] <- c(h^2, sum((S[, c("H", "C")] %*% y)^2) / n1)
-  for (l in c("A", "B")) {
-    b <- PLS$blocks[[l]]; a <- L1[b, l]; out[paste0("pls_quality/", l, "/", c("rho_c", "ave"))] <- c(sum(a)^2 / (sum(a)^2 + sum(1 - a^2)), mean(a^2))
-    out[paste0("pls_loadings@", l, "/", b, "/loading")] <- a; out[paste0("pls_item_weights@", l, "/", b, "/weight_b")] <- e$one$w[[l]]
-    if (s %% 2) { out[paste0("pls_weights@H/", l, "/weight_b")] <- e$two$w$H[[match(l, c("A", "B"))]]; out[paste0("pls_weights@H/", l, "/loading")] <- L[l, "H"] } else out[paste0("pls_loadings@H/", l, "/loading")] <- L[l, "H"]
-  }
-  out["fornell_larcker_parts/B/A"] <- sum(e$one$S[, "A"] * e$one$S[, "B"]) / n1
-  unlist(out)
+high_all <- function(d) {
+  e <- high_everybody(d)
+  # The measures of the parts stand apart: how A, B and y go together in the first step.
+  L <- cor(d, e$one$s$S); C <- cor(e$one$s$S); x <- e$one$x
+  for (l in HIGH_INNER) { b <- PLS$blocks[[l]]; vif <- overlap(b, d); W <- with_model(HIGH_FIRST, pls_reliability(e$one, d, l)); put("high", "pls_quality", l, W)
+    for (v in b) { put("high", paste0("pls_loadings@", l), v, loading = L[v, l], vif = vif[[v]]); put("high", paste0("pls_item_weights@", l), v, weight_b = x[[paste("weights", v)]]) } }
+  for (p in HIGH_PAIRS) with_model(HIGH_FIRST, pls_apart(e$one, d, p))
+  put("high", "fornell_larcker_parts", "A", A = sqrt(x[["ave A"]])); put("high", "fornell_larcker_parts", "B", A = C["A", "B"], B = sqrt(x[["ave B"]])); put("high", "fornell_larcker_parts", "Y", A = C["A", "Y"], B = C["B", "Y"])
+  # The lowest and the highest answer of the axis are those of its parts, where these have the same.
+  ends <- lapply(HIGH_NEXT$blocks, function(b) range(e$X[b])); parts <- lapply(PLS$blocks[HIGH_INNER], function(b) range(d[b])); whole <- all(vapply(HIGH_INNER, function(l) all(e$one$s$w[[l]] >= 0), NA))
+  if (whole && identical(parts[[1]], parts[[2]])) ends$H <- parts[[1]]
+  with_model(HIGH_NEXT, { pls_quality(e$two, e$X); pls_items_seen(d); pls_people_and_squares("high", e$X, e$two$s); pls_fit(e$two, e$X); pls_importance(e$two, e$X, ends); pls_people(e$two) })
 }
-high_everybody <- function(d) { Z <- unit(d); e <- high_steps(Z); list(Z = Z, like = list(one = e$one$w, two = e$two$w), x = high_numbers(Z, e), n = nrow(Z)) }
-high_put <- function(case, x) for (k in names(x)) add(case, k, x[[k]])
 
 # Every sample repeats both steps.
 high_samples <- function(e) {
-  same_draws(20251225); all <- vector("list", 5000)
-  rows <- lapply(1:5000, function(i) sample.int(e$n, e$n, TRUE))
-  B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- e$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); f <- high_steps(Z, e$like, 1e-9); if (!is.null(f)) high_numbers(Z, f) }, mc.cores = 2))
-  for (k in grep("^pls_(paths|indirect|loadings|item_weights|weights)", setdiff(names(e$x), grep("^pls_weights.*loading$", names(e$x), value = TRUE)), value = TRUE)) {
-    x <- B[, k]; at <- sub("[^/]*$", "", k); add("highb", paste0(at, c("boot_se", "boot_low", "boot_high")), c(sd(x), quantile(x, c(.025, .975), type = 6, names = FALSE)))
+  same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(e$n, e$n, TRUE)); Z1 <- e$one$Z
+  both <- function(r) {
+    X <- Z1[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); one <- with_model(HIGH_FIRST, lohmoeller(Z, e$one$s$w, 1e-9)); if (is.null(one)) return(NULL)
+    Z2 <- unit(cbind(Z, one$S[, HIGH_INNER])[, unlist(HIGH_NEXT$blocks)]); two <- with_model(HIGH_NEXT, lohmoeller(Z2, e$two$s$w, 1e-9)); if (is.null(two)) return(NULL)
+    c(with_model(HIGH_FIRST, pls_numbers(Z, one)), with_model(HIGH_NEXT, pls_numbers(Z2, two)))
   }
+  B <- do.call(rbind, parallel::mclapply(rows, both, mc.cores = 2)); first <- seq_along(e$one$x)
+  with_model(HIGH_FIRST, pls_measures(e$one, B[, first], HIGH_INNER, HIGH_PAIRS))
+  with_model(HIGH_NEXT, { pls_intervals(e$two, B[, -first]); pls_fit_samples(e$two, rows) })
 }

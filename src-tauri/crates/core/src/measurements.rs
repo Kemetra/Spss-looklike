@@ -3,6 +3,7 @@
 //! the person confirms, never by the order of the rows, and nobody is left out without being named.
 //! The rules are in `docs/plans/2026-12-26-several-measurements.md`.
 
+use crate::as_written::Change;
 use crate::data_check::plain;
 use crate::dataset::{
     build_dataset, extension, file_name, ColumnKind, Dataset, SpssLabels, MAX_CELLS, MAX_COLUMNS,
@@ -10,7 +11,7 @@ use crate::dataset::{
 use crate::error::{CoreError, CoreResult};
 use crate::responses::latin_digits;
 use crate::security::sha256_bytes;
-use crate::table_file::Table;
+use crate::table_file::{Reading, Table};
 use crate::versions::FileVersion;
 use crate::written_numbers::Commas;
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
@@ -91,6 +92,8 @@ pub struct TimeFacts {
     pub nameless_total: usize,
     /// People of the other measurements who are not in this one.
     pub missing: usize,
+    /// What is read in another way than it stands in the file.
+    pub changes: Vec<Change>,
 }
 
 /// `rows`: where the person stands in each file, as the spreadsheet counts.
@@ -180,10 +183,11 @@ fn who(text: &str) -> String {
         .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | 'ـ'))
         .collect();
     let text = (text.split_whitespace().collect::<Vec<_>>().join(" ")).to_lowercase();
-    // One file can hold a code as a number, and the other as a text with zeros before it.
-    match text.trim_start_matches('0') {
+    // One file can hold a code as a number, and the other as a text with zeros or a plus before it.
+    let digits = text.strip_prefix('+').unwrap_or(&text);
+    match digits.trim_start_matches('0') {
         "" => text,
-        short if text.bytes().all(|b| b.is_ascii_digit()) => short.to_string(),
+        short if digits.bytes().all(|b| b.is_ascii_digit()) => short.to_string(),
         _ => text,
     }
 }
@@ -253,11 +257,15 @@ fn asked(data: &Dataset, column: usize) -> Option<&String> {
 }
 /// 1, 2, 3 and so on down the rows.
 fn counts_rows(data: &Dataset, column: usize) -> bool {
-    let values = &data.columns[column].values;
+    let about = &data.summary.columns[column];
+    let values = match (about.kind, data.mixed.get(&about.key)) {
+        (ColumnKind::Numeric, _) => &data.columns[column].values,
+        // 001, 002, 003
+        (ColumnKind::Text, Some(codes)) if about.codes.is_some() => &codes.numbers,
+        _ => return false,
+    };
     let next = |w: &[Option<f64>]| matches!(w, [Some(a), Some(b)] if *b == a + 1.0);
-    data.summary.columns[column].kind == ColumnKind::Numeric
-        && values.len() > 2
-        && values.windows(2).all(next)
+    values.len() > 2 && values.windows(2).all(next)
 }
 
 /// Columns in which nearly every row has a value of its own, and those values.
@@ -694,6 +702,7 @@ fn compute(how: &Combining, files: &[Dataset]) -> CoreResult<Computed> {
                     .collect(),
                 nameless_total: nameless.len(),
                 missing: apart.iter().filter(|p| p.rows[t].is_none()).count(),
+                changes: summary.changes.clone(),
             }
         })
         .collect();
@@ -821,6 +830,12 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
             .collect(),
         header: None,
         below: 0,
+        noted: vec![],
+    };
+    // A code that is a word in the files stays one.
+    let reading = Reading {
+        as_written: true,
+        ..Reading::default()
     };
     let data = build_dataset(
         table,
@@ -828,9 +843,11 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
         String::new(),
         Commas::default(),
         labels,
-        0,
+        reading,
     )?;
-    crate::spss_file::sav(&data).map_err(|e| CoreError::data("measure_save_failed", e))
+    let (bytes, _) =
+        (crate::spss_file::sav(&data)).map_err(|e| CoreError::data("measure_save_failed", e))?;
+    Ok(bytes)
 }
 
 /// What the new file would hold. Writes nothing.
