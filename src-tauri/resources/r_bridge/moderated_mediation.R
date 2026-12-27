@@ -63,8 +63,16 @@ moderated_mediation <- function(data) {
       r2_without <- 1 - sum(residuals(without)^2) / sum((value - mean(value))^2)
       put("interaction", paste(products[[term]], w, to, sep = "|"), r2_change = fit$r2 - r2_without, f = test$f, df1 = test$df1, df2 = test$df2, p = test$p)
     }
+    equations[[length(equations) + 1L]] <<- list(to = to, X = fit$X, y = fit$y)
+    # A curve in what stands in a product can look like one.
+    parts <- setdiff(colnames(design), c(names(products), colnames(C)))
+    bends <- design[, parts[!vapply(parts, function(v) two_values(design[, v]), NA)], drop = FALSE]^2
+    if (ncol(bends) > 0L) for (term in names(products)) {
+      if (wald(fit, term)$p < 0.05 && is_only_a_curve(value, design, term, bends)) note("curve_or_interaction", paste(products[[term]], w, sep = "|"))
+    }
     fit
   }
+  equations <- list()
   of_x <- setNames(x, colnames(XW))
   for (i in seq_len(k)) equation(ms[[i]], data[[ms[[i]]]], cbind(X, if (first) cbind(W, XW), C), if (first) of_x)
   full <- equation(y, data[[y]], cbind(X, M, if (last || direct) W, if (direct) XW, if (last) MW, C),
@@ -144,5 +152,5 @@ moderated_mediation <- function(data) {
   if (boot$dropped > 0L) note("boot_dropped", boot$dropped)
   warn_about_overlap(cbind(X, W, M, C))
   warn_about_sample(full)
-  warn_about_spread(full$X, full$y)
+  warn_about_arrows(equations)
 }

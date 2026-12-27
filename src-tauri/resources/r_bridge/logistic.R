@@ -190,4 +190,15 @@ logistic <- function(data) {
   # About ten people with the rarer answer for each factor, a common rule of thumb.
   if (min(events, n - events) < 10 * k) note("few_events", 10 * k)
   warn_about_overlap(X)
+  errors <- se[-1L]
+  leverage <- fit$p * (1 - fit$p) * rowSums((fit$D %*% fit$V) * fit$D)
+  moves <- (fit$D %*% fit$V * ((y - fit$p) / pmax(1 - leverage, 1e-8)))[, -1L, drop = FALSE] / rep(errors, each = n)
+  now <- list(b = fit$b[-1L], p = 2 * pnorm(-abs(fit$b[-1L] / errors)))
+  person <- warn_about_one_person(X, now, moves, function(i) {
+    others <- fit_logit(y[-i], X[-i, , drop = FALSE])
+    if (is.null(others)) return(NULL)
+    e <- sqrt(diag(others$V))[-1L]
+    list(b = others$b[-1L], se = e, p = 2 * pnorm(-abs(others$b[-1L] / e)), chance = plogis((2 * y[[i]] - 1) * sum(fit$D[i, ] * others$b)))
+  })
+  looked_at(person = person, bends = warn_about_curves(X, function(X, rows) fit_logit(y[rows], X)$logLik))
 }

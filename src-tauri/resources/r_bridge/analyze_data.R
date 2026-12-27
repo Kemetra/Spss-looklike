@@ -490,28 +490,39 @@ SURE_OF_IT <- 0.01
 # and errors without that assumption (HC3) are clearly larger for a factor. At 1.15 times the size, a test at 5%
 # is wrong in about 9 of 100 cases.
 TOO_SMALL_ERRORS <- 1.15
-warn_about_spread <- function(X, y) {
-  # A result with two values has another word of caution.
-  if (!is.null(opts$errors) || length(unique(y)) < 3L) return(invisible())
+warn_about_spread <- function(X, y, say = function(v) note("uneven_spread", v)) {
+  # Robust errors allow for it, and a result with two values has another word of caution.
+  if (!is.null(opts$errors) || length(unique(y)) < 3L) return(NA)
+  all <- uneven_in(X, y)
+  if (is.null(all)) return(FALSE)
+  # One person alone is no uneven spread of everybody, so it also has to be there without the one who weighs most.
+  if (length(all$factors) > 0L) for (v in intersect(all$factors, uneven_in(X[-all$heaviest, , drop = FALSE], y[-all$heaviest])$factors)) say(v)
+  TRUE
+}
+
+# The factors whose errors are too small, and who weighs most (Cook). NULL when it cannot be looked at.
+uneven_in <- function(X, y) {
   n <- length(y)
+  if (any(apply(X, 2L, is_constant))) return(NULL)
   X <- scale(X)
   quantity <- apply(X, 2L, function(x) length(unique(x)) > 2L)
   squares <- X[, quantity, drop = FALSE]^2
-  if (n < 20L || n < 3L * (ncol(X) + ncol(squares) + 1L)) return(invisible())
+  if (n < 20L || n < 3L * (ncol(X) + ncol(squares) + 1L)) return(NULL)
   D <- cbind(1, X)
   q <- qr(D)
-  if (q$rank < ncol(D)) return(invisible())
+  if (q$rank < ncol(D)) return(NULL)
   e <- qr.resid(q, y)
   free <- 1 - rowSums(qr.Q(q)^2)
-  if (any(free < 1e-8) || is_constant(e^2)) return(invisible())
+  if (any(free < 1e-8) || is_constant(e^2)) return(NULL)
+  found <- function(factors) list(factors = factors, heaviest = which.max(e^2 * (1 - free) / free^2))
   spread <- lm.fit(cbind(D, squares), e^2)
   chi2 <- n * (1 - sum(spread$residuals^2) / sum((e^2 - mean(e^2))^2))
-  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= SURE_OF_IT) return(invisible())
+  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= SURE_OF_IT) return(found(character()))
   B <- chol2inv(qr.R(q))
   usual <- sqrt(diag(B) * sum(e^2) / (n - ncol(D)))
   own <- sqrt(rowSums((B %*% t(D * (e / free)))^2))
   larger <- (own / usual)[-1L]
-  for (v in unique(factor_of(X)[larger >= TOO_SMALL_ERRORS])) note("uneven_spread", v)
+  found(unique(factor_of(X)[larger >= TOO_SMALL_ERRORS]))
 }
 
 # Does the result bend with x, where a straight line is drawn? How much more a curve explains, and its p-value.
@@ -530,10 +541,156 @@ bend_of <- function(x, y, Z = NULL) {
 BENDS_ENOUGH <- 0.05
 is_bent <- function(bend, tests = 1L) bend[["p"]] < SURE_OF_IT / tests && bend[["more"]] >= BENDS_ENOUGH
 
-warn_about_bends <- function(X, y) {
+# One person far out can look like a curve of everybody, so it also has to be there without the one who stands where it
+# bends most.
+end_of_curve <- function(X, i) which.max(abs(qr.resid(qr(cbind(1, X)), X[, i]^2)))
+
+# The columns that a curve can be looked for in: groups have no shape, a product of two factors has a question of its own,
+# and four answers or fewer say little of a curve.
+is_amount <- function(X) !grepl("[=|]", colnames(X))
+can_bend <- function(X) which(is_amount(X) & apply(X, 2L, function(x) length(unique(x)) > 4L))
+
+warn_about_bends <- function(X, y, say = function(v) note("bent_relation", v), tests = NULL) {
   X <- scale(X)
-  quantity <- which(!grepl("=", colnames(X), fixed = TRUE))
-  for (i in quantity) if (is_bent(bend_of(X[, i], y, X[, -i, drop = FALSE]), length(quantity))) note("bent_relation", colnames(X)[[i]])
+  quantity <- which(is_amount(X))
+  if (is.null(tests)) tests <- length(quantity)
+  bent <- function(i, rows) is_bent(bend_of(X[rows, i], y[rows], X[rows, -i, drop = FALSE]), tests)
+  for (i in quantity) if (bent(i, seq_along(y)) && bent(i, -end_of_curve(X, i))) say(colnames(X)[[i]])
+  if (length(can_bend(X)) == 0L || length(unique(y)) < 3L) NA else length(y) >= 19L + ncol(X)
+}
+
+# One person can decide a number alone. Two things together say so. The person is far from the others: their values, or
+# their result, would hardly come up in a file of this size (a chance below .01, counted over everybody). And without
+# them a coefficient moves by a whole error of the others (DFBETAS; Belsley, Kuh and Welsch, 1980) and that matters: the
+# answer turns, a clear relationship changes by a third of its size, or it moves by two errors. In a small file somebody
+# always moves a number that much, so the second alone would warn of the size of the file and not of a person.
+ONE_ERROR <- 1
+TWO_ERRORS <- 2
+OTHER_SIZE <- 1 / 3
+# Who is left out in earnest: the three who weigh most by the quick guess, if it comes to half an error.
+MOST_TRIED <- 3L
+WORTH_TRYING <- 0.5
+# `moves` has a row for each person and a column for each coefficient: about how many errors it moves without them. Whoever
+# may matter is then left out in earnest: `again(i)` gives b, se and p of the others, and the chance that they leave to
+# this person's result, or NULL when they have no answer. A factor with several numbers has a column of them.
+warn_about_one_person <- function(X, now, moves, again, say = note) {
+  of <- function(x, v) if (is.matrix(x)) x[, v] else x[[v]]
+  names <- colnames(X)
+  tell <- function(code, v) say(code, if (grepl("^[^|]+=", v)) paste(factor_of(X[, v, drop = FALSE]), v, sep = "|") else v)
+  n <- nrow(X)
+  k <- ncol(X)
+  q <- qr(cbind(1, scale(X)))
+  if (q$rank < k + 1L) return(FALSE)
+  own <- rowSums(qr.Q(q)^2)
+  # How far the values lie from the middle, against a bell shape in all of them.
+  far <- n * pbeta(pmin((own - 1 / n) * n / (n - 1), 1), k / 2, (n - k - 1) / 2, lower.tail = FALSE) < SURE_OF_IT
+  # Someone who is alone in a group: without them there is no number for it at all.
+  alone <- character()
+  for (i in which(own > 1 - 1e-8)) alone <- c(alone, names[abs(qr.coef(q, as.numeric(seq_len(n) == i))[-1L]) > 1e-6])
+  for (v in unique(alone)) tell("one_person_pulls", v)
+  moves[own > 1 - 1e-8, ] <- NA
+  left <- list()
+  for (v in setdiff(names, alone)) {
+    size <- abs(moves[, v])
+    tried <- head(order(-size), MOST_TRIED)
+    for (i in tried[which(size[tried] >= WORTH_TRYING)]) {
+      key <- as.character(i)
+      if (is.null(left[[key]])) left[[key]] <- list(again(i))
+      others <- left[[key]][[1L]]
+      if (!far[[i]] && !isTRUE(n * others$chance < SURE_OF_IT)) next
+      # Only this person stands between the model and a complete separation.
+      if (is.null(others)) {
+        tell("one_person_pulls", v)
+        break
+      }
+      by <- abs(of(now$b, v) - of(others$b, v))
+      moved <- by / of(others$se, v)
+      clear <- list(now = of(now$p, v) < 0.05, others = of(others$p, v) < 0.05)
+      other_way <- clear$now != clear$others | (clear$now & sign(of(now$b, v)) != sign(of(others$b, v)))
+      turned <- any(moved >= ONE_ERROR & other_way, na.rm = TRUE)
+      other_size <- clear$others & by >= OTHER_SIZE * abs(of(others$b, v))
+      if (!turned && !any(moved >= TWO_ERRORS | (moved >= ONE_ERROR & other_size), na.rm = TRUE)) next
+      tell(if (turned) "one_person_turns" else "one_person_pulls", v)
+      break
+    }
+  }
+  TRUE
+}
+
+# The same for a line through a quantity, where what one person moves is known exactly.
+warn_about_pull <- function(X, y, say = note) {
+  n <- length(y)
+  k <- ncol(X)
+  if (n < k + 5L) return(FALSE)
+  fit <- function(rows) {
+    D <- cbind(1, X[rows, , drop = FALSE])
+    q <- qr(D)
+    if (q$rank < k + 1L) return(NULL)
+    e <- qr.resid(q, y[rows])
+    free <- 1 - rowSums(qr.Q(q)^2)
+    inverse <- chol2inv(qr.R(q))
+    df <- length(rows) - k - 1L
+    se <- if (is.null(opts$errors)) sqrt(diag(inverse) * sum(e^2) / df)
+      else if (any(free < 1e-8)) return(NULL) else sqrt(rowSums((inverse %*% t(D * (e / free)))^2))
+    b <- qr.coef(q, y[rows])
+    named <- function(x) setNames(x[-1L], colnames(X))
+    list(b = named(b), se = named(se), p = named(2 * pt(-abs(b / se), df)), D = D, e = e, free = free, inverse = inverse, df = df)
+  }
+  all <- fit(seq_len(n))
+  if (is.null(all)) return(FALSE)
+  can <- all$free > 1e-8
+  rows <- all$D %*% all$inverse
+  gone <- ifelse(can, all$e / all$free, NA_real_)
+  # The spread and the errors of the others, without a new regression for each person (as in the check-up).
+  spread <- pmax(sum(all$e^2) - ifelse(can, all$e^2 / all$free, NA_real_), 0) / (all$df - 1L)
+  grown <- sweep(rows^2 / ifelse(can, all$free, NA_real_), 2L, diag(all$inverse), "+")
+  moves <- (rows * gone / sqrt(grown * spread))[, -1L, drop = FALSE]
+  colnames(moves) <- colnames(X)
+  outside <- all$e / sqrt(all$free * spread)
+  again <- function(i) {
+    others <- fit(seq_len(n)[-i])
+    if (!is.null(others)) others$chance <- 2 * pt(-abs(outside[[i]]), all$df - 1L)
+    others
+  }
+  warn_about_one_person(X, all, moves, again, say)
+}
+
+# Does a relationship bend in a model that is found by its likelihood? `highest(X, rows)` gives the likelihood at its top
+# for these columns and people, and `answers` is how many numbers a column gets there.
+warn_about_curves <- function(X, highest, answers = 1L) {
+  quantity <- can_bend(X)
+  if (length(quantity) == 0L) return(NA)
+  everybody <- seq_len(nrow(X))
+  if (nrow(X) < 20L + ncol(X)) return(FALSE)
+  X <- scale(X)
+  ran <- TRUE
+  straight <- highest(X, everybody)
+  bent <- function(i, rows) {
+    line <- X[rows, , drop = FALSE]
+    wide <- cbind(line, bend = line[, i]^2)
+    # With few different values, or without the one person at the end, nothing may be left that could bend.
+    if (any(apply(wide, 2L, is_constant)) || qr(scale(wide))$rank < ncol(wide)) return(FALSE)
+    values <- list(if (length(rows) == nrow(X)) straight else highest(line, rows), highest(wide, rows))
+    if (any(vapply(values, is.null, NA))) {
+      ran <<- FALSE
+      return(FALSE)
+    }
+    gain <- max(0, 2 * (values[[2L]] - values[[1L]]))
+    is_bent(c(more = 1 - exp(-gain / nrow(wide)), p = pchisq(gain, answers, lower.tail = FALSE)), length(quantity))
+  }
+  for (i in quantity) if (bent(i, everybody) && bent(i, everybody[-end_of_curve(X, i)])) note("bent_relation", colnames(X)[[i]])
+  ran
+}
+
+# What was looked at and what could not be. A result that warns of nothing should not look like one that passed.
+looked_at <- function(...) {
+  found <- c(...)
+  for (what in names(found)) if (!is.na(found[[what]])) note(if (found[[what]]) "looked_at" else "not_looked_at", what)
+}
+
+# All three for one regression.
+check_line <- function(X, y) {
+  looked_at(spread = warn_about_spread(X, y), bends = warn_about_bends(X, y), person = warn_about_pull(X, y))
 }
 
 # Two factors that say nearly the same can look like a complete separation: their coefficients grow
@@ -647,8 +804,7 @@ regression <- function(data) {
   each_factor("factor_shares", X, y, estimates[-1L, 1L], V[-1L, -1L, drop = FALSE], n - p - 1L)
   warn_about_exact(sm$r.squared, yv)
   warn_about_overlap(X)
-  warn_about_spread(X, y)
-  warn_about_bends(X, y)
+  check_line(X, y)
   if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 

@@ -61,8 +61,18 @@ fit_ordered <- function(y, k, f) {
   list(b = setNames(drop(A %*% fit$b), names), V = V, value = fit$value)
 }
 
+# What each person adds to the slope of the likelihood, for the limits and the coefficients.
+slopes_ordered <- function(y, k, X, b) {
+  eta <- drop(X %*% b[colnames(X)])
+  u <- ifelse(y < k, b[pmin(y, k - 1L)] - eta, Inf)
+  l <- ifelse(y > 1L, b[pmax(y - 1L, 1L)] - eta, -Inf)
+  p <- pmax(ifelse(l > 0, plogis(l, lower.tail = FALSE) - plogis(u, lower.tail = FALSE), plogis(u) - plogis(l)), 1e-300)
+  limits <- outer(y, seq_len(k - 1L), "==") * dlogis(u) - outer(y - 1L, seq_len(k - 1L), "==") * dlogis(l)
+  cbind(limits, X * (dlogis(l) - dlogis(u))) / p
+}
+
 chances_ordered <- function(fit, X, k) {
-  reach <- cbind(0, vapply(seq_len(k - 1L), function(j) plogis(fit$b[[j]] - drop(X %*% fit$b[colnames(X)])), numeric(nrow(X))), 1)
+  reach <- cbind(0, matrix(vapply(seq_len(k - 1L), function(j) plogis(fit$b[[j]] - drop(X %*% fit$b[colnames(X)])), numeric(nrow(X))), nrow(X)), 1)
   reach[, -1L, drop = FALSE] - reach[, -(k + 1L), drop = FALSE]
 }
 
@@ -225,4 +235,36 @@ many_answers <- function(data) {
 
   if (min(counts) < 10 * ncol(f$X)) note("few_in_answer", refs[[which.min(counts)]])
   warn_about_overlap(f$X)
+
+  again <- function(g, rows) if (ordered) fit_ordered(y[rows], k, g) else fit_unordered(y[rows], k, g)
+  # The only one with some answer: without them it would be another model.
+  only <- function(i) counts[[y[[i]]]] == 1L
+  person <- if (ordered) {
+    check_people(f, fit, slopes_ordered(y, k, f$X, fit$b) %*% fit$V, function(g, rows) if (only(-rows)) list(b = fit$b * NA, V = fit$V * NA) else again(g, rows), function(m, i) {
+      each <- cumsum(chances_ordered(m, f$X[i, , drop = FALSE], k))
+      2 * min(each[[y[[i]]]], 1 - (if (y[[i]] > 1L) each[[y[[i]] - 1L]] else 0))
+    })
+  } else {
+    names <- colnames(f$X)
+    tests <- function(m) {
+      b <- t(m$b[names, , drop = FALSE])
+      se <- t(matrix(sqrt(diag(m$V)), nrow(m$b))[-1L, , drop = FALSE])
+      dimnames(se) <- dimnames(b)
+      list(b = b, se = se, p = 2 * pnorm(-abs(b / se)))
+    }
+    now <- tests(fit)
+    missed <- outer(y, 2:k, "==") - chances_unordered(fit, f$X)[, -1L]
+    pull <- do.call(cbind, lapply(seq_len(k - 1L), function(j) cbind(1, f$X) * missed[, j])) %*% fit$V
+    # Of the several numbers of a factor, the one that moves most.
+    moves <- vapply(names, function(v) {
+      each <- lapply(seq_len(k - 1L), function(j) abs(pull[, fit$at(j)[[match(v, names) + 1L]]]) / now$se[[j, v]])
+      do.call(pmax, each)
+    }, numeric(n))
+    warn_about_one_person(f$X, now, moves, function(i) {
+      if (only(i)) return(list(b = now$b * NA, se = now$se, p = now$p))
+      others <- again(in_one(f$X[-i, , drop = FALSE]), -i)
+      if (!is.null(others)) c(tests(others), chance = chances_unordered(others, f$X[i, , drop = FALSE])[[y[[i]]]])
+    })
+  }
+  looked_at(person = person, bends = warn_about_curves(f$X, function(X, rows) again(in_one(X), rows)$value, if (ordered) 1L else k - 1L))
 }

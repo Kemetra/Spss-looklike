@@ -118,6 +118,38 @@ put_coefficients <- function(table, fit, beta = TRUE) {
   }
 }
 
+# The same checks for every equation of a mediation. A note names the arrow: the result that it leads to, and what it
+# comes from. The indirect relationships need no even spread, because their samples are drawn from the people.
+warn_about_arrows <- function(equations) {
+  told <- character()
+  tell <- function(to) function(code, v) {
+    key <- paste(to, v, sep = "|")
+    if (!paste(code, key) %in% told) note(code, key)
+    told <<- c(told, paste(code, key))
+  }
+  tests <- sum(vapply(equations, function(e) if (isTRUE(e$total)) 0L else sum(is_amount(e$X)), 0L))
+  ran <- vapply(equations, function(e) {
+    say <- tell(e$to)
+    # A total runs through the mediators, so its curve is that of its arrows.
+    c(spread = warn_about_spread(e$X, e$y, function(v) say("uneven_arrow", v)),
+      bends = if (isTRUE(e$total)) NA else warn_about_bends(e$X, e$y, function(v) say("bent_arrow", v), tests),
+      person = warn_about_pull(e$X, e$y, say))
+  }, c(spread = NA, bends = NA, person = NA))
+  every <- apply(ran, 1L, function(x) if (all(is.na(x))) NA else all(x, na.rm = TRUE))
+  do.call(looked_at, as.list(every))
+}
+
+# Where two factors go together, a curve in one of them looks like an interaction (Lubinski and Humphreys, 1990).
+# Does the interaction `gone` stay when each may bend? `bends` holds the squares.
+is_only_a_curve <- function(y, design, gone, bends) {
+  colnames(bends) <- paste0("bend", seq_len(ncol(bends)))
+  wide <- cbind(design, bends)
+  if (nrow(wide) <= ncol(wide) + 1L || qr(scale(wide))$rank < ncol(wide)) return(FALSE)
+  whole <- lm(y ~ wide)
+  p_of <- function(gone) anova(lm(y ~ wide[, setdiff(colnames(wide), gone), drop = FALSE]), whole)[["Pr(>F)"]][[2L]]
+  p_of(gone) >= 0.05 && p_of(colnames(bends)) < 0.05
+}
+
 warn_about_sample <- function(fit) {
   p <- ncol(fit$X)
   if (fit$n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
@@ -227,9 +259,11 @@ mediation <- function(data) {
   M <- as.matrix(data[ms])
   xk <- colnames(X)
 
+  equations <- list()
   for (i in seq_len(k)) {
     earlier <- if (serial) M[, seq_len(i - 1L), drop = FALSE] else M[, 0L, drop = FALSE]
     fit <- fit_ols(M[, i], cbind(X, earlier, C))
+    equations[[i]] <- list(to = ms[[i]], X = fit$X, y = fit$y)
     put_model(ms[[i]], fit)
     put_coefficients(paste0("coefficients:", ms[[i]]), fit)
   }
@@ -280,6 +314,7 @@ mediation <- function(data) {
   if (boot$dropped > 0L) note("boot_dropped", boot$dropped)
   warn_about_overlap(full$X)
   warn_about_sample(full)
+  warn_about_arrows(c(equations, list(list(to = y, X = full$X, y = full$y), list(to = y, X = total$X, y = total$y, total = TRUE))))
 }
 
 # Where to look at the moderator: at each of its groups, or at a low, a middle and a high value.
@@ -391,19 +426,9 @@ moderation <- function(data) {
   }
   warn_about_sample(fit)
   warn_about_overlap(cbind(X, W, C))
-  warn_about_spread(design, data[[y]])
-  # Where the two go together, a curve in one of them looks like an interaction (Lubinski and Humphreys, 1990).
-  # Does the interaction stay when each may bend?
+  check_line(design, data[[y]])
   bends <- cbind(if (!two_values(X)) as.vector(X)^2, if (!grouped) as.vector(W)^2)
-  if (!is.null(bends) && test$p < 0.05) {
-    colnames(bends) <- paste0("bend", seq_len(ncol(bends)))
-    wide <- cbind(design, bends)
-    if (nrow(wide) > ncol(wide) + 1L && qr(scale(wide))$rank == ncol(wide)) {
-      whole <- lm(data[[y]] ~ wide)
-      p_of <- function(gone) anova(lm(data[[y]] ~ wide[, setdiff(colnames(wide), gone), drop = FALSE]), whole)[["Pr(>F)"]][[2L]]
-      if (p_of(colnames(XW)) >= 0.05 && p_of(colnames(bends)) < 0.05) note("curve_or_interaction", paste(x, w, sep = "|"))
-    }
-  }
+  if (!is.null(bends) && test$p < 0.05 && is_only_a_curve(data[[y]], design, colnames(XW), bends)) note("curve_or_interaction", paste(x, w, sep = "|"))
 }
 
 # How different is the expected result at two values of one factor? The regression is the one the
@@ -443,6 +468,5 @@ ask <- function(data) {
   warn_about_exact(fit$r2, y)
   warn_about_overlap(fit$X)
   warn_about_sample(fit)
-  warn_about_spread(fit$X, fit$y)
-  warn_about_bends(fit$X, fit$y)
+  check_line(fit$X, fit$y)
 }
