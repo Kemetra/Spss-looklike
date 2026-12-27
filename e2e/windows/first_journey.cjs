@@ -8,7 +8,7 @@ const { spawnSync, spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, hands, installed, instances, need, python, running, say, shots, sleep, windowOfApp } = require("./app.cjs");
+const { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -366,10 +366,11 @@ function lock(folder) {
   need(!fs.existsSync(path.join(installed, "r-runtime")), "The R of the app was left behind");
   need([excel, word, thesis, far].every((f) => fs.existsSync(f)), "Removing the app touched the person's files");
   say("removed; the person's files are still there");
-})().catch((e) => {
+})().catch(async (e) => {
   console.error(e);
   try {
     hands("-Do", "shot", "-Name", "failed");
   } catch {}
+  console.error(`The app says: ${await lastWords().catch((other) => other.message)}`);
   process.exit(1);
 });

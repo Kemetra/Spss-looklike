@@ -35,6 +35,10 @@ const closeApp = async () => {
   need(!running(), "The app did not close when its window was closed");
 };
 
+let last;
+/** What the window of the app says, for the log of a run that failed. */
+const lastWords = async () => (last ? (await last.locator("body").innerText({ timeout: 5000 })).replace(/\s+/g, " ").slice(0, 3000) : "no window was open yet");
+
 async function windowOfApp() {
   for (let i = 0; ; i++) {
     try {
@@ -42,6 +46,7 @@ async function windowOfApp() {
       const context = browser.contexts()[0];
       const page = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: 30000 }));
       page.setDefaultTimeout(20000);
+      last = page;
       await page.locator(".app-shell").waitFor();
       return { browser, page };
     } catch (e) {
@@ -58,4 +63,4 @@ async function startApp() {
   return windowOfApp();
 }
 
-module.exports = { app, closeApp, hands, installed, instances, need, python, running, say, shots, sleep, startApp, windowOfApp };
+module.exports = { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp };
