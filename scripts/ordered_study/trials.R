@@ -9,9 +9,11 @@
 # Run: Rscript trials.R fit|groups FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])), "ordered.R"))
 source(file.path(dirname(BRIDGE), "../../scripts/ordered_study/made_up.R"))
-# The app itself, without its last lines that read a file and write one: every function of analyze_data.R, then its parts.
+# The app itself, without its last lines that read a file and write one: every function of analyze_data.R and every number
+# that it holds fixed (their names are in capitals), then its parts. `opts` is empty here, so these are its defaults.
 for (line in as.list(parse(file.path(BRIDGE, "analyze_data.R"), encoding = "UTF-8"))) {
-  if (is.call(line) && identical(line[[1L]], as.name("<-")) && is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) eval(line)
+  if (!is.call(line) || !identical(line[[1L]], as.name("<-"))) next
+  if ((is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) || (is.name(line[[2L]]) && grepl("^[A-Z_0-9]+$", line[[2L]]))) eval(line)
 }
 for (part in c("models.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R", "fairness.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
 fail <- function(code, detail = "") stop(paste(code, detail), call. = FALSE)
@@ -21,7 +23,10 @@ put_grid <- function(...) invisible()
 asked <- commandArgs(TRUE)
 files <- as.integer(asked[[2L]])
 part <- if (length(asked) > 3L) as.integer(asked[3:4]) else c(1L, 1L)
-quiet <- function(run) tryCatch(suppressWarnings(run), error = function(e) NULL)
+said <- ""
+quiet <- function(run) tryCatch(suppressWarnings(run), error = function(e) { said <<- conditionMessage(e); NULL })
+# One file without a result is a finding. A row without any result of the app means that the app has moved on from this script.
+needs_the_app <- function(each) if (all(vapply(each, function(e) is.null(e$a), TRUE))) stop("the app gave no result at all: ", said)
 # A share of fewer than a tenth of the files says nothing.
 percent <- function(x) if (length(x) < files / 10) NA else 100 * mean(x, na.rm = TRUE)
 
@@ -55,6 +60,7 @@ fit_row <- function(k, form, n) {
     Y <- people(n, k, form, 3L, 4L, LOADS, second = 0.35)
     list(a = quiet(as_numbers(X)), b = quiet(ordered_model(X, m)), wrong_a = quiet(as_numbers(Y)), wrong_b = quiet(ordered_model(Y, m)))
   })
+  needs_the_app(each)
   get <- function(who, of, ...) unlist(lapply(each, function(e) if (!is.null(e[[who]])) of(e[[who]], ...)))
   # An impossible solution, by the same rule for both: a loading above 1, an axis with a spread below zero, which leaves no
   # link, or links that no three axes can have together.
@@ -89,6 +95,7 @@ group_row <- function(k, form, n = 200L) {
     Y <- rbind(people(n, k, form, 2L, 4L, LOADS), people(n, k, form, 2L, 4L, LOADS, mean = 0.5, moved = 0.4))
     list(a = quiet(fair_as_numbers(X, group)), b = quiet(ordered_groups(X, group, g)), wrong_a = quiet(fair_as_numbers(Y, group)), wrong_b = quiet(ordered_groups(Y, group, g)))
   })
+  needs_the_app(each)
   # The page does not go by p (fairReport.ts). A step is not supported when CFI falls by more than .010 and RMSEA rises by
   # more than .015. When only one of them does, the page calls it not clear.
   three <- function(p, cfi, rmsea) {
