@@ -1,5 +1,5 @@
 # Thesis Studio: more ways to look at the reliability of a questionnaire. Read by analyze_data.R after
-# raters.R, which defines judge_amounts().
+# raters.R, which defines judge_amounts(), and models.R, which it needs.
 #
 # Halves and Guttman's lambdas are calculated from the covariances of the items, omega from a model of
 # one axis (maximum likelihood), and the same questionnaire given twice from the two scores of each person.
