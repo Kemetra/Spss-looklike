@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisRequest, DataAnalysisResult, Design } from "../types/dataAnalysis";
+import told from "../../src-tauri/crates/core/tests/data/rows_told.json";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import type { OutputItem } from "./outputs";
 import { allToday, readToday } from "./readToday";
 import type { Step } from "./repeat";
+import { NEEDS } from "./studyDesign";
 import sample from "./testData/sampleResults.json";
+import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const work = (design?: Design, together?: SavedSession["together"], patch: Partial<SavedSession> = {}): SavedSession =>
@@ -16,7 +20,8 @@ const step = (name: string, request: Partial<DataAnalysisRequest>, before = work
 };
 const welch = (before?: SavedSession, notes?: string[], patch: Partial<DataAnalysisRequest> = {}) => step("welch", { outcome: "V3", group: "V1", ...patch }, before, notes);
 const PAIRS: Design = { rows: "pairs", unit: "V2" };
-const ALL = { units: 60, shared: 120 };
+const PLACES: Design = { rows: "places", unit: "V2" };
+const ALL = { units: 60, shared: 120, same: [] };
 const codes = (s: Step) => s.result.notes.map((n) => n.code).filter((c) => /^(rows|places|same_for|matched|one_and)_/.test(c));
 
 describe("a result from before the person said how the answers were collected", () => {
@@ -36,23 +41,72 @@ describe("a result from before the person said how the answers were collected", 
   it("follows the answer: a warning for places or a few rows, and nothing where every row is another person", () => {
     const guessed = () => welch(undefined, ["matched_rows"]);
     expect(codes(readToday(guessed(), work({ rows: "apart", unit: null })))).toEqual([]);
-    expect(codes(readToday(guessed(), work({ rows: "places", unit: "V2" }, ALL)))).toEqual(["places_ignored"]);
-    expect(codes(readToday(guessed(), work(PAIRS, { units: 118, shared: 4 })))).toEqual(["rows_may_share"]);
-    expect(codes(readToday(guessed(), work(PAIRS, { units: 120, shared: 0 })))).toEqual([]);
+    expect(codes(readToday(guessed(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
+    expect(codes(readToday(guessed(), work(PAIRS, { ...ALL, units: 118, shared: 4 })))).toEqual(["rows_may_share"]);
+    expect(codes(readToday(guessed(), work(PAIRS, { ...ALL, units: 120, shared: 0 })))).toEqual([]);
     expect(codes(readToday(step("descriptives", { variables: ["V3"] }), work(PAIRS, ALL)))).toEqual(["rows_counted"]);
-    expect(codes(readToday(step("descriptives", { variables: ["V3"] }), work({ rows: "places", unit: "V2" }, ALL)))).toEqual([]);
-    expect(codes(readToday(step("reliability", { variables: ["V3"] }), work({ rows: "places", unit: "V2" }, ALL)))).toEqual(["places_ignored"]);
+    expect(codes(readToday(step("descriptives", { variables: ["V3"] }), work(PLACES, ALL)))).toEqual([]);
+    expect(codes(readToday(step("reliability", { variables: ["V3"] }), work(PLACES, ALL)))).toEqual(["places_ignored"]);
   });
 
-  it("stays as it is where only a new calculation can tell, or where nobody has said anything new", () => {
+  it("says what the engine says, for every analysis and every answer", () => {
+    for (const { request, told: codes } of told.asked)
+      told.designs.forEach(({ design, found }, i) => {
+        const made = { v: 1, columns: told.columns, choices: NO_CHOICES, preparation: NO_PREPARATION, rows: told.rows } as unknown as SavedSession;
+        const now = { ...made, preparation: { ...NO_PREPARATION, design: design as Design }, ...(found.unit && { together: { units: found.units, shared: found.shared, same: found.same ?? [] } }) };
+        const read = readToday(step("welch", request as Partial<DataAnalysisRequest>, made), now);
+        const said = read.result.notes.slice(0, read.result.notes.length - results.welch.notes.length).map((n) => `${n.code} ${n.detail.key}`);
+        expect(said, `${JSON.stringify(request)}, ${JSON.stringify(design)}`).toEqual(codes[i]);
+      });
+    expect(new Set(told.asked.map((a) => a.request.analysis))).toEqual(new Set(Object.keys(NEEDS)));
+  });
+
+  it("is still no evidence once the two people stand in one row", () => {
+    // The person does what the app advises. The old result keeps its separate rows.
+    const joined = work(PAIRS, { ...ALL, shared: 0 }, { rows: 60, preparation: { ...NO_PREPARATION, design: PAIRS, joined: { unit: "V2", role: "V1", first: "a", second: "b" } } });
+    const read = readToday(welch(), joined);
+    expect(codes(read)).toEqual(["rows_not_apart"]);
+    expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
+    expect(codes(readToday(step("descriptives", { variables: ["V3"] }), joined))).toEqual(["rows_counted"]);
+  });
+
+  it("is no evidence about a column that a whole place shares, also behind a score, and keeps what was found before", () => {
+    const type = { ...ALL, units: 12, same: ["V1"] };
+    const read = readToday(welch(), work(PLACES, type));
+    expect(read.result.notes.slice(0, 2)).toEqual([
+      { code: "same_for_place", detail: { key: "V1", names: ["Gender"] } },
+      { code: "places_ignored", detail: { key: "V2", names: ["Branch"] } },
+    ]);
+    expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
+    // The missing answers of a column do not make it a part of the question.
+    expect(codes(readToday(welch(undefined, undefined, { group: "C4", missingCodes: [{ column: "V1", value: 9 }] } as Partial<DataAnalysisRequest>), work(PLACES, { ...type, same: ["V3"] })))).toEqual(["same_for_place", "places_ignored"]);
+    const scored = work(undefined, undefined, { preparation: { ...NO_PREPARATION, axes: [{ key: "S1", name: "Climate", items: ["V1", "R3"], reversed: [], min: 1, max: 5, minAnswered: 1 }] } });
+    const climate = (same: string[]) => readToday(step("correlation", { variables: ["S1"] }, scored), work(PLACES, { ...type, same })).result.notes[0];
+    expect(climate(["V1", "V3"])).toEqual({ code: "same_for_place", detail: { key: "S1", names: ["Climate"] } });
+    expect(climate(["V1"]).code).toBe("places_ignored");
+    // The engine found it by another column of places, and now no column names them.
+    const found = welch(work(PLACES), ["same_for_place", "places_ignored"]);
+    expect(codes(readToday(found, work({ rows: "places", unit: null })))).toEqual(["same_for_place", "places_ignored"]);
+    expect(codes(readToday(found, work({ rows: "apart", unit: null })))).toEqual([]);
+  });
+
+  it("warns about one group of the file, whose rows only a new calculation can count", () => {
+    const managers = () => welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>);
+    const read = readToday(managers(), work(PAIRS, ALL));
+    expect(codes(read)).toEqual(["rows_may_share"]);
+    expect(buildReport(read.result, "en").paragraphs.join("\n")).toContain("This result looks at one group of them, and two rows that go together may stand in it.");
+    expect(codes(readToday(managers(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
+    for (const locale of ["en", "ar"] as const) for (const text of buildReport(read.result, locale).paragraphs) expect(inThesisVoice(text, locale)).not.toMatch(TO_THE_PERSON);
+  });
+
+  it("stays as it is where nobody has said anything new, or where the result allows for it", () => {
     const joined = { ...NO_PREPARATION, design: PAIRS, joined: { unit: "V2", role: "V1", first: "a", second: "b" } };
     const kept: [Step, SavedSession | null][] = [
       [welch(), null],
       [welch(), work()],
       [welch(work(PAIRS)), work(PAIRS, ALL)],
-      [welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>), work(PAIRS, ALL)],
       [welch(undefined, undefined, { group: "V2" }), work(PAIRS, ALL)],
-      [welch(), work(undefined, undefined, { preparation: joined })],
+      [welch(work(undefined, undefined, { preparation: { ...joined, design: undefined } })), work(PAIRS, ALL)],
     ];
     for (const [s, now] of kept) expect(readToday(s, now)).toBe(s);
     const note = { id: "n", kind: "text", title: null, addedAt: "x", text: "" } as OutputItem;

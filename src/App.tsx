@@ -24,7 +24,7 @@ import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
-import { isItemOutOfDate } from "./views/outputs";
+import { isItemOutOfDate, type OutputItem } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
 import { hypothesesOn, touchedBy, wouldTouch } from "./views/touched";
 import { samePlace } from "./recentTheses";
@@ -116,7 +116,6 @@ const WorkspaceApp: React.FC = () => {
   });
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
-  const change = useMapChange(dataAnalysis, outputs);
   const { snapshot, offer, data: openData, source: openSource } = dataAnalysis;
   const { shelf } = outputs;
   const isSampleOpen = openSource?.type === "sample";
@@ -141,8 +140,10 @@ const WorkspaceApp: React.FC = () => {
     [shelf, entryOf, openNow, offer],
   );
   /** The results as they have to be read since the person said how the answers were collected. The list itself stays as it was calculated. */
-  const readItems = useMemo(() => allToday(outputs.items, preparedNow), [outputs.items, preparedNow]);
+  const readByAnswer = useCallback((items: OutputItem[]) => allToday(items, preparedNow), [preparedNow]);
+  const readItems = useMemo(() => readByAnswer(outputs.items), [outputs.items, readByAnswer]);
   const told = readItems === outputs.items ? outputs : { ...outputs, items: readItems, selected: readItems.find((i) => i.id === outputs.selected?.id) ?? null };
+  const change = useMapChange(dataAnalysis, outputs, readByAnswer);
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
@@ -526,7 +527,7 @@ const WorkspaceApp: React.FC = () => {
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
-        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} />}
+        fileMenu={<FileMenu theses={theses} items={told.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} />}
         analysing={analysing}
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}

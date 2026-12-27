@@ -44,7 +44,8 @@ fn csv(names: &[&str], rows: impl Iterator<Item = Vec<f64>>) -> Dataset {
 }
 
 /// 60 branches with a manager (1) and a deputy (2) each. V1 branch, V2 role, V3 to V8 answers from 1 to 5,
-/// V9 age, V10 whether they stayed, V11 the size of the branch, which both give alike.
+/// V9 age, V10 whether they stayed, V11 the size of the branch, which both give alike, V12 a code that only two
+/// pairs of rows share, V13 the number of the row.
 fn branches() -> Dataset {
     let mut chance = chance();
     let rows = (0..60).flat_map(|branch| {
@@ -57,12 +58,20 @@ fn branches() -> Dataset {
                 row.push(25.0 + (chance() * 35.0).round());
                 row.push((chance() * 1.2).round());
                 row.push(size);
+                let number = f64::from(branch * 2 + role);
+                row.push(if number < 5.0 {
+                    f64::from(501 + branch)
+                } else {
+                    number
+                });
+                row.push(number);
                 row
             })
             .collect::<Vec<_>>()
     });
     let names = [
-        "branch", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size",
+        "branch", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size", "code",
+        "row",
     ];
     csv(&names, rows)
 }
@@ -187,6 +196,71 @@ fn a_study_of_pairs_is_told_in_every_analysis_that_takes_rows_for_independent() 
     }
 }
 
+/// The page reads results from before the answer by the same rules (`readToday.ts`), and is tested with this list.
+/// After a change of the rules, `THESIS_STUDIO_WRITE_LISTS=1 cargo test --test design_tests` writes it again.
+#[test]
+fn the_page_and_the_engine_say_the_same_of_every_analysis() {
+    let needs: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("../../../resources/analyses/needs.json")).unwrap();
+    let file = branches();
+    let mut asked = tests_of_rows();
+    asked.extend([
+        json!({ "analysis": "nested", "outcome": "V5", "group": "V1", "variables": ["V3"] }),
+        json!({ "analysis": "nested", "outcome": "V5", "group": "V9", "variables": ["V3"] }),
+        json!({ "analysis": "many_choices", "variables": ["V10"] }),
+        json!({ "analysis": "regression", "outcome": "V5", "variables": ["V3", "V11"] }),
+        json!({ "analysis": "correlation", "variables": ["V11", "V3"] }),
+        json!({ "analysis": "clusters", "variables": ["V3", "V4", "V11"] }),
+    ]);
+    for kind in needs.keys() {
+        if !asked.iter().any(|a| a["analysis"] == **kind) {
+            asked.push(json!({ "analysis": kind, "variables": ["V3", "V4"] }));
+        }
+    }
+    let designs = [
+        json!({ "rows": "apart", "unit": null }),
+        json!({ "rows": "pairs", "unit": "V1" }),
+        json!({ "rows": "times", "unit": "V1" }),
+        json!({ "rows": "places", "unit": "V1" }),
+        json!({ "rows": "pairs", "unit": "V12" }),
+        json!({ "rows": "places", "unit": "V12" }),
+        json!({ "rows": "pairs", "unit": "V13" }),
+        json!({ "rows": "pairs", "unit": null }),
+        json!({ "rows": "places", "unit": null }),
+    ];
+    let files: Vec<Dataset> = designs.iter().map(|d| said(&file, d.clone())).collect();
+    let list = json!({
+        "columns": file.summary.columns.iter().map(|c| &c.name).collect::<Vec<_>>(),
+        "rows": file.summary.rows,
+        "designs": designs.iter().zip(&files).map(|(d, f)| json!({ "design": d, "found": f.summary.design })).collect::<Vec<_>>(),
+        "asked": asked.iter().map(|a| json!({ "request": a, "told": files.iter().map(|f| told(f, a.clone())).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+    });
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/rows_told.json");
+    if std::env::var_os("THESIS_STUDIO_WRITE_LISTS").is_some() {
+        // One analysis on each line, so that a change can be read.
+        let asked = list["asked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::to_string);
+        let mut text = format!(
+            "{{\"columns\":{},\"rows\":{},\"designs\":{},\"asked\":[\n",
+            list["columns"], list["rows"], list["designs"]
+        );
+        text += &asked.collect::<Vec<_>>().join(",\n");
+        std::fs::write(&path, text + "\n]}\n").unwrap();
+    }
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(kept["designs"], list["designs"]);
+    for (kept, now) in std::iter::zip(
+        kept["asked"].as_array().unwrap(),
+        list["asked"].as_array().unwrap(),
+    ) {
+        assert_eq!(kept, now);
+    }
+    assert_eq!(kept, list);
+}
+
 #[test]
 fn an_analysis_that_allows_for_the_design_or_only_counts_goes_on() {
     let file = branches();
@@ -292,9 +366,17 @@ fn an_answer_that_few_people_gave_is_not_one_of_the_place() {
     // One school in twelve, where one pupil was typed in wrongly.
     let data = file(600, |i| i % 12 == 5 && i != 5);
     assert_eq!(
-        told(&places(&data), by),
+        told(&places(&data), by.clone()),
         ["same_for_place V3", "places_ignored V1"]
     );
+    // Half of the schools: up to one pupil in fifty may be typed in wrongly, and no more.
+    let data = file(600, |i| (i % 12 < 6) != (i % 50 == 7));
+    assert_eq!(
+        told(&places(&data), by.clone()),
+        ["same_for_place V3", "places_ignored V1"]
+    );
+    let data = file(600, |i| (i % 12 < 6) != (i % 25 == 7));
+    assert_eq!(told(&places(&data), by), ["places_ignored V1"]);
 }
 
 #[test]

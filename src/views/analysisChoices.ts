@@ -702,8 +702,8 @@ export interface SavedSession {
   savedAt: string;
   /** People in the data as prepared. Missing in work saved before there was a list of files. */
   rows?: number;
-  /** How many pairs, people or places the rows belong to, and how many rows share theirs, where the person said by which column they go together. */
-  together?: { units: number; shared: number };
+  /** How many pairs, people or places the rows belong to, how many rows share theirs, and which columns say the same about a whole place. Only where the person named the column by which the rows go together. */
+  together?: { units: number; shared: number; same: string[] };
 }
 
 /** Everything that made one result, so that it can be made again. It holds no rows of the file. */
@@ -777,7 +777,7 @@ export function sessionOf(data: DatasetSummary, source: DataSource, choices: Cho
     autoUpdate,
     savedAt: new Date().toISOString(),
     rows: data.rows,
-    ...(data.design?.unit && { together: { units: data.design.units, shared: data.design.shared } }),
+    ...(data.design?.unit && { together: { units: data.design.units, shared: data.design.shared, same: data.design.same ?? [] } }),
   };
 }
 

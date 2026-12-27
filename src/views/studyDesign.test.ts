@@ -22,9 +22,9 @@ import { NO_PAPERS } from "./papers";
 import { buildPlain } from "./plainReport";
 import { groundOf } from "./planGround";
 import { buildPrior } from "./priorReport";
-import { newEntry, newQuestion, type PriorBoard } from "./priorStudies";
+import { newEntry, newQuestion, sizeOf, sizeRequest, type PriorBoard } from "./priorStudies";
 import { buildDeck } from "./slides";
-import { NEEDS, ROW_NOTES, fitOf, isWithheld, rowNotes, sharedRows, withheldFrom } from "./studyDesign";
+import { NEEDS, ROW_NOTES, designOfJoined, fitOf, isWithheld, rowNotes, sharedRows, withheldFrom } from "./studyDesign";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 import { vivaQuestions } from "./viva";
@@ -177,6 +177,13 @@ describe("a result whose rows go together", () => {
     expect(left("steps_category", "V4", "prog")).not.toContain("step:2");
   });
 
+  it("still counts what changed in the same people, when whole classes were taught in another way", () => {
+    const r = { ...told("before_after_groups", PLACES), notes: [{ code: "same_for_place", detail: { key: "V1", names: ["Teaching"] } }] as DataAnalysisResult["notes"] };
+    const left = findingsOf(r, "en").filter((f) => !f.withheld).map((f) => f.key.split(":").slice(0, 2).join(":"));
+    expect(left.filter((k) => k.startsWith("effect:"))).toEqual(["effect:times"]);
+    expect(left.filter((k) => k.startsWith("change:")).length).toBe(2);
+  });
+
   it("says so wherever its numbers go", () => {
     const summary = (r: DataAnalysisResult) => plain(buildPlain([item("t", r)], "", "en").blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
     for (const name of ["welch", "regression", "correlation"]) expect(summary(told(name, PAIRS, ["rows_not_apart", "Branch"])), name).toContain("This result cannot answer the question.");
@@ -188,12 +195,17 @@ describe("a result whose rows go together", () => {
   });
 
   it("does not compare its size with an earlier study, and still says what that study found", () => {
+    const study = { id: "s", name: "Salem", year: "2020", people: "70", sample: "", tool: "" };
+    const entry = { ...newEntry("s"), found: "down" as const, size: "-0.4", people: ["30", "40"] as [string, string] };
+    const asked = sizeRequest(sizeOf(item("t", results.welch), findingsOf(results.welch, "en")[0])!, entry, study);
+    if (!asked || !("key" in asked)) throw new Error("The sizes of this test cannot be compared.");
     const board = (r: DataAnalysisResult): PriorBoard => {
       const q = newQuestion(item("t", r), findingsOf(r, "en")[0], "q");
-      const compared = { key: "k", mine: [-0.039, -0.4, 0.3] as [number, number, number], theirs: [0.4, 0.1, 0.7] as [number, number, number], q: 4, p: 0.04 };
-      return { studies: [{ id: "s", name: "Salem", year: "2020", people: "70", sample: "", tool: "" }], questions: [{ ...q, entries: [{ ...newEntry("s"), found: "down", size: "0.4", people: ["30", "40"], compared }] }] };
+      const compared = { key: asked.key, mine: [-0.039, -0.4, 0.3] as [number, number, number], theirs: [-0.4, -0.7, -0.1] as [number, number, number], q: 4, p: 0.04 };
+      return { studies: [study], questions: [{ ...q, entries: [{ ...entry, compared }] }] };
     };
     const cells = (r: DataAnalysisResult) => JSON.stringify(buildPrior(board(r), [item("t", r)], "en").blocks);
+    expect(cells(results.welch)).toContain("Q(1)");
     expect(cells(pairs)).toContain("no evidence, because the test does not suit");
     expect(cells(pairs)).not.toMatch(/Q\(1\)|[Uu]ndecided/);
   });
@@ -206,6 +218,12 @@ describe("a result whose rows go together", () => {
 });
 
 describe("the saved answer", () => {
+  it("follows from putting two people in one row, and stays when they come from places", () => {
+    expect(designOfJoined(undefined, "V1")).toEqual({ rows: "pairs", unit: "V1" });
+    expect(designOfJoined({ rows: "times", unit: "V2" }, "V1")).toEqual({ rows: "times", unit: "V1" });
+    expect(designOfJoined({ rows: "places", unit: "V2" }, "V1")).toEqual({ rows: "places", unit: "V2" });
+  });
+
   const columns = [
     { key: "V1", name: "Branch", kind: "text", valid: 120, distinct: 60, answers: [] },
     { key: "V2", name: "Role", kind: "text", valid: 120, distinct: 2, answers: [{ value: 1, text: "manager", count: 60 }, { value: 2, text: "deputy", count: 60 }] },

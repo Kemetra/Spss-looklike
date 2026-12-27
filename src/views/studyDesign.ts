@@ -54,7 +54,7 @@ export function fitOf(data: Pick<DatasetSummary, "design" | "joined" | "rows">, 
 /** A result with one of these is no evidence for or against a hypothesis, in all that it says. */
 const NO_EVIDENCE = "rows_not_apart";
 /** The same for what it says of the columns that are named. */
-const NONE_OF_THESE = "same_for_place";
+export const NONE_OF_THESE = "same_for_place";
 /** Everything that the engine can say about rows that go together, the gravest first. */
 export const ROW_NOTES = [NO_EVIDENCE, NONE_OF_THESE, "places_ignored", "rows_counted", "rows_may_share"];
 /** What the engine says when the file looks as if rows go together. "rows_may_share" also stands where the person said so and few do. */
@@ -78,6 +78,8 @@ export function withheldFrom(result: DataAnalysisResult): (found: { key: string;
   const keys = new Set(result.notes.filter((n) => n.code === NONE_OF_THESE).flatMap((n) => (n.detail.key ? columnsIn(n.detail.key) : [])));
   const isAbout = (key: string | null) => columnsIn(key).some((k) => keys.has(k));
   return ({ key, names }) => {
+    // What changed in the same people compares nobody with another place.
+    if (result.analysis === "mixed_design" && /^(effect:times$|change:)/.test(key)) return false;
     const step = /^step:(\d+)$/.exec(key)?.[1];
     if (step && keys.size > 0) {
       const inStep = result.tables.find((t) => t.id === "block_coefficients")?.rows.filter((r) => r.label.key.startsWith(`step${step}|`)) ?? [];
@@ -140,6 +142,9 @@ export function remedyFor(kind: AnalysisKind, design: Pick<DesignRecord, "rows" 
     : ["Put what belongs together in one row first, in step 3 of “Prepare the questionnaire”, or look at one of the two people at a time.", "اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان»، أو حلّل أحد الطرفين وحده."];
 }
 
+/** Whoever puts two people in one row says with it that their rows go together. That they come from schools stays true. */
+export const designOfJoined = (design: Design | undefined, unit: string): Design => (design?.rows === "places" ? design : { rows: design?.rows === "times" ? "times" : "pairs", unit });
+
 /** What a report says of each of these notes. A new line begins a paragraph of its own: the first one can stand as the headline of a result. */
 export function rowNotes(result: DataAnalysisResult, names: (kind: AnalysisKind) => Pair): Record<string, () => Pair> {
   const design = result.preparation.design;
@@ -165,21 +170,27 @@ export function rowNotes(result: DataAnalysisResult, names: (kind: AnalysisKind)
       ];
     },
     places_ignored: () => [
-      `${en} People of one place are often alike, and this analysis does not allow for that, so its p-values can be smaller than they should be. ${remedy[0]}`,
-      `${ar} وأفراد المكان الواحد يتشابهون غالبًا، وهذا التحليل لا يراعي ذلك، فقد تكون القيم الاحتمالية أصغر مما يجب. ${remedy[1]}`,
+      `${en} People of one place are often alike, and this analysis does not allow for that, so its intervals and p-values can look surer than they are. ${remedy[0]}`,
+      `${ar} وأفراد المكان الواحد يتشابهون غالبًا، وهذا التحليل لا يراعي ذلك، فقد تبدو فترات الثقة والقيم الاحتمالية مؤكدة أكثر من حقيقتها. ${remedy[1]}`,
     ],
     rows_counted: () => [
       `${en} The numbers here count rows: ${rows === "times" ? "a person stands in them once for each time" : "each pair stands in them more than once"}. Intervals and p-values among them take every row for another person, so they look surer than they are.`,
       `${ar} والأرقام هنا تعد الصفوف: ${rows === "times" ? "فالشخص الواحد محسوب فيها مرة عن كل وقت" : "فالزوج الواحد محسوب فيها أكثر من مرة"}. وما فيها من فترات ثقة وقيم احتمالية يعتبر كل صف شخصًا آخر، فتبدو مؤكدة أكثر من حقيقتها.`,
     ],
     rows_may_share: () => {
+      const by = result.notes.find((n) => n.code === "rows_may_share")?.detail.names[0] ?? "";
       if (!design) {
-        const by = result.notes.find((n) => n.code === "rows_may_share")?.detail.names[0] ?? "";
         return [
           `Several rows of this file have the same “${by}”, so they may go together, such as two people of one “${by}” or one person at two times. If they do, this result looks surer than it is. Say at the top of “Prepare the questionnaire” how the answers were collected.`,
           `عدة صفوف في هذا الملف لها نفس «${by}»، فقد تكون مرتبطة ببعضها، مثل شخصين من «${by}» الواحد أو الشخص نفسه في وقتين. إذا كانت كذلك، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. اذكر في أول «جهّز الاستبيان» كيف جُمعت الإجابات.`,
         ];
       }
+      // A result of one group, from before the answer: only a new calculation can count its rows.
+      if (unit && !by)
+        return [
+          `${en} This result looks at one group of them, and two rows that go together may stand in it. If they do, it looks surer than it is. Calculate it again, and the app counts them.`,
+          `${ar} وهذه النتيجة عن مجموعة واحدة منهم، وقد يكون فيها صفان مرتبطان. إذا كان كذلك، فهي تبدو مؤكدة أكثر من حقيقتها. أعد الحساب ليعدّها البرنامج.`,
+        ];
       if (unit)
         return [
           `A few rows go together by “${unit}” (${design.shared} of ${result.rowsTotal}), and this analysis takes them for people who have nothing to do with each other. Compare with the result without the second row of each.`,

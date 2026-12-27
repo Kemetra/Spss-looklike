@@ -236,6 +236,8 @@ export interface DesignRecord {
   unit: string | null;
   units: number;
   shared: number;
+  /** Of the data only: the columns that say the same about everybody in a place, such as the type of a school. */
+  same?: string[];
 }
 
 /** What the person decided about the answers. Mirrors `prepare.rs`. */

@@ -12,11 +12,13 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 import shell
+from two_languages import WINDOW
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -81,16 +83,16 @@ def main():
                 bridge = app(language)
                 page = browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=2).new_page()
                 page.add_init_script(f"localStorage.setItem('thesis-studio-locale', '{language}')")
+                page.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
                 page.set_default_timeout(15000)
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 shot = lambda name, whole=True: page.screenshot(path=SHOTS / f"design-{language}-{name}.png", full_page=whole)
-                page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-                shell.go(page, shell.DATA)
+                page.goto(f"http://127.0.0.1:{UI}/")
+                page.locator(".home").wait_for()
                 data = work / f"{language}.csv"
                 data.write_text(branches(), encoding="utf-8")
-                page.locator(".da-open input.input, form input.input").first.fill(str(data))
-                page.locator("form button[type=submit]").first.click()
+                page.evaluate("(f) => window.dropped('drop', [f])", str(data))
                 page.locator("section.sheet .btn-primary", has_text=w["file"]).click()
                 answer = page.locator(".an-answer")
 
@@ -128,6 +130,13 @@ def main():
                 expect(page.locator("main")).to_contain_text(w["none"])
                 expect(page.locator("main")).not_to_contain_text(w["maybe"])
                 shot("3-earlier-result")
+                # So does the Word file, from the File menu too.
+                word = work / f"{language}.docx"
+                page.evaluate("(p) => { window.pick.save = p; }", str(word))
+                shell.file_menu(page, "docx")
+                expect(page.locator(".thesis-notice")).to_contain_text(word.name, timeout=30000)
+                with zipfile.ZipFile(word) as z:
+                    assert w["none"] in re.sub("<[^>]+>|[\u200e\u200f]", "", z.read("word/document.xml").decode())
 
                 # 3. Before a run the form warns; after it, the first sentence says that this is no evidence.
                 shell.pick(page, "correlation")
@@ -161,6 +170,11 @@ def main():
                 assert [s.locator("option:checked").inner_text() for s in step.locator("select").all()][:2] == ["branch", "role"]
                 step.get_by_role("button", name=w["one"]).click()
                 page.get_by_text(w["done"]).wait_for()
+                # The results from the separate rows are still no evidence.
+                shell.go(page, shell.OUTPUT)
+                shell.thesis(page, w["write"])
+                expect(shell.part(page, 0).get_by_role("status").first).to_contain_text(w["decided"])
+                shot("7-chapter-after-joining")
                 shell.pick(page, "correlation")
                 assert page.locator(".callout-warn:visible", has_text=w["before"]).count() == 0
                 shot("7-one-row")

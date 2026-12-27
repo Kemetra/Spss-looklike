@@ -40,6 +40,10 @@ pub struct DesignRecord {
     /// How many different ones it names, and how many rows share theirs with another row.
     pub units: usize,
     pub shared: usize,
+    /// The columns that say the same about everybody in a place. Only of the data, so that a result from
+    /// before the answer can be read by it; a result says it of its own columns in a note.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub same: Vec<String>,
 }
 
 /// A column by which the rows seem to go together. The person has not said so.
@@ -272,7 +276,20 @@ pub(crate) fn record_of_design(data: &Dataset) -> Option<DesignRecord> {
         unit: unit.map(|i| data.result_name(i).to_string()),
         units,
         shared,
+        same: vec![],
     })
+}
+
+/// The columns of the whole file that say the same about everybody in a place.
+pub(crate) fn columns_of_places(data: &Dataset) -> Vec<String> {
+    let design = (data.preparation.design.as_ref()).filter(|d| d.rows == Rows::Places);
+    let Some(unit) = design.and_then(|d| unit_in(data, d)) else {
+        return vec![];
+    };
+    (0..data.columns.len())
+        .filter(|i| is_same_in_places(data, *i, unit))
+        .map(|i| data.summary.columns[i].key.clone())
+        .collect()
 }
 
 /// So many rows must repeat what another row of their place says before a column counts as one of places.
@@ -287,24 +304,27 @@ fn most_alike<'a>(answers: impl Iterator<Item = &'a u64>) -> usize {
     times.into_values().max().unwrap_or(0)
 }
 
-/// The columns of an analysis that say the same about everybody in a place, such as the type of a school.
-/// One cell in fifty may be a mistake. An answer that few people gave stands alone in its place too, so it is
-/// also compared with how many people gave another answer than most.
+/// Whether a column says the same about everybody in a place, such as the type of a school. One cell in fifty
+/// may be a mistake. An answer that few people gave stands alone in its place too, so it is also compared
+/// with how many people gave another answer than most.
+fn is_same_in_places(data: &Dataset, i: usize, unit: usize) -> bool {
+    if i == unit || data.summary.columns[i].distinct < 2 {
+        return false;
+    }
+    let places = groups_of_units(&data.columns[unit], &data.columns[i]);
+    let more: Vec<&Vec<u64>> = places.values().filter(|p| p.len() > 1).collect();
+    let rows: usize = more.iter().map(|p| p.len()).sum();
+    let differ = rows - more.iter().map(|p| most_alike(p.iter())).sum::<usize>();
+    let rare = rows - most_alike(more.iter().copied().flatten());
+    rows - more.len() >= ENOUGH_REPEATS && differ * 50 <= rows && differ * 10 <= rare
+}
+
+/// The columns of an analysis that say the same about everybody in a place.
 fn same_in_places(data: &Dataset, req: &DataAnalysisRequest, unit: usize) -> Vec<String> {
     let mut found: Vec<String> = vec![];
     for key in req.columns() {
-        let Some(i) = data.index_of(key).filter(|i| *i != unit) else {
-            continue;
-        };
-        if found.contains(key) || data.summary.columns[i].distinct < 2 {
-            continue;
-        }
-        let places = groups_of_units(&data.columns[unit], &data.columns[i]);
-        let more: Vec<&Vec<u64>> = places.values().filter(|p| p.len() > 1).collect();
-        let rows: usize = more.iter().map(|p| p.len()).sum();
-        let differ = rows - more.iter().map(|p| most_alike(p.iter())).sum::<usize>();
-        let rare = rows - most_alike(more.iter().copied().flatten());
-        if rows - more.len() >= ENOUGH_REPEATS && differ * 50 <= rows && differ * 10 <= rare {
+        let is_same = |i: usize| is_same_in_places(data, i, unit);
+        if !found.contains(key) && data.index_of(key).is_some_and(is_same) {
             found.push(key.clone());
         }
     }

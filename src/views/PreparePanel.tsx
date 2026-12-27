@@ -6,6 +6,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
 import { studyDesignText } from "../i18n/studyDesign";
+import { designOfJoined } from "./studyDesign";
 import { DesignQuestion } from "../components/DesignQuestion";
 import { OrderAnswers } from "../components/OrderAnswers";
 import { Reaches } from "../components/Reaches";
@@ -374,8 +375,7 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
             type="button"
             className="btn btn-primary"
             disabled={busy || !keys.unit || !keys.role || people.includes("")}
-            // Whoever puts two people in one row says with it that their rows go together. That they come from schools stays true.
-            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] }, design: design?.rows === "places" ? design : { rows: together?.rows ?? "pairs", unit: keys.unit } }))}
+            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] }, design: designOfJoined(design, keys.unit) }))}
           >
             {t.apply}
           </button>

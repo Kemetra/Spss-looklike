@@ -4,7 +4,7 @@
 
 use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
-use crate::design::{record_of_design, sign_of, Design, DesignRecord, Rows};
+use crate::design::{columns_of_places, record_of_design, sign_of, Design, DesignRecord, Rows};
 use crate::error::{CoreError, CoreResult};
 use crate::join::{join, Join};
 use crate::mend::{mend, AnswerOrder, Mend, MendRecord};
@@ -408,7 +408,10 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
 impl Dataset {
     /// What the person said about the rows, or what the file shows of it.
     pub(crate) fn look_at_design(&mut self) {
-        self.summary.design = record_of_design(self);
+        self.summary.design = record_of_design(self).map(|design| DesignRecord {
+            same: columns_of_places(self),
+            ..design
+        });
         // Somebody who said that rows go together is still helped by the column that tells the two people apart.
         let apart = |d: &Design| d.rows == Rows::Apart;
         let open =
