@@ -4,7 +4,7 @@ import { sayWriter } from "../i18n/planRecord";
 import { DEFAULT_LOOK } from "../look";
 import type { AnalysisReport, DataAnalysisResult, Preparation, RCode, ReportTable, ResultLabel } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { codebookOf, differencesIn, fileKey, usedBy, type Codebook, type Different } from "./codebook";
+import { codebookOf, differencesIn, usedBy, type Codebook, type Different } from "./codebook";
 import { codebookRows } from "./codebookTable";
 import { isTold, type Chapter, type ChapterChange } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
@@ -235,6 +235,19 @@ function bookOf({ made }: AnalysisItem, code: CodeOf): Codebook | null {
   return made && columns ? codebookOf({ columns }, made.work.preparation ?? NO_PREPARATION, made.work.choices.noAnswer) : null;
 }
 
+/**
+ * The columns that name families, teachers, schools or other places, as any result of the pack knows them. The person
+ * can have said it after some of the results, and those results do not know it.
+ */
+function placesIn(items: AnalysisItem[]): Set<string> {
+  const names = items.flatMap(({ made, result }) => {
+    const { joined, design } = made?.work.preparation ?? NO_PREPARATION;
+    const keys = [joined?.unit, design?.unit, made?.request.analysis === "nested" ? made.request.group : null];
+    return [result.preparation.design?.unit, ...keys.map((key) => key && made?.work.columns[Number(numberOf(key)) - 1])];
+  });
+  return new Set(names.filter((name): name is string => !!name));
+}
+
 /** One file for each version, with the results that rest on every column. */
 function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { answers, locale }: PackAsk, { clear }: Known): { books: PackedBook[]; files: PackFile[] } {
   const versions = new Map<string, (PackedResult & { book: Codebook })[]>();
@@ -245,6 +258,8 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
     if (of && of[0].n !== r.n) of.push({ ...r, book: of[0].book });
   }
   const all = [...versions.values()];
+  const inOrder = (folders: string[]) => folders.sort();
+  const places = placesIn(results.map((r) => r.item));
   /** Two books of different files say nothing about each other. */
   const dataOf = ([{ item }]: (typeof all)[number]) => JSON.stringify([item.made?.work.fileName, item.made?.work.sheet]);
   const books = all.map((of, i): PackedBook => {
@@ -252,14 +267,12 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
     return {
       version: of[0].book.version,
       file: `codebook/${of[0].book.version}.csv`,
-      results: of.map((r) => r.n),
+      results: inOrder(of.map((r) => r.n)),
       different: before ? differencesIn(before[0].book, of[0].book) : [],
     };
   });
   const files = all.map((of, i): PackFile => {
     const { book, code } = of[0];
-    /** Schools, classes or teachers that the rows of a result are inside of. */
-    const places = new Set(of.flatMap(({ item: { made } }) => (made?.request.analysis === "nested" ? [fileKey(made.request.group ?? "")] : [])));
     const used = of.flatMap(({ n, item: { made } }) => (made ? [{ n, keys: usedBy(keysOf(made.request, made.work.preparation ?? NO_PREPARATION), made.work.preparation ?? NO_PREPARATION) }] : []));
     const said = of.flatMap(({ item: { made } }) => (made ? [made.work.choices] : []));
     return {
@@ -271,10 +284,10 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
           locale,
           show: (name) => answers || clear.has(name),
           // A program can have numbered a column of names, and what several rows share can be the name of a family or a teacher.
-          showNames: (c, role) => answers || (role?.type !== "unit" && !places.has(c.key) && !isMany((c.allNames ?? c.answers).length, c.valid)),
+          showNames: (c, role) => answers || (role?.type !== "unit" && ![c.name, c.code].some((name) => name && places.has(name)) && !isMany((c.allNames ?? c.answers).length, c.valid)),
           hidden: evidencePackText[locale].page.hidden,
           said: { noAnswer: Object.assign({}, ...said.map((c) => c.noAnswer)), roles: Object.assign({}, ...said.map((c) => c.roles)) },
-          usedIn: ({ key }) => used.filter((u) => u.keys.has(key)).map((u) => u.n),
+          usedIn: ({ key }) => inOrder(used.filter((u) => u.keys.has(key)).map((u) => u.n)),
         }),
       ),
     };

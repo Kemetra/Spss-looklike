@@ -306,6 +306,22 @@ describe("a pack of evidence", () => {
     expect(uses("V1")).not.toContain("Mirfat");
     expect(uses("V2")).toContain("1 = Governorate 1");
     expect(uses("V3", { analysis: "nested", group: "V2" })).not.toContain("Governorate");
+    // The person says it after one of the results, or only one result knows it: no version of the codebook tells the names.
+    const unit = { missing: [{ column: "V4", value: 9 }] };
+    const told: [string, object, object, object | undefined][] = [
+      ["an analysis inside places", unit, { analysis: "nested", group: "V2" }, undefined],
+      ["the answer of the person", { ...unit, design: { rows: "places", unit: "V2" } }, {}, undefined],
+      ["an answer that came later", unit, {}, { rows: "places", unit: "City", units: 4, shared: 60, later: true }],
+    ];
+    for (const [how, preparation, request, design] of told) {
+      const early = item("correlation", { made: made({}, { variables: ["V3"] }) });
+      const late = item("welch", { made: made(preparation, { variables: ["V3"], ...request }) });
+      if (design) late.result = { ...late.result, preparation: { ...late.result.preparation, design } } as DataAnalysisResult;
+      const codes = new Map([early, late].map((x) => [x.id, ran(x, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]));
+      const books = packFiles(ask([early, late], { codes })).filter((f) => f.name.startsWith("codebook/"));
+      expect(books, how).toHaveLength(2);
+      for (const { text } of books) expect(text, how).not.toContain("Governorate");
+    }
   });
 
   it("lists every result, and why one has no code", () => {
