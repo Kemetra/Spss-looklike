@@ -24,7 +24,7 @@ import shell
 from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14911, 14912
+BRIDGE, UI = 14943, 14944
 SAVED = ROOT / "src-tauri/crates/core/tests/data/saved"
 # The columns that the page writes with three decimals. The others have their own rules.
 WRITTEN = {"mean", "sd", "r", "t", "f", "b", "alpha"}
