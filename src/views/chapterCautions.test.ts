@@ -130,6 +130,19 @@ describe("what limits a result", () => {
     expect(found(results.welch)).toEqual([0, 0]);
   });
 
+  it("is found where a check speaks against what the analysis takes for granted", () => {
+    const checks = [["ancova", "slopes_check"], ["ordered", "same_slopes"], ["waiting_groups", "same_hazards"]];
+    for (const [name, table] of checks) for (const locale of ["en", "ar"] as const) {
+      const limits = (p: number) => limitsOf(changed(name, cell(table, "p", p)), locale);
+      const told = limits(0.004).filter((x) => !limits(0.4).includes(x));
+      expect(told, name).toHaveLength(1);
+      expect(told[0].replace(/[\u200e\u200f\u00a0]/g, " "), name).toContain("004");
+    }
+    for (const code of ["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart"]) {
+      expect(limitsOf(changed("correlation", note(code, "Ease", "Trust")), "en"), code).toHaveLength(1);
+    }
+  });
+
   it("goes with the decision into the summary, the slides and the page in plain words", () => {
     for (const locale of ["en", "ar"] as const) {
       const chapter = chapterOf([h, hypothesis("Satisfaction differs", [link("anova")])]);

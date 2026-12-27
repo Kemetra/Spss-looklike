@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PickList } from "../components/PickList";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
@@ -16,7 +17,7 @@ type Part = NameGroup | "terms" | "unused";
 
 /** The names of the thesis in both languages, and the words that its supervisor prefers. */
 export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = ({ items, onBack }) => {
-  const { locale, dir } = useI18n();
+  const { locale } = useI18n();
   const t = wordsText[locale];
   const { words, setWords, found } = useThesisNames();
   const missing = { ar: missingIn(found, words, "ar"), en: missingIn(found, words, "en") };
@@ -29,7 +30,6 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
   const unused = words.names.filter((n) => !names.has(n.name));
   const clashes = [...new Set(LOCALES.flatMap((l) => clashesIn(items, words, l)))];
   const has = ([from, to]: [string, string]) => words.terms.some((p) => p.from.trim() === from && p.to.trim() === to);
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   // The first group that still needs a translation, until the person picks one.
   const groups = GROUPS.filter((g) => found.some((f) => f.group === g));
@@ -113,13 +113,7 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        <p className="sheet-meta">{t.subtitle}</p>
-      </header>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       <div>
         <FileLanguagePicker here />
         <p className="sheet-meta">{words.language === "both" ? t.bothHint : t.languageHint}</p>
@@ -197,7 +191,7 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
           ) : part === "unused" ? (
             <div className="stack">
               <h2 className="sheet-title">{t.unused}</h2>
-              <ul className="words-unused">
+              <ul className="rows words-unused">
                 {unused.map((n) => (
                   <li key={n.name}>
                     <Mixed>{[n.name, n.ar, n.en].filter(Boolean).join(" / ")}</Mixed>

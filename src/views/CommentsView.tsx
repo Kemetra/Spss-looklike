@@ -4,6 +4,7 @@ import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed, NameOption } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
@@ -341,13 +342,7 @@ export const CommentsView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        <p className="sheet-meta">{t.subtitle}</p>
-      </header>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       {desk.length === 0 && news}
       {api.isTauri() && (
         <div>

@@ -19,6 +19,7 @@ import { THEMES, saveTheme, savedTheme, subscribeTheme } from "../theme";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
 import { ThesisSettings } from "../components/ThesisSettings";
+import "../styles/blocks.css";
 
 export const SettingsView: React.FC<{
   runtime: RuntimeSnapshot | null;
@@ -107,7 +108,7 @@ export const SettingsView: React.FC<{
   );
 
   return (
-    <div className="stack stack-page">
+    <div className="stack stack-page blocks settings">
       <PageHeader title={text.title} />
 
       <section className="sheet stack" aria-labelledby="screen-settings">

@@ -703,13 +703,27 @@ fn load_plan(state: State<'_, AppState>, kind: Saved) -> Result<Option<serde_jso
 }
 
 #[tauri::command(async)]
-fn plan_sample_size(state: State<'_, AppState>, plan: SamplePlan) -> Result<PlanResult, String> {
-    state.service.plan_sample_size(&plan).map_err(Into::into)
+fn plan_sample_size(
+    state: State<'_, AppState>,
+    plan: SamplePlan,
+    run: Option<String>,
+) -> Result<PlanResult, String> {
+    state
+        .service
+        .stoppable(run.as_deref(), |s| s.plan_sample_size(&plan))
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
-fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<PlanResult, String> {
-    state.service.rehearse_study(&plan).map_err(Into::into)
+fn rehearse_study(
+    state: State<'_, AppState>,
+    plan: RehearsalPlan,
+    run: Option<String>,
+) -> Result<PlanResult, String> {
+    state
+        .service
+        .stoppable(run.as_deref(), |s| s.rehearse_study(&plan))
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -728,10 +742,11 @@ fn groups_apart(
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
+    run: Option<String>,
 ) -> Result<DataAnalysisResult, String> {
     state
         .service
-        .run_data_analysis(&request)
+        .stoppable(run.as_deref(), |s| s.run_data_analysis(&request))
         .map_err(Into::into)
 }
 
@@ -739,11 +754,18 @@ fn run_data_analysis(
 fn analyse_published(
     state: State<'_, AppState>,
     request: thesis_studio_core::published::PublishedRequest,
+    run: Option<String>,
 ) -> Result<DataAnalysisResult, String> {
     state
         .service
-        .analyse_published(&request)
+        .stoppable(run.as_deref(), |s| s.analyse_published(&request))
         .map_err(Into::into)
+}
+
+/// Not `async`: a calculation keeps a thread of the pool busy until it ends, and the stop must not wait for one.
+#[tauri::command]
+fn stop_analysis(state: State<'_, AppState>, run: String) {
+    state.service.stop_analysis(&run);
 }
 
 // The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
@@ -1146,6 +1168,7 @@ pub fn run() {
             run_data_analysis,
             groups_apart,
             analyse_published,
+            stop_analysis,
             start_script,
             start_library_job,
             get_r_job,
