@@ -469,6 +469,12 @@ fn cells_that_an_open_document_repeats_are_counted() {
         "</table:table>{}<table:table>",
         r#"<table:table table:name="a"/>"#.repeat(1_000_000)
     );
+    let named = format!(
+        r#"</table:table><table:table table:name="{}"/><table:table>"#,
+        "a".repeat(50 * MB)
+    );
+    let code = refused("named.ods", &open_document(&named), 300 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
     let rows = "<table:table-row/>".repeat(10_100_000);
     let note = "<text:p/>".repeat(10_000_000);
     let note = format!(

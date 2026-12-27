@@ -750,7 +750,8 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
                 (Place::Outside, "table:table") => {
                     // The reader passes over a table without a name, but not over one inside it.
                     if let Some(name) = own(&e, "table:name") {
-                        lists += TABLE;
+                        // The reader keeps some copies of the name.
+                        lists += TABLE + name.len() as u64 / 10;
                         place = Place::Table;
                         table = Repeats {
                             name,
