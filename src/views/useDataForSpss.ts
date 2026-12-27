@@ -21,9 +21,10 @@ export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnaly
     setBusy("save");
     setNotice(null);
     try {
-      const { weightedBy, ...left } = await api.saveDataset(data.token, dest);
+      const { weightedBy, weightLeft, ...left } = await api.saveDataset(data.token, dest);
       const cut = LEFT.filter((what) => left[what].length > 0).map((what) => t.spssLeft[what](shortList(left[what].map((name) => quoted(name, locale)), locale)));
-      const said = [t.savedSpss(isolated(fileNameOf(dest), locale)), ...cut, ...(weightedBy === null ? [] : [t.spssWeight(isolated(weightedBy, locale))])];
+      const weight = [...(weightedBy === null ? [] : [t.spssWeight(isolated(weightedBy, locale))]), ...(weightLeft === null ? [] : [t.spssWeightLeft(isolated(weightLeft, locale))])];
+      const said = [t.savedSpss(isolated(fileNameOf(dest), locale)), ...cut, ...weight];
       setNotice({ lines: said.map((line) => () => line), files: [dest], ...(said.length > 1 && { warn: true }) });
     } catch (e) {
       setNotice({ lines: [() => explainError(e, locale)], wrong: true });

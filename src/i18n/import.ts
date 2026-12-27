@@ -47,6 +47,7 @@ const en = {
   moreColumns: (n: number) => `other columns: ${n}`,
   readAgain: "Read the file again",
   changed: "This is how the app reads some of the file. The file itself stays as it is.",
+  changedColumns: (n: number) => `Columns that are read in another way than they stand in the file: ${n}`,
   changes: {
     codes: (list: string) => `Codes stay as they are written, so that no digit is lost: ${list}. If one of them is an amount, you can use it as numbers after you open the file.`,
     zeros: (list: string) => `Numbers that begin with a zero are read without it: ${list}.`,
@@ -124,6 +125,7 @@ const ar: typeof en = {
   moreColumns: (n) => `أعمدة أخرى عددها ${n}`,
   readAgain: "اقرأ الملف من جديد",
   changed: "هكذا يقرأ البرنامج بعض ما في الملف. الملف نفسه لا يتغير.",
+  changedColumns: (n) => `أعمدة تختلف قراءتها عن المكتوب في الملف: ${n}`,
   changes: {
     codes: (list) => `الأكواد تبقى كما هي مكتوبة حتى لا يضيع منها رقم: ${list}. وإن كان أحدها كمية وليس كودًا، فيمكنك استخدامه كأرقام بعد فتح الملف.`,
     zeros: (list) => `الأرقام التي تبدأ بصفر تُقرأ من دونه: ${list}.`,

@@ -307,8 +307,6 @@ export interface Noticed {
   onItsSide?: boolean;
   /** Cells with a formula and no result, by column. They count as empty. */
   withoutResult?: WithoutResult[];
-  /** What is read in another way than it stands in the file. */
-  changes?: Change[];
 }
 /** Mirrors `as_written.rs`. */
 export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers";
@@ -334,6 +332,8 @@ export interface SpssSaved {
   missing: string[];
   sets: string[];
   weightedBy: string | null;
+  /** The file before counted people by this column, and the new one does not. */
+  weightLeft: string | null;
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 
@@ -377,6 +377,8 @@ export interface DatasetSummary {
   found?: FoundWork;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
+  /** What is read in another way than it stands in the file. */
+  changes?: Change[];
   /** Rows under the table that are not people, and that were left out. */
   leftBelow?: number[];
   sha256: string;

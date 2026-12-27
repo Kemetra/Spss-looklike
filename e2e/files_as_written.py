@@ -67,6 +67,11 @@ def main():
             shot("1-codes")
             button("استخدم هذا الملف").click()
             expect(opened).to_contain_text("الصفوف: 30")
+            # What is not a code is still said under the open file, in one line.
+            kept = opened.locator("details", has_text="أعمدة تختلف قراءتها عن المكتوب في الملف: 1")
+            expect(kept.locator("li")).to_be_hidden()
+            kept.locator("summary").click()
+            expect(kept.locator("li")).to_contain_text("البلد")
 
             # 2. One of the two columns is an amount. The person says so, and can take it back.
             expect(check).to_contain_text("هذه الأعمدة تبقى كما هي مكتوبة")

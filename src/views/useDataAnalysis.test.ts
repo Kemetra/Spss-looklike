@@ -824,6 +824,15 @@ it("opens a plain file at once from the map, and shows one first in which someth
   vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t2"), noticed: { ...PLAIN, below: [{ number: 41, cells: ["Total", "120"] }] } });
   await act(async () => void (went = await result.current.openAt("/sum.csv")));
   expect([went, result.current.look?.path, result.current.data]).toEqual(["look", "/sum.csv", null]);
+  // The person sees first what the file has lost. Codes that stay words are nothing to wait for.
+  const change = (what: "merged" | "codes") => ({ ...file("t3"), changes: [{ what, column: "town", example: "A2:A4", cells: 2 }] });
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...change("merged"), noticed: PLAIN });
+  await act(async () => void (went = await result.current.openAt("/merged.csv")));
+  expect([went, result.current.look?.path]).toEqual(["look", "/merged.csv"]);
+  act(() => result.current.cancelLook());
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...change("codes"), noticed: PLAIN });
+  await act(async () => void (went = await result.current.openAt("/codes.csv")));
+  expect([went, result.current.look]).toEqual(["opened", null]);
   vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t1"), noticed: PLAIN });
   await act(async () => void (went = await result.current.openAt("/plain.csv")));
   expect([went, result.current.look, result.current.source]).toEqual(["opened", null, { type: "file", path: "/plain.csv" }]);

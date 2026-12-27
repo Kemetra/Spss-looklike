@@ -46,6 +46,14 @@ const NEW: Option<Reading> = Some(Reading {
     propose: true,
 });
 
+/// What the work keeps of a new file that is read like this.
+fn new_and(how: Reading) -> Option<Reading> {
+    Some(Reading {
+        as_written: true,
+        ..how
+    })
+}
+
 fn names(data: &Dataset) -> Vec<&str> {
     let columns = data.summary.columns.iter();
     columns.map(|c| c.name.as_str()).collect()
@@ -108,7 +116,7 @@ fn titles_above_the_table_are_not_the_names_of_its_columns() {
     assert_eq!(names(&data), ["العمر", "النوع", "الدرجة", "سنوات الخبرة"]);
     assert_eq!(data.summary.rows, 3);
     assert_eq!(data.row_numbers, [5, 6, 7]);
-    assert_eq!(data.summary.reading, from_row(4));
+    assert_eq!(data.summary.reading, new_and(from_row(4).unwrap()));
     assert_eq!(noticed.names_row, Some(4));
     // The empty row is not one that the names could be in.
     let numbers: Vec<usize> = noticed.top.iter().map(|r| r.number).collect();
@@ -164,7 +172,7 @@ fn an_ordinary_file_is_read_as_it_always_was() {
             answer_order,
             ..Reading::default()
         };
-        assert_eq!(reading, ordinary);
+        assert_eq!(Some(reading), new_and(ordinary));
         assert!(!noticed.starts_with_person, "{:?}", file.1);
         assert_eq!(noticed.with_comma, None);
         assert_eq!(noticed.below, []);
@@ -520,7 +528,7 @@ fn answers_of_a_new_file_stand_in_their_own_order() {
 
     // Where no answers have an order, there is nothing to keep.
     let (plain, _) = look(&file("plain.csv", "Gender,City\nMale,Cairo\nFemale,Giza\n"));
-    assert_eq!(plain.summary.reading, None);
+    assert_eq!(plain.summary.reading, new_and(Reading::default()));
 }
 
 #[test]
@@ -595,7 +603,8 @@ fn a_name_stays_whole_where_the_short_one_says_too_little() {
         let form = file("form.csv", format!("{heads}\n{}\n{}\n", row(1), row(2)));
         let (data, noticed) = look(&form);
         assert_eq!(names(&data).join(","), heads, "{why}");
-        assert_eq!((noticed.under_one_question, data.summary.reading), (0, None), "{why}");
+        let reading = new_and(Reading::default());
+        assert_eq!((noticed.under_one_question, data.summary.reading), (0, reading), "{why}");
     }
 }
 

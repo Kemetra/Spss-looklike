@@ -831,7 +831,7 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
         as_written: true,
         ..Reading::default()
     };
-    let (data, _) = build_dataset(
+    let data = build_dataset(
         table,
         file_name(dest),
         String::new(),

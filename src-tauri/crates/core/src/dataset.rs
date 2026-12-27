@@ -136,6 +136,9 @@ pub struct DatasetSummary {
     pub weighted_by: Option<String>,
     /// Set when the ordinary way to read the table did not fit.
     pub reading: Option<Reading>,
+    /// What is read in another way than it stands in the file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     /// Rows under the table that are not people, and that were left out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_below: Vec<usize>,
@@ -371,13 +374,9 @@ fn read_table_file(
     };
     let mut cells = read_cells(&ending, &bytes, sheet, encoding, propose, looking, times)?;
     let on_its_side = looking && !reading.turned && table_side::on_its_side(&cells.grid);
-    if reading.turned {
-        cells.no_result = table_side::turned_places(&cells);
-        cells.grid = table_side::turn(&cells.grid, cells.first_column);
-        // The rows of the file are questions now, and an empty question shows by itself.
-        cells.hidden.clear();
-        cells.lengths.clear();
-        cells.merged.clear();
+    let turned = reading.turned.then(|| table_side::turned_rows(&cells.grid));
+    if let Some(columns) = &turned {
+        table_side::turn_cells(&mut cells, columns);
     }
     // The person can have said that there are no names.
     if propose && reading.header != Some(0) {
@@ -413,10 +412,11 @@ fn read_table_file(
     }
     if looking {
         noticed.without_result = without_result(&cells.no_result, &table);
-        noticed.changes = as_written::merged(&cells.merged, cells.first_column, &table);
-        (noticed.changes).extend(as_written::lengths(&cells.lengths, &table));
     }
-    let (mut dataset, changes) = build_dataset(
+    let first = cells.first_column;
+    let mut changes = as_written::merged(&cells.merged, first, turned.as_ref(), &table);
+    changes.extend(as_written::lengths(&cells.lengths, &table));
+    let mut dataset = build_dataset(
         table,
         file_name(path),
         crate::security::sha256_bytes(&bytes),
@@ -425,14 +425,15 @@ fn read_table_file(
         reading,
     )?;
     reading.answer_order = order_kept(&dataset, reading.answer_order);
-    reading.as_written &= cells.kept_times || changes.iter().any(|c| c.what == What::Codes);
-    noticed.changes.extend(changes);
+    dataset.summary.changes.splice(0..0, changes);
     let whole = dataset.summary.columns.iter().map(|c| c.name.as_str());
     let short = short_names(whole, reading.two_rows);
     noticed.under_one_question = short.len();
     reading.short_names &= !short.is_empty();
     for (i, question, name) in short.into_iter().filter(|_| reading.short_names) {
         let about = &mut dataset.summary.columns[i];
+        let changes = dataset.summary.changes.iter_mut();
+        (changes.filter(|c| c.column == about.name)).for_each(|c| c.column.clone_from(&name));
         (about.name, about.question) = (name, Some(question));
     }
     let shown = |row: &usize| cells.hidden.binary_search(row).is_err();
@@ -464,7 +465,6 @@ pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
         SpssLabels::default(),
         Reading::default(),
     )
-    .map(|(dataset, _)| dataset)
 }
 
 pub fn file_name(path: &Path) -> String {
@@ -497,7 +497,6 @@ struct Sheet {
     /// How many empty columns stand before the first one.
     first_column: usize,
     no_result: Vec<NoResult>,
-    kept_times: bool,
     lengths: Vec<Length>,
     /// Kept by the reader of old Excel files. Those of the others are read with the hidden rows.
     merged: Vec<Region>,
@@ -646,23 +645,16 @@ fn read_workbook(
         }
         let is_cover = skip_covers && filled(2) < 3;
         // Only the first look at a file speaks of them, and formulas take as long to read as the values.
-        let (mut no_result, mut merged) = (vec![], vec![]);
+        let mut no_result = vec![];
         if looking {
-            merged = merged_cells(&book, &name);
             no_result.extend(errors(&range));
             no_result.extend(never_calculated(&range, |columns| {
                 formulas(&mut book, &name, columns)
             }));
         }
         let sheet = Sheet {
-            kept_times: times == Times::AsWritten
-                && range.used_cells().any(|(_, _, c)| is_other_time(c)),
-            lengths: if looking {
-                lengths(&range).collect()
-            } else {
-                vec![]
-            },
-            merged,
+            lengths: lengths(&range).collect(),
+            merged: merged_cells(&book, &name),
             no_result,
             first_column: column as usize,
             grid,
@@ -705,11 +697,6 @@ impl Times {
             Times::AsWritten => as_written::time_text(cell).unwrap_or_else(|| cell_text(cell)),
         }
     }
-}
-
-/// Whether the cell says more than earlier versions read.
-fn is_other_time(cell: &Data) -> bool {
-    as_written::time_text(cell).is_some_and(|text| text != cell_text(cell))
 }
 
 fn cell_text(cell: &Data) -> String {
@@ -801,9 +788,7 @@ pub(crate) struct Cells {
     pub hidden: Vec<usize>,
     /// How many empty columns stand before the first one.
     pub first_column: usize,
-    /// Whether a day has a time beside it, or is written in another way than earlier versions wrote it.
-    pub kept_times: bool,
-    /// Looked for only when the person looks at the file, like the two after them.
+    /// Looked for only when the person looks at the file.
     pub no_result: Vec<NoResult>,
     pub lengths: Vec<Length>,
     pub merged: Vec<Region>,
@@ -832,7 +817,6 @@ pub(crate) fn read_cells(
             Cells {
                 hidden: layout.hidden,
                 merged: layout.merged,
-                kept_times: read.kept_times,
                 lengths: read.lengths,
                 first_column: read.first_column,
                 no_result: read.no_result,
@@ -848,7 +832,6 @@ pub(crate) fn read_cells(
             Cells {
                 hidden: vec![],
                 first_column: 0,
-                kept_times: false,
                 no_result: vec![],
                 lengths: vec![],
                 merged: vec![],
@@ -1047,7 +1030,7 @@ pub(crate) fn build_dataset(
     commas: Commas,
     spss: SpssLabels,
     reading: Reading,
-) -> CoreResult<(Dataset, Vec<Change>)> {
+) -> CoreResult<Dataset> {
     let header = table.names;
     let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = table.rows.into_iter().unzip();
     let width = grid
@@ -1198,6 +1181,7 @@ pub(crate) fn build_dataset(
             encoding: None,
             weighted_by: None,
             reading: None,
+            changes,
             left_below: vec![],
             sha256: sha256.clone(),
             contents,
@@ -1223,5 +1207,5 @@ pub(crate) fn build_dataset(
     dataset.refresh();
     (0..dataset.columns.len()).for_each(|i| dataset.note_strays(i));
     dataset.summary.found = crate::file_scores::look(&dataset);
-    Ok((dataset, changes))
+    Ok(dataset)
 }

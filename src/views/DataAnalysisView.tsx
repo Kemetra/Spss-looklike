@@ -46,7 +46,7 @@ import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
-import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
+import { ChangesNote, FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
 import { OtherNamesPanel } from "../components/OtherNamesPanel";
@@ -1144,6 +1144,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             </p>
           )}
+          {source?.type === "file" && <ChangesNote quiet changes={data.changes} />}
           {source?.type === "file" && <PracticeNotice outputs={outputs} />}
           {toPrepare && (
             <p className="row-wrap">

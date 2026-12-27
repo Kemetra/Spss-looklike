@@ -311,12 +311,10 @@ impl AppService {
     ) -> CoreResult<DatasetLook> {
         let file = Path::new(path);
         let (dataset, noticed) = if is_spss(file) {
-            let (dataset, changes) = crate::spss_file::look_at_sav(file, reading)?;
-            let noticed = Noticed {
-                changes,
-                ..Noticed::default()
-            };
-            (dataset, noticed)
+            (
+                crate::spss_file::open_sav_as(file, reading)?,
+                Noticed::default(),
+            )
         } else {
             look_at_table_file(file, sheet, encoding, reading)?
         };

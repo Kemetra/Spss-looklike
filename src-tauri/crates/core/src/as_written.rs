@@ -1,12 +1,13 @@
 //! What a file holds and a table of numbers and words cannot: the zeros of the code 007, the last digits of
 //! a long number, the time beside a date, the answers that SPSS declares as missing. The app keeps what it
-//! can (`Reading::as_written`) and says the rest in `Noticed::changes`, so that nothing changes without a word.
+//! can (`Reading::as_written`) and says the rest in `DatasetSummary::changes`, so that nothing changes without a
+//! word.
 
 use crate::dataset::{Length, Region};
 use crate::table_file::Table;
 use calamine::Data;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Something that is read in another way than it stands in the file.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,20 +46,17 @@ pub struct Change {
     pub cells: usize,
 }
 
-/// A number holds so many digits, whatever they are.
-const SAFE_DIGITS: usize = 15;
+/// A number holds 15 digits, whatever they are.
+const SAFE_BELOW: f64 = 1e15;
 /// Among shorter cells "05" is only a way to write 5.
 const CODE_LETTERS: usize = 3;
 
-fn is_digits(cell: &str) -> bool {
-    !cell.is_empty()
-        && cell
-            .chars()
-            .all(|c| c.is_ascii_digit() || is_arabic_digit(c))
+fn is_digit(c: char) -> bool {
+    matches!(c, '0'..='9' | '٠'..='٩' | '۰'..='۹')
 }
 
-fn is_arabic_digit(c: char) -> bool {
-    matches!(c, '٠'..='٩' | '۰'..='۹')
+fn is_digits(cell: &str) -> bool {
+    !cell.is_empty() && cell.chars().all(is_digit)
 }
 
 fn begins_with_zero(cell: &str) -> bool {
@@ -72,14 +70,28 @@ fn looks_shortened(cell: &str) -> bool {
         .is_some_and(|(a, b)| digits(a) && digits(b))
 }
 
-/// Whether the number has other digits than the cell. Zeros before them do not count.
+/// The telephone number +201001234567. A number has no plus.
+fn is_phone(cell: &str) -> bool {
+    const LETTERS: usize = 7;
+    let rest = cell.strip_prefix('+').filter(|rest| is_digits(rest));
+    rest.is_some_and(|rest| rest.chars().count() >= LETTERS)
+}
+
+/// 05, and also -05 and 05.5. A number shows no such zero.
+fn has_zero(cell: &str) -> bool {
+    let plain = cell.trim_start_matches(['-', '+', '\u{2212}']);
+    begins_with_zero(plain) && plain.chars().nth(1).is_some_and(is_digit)
+}
+
+/// Whether the number has other digits before the point than the cell. Zeros before them do not count.
 fn loses_digits(cell: &str, number: f64) -> bool {
-    if cell.chars().count() <= SAFE_DIGITS {
+    if number.abs() < SAFE_BELOW || cell.contains(['E', 'e']) {
         return false;
     }
-    let plain: String = crate::responses::latin_digits(cell);
-    let plain = plain.trim_start_matches('0');
-    format!("{number}") != plain && !plain.is_empty()
+    let plain = crate::responses::latin_digits(cell);
+    let plain: String = plain.chars().filter(char::is_ascii_digit).collect();
+    let now = format!("{}", number.abs().trunc());
+    !plain.trim_start_matches('0').starts_with(&now)
 }
 
 /// What numbers would do to a column whose filled cells are all numbers.
@@ -101,40 +113,54 @@ pub(crate) fn digits(cells: &[String], numbers: &[Option<f64>], keep: bool) -> D
         let first = found.next()?.0.to_string();
         Some((what, first, 1 + found.count()))
     };
-    let by_excel = count(What::Shortened, &|c, _| is_cut_by_excel(c));
-    let whole = filled().all(|(c, _)| is_digits(c) || looks_shortened(c));
-    if !whole {
+    let as_it_stands = |(c, n): (&str, f64)| {
+        let shortened = is_cut_by_excel(c) || looks_shortened(c);
+        !(shortened || has_zero(c) || is_phone(c) || loses_digits(c, n))
+    };
+    // Nearly every column, and a large file has millions of cells.
+    if filled().all(as_it_stands) {
         return Digits {
             codes: false,
-            changes: by_excel.into_iter().collect(),
+            changes: vec![],
         };
     }
-    let longest = filled().map(|(c, _)| c.chars().count()).max();
+    let shortened = count(What::Shortened, &|c, _| is_cut_by_excel(c));
+    let plain = || filled().filter(|(c, _)| is_digits(c));
+    let longest = plain().map(|(c, _)| c.chars().count()).max();
     let long_enough = longest.is_some_and(|l| l >= CODE_LETTERS);
-    let has_zero = |c: &str| begins_with_zero(c) && c.chars().count() > 1;
-    let is_code =
-        |c: &str, n: f64| (long_enough && has_zero(c)) || looks_shortened(c) || loses_digits(c, n);
+    let is_code = |c: &str, n: f64| {
+        let of_digits = is_digits(c) && ((long_enough && has_zero(c)) || loses_digits(c, n));
+        of_digits || looks_shortened(c) || is_phone(c)
+    };
     let (mut all, mut like_codes, mut even, mut length) = (0, 0, true, None);
+    // An answer that is no code, such as -99 for "no answer".
+    let mut others = BTreeSet::new();
     for (cell, number) in filled() {
-        let letters = cell.chars().count();
         all += 1;
         like_codes += usize::from(is_code(cell, number));
-        even &= *length.get_or_insert(letters) == letters;
+        if is_digits(cell) {
+            let letters = cell.chars().count();
+            even &= *length.get_or_insert(letters) == letters;
+        } else if !is_code(cell, number) {
+            others.insert(cell);
+        }
     }
-    if keep && like_codes > 0 && (even || like_codes * 2 >= all) {
+    let one_negative = || others.len() <= 1 && others.iter().all(|c| c.starts_with('-'));
+    let measured = || filled().any(|(_, n)| n.fract() != 0.0);
+    let codes = keep
+        && like_codes > 0
+        && (like_codes * 2 >= all || (even && one_negative()))
+        && !measured();
+    let mut changes: Vec<_> = shortened.into_iter().collect();
+    if codes {
         let example = filled().find(|(c, n)| is_code(c, *n));
         let example = example.map(|(c, _)| c.to_string()).unwrap_or_default();
-        return Digits {
-            codes: true,
-            changes: vec![(What::Codes, example, all)],
-        };
+        changes.insert(0, (What::Codes, example, all));
+    } else {
+        changes.extend(count(What::Zeros, &|c, _| has_zero(c)));
+        changes.extend(count(What::Digits, &loses_digits));
     }
-    let zeros = count(What::Zeros, &|c, _| has_zero(c));
-    let digits = count(What::Digits, &loses_digits);
-    Digits {
-        codes: false,
-        changes: zeros.into_iter().chain(digits).collect(),
-    }
+    Digits { codes, changes }
 }
 
 /// 2.98E+13: at most six digits of a longer number. Excel writes numbers of less than eleven digits in full.
@@ -158,20 +184,43 @@ pub(crate) fn words_for_empty(
     Some((What::Empty, first, 1 + found.count()))
 }
 
-/// The places of the people whose cells were merged with the one above or beside them, by column.
-pub(crate) fn merged(regions: &[Region], first_column: usize, table: &Table) -> Vec<Change> {
+/// The places of the people whose cells were merged with the one above or beside them, by column. In a table
+/// that was turned round, `turned` has the column that each row of the file became.
+pub(crate) fn merged(
+    regions: &[Region],
+    first_column: usize,
+    turned: Option<&BTreeMap<usize, usize>>,
+    table: &Table,
+) -> Vec<Change> {
     let mut found: BTreeMap<usize, (String, usize)> = BTreeMap::new();
+    let place = |row: u32| table.rows.partition_point(|(n, _)| *n <= row as usize);
     for [top, left, bottom, right] in regions {
-        let place = |row: u32| table.rows.partition_point(|(n, _)| *n <= row as usize);
-        // A damaged file can name the last cell first.
-        let people = place(bottom.saturating_add(1)).saturating_sub(place(*top));
-        let Some(column) = (*left as usize).checked_sub(first_column) else {
+        let (first, last, column, columns) = match turned {
+            None => {
+                let columns = right.saturating_sub(*left) as usize + 1;
+                (
+                    top,
+                    bottom,
+                    (*left as usize).checked_sub(first_column),
+                    columns,
+                )
+            }
+            Some(turned) => {
+                let rows = *top as usize + 1..(*bottom as usize + 2).max(*top as usize + 1);
+                let mut columns = turned.range(rows).map(|(_, column)| *column);
+                let column = columns.next();
+                let last = columns.next_back().or(column).unwrap_or_default();
+                (left, right, column, 1 + last - column.unwrap_or(last))
+            }
+        };
+        let Some(column) = column else {
             continue;
         };
+        // A damaged file can name the last cell first.
+        let people = place(last.saturating_add(1)).saturating_sub(place(*first));
         // The first cell has the value, unless it stands above the people.
-        let begins = place(top.saturating_add(1)) - place(*top);
-        let empty = people * (right.saturating_sub(*left) as usize + 1);
-        let empty = empty.saturating_sub(begins);
+        let begins = place(first.saturating_add(1)) - place(*first);
+        let empty = (people * columns).saturating_sub(begins);
         if empty > 0 {
             let cells = |row: u32, column: u32| format!("{}{}", letters(column), row + 1);
             let example = format!("{}:{}", cells(*top, *left), cells(*bottom, *right));

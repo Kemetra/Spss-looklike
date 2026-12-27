@@ -14,7 +14,7 @@ use thesis_studio_core::dataset::{
 use thesis_studio_core::mend::MendRecord;
 use thesis_studio_core::prepare::{prepare, Preparation};
 use thesis_studio_core::runtime::find_rscript_executable;
-use thesis_studio_core::spss_file::{look_at_sav, open_sav, open_sav_as, save, SpssSaved};
+use thesis_studio_core::spss_file::{open_sav, open_sav_as, save, SpssSaved};
 use thesis_studio_core::table_file::Reading;
 
 fn kept(name: &str) -> PathBuf {
@@ -31,11 +31,12 @@ fn new() -> Option<Reading> {
 type Seen = (Dataset, Vec<Change>);
 
 fn look(path: &Path) -> Seen {
-    if path.extension().is_some_and(|e| e == "sav") {
-        return look_at_sav(path, new()).unwrap();
-    }
-    let (data, noticed) = look_at_table_file(path, None, None, new()).unwrap();
-    (data, noticed.changes)
+    let data = match path.extension().is_some_and(|e| e == "sav") {
+        true => open_sav_as(path, new()).unwrap(),
+        false => look_at_table_file(path, None, None, new()).unwrap().0,
+    };
+    let changes = data.summary.changes.clone();
+    (data, changes)
 }
 
 /// The same text, as a new file and as every version before read it.
@@ -134,7 +135,8 @@ fn codes_keep_their_zeros_and_their_last_digits() {
 fn a_file_without_codes_is_read_as_ever() {
     let ((data, changes), before) = csv("age,mean,town\n34,3.5,Cairo\n41,0.25,Giza\n");
     assert_eq!(changes, []);
-    assert!(data.summary.reading.is_none_or(|r| !r.as_written));
+    // The newer file of the same study can have some, so the way of reading stays with the work.
+    assert!(data.summary.reading.is_some_and(|r| r.as_written));
     let same = |a: &Dataset, b: &Dataset| {
         let columns = |d: &Dataset| serde_json::to_value(&d.summary.columns).unwrap();
         assert_eq!(columns(a), columns(b));
@@ -151,13 +153,38 @@ fn a_zero_before_an_amount_makes_no_code_of_it() {
     // One of four, and they are not of one length.
     assert_eq!(values(&data, "score"), [7.0, 15.0, 140.0, 22.0].map(Some));
     assert_eq!(told(&changes, "score"), [(What::Zeros, "007", 1)]);
-    // Decimals and signs are never codes.
-    let ((data, changes), _) = csv("rate,change\n0.5,-007\n0.25,-010\n");
-    assert_eq!(values(&data, "rate"), [Some(0.5), Some(0.25)]);
-    assert_eq!(
-        (about(&data, "change").kind, changes),
-        (ColumnKind::Numeric, vec![])
+    // Decimals and signs are never codes. The zeros before them are told all the same.
+    let ((data, changes), _) = csv("rate,change,long\n0.5,-007,001\n0012.50,-010,2.5\n");
+    assert_eq!(values(&data, "rate"), [Some(0.5), Some(12.5)]);
+    assert_eq!(values(&data, "change"), [Some(-7.0), Some(-10.0)]);
+    assert_eq!(values(&data, "long"), [Some(1.0), Some(2.5)]);
+    assert_eq!(told(&changes, "rate"), [(What::Zeros, "0012.50", 1)]);
+    assert_eq!(told(&changes, "change"), [(What::Zeros, "-007", 2)]);
+    assert_eq!(told(&changes, "long"), [(What::Zeros, "001", 1)]);
+}
+
+#[test]
+fn one_cell_that_is_no_code_changes_none_of_the_others() {
+    let long = "298010112345678901";
+    let text = format!(
+        "id,phone,code,card,mark\n0101,+201001234567,001,{long},100\n-99,01001234567,002.0,-99,095\n1203,01101234567,003,{long},-99\n1304,01201234567,004,{long},088\n"
     );
+    let ((data, changes), before) = csv(&text);
+    assert_eq!(cells(&data, "id"), ["0101", "-99", "1203", "1304"]);
+    assert_eq!(cells(&data, "phone")[..2], ["+201001234567", "01001234567"]);
+    assert_eq!(cells(&data, "code"), ["001", "002.0", "003", "004"]);
+    assert_eq!(cells(&data, "card"), [long, "-99", long, long]);
+    for name in ["id", "phone", "code", "card"] {
+        let told = told(&changes, name);
+        assert_eq!((told.len(), told[0].0), (1, What::Codes), "{name}");
+        assert_eq!(about(&before, name).kind, ColumnKind::Numeric);
+    }
+    // Two kinds of answers with a sign are amounts, and so are those with decimals.
+    let text = format!("a,b\n0101,{long}\n-99,0.5\n-5,-{long}\n1304,7\n1405,8\n");
+    let ((data, changes), _) = csv(&text);
+    assert_eq!(values(&data, "a")[..2], [Some(101.0), Some(-99.0)]);
+    assert_eq!(told(&changes, "a"), [(What::Zeros, "0101", 1)]);
+    assert_eq!(told(&changes, "b"), [(What::Digits, long, 2)]);
 }
 
 #[test]
@@ -381,6 +408,69 @@ fn a_table_goes_to_spss_as_it_stands() {
 }
 
 // ---- SPSS files
+
+/// How a file writes these ways to show a time or a number: the kind, the width and the decimals.
+const fn shown(kind: i32, width: i32, decimals: i32) -> i32 {
+    kind << 16 | width << 8 | decimals
+}
+const DATE11: i32 = shown(20, 11, 0);
+const DATETIME23: i32 = shown(22, 23, 2);
+const TIME11: i32 = shown(21, 11, 2);
+const MOYR8: i32 = shown(28, 8, 0);
+
+fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let (mut made, mut at) = (vec![], 0);
+    while at < bytes.len() {
+        let here = bytes[at..].starts_with(from);
+        made.extend_from_slice(if here { to } else { &bytes[at..=at] });
+        at += if here { from.len() } else { 1 };
+    }
+    made
+}
+
+/// A file of SPSS with these columns. `times`: the seconds of a column, and how it is shown.
+fn spss(
+    path: &Path,
+    columns: Vec<(&str, arrow::array::ArrayRef)>,
+    times: &[(&str, i32)],
+    meta: ambers::SpssMetadata,
+) {
+    let mut meta = meta;
+    for (i, (name, _)) in times.iter().enumerate() {
+        meta.variable_formats
+            .insert(name.to_string(), format!("F39.{i}"));
+    }
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    ambers::write_sav(path, &batch, &meta, ambers::Compression::None, None).unwrap();
+    let mut bytes = std::fs::read(path).unwrap();
+    for (i, (_, time)) in (0..).zip(times) {
+        let plain = shown(5, 39, i).to_le_bytes();
+        bytes = replaced(&bytes, &plain, &time.to_le_bytes());
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// The numbers of a column of times as the file holds them.
+fn seconds(path: &Path, name: &str) -> Vec<Option<f64>> {
+    let mut bytes = std::fs::read(path).unwrap();
+    for time in [DATE11, DATETIME23, TIME11, MOYR8] {
+        let plain = shown(5, 39, 2).to_le_bytes();
+        bytes = replaced(&bytes, &time.to_le_bytes(), &plain);
+    }
+    let mut scanner = ambers::scan_sav_from_reader(std::io::Cursor::new(bytes), 1000).unwrap();
+    let batch = scanner.next_batch().unwrap().unwrap();
+    let column = batch.column_by_name(name).unwrap();
+    let numbers = column.as_primitive::<arrow::datatypes::Float64Type>();
+    numbers.iter().collect()
+}
+
+fn numbers(values: &[Option<f64>]) -> arrow::array::ArrayRef {
+    Arc::new(arrow::array::Float64Array::from(values.to_vec()))
+}
+
+fn words(values: &[&str]) -> arrow::array::ArrayRef {
+    Arc::new(StringArray::from(values.to_vec()))
+}
 
 /// Texts of a column as the file holds them.
 fn texts(batch: &RecordBatch, name: &str) -> Vec<String> {
@@ -629,4 +719,366 @@ fn merged_cells_named_backwards_do_no_harm() {
     assert_eq!(values(&data, "a"), [Some(1.0), Some(2.0)]);
     let all = 2 * 16_384 - 1;
     assert_eq!(told(&changes, "a"), [(What::Merged, "A2:XFD1048576", all)]);
+}
+
+/// Seconds from the first day of SPSS to this one.
+fn day(year: i32, month: u32, day: u32) -> f64 {
+    let day = chrono::NaiveDate::from_ymd_opt(year, month, day).unwrap();
+    let first = chrono::NaiveDate::from_ymd_opt(1582, 10, 14).unwrap();
+    (day - first).num_seconds() as f64
+}
+
+/// Days and times of every kind, with what SPSS does not show of them.
+fn times(path: &Path) -> Vec<(&'static str, i32, Vec<Option<f64>>)> {
+    let half_past_ten = 37_800.0;
+    let born = [
+        Some(day(1965, 3, 25) + half_past_ten),
+        Some(day(1990, 3, 25)),
+        Some(99.0),
+        None,
+        Some(day(2001, 1, 31) + 0.25),
+    ];
+    let month = [
+        Some(day(1960, 5, 1)),
+        Some(day(1960, 5, 17) + 1.0),
+        Some(0.0),
+        Some(1e15),
+        Some(-5.5),
+    ];
+    let began = [
+        Some(day(2024, 3, 1) + half_past_ten + 0.2),
+        Some(day(2024, 3, 2)),
+        Some(day(1950, 1, 1) + 1.0 / 3.0),
+        Some(98.0),
+        None,
+    ];
+    let took = [
+        Some(4.35),
+        Some(-61.0),
+        Some(0.1 + 0.2),
+        None,
+        Some(360_000.0),
+    ];
+    let columns = vec![
+        ("born", DATE11, born.to_vec()),
+        ("month", MOYR8, month.to_vec()),
+        ("began", DATETIME23, began.to_vec()),
+        ("took", TIME11, took.to_vec()),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let missing = ambers::MissingSpec::Value;
+    (meta.variable_missing_values).insert("born".into(), vec![missing(99.0)]);
+    let range = ambers::MissingSpec::Range { lo: 97.0, hi: 98.0 };
+    (meta.variable_missing_values).insert("began".into(), vec![range]);
+    let refused = [(ambers::Value::Numeric(99.0), "Refused".to_string())];
+    (meta.variable_value_labels).insert("born".into(), refused.into_iter().collect());
+    let arrays = columns.iter().map(|(n, _, v)| (*n, numbers(v))).collect();
+    let shown: Vec<(&str, i32)> = columns.iter().map(|(n, s, _)| (*n, *s)).collect();
+    spss(path, arrays, &shown, meta);
+    columns
+}
+
+#[test]
+fn days_and_times_of_spss_are_shown_whole_and_saved_as_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("times.sav");
+    let columns = times(&path);
+    let (data, changes) = look(&path);
+    let born = ["1965-03-25 10:30:00", "1990-03-25", "", ""];
+    assert_eq!(cells(&data, "born")[..4], born);
+    assert_eq!(cells(&data, "born")[4], "2001-01-31 00:00:00.250");
+    // A number that is no day is shown as it is.
+    let month = [
+        "1960-05-01",
+        "1960-05-17 00:00:01",
+        "0",
+        "1000000000000000",
+        "-5.5",
+    ];
+    assert_eq!(cells(&data, "month"), month);
+    let began = [
+        "2024-03-01 10:30:00.200",
+        "2024-03-02 00:00:00",
+        "1950-01-01 00:00:00.333330",
+        "",
+        "",
+    ];
+    assert_eq!(cells(&data, "began"), began);
+    let took = ["00:00:04.35", "-00:01:01", "00:00:00.3", "", "100:00:00"];
+    assert_eq!(cells(&data, "took"), took);
+    assert_eq!(told(&changes, "born"), [(What::Missing, "99", 1)]);
+    assert_eq!(told(&changes, "began"), [(What::Missing, "98", 1)]);
+
+    // Work from before this has the days that it was made with, also the wrong ones.
+    let before = open_sav(&path).unwrap();
+    let born = ["1965-03-26", "1990-03-25", "1582-10-15", "", "2001-01-31"];
+    assert_eq!(cells(&before, "born"), born);
+    assert_eq!(cells(&before, "month")[3], "");
+    assert_eq!(cells(&before, "took")[0], "00:00:04.35");
+
+    // Either way the new file has what stood in the old one, to the last digit.
+    for data in [&data, &before] {
+        let (_dir, new, said) = saved(data);
+        assert_eq!(said, SpssSaved::default());
+        let bytes = std::fs::read(&new).unwrap();
+        for (name, shown, right) in &columns {
+            assert_eq!(&seconds(&new, name), right, "{name}");
+            // Once for what SPSS shows, and once for what it writes.
+            let twice = [shown.to_le_bytes(), shown.to_le_bytes()].concat();
+            assert!(bytes.windows(8).any(|w| w == twice), "{name}");
+        }
+        let (_, was) = ambers::read_sav(&path).unwrap();
+        let (_, meta) = ambers::read_sav(&new).unwrap();
+        let missing = |m: &ambers::SpssMetadata| format!("{:?}", m.variable_missing_values);
+        assert_eq!(missing(&meta), missing(&was));
+        assert_eq!(meta.variable_value_labels, was.variable_value_labels);
+    }
+}
+
+#[test]
+fn a_column_without_answers_keeps_its_codes_and_their_names() {
+    let columns = vec![
+        ("asked", numbers(&[Some(8.0), Some(9.0), None])),
+        ("empty", numbers(&[None; 3])),
+        ("n", numbers(&[Some(1.0), Some(2.0), Some(3.0)])),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let missing = [8.0, 9.0].map(ambers::MissingSpec::Value);
+    (meta.variable_missing_values).insert("asked".into(), missing.to_vec());
+    let named = [(8.0, "Refused"), (9.0, "Not asked"), (1.5, "Low")];
+    let named = named.map(|(v, t)| (ambers::Value::Numeric(v), t.to_string()));
+    for name in ["asked", "empty"] {
+        (meta.variable_value_labels).insert(name.into(), named.clone().into_iter().collect());
+        (meta.variable_formats).insert(name.into(), "F5.1".into());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.sav");
+    spss(&path, columns, &[], meta);
+    let (old, was) = ambers::read_sav(&path).unwrap();
+    for data in [look(&path).0, open_sav(&path).unwrap()] {
+        assert_eq!(cells(&data, "asked"), ["", "", ""]);
+        let (_dir, new, said) = saved(&data);
+        assert_eq!(said, SpssSaved::default());
+        let (now, meta) = ambers::read_sav(&new).unwrap();
+        for name in ["asked", "empty", "n"] {
+            assert_eq!(texts(&now, name), texts(&old, name), "{name}");
+            assert_eq!(meta.format(name), was.format(name), "{name}");
+        }
+        assert_eq!(meta.variable_value_labels, was.variable_value_labels);
+        let missing = |m: &ambers::SpssMetadata| format!("{:?}", m.variable_missing_values);
+        assert_eq!(missing(&meta), missing(&was));
+    }
+}
+
+/// Texts with codes for "no answer", one of them wider than eight letters, and a name for the blank one.
+fn answers_in_letters(path: &Path) {
+    let columns = vec![
+        (
+            "town_of_birth",
+            words(&["Alexandria", "XX", "", "Cairo", "NA"]),
+        ),
+        ("why", words(&["a", "X", "", "b", "X"])),
+        ("n", numbers(&[1.0, 2.0, 3.0, 4.0, 5.0].map(Some))),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let text = |t: &str| ambers::MissingSpec::StringValue(t.into());
+    (meta.variable_missing_values).insert("town_of_birth".into(), vec![text("XX"), text("YY")]);
+    (meta.variable_missing_values).insert("why".into(), vec![text("X")]);
+    for (name, format) in [("town_of_birth", "A10"), ("why", "A1")] {
+        (meta.variable_formats).insert(name.into(), format.into());
+    }
+    let named = [("", "Not asked"), ("a", "Alone"), ("X", "Refused")];
+    let named = named.map(|(v, t)| (ambers::Value::String(v.into()), t.to_string()));
+    (meta.variable_value_labels).insert("why".into(), named.into_iter().collect());
+    spss(path, columns, &[], meta);
+}
+
+#[test]
+fn codes_for_no_answer_stay_beside_texts_of_any_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("letters.sav");
+    answers_in_letters(&path);
+    let (data, changes) = look(&path);
+    assert_eq!(
+        cells(&data, "town_of_birth"),
+        ["Alexandria", "", "", "Cairo", ""]
+    );
+    // An empty text has a name in this file. The code of somebody who refused has not become that.
+    assert_eq!(cells(&data, "why"), ["Alone", "", "Not asked", "b", ""]);
+    assert_eq!(told(&changes, "why"), [(What::Missing, "X", 2)]);
+    let before = open_sav(&path).unwrap();
+    assert_eq!(cells(&before, "why")[1], "Not asked");
+    for data in [&data, &before] {
+        let (_dir, new, said) = saved(data);
+        assert_eq!(said, SpssSaved::default());
+        let (now, meta) = ambers::read_sav(&new).unwrap();
+        let towns = ["Alexandria", "XX", "", "Cairo", "NA"];
+        assert_eq!(texts(&now, "town_of_birth"), towns);
+        assert_eq!(texts(&now, "why"), ["a", "X", "", "b", "X"]);
+        assert_eq!(meta.variable_missing_values["town_of_birth"].len(), 2);
+        assert_eq!(meta.variable_missing_values["why"].len(), 1);
+        // PSPP and the readers of R and Python look for the whole name of the column in this place.
+        let mut record = [7, 22, 1, 4 + 13 + 1 + 4 + 16]
+            .map(i32::to_le_bytes)
+            .concat();
+        record.extend(13i32.to_le_bytes());
+        record.extend(b"town_of_birth\x02\x08\0\0\0XX      YY      ");
+        let bytes = std::fs::read(&new).unwrap();
+        let at = bytes
+            .windows(8)
+            .position(|w| w == [7, 0, 0, 0, 22, 0, 0, 0]);
+        assert_eq!(bytes[at.unwrap()..][..record.len()], record);
+    }
+}
+
+#[test]
+fn an_old_arabic_code_that_grows_too_long_is_an_empty_cell_and_told() {
+    // "غير مبين" has eight letters. It takes eight bytes in an old file and fifteen in a new one.
+    let old = |text: &str| encoding_rs::WINDOWS_1256.encode(text).0.into_owned();
+    let towns = ["AAAAAAAA", "BBBBBBBB", "AAAAAAAA", "", "CCCCCCCC"];
+    let ages = [31.0, 25.0, 40.0].map(Some);
+    let columns = vec![
+        ("town", words(&towns)),
+        ("age", numbers(&[&ages[..], &[None, Some(52.0)]].concat())),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let missing = ["BBBBBBBB", "DD"].map(|t| ambers::MissingSpec::StringValue(t.into()));
+    (meta.variable_missing_values).insert("town".into(), missing.to_vec());
+    let named = [("AAAAAAAA", "EEEEEEEE")];
+    let named = named.map(|(v, t)| (ambers::Value::String(v.into()), t.to_string()));
+    (meta.variable_value_labels).insert("town".into(), named.into_iter().collect());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.sav");
+    spss(&path, columns, &[], meta);
+    let mut bytes = std::fs::read(&path).unwrap();
+    for (mark, text) in [
+        ("AAAAAAAA", "القاهره"),
+        ("BBBBBBBB", "غير مبين"),
+        ("CCCCCCCC", "الجيزة"),
+        ("EEEEEEEE", "العاصمه"),
+    ] {
+        let mut text = old(text);
+        text.resize(8, b' ');
+        bytes = replaced(&bytes, mark.as_bytes(), &text);
+    }
+    // The letters that the file says it has: Western ones.
+    bytes = replaced(&bytes, b"UTF-8", b"ascii");
+    std::fs::write(&path, bytes).unwrap();
+
+    let (data, _) = look(&path);
+    assert!(data.summary.reading.unwrap().arabic_letters);
+    assert_eq!(cells(&data, "town"), ["العاصمه", "", "العاصمه", "الجيزة"]);
+    let (_dir, new, said) = saved(&data);
+    // The row without an answer is left out, and the others keep what is theirs.
+    assert_eq!(cells(&data, "age"), ["31", "25", "40", "52"]);
+    // Its declaration has no room in the new file, and without one it would count as an answer.
+    assert_eq!(said.missing, ["town"]);
+    let (now, meta) = ambers::read_sav(&new).unwrap();
+    assert_eq!(texts(&now, "town"), ["القاهره", "", "القاهره", "الجيزة"]);
+    assert_eq!(meta.variable_missing_values["town"].len(), 1);
+    let labels = meta.value_labels("town").unwrap();
+    assert_eq!(labels.values().collect::<Vec<_>>(), ["العاصمه"]);
+}
+
+#[test]
+fn two_people_in_a_row_keep_their_own_codes() {
+    let columns = vec![
+        ("family", numbers(&[1.0, 1.0, 2.0, 2.0, 3.0, 3.0].map(Some))),
+        ("who", words(&["h", "w", "h", "w", "h", "w"])),
+        (
+            "age",
+            numbers(&[40.0, 98.0, 99.0, 38.0, 99.0, 99.0].map(Some)),
+        ),
+        (
+            "born",
+            numbers(&[
+                Some(day(1980, 1, 1) + 5.0),
+                Some(97.0),
+                None,
+                Some(day(1981, 2, 3)),
+                Some(97.0),
+                Some(98.0),
+            ]),
+        ),
+        ("town", words(&["Cairo", "X", "Y", "Giza", "X", "Y"])),
+        ("w", numbers(&[1.5, 1.5, 0.5, 0.5, 1.0, 1.0].map(Some))),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let missing = |codes: [f64; 2]| codes.map(ambers::MissingSpec::Value).to_vec();
+    (meta.variable_missing_values).insert("age".into(), missing([98.0, 99.0]));
+    (meta.variable_missing_values).insert("born".into(), missing([97.0, 98.0]));
+    let texts_missing = ["X", "Y"].map(|t| ambers::MissingSpec::StringValue(t.into()));
+    (meta.variable_missing_values).insert("town".into(), texts_missing.to_vec());
+    meta.weight_variable = Some("w".into());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("couples.sav");
+    spss(&path, columns, &[("born", DATE11)], meta);
+    let (data, _) = look(&path);
+    assert_eq!(data.summary.weighted_by.as_deref(), Some("w"));
+    let how = json!({ "joined": { "unit": "V1", "role": "V2", "first": "h", "second": "w" } });
+    let data = prepared(data, how);
+    let (_dir, new, said) = saved(&data);
+    // SPSS counted families by the weight of each person before. No column is that weight now.
+    assert_eq!(
+        (said.weighted_by, said.weight_left.as_deref()),
+        (None, Some("w"))
+    );
+    let (now, meta) = ambers::read_sav(&new).unwrap();
+    let place = |key: &str| {
+        let columns = &data.summary.columns;
+        columns.iter().position(|c| c.key == key).unwrap()
+    };
+    let name = |key: &str| meta.variable_names[place(key)].clone();
+    assert_eq!(texts(&now, &name("V3a")), ["40.0", "99.0", "99.0"]);
+    assert_eq!(texts(&now, &name("V3b")), ["98.0", "38.0", "99.0"]);
+    assert_eq!(texts(&now, &name("V5a")), ["Cairo", "Y", "X"]);
+    assert_eq!(texts(&now, &name("V5b")), ["X", "Giza", "Y"]);
+    let first = [Some(day(1980, 1, 1) + 5.0), None, Some(97.0)];
+    assert_eq!(seconds(&new, &name("V4a")), first);
+    let second = [Some(97.0), Some(day(1981, 2, 3)), Some(98.0)];
+    assert_eq!(seconds(&new, &name("V4b")), second);
+    for key in ["V3a", "V3b", "V4a", "V4b", "V5a", "V5b"] {
+        assert_eq!(meta.variable_missing_values[&name(key)].len(), 2, "{key}");
+    }
+}
+
+#[test]
+fn a_table_on_its_side_says_what_changed_too() {
+    use rust_xlsxwriter::{ExcelDateTime, Format, Workbook};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("side.xlsx");
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    let plain = Format::new();
+    let time = Format::new().set_num_format("[h]:mm:ss");
+    sheet.merge_range(0, 1, 0, 6, "My study", &plain).unwrap();
+    let rows = [
+        ["", "Question", "P1", "P2", "P3", "P4"],
+        ["", "Your town", "Cairo", "", "", "Giza"],
+        ["", "Your code", "001", "002", "003", "NA"],
+    ];
+    for (r, row) in (1..).zip(&rows) {
+        for (c, text) in (0..).zip(row).filter(|(_, t)| !t.is_empty()) {
+            sheet.write_string(r, c, *text).unwrap();
+        }
+    }
+    sheet.merge_range(2, 2, 2, 4, "Cairo", &plain).unwrap();
+    sheet.write_string(4, 1, "Time taken").unwrap();
+    for c in 2..6 {
+        let took = ExcelDateTime::from_hms(12, 0, 0).unwrap();
+        sheet
+            .write_datetime_with_format(4, c, &took, &time)
+            .unwrap();
+    }
+    book.save(&path).unwrap();
+    let mut how = new().unwrap();
+    how.turned = true;
+    let data = look_at_table_file(&path, None, None, Some(how)).unwrap().0;
+    let changes = &data.summary.changes;
+    assert_eq!(cells(&data, "Your town"), ["Cairo", "", "", "Giza"]);
+    assert_eq!(told(changes, "Your town"), [(What::Merged, "C3:E3", 2)]);
+    let code = [(What::Codes, "001", 3), (What::Empty, "NA", 1)];
+    assert_eq!(told(changes, "Your code"), code);
+    assert_eq!(told(changes, "Time taken"), [(What::Days, "12:00:00", 4)]);
+    assert_eq!(changes.len(), 4);
 }
