@@ -90,6 +90,8 @@ class Person:
         seen = place.evaluate(SEEN)
         self.scrolls += seen == "scroll"
         self.covered += seen == "covered"
+        # The menu is the way on only where the page itself has none.
+        self.menus += place.evaluate("e => !!e.closest('[data-menu]')")
         self.steps.append({"what": what, "seen": seen or "in view"})
 
     def press(self, place, what):
@@ -125,11 +127,6 @@ class Person:
         self.press(place, what)
         self.steps.append({"what": "the file window", "seen": "in view"})
         self.hands += DECIDE + POINT + 2 * CLICK
-
-    def menu(self, name):
-        """The page has no way on, so the person has to know where to go next."""
-        self.press(self.page.locator(f'[data-menu="{name}"]'), f"menu: {name}")
-        self.menus += 1
 
     def counted(self):
         self._look()
@@ -381,9 +378,10 @@ def questionnaire(me, work, new):
     return again(me, thesis, new)
 
 
-def again(me, thesis, new):
-    """The saved thesis in an app without any memory of it: the same results and the same numbers."""
+def again(me, thesis, new, people=None):
+    """The saved thesis in an app without any memory of it: the same results and the same numbers, of so many people."""
     before = results(me.page)
+    assert people is None or str(people) in re.split(r"\s+", " ".join(before[-1])), f"The last result is not about {people} people"
     me.page = new()
     me.file(me.page.locator("main .btn-primary").first, thesis, "open the saved thesis")
     me.until(me.page.locator(".top-thesis").get_by_text(thesis.stem))
@@ -449,7 +447,9 @@ def supervisor(me, work, new):
     me.file(me.button("Save the chapter in Word", "احفظ الفصل في Word"), word, "save the chapter in Word", save=True)
     me.until(p.get_by_text(word.name).first)
     save_thesis(me, thesis, known=True)
-    again(me, thesis, new)
+    with open(work / "survey.csv", encoding="utf-8-sig", newline="") as f:
+        left = sum(int(row[2]) >= 20 for row in list(csv.reader(f))[1:])
+    again(me, thesis, new, left)
     # Three columns or more in the name of an analysis of two: something of another analysis stuck to it.
     comma = me.say(", ", "، ")
     return {"analyses named with columns that they do not have": [x for x in titles if len(x.split(comma)) > 2]}
@@ -463,7 +463,7 @@ def model(me, work, new):
     collected(me, "Every row", "كل صف")
     # The model makes its axes itself, all with one press. Whoever follows the page makes them here one by one first.
     asked_before = p.get_by_role("button", name=re.compile("^" + me.say("Review “", "راجع «"))).count()
-    me.menu("analyse")
+    me.press(me.button("Choose the analysis", "اختر التحليل").first, "choose the analysis, further up on the page")
     me.press(p.locator('.cat-entry[data-kind="pls"]'), "several axes")
     me.press(p.get_by_role("button", name=re.compile("^" + me.say("Make the axes from the column names", "كوّن المحاور من أسماء الأعمدة"))), "make the twelve axes")
     leads = p.get_by_role("group", name=me.say("What leads to what", "ما الذي يؤدي إلى ماذا"), exact=True).locator("details")
@@ -505,6 +505,7 @@ def empty(me, work, new):
             me.page.wait_for_timeout(300)
             presses += 1
         found[menu] = presses if me.page.evaluate("window.asked") else "no way on the page"
+    assert [menu for menu, way in found.items() if isinstance(way, str)] == ["plan"], found
     return {"presses to the window that opens a file": found}
 
 
@@ -555,6 +556,7 @@ def wrong(me, work, new):
     me.file(me.button("Save in another place", "احفظها في مكان آخر"), thesis, "save in another place", save=True)
     me.until(p.locator(".top-thesis").get_by_text(me.say("Saved", "محفوظة")))
     on_again("cannot be saved")
+    before = results(p)
 
     # 4. The thesis is opened after its data went to another folder.
     moved = work / "elsewhere"
@@ -568,6 +570,7 @@ def wrong(me, work, new):
     me.file(me.button("The file moved? Show me where it is", "تغيّر مكان الملف؟ حدّده"), moved / small.name, "show it on the next page too")
     me.until(p.locator("main .da-next, main .an-answer, main .home-file .btn-primary").first)
     on_again("data moved")
+    assert results(p) == before
     return held
 
 
