@@ -207,3 +207,17 @@
 }
 
 .sheet > .field-over { max-width: 28rem; }
+
+.pp-meanings {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-meanings > li {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}

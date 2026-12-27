@@ -48,7 +48,7 @@ export const ThesisMapView: React.FC<{
   const tested = chapter?.hypotheses.some((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))) ?? false;
   // A map of which nothing ran stays, because it says why.
   const drawn = map.map && (map.map.state !== "finished" || !tested) ? map.map : null;
-  const noAnswer = (answers: Unfit) => session.prepare({ ...session.preparation, missing: [...session.preparation.missing, ...answers], words: questionnaireText[locale].words });
+  const noAnswer = (answers: Unfit) => session.prepareWith((now) => ({ missing: [...now.missing, ...answers], words: questionnaireText[locale].words }));
   return (
     <>
       {rSetup}

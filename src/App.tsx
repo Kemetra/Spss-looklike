@@ -648,7 +648,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
         {activeSection === "viva" && <VivaView outputs={told} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
+        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} choices={dataAnalysis.choices} busy={dataAnalysis.busy !== null} onMeanings={(meanings) => dataAnalysis.prepareWith(() => ({ meanings }))} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
         {activeSection === "comments" && <CommentsView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={told} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
