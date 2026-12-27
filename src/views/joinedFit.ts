@@ -59,11 +59,16 @@ export function readyWay(results: DataAnalysisResult[], locale: Locale): string 
   if (results.length < 2) return null;
   const different = (of: (r: DataAnalysisResult) => string | null) => new Set(results.map(of)).size === results.length;
   const alike = (of: (r: DataAnalysisResult) => string | null) => new Set(results.map(of)).size === 1;
+  // An analysis takes one group of people at a time, and none of these puts several of them in one table.
+  if (!alike((r) => JSON.stringify([r.only?.column, r.only?.text]))) return null;
   if (first.analysis === "reliability") return t.chapter;
   if (first.analysis === "compare_groups" && ["welch", "welch_anova"].includes(testKey(first) ?? "") && alike((r) => r.group) && different((r) => r.outcome)) return t.outcomes(name("outcomes"));
   if (first.analysis === "correlation" && first.method === "pearson") {
-    const pairs = results.map((r) => r.tables.find((x) => x.id === "correlation_pairs")?.rows.map((row) => row.label.names) ?? []);
-    if (pairs.every((p) => p.length === 1) && pairs[0][0].some((n) => pairs.every(([p]) => p.includes(n)))) return t.outcomes(name("outcomes"));
+    const pairsOf = (r: DataAnalysisResult) => r.tables.find((x) => x.id === "correlation_pairs")?.rows.map((row) => row.label.names) ?? [];
+    const pairs = results.map(pairsOf);
+    // One column with another one each time: the same two again are no second outcome.
+    const others = different((r) => pairsOf(r).map((p) => [...p].sort().join("\n")).join());
+    if (others && pairs.every((p) => p.length === 1) && pairs[0][0].some((n) => pairs.every(([p]) => p.includes(n)))) return t.outcomes(name("outcomes"));
   }
   if (first.analysis === "regression" && alike((r) => r.outcome)) {
     const factors = results.map((r) => (r.factors ?? []).map((f) => f.name)).sort((a, b) => a.length - b.length);

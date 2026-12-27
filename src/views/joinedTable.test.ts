@@ -191,6 +191,19 @@ describe("what does not fit together", () => {
     expect(readyWay(models, "en")).toBeNull();
     expect(readyWay([results.regression], "en")).toBeNull();
   });
+  it("sends nobody to an analysis that cannot make the table: one question for each group, or the same two columns twice", () => {
+    const of = (r: DataAnalysisResult, text: string): DataAnalysisResult => ({ ...r, only: { column: "Gender", text, groups: 2 } });
+    const pairs = [results.correlation, like(results.correlation, "Mean satisfaction", "Mean interaction")];
+    expect(readyWay(pairs, "en")).toContain("makes this table in one step");
+    expect(readyWay([results.correlation, { ...results.correlation, rowsUsed: 50 }], "en")).toBeNull();
+    const more = { ...results.regression, factors: [...results.regression.factors!, { ...results.regression.factors![0], name: "Age" }] };
+    for (const two of [pairs, welch, [results.reliability, results.reliability], [results.regression, more]]) {
+      expect(readyWay(two, "en")).toBeTruthy();
+      expect(readyWay(two.map((r) => of(r, "Female")), "en")).toBe(readyWay(two, "en"));
+      expect(readyWay([of(two[0], "Female"), of(two[1], "Male")], "en")).toBeNull();
+    }
+    expect(readyWay([of(results.correlation, "Female"), of(results.correlation, "Male")], "ar")).toBeNull();
+  });
 });
 
 describe("a table whose results changed", () => {
