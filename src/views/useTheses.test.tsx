@@ -27,9 +27,11 @@ const find = vi.spyOn(client.api, "findStudyFiles");
 const movePlace = vi.fn();
 /** The thesis after it was opened. */
 let opened: Pick<OutputFile, "work" | "data" | "items">;
+/** Another number after another thesis was opened. */
+let which = 0;
 
 function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession | null; offer?: SavedSession | null }) {
-  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), asFile: () => opened, movePlace, ...outputs } as unknown as Outputs;
+  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), asFile: () => opened, movePlace, which: () => which, ...outputs } as unknown as Outputs;
   const now = analysis.snapshot ?? null;
   const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), park: () => (now ? parked(o.shelf, now) : o.shelf), continueWith } as unknown as Analysis;
   return renderHook(() => useTheses({ outputs: o, analysis: a, blocked: false, onSwitched: () => {} }), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> }).result;
@@ -39,6 +41,8 @@ beforeEach(() => {
   openFrom.mockReset().mockResolvedValue({ work: null, id: null });
   pickPlace.mockReset().mockResolvedValue("/new.tsout");
   opened = { work: null, items: [] };
+  which = 0;
+  continueWith.mockReset().mockResolvedValue(true);
   movePlace.mockReset();
   find.mockReset().mockResolvedValue([]);
 });
@@ -140,10 +144,14 @@ it("copies a thesis that is not open, and never over the open one", async () => 
 
 const t = moveText.en;
 const from = (path: string) => session({ source: { type: "file", path }, sha256: path });
+const RESULT = {
+  analysis: "correlation", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 9, rowsTotal: 9,
+  fileName: "f.csv", sheet: null, fileSha256: "one", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z", tables: [],
+};
 const seen = (state: FoundFile["state"], path: string | null = null): FoundFile => ({ state, path, sha256: null, size: null });
 /** One result from each place, calculated with `r` and the rules of `engine`. */
 const results = (paths: string[], r = "4.3.3", engine = ENGINE) =>
-  paths.map((path, i) => ({ id: `r${i}`, kind: "analysis", result: { rVersion: r, engine, notes: [] }, made: { work: from(path), request: {}, followUp: null } })) as unknown as OutputFile["items"];
+  paths.map((path, i) => ({ id: `r${i}`, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { ...RESULT, rVersion: r, engine }, made: { work: from(path), request: {}, followUp: null } })) as unknown as OutputFile["items"];
 const said = (of: ReturnType<typeof theses>) => of.current.notice?.lines.map((line) => line(thesesText.en, "en"));
 
 describe("the data files of a thesis that was opened", () => {
@@ -175,15 +183,55 @@ describe("the data files of a thesis that was opened", () => {
     expect([said(o)?.length, o.current.notice?.missing]).toEqual([1, undefined]);
   });
 
-  it("finds the others where the person showed one, and says nothing when there are none", async () => {
-    opened = { work: null, items: results(["/old/a.csv"]) };
-    find.mockResolvedValueOnce([seen("gone")]);
+  it("opens newer answers that lie beside the thesis, where the open data are older than its results", async () => {
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    opened = { work: from("/old/a.csv"), items: [] };
+    continueWith.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    find.mockResolvedValue([seen("beside", "/x/a.csv")]);
     const o = theses({}, {});
-    await act(() => o.current.foundAt("/new/b.csv"));
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect(continueWith.mock.lastCall).toEqual([{ ...from("/old/a.csv"), source: { type: "file", path: "/x/a.csv" } }, "d1"]);
+    expect([said(o)?.at(-1), o.current.notice?.dataMissing, o.current.notice?.missing]).toEqual([t.beside(["a.csv"]), false, undefined]);
+  });
+
+  it("does not bring files of one thesis into another that was opened meanwhile", async () => {
+    let answer = (_: FoundFile[]) => {};
+    find.mockImplementationOnce(() => new Promise((yes) => (answer = yes)));
+    openFrom.mockImplementation(async () => (which++, { work: null, id: null }));
+    opened = { work: null, items: results(["/old/a.csv"]) };
+    const o = theses({}, {});
+    let first = Promise.resolve();
+    await act(async () => void (first = o.current.open("/x/first.tsout")));
+    // While the files are looked for, the page says what was opened already.
+    expect(said(o)).toEqual([thesesText.en.opened("first")]);
+    await act(() => o.current.open("/y/second.tsout"));
+    await act(async () => (answer([seen("beside", "/x/a.csv")]), first));
+    expect([movePlace.mock.calls, said(o)]).toEqual([[], [thesesText.en.opened("second")]]);
+  });
+
+  it("opens a thesis with entries that this version cannot show", async () => {
+    opened = { work: null, items: [...results(["/a.csv"]), null, { id: "x", kind: "analysis", made: {} }, { id: "y", kind: "analysis", result: null, made: null }] as unknown as OutputFile["items"] };
+    find.mockResolvedValue([seen("gone")]);
+    const o = theses({}, {});
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect([find.mock.lastCall?.[0].length, o.current.notice?.missing]).toEqual([1, ["a.csv"]]);
+  });
+
+  it("finds the others where the person showed one, and brings the list of the missing ones up to date", async () => {
+    opened = { work: null, items: results(["/old/a.csv", "/old/b.csv", "/old/c.csv"]) };
+    const o = theses({}, {});
+    find.mockResolvedValueOnce([seen("gone"), seen("gone"), seen("gone")]);
+    await act(() => o.current.foundAt("/new/d.csv"));
     expect(o.current.notice).toBeNull();
-    find.mockResolvedValueOnce([seen("beside", "/new/a.csv")]);
-    await act(() => o.current.foundAt("/new/b.csv"));
-    expect([find.mock.lastCall?.[1], movePlace.mock.calls, said(o)]).toEqual(["/new/", [["/old/a.csv", "/new/a.csv"]], [t.beside(["a.csv"])]]);
+    find.mockResolvedValueOnce([seen("gone"), seen("gone"), seen("gone")]);
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect(o.current.notice?.missing).toEqual(["a.csv", "b.csv", "c.csv"]);
+    find.mockResolvedValueOnce([seen("here"), seen("gone"), seen("gone")]);
+    await act(() => o.current.foundAt("/new/a.csv"));
+    expect(o.current.notice?.missing).toEqual(["b.csv", "c.csv"]);
+    find.mockResolvedValueOnce([seen("here"), seen("beside", "/new/b.csv"), seen("gone")]);
+    await act(() => o.current.foundAt("/new/a.csv"));
+    expect([find.mock.lastCall?.[1], movePlace.mock.calls, said(o), o.current.notice?.missing]).toEqual(["/new/", [["/old/b.csv", "/new/b.csv"]], [t.there(["b.csv"])], ["c.csv"]]);
   });
 });
 
@@ -239,11 +287,30 @@ describe("a study from another computer", () => {
     expect([openFrom.mock.calls, said(o), o.current.notice?.wrong]).toEqual([[], [t.errors.study_damaged], true]);
   });
 
-  it("asks about the open work first", async () => {
+  it("asks about the open work before it is left, and says where the study is when the person stays", async () => {
     const o = theses({}, { snapshot: session() });
     await act(() => o.current.arrive("/stick/mine.tsmove"));
-    expect([o.current.asking, into.mock.calls]).toEqual([true, []]);
+    expect([o.current.asking, unpack.mock.calls.length, openFrom.mock.calls]).toEqual([true, 1, []]);
+    await act(() => o.current.answer("stay"));
+    expect([openFrom.mock.calls, said(o)]).toEqual([[], [t.arrived("mine", "/here/mine")]]);
+    await act(() => o.current.arrive("/stick/mine.tsmove"));
     await act(() => o.current.answer("leave"));
-    expect([unpack.mock.calls.length, saveTo.mock.calls.length]).toEqual([1, 0]);
+    expect([openFrom.mock.calls, saveTo.mock.calls]).toEqual([[["/here/mine/mine.tsout"]], []]);
+  });
+
+  it("saves what the person wrote while the study was unpacked", async () => {
+    let arrive = (_: Awaited<ReturnType<typeof client.api.openStudyPack>>) => {};
+    unpack.mockImplementationOnce(() => new Promise((yes) => (arrive = yes)));
+    const { result, rerender } = renderHook(
+      ({ unsaved }) => useTheses({ outputs: { items: [], shelf: NO_SHELF, path: "/a.tsout", unsaved, work: null, busy: false, saveTo, openFrom, asFile: () => opened, movePlace, which: () => 0 } as unknown as Outputs, analysis: { snapshot: () => null, offer: null, source: null, busy: null, close: vi.fn(), park: () => NO_SHELF, continueWith } as unknown as Analysis, blocked: false, onSwitched: () => {} }),
+      { initialProps: { unsaved: false }, wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> },
+    );
+    let whole = Promise.resolve();
+    await act(async () => void (whole = result.current.arrive("/stick/mine.tsmove")));
+    expect([result.current.notice?.stays, saveTo.mock.calls]).toEqual([true, []]);
+    rerender({ unsaved: true });
+    await act(async () => (arrive({ thesis: "/here/mine/mine.tsout", folder: "/here/mine", files: 1 }), whole));
+    expect(saveTo.mock.calls.map((c) => [c[0], c[3]])).toEqual([["/a.tsout", "changed"]]);
+    expect(saveTo.mock.invocationCallOrder[0]).toBeLessThan(openFrom.mock.invocationCallOrder[0]);
   });
 });

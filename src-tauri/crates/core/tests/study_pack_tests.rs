@@ -55,7 +55,7 @@ impl Study {
                 { "id": "r", "kind": "analysis", "made": { "work": work("second/answers.csv") } },
                 { "id": "s", "kind": "script", "code": "path <- 1" },
             ],
-            "plans": [{ "id": "p", "text": "{\"path\":\"stays\"}", "path": "stays" }],
+            "plans": [{ "id": "p", "text": "{\"path\":\"a/stays\"}", "path": "a/stays" }],
             "later": { "path": "C:\\Users\\Someone\\new.csv" },
         })
     }
@@ -359,8 +359,13 @@ fn a_name_never_leads_out_of_the_folder() {
 fn a_link_in_the_pack_is_no_file() {
     let study = Study::new();
     let pack = study.pack(&study.all(true));
-    let all = inside(&pack);
     let target = "/etc/passwd";
+    // The list knows the link, so its fingerprint is the right one.
+    relisted(&pack, |list| {
+        list["data"][0]["sha256"] = json!(sha256_bytes(target.as_bytes()));
+        list["data"][0]["size"] = json!(target.len());
+    });
+    let all = inside(&pack);
     let mut zip = ZipWriter::new(Cursor::new(vec![]));
     for (name, bytes) in &all {
         let options = SimpleFileOptions::default();
@@ -421,6 +426,27 @@ fn a_small_pack_cannot_grow_without_end() {
         list["data"] = many.collect();
     });
     refused(&pack, "study_too_large");
+    // A list of nothing but small things, which would take many times its size in memory.
+    let many = |n: usize| Value::from(vec![json!({}); n]);
+    let pack = study.pack(&study.all(false));
+    relisted(&pack, |list| list["results"] = many(100_001));
+    refused(&pack, "study_too_large");
+    // What could not be opened is not written.
+    let about = json!({ "results": many(100_001) });
+    let about = about.as_object().unwrap().clone();
+    let dest = study.at("much.tsmove");
+    let error = save(&dest, "x", study.doc(), &[], about).unwrap_err();
+    assert_eq!(
+        (code(error), dest.exists()),
+        ("study_too_large".into(), false)
+    );
+    // The file itself is larger than all that can be in it.
+    #[cfg(unix)]
+    {
+        let empty = fs::File::create(&dest).unwrap();
+        empty.set_len((1 << 30) + (25 << 20)).unwrap();
+        refused(&dest, "study_too_large");
+    }
     // A register of many entries.
     let pack = study.pack(&study.all(false));
     changed(&pack, |all| {
@@ -484,4 +510,10 @@ fn each_data_file_is_looked_for_in_its_place_and_then_beside_the_thesis() {
         foreign(""),
     ];
     assert_eq!(states(&files, Some(&there)), [Beside, Beside, Gone, Gone]);
+    // A bare name is nothing in the folder that the app was started from.
+    let own = Sought {
+        path: "Cargo.toml".into(),
+        known: vec![sha256_bytes(&fs::read("Cargo.toml").unwrap())],
+    };
+    assert_eq!(states(&[own], Some(&there)), [Gone]);
 }

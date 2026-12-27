@@ -666,7 +666,11 @@ it("moves a file with all its data and results, whatever they were read with, an
   act(() => void o.current.add(answer("A"), "beside", made));
   act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
   act(() => void o.current.add(answer("C"), "beside", { ...made, work: other }));
+  // The numbers from before stay with the result, and their data moved too.
+  const id = o.current.items[0].id;
+  act(() => o.current.addRepeated(id, answer("A2", { tables: [] }), { ...made, work: { ...work, sha256: "newer" } }, {}, null));
   act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+  expect(o.current.items[0]).toMatchObject({ result: { outcome: "A2" }, earlier: [{ result: { outcome: "A" }, made: { work: { source: { path: "/new/f.csv" }, sha256: "one" } } }] });
   const places = (works: (SavedSession | undefined)[]) => works.map((w) => w?.source.type === "file" && w.source.path);
   expect(places(o.current.items.map((i) => (i.kind === "analysis" ? i.made?.work : undefined)))).toEqual(["/new/f.csv", "/new/f.csv", "/other.csv"]);
   expect(places(o.current.shelf.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);

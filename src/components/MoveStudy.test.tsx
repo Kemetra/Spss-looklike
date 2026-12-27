@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import { I18nProvider } from "../i18n";
@@ -109,13 +109,45 @@ describe("taking a study to another computer", () => {
     await open(study());
     expect(screen.queryByText(t.noFiles)).not.toBeNull();
     await press(make());
-    expect(make().disabled).toBe(true);
+    const cancel = screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" });
+    expect([make().disabled, cancel.disabled, screen.getByRole("status").textContent]).toEqual([true, true, t.making]);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => fail("data_error|disk_full|"));
     expect([screen.getByRole("alert").textContent, make().disabled, onDone.mock.calls.length]).toEqual([t.errors.disk_full, false, 0]);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("says that the output of scripts goes along, and passes over the file behind numbers from before", async () => {
+    const analysis = { analysis: "correlation", method: "pearson", outcome: null, group: null, notes: [], rowsUsed: 9, rowsTotal: 9, fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0", ranAt: "x", tables: [], missingCodes: [], completeRows: false };
+    const made = (path: string) => ({ work: work(path), request: {}, followUp: null });
+    state["/a/before.csv"] = seen("gone", null);
+    const doc = study("/a/one.csv");
+    await open(doc);
+    expect(screen.queryByText(t.printed)).toBeNull();
+    cleanup();
+    const items = [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: analysis, made: made("/a/one.csv"), earlier: [{ result: analysis, made: made("/a/before.csv") }, { result: analysis, made: made("/a/kept.csv") }] }, { id: "2", kind: "script" }];
+    await open({ ...doc, items } as unknown as OutputFile);
+    expect([screen.queryByText(t.printed) !== null, screen.queryByText(/before\.csv/), box(/kept\.csv/).closest("label")!.textContent]).toEqual([true, null, `kept.csv People: 40, ${t.before}`]);
+    await press(make());
+    // The list in the file knows it all the same, so that no folder is named.
+    expect(save.mock.lastCall?.[3].map((f) => f.paths[0])).toEqual(["/a/one.csv", "/a/before.csv", "/a/kept.csv"]);
+    expect(onDone.mock.lastCall?.[0].left).toEqual(["one.csv", "kept.csv"]);
+  });
+
+  it("keeps the keyboard inside, also where the first file cannot be chosen", async () => {
+    state["/a/lost.csv"] = seen("gone", null);
+    await open(study("/a/lost.csv", "/a/one.csv"));
+    const tab = (shiftKey = false) => fireEvent.keyDown(document, { key: "Tab", shiftKey });
+    make().focus();
+    tab();
+    expect(document.activeElement).toBe(box(/one\.csv/));
+    tab(true);
+    expect(document.activeElement).toBe(make());
+    (document.activeElement as HTMLElement).blur();
+    tab();
+    expect(document.activeElement).toBe(box(/one\.csv/));
   });
 
   it("is named after its file while the thesis has none", async () => {

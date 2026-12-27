@@ -4,6 +4,7 @@
 Every computer is an app with a store of its own, and the folders of the first one are gone when the others open the study.
 Needs R, Playwright for Python, and a debug build of preview_bridge. SHOTS=folder keeps the pictures.
 """
+import hashlib
 import json
 import os
 import re
@@ -220,22 +221,38 @@ def main():
             assert set(places(app)) == {str(f) for f in later.iterdir()}, places(app)
             app.close()
 
-            # 9. A thesis that was only copied together with its data finds all of them, not just the open one.
+            # 9. An older copy of a file is not taken for it, although numbers from before came from that copy.
+            older = work / "older"
+            older.mkdir()
+            (older / "تجربة أولى.csv").write_text(answers(12, 1), encoding="utf-8")
+            had = json.loads(json.dumps(saved))
+            result = next(i for i in had["items"] if i["made"]["work"]["source"]["path"] == str(third))
+            before = json.loads(json.dumps(result))
+            before["made"]["work"]["sha256"] = hashlib.sha256((older / "تجربة أولى.csv").read_bytes()).hexdigest()
+            result["earlier"] = [{key: before[key] for key in ("result", "made", "addedAt")}]
+            (older / "رسالتي.tsout").write_text(json.dumps(had), encoding="utf-8")
+            app = computer("fourth")
+            page = app.page
+            opens(app, older / "رسالتي.tsout")
+            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            assert "ليس في مكانه: «answers.csv»، «answers.csv»، «تجربة أولى.csv»" in said(page), said(page)
+            page.wait_for_timeout(1500)
+            assert places(app) == [str(first), str(second), str(third)], places(app)
+
+            # 10. A thesis that was only copied together with its data finds all of them, not just the open one.
             copied = work / "copied"
             copied.mkdir()
             shutil.copy(work / "gone/Documents/رسالتي.tsout", copied)
             for file in (first, third):
                 shutil.copy(work / "gone" / file.relative_to(home), copied)
-            app = computer("fourth")
-            page = app.page
             opens(app, copied / "رسالتي.tsout")
-            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            expect(page.locator(".thesis-notice")).to_contain_text("وجد البرنامج")
             text = said(page)
             assert "وجد البرنامج بجانب الرسالة: «answers.csv»" in text and text.count("answers.csv") == 2, text
             page.wait_for_timeout(1500)
             assert places(app) == [str(copied / "answers.csv"), str(second), str(copied / "تجربة أولى.csv")], places(app)
 
-            # 10. The same in English, in a narrow window.
+            # 11. The same in English, in a narrow window.
             page.get_by_role("button", name=re.compile("English")).first.click()
             page.set_viewport_size({"width": 820, "height": 700})
             shell.file_menu(page, "move")

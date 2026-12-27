@@ -9,8 +9,10 @@ export const ConfirmDialog: React.FC<{
   cancelLabel?: string;
   tone?: "primary" | "danger";
   requireAckLabel?: string;
-  /** Not to be confirmed yet, or being done at this moment. */
+  /** Not to be confirmed yet. */
   busy?: boolean;
+  /** Being done at this moment, so it cannot be left either. */
+  held?: boolean;
   children?: React.ReactNode;
   /** A third way, between the two. */
   other?: { label: string; onChoose: () => void };
@@ -25,6 +27,7 @@ export const ConfirmDialog: React.FC<{
   tone = "primary",
   requireAckLabel,
   busy = false,
+  held = false,
   children,
   other,
   onConfirm,
@@ -40,8 +43,8 @@ export const ConfirmDialog: React.FC<{
   // so the effect depends on opening alone and reads the latest onCancel from here.
   const onCancelRef = useRef(onCancel);
   useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
+    onCancelRef.current = held ? () => {} : onCancel;
+  }, [held, onCancel]);
 
   useEffect(() => {
     if (open) {
@@ -54,11 +57,12 @@ export const ConfirmDialog: React.FC<{
           e.preventDefault();
           onCancelRef.current();
         } else if (e.key === "Tab" && cardRef.current) {
-          const stops = [...cardRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
-          const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
-          if (document.activeElement === edge) {
+          const stops = [...cardRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")];
+          // What had the focus can have been switched off since. The way goes on inside the dialog.
+          const at = stops.indexOf(document.activeElement as HTMLElement);
+          if (at < 0 || at === (e.shiftKey ? 0 : stops.length - 1)) {
             e.preventDefault();
-            (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+            stops.at(e.shiftKey ? -1 : 0)?.focus();
           }
         }
       };
@@ -72,7 +76,7 @@ export const ConfirmDialog: React.FC<{
 
   if (!open) return null;
 
-  const canConfirm = !busy && (!requireAckLabel || acked);
+  const canConfirm = !busy && !held && (!requireAckLabel || acked);
 
   return (
     <div
@@ -81,7 +85,7 @@ export const ConfirmDialog: React.FC<{
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget && !held) onCancel();
       }}
     >
       <div className="dialog-card" ref={cardRef}>
@@ -108,7 +112,7 @@ export const ConfirmDialog: React.FC<{
         )}
 
         <div className="dialog-actions">
-          <button ref={cancelBtnRef} type="button" className="btn" onClick={onCancel}>
+          <button ref={cancelBtnRef} type="button" className="btn" disabled={held} onClick={onCancel}>
             {cancelLabel ?? t.common.cancel}
           </button>
           {other && (

@@ -3,7 +3,7 @@ import type { FileKnown, FoundFile } from "../types/studyMove";
 import type { SavedSession } from "./analysisChoices";
 import { isFar, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
-import type { AnalysisItem, OutputFile, OutputItem } from "./outputs";
+import { isItem, type AnalysisItem, type OutputFile, type OutputItem } from "./outputs";
 import { fingerprintOf } from "./planRecord";
 
 /** A data file that the thesis leans on, however many of its parts were read from it. */
@@ -13,6 +13,8 @@ export interface StudyFile {
   name: string;
   /** The contents that it was read with, each once. */
   known: string[];
+  /** The ones that were read last. An older copy of the file is not the file that the thesis goes on with. */
+  last: string;
   /** How many people stood in it. Older work does not say. */
   people: number | null;
   /** The ids of the data of the thesis that come from it. */
@@ -20,47 +22,63 @@ export interface StudyFile {
   results: number;
   /** Only the measurements of another file came from it. */
   measured: boolean;
+  /** Only numbers from before, which were calculated again since, came from it. */
+  before: boolean;
   /** On another computer of the network, which the app does not turn to unasked. */
   far: boolean;
 }
 
 type Parts = { work: SavedSession | null; data?: DataShelf; items: OutputItem[] };
 
-const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => i.kind === "analysis");
+/** The results that this version can read. An entry that it cannot show stays in the file as it is. */
+const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => isItem(i) && i.kind === "analysis");
 export const bareName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+const timeOf = (at: string) => Date.parse(at) || 0;
 
 /** The data files behind a thesis, in the order of its list. The fictional sample is in the app itself. */
 export function filesOf({ work, data, items }: Parts): StudyFile[] {
   const files: StudyFile[] = [];
-  const add = (path: string, sha256: string, more: Partial<Pick<StudyFile, "people">> & { entry?: string; result?: boolean; measured?: boolean }) => {
+  /** When each file was read with which contents. */
+  const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean }[]>();
+  const add = (path: string, sha256: string, at: number, more: { people?: number; entry?: string; result?: boolean; measured?: boolean; before?: boolean; ran?: boolean }) => {
     let file = files.find((f) => samePlace(f.paths[0], path));
-    if (!file) files.push((file = { paths: [], name: bareName(path), known: [], people: null, entries: [], results: 0, measured: true, far: isFar({ type: "file", path }) }));
+    if (!file) {
+      files.push((file = { paths: [], name: bareName(path), known: [], last: sha256, people: null, entries: [], results: 0, measured: true, before: true, far: isFar({ type: "file", path }) }));
+      read.set(file, []);
+    }
     if (!file.paths.includes(path)) file.paths.push(path);
     if (!file.known.includes(sha256)) file.known.push(sha256);
     file.people ??= more.people ?? null;
     if (more.entry && !file.entries.includes(more.entry)) file.entries.push(more.entry);
     if (more.result) file.results += 1;
     if (!more.measured) file.measured = false;
+    if (!more.before) file.before = false;
+    read.get(file)!.push({ sha256, at, ran: more.ran === true });
   };
-  const addWork = (w: SavedSession, more: { entry?: string; result?: boolean } = {}) => {
-    if (w.source.type === "file") add(w.source.path, w.sha256, { ...more, people: w.rows });
+  const addWork = (w: SavedSession, at: string, more: Omit<Parameters<typeof add>[3], "people"> = {}) => {
+    if (w.source.type === "file") add(w.source.path, w.sha256, timeOf(at), { ...more, people: w.rows });
   };
-  for (const entry of data?.all ?? []) addWork(entry.work, { entry: entry.id });
-  if (work) addWork(work);
-  for (const { made, earlier } of analyses(items)) {
-    if (made) addWork(made.work, { result: true });
-    for (const old of earlier ?? []) if (old.made) addWork(old.made.work);
+  for (const { id, work: w } of data?.all ?? []) addWork(w, w.savedAt, { entry: id });
+  if (work) addWork(work, work.savedAt);
+  const results = analyses(items);
+  for (const { made, result } of results) if (made) addWork(made.work, result.ranAt, { result: true, ran: true });
+  for (const { id, combined } of data?.all ?? []) combined?.times.forEach((t, i) => add(t.path, combined.read[i].sha256, 0, { entry: id, measured: true }));
+  for (const { earlier } of results) for (const { made, result } of earlier ?? []) if (made) addWork(made.work, result.ranAt, { before: true, ran: true });
+  for (const file of files) {
+    const all = read.get(file)!;
+    // Open data are saved again and again without being read again, so a calculation says better when that was.
+    const times = all.filter((r) => r.ran || !all.some((x) => x.ran && x.sha256 === r.sha256));
+    file.last = times.reduce((a, b) => (b.at > a.at ? b : a)).sha256;
   }
-  for (const { id, combined } of data?.all ?? []) combined?.times.forEach((t, i) => add(t.path, combined.read[i].sha256, { entry: id, measured: true }));
   return files;
 }
 
-export const asKnown = ({ paths, known }: StudyFile): FileKnown => ({ path: paths[0], known });
+export const asKnown = ({ paths, last }: StudyFile): FileKnown => ({ path: paths[0], known: [last] });
 
 /** What the list in the pack says beside the names and the checksums of its files. */
 export async function aboutStudy({ savedAt, v, items, plans = [] }: Pick<OutputFile, "savedAt" | "v" | "items" | "plans">) {
   const seedsOf = ({ result }: AnalysisItem) => Object.fromEntries(result.notes.filter((n) => n.code.endsWith("_seed")).map((n) => [n.code, n.detail.names[0] ?? n.detail.key]));
-  const scripts = items.flatMap((i) => (i.kind === "script" ? [i] : []));
+  const scripts = items.flatMap((i) => (isItem(i) && i.kind === "script" ? [i] : []));
   return {
     savedAt,
     thesisVersion: v,
@@ -88,5 +106,8 @@ export function environmentOf(items: OutputItem[], here: string | null): OtherEn
   return { r: [...new Set(all.map((r) => r.rVersion))].filter((r) => r !== here).sort(), here, newer: all.some((r) => (r.engine ?? 1) > ENGINE) };
 }
 
-/** Files that are not where the thesis says, by name. One that only holds a measurement is missed only when it is combined again. */
-export const goneOf = (files: StudyFile[], found: FoundFile[]) => files.filter((f, i) => !f.far && !f.measured && found[i]?.state === "gone").map((f) => f.name);
+/** What scripts printed and what SPSS wrote stand in the thesis as they came. They can hold people's answers and the names of folders. */
+export const hasPrinted = (items: OutputItem[]) => items.some((i: OutputItem | null) => i?.kind === "script" || i?.kind === "spss");
+
+/** Files that are not where the thesis says, by name. Nothing is calculated any more from one that only a measurement or numbers from before came from. */
+export const goneOf = (files: StudyFile[], found: FoundFile[]) => files.filter((f, i) => !f.far && !f.measured && !f.before && found[i]?.state === "gone").map((f) => f.name);

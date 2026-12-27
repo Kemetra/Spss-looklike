@@ -6,7 +6,7 @@ import type { DataEntry, DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { fingerprintOf } from "./planRecord";
-import { aboutStudy, asKnown, environmentOf, filesOf, goneOf } from "./studyMove";
+import { aboutStudy, asKnown, environmentOf, filesOf, goneOf, hasPrinted } from "./studyMove";
 
 const work = (path: string, patch: Partial<SavedSession> = {}): SavedSession => ({
   v: 1, source: { type: "file", path }, fileName: path, sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"], rows: 40,
@@ -31,11 +31,27 @@ describe("the data files of a thesis", () => {
       items: [item("1", first), item("2", first), item("3", work("/c/late.sav", { sha256: "three", rows: 12 })), item("4", null)],
     });
     expect(files).toEqual([
-      { paths: ["/a/answers.csv"], name: "answers.csv", known: ["one", "two"], people: 40, entries: ["d1", "d2"], results: 2, measured: false, far: false },
-      { paths: ["/b/answers.csv"], name: "answers.csv", known: ["one"], people: null, entries: ["d3"], results: 0, measured: false, far: false },
-      { paths: ["/c/late.sav"], name: "late.sav", known: ["three"], people: 12, entries: [], results: 1, measured: false, far: false },
+      { paths: ["/a/answers.csv"], name: "answers.csv", known: ["one", "two"], last: "one", people: 40, entries: ["d1", "d2"], results: 2, measured: false, before: false, far: false },
+      { paths: ["/b/answers.csv"], name: "answers.csv", known: ["one"], last: "one", people: null, entries: ["d3"], results: 0, measured: false, before: false, far: false },
+      { paths: ["/c/late.sav"], name: "late.sav", known: ["three"], last: "three", people: 12, entries: [], results: 1, measured: false, before: false, far: false },
     ]);
-    expect(asKnown(files[0])).toEqual({ path: "/a/answers.csv", known: ["one", "two"] });
+    expect(asKnown(files[0])).toEqual({ path: "/a/answers.csv", known: ["one"] });
+  });
+
+  it("goes on with the contents that were read last, and never takes an older copy for them", () => {
+    const at = (day: number) => `2026-01-0${day}T00:00:00Z`;
+    const ran = (id: string, sha256: string, day: number, patch: Partial<AnalysisItem> = {}) => item(id, work("/a.csv", { sha256 }), { result: result({ fileSha256: sha256, ranAt: at(day) }), ...patch });
+    const before = (sha256: string, day: number) => ({ earlier: [{ result: result({ ranAt: at(day) }), made: { work: work("/a.csv", { sha256 }) } }] }) as unknown as Partial<AnalysisItem>;
+    const lastOf = (open: SavedSession | null, ...items: AnalysisItem[]) => asKnown(filesOf({ work: open, items })[0]).known;
+    // Calculated again after new answers. The open data were only saved again since, not read again.
+    expect(lastOf(null, ran("1", "new", 2, before("old", 1)))).toEqual(["new"]);
+    expect(lastOf(work("/a.csv", { sha256: "old", savedAt: at(5) }), ran("1", "new", 2, before("old", 1)))).toEqual(["new"]);
+    // One result was not calculated again yet.
+    expect(lastOf(null, ran("1", "new", 2), ran("2", "old", 1))).toEqual(["new"]);
+    // The new answers were opened, and nothing was calculated from them.
+    expect(lastOf(work("/a.csv", { sha256: "new", savedAt: at(3) }), ran("1", "old", 1))).toEqual(["new"]);
+    // A copy that nobody opened since.
+    expect(lastOf(work("/a.csv", { sha256: "old", savedAt: at(1) }), ran("1", "new", 2))).toEqual(["new"]);
   });
 
   it("knows one place of Windows in all its spellings, and keeps each for the file that goes along", () => {
@@ -48,7 +64,8 @@ describe("the data files of a thesis", () => {
     const before = item("1", now, { earlier: [{ result: result(), made: { work: work("/a/old.csv", { sha256: "old" }) } }] as unknown as AnalysisItem["earlier"] });
     const combined = { times: [{ path: "/m/before.csv" }, { path: "/a/old.csv" }], read: [{ sha256: "b" }, { sha256: "old" }] } as unknown as DataEntry["combined"];
     const files = filesOf({ work: now, data: shelf(entry("d1", now, { combined })), items: [before] });
-    expect(files.map((f) => [f.name, f.measured, f.entries])).toEqual([["all.csv", false, ["d1"]], ["old.csv", false, ["d1"]], ["before.csv", true, ["d1"]]]);
+    expect(files.map((f) => [f.name, f.measured, f.before, f.entries])).toEqual([["all.csv", false, false, ["d1"]], ["before.csv", true, false, ["d1"]], ["old.csv", false, false, ["d1"]]]);
+    expect(filesOf({ work: null, items: [before] }).map((f) => [f.name, f.before, f.results])).toEqual([["all.csv", false, 1], ["old.csv", true, 0]]);
   });
 
   it("has none for the sample, and says which one is on the network", () => {
@@ -58,21 +75,31 @@ describe("the data files of a thesis", () => {
   });
 
   it("misses a file only when something was calculated or read from it", () => {
-    const [here, gone, measured, far] = ["/a.csv", "/b.csv", "/m.csv", "\\\\s\\f.csv"].flatMap((p) => filesOf({ work: work(p), items: [] }));
+    const [here, gone, other, far] = ["/a.csv", "/b.csv", "/m.csv", "\\\\s\\f.csv"].flatMap((p) => filesOf({ work: work(p), items: [] }));
     const found = (state: FoundFile["state"]) => ({ state, path: null, sha256: null, size: null });
-    expect(goneOf([here, gone, { ...measured, measured: true }, far], [found("here"), found("gone"), found("gone"), found("gone")])).toEqual(["b.csv"]);
+    expect(goneOf([here, gone, { ...other, measured: true }, { ...other, before: true }, far], [found("here"), ...Array(4).fill(found("gone"))])).toEqual(["b.csv"]);
     expect(goneOf([here, gone], [])).toEqual([]);
+  });
+
+  it("passes over entries that this version cannot show", async () => {
+    const odd = [null, { id: "x", kind: "analysis", made: {} }, { ...item("y", work("/b.csv")), result: null }, { id: "z", kind: "script" }, { kind: "later" }] as unknown as OutputItem[];
+    const items = [item("1", work("/a.csv")), ...odd];
+    expect(filesOf({ work: null, items }).map((f) => f.name)).toEqual(["a.csv"]);
+    expect(environmentOf(items, "4.3.3").r).toEqual([]);
+    expect(await aboutStudy({ savedAt: "now", v: 1, items })).toMatchObject({ results: [{ id: "1" }], scripts: [] });
+    expect([hasPrinted(items), hasPrinted([items[0], null as never])]).toEqual([true, false]);
   });
 });
 
 describe("the list in the pack", () => {
   it("says with what each result was calculated, and leaves its numbers and its texts to the thesis", async () => {
     const note = (code: string, key: string, names: string[] = []) => ({ code, detail: { key, names } });
+    const script = { status: "finished", blocks: [], shortened: false, files: [], scriptSha256: "old", fileName: null, sheet: null, fileSha256: null, rVersion: "4.3.3", libraries: [], ranAt: "x" };
     const items = [
       item("1", work("/a.csv"), { aiDraft: "سري", title: "سري", result: result({ notes: [note("boot_seed", "", ["2026"]), note("fold_seed", "7"), note("few", "3")] as unknown as DataAnalysisResult["notes"] }) }),
       item("2", null, { result: result({ engine: undefined, rVersion: "4.1.0" }) }),
-      { id: "3", title: null, addedAt: "x", kind: "script", code: "x <- 1", result: { scriptSha256: "old", rVersion: "4.3.3", libraries: ["psych"], fileSha256: null } },
-      { id: "4", title: null, addedAt: "x", kind: "script", code: null, result: { scriptSha256: "old", rVersion: "4.3.3", libraries: [], fileSha256: "one" } },
+      { id: "3", title: null, addedAt: "x", kind: "script", code: "x <- 1", result: { ...script, libraries: ["psych"] } },
+      { id: "4", title: null, addedAt: "x", kind: "script", code: null, result: { ...script, fileSha256: "one" } },
       { id: "5", title: null, addedAt: "x", kind: "text", text: "سري" },
     ] as unknown as OutputItem[];
     const about = await aboutStudy({ savedAt: "now", v: 2, items, plans: [{ id: "p", fingerprint: "f", text: "سري" }] as never });

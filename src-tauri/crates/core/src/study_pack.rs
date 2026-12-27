@@ -1,8 +1,9 @@
 //! A whole study in one file, to go on with it on another computer.
 //!
 //! The file is a ZIP under an ending of its own: the thesis as it would be saved, the data files that the
-//! person chose, and a list of what is in it, with checksums, and of what stayed behind. No folder of this
-//! computer is named in it, because a folder often carries the name of its owner.
+//! person chose, and a list of what is in it, with checksums, and of what stayed behind. The places of the
+//! files lose their folders, because a folder often carries the name of its owner. What a script printed and
+//! what SPSS wrote stay as they are, and the page says so.
 //!
 //! On the other computer everything is compared with the list and put in a new folder. Nothing that is
 //! there takes part in that, nothing in the file is run, and what does not agree with the list leaves
@@ -38,10 +39,15 @@ const DATA: [&str; 11] = [
 const MAX_FILES: usize = 200;
 /// All files together, unpacked.
 const MAX_TOTAL: u64 = 1 << 30;
-/// The list names files, results and plans. It holds no table.
+/// The list names files, results and plans. It holds no table, so each of them takes an object or two.
 const MAX_LIST: u64 = 20 << 20;
+const MAX_LIST_OBJECTS: usize = 100_000;
+const MAX_LIST_VALUES: usize = 1_000_000;
 /// The register at the end of a ZIP. A small file can claim millions of entries, which all stay in memory.
 const MAX_REGISTER: u64 = 4 << 20;
+/// The file itself: packing never makes the files in it much larger. The library makes room for as many
+/// entries as a file says it has, and believes more of a larger one.
+const MAX_PACK: u64 = MAX_TOTAL + MAX_LIST + MAX_REGISTER;
 
 // ---- Where the data files are ----
 
@@ -323,9 +329,13 @@ pub fn save(
             data,
             about,
         };
+        let list = serde_json::to_vec_pretty(&list)?;
+        // What could not be opened again is not written.
+        if !is_list(&list) {
+            return Err(CoreError::data("study_too_large", LIST));
+        }
         zip.start_file(LIST, options)?;
-        zip.write_all(&serde_json::to_vec_pretty(&list)?)
-            .map_err(failed)?;
+        zip.write_all(&list).map_err(failed)?;
         let mut out = zip.finish()?;
         out.flush().map_err(failed)
     })
@@ -334,6 +344,11 @@ pub fn save(
         CoreError::Zip(zip::result::ZipError::Io(e)) => failed(e),
         other => other,
     })
+}
+
+fn is_list(bytes: &[u8]) -> bool {
+    bytes.len() as u64 <= MAX_LIST
+        && output_file::has_at_most(bytes, MAX_LIST_OBJECTS, MAX_LIST_VALUES)
 }
 
 enum Copy {
@@ -407,6 +422,9 @@ pub fn open(path: &Path, into: &Path) -> CoreResult<Unpacked> {
     let unreadable = || CoreError::data("study_unreadable", "");
     let file = File::open(path)
         .map_err(|_| CoreError::data("file_not_found", path.display().to_string()))?;
+    if file.metadata().map_err(|_| unreadable())?.len() > MAX_PACK {
+        return Err(CoreError::data("study_too_large", ""));
+    }
     let left = Rc::new(Cell::new(MAX_REGISTER));
     let metered = Metered {
         file: BufReader::new(file),
@@ -491,7 +509,7 @@ fn read_list(archive: &mut Archive) -> CoreResult<List> {
     let mut bytes = vec![];
     let entry = archive.by_name(LIST).map_err(|_| unreadable())?;
     (entry.take(MAX_LIST + 1).read_to_end(&mut bytes)).map_err(|_| damaged(LIST))?;
-    if bytes.len() as u64 > MAX_LIST || !output_file::has_room(&bytes) {
+    if !is_list(&bytes) {
         return Err(CoreError::data("study_too_large", LIST));
     }
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;

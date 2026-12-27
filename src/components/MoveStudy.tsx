@@ -3,7 +3,7 @@ import { STUDY_PACK, api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainMove, moveText } from "../i18n/moveStudy";
 import type { FoundFile } from "../types/studyMove";
-import { aboutStudy, asKnown, filesOf, type StudyFile } from "../views/studyMove";
+import { aboutStudy, asKnown, filesOf, hasPrinted, type StudyFile } from "../views/studyMove";
 import type { OutputFile } from "../views/outputs";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Mixed } from "./Mixed";
@@ -54,6 +54,8 @@ export const MoveStudy: React.FC<{
   const stateOf = (f: StudyFile) => found?.[files.indexOf(f)]?.state;
   const canGo = (f: StudyFile) => f.far || stateOf(f) === "here" || stateOf(f) === "changed";
   const able = files.filter(canGo);
+  // Numbers from before are in the thesis, and nothing here can be done about their file.
+  const shown = files.filter((f) => canGo(f) || !f.before);
   const toggle = (f: StudyFile) => setChosen((all) => (all.includes(f) ? all.filter((x) => x !== f) : [...all, f]));
 
   const make = async () => {
@@ -68,7 +70,7 @@ export const MoveStudy: React.FC<{
       if (chosen.some((f) => shaOf(f) === null)) throw "data_error|study_file_gone|";
       const packed = files.map((f) => ({ paths: f.paths, sha256: chosen.includes(f) ? shaOf(f) : null, about: { data: f.entries, readAs: f.known, results: f.results } }));
       await api.saveStudyPack(dest, name ?? fileNameOf(dest).replace(new RegExp(`\\.${STUDY_PACK}$`, "i"), ""), study, packed, await aboutStudy(study));
-      onDone({ dest, files: chosen.length, left: files.filter((f) => !chosen.includes(f)).map((f) => f.name) });
+      onDone({ dest, files: chosen.length, left: shown.filter((f) => !chosen.includes(f)).map((f) => f.name) });
     } catch (e) {
       setFailed(e);
     } finally {
@@ -78,7 +80,7 @@ export const MoveStudy: React.FC<{
 
   /** Two files can have one name. Their folders tell them apart. */
   const folderOf = (f: StudyFile) => (files.some((x) => x !== f && x.name.toLowerCase() === f.name.toLowerCase()) ? f.paths[0].split(/[\\/]/).at(-2) : null);
-  const facts = (f: StudyFile) => [folderOf(f) && t.folder(folderOf(f)!), f.people !== null && t.people(f.people), f.results > 0 && t.results(f.results), f.measured && t.measured].filter(Boolean).join(locale === "ar" ? "، " : ", ");
+  const facts = (f: StudyFile) => [folderOf(f) && t.folder(folderOf(f)!), f.people !== null && t.people(f.people), f.results > 0 && t.results(f.results), f.measured && t.measured, f.before && t.before].filter(Boolean).join(locale === "ar" ? "، " : ", ");
   const says = (f: StudyFile) => (f.far ? t.far : stateOf(f) === "changed" ? t.changed : canGo(f) ? null : t.gone);
   return (
     <ConfirmDialog
@@ -86,10 +88,11 @@ export const MoveStudy: React.FC<{
       title={t.title}
       description={t.intro}
       confirmLabel={t.make}
-      busy={busy || found === null}
-      requireAckLabel={chosen.length > 0 ? t.ack : undefined}
+      busy={found === null}
       // What is being written is not stopped half-way.
-      onCancel={() => busy || onClose()}
+      held={busy}
+      requireAckLabel={chosen.length > 0 ? t.ack : undefined}
+      onCancel={onClose}
       onConfirm={make}
     >
       {files.length === 0 ? (
@@ -105,7 +108,7 @@ export const MoveStudy: React.FC<{
               <span>{t.all}</span>
             </label>
           )}
-          {files.map((f) => (
+          {shown.map((f) => (
             <label key={f.paths[0]} className="check-row" title={f.paths[0]}>
               <input type="checkbox" checked={chosen.includes(f)} disabled={busy || !canGo(f)} onChange={() => toggle(f)} />
               <span>
@@ -117,8 +120,10 @@ export const MoveStudy: React.FC<{
         </fieldset>
       )}
       {chosen.length > 0 ? <p className="callout callout-warn">{t.warning}</p> : files.length > 0 && <p className="sheet-meta">{t.without}</p>}
+      {hasPrinted(study.items) && <p className="callout callout-warn">{t.printed}</p>}
       <p className="sheet-meta">{t.stays}</p>
       <p className="sheet-meta">{t.others}</p>
+      {busy && <p role="status">{t.making}</p>}
       {failed !== null && (
         <p className="callout callout-err" role="alert">
           {explainMove(failed, locale)}

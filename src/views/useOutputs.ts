@@ -290,7 +290,10 @@ export function useOutputs() {
   /** A data file is in another place, and so is everything that was read from it. */
   const movePlace = (from: string, to: string) => {
     changeShelf((s) => withPlace(s, from, to));
-    moveWork((work) => (work.source.type === "file" && samePlace(work.source.path, from) ? { ...work, source: { type: "file", path: to } } : work));
+    const isThere = (m: Made | null) => m?.work.source.type === "file" && samePlace(m.work.source.path, from);
+    const moved = (m: Made | null) => (m && isThere(m) ? { ...m, work: { ...m.work, source: { type: "file" as const, path: to } } } : m);
+    const isMoved = (i: OutputItem) => i.kind === "analysis" && (isThere(i.made) || i.earlier?.some((e) => isThere(e.made)));
+    if (now.current.items.some(isMoved)) edit((all) => all.map((i) => (i.kind === "analysis" && isMoved(i) ? { ...i, made: moved(i.made), ...(i.earlier && { earlier: i.earlier.map((e) => ({ ...e, made: moved(e.made) })) }) } : i)));
   };
 
   /** Which data are open, and what waits in the others. Opening another one is no change of the thesis. Preparing it is. */
@@ -482,5 +485,7 @@ export function useOutputs() {
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
     add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
+    /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
+    which: () => thesis.current,
   };
 }

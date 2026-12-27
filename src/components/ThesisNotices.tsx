@@ -31,7 +31,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [notice]);
   // Good news needs no answer, and would stand over the page. Everything else waits for the person.
-  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing && !notice.missing && !notice.check;
+  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing && !notice.missing && !notice.check && !notice.stays;
   usePassing(box, passing && notice, notice?.files ? PASSES_WITH_FILES : PASSES, () => setNotice(null));
   return (
     <>

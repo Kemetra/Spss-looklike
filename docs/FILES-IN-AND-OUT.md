@@ -84,7 +84,7 @@ Opened to read, never written. Each table that is shown is equal to what PSPP re
 | Data beside an R script (`data.csv`) | Every digit. The app runs the script and compares its numbers before it hands it over |
 | Tables in Excel | The whole number in the cell, shown with the decimals of the thesis |
 | The file of all responses | What each export said, as text, with codes as they stand |
-| A thesis (`.tsout`) | Never the answers of people, only the place of the file and how it is read |
+| A thesis (`.tsout`) | Never the rows of the data, only the place of the file and how it is read. What a script printed is kept as it is |
 | A study for another computer (`.tsmove`) | The thesis, and the data files that the person chose, byte by byte. Each is compared with its fingerprint when it is opened ([what is in it](plans/2026-12-27-study-on-another-computer.md)) |
 
 ## Large files

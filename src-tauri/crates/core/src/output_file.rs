@@ -26,6 +26,11 @@ const MAX_VALUES: usize = 20_000_000;
 
 /// Whether the text of a file has room in memory once it is read.
 pub(crate) fn has_room(json: &[u8]) -> bool {
+    has_at_most(json, MAX_OBJECTS, MAX_VALUES)
+}
+
+/// The same for a text that has reason to hold less.
+pub(crate) fn has_at_most(json: &[u8], most_objects: usize, most_values: usize) -> bool {
     let (mut objects, mut values) = (0, 0);
     let (mut in_text, mut escaped) = (false, false);
     for byte in json {
@@ -39,7 +44,7 @@ pub(crate) fn has_room(json: &[u8]) -> bool {
             _ => {}
         }
     }
-    objects <= MAX_OBJECTS && values <= MAX_VALUES
+    objects <= most_objects && values <= most_values
 }
 
 /// The kinds that the app hands to the program of the person. A script can write any file, so the kinds
