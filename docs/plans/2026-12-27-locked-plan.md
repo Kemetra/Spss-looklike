@@ -24,18 +24,25 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 | Beside the result | When |
 | --- | --- |
 | As planned | Nothing differs from the plan |
-| In a later plan | The plan was approved when tests of the same answers were in the list already |
+| Planned after other tests | The plan was approved when tests of the same answers were in the list already, or this one was |
 | Not as planned | The plan has this analysis, and something differs. Each difference is named: a setting with both values, a column, the preparation, people left out, one group alone, other answers |
-| Exploratory | No plan has it. **It still runs, and nothing asks twice** |
+| Exploratory | No plan that was approved in the app has it. **It still runs, and nothing asks twice** |
+| Not in the plan | The same, for a kind of analysis that a plan of the app cannot hold (such as PLS-SEM or MANOVA). The app cannot know whether the research plan has it, so it does not judge |
 | Before the plan | It ran before the first plan was approved |
 | Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
 
-This is worked out each time and never saved, so it cannot disagree with the plan. What describes or checks the data
-(means, reliability, factor analysis and the like) gets no such line. A thesis without any plan gets none either.
+This is worked out each time and never saved, so it cannot disagree with the plan. The first numbers of a result decide
+whether it was planned; numbers that were calculated again later can still be those of a later plan, and the page names both.
+
+What describes or checks the data (means, reliability, factor analysis and the like) gets no such line, and is never taken
+for the plan of a test of the same columns. A thesis without a plan gets none either, and a change that is asked for later is
+no plan that a test could be missing from. The results chapter is stricter still: it speaks of plans only when one of them
+says how the hypotheses are tested, so one question to the assistant does not make the rest of a thesis exploratory.
 
 The same is said on the page of the plan (**Output → More → Analysis plan**), where a number of the chapter came from, in
 the results chapter, and in the evidence pack, which also holds the exact text of each plan (`plans/01.json`). A pack without
-answers leaves out a text that names what people answered, keeps its fingerprint, and says so.
+answers leaves out a text that names what people answered, keeps its fingerprint, and says so. The words of a request, which
+can be a comment of the supervisor, are in no pack; the exact text of such a plan is left out for the same reason.
 
 ## Results of older calculation rules
 
@@ -50,6 +57,7 @@ number of the rules equal to `ENGINE` in Rust.
 - What a person ran outside the app, or deleted before the plan, is not known.
 - The Word and Excel files of single results do not carry the line. The chapter and the evidence pack do.
 - When two analyses of a plan are alike, a changed result stands with the one that it is nearest to.
+- With a new data file, a choice that the form derives from the data can be named as a difference beside the new answers.
 
 ## Checks
 

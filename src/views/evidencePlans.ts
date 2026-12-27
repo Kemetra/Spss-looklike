@@ -2,7 +2,7 @@ import { evidencePackText } from "../i18n/evidencePack";
 import { kindName, planRecordText, sayDifference, sayProposer, sayWhen } from "../i18n/planRecord";
 import type { Preparation } from "../types/dataAnalysis";
 import type { AnalysisItem } from "./outputs";
-import { isTest, namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
+import { namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 import { numberOf } from "./repeat";
 
@@ -14,7 +14,7 @@ export interface PackPlans extends Pick<PlansNow, "plans" | "old" | "standing"> 
 }
 
 export interface PackedPlan {
-  /** The file with its exact text; null when that would tell answers of people. */
+  /** The file with its exact text; null when that would tell answers of people, or what somebody wrote. */
   file: string | null;
   fingerprint: string;
   isSame: boolean;
@@ -22,7 +22,6 @@ export interface PackedPlan {
   when: string;
   who: string;
   seen: string;
-  request: string;
   analyses: { hypotheses: string; what: string; found: { n: string; state: string }[] }[];
 }
 /** What a result is beside the plans, in words and for a program. */
@@ -55,7 +54,7 @@ function isClear(plan: LockedPlan, clear: ReadonlySet<string>): boolean {
 }
 
 /** `folderOf`: where a result is in the pack. */
-export function packedPlans({ plans, same }: PackPlans, analyses: AnalysisItem[], folderOf: (item: AnalysisItem) => string, clear: ReadonlySet<string> | null, locale: Locale): { packed: PackedPlan[]; files: { name: string; text: string }[]; unread: number } {
+export function packedPlans({ plans, same, standing }: PackPlans, analyses: AnalysisItem[], folderOf: (item: AnalysisItem) => string, clear: ReadonlySet<string> | null, locale: Locale): { packed: PackedPlan[]; files: { name: string; text: string }[]; unread: number } {
   const [t, p] = [planRecordText[locale], evidencePackText[locale].page];
   const comma = locale === "ar" ? "، " : ", ";
   const files: { name: string; text: string }[] = [];
@@ -65,9 +64,10 @@ export function packedPlans({ plans, same }: PackPlans, analyses: AnalysisItem[]
     if (!plan) return (unread++, []);
     // The number of a file is the number of its plan on the page, also where the text of another plan is left out.
     const n = String(++place).padStart(2, "0");
-    const file = clear === null || isClear(plan, clear) ? `plans/${n}.json` : null;
+    // A request, or a comment of the supervisor, can say anything about anyone. So no pack has these words.
+    const file = !plan.request && (clear === null || isClear(plan, clear)) ? `plans/${n}.json` : null;
     if (file) files.push({ name: file, text: record.text });
-    const results = resultsOf(plan, analyses);
+    const results = resultsOf(record, analyses, standing);
     return [
       {
         file,
@@ -77,13 +77,12 @@ export function packedPlans({ plans, same }: PackPlans, analyses: AnalysisItem[]
         when: sayWhen(plan.at, locale),
         who: sayProposer(plan, locale),
         seen: plan.data.sample ? t.sample : t.seen(plan.seen),
-        request: plan.request,
         analyses: plan.analyses.map(({ hypotheses, request }, place) => {
           const names = namesIn(plan, request);
           return {
             hypotheses: hypotheses.map((h) => plan.hypotheses[h]?.text).filter(Boolean).join("; "),
             what: `${kindName(request.analysis, locale)}: ${[...new Set(Object.values(names).flat())].join(comma)}`,
-            found: results[place].map(({ item, differences }) => ({ n: folderOf(item), state: !isTest(request) ? "" : differences.length > 0 ? p.planState.changed : plan.seen > 0 ? p.planState.late : p.planState.planned })),
+            found: results[place].map(({ item, state }) => ({ n: folderOf(item), state: state ? p.planState[state] : "" })),
           };
         }),
       },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Axis } from "../types/dataAnalysis";
 import type { OutputItem, TextItem } from "./outputs";
-import { fingerprintOf, hasOldPlan, readPlan, readPlans, standingOf, testsSeen, type PlanRecord } from "./planRecord";
+import { fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsSeen, type PlanRecord } from "./planRecord";
 import { AFTER, BEFORE, COLUMNS, GROUPS, LATER, LINE, locked, ran, request, work } from "./testData/plans";
 
 const says = (item: OutputItem, ...plans: PlanRecord[]) => {
@@ -25,6 +25,8 @@ describe("a locked plan", () => {
     const [newer, broken] = readPlans([{ ...plan, text: '{"v":2}' }, { something: "else" }]);
     expect([newer.text, broken.text]).toEqual(['{"v":2}', '{"something":"else"}']);
     expect([newer, broken].map(readPlan)).toEqual([null, null]);
+    // What a newer version keeps beside a plan stays there.
+    expect(readPlans([{ ...plan, signed: { by: "x" } }])).toEqual([{ ...plan, signed: { by: "x" } }]);
     expect(readPlans(undefined)).toEqual([]);
     // Nothing is held against a plan that nobody can read.
     expect(standingOf(ran(GROUPS, AFTER), [newer, broken], false)).toBeNull();
@@ -70,11 +72,27 @@ describe("a result beside the plan", () => {
     expect(says(ran(request("correlation", { variables: ["V1", "V5"] }), AFTER), pair)).toEqual(["exploratory"]);
   });
 
-  it("takes each correlation of a table as planned on its own, unless only whole rows count", async () => {
+  it("names the columns that were taken out of a table of correlations, because the correction of p goes by the number of pairs", async () => {
     const all = request("correlation", { variables: ["V1", "V3", "V4"] });
-    const two = { ...all, variables: ["V3", "V1"] };
-    expect(says(ran(two, AFTER), await locked([all]))).toEqual(["planned"]);
-    expect(says(ran({ ...two, completeRows: true }, AFTER), await locked([{ ...all, completeRows: true }]))).toEqual(["changed", "+ -score"]);
+    expect(says(ran({ ...all, variables: ["V3", "V1"] }, AFTER), await locked([all]))).toEqual(["changed", "+ -score"]);
+    expect(says(ran({ ...all, variables: ["V4", "V3", "V1"] }, AFTER), await locked([all]))).toEqual(["planned"]);
+  });
+
+  it("is not the change of a plan that only describes the same columns", async () => {
+    const [means, related] = [request("descriptives", { variables: ["V3", "V4"] }), request("correlation", { variables: ["V3", "V4"] })];
+    expect(says(ran(related, AFTER), await locked([means, GROUPS]))).toEqual(["exploratory"]);
+    // The other way round, the means stand under no planned test.
+    const plan = await locked([related]);
+    expect(resultsOf(plan, [ran(means, AFTER)], () => null)).toEqual([[]]);
+  });
+
+  it("does not hold a choice against the plan that this kind of analysis never uses", async () => {
+    // The form remembers Spearman from the correlation before.
+    expect(says(ran({ ...GROUPS, method: "spearman" }, AFTER), await locked([GROUPS]))).toEqual(["planned"]);
+    const routes = (mediators: string[], serial: boolean) => request("mediation", { outcome: "V4", model: { focal: "V1", mediators, moderator: null, serial } });
+    expect(says(ran(routes(["V5", "V3"], false), AFTER), await locked([routes(["V3", "V5"], false)]))).toEqual(["planned"]);
+    // One after the other, their order is the question.
+    expect(says(ran(routes(["V5", "V3"], true), AFTER), await locked([routes(["V3", "V5"], true)]))).toEqual(["changed", "model"]);
   });
 
   it("names people who were left out, one group alone, new answers and a scale of other items", async () => {
@@ -133,7 +151,34 @@ describe("the time of a plan", () => {
   it("goes by the first time that a result was there", async () => {
     const plan = await locked([GROUPS]);
     const { result, made } = ran(GROUPS, BEFORE);
-    expect(says(ran(GROUPS, LATER, work(), { earlier: [{ result, made, aiDraft: null, replacedAt: LATER }] }), plan)).toEqual(["before"]);
+    const again = ran(GROUPS, LATER, work(), { earlier: [{ result, made, aiDraft: null, replacedAt: LATER }] });
+    // Its numbers are those of the plan now, and it was there before.
+    expect(says(again, plan)).toEqual(["late"]);
+    expect(resultsOf(plan, [again], () => null)[0]).toMatchObject([{ state: "late" }]);
+    expect(says(ran(GROUPS, BEFORE), plan)).toEqual(["before"]);
+    expect(says({ ...again, result: { ...again.result, ranAt: BEFORE } }, plan)).toEqual(["before"]);
+  });
+
+  it("knows the results that an approved change calculated again", async () => {
+    const plan = await locked([GROUPS]);
+    const fewer = work({}, { excluded: [{ type: "answer", column: "V5", text: "x" }] });
+    const change = await locked([GROUPS], { at: "2026-12-27T11:00:00.000Z", from: "change", hypotheses: [], seen: 1 }, fewer);
+    const { result, made } = ran(GROUPS, AFTER);
+    const again = ran(GROUPS, LATER, fewer, { earlier: [{ result, made, aiDraft: null, replacedAt: LATER }] });
+    const standing = (item: OutputItem) => standingOf(item, [plan, change], false);
+    expect(standing(again)).toMatchObject({ state: "changed", plan: { id: plan.id }, approved: { id: change.id }, differences: [{ what: "prepared" }] });
+    // It is named under both plans, and what differs only under the first.
+    expect(resultsOf(plan, [again], standing)[0]).toMatchObject([{ state: "changed", differences: [{ what: "prepared" }] }]);
+    expect(resultsOf(change, [again], standing)[0]).toMatchObject([{ state: "late", differences: [] }]);
+    // In a thesis without a plan, the change says all there is to say.
+    expect(standingOf(again, [change], false)).toBeNull();
+  });
+
+  it("is named under the plan that has it, and not as a change of every other one", async () => {
+    const [first, second] = [await locked([GROUPS]), await locked([GROUPS], { at: "2026-12-27T11:00:00.000Z", seen: 1 }, work({ sha256: "two", contents: "more answers", rows: 90 }))];
+    const item = ran(GROUPS, LATER);
+    const standing = (i: OutputItem) => standingOf(i, [first, second], false);
+    expect([first, second].map((p) => resultsOf(p, [item], standing)[0].map((r) => r.state))).toEqual([["planned"], []]);
   });
 
   it("counts the tests of these data, and not what only describes them", () => {
@@ -152,6 +197,18 @@ describe("what has no place beside a plan", () => {
     expect(says(ran(GROUPS, AFTER, work(), { made: null }), plan)).toBeNull();
     // The made-up answers of the app are no data of the thesis.
     expect(says(ran(GROUPS, AFTER, work({ source: { type: "sample", locale: "en" } })), plan)).toBeNull();
+  });
+
+  it("is anything that a plan could not be missing: beside a change, or a plan that only describes", async () => {
+    const about = request("descriptives", { variables: ["V1"] });
+    for (const plan of [await locked([about]), await locked([about], { from: "change" }), await locked([LINE], { from: "change", seen: 1 })])
+      for (const at of [BEFORE, LATER]) expect(standingOf(ran(GROUPS, at), [plan], false)).toBeNull();
+    // What the change asked for is still its result.
+    expect(says(ran(LINE, LATER), await locked([LINE], { from: "change", seen: 1 }))).toEqual(["late"]);
+  });
+
+  it("is not called exploratory for a kind of analysis that no plan of the app can hold", async () => {
+    expect(says(ran(request("manova", { group: "V2", variables: ["V3", "V4"] }), AFTER), await locked([GROUPS]))).toEqual(["outside"]);
   });
 
   it("is said to be unknown where an older version kept the plan as a note", async () => {

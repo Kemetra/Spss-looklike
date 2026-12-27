@@ -55,13 +55,13 @@ const Planned: React.FC<{ plan: LockedPlan; place: number; results: ReturnType<t
       </dl>
       {!isTest(request) && <p className="sheet-meta">{t.noTest}</p>}
       {results.length === 0 && <p className="sheet-meta">{t.noResult}</p>}
-      {results.map(({ item, differences }) => (
+      {results.map(({ item, state, differences }) => (
         <div key={item.id} className="pr-result">
           <button type="button" className="link" onClick={() => onResult(item.id)}>
             <Mixed>{terms(titleOf(item, locale))}</Mixed>
           </button>
-          {isTest(request) && <span className="pr-state">{t.state[differences.length > 0 ? "changed" : plan.seen > 0 ? "late" : "planned"]}</span>}
-          {isTest(request) && <Differences list={differences} data={data} />}
+          {state && <span className="pr-state">{t.state[state]}</span>}
+          <Differences list={differences} data={data} />
         </div>
       ))}
     </li>
@@ -73,7 +73,8 @@ const OnePlan: React.FC<{ record: PlanRecord; items: OutputItem[]; data: Dataset
   const t = planRecordText[locale];
   const plan = readPlan(record);
   const isSame = useIsSame(record);
-  const results = useMemo(() => (plan ? resultsOf(plan, items) : []), [plan, items]);
+  const { standing } = usePlansNow();
+  const results = useMemo(() => resultsOf(record, items, standing), [record, items, standing]);
   if (!plan) return <p className="callout callout-warn">{t.unreadable}</p>;
   return (
     <article className="stack pr-plan" aria-label={t.approvedAt(sayWhen(plan.at, locale))}>
@@ -129,7 +130,7 @@ export const PlanRecordPanel: React.FC<{ items: OutputItem[]; data: DatasetSumma
   const terms = useTerms(locale);
   const others = items.flatMap((item) => {
     const state = standing(item)?.state;
-    return state === "exploratory" || state === "before" || state === "unknown" ? [{ item, state }] : [];
+    return state === "exploratory" || state === "outside" || state === "before" || state === "unknown" ? [{ item, state }] : [];
   });
   return (
     <section className="stack rc-panel" aria-label={t.title}>

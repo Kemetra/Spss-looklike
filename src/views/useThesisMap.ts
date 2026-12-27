@@ -241,6 +241,8 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       setError(problem);
       return patch(id, (m) => ({ ...m, state: "open" }));
     }
+    // Another file was opened while the data were prepared.
+    if (now.current?.id !== id) return;
     // Hypotheses with the same analysis share its one result.
     const places: { rows: MapRow[]; step: MapStep }[] = [
       ...first.map(({ step }) => ({ rows: [], step })),
@@ -249,9 +251,13 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     const planned = session.planned(places.map(({ step }) => answered(step.choices, answers)));
     if (planned) {
       const analyses = planned.asked.flatMap((asked, n) => (asked ? [{ hypotheses: places[n].rows.map((r) => map.rows.indexOf(r)), request: asked }] : []));
-      await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title);
-      // Another file was opened meanwhile.
-      if (now.current?.id !== id) return;
+      try {
+        // Another thesis or another file was opened meanwhile.
+        if (!(await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title)) || now.current?.id !== id) return;
+      } catch (e) {
+        setError(e);
+        return patch(id, (m) => ({ ...m, state: "open" }));
+      }
     }
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows

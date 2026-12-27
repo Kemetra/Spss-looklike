@@ -287,11 +287,18 @@ describe("the locked plans in a pack of evidence", () => {
 
   it("stay out of a pack without answers where they name what people answered, and the numbers of the others do not move", async () => {
     // The names of people were joined, so the exact text of the first plan names them.
+    // The words of a request can say anything, so no pack has them, also not one with the answers.
     const [telling, bare] = [
-      await locked([{ ...GROUPS, only: { column: "V1", text: "Zahraa", groups: 2 } }], { request: "" }, work({}, { mends: [{ type: "same", column: "V1", texts: ["Zahraa"], to: "Mirfat" }] } as object)),
+      await locked([{ ...GROUPS, only: { column: "V1", text: "Zahraa", groups: 2 } }], {}, work({}, { mends: [{ type: "same", column: "V1", texts: ["Zahraa"], to: "Mirfat" }] } as object)),
       await locked([GROUPS]),
     ];
     const items = [real(planned(GROUPS, AFTER))];
+    const asked = await locked([GROUPS], { from: "request", request: "zz-request: Dr Mirfat says, leave out Zahraa" });
+    for (const answers of [true, false]) {
+      const files = packed([asked], items, { answers });
+      expect(files.map((f) => `${f.name}\n${f.text}`).join("\n")).not.toMatch(/zz-request|Dr Mirfat|plans\/01/);
+      expect(page(files).querySelector("#p1")!.textContent).toContain(asked.fingerprint);
+    }
     const files = packed([telling, bare], items);
     expect(files.map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/02.json"]);
     expect(files.map((f) => f.text).join("\n")).not.toMatch(/Zahraa|Mirfat/);

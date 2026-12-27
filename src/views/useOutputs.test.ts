@@ -752,6 +752,18 @@ describe("a locked plan in the saved work", () => {
     expect(o.current.plans).toEqual([]);
   });
 
+  it("does not go into another thesis that was opened while it was being locked", async () => {
+    const o = await started();
+    let fits: boolean | undefined;
+    await act(async () => {
+      const locking = o.current.lockPlan(toLock, (print) => print, "Plan");
+      o.current.startEmpty();
+      fits = await locking;
+    });
+    expect(fits).toBe(false);
+    expect([o.current.items, o.current.plans]).toEqual([[], []]);
+  });
+
   it("adds nothing to a file without a plan, so an older version reads it as before", async () => {
     const o = await started();
     act(() => o.current.add(answer("A"), "new", null));

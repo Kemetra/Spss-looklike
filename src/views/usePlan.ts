@@ -88,9 +88,13 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
     const planned = session.planned(places.map((i) => plan.steps[i].choices));
     if (planned) {
       const analyses = planned.asked.flatMap((asked, n) => (asked ? [{ hypotheses: [plan.steps[places[n]].hypothesis - 1].filter((h) => h in hypotheses), request: asked }] : []));
-      await outputs.lockPlan({ from, by, request, hypotheses: hypotheses.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title);
-      // Another file was opened meanwhile.
-      if (now.current?.id !== id) return;
+      try {
+        // Another thesis or another file was opened meanwhile.
+        if (!(await outputs.lockPlan({ from, by, request, hypotheses: hypotheses.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title)) || now.current?.id !== id) return;
+      } catch (error) {
+        // Without the plan nothing runs, and each step says why.
+        return patch(id, (p) => ({ ...p, state: "finished", steps: p.steps.map((s, i) => (places.includes(i) ? { ...s, state: "failed", error } : s)) }));
+      }
     }
     if (inChapter) {
       outputs.changeChapter((chapter, items) => {

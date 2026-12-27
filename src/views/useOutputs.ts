@@ -59,6 +59,8 @@ export function useOutputs() {
   const now = useRef(list);
   /** The person asked for the live result with Run, so another question never takes its place. */
   const asked = useRef(true);
+  /** Counts the theses that were opened or begun, for work that ends after another one is there. */
+  const thesis = useRef(0);
 
   const put = useCallback((next: OutputsDraft) => {
     now.current = next;
@@ -193,13 +195,16 @@ export function useOutputs() {
     return item.id;
   };
 
-  /** Keeps an approved plan before its first analysis runs, with a note in the list that says the same for people. `written` gets the fingerprint. */
-  const lockPlan = async ({ work, analyses, ...plan }: PlanToLock, written: (fingerprint: string) => string, title: string) => {
+  /** Keeps an approved plan before its first analysis runs, with a note in the list that says the same for people. `written` gets the fingerprint. False when another thesis was opened meanwhile: the plan is not for that one. */
+  const lockPlan = async ({ work, analyses, ...plan }: PlanToLock, written: (fingerprint: string) => string, title: string): Promise<boolean> => {
+    const mine = thesis.current;
     const { sha256, contents = null, rows = null, columns, preparation = NO_PREPARATION, source } = work;
     const data = { sha256, contents, rows, sample: source.type === "sample" };
     const record = await lock({ ...plan, analyses, at: new Date().toISOString(), columns, preparation, data, seen: testsSeen(now.current.items, work) });
+    if (thesis.current !== mine) return false;
     const note = addText(written(record.fingerprint), title);
     put({ ...now.current, plans: [...now.current.plans, { ...record, note }], unsaved: true });
+    return true;
   };
 
   const setText = (id: string, text: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "text" ? { ...i, text } : i)));
@@ -326,6 +331,7 @@ export function useOutputs() {
   };
 
   const startEmpty = () => {
+    thesis.current += 1;
     put(EMPTY);
     // A new thesis begins with the look that the person chose for new ones.
     takeLook(null);
@@ -393,6 +399,7 @@ export function useOutputs() {
       // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
       const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0);
       if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
+      thesis.current += 1;
       put({ ...file, liveId: null, path, unsaved: false });
       if (isObject(raw)) takeLook(raw.look);
       rememberThesis(path);

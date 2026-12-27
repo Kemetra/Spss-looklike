@@ -157,6 +157,22 @@ describe("the start of a map", () => {
     expect(standingOf(now.outputs.items[1], now.outputs.plans, false)?.state).toBe("planned");
   });
 
+  it("runs nothing when the plan cannot be locked, and says so", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual([]);
+    expect([now.outputs.items, now.outputs.plans]).toEqual([[], []]);
+    expect(now.map.map?.state).toBe("open");
+    expect(now.map.error).not.toBeNull();
+    // Nothing is lost: the second time it runs.
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
+  });
+
   it("asks once what a name of the plan is in the file, and completes its hypothesis", async () => {
     await begin(null);
     await press("Draw the map");

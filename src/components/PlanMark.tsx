@@ -34,7 +34,7 @@ export const PlanMark: React.FC<{ item: OutputItem; data: DatasetSummary | null 
   if (!is) return null;
   const { state, differences, approved } = is;
   const when = (record: typeof approved) => sayWhen((record && readPlan(record)?.at) ?? "", locale);
-  const Icon = state === "planned" ? ClipboardCheck : state === "exploratory" ? Compass : ClipboardList;
+  const Icon = state === "planned" ? ClipboardCheck : state === "exploratory" || state === "outside" ? Compass : ClipboardList;
   return (
     <div className={`pr-mark pr-${state}`} role="note" aria-label={t.open}>
       <Icon size={18} aria-hidden="true" />

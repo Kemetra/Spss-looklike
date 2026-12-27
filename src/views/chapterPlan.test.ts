@@ -25,9 +25,9 @@ describe("the plan in the results chapter", () => {
     const en = said(items, [plan]);
     expect(en.filter((t) => t.includes("The analyses were fixed in a plan on 27 December 2026, before any test of these data."))).toHaveLength(1);
     expect(en.join(" ")).toContain("This analysis differs from the plan of 27 December 2026. Robust standard errors (HC3): no in the plan, yes here.");
-    expect(en.filter((t) => t.includes("This analysis was not in the plan, so its result is exploratory."))).toHaveLength(1);
+    expect(en.filter((t) => t.includes("This analysis was not in the plan of 27 December 2026, so its result is exploratory."))).toHaveLength(1);
     const ar = said(items, [plan], "ar").join(" ");
-    expect(ar).toContain("لم يكن هذا التحليل في الخطة، لذلك تُعد نتيجته استكشافية.");
+    expect(ar).toContain("لم يكن هذا التحليل في الخطة المعتمدة بتاريخ 27 ديسمبر 2026، لذلك تُعد نتيجته استكشافية.");
     for (const text of [...en, ar]) expect(text).not.toMatch(TO_THE_PERSON);
     // The fingerprint is for the supervisor, in the pack of evidence.
     expect([...en, ar].join()).not.toContain(plan.fingerprint);
@@ -38,7 +38,7 @@ describe("the plan in the results chapter", () => {
     const [only, ...more] = said([real(ran(GROUPS, AFTER))], [plan]);
     expect(more).toEqual([]);
     expect(only).toContain("This analysis was approved on 27 December 2026, after other tests of the same data.");
-    expect(said([real(ran(GROUPS, BEFORE))], [plan]).join()).toContain("This analysis was run before the plan of the analyses was approved.");
+    expect(said([real(ran(GROUPS, BEFORE))], [plan]).join()).toContain("This analysis was run before the plan of 27 December 2026 was approved.");
   });
 
   it("tells a later change of the data once: in the part about changes, and not as another plan", async () => {
@@ -52,7 +52,18 @@ describe("the plan in the results chapter", () => {
     expect(said([again], [plan]).join()).toContain("This analysis differs from the plan of 27 December 2026. ");
   });
 
-  it("says nothing of a plan in a thesis that has none", () => {
-    expect(said([real(ran(GROUPS, AFTER))], [])).toEqual([]);
+  it("says nothing of a plan in a thesis that has none for its hypotheses", async () => {
+    const items = [real(ran(GROUPS, AFTER)), real(ran({ ...LINE, robust: true }, AFTER)), real(ran(RELATED, BEFORE))];
+    expect(said(items, [])).toEqual([]);
+    // One question to the assistant is no plan of the thesis, and neither is a change of something that is there.
+    expect(said(items, [await locked([GROUPS, LINE], { from: "request", hypotheses: [] })])).toEqual([]);
+    expect(said(items, [await locked([GROUPS, LINE], { from: "change", seen: 2 })])).toEqual([]);
+  });
+
+  it("does not judge a kind of analysis that no plan of the app can hold", async () => {
+    const item = { ...real(ran(RELATED, AFTER)), id: "p" };
+    const pls = { ...item, result: { ...item.result, analysis: "pls" as const }, made: { ...item.made!, request: { ...item.made!.request, analysis: "pls" as const } } };
+    expect(standingOf(pls, [await locked([GROUPS])], false)?.state).toBe("outside");
+    expect(said([pls], [await locked([GROUPS])])).toEqual([]);
   });
 });

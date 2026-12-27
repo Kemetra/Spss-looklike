@@ -1,17 +1,18 @@
 import { planRecordText, sayDay, sayDifference } from "../i18n/planRecord";
 import type { AnalysisItem } from "./outputs";
-import { readPlan, type Difference, type Standing } from "./planRecord";
+import { isOfStudy, readPlan, type Difference, type PlanRecord, type Standing } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 
 type Locale = "ar" | "en";
 type StandingOf = PlansNow["standing"];
 
-const dayOf = ({ plan }: Standing, locale: Locale) => sayDay((plan && readPlan(plan)?.at) ?? "", locale);
-/** The days of the plans that were approved before any test of the data, and that these results come from. */
+const dayOf = (plan: PlanRecord | undefined, locale: Locale) => sayDay((plan && readPlan(plan)?.at) ?? "", locale);
+/** The days of the plans of the hypotheses that were approved before any test of the data, and that these results come from. */
 export function lockedOn(items: AnalysisItem[], standing: StandingOf, locale: Locale): string[] {
   const days = items.flatMap((item) => {
     const is = standing(item);
-    return is?.plan && ["planned", "changed"].includes(is.state) && readPlan(is.plan)?.seen === 0 ? [dayOf(is, locale)] : [];
+    const plan = is?.plan && readPlan(is.plan);
+    return plan && ["planned", "changed"].includes(is.state) && plan.seen === 0 && isOfStudy(plan) ? [dayOf(is.plan, locale)] : [];
   });
   return [...new Set(days)].map((day) => planRecordText[locale].chapter.locked(day));
 }
@@ -30,15 +31,16 @@ function untold(item: AnalysisItem, { differences }: Standing, standing: Standin
 export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { hypothesis: boolean; analysis: boolean }, locale: Locale, called: (name: string) => string): string {
   const is = standing(item);
   const t = planRecordText[locale];
-  if (!is || isLater.hypothesis) return "";
+  // Whoever asked the assistant for one analysis has made no plan of the thesis.
+  if (!is?.study || isLater.hypothesis) return "";
   switch (is.state) {
     case "changed": {
       const list = untold(item, is, standing);
-      return list.length > 0 ? t.chapter.changed(dayOf(is, locale), list.map((d) => sayDifference(d, locale, called)).join(t.and)) : "";
+      return list.length > 0 ? t.chapter.changed(dayOf(is.plan, locale), list.map((d) => sayDifference(d, locale, called)).join(t.and)) : "";
     }
-    case "late": return isLater.analysis ? "" : t.chapter.late(dayOf(is, locale));
-    case "exploratory": return t.chapter.exploratory;
-    case "before": return t.chapter.before;
+    case "late": return isLater.analysis ? "" : t.chapter.late(dayOf(is.plan, locale));
+    case "exploratory": return t.chapter.exploratory(dayOf(is.study, locale));
+    case "before": return t.chapter.before(dayOf(is.study, locale));
     default: return "";
   }
 }

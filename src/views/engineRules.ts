@@ -5,14 +5,15 @@ type Ruled = Pick<DataAnalysisResult, "engine" | "analysis">;
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
 export const ENGINE = 8;
 
-/** For each number of the rules, the analyses that can give another number, or one more, for a request from before it. */
+/** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // Results from before the first number: nobody can tell which rules they had.
   2: "all",
   // The limits of the intervals, in small samples.
   3: ["sem"],
   // Omega, which some good scales did not get, and a better split of the hidden groups.
-  4: ["steadiness", "profiles"],
+  // No chi-square, NFI or d_G any more for a PLS model with fewer people than items, where they were only rounding.
+  4: ["steadiness", "profiles", "pls"],
   // Intervals beside effect sizes that stayed as they were.
   5: [],
   // Tests and intervals by the number of people, and the robust errors.

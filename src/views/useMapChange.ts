@@ -213,8 +213,12 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       ...(planned?.asked.flatMap((asked, n) => (asked ? [{ hypotheses: about[n] ? [texts.indexOf(about[n])] : [], request: asked }] : [])) ?? []),
     ];
     if (planned && analyses.length > 0) {
-      await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title);
-      if (left()) return;
+      try {
+        if (!(await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
+      } catch (e) {
+        setError(e);
+        return setDraft((d) => d && { ...d, state: "open", progress: {} });
+      }
     } else outputs.addText(record(null), title);
 
     // The chapter says what changed before the first new number is there.

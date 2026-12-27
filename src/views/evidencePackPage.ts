@@ -86,7 +86,6 @@ export function packPage({ answers, results, hypotheses, changes, plans, left }:
             [
               `<section id="p${i + 1}"><h3>${plain(t.planN(i + 1))}: ${said(t.approved(x.when))}</h3>`,
               x.isSame ? "" : `<p class="note"><strong>${plain(t.planChanged)}</strong></p>`,
-              x.request ? `<p>${own(x.request)}</p>` : "",
               `<p>${said(x.who)} ${said(x.seen)}</p>`,
               table(
                 [t.planned, t.hypothesis, t.came],
