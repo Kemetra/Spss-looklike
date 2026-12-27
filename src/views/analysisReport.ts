@@ -448,7 +448,7 @@ function pairWords(result: DataAnalysisResult, locale: Locale): Record<string, s
 
 /** The name of a row, as the report of this result shows it. */
 export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale, table = "") =>
-  moreRow(table, l, locale) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
+  (table === "pls_moderation" && l.names.length === 3 ? productName(l.names, locale) : moreRow(table, l, locale)) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
@@ -915,7 +915,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       sayOver(over.filter((name) => !close.includes(name)));
     } else if (htmt) {
       const both = (names: string[]) => names.map(quote).join(locale === "ar" ? " و" : " and ");
-      const unsure = htmt.rows.flatMap((r, i) => ((at(htmt, i, "boot_high") ?? 0) > HIGH_HTMT ? [both(r.label.names)] : []));
+      // An interval that has a lower end alone goes on without an end.
+      const top = (i: number) => at(htmt, i, "boot_high") ?? (at(htmt, i, "boot_low") === null ? 0 : Infinity);
+      const unsure = htmt.rows.flatMap((r, i) => (top(i) > HIGH_HTMT ? [both(r.label.names)] : []));
       // Fornell and Larcker: an axis shares more with its own items than with any other axis.
       const square = find("fornell_larcker");
       const own = (square?.rows ?? []).map((r, i) => at(square, i, r.label.key) ?? Infinity);

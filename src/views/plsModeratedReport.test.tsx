@@ -9,7 +9,9 @@ import { NO_CHOICES, readChoices, withoutConstruct, type Choices } from "./analy
 import { buildReport } from "./analysisReport";
 import { findingsFor, findingsOf, suits } from "./findings";
 import { modelView } from "./modelView";
+import { productName } from "./plsModeratedReport";
 import { StructurePicker } from "./StructurePicker";
+import { withoutReport } from "./withoutReport";
 
 const columns: DataColumn[] = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
   key: `V${n}`, name: `q${n}`, description: null, kind: "numeric" as const, valid: 40, missing: 0, distinct: n === 7 ? 2 : 7, strayText: [], categorical: false, labelled: false, suspectCodes: [],
@@ -93,10 +95,28 @@ describe("an axis that changes an arrow", () => {
     both.tables.push(table("pls_indirect", null, ["b", "boot_se", "boot_low", "boot_high"], [[product, [0.2, 0.05, 0.1, 0.3]]]) as unknown as (typeof both.tables)[number]);
     const all = findingsOf(both, "en");
     const leads = (text: string) => findingsFor(all, text).map((f) => f.key.split(":")[0]);
-    for (const text of ["Support mediates the relationship between Ease and Loyalty", "Ease affects Loyalty through Support", "Ease and Support affect Loyalty", "Support يتوسط العلاقة بين Ease و Loyalty"]) expect(leads(text), text).toEqual(["indirect"]);
-    for (const text of ["Support moderates the relationship between Ease and Loyalty", "The effect of Ease on Loyalty depends on Support", "Support يعدّل العلاقة بين Ease و Loyalty", "تختلف علاقة Ease بـ Loyalty حسب Support"]) expect(leads(text), text).toEqual(["moderation"]);
+    const mediates = [
+      "Support mediates the relationship between Ease and Loyalty", "Ease affects Loyalty through Support", "Ease and Support affect Loyalty", "Support يتوسط العلاقة بين Ease و Loyalty", "The independent variable Ease affects the dependent variable Loyalty through Support",
+      "Organizational change in Ease affects Loyalty through Support", "تؤثر Ease في Loyalty من خلال Support",
+    ];
+    for (const text of mediates) expect(leads(text), text).toEqual(["indirect"]);
+    const changes = [
+      "Support moderates the relationship between Ease and Loyalty", "The effect of Ease on Loyalty depends on Support", "Support influences the relationship between Ease and Loyalty", "Support buffers the effect of Ease on Loyalty", "The effect of Ease on Loyalty varies with Support",
+      "Support يعدّل العلاقة بين Ease و Loyalty", "تختلف علاقة Ease بـ Loyalty حسب Support", "يؤثر Support على العلاقة بين Ease و Loyalty", "يوجد أثر للتفاعل بين Ease و Support على Loyalty", "يعزز Support العلاقة بين Ease و Loyalty", "يزيد Support من قوة العلاقة بين Ease و Loyalty",
+    ];
+    for (const text of changes) expect(leads(text), text).toEqual(["moderation"]);
+    // The name of an axis is no word of the question.
+    const names: Record<string, string> = { Support: "Interaction", Loyalty: "معدل الدوران" };
+    const renamed = all.map((f) => ({ ...f, names: f.names.map((n) => names[n] ?? n) }));
+    for (const text of ["Interaction mediates the relationship between Ease and معدل الدوران", "تؤثر Ease و Interaction في معدل الدوران"]) expect(findingsFor(renamed, text).map((f) => f.key.split(":")[0]), text).toEqual(["indirect"]);
     const plain = { ...both, tables: both.tables.filter((t) => t.id !== "pls_moderation") };
     expect([suits(both, "Support moderates Ease"), suits(plain, "Support moderates Ease")]).toEqual([1, 0]);
+  });
+
+  it("counts as a conclusion of its own when some people are left out", () => {
+    const report = withoutReport(result(0.2, 0.001), result(0.02, 0.6), "en");
+    expect(report.tables[0].rows.map((r) => r[0])).toContain(productName(["Ease", "Support", "Loyalty"], "en"));
+    expect(report.paragraphs.join(" ")).not.toContain("stay the same");
   });
 
   it("is a line from the axis to its arrow", () => {

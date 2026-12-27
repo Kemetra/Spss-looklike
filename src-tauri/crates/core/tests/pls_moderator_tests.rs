@@ -130,25 +130,37 @@ fn the_moderator_can_be_an_axis_made_of_axes() {
 
 #[test]
 fn an_interaction_that_no_one_can_show_is_refused() {
-    // Three groups in two yes or no columns: nobody has a yes in both, so the product repeats the two.
-    let mut text = String::from("one,two,y1,y2\n");
-    for i in 0..300 {
-        let (one, two) = (u32::from(i % 3 == 0), u32::from(i % 3 == 1));
-        text += &format!(
-            "{one},{two},{},{}\n",
-            (i * 7 + i / 5) % 5 + one,
-            (i * 7 + i / 3) % 5 + two
-        );
+    // Three groups in two yes or no columns: a yes in both comes from nobody, or from the first `both` people.
+    // In the samples one or two people hardly differ from themselves, so their spread would be far too small.
+    for both in [0, 1, 2, 12] {
+        let mut text = String::from("one,two,y1,y2\n");
+        for i in 0..300 {
+            let (one, two) = (
+                u32::from(i % 3 == 0 || i < both),
+                u32::from(i % 3 == 1 || i < both),
+            );
+            text += &format!(
+                "{one},{two},{},{}\n",
+                (i * 7 + i / 5) % 5 + one,
+                (i * 7 + i / 3) % 5 + two
+            );
+        }
+        let data = load_built_in_csv("data.csv", text.as_bytes()).unwrap();
+        let structure = json!({
+            "constructs": [{"name": "One", "items": ["one"]}, {"name": "Two", "items": ["two"]}, {"name": "Y", "items": ["y1", "y2"]}],
+            "paths": [[0, 2], [1, 2]], "moderations": [[0, 1, 2]],
+        });
+        let Some(result) = run(&data, structure, None) else {
+            return;
+        };
+        match result {
+            Err(e) => assert!(
+                both < 12 && format!("{e:?}").contains("no_interaction"),
+                "{both}: {e:?}"
+            ),
+            Ok(_) => assert_eq!(both, 12),
+        }
     }
-    let data = load_built_in_csv("data.csv", text.as_bytes()).unwrap();
-    let structure = json!({
-        "constructs": [{"name": "One", "items": ["one"]}, {"name": "Two", "items": ["two"]}, {"name": "Y", "items": ["y1", "y2"]}],
-        "paths": [[0, 2], [1, 2]], "moderations": [[0, 1, 2]],
-    });
-    let Some(result) = run(&data, structure, None) else {
-        return;
-    };
-    assert!(format!("{:?}", result.unwrap_err()).contains("no_interaction"));
 }
 
 #[test]

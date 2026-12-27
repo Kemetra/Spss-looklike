@@ -12,6 +12,7 @@
 
 PLS_TOLERANCE <- 1e-7
 PLS_ROUNDS <- 3000L
+INSEPARABLE <- 0.02
 MANY_ROUTES <- 40L
 
 # The parts of the model that never change between samples.
@@ -325,7 +326,10 @@ pls <- function(data) {
     if (!is.null(up)) inner[[i]] <- raised$pieces
   }
   boot <- do.call(rbind, found)
-  if (NROW(boot) < samples / 2) fail(if (inseparable > samples / 4) "no_interaction" else "too_few_rows")
+  # Samples without an interaction are those that lost the few people who show it. The samples that are left all rest on
+  # the same few answers, so their spread is far too small: with three such people, 16 of 100 tests find what is not there.
+  if (inseparable > INSEPARABLE * samples) fail("no_interaction")
+  if (NROW(boot) < samples / 2) fail("too_few_rows")
   whole <- pieces(s, R, if (!is.null(moderated)) slopes)
   piece_of <- rep(names(whole), lengths(whole))
   sampled <- lapply(setNames(nm = names(whole)), function(p) boot[, piece_of == p, drop = FALSE])
