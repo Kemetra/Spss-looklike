@@ -1,0 +1,33 @@
+name: The app without its window
+description: R, Python with the libraries of the scripts, and a debug build of preview_bridge, on Ubuntu
+
+runs:
+  using: composite
+  steps:
+    - name: Install R
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends r-base-core
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+        cache-dependency-path: .github/requirements.txt
+
+    - name: Install the Python libraries
+      shell: bash
+      run: python -m pip install --quiet -r .github/requirements.txt
+
+    - uses: dtolnay/rust-toolchain@stable
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: src-tauri
+        shared-key: preview-bridge
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    - name: Build the app without its window
+      shell: bash
+      run: cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
