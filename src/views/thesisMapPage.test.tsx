@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
+import { readPlan, standingOf } from "./planRecord";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
@@ -89,6 +90,8 @@ beforeEach(() => {
   localStorage.clear();
   ask.mockReset();
   Object.values(on).forEach((f) => f.mockReset());
+  // The real one answers after a moment that no test can know. planRecord.test.ts looks at the fingerprint itself.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
   vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
   vi.spyOn(api, "readPlan").mockResolvedValue(plan);
   vi.spyOn(api, "tryPreparation").mockReset().mockResolvedValue(data);
@@ -129,6 +132,45 @@ describe("the start of a map", () => {
     await press("Approve, and run 2 analyses");
     expect(ran()).toEqual(["correlation", "compare_groups"]);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("locks the approved plan before the first analysis runs, and the plan stays when that one fails", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    let fail = (_: unknown) => {};
+    vi.mocked(api.runDataAnalysis)
+      .mockImplementationOnce(() => new Promise((_, no) => (fail = no)))
+      .mockImplementationOnce(async () => ({ ...results.welch, ranAt: new Date().toISOString(), fileSha256: data.sha256, rowsTotal: data.rows }));
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(ran()).toEqual(["correlation"]));
+    // Nothing is known yet, and the plan is in the thesis.
+    expect(now.outputs.items.map((i) => i.kind)).toEqual(["text"]);
+    const [record] = now.outputs.plans;
+    expect(readPlan(record)).toMatchObject({ from: "map", by: null, seen: 0, analyses: [{ hypotheses: [0], request: { analysis: "correlation" } }, { hypotheses: [1], request: { analysis: "compare_groups" } }] });
+    expect(record.text).not.toMatch(/ROW-MARKER|secret-file/);
+    expect(now.outputs.items[0]).toMatchObject({ id: record.note, text: expect.stringContaining(record.fingerprint) });
+    await act(async () => fail(new Error("stopped")));
+    await waitFor(() => expect(now.outputs.items).toHaveLength(2));
+    expect(now.outputs.plans).toEqual([record]);
+    expect(standingOf(now.outputs.items[1], now.outputs.plans, false)?.state).toBe("planned");
+  });
+
+  it("runs nothing when the plan cannot be locked, and says so", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual([]);
+    expect([now.outputs.items, now.outputs.plans]).toEqual([[], []]);
+    expect(now.map.map?.state).toBe("open");
+    expect(now.map.error).not.toBeNull();
+    // Nothing is lost: the second time it runs.
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
   });
 
   it("asks once what a name of the plan is in the file, and completes its hypothesis", async () => {
@@ -723,6 +765,27 @@ describe("a request", () => {
     expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
     expect(now.outputs.items[1]).toMatchObject({ id: first.id, result: { analysis: "correlation" } });
     expect(now.session.preparation.excluded ?? []).toEqual([]);
+  });
+
+  it("changes nothing when the plan of the change cannot be locked, and does it all the second time", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.prepareDataset).mockResolvedValueOnce(fewer).mockResolvedValueOnce(data);
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    const before = now.outputs.items;
+    await press("I agree, make the changes");
+    await waitFor(() => expect(now.change.draft?.state).toBe("open"));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect([ran(), now.outputs.items, now.outputs.plans.length]).toEqual([[], before, 1]);
+    expect([now.session.preparation.excluded ?? [], now.session.data?.rows]).toEqual([[], 40]);
+    // Data that cannot be prepared are said in the same place.
+    vi.mocked(api.prepareDataset).mockRejectedValueOnce({ kind: "failed", message: "x" });
+    await press("I agree, make the changes");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect([ran(), now.outputs.plans.length]).toEqual([["correlation", "compare_groups"], 2]);
   });
 
   it("keeps the earlier numbers of an analysis that fails, and says so", async () => {

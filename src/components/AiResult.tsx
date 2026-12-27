@@ -1,10 +1,10 @@
 import React, { useDeferredValue, useMemo, useState } from "react";
-import type { AiSettingsValue } from "../ai";
+import type { AiSettingsValue, AiWriter } from "../ai";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiResultText, AiSegment, AiTask } from "../types/ai";
 import { ownersIn } from "../views/numbersInAiText";
-import type { AnalysisItem } from "../views/outputs";
+import type { AnalysisItem, DraftWriter } from "../views/outputs";
 import { AiSend } from "./AiSend";
 import { CopyButton } from "./CopyButton";
 import { NumberOwners } from "./NumberOwners";
@@ -17,20 +17,20 @@ export const AiResult: React.FC<{
   source: AnalysisItem[];
   /** The draft that will go into the Word file, or null. */
   included: string | null;
-  onInclude: (text: string | null) => void;
+  onInclude: (text: string | null, by?: DraftWriter) => void;
 }> = ({ settings, result, source, included, onInclude }) => {
   const { locale } = useI18n();
   const t = aiText[locale];
   const [task, setTask] = useState<AiTask | null>(null);
   const [explanation, setExplanation] = useState<AiSegment[] | null>(null);
-  const [draft, setDraft] = useState<{ text: string; unverified: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ text: string; unverified: string[]; by: DraftWriter } | null>(null);
   const explained = useMemo(() => ownersIn((explanation ?? []).map((s) => s.text).join(""), source, locale), [explanation, source, locale]);
   // It follows what the person changes in the draft, without holding up the typing.
   const written = useDeferredValue(draft?.text ?? "");
   const drafted = useMemo(() => ownersIn(written, source, locale), [written, source, locale]);
   const invented = draft?.unverified.filter((n) => draft.text.includes(n)) ?? [];
 
-  const receive = (reply: AiReply) => {
+  const receive = (reply: AiReply, by: AiWriter) => {
     const kind = task?.task;
     setTask(null);
     if (reply.type !== "text") return;
@@ -42,13 +42,15 @@ export const AiResult: React.FC<{
     setDraft({
       text: keepSigns(reply.segments.map((s) => s.text).join("")),
       unverified: reply.segments.filter((s) => s.unverified).map((s) => s.text),
+      by,
     });
   };
 
   const edit = (text: string) => {
     if (!draft) return;
-    setDraft({ ...draft, text });
-    if (included !== null) onInclude(text.trim() ? text : null);
+    const by = { ...draft.by, edited: true };
+    setDraft({ ...draft, text, by });
+    if (included !== null) onInclude(text.trim() ? text : null, by);
   };
 
   return (
@@ -90,7 +92,7 @@ export const AiResult: React.FC<{
                 type="checkbox"
                 checked={included !== null}
                 disabled={!draft.text.trim()}
-                onChange={(e) => onInclude(e.target.checked ? draft.text : null)}
+                onChange={(e) => onInclude(e.target.checked ? draft.text : null, draft.by)}
               />
               <span>{t.include}</span>
             </label>

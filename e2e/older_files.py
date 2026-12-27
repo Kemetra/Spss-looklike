@@ -16,7 +16,9 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -147,8 +149,32 @@ def check(browser, thesis, shots):
     print(f"{name}: {len(saved['items'])} entries, {count} numbers")
 
 
+class Assistant(BaseHTTPRequestHandler):
+    """A pretend assistant on this computer: it plans one correlation, and it writes one sentence without numbers."""
+
+    def reply(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.reply({"data": [{"id": "pretend-model"}]})
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        step = {"hypothesis": 0, "analysis": "correlation", "outcome": "", "group": "", "variables": ["V1", "V3"], "aim": "لأنك تسأل عن علاقة بين رقمين."}
+        text = json.dumps({"steps": [step], "note": ""}, ensure_ascii=False) if "response_format" in asked else "ظهر فرق بين المجموعتين في الدرجة."
+        self.reply({"choices": [{"finish_reason": "stop", "message": {"content": text}}]})
+
+    def log_message(self, *_):
+        pass
+
+
 def keep(browser, name):
-    """A thesis with an approved plan and its chapter, two data files, a comparison, and a note."""
+    """A thesis with an approved plan and its chapter, two data files, a comparison with a draft of the assistant, a test that
+    was asked for in words, and a note."""
     from thesis_map import write_answers, write_plan, write_questionnaire
 
     work = Path(tempfile.mkdtemp())
@@ -156,7 +182,7 @@ def keep(browser, name):
     write_plan(plan)
     write_questionnaire(asked)
     write_answers(answers)
-    second.write_text("الدرجة,النوع\n" + "".join(f"{60 + i * 7 % 11 + 3 * (i % 2)}.5,{'ذكر' if i % 2 else 'أنثى'}\n" for i in range(40)), encoding="utf-8")
+    second.write_text("الدرجة,النوع,ساعات المذاكرة\n" + "".join(f"{60 + i * 7 % 11 + 3 * (i % 2)}.5,{'ذكر' if i % 2 else 'أنثى'},{2 + i * 3 % 7}.5\n" for i in range(40)), encoding="utf-8")
     app = App(browser, work)
     page = app.page
     button = lambda text: page.get_by_role("button", name=text, exact=True)
@@ -182,6 +208,28 @@ def keep(browser, name):
     page.locator("input[name=da-paired]").first.check()
     button("شغّل التحليل").click()
     expect(page.locator(".an-answer section[aria-busy]")).to_have_attribute("aria-busy", "false", timeout=60000)
+
+    assistant = HTTPServer(("127.0.0.1", 0), Assistant)
+    threading.Thread(target=assistant.serve_forever, daemon=True).start()
+    shell.go(page, "settings")
+    page.get_by_label("شغّل المساعد").check()
+    page.get_by_label("الخدمة").select_option("local")
+    page.get_by_label("المنفذ").fill(str(assistant.server_port))
+    button("جرّب الاتصال").click()
+    page.get_by_text("الاتصال يعمل.").wait_for()
+    shell.go(page, "analyse")
+    shell.answer(page)
+    button("اكتب مسودة الفقرة").click()
+    button("أرسل").click()
+    page.get_by_label("أضف هذه الفقرة").check()
+    shell.analyses(page)
+    page.get_by_label("اكتب ما تريد معرفته").fill("هل ترتبط الدرجة بساعات المذاكرة؟")
+    button("متابعة").click()
+    button("أرسل").click()
+    button("موافق، شغّلها (1)").click()
+    page.get_by_text("انتهت الخطة").wait_for(timeout=60000)
+    assistant.shutdown()
+
     shell.go(page, "outputs")
     app.entries.last.click()
     page.locator(".out-acts .menu-dots").click()

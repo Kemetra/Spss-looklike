@@ -862,8 +862,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       result={resultForAi(report, result.fileName)}
                       source={asItem}
                       included={aiDraft}
-                      onInclude={(text) => {
-                        setAiDraft(text);
+                      onInclude={(text, by) => {
+                        setAiDraft(text, by);
                         setSaved(false);
                       }}
                     />

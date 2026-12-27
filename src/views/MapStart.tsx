@@ -265,7 +265,7 @@ export const MapStart: React.FC<{
             data &&
             chosen.length > 0 && (
               <>
-                {task && <AiSend settings={ai} task={task} onReply={(reply) => void map.receive(reply, words)} own={{ exact: t.readAll, send: t.send, icon: Waypoints, disabled: busy || letters > MOST_LETTERS }} />}
+                {task && <AiSend settings={ai} task={task} onReply={(reply, by) => void map.receive(reply, words, by)} own={{ exact: t.readAll, send: t.send, icon: Waypoints, disabled: busy || letters > MOST_LETTERS }} />}
                 <div>
                   <button type="button" className="link" disabled={busy} onClick={() => map.drawAlone(words)}>
                     {t.alone}

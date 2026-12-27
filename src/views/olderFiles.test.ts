@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReport } from "./analysisReport";
 import { isFromNewerVersion, readOutputs } from "./outputs";
+import { hasOldPlan, isTest, standingOf } from "./planRecord";
 
 const texts = import.meta.glob<string>("../../src-tauri/crates/core/tests/data/saved/*.tsout", { query: "?raw", import: "default", eager: true });
 const byName = new Map(Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), text]));
@@ -36,6 +37,18 @@ describe("a thesis that an older version saved", () => {
     const { data, ...said } = opened(name);
     for (const part of ["look", "format", "v"]) delete said[part];
     expect(lost({ ...said, ...(data && { shelf: data }) }, read)).toEqual([]);
+  });
+
+  it.each(files)("%s says that nobody knows when its plan was made, and nothing about a plan where there was none", (name) => {
+    const { items, chapter, plans } = readOutputs(opened(name))!;
+    expect(plans).toEqual([]);
+    const old = hasOldPlan(plans, items, chapter);
+    expect(old).toBe(/approved-plan|asked-and-drafted/.test(name));
+    const tests = items.filter((i) => i.kind === "analysis" && i.made && isTest(i.result));
+    if (old) expect(tests.length).toBeGreaterThan(0);
+    for (const item of tests) expect(standingOf(item, plans, old)?.state).toBe(old ? "unknown" : undefined);
+    // The draft of an assistant is there without its writer.
+    for (const item of items) if (item.kind === "analysis") expect(item.draftBy).toBeUndefined();
   });
 
   it.each(files)("%s can be read in both languages", (name) => {

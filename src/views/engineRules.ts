@@ -1,4 +1,38 @@
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
+
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis">;
+
+/** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
+export const ENGINE = 8;
+
+/** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
+export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
+  // Results from before the first number: nobody can tell which rules they had.
+  2: "all",
+  // The limits of the intervals, in small samples.
+  3: ["sem"],
+  // Omega, which some good scales did not get, and a better split of the hidden groups.
+  // No chi-square, NFI or d_G any more for a PLS model with fewer people than items, where they were only rounding.
+  4: ["steadiness", "profiles", "pls"],
+  // Intervals beside effect sizes that stayed as they were.
+  5: [],
+  // Tests and intervals by the number of people, and the robust errors.
+  6: ["choices", "sem"],
+  // One more interval for the ICC.
+  7: [],
+  // Words for the means of more scales.
+  8: [],
+};
+
+/** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */
+export const olderRules = ({ engine = 1 }: Pick<Ruled, "engine">): number | null => (engine < ENGINE ? engine : null);
+
+/** Whether the same request can give other numbers today only because the rules changed. */
+export function canDiffer(result: Ruled): boolean {
+  const had = olderRules(result);
+  // The numbers of published studies are typed, and what is calculated from them never changed.
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)));
+}
 
 /**
  * True when the numbers were calculated by the present rules. A saved result keeps the numbers of its own day,

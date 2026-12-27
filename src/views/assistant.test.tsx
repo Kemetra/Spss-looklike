@@ -56,6 +56,8 @@ const sent = <T extends AiTask["task"]>(call = 0) => ask.mock.calls[call][1] as 
 beforeEach(() => {
   localStorage.clear();
   ask.mockReset();
+  // The real one answers after a moment that no test can know.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
   vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
   vi.spyOn(api, "runDataAnalysis").mockReset().mockImplementation(async (r) => resultOf(r));
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
@@ -96,8 +98,9 @@ async function app() {
   await act(() => made.result.current.session.openLooked());
   return made.result;
 }
-const proposal = (steps: AiStep[], patch: Partial<Proposal> = {}): Proposal => ({ from: "request", request: "ask", hypotheses: [], dropped: 0, note: "", steps, ...patch });
-const FORM = { record: null, title: "Plan", inChapter: false };
+const BY = { service: "gemini" as const, model: "gemini-3.8-flash", at: "2026-12-27T10:00:00.000Z" };
+const proposal = (steps: AiStep[], patch: Partial<Proposal> = {}): Proposal => ({ from: "request", by: BY, request: "ask", hypotheses: [], dropped: 0, note: "", steps, ...patch });
+const FORM = { record: () => "THE PLAN", title: "Plan", inChapter: false };
 
 describe("a plan", () => {
   it("runs nothing before the approval, and then only the ticked steps", async () => {
@@ -109,7 +112,7 @@ describe("a plan", () => {
     await act(() => a.current.plan.approve(FORM));
     expect(vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis)).toEqual(["correlation"]);
     expect(a.current.plan.plan?.state).toBe("finished");
-    expect(a.current.plan.plan?.steps[1]).toMatchObject({ state: "done", itemId: a.current.outputs.items[0].id });
+    expect(a.current.plan.plan?.steps[1]).toMatchObject({ state: "done", itemId: a.current.outputs.items[1].id });
   });
 
   it("runs each ticked step once, whatever comes out of it, and tells the service nothing of it", async () => {
@@ -118,7 +121,7 @@ describe("a plan", () => {
     act(() => a.current.plan.answer(() => ({ paired: false })));
     await act(() => a.current.plan.approve(FORM));
     expect(api.runDataAnalysis).toHaveBeenCalledTimes(2);
-    expect(a.current.outputs.items).toHaveLength(2);
+    expect(a.current.outputs.items.map((i) => i.kind)).toEqual(["text", "analysis", "analysis"]);
     expect(ask).not.toHaveBeenCalled();
     await act(() => a.current.plan.approve(FORM));
     expect(api.runDataAnalysis).toHaveBeenCalledTimes(2);
@@ -128,9 +131,9 @@ describe("a plan", () => {
     const a = await app();
     const hypotheses = [{ text: "Stress goes with score", kind: "research" as const }, { text: "Age goes with score", kind: "research" as const }];
     act(() => void a.current.plan.propose(proposal([step("correlation", null, null, ["V2", "V4"], 1), step("correlation", null, null, ["V2", "V3"], 2)], { from: "hypotheses", hypotheses })));
-    await act(() => a.current.plan.approve({ record: "THE PLAN", title: "Plan", inChapter: true }));
+    await act(() => a.current.plan.approve({ record: (fingerprint) => `THE PLAN ${fingerprint}`, title: "Plan", inChapter: true }));
     const [plan, first, second] = a.current.outputs.items;
-    expect(plan).toMatchObject({ kind: "text", text: "THE PLAN" });
+    expect(plan).toMatchObject({ kind: "text", text: expect.stringMatching(/^THE PLAN [0-9a-f]{64}$/) });
     expect(a.current.outputs.chapter?.hypotheses.map((h) => [h.text, h.results.map((r) => r.itemId)])).toEqual([
       ["Stress goes with score", [first.id]],
       ["Age goes with score", [second.id]],
@@ -148,7 +151,7 @@ describe("a plan", () => {
     });
     await act(() => a.current.plan.approve(FORM));
     expect(a.current.plan.plan?.steps.map((s) => s.state)).toEqual(["failed", "done", "waiting"]);
-    expect(a.current.outputs.items).toHaveLength(1);
+    expect(a.current.outputs.items.map((i) => i.kind)).toEqual(["text", "analysis"]);
   });
 
   it("is sent only after Send, and shows the steps for approval", async () => {

@@ -48,6 +48,7 @@ import { AskResultsView } from "./views/AskResultsView";
 import { NO_TALK, type ResultsTalk } from "./views/askStudy";
 import { isQuestion } from "./views/questionOrRequest";
 import { ThesisMapView } from "./views/ThesisMapView";
+import { PlansContext, usePlans } from "./views/plansNow";
 import { usePlan } from "./views/usePlan";
 import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
@@ -325,6 +326,15 @@ const WorkspaceApp: React.FC = () => {
     showOutputs();
   };
 
+  /** Counts how often the page of the plans was asked for; 0 when it is closed. */
+  const [plansAsked, setPlansAsked] = useState(0);
+  const openPlans = useRef(() => {});
+  openPlans.current = () => {
+    showOutputs();
+    setPlansAsked((n) => n + 1);
+  };
+  const plans = usePlans(outputs.plans, outputs.items, outputs.chapter, useCallback(() => openPlans.current(), []));
+
   /** My data and Analysis are two sides of one page, so going to either also chooses the side. */
   const { tab, setTab } = dataAnalysis;
   const analysing = tab === "analyse" && !dataAnalysis.look && !dataAnalysis.measuring;
@@ -398,6 +408,7 @@ const WorkspaceApp: React.FC = () => {
       thesis.close();
       // A repeat that was stopped would go on in the wrong list.
       repeat.close();
+      setPlansAsked(0);
       setQuestion(null);
       setTalk(NO_TALK);
       plan.clear();
@@ -519,6 +530,7 @@ const WorkspaceApp: React.FC = () => {
 
   return (
     <DataTodayContext.Provider value={today}>
+    <PlansContext.Provider value={plans}>
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
@@ -603,7 +615,7 @@ const WorkspaceApp: React.FC = () => {
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
+          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} plansAsked={plansAsked} onClosePlans={() => setPlansAsked(0)} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
@@ -729,6 +741,7 @@ const WorkspaceApp: React.FC = () => {
         )}
       </AppShell>
     </ThesisNamesProvider>
+    </PlansContext.Provider>
     </DataTodayContext.Provider>
   );
 };

@@ -69,8 +69,12 @@ describe("AI assistant", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("0.77");
     expect(onInclude).not.toHaveBeenCalledWith("t = \u200e-1.4, range 1-5, d was 0.77");
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(onInclude).toHaveBeenLastCalledWith("t = \u200e-1.4, range 1-5, d was 0.77");
+    // The draft keeps who wrote it, and that the person changed it since.
+    const by = { service: "gemini", model: "gemini-3.8-flash", at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) };
+    expect(onInclude).toHaveBeenLastCalledWith("t = \u200e-1.4, range 1-5, d was 0.77", by);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "d was 0.7" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(onInclude).toHaveBeenLastCalledWith("d was 0.7", { ...by, edited: true });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
