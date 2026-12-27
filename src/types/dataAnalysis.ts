@@ -11,6 +11,7 @@ export type AnalysisKind =
   | "pls"
   | "sem"
   | "fairness"
+  | "method_bias"
   | "theories"
   | "repeated"
   | "association"
@@ -31,6 +32,7 @@ export type AnalysisKind =
   | "outcomes"
   | "steadiness"
   | "mixed_design"
+  | "manova"
   | "blocks"
   | "partial"
   | "known_number"
@@ -372,7 +374,12 @@ export interface AnalysisModel {
   moderator: string | null;
   /** Each mediator may lead to the next one. */
   serial: boolean;
+  /** Mediation with a moderator: the arrows that it may change. */
+  moderates?: RouteArrow[];
 }
+
+/** Arrows of a mediation model: from the factor to the mediators, from them to the result, and straight to the result. */
+export type RouteArrow = "first" | "last" | "direct";
 
 /** Constructs measured by several items, and the arrows between them (PLS-SEM or CB-SEM): items by key in a request, by name in a result. */
 export interface Construct {
@@ -390,10 +397,21 @@ export interface Structure {
   constructs: Construct[];
   /** Places in `constructs`: from, to. */
   paths: [from: number, to: number][];
+  /** PLS-SEM only: the second construct changes the arrow from the first to the third. */
+  moderations?: [from: number, by: number, to: number][];
   /** CB-SEM only: pairs of items that share something beside their constructs. */
   errors?: [string, string][];
   /** Fairness only: items that may differ between the groups. */
   released?: string[];
+}
+
+/** `by` changes the arrow from `from` to `to`. `clear`: there is evidence of it. */
+export interface Moderation {
+  from: number;
+  by: number;
+  to: number;
+  text: string;
+  clear: boolean;
 }
 
 /** How axes are looked for behind a set of items. */
@@ -412,7 +430,7 @@ export interface Factoring {
 export interface Details {
   /** How often people are drawn again for an interval, when it is not 5,000. */
   samples?: number;
-  /** Words for 3 or 5 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
+  /** Words for 3, 5 or 7 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
   levels?: number;
   /** Moderation: one standard deviation around the mean of the moderator instead of percentiles. */
   aroundMean?: boolean;
@@ -420,6 +438,18 @@ export interface Details {
   contrasts?: boolean;
   /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
   shape?: boolean;
+  /** The models: how sure the intervals are, in percent, when it is not 95. */
+  level?: number;
+  /** The models: bootstrap intervals corrected for bias, not those of the percentiles. */
+  corrected?: boolean;
+  /** The models: where the drawing of samples starts, when it is not the start of the app. */
+  seed?: number;
+  /** PLS-SEM: tests to one side, with the intervals that go with them. */
+  oneSided?: boolean;
+  /** PLS-SEM: the factor weighting scheme, not the path weighting scheme. */
+  factorScheme?: boolean;
+  /** PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers. */
+  fillMeans?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -752,6 +782,8 @@ export interface PathModel {
   mediators: string[];
   outcome: string;
   serial: boolean;
+  /** What changes the strength of some arrows. */
+  moderator?: { name: string; arrows: RouteArrow[] };
 }
 
 /** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
@@ -779,6 +811,8 @@ type Drawing =
       model: PathModel;
       /** Places count from the factor (0) through the mediators to the result. */
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** How much the moderator changes the arrow between these two places. */
+      changes?: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {
       type: "structure";
@@ -786,6 +820,8 @@ type Drawing =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** Constructs that change an arrow: drawn from `by` to the middle of that arrow. */
+      moderations?: Moderation[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
@@ -871,6 +907,8 @@ type Drawing =
       type: "forest";
       caption: string;
       x: string;
+      /** How sure the intervals are, in percent, when it is not 95. "mixed": the names of the rows say it. */
+      percent?: number | "mixed";
       /** The value that means no difference or no relationship; null for averages, which have none. */
       none: number | null;
       /** `none` is a usual guide, and this is what it says. */

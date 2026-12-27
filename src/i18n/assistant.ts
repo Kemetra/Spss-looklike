@@ -31,7 +31,7 @@ const en = {
     lacks: (what: string) => `Missing from the data file: ${what}.`,
     nothing: "No step fits your file. Write the request differently, or choose from the list.",
     inChapter: "Put the hypotheses and their results in the results chapter",
-    recorded: "The plan is saved in Output with its time before the first analysis runs.",
+    recorded: "The plan is locked with its time before the first analysis runs, with a note in Output. You can still change anything later: the app then says what differs from the plan.",
     approve: (n: number) => `Approve and run (${n})`,
     answerFirst: "Answer the questions first, or take out the steps that you do not want.",
     cancel: "Remove the plan",
@@ -46,6 +46,7 @@ const en = {
     recordTime: (when: string) => `Approved ${when}, before any of its analyses ran.`,
     recordEarlier: (n: number) => (n === 0 ? "No earlier result from this data file was saved then." : `Earlier results from this data file that were saved then: ${n}.`),
     recordAi: "The assistant proposed the analyses from the hypotheses and the names of the columns. A person approved them.",
+    recordFingerprint: (print: string) => `Fingerprint of the locked plan (SHA-256): ${print}`,
     recordApp: "The app proposed the analyses from the words of the hypotheses and the names of the columns. A person approved them.",
   },
   ask: {
@@ -189,7 +190,7 @@ const ar: typeof en = {
     lacks: (what) => `ينقص ملف البيانات: ${what}.`,
     nothing: "لا توجد خطوة تناسب ملفك. اكتب الطلب بطريقة أخرى، أو اختر من القائمة.",
     inChapter: "ضع الفرضيات ونتائجها في فصل النتائج",
-    recorded: "تُحفظ الخطة بوقتها في المخرجات قبل تشغيل أول تحليل.",
+    recorded: "تُقفل الخطة مع وقتها قبل تشغيل أول تحليل، ومعها ملاحظة في المخرجات. ويمكنك تغيير أي شيء بعد ذلك، ووقتها يوضّح البرنامج ما اختلف عن الخطة.",
     approve: (n) => `موافق، شغّلها (${n})`,
     answerFirst: "أجب عن الأسئلة أولًا، أو استبعد الخطوات التي لا تريدها.",
     cancel: "احذف الخطة",
@@ -204,6 +205,7 @@ const ar: typeof en = {
     recordTime: (when) => `تمت الموافقة عليها ${when}، قبل تشغيل أي تحليل فيها.`,
     recordEarlier: (n) => (n === 0 ? "لم تكن هناك نتيجة سابقة محفوظة من ملف البيانات هذا وقتها." : `النتائج السابقة المحفوظة من ملف البيانات هذا وقتها: ${n}.`),
     recordAi: "اقترح المساعد التحليلات من الفرضيات وأسماء الأعمدة، ووافق عليها الباحث.",
+    recordFingerprint: (print) => `بصمة الخطة المقفلة (SHA-256): \u200e${print}\u200e`,
     recordApp: "اقترح البرنامج التحليلات من كلمات الفرضيات وأسماء الأعمدة، ووافق عليها الباحث.",
   },
   ask: {

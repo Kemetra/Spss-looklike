@@ -801,7 +801,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </details>
             )}
 
-            <DetailsPicker key={kind} choices={choices} change={change} />
+            <DetailsPicker key={kind} choices={choices} model={form.model} change={change} sides={form.hasSides} />
 
             <NumberQuestions name="da" form={form} choices={choices} change={change} />
 
@@ -858,8 +858,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       settings={ai}
                       result={resultForAi(report, result.fileName)}
                       included={aiDraft}
-                      onInclude={(text) => {
-                        setAiDraft(text);
+                      onInclude={(text, by) => {
+                        setAiDraft(text, by);
                         setSaved(false);
                       }}
                     />

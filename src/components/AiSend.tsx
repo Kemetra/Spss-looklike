@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Send, type LucideIcon } from "lucide-react";
-import { connectionOf, isCloudModel, type AiSettingsValue } from "../ai";
+import { connectionOf, isCloudModel, writerNow, type AiSettingsValue, type AiWriter } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { aiText, explainAiError } from "../i18n/ai";
@@ -20,7 +20,8 @@ export const receiverOf = (settings: AiSettingsValue, locale: "ar" | "en") => {
 export const AiSend: React.FC<{
   settings: AiSettingsValue;
   task: AiTask;
-  onReply: (reply: AiReply) => void;
+  /** `by`: who wrote it, and when. */
+  onReply: (reply: AiReply, by: AiWriter) => void;
   /** Missing where the page itself is about sending. */
   onCancel?: () => void;
   /** The page says in its own words what is sent, and what the button does. */
@@ -53,7 +54,7 @@ export const AiSend: React.FC<{
     setError(null);
     try {
       const reply = await api.aiAsk(connectionOf(settings), task);
-      if (mine === attempt.current) onReply(reply);
+      if (mine === attempt.current) onReply(reply, writerNow(settings));
     } catch (e) {
       if (mine === attempt.current) setError(e);
     } finally {

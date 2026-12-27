@@ -55,10 +55,11 @@ groups_of <- function(x, k) {
 
 prediction <- function(data) {
   yv <- opts$outcome
-  data <- complete_rows(data[c(yv, opts$predictors)])
+  given <- data[[yv]]
+  data <- complete_or_means(data[c(yv, opts$predictors)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   y <- data[[yv]]
-  check_quantity(y, yv)
+  check_quantity(as_answered(y, given), yv)
   for (v in opts$predictors) note("factor", v)
   X <- do.call(cbind, lapply(opts$predictors, function(v) code_column(data[[v]], v)))
   n <- length(y)

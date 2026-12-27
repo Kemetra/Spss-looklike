@@ -12,6 +12,7 @@ describe("what a plan fixes before its analyses run", () => {
     expect(text).toContain("Left out of every analysis: 5. They are: “consent” = no (2), “age” below 18 (1), rows chosen one by one (2).");
     expect(text).toContain("whoever left one is not counted in an analysis that needs it.");
     expect(text).toContain("0.05, with 95% intervals");
+    expect(groundOf(data(), 1, new Set(["correlation"]), "en", [90, 95]).join("\n")).toContain("0.05, with 90% and 95% intervals");
     expect(text).toContain("no correction for the number of hypotheses, which is 3");
   });
 

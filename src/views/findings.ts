@@ -1,9 +1,12 @@
+import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
+import { changeTable, isModeratedMediation } from "./moderatedMediation";
 import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
+import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { inOneRow } from "./testsReport";
@@ -75,6 +78,7 @@ const TESTS: Record<string, Pair> = {
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
   sem: ["Covariance-based structural equation modelling (CB-SEM), by maximum likelihood", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بطريقة الأرجحية العظمى"],
   cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
+  method_bias: ["Harman's single-factor test and full collinearity (common-method bias)", "اختبار هارمان للعامل الواحد وفحص التداخل الكامل (Common-method bias)"],
   fairness: ["Measurement invariance by multi-group confirmatory factor analysis", "تكافؤ القياس بالتحليل العاملي التوكيدي متعدد المجموعات (Measurement invariance)"],
   agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
   turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],
@@ -87,6 +91,9 @@ const TESTS: Record<string, Pair> = {
   readers: ["Agreement of two people (Cohen's kappa)", "الاتفاق بين شخصين (معامل كابا لكوهين)"],
   steady_once: ["Reliability by McDonald's omega, split halves and Guttman's coefficients", "الثبات بمعامل أوميغا لماكدونالد والتجزئة النصفية ومعاملات جتمان"],
   steady_twice: ["Test-retest reliability: Pearson correlation and the intraclass correlation (ICC)", "الثبات بإعادة التطبيق: معامل ارتباط بيرسون ومعامل الارتباط داخل الفئات (ICC)"],
+  manova: ["Multivariate analysis of variance (MANOVA), Pillai's trace", "تحليل التباين المتعدد (MANOVA) بأثر بيلاي"],
+  manova_unequal: ["Multivariate comparison of groups with unequal spreads (Johansen's test)", "المقارنة المتعددة المتغيرات لمجموعات غير متساوية الانتشار (اختبار جوهانسن)"],
+  mancova: ["Multivariate analysis of covariance (MANCOVA), Pillai's trace", "تحليل التباين المصاحب المتعدد (MANCOVA) بأثر بيلاي"],
   mixed_design: ["Mixed analysis of variance: groups by repeated measurements", "تحليل التباين المختلط: مجموعات في قياسات متكررة"],
   mixed_design_gg: ["Mixed analysis of variance: groups by repeated measurements (Greenhouse-Geisser)", "تحليل التباين المختلط: مجموعات في قياسات متكررة، بتصحيح جرينهاوس-جيسر"],
   blocks: ["Hierarchical multiple linear regression", "الانحدار الخطي المتعدد الهرمي"],
@@ -167,6 +174,7 @@ export function testKey(result: DataAnalysisResult): string | null {
   const key =
     result.analysis === "steadiness" ? (find(result, "twice") ? "steady_twice" : "steady_once")
       : result.analysis === "mixed_design" ? (find(result, "mixed_mauchly") ? "mixed_design_gg" : "mixed_design")
+      : result.analysis === "manova" ? (manovaTerms(result).some((t) => t.held) ? "mancova" : manovaTerms(result).some((t) => t.lead === t.welch) ? "manova_unequal" : "manova")
       : result.analysis === "partial" ? (result.method === "spearman" ? "partial_ranks" : "partial")
       : result.analysis === "known_number" ? (find(result, "known_share") ? "known_share" : "known_mean")
       : result.analysis === "many_choices" ? (find(result, "choice_tests") ? "many_choices_groups" : "many_choices")
@@ -394,7 +402,19 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     });
   }
 
-  if (result.analysis === "mediation") {
+  if (isModeratedMediation(result)) {
+    const products = find(result, "interaction");
+    products?.rows.forEach((row, i) => {
+      const [from, by, to] = row.label.names;
+      byP(cell(products, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, main: false, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`) }, part("F", "f", cell(products, i, "f"), [cell(products, i, "df1"), cell(products, i, "df2")]), part("ΔR²", "r2_change", cell(products, i, "r2_change")));
+    });
+    const changes = changeTable(result);
+    const by = quote(result.model?.moderator ?? "");
+    changes?.rows.forEach((row, i) => {
+      const names = row.label.names;
+      byInterval(changes, i, "boot_low", "boot_high", { key: `change:${row.label.key}`, names: [...names, result.model?.moderator ?? ""], label: L(`The indirect relationship ${route(names)} changes with ${by}`, `تغير العلاقة غير المباشرة ${route(names)} حسب ${by}`) });
+    });
+  } else if (result.analysis === "mediation") {
     const [t, effects] = [find(result, "indirect"), find(result, "effects")];
     t?.rows.forEach((row, i) => {
       const names = row.label.names;
@@ -419,9 +439,17 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const b = cell(direct, i, "b");
       byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together, ...ci(direct, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
     });
-    indirect?.rows.forEach((row, i) =>
-      byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }),
-    );
+    const changes = find(result, "pls_moderation");
+    changes?.rows.forEach((row, i) => {
+      const [from, by, to] = row.label.names;
+      byP(cell(changes, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`), ...ci(changes, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", cell(changes, i, "b")), part("t", "t", cell(changes, i, "t")));
+    });
+    indirect?.rows.forEach((row, i) => {
+      const found = { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together };
+      const [b, p] = [cell(indirect, i, "b"), intervalDecides(result) ? null : chanceIn(result, "pls_indirect_boot", row.label.key)];
+      if (p === null) byInterval(indirect, i, "boot_low", "boot_high", found);
+      else byP(p, { ...found, sign: signOf(b), ...ci(indirect, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b));
+    });
     groups?.rows.forEach((row, i) =>
       byP(cell(groups, i, "p_holm"), { key: `group:${row.label.key}`, names: [...row.label.names, result.group ?? ""], main: false, label: L(`Difference between the groups in: ${route(row.label.names)}`, `الفرق بين المجموعتين في: ${route(row.label.names)}`) }, part(L("difference", "الفرق"), "b", cell(groups, i, "difference"))),
     );
@@ -434,7 +462,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const path = { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), directions: together };
       // The interval from repeated samples holds for answers that are not normal, and the usual P does not.
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(direct, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(direct, i, "boot_low", "boot_high", path, "beta");
       else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ["boot_low", "boot_high"]) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
     });
@@ -448,7 +476,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
       const pair = { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), directions: together };
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(joined, i, c));
-      const clear = low === null || high === null ? null : low > 0 || high < 0;
+      const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(joined, i, "boot_low", "boot_high", pair, "r");
       else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ["boot_low", "boot_high"]) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
@@ -593,6 +621,32 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [group = "", from = "", to = ""] = row.label.names;
       byP(cell(changes, i, "p_holm"), { key: `change:${row.label.key}`, names: [group, from, to], main: false, label: L(`${group}: ${to} against ${from}`, `${group}: ${to} مقابل ${from}`), sign: signOf(cell(changes, i, "diff")), directions: higher(to, from), ...ci(changes, i, "diff", gap) }, part("t", "t", cell(changes, i, "t"), [cell(changes, i, "df")]));
     });
+  }
+
+  if (result.analysis === "manova") {
+    const [tests, followed, stats] = ["manova_tests", "manova_follow", "manova_stats"].map((id) => find(result, id));
+    const terms = manovaTerms(result);
+    const constant = terms.filter((t) => t.held).map((t) => quote(t.names.join(" ")));
+    const same = constant.length > 0 ? L(`, ${constant.join(", ")} held constant`, `، بتثبيت ${constant.join(" و")}`) : "";
+    const results = terms[0]?.follow.map((f) => f.name) ?? [];
+    for (const t of terms) {
+      const [a, b] = t.names.map(quote);
+      const label = t.held
+        ? L(`${a} with the results taken together, inside the same group`, `${a} مع النتائج معًا داخل المجموعة نفسها`)
+        : b
+          ? L(`The difference by ${a} in the results taken together changes with ${b}${same}`, `تغير الفرق في النتائج معًا حسب ${a} من فئة إلى أخرى في ${b}${same}`)
+          : L(`${results.join(", ")} taken together by ${a}${same}`, `${results.join(" و")} معًا حسب ${a}${same}`);
+      byP(cell(tests, t.lead, "p"), { key: `effect:${t.key}`, names: [...t.names, ...results], main: !t.held, about: [result.analysis, t.key].join("|"), label },
+        part("V", "value", cell(tests, t.lead, "value")), part("F", "f", cell(tests, t.lead, "f"), [cell(tests, t.lead, "df1"), cell(tests, t.lead, "df2")]), sizePart("ηp²", "partial_eta2", tests, t.lead));
+      if (t.held) continue;
+      for (const { row, name, welch, f, df1, df2, p } of t.follow) {
+        // The averages say which of two groups is higher only where nothing else is in the model.
+        const groups = terms.length === 1 ? (stats?.rows ?? []).flatMap((r, i) => (r.label.names[1] === name ? [{ name: r.label.names[0], mean: cell(stats, i, "mean") ?? 0 }] : [])) : [];
+        const way = groups.length === 2 ? { sign: signOf(groups[1].mean - groups[0].mean), directions: higher(groups[1].name, groups[0].name) } : {};
+        byP(p, { key: `result:${followed?.rows[row].label.key}`, names: [name, ...t.names], main: false, label: L(`${name} by ${t.names.join(" × ")}${same}`, `${name} حسب ${t.names.join(" × ")}${same}`), ...way },
+          part("F", "f", f, [df1, df2]), ...(welch ? [] : [sizePart("ηp²", "partial_eta2", followed, row)]));
+      }
+    }
   }
 
   if (result.analysis === "blocks") {
@@ -877,7 +931,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const b = cell(t, 0, "diff");
     byP(cell(t, 0, "p"), { key: "answer", names: [factor, outcome], label: L(`${quote(outcome)} when ${quote(factor)} is ${to} instead of ${from}`, `${quote(outcome)} عندما يكون ${quote(factor)} ${to} بدلًا من ${from}`), sign: signOf(b), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part(L("difference", "الفرق"), "b", b), part("t", "t", cell(t, 0, "t")));
   }
-  return out;
+  return sayLevelIn(out, result);
 }
 
 const FILLERS = new Set(["متوسط", "درجه", "درجات", "محور", "مجموع", "كلي", "كليه", "في", "من", "علي", "الي", "عن", "mean", "average", "score", "total", "scale", "of", "the", "and", "in", "to", "a"]);
@@ -921,7 +975,11 @@ export function mentioned(text: string, names: string[], plain = false): (name: 
 }
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
-export function findingsFor(all: Finding[], text: string): Finding[] {
+export function findingsFor(given: Finding[], text: string): Finding[] {
+  // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
+  const rest = withoutNames(text, given.flatMap((f) => f.names));
+  const apart = asksOfChange(rest) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
+  const all = apart.length > 0 ? apart : given;
   const namedBy = (plain: boolean) => {
     const share = mentioned(text, all.flatMap((f) => f.names), plain);
     return all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF));
@@ -933,22 +991,69 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   const exact = named.filter((f) => f.names.length === longest);
   // Several findings can be about the same columns: the one that the analysis is made for leads.
   const leading = exact.filter((f) => f.main);
-  return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
+  if (exact.length > 0) return leading.length > 0 ? leading : exact;
+  // That a route changes does not answer whether there is a route.
+  const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
+  return all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
+}
+
+/** Marks that Arabic writes above and below its letters. */
+const VOWELS = /[\u064b-\u0652\u0640]/g;
+const MEDIATES = /وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i;
+const MODERATES = /معدل|(ي|ت)عدل|\bmoderat|\binteract/i;
+const THROUGH = /من خلال|عبر |عن طريق|بواسط[ةه]|\bthrough\b|\bvia\b/i;
+/** Two arrows beside each other, such as "the effect of A does not differ from the effect of B". Names of columns stand as "…". */
+const COMPARED = /[يت]ختلف .*عن (ال)?(علاق[ةه]|[أا]ثر|ت[أا]ثير) (بين )?…|\bdiffers? from the (relation\w*|effect|impact|influence) (of|between) (the )?…/i;
+/** Words of change in a text about a route, where "a role in the relationship" speaks of the route itself. */
+const ROUTE_CHANGES = /[يت]عدل|(ال|ك|دور[اه]? |متغير )معدل|تعديل|مشروط|حسب|باختلاف|[يت]ختلف|[يت]تغير|[أا]قو[يى]|[أا]ضعف|\b(moderat|interact|conditional|contingent|depend|differ|chang|stronger|weaker)|\bvar(y|ies)\b/i;
+/**
+ * Ways to say that a relationship is not the same for everyone. "معدل" alone also means a rate, and "stronger than"
+ * compares two arrows, so each needs the words around it.
+ */
+const NOT_FOR_ALL = [
+  /[يت]عدل|(ال|ك|دور[اه]? |متغير )معدل|معدلا|\bmoderat|\binteract/i,
+  /تعديل (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /[يت](عتمد|توقف) (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /تفاعل (بين|ال)|[أا]ثر (ال|لل)?تفاعل/,
+  /(على|في) (ال)?(علاق[ةه]|[أا]ثر|ت[أا]ثير)/,
+  /قو[ةه] (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /[يت](عزز|قوي|ضعف|زيد|قلل|خفف|غير|تغير|ختلف)\S*( \S+){0,4} (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /(علاق|[أا]ثر|ت[أا]ثير)\S*( \S+){0,6} (حسب|باختلاف|[يت]ختلف|[يت]تغير|[أا]قو[يى] (عند|لدى|كلما)|[أا]ضعف (عند|لدى|كلما))/,
+  /\b(affect|influenc|impact|shap|chang|strengthen|weaken|buffer|amplif|dampen|enhanc|reduc)\w*( \S+){0,2} (on )?the (relation|link|association|effect|impact|influence)/i,
+  /\b(effect|impact|influence|role) (on|in) the (relation|link|association|effect)|\b(contingent|conditional) (up)?on\b|\bthe (higher|lower|more|less)\b.*\bthe (stronger|weaker)\b/i,
+  /\b(strengthen|weaken|buffer|amplif|dampen)/i,
+  /\bdiffers? from the (relation|effect|impact|influence)/i,
+  /\bdepends? (up)?on\b|\bvar(y|ies) (with|by|across|according)|\bchanges? (with|by|across|according)|\bdiffers? (by|with|across|between|according)/i,
+  /\b(stronger|weaker) (for|when|among|at|in|with)\b/i,
+];
+/** A text without the names of the columns, which say nothing about the question: one can be called "Interaction". */
+function withoutNames(text: string, names: string[]): string {
+  const own = [...new Set(names.flatMap((n) => words(n)))].filter((w) => w.length > 1 && !FILLERS.has(w));
+  return text
+    .replace(VOWELS, "")
+    .split(/\s+/)
+    .map((w) => (words(w).flatMap(forms).some((f) => own.some((o) => same(f, o))) ? "…" : w))
+    .join(" ");
+}
+/** Whether a text asks if a relationship changes. */
+function asksOfChange(rest: string): boolean {
+  if ([MEDIATES, THROUGH].some((other) => other.test(rest))) return false;
+  return !COMPARED.test(rest) && NOT_FOR_ALL.some((way) => way.test(rest));
 }
 
 /** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */
 const ASKED: [RegExp, AnalysisKind[]][] = [
-  [/وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i, ["mediation", "pls", "sem"]],
-  [/معدل|(ي|ت)عدل|\bmoderat|\binteract/i, ["moderation", "factorial"]],
+  [MEDIATES, ["mediation", "pls", "sem"]],
+  [MODERATES, ["moderation", "factorial"]],
   [/فروق|فرق|(ي|ت)ختلف|اختلاف|\bdiffer/i, ["compare_groups", "factorial", "repeated", "outcomes"]],
   [/[أا]ثر|ت[أا]ثير|(ي|ت)[ؤو]ثر|تنب[ؤو]|(ي|ت)تنب[أا]|(ي|ت)سهم|(ي|ت)فسر|\beffects?\b|\baffect|\binfluenc|\bimpact|\bpredict/i, ["regression", "blocks", "importance", "logistic", "pls", "sem"]],
   [/ارتباط|(ي|ت)رتبط|علاقة|\bcorrelat|\brelat|\bassociat/i, ["correlation", "partial", "association"]],
 ];
-const VOWELS = /[\u064b-\u0652\u0640]/g;
 /** Whether a result is of the kind that the words of a text ask for. It only decides between results that fit the text equally well. */
 export function suits(result: DataAnalysisResult, text: string): number {
   const asked = ASKED.filter(([words]) => words.test(text.replace(VOWELS, "")));
-  const at = asked.findIndex(([, kinds]) => kinds.includes(result.analysis));
+  // A PLS-SEM model answers a question about a moderator only when it has one.
+  const at = asked.findIndex(([words, kinds]) => kinds.includes(result.analysis) || (words === MODERATES && find(result, "pls_moderation") !== undefined));
   return at < 0 ? 0 : asked.length - at;
 }
 

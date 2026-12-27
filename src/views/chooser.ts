@@ -107,6 +107,11 @@ const tool: Question = {
       next: { kind: "fairness", why: ["If a question means something else to one group, a difference in averages says little. This checks it first.", "إذا فهمت إحدى المجموعتين سؤالًا بمعنى آخر، فالفرق بين المتوسطات لا يدل على الكثير. هذا التحليل يفحص ذلك أولًا."] },
     },
     {
+      text: ["Whether one way of answering stands behind everything", "هل طريقة الإجابة الواحدة وراء كل النتائج؟"],
+      example: ["The same people answered all the axes at one time", "نفس الأشخاص أجابوا عن كل المحاور في وقت واحد"],
+      next: { kind: "method_bias", why: ["It does Harman's test and looks at the overlap of the axes (common-method bias), and says how much these checks can miss.", "يحسب اختبار هارمان وتداخل المحاور (تحيز الطريقة المشتركة)، ويوضح ما قد لا تكشفه هذه الفحوص."] },
+    },
+    {
       text: ["What experts think of the items", "رأي الخبراء في الفقرات"],
       example: ["Eight professors marked each item as suitable or not", "ثمانية أساتذة حكموا على كل فقرة: مناسبة أم لا"],
       next: { kind: "raters", set: { rating: "experts" }, why: ["It counts how many experts found each item suitable, and compares that with guessing (content validity).", "يعد من وجد كل فقرة مناسبة من الخبراء، ويقارن ذلك بالتخمين (صدق المحتوى)."] },
@@ -175,7 +180,21 @@ const difference: Question = {
           {
             text: ["Several numbers for each person", "عدة أرقام لكل شخص"],
             example: ["Marks in four subjects", "درجات أربع مواد"],
-            next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+            next: {
+              ask: ["What does your hypothesis ask about them?", "عن ماذا تسأل فرضيتك؟"],
+              options: [
+                {
+                  text: ["Each number on its own", "كل رقم وحده"],
+                  example: ["Do the groups differ in reading? And in writing?", "هل تختلف المجموعات في القراءة؟ وفي الكتابة؟"],
+                  next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+                },
+                {
+                  text: ["All of them together, as sides of one thing", "الأرقام كلها معًا، كجوانب لشيء واحد"],
+                  example: ["Do the groups differ in language skills as a whole?", "هل تختلف المجموعات في مهارات اللغة ككل؟"],
+                  next: { kind: "manova", why: ["Multivariate analysis of variance (MANOVA) tests all the numbers at once, then each of them with a correction.", "تحليل التباين المتعدد (MANOVA) يختبر كل الأرقام معًا، ثم كل رقم وحده مع التصحيح."] },
+                },
+              ],
+            },
           },
           {
             text: ["An answer in words", "إجابة بالكلمات"],

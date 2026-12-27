@@ -505,7 +505,8 @@ fn answers_of_a_new_file_stand_in_their_own_order() {
     assert_eq!(numbered(&data, 1), own);
     // It is kept, so that the same numbers come back.
     let kept = data.summary.reading.expect("this is no ordinary reading");
-    assert_eq!(kept.answer_order, thesis_studio_core::order::LATEST);
+    // The first way that gives this order.
+    assert_eq!(kept.answer_order, 1);
     assert_eq!(numbered(&open(&ages, Some(kept)), 1), own);
 
     // Work from before has numbers by the alphabet, in its choices and in its results.

@@ -14,15 +14,20 @@ import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
 import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, raterWords } from "./ratersReport";
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
+import { manovaGroups } from "./manovaReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
+import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isClear, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
+import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
+import { ROUTE_ROWS, ROUTE_TABLES, describeRoutes, isModeratedMediation } from "./moderatedMediation";
+import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, productName } from "./plsModeratedReport";
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
@@ -34,6 +39,7 @@ import { getLook } from "../look";
 import { tableFigures } from "./tableFigures";
 import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
 
+import { BIAS_PAIRS, BIAS_TABLES, BIAS_TITLE, BIAS_WORDS, biasHeading, describeBias } from "./biasReport";
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, isOfPeople, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
@@ -73,6 +79,7 @@ const TITLES: Record<string, Pair> = {
   moderation: ["Moderation", "المتغير المعدِّل"],
   sem: SEM_TITLE,
   fairness: FAIR_TITLE,
+  method_bias: BIAS_TITLE,
   pls: ["Model of axes (PLS-SEM)", "نموذج المحاور (PLS-SEM)"],
   theories: ["Two theories", "مواجهة نظريتين"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
@@ -131,6 +138,7 @@ const TABLES: Record<string, Pair> = {
   prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
   ...SEM_TABLES,
   ...FAIR_TABLES,
+  ...BIAS_TABLES,
   pls_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
   pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
@@ -146,6 +154,8 @@ const TABLES: Record<string, Pair> = {
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   ...PLS_MORE_TABLES,
   ...PLS_DETAIL_TABLES,
+  ...MODERATED_TABLES,
+  ...ROUTE_TABLES,
   ...SHAKE_TABLES,
   ...FURTHER_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
@@ -162,10 +172,13 @@ const TABLES: Record<string, Pair> = {
   map_checks: ["Does the data agree with the map?", "هل تتفق البيانات مع الخريطة؟"],
 };
 
-/** Names of the bands that cut a scale into 3 or 5 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
+/** Names of the bands that cut a scale into 3 to 7 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
 const LEVELS: Record<number, Pair[]> = {
   3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
+  4: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  6: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
+  7: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["medium", "متوسط"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Where each level of agreement ends, one line for each scale of answers. */
 export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {
@@ -173,22 +186,24 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   return [...new Set(result.preparation.scores.map((s) => `${s.min},${s.max}`))].flatMap((range) => {
     const [min, max] = range.split(",").map(Number);
     const k = levelsOf(result, { min, max });
-    if (!LEVELS[k]) return [];
+    if (!LEVELS[k] || (!result.details?.levels && !byScaleRules(result) && ![3, 5].includes(k))) return [];
     return [LEVELS[k].map((pair, i) => `${pair[at]} ${ltr(`≤ ${(min + ((i + 1) * (max - min)) / k).toFixed(2)}`, locale)}`).join(locale === "ar" ? "، " : ", ")];
   });
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(BIAS_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "fornell_larcker_parts", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
+  ...MODERATED_WORDS,
   ...SIX_WORDS,
   ...CLASSIC_WORDS,
   ...DETAILS_WORDS,
   ...SEM_WORDS,
   ...FAIR_WORDS,
+  ...BIAS_WORDS,
   ...PLS_MORE_WORDS,
   ...PLS_DETAIL_WORDS,
   ...SHAKE_WORDS,
@@ -445,10 +460,23 @@ function pairWords(result: DataAnalysisResult, locale: Locale): Record<string, s
 
 /** The name of a row, as the report of this result shows it. */
 export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale, table = "") =>
-  moreRow(table, l, locale) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
+  (table === "pls_moderation" && l.names.length === 3 ? productName(l.names, locale) : moreRow(table, l, locale)) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
+  const report = sayLevelIn(reportOf(given, locale, all), given);
+  const percent = intervalPercent(given);
+  if (percent === 95) return report;
+  // A drawing is explained later, in words that do not know the result.
+  const levelled = (figures: ReportFigure[]) => figures.map((f) => (f.type === "forest" ? { ...f, percent } : f));
+  return {
+    ...report,
+    ...(report.figures && { figures: levelled(report.figures) }),
+    ...(report.more?.figures && { more: { ...report.more, figures: levelled(report.more.figures) } }),
+  };
+}
+
+function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): AnalysisReport {
   /** Numbers typed from a published study, not calculated from a file. */
   const typed = given.analysis === "published";
   // Groups of a published study read like groups of a file.
@@ -473,6 +501,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const heading = (t: { id: string }, l: ResultLabel) => {
     const fair = fairLabel(t.id, l, "column");
     if (fair) return L(fair);
+    const bias = biasHeading(t.id, l.key);
+    if (bias) return L(bias);
     const own = furtherLabel(result, t.id, l, "column", locale);
     if (own) return own;
     const detailWord = plsDetailHeading(t.id, l.key);
@@ -497,9 +527,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     if (fair) return L(fair);
     const own = classicRow(t.id, l, locale) ?? raterRow(t.id, l, locale) ?? moreRow(t.id, l, locale) ?? laterRow(t.id, l, locale) ?? surveyRow(result, t.id, l, locale) ?? strongerRow(result, t.id, l, locale) ?? furtherLabel(result, t.id, l, "row", locale);
     if (own) return own;
+    if (l.names.length === 3 && (t.id.startsWith("pls_moderation") || t.id === "interaction")) return productName(l.names, locale);
     if (l.names.length > 1 && isPrintedPair(t.id)) return l.names.join(" ↔ ");
-    if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
-    if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
+    if (l.names.length > 1 && (t.id === "indirect" || ROUTE_ROWS.includes(t.id) || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
+    if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id) || BIAS_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
     if (t.id === "route_contrasts") {
       const [a, b] = (routesOf(l.key) ?? []).map(route);
@@ -729,7 +760,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const figures: ReportFigure[] = [];
   const model = result.model;
 
-  if (result.analysis === "mediation" && model) {
+  const routesReport = describeRoutes(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
+  paragraphs.push(...routesReport.paragraphs);
+  figures.push(...routesReport.figures);
+  if (result.analysis === "mediation" && model && !isModeratedMediation(result)) {
     const t = find("indirect");
     // With many routes, one sentence for all the unclear ones: the table has each of them.
     const unclear = t?.rows.filter((row, i) => row.label.names.length > 0 && (at(t, i, "boot_low") ?? 0) <= 0 && (at(t, i, "boot_high") ?? 0) >= 0).length ?? 0;
@@ -868,6 +902,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
 
   const structure = result.structure;
+  const changing = describeModerated(result, { locale, label, num, pText });
   const semTools = { locale, pText, ltr: (s: string) => ltr(s, locale), format: formatNumber };
   if ((result.analysis === "pls" || result.analysis === "sem") && structure) {
     const sem = result.analysis === "sem";
@@ -910,7 +945,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       sayOver(over.filter((name) => !close.includes(name)));
     } else if (htmt) {
       const both = (names: string[]) => names.map(quote).join(locale === "ar" ? " و" : " and ");
-      const unsure = htmt.rows.flatMap((r, i) => ((at(htmt, i, "boot_high") ?? 0) > HIGH_HTMT ? [both(r.label.names)] : []));
+      // An interval that has a lower end alone goes on without an end.
+      const top = (i: number) => at(htmt, i, "boot_high") ?? (at(htmt, i, "boot_low") === null ? 0 : Infinity);
+      const unsure = htmt.rows.flatMap((r, i) => (top(i) > HIGH_HTMT ? [both(r.label.names)] : []));
       // Fornell and Larcker: an axis shares more with its own items than with any other axis.
       const square = find("fornell_larcker");
       const own = (square?.rows ?? []).map((r, i) => at(square, i, r.label.key) ?? Infinity);
@@ -964,7 +1001,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p"), low: at(direct, i, "boot_low"), high: at(direct, i, "boot_high") })) ?? [];
     // The errors of maximum likelihood are too small when the answers are not normal. The interval from
     // repeated samples does not suffer from that, so it decides wherever there is one.
-    const bySamples = (a: (typeof arrows)[number]) => sem && a.low !== null && a.high !== null;
+    const bySamples = (a: (typeof arrows)[number]) => sem && intervalDecides(result) && a.low !== null && a.high !== null;
     const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
     const route = (names: string[]) => (locale === "ar" ? "\u200f" : "\u200e") + names.join(arrow);
     const many = clear.length > 8;
@@ -990,13 +1027,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
       say(e, r);
     }
+    paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
-    const found = indirect?.rows.filter((_, i) => (at(indirect, i, "boot_low") ?? 0) > 0 || (at(indirect, i, "boot_high") ?? 0) < 0) ?? [];
+    // PLS-SEM has a p for each route, and it decides when the interval has another level.
+    const chance = (key: string) => (sem ? null : chanceIn(result, "pls_indirect_boot", key));
+    const byChance = !intervalDecides(result) && indirect?.rows.some((r) => chance(r.label.key) !== null);
+    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(r.label.key))) ?? [];
     if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
-        `Indirect routes whose 95% interval does not include zero: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
-        `مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
+        `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
+        `${byChance ? "مسارات غير مباشرة قيمتها الاحتمالية أقل من \u200e.05\u200e" : "مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر"}: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
       );
     } else if (indirect?.rows.some((_, i) => at(indirect, i, "boot_low") !== null)) {
       say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));
@@ -1024,16 +1065,25 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
         return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
       }),
+      ...(outer.moderations.length > 0 && {
+        moderations: outer.moderations.map(([from, by, to]) => {
+          const changes = find("pls_moderation");
+          const i = changes?.rows.findIndex((r) => r.label.key === [from, by, to].map((n) => outer.keys[n]).join("|")) ?? -1;
+          return { from, by, to, text: i < 0 ? "" : formatNumber("b", at(changes, i, "b")), clear: (at(changes, i, "p") ?? 1) < 0.05 };
+        }),
+      }),
     });
   }
 
+  figures.push(...changing.figures);
   const plsMore = describePlsMore(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...plsMore.paragraphs);
   figures.push(...plsMore.figures);
   const predicted = describePredict(result, { locale, label, num, pText });
   paragraphs.push(...predicted.paragraphs);
   const fair = describeFair(result, semTools);
-  paragraphs.push(...fair.paragraphs);
+  const bias = describeBias(result, semTools);
+  paragraphs.push(...fair.paragraphs, ...bias.paragraphs);
   const further = describeFurther(result, { locale, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...further.paragraphs);
   figures.push(...further.figures);
@@ -1119,13 +1169,15 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `عندما يكون «${question.factor}» ${arTo} بدلًا من ${arFrom}${alike ? "، مع تساوي باقي العوامل" : ""}، يكون المتوسط المتوقع لـ«${outcome}» ${b < 0 ? "أقل" : "أعلى"} بمقدار ${size} (فترة الثقة 95% للفرق: ${interval[1]}).`,
     );
     say(`The expected average is ${before} at ${from}, and ${after} at ${to}.`, `المتوسط المتوقع عند ${arFrom} هو ${before}، وعند ${arTo} هو ${after}.`);
-    if (low <= 0 && high >= 0) {
-      say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
+    const sure = isClear(result, low, high, at(answer, 0, "p"));
+    if (!sure) {
+      if (intervalDecides(result)) say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
+      else say("p is not below .05, so there may be no difference, or one in the other direction.", "القيمة الاحتمالية ليست أقل من \u200e.05\u200e، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
     }
     const limit = question.matters;
     if (limit !== null) {
       const l = ltr(String(limit), locale);
-      if (low >= limit || high <= -limit) {
+      if (sure && (low >= limit || high <= -limit)) {
         say(`The difference matters: the whole interval is beyond ${l}, the smallest difference you care about.`, `الفرق مهم: فترة الثقة كلها أكبر من ${l}، وهو أصغر فرق يهمك.`);
       } else if (low > -limit && high < limit) {
         say(`The difference is too small to matter: the whole interval is within ${l}, the smallest difference you care about.`, `الفرق أصغر من أن يهمك: فترة الثقة كلها أقل من ${l}، وهو أصغر فرق يهمك.`);
@@ -1209,6 +1261,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ...TEST_NOTES,
     ...PLS_MORE_NOTES,
     ...PREDICT_NOTES,
+    ...MODERATED_NOTES,
     ...FURTHER_NOTES,
     file_weight: (x) => [
       `SPSS saved this file with a weight, the column “${x}”: a row there can stand for more than one person. This result counts every row once, so its numbers differ from those of SPSS.`,
@@ -1238,6 +1291,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
+    means_filled: (x) => [
+      `Missing answers that got the mean of their column: ${x}. This keeps these people, but the answers look closer together than they are, so relationships can come out weaker and p-values too small.`,
+      `عدد الإجابات الناقصة التي أخذت متوسط عمودها: ${ltr(x, locale)}. وبذلك يبقى هؤلاء الأشخاص في الحساب، لكن الإجابات تبدو أقرب إلى بعضها من حقيقتها، فقد تظهر العلاقات أضعف والقيم الاحتمالية أصغر مما يجب.`,
+    ],
+    many_filled: (x) => [
+      `More than 5% of the answers in one column were filled with its mean: ${x}. That is too many for this way. Compare with the result without these people${result.analysis === "regression" ? ", or use the regression that fills missing answers many times" : ""}.`,
+      `أُكمل أكثر من 5% من إجابات أحد الأعمدة بمتوسطه: ${x}. وهذا كثير على هذه الطريقة. قارن بالنتيجة بعد استبعاد هؤلاء الأشخاص${result.analysis === "regression" ? "، أو استخدم الانحدار الذي يكمل الإجابات الناقصة مرات كثيرة" : ""}.`,
+    ],
     most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
     far_value: (x) => [`This value is very far from all the others: ${x}. Check it in your file, because one such value can change the whole result.`, `هذه القيمة بعيدة جدًا عن كل القيم الأخرى: ${x}. راجعها في ملفك، لأن قيمة واحدة كهذه يمكن أن تغيّر النتيجة كلها.`],
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
@@ -1284,6 +1345,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `Two of the groups hardly share any values here: ${x}. The adjusted averages compare people at a value that hardly anyone in both groups has, so they rest on a guess and not on the answers.`,
       `توجد مجموعتان لا تكادان تشتركان في أي قيم هنا: ${x}. المتوسطات المعدلة تقارن أشخاصًا عند قيمة لا يكاد يوجد عندها أحد من المجموعتين، فهي تقوم على التقدير وليس على الإجابات.`,
     ],
+    ...(result.analysis === "manova" && {
+      groups_apart: (x: string): Pair => [
+        `Two of the groups hardly share any values here: ${x}. Holding it constant then compares people at a value that hardly anyone in both groups has, so the result rests on a guess and not on the answers.`,
+        `توجد مجموعتان لا تكادان تشتركان في أي قيم هنا: ${x}. وتثبيته يقارن أشخاصًا عند قيمة لا يكاد يوجد عندها أحد من المجموعتين، فالنتيجة تقوم على التقدير وليس على الإجابات.`,
+      ],
+    }),
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -1350,7 +1417,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
     const whole = t.columns.map((c, i) => ANSWERS.has(c.format) && t.rows.every((r) => r.cells[i] === null || Number.isInteger(r.cells[i])));
-    const subject = t.subject ? `: ${label(t.subject)}` : "";
+    const subject = t.subject ? `: ${t.id === "pls_slopes" ? productName(t.subject.names, locale) : label(t.subject)}` : "";
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
     const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
@@ -1428,6 +1495,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
   ];
+  if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
     const many = L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
@@ -1452,7 +1520,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     );
   }
   cautions.push(...semLimits(result, semTools));
-  for (const part of [fair, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
+  for (const part of [fair, bias, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
   // Sizes that cannot be below 0, beside the test that they belong to.
@@ -1477,7 +1545,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
   const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
     t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
-  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high")) {
+  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
     footnotes.push(
       L([
         "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",
@@ -1565,12 +1633,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const [[samples], [seed]] = ["boot_samples", "boot_seed"].map(noteNames);
     footnotes.push(
       L([
-        "Method: PLS-SEM with path weighting, on standardised items.",
-        "الطريقة: النمذجة بالمربعات الصغرى الجزئية (PLS-SEM) بمخطط أوزان المسار (Path weighting)، على فقرات معيارية.",
+        `Method: PLS-SEM with ${schemeOf(result)[0]}, on standardised items.`,
+        `الطريقة: النمذجة بالمربعات الصغرى الجزئية (PLS-SEM) ب${schemeOf(result)[1]}، على فقرات معيارية.`,
       ]),
       L([
-        `Standard errors and intervals: percentile bootstrap, ${samples} samples, seed ${seed}. t is the value divided by its standard error, and p uses the normal curve.`,
-        `الخطأ المعياري وفترات الثقة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
+        `Standard errors and intervals: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. t is the value divided by its standard error, and p uses the normal curve.`,
+        `الخطأ المعياري وفترات الثقة بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
       ]),
     );
     const lost = leftOutSamples(result, (s) => ltr(s, locale));
@@ -1613,7 +1681,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes, ...bias.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
   if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
@@ -1622,13 +1690,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       const [seed] = noteNames("boot_seed");
       footnotes.push(
         L([
-          `Standard errors and intervals of the indirect relationships: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
-          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+          `Standard errors and intervals of the indirect relationships: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
         ]),
       );
       const lost = leftOutSamples(result, (s) => ltr(s, locale), [", usually because a group is very small", "، والسبب في العادة أن إحدى المجموعات صغيرة جدًا"]);
       if (lost) footnotes.push(L(lost));
-      footnotes.push(
+      if (!isModeratedMediation(result) || find("effects")) footnotes.push(
         noteNames("partly_standardised").length > 0
           ? L(["Standardised values: in standard deviations of the result, because the factor has only two values.", "القيم المعيارية بوحدة الانحراف المعياري للنتيجة، لأن العامل له قيمتان فقط."])
           : L(["Standardised values: in standard deviations of the factor and the result.", "القيم المعيارية بوحدة الانحراف المعياري للعامل والنتيجة."]),
@@ -1807,14 +1875,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     : map
       ? [map.nodes[map.focal].name, outcome].join(comma)
       : model
-    ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
+    ? [model.focal, ...model.mediators, ...(model.moderator ? [model.moderator] : []), outcome].join(comma)
     : result.analysis === "shake" && result.shake
       ? shakeAbout(result).join(comma)
     : scale?.name
       ? scale.name
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
-      : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
+      : [result.outcome, result.analysis === "manova" ? manovaGroups(result).join(" × ") : question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : (!typed && pairedTitle(result)) || TITLES[typed ? "published" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : apartName(result);
   const facts: [string, string][] = [
@@ -1825,9 +1893,15 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   ];
   const judged = inSpssOrder(result).some((t) => t.columns.some((c) => PROBABILITIES.has(c.format)) || t.rows.some((r) => PROBABILITIES.has(r.format ?? "")));
   const intervals = [...new Set(tables.flatMap((t) => [...t.headers, ...t.rows.map((r) => r[0])].flatMap((h) => /فترة الثقة (\d+%)|(\d+%) CI/.exec(h)?.slice(1).filter(Boolean) ?? [])))];
+  const [[drawnTimes], [drawnFrom]] = ["boot_samples", "boot_seed"].map(noteNames);
   const how: [string, string][] = [
-    ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
-    ...(intervals.length > 0 ? [[L(["Confidence intervals", "فترات الثقة"]), intervals.map((x) => ltr(x, locale)).join(comma)] as [string, string]] : []),
+    ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(result.details?.oneSided ? ["0.05, one-sided", "0.05 من طرف واحد"] : ["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
+    ...(intervals.length > 0 ? [[L(["Confidence intervals", "فترات الثقة"]), intervals.map((x) => ltr(x === "95%" ? `${intervalPercent(result)}%` : x, locale)).join(comma)] as [string, string]] : []),
+    ...(drawnTimes && ["mediation", "pls", "sem"].includes(result.analysis)
+      ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
+      : []),
+    ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
+    ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,
     ...(typed || !hash ? [] : [[L(["Fingerprint of the file", "بصمة الملف"]), ltr(hash, locale)] as [string, string]]),
   ];

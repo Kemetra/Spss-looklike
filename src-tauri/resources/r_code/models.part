@@ -15,7 +15,7 @@ estimate <- function(fit, weights) {
   use <- names(weights)
   b <- sum(weights * fit$b[use])
   se <- sqrt(sum(weights * (fit$V[use, use, drop = FALSE] %*% weights)))
-  half <- qt(0.975, fit$df) * se
+  half <- qt(ENDS[[2]], fit$df) * se
   data.frame(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), fit$df), ci_low = b - half, ci_high = b + half)
 }
 coefficient_table <- function(fit) do.call(rbind, lapply(setNames(names(fit$b), names(fit$b)), function(term) estimate(fit, setNames(1, term))))

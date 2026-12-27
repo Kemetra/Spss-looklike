@@ -1,6 +1,8 @@
+import { sayLevelIn } from "./chosenSettings";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { formatNumber, formatP, rowName } from "./analysisReport";
+import { manovaTerms } from "./manovaReport";
 
 /** Where the main numbers of each result are: the value, and what tells whether it is clear. */
 const MAIN: { table: string; value: string; p?: string[]; interval?: [string, string]; only?: string[]; not?: string[] }[] = [
@@ -10,10 +12,13 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "repeated_pairs", value: "diff", p: ["p_holm", "p"] },
   { table: "correlation_pairs", value: "r", p: ["p_holm", "p"] },
   { table: "indirect", value: "b", interval: ["boot_low", "boot_high"] },
+  { table: "mediation_index", value: "b", interval: ["boot_low", "boot_high"] },
+  { table: "indirect_change", value: "b", interval: ["boot_low", "boot_high"] },
   { table: "interaction", value: "r2_change", p: ["p"] },
   { table: "agreement_lines", value: "b", p: ["p"] },
   { table: "turning_point", value: "value", p: ["p"] },
   { table: "pls_paths", value: "b", p: ["p"] },
+  { table: "pls_moderation", value: "b", p: ["p"] },
   { table: "map_effect", value: "b", p: ["p"], only: ["held"] },
   { table: "importance", value: "share_percent", not: ["together"] },
   { table: "logit_coefficients", value: "b", p: ["p"], not: ["constant"] },
@@ -21,6 +26,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "outcome_tests", value: "diff", p: ["p_holm"] },
   { table: "outcome_tests", value: "f", p: ["p_holm"] },
   { table: "outcome_relations", value: "r", p: ["p_holm"] },
+  { table: "manova_tests", value: "f", p: ["p"] },
   { table: "mixed_differences", value: "diff", p: ["p_holm"] },
   { table: "mixed_tests", value: "f", p: ["p"], only: ["times_groups", "times_groups_greenhouse_geisser"] },
   { table: "block_steps", value: "r2_added", p: ["p_change"] },
@@ -79,13 +85,21 @@ function mainRows(result: DataAnalysisResult, locale: "ar" | "en"): Row[] {
   // Rank and category tests: the first number of the test and its p-value.
   const other = result.tables.find((t) => column(t, ["p"]) > 0);
   const main = known[0] ?? (other && { table: other.id, value: other.columns[0].key, p: ["p"] });
-  const t = main && result.tables.find((x) => x.id === main.table);
-  if (!main || !t) return [];
+  // The change of an arrow is a conclusion of its own, beside the arrows.
+  const beside = known.filter((m) => m.table === "pls_moderation" && m !== main);
+  return [...(main ? [main] : []), ...beside].flatMap((m) => rowsOf(result, m, locale));
+}
+
+function rowsOf(result: DataAnalysisResult, main: (typeof MAIN)[number], locale: "ar" | "en"): Row[] {
+  const t = result.tables.find((x) => x.id === main.table);
+  if (!t) return [];
   const [at, p] = [column(t, [main.value]), main.p ? column(t, main.p) : -1];
   const ends = main.interval?.map((k) => column(t, [k])) ?? [];
+  // Several tests stand for one question here, and the text follows one of them.
+  const deciding = t.id === "manova_tests" ? new Set(manovaTerms(result).flatMap((x) => (x.held ? [] : [t.rows[x.lead].label.key]))) : null;
   return t.rows.flatMap((r) => {
     const value = r.cells[at];
-    if (value === null || value === undefined || (main.only && !main.only.includes(r.label.key)) || main.not?.includes(r.label.key)) return [];
+    if (value === null || value === undefined || (main.only && !main.only.includes(r.label.key)) || main.not?.includes(r.label.key) || (deciding && !deciding.has(r.label.key))) return [];
     const [low, high] = ends.map((i) => r.cells[i] ?? null);
     const interval = typeof low === "number" && typeof high === "number" ? ([low, high] as [number, number]) : null;
     const chance = p >= 0 ? (r.cells[p] ?? null) : null;
@@ -93,7 +107,7 @@ function mainRows(result: DataAnalysisResult, locale: "ar" | "en"): Row[] {
       {
         // Codes of groups can change when a group has nobody left, but their names cannot.
         id: r.label.names.length > 0 ? r.label.names.join("|") : r.label.key,
-        name: main.only && result.outcome ? result.outcome : rowName(result, r.label, locale, t.id),
+        name: deciding ? r.label.names.join(" × ") : main.only && result.outcome ? result.outcome : rowName(result, r.label, locale, t.id),
         format: main.value, value, p: chance, interval,
         clear: interval ? interval[0] > 0 || interval[1] < 0 : chance === null ? null : chance < 0.05,
       },
@@ -121,7 +135,7 @@ export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult,
   const numbers = (r?: Row) => [r?.value ?? null, ...(tested ? [r?.interval ? null : (r?.p ?? null), null] : [])];
   const chance = rows[0].before.interval ? t.interval : locale === "ar" ? "القيمة الاحتمالية" : "p";
   const heads = (who: string) => [who, ...(tested ? [chance, t.verdict] : [])];
-  return {
+  const compared: AnalysisReport = {
     ...report,
     paragraphs: [
       ...(tested ? [changed.length === 0 ? t.same : t.changed(changed.map((r) => r.before.name).join(locale === "ar" ? "، " : ", "))] : []),
@@ -136,4 +150,5 @@ export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult,
       },
     ],
   };
+  return sayLevelIn(compared, all);
 }

@@ -5,7 +5,7 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 600 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 141,194 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 177,516 numbers of the app agree with the other side. The app itself uses none of these programs.
 
 **How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
@@ -20,12 +20,14 @@ Two kinds of comparison stand behind each row:
 | `correlation` | PASS | 2 printed SPSS or PROCESS output, 6 Python | 4,320 (stats, psych) |
 | `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
-| `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire` | 1,624 (by hand) |
-| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python | 4,280 (stats, sandwich) |
+| `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire`, `scales_of_four_and_seven_answers`; `scale_points_tests` | 1,624 (by hand) |
+| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 15,945 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
-| `pls` | PASS | 18 Python | 12,730 (plspm, semTools; axes made of axes, samples, hidden people and groups by hand, same draws) |
+| `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 14,194 (plspm, semTools; axes made of axes, moderators, samples, hidden people and groups by hand, same draws) |
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 6,542 (lavaan, semTools) |
 | `fairness` | PASS | 21 Python | 3,267 (lavaan) |
+| `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
+| `method_bias` | PASS | `method_bias_tests` | 883 (stats, by hand) |
 | `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
 | `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,045 (stats, car, effectsize, coin) |
 | `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 3,562 (stats, vcd) |
@@ -124,6 +126,7 @@ At least one column of each of these tables has no stored value and no counterpa
 
 - **Repaired:** the covariance model (`sem`) gave no result at all on 5 of the 40 files, all with few people. The repeated samples without a solution were searched for so long that the limit of five minutes passed. The same files now give their result with intervals, and the page says how many samples had no solution.
 - **Repaired:** PLS-SEM with fewer people than items showed a chi-square of some hundreds, an NFI and a d_G that were only what rounding leaves. They are missing now.
+- **Repaired:** HTMT (`pls`) could stop the analysis, or show an average and a standard error of many thousands, when the items of an axis had no correlation at all in one of the bootstrap samples. Such a sample now counts among the highest, and the average and the standard error are missing.
 - **Repaired:** hidden groups (`profiles`). Only the 12 most promising of 60 starts were followed to the end, so a better split was missed when a group was very small, and often when the questions had a few answers. The search now goes on in further rounds and is settled to more digits. Results that were saved keep their numbers; the same analysis can give other groups when it is run again.
 - **Repaired:** omega (`steadiness`) was missing for 15 to 18 of 100 good scales of three items, and its interval for more, because the search gave up. It now ends at the exact solution.
 - **Repaired:** the assistant's number check let three kinds of invented numbers pass unmarked (see `crates/ai/src/numbers.rs`).
@@ -191,7 +194,9 @@ So the intervals hold: with many lost samples they are, if anything, a little to
 
 ## Do the intervals of the effect sizes hold what they promise?
 
-Every effect size of the tests has a 95% interval. For the rank tests no one formula is agreed on, so the choice was made by counting: 2,000 made-up files for each of 81 cases, most of them answers from 1 to 5 with many ties, from 10 people upwards. `scripts/compare_with_r/effect_intervals.R` repeats it (some minutes).
+In `pls`, `regression` and `find_factors` a person can choose the mean of a column in the place of its missing answers. `fill_means_tests` holds every number against a file in which those means stand already. It is never the default, the result says how many answers were filled, and it warns above 5% of a column.
+
+Every effect size of the tests has an interval, of 95% unless the person sets another level (`usual_settings_tests`, `level_everywhere_tests`). For the rank tests no one formula is agreed on, so the choice was made by counting: 2,000 made-up files for each of 81 cases, most of them answers from 1 to 5 with many ties, from 10 people upwards. `scripts/compare_with_r/effect_intervals.R` repeats it (some minutes).
 
 | Effect size | How the interval is worked out | Share of intervals that hold the truth, lowest and highest case |
 |---|---|---|

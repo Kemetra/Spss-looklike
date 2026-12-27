@@ -37,14 +37,18 @@ type Point = readonly [x: number, y: number];
 const BOX = { w: 164, h: 58 };
 
 /** Centres of the boxes: the factor, the mediators in their order, the result. Read from the left. */
-function placeBoxes({ mediators, serial }: PathModel, wide: number): { at: Point[]; height: number } {
+function placeBoxes({ mediators, serial, moderator }: PathModel, wide: number): { at: Point[]; height: number } {
   const k = mediators.length;
   const [left, right] = [BOX.w / 2 + 2, wide - BOX.w / 2 - 2];
   if (!serial) {
     // One above another, over the direct arrow.
     const at = mediators.map((_, i): Point => [wide / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
-    const base = k * (BOX.h + 26) + BOX.h;
-    return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
+    const only = moderator?.arrows.length === 1 ? moderator.arrows[0] : undefined;
+    const over = only === "first" || only === "last";
+    const base = k * (BOX.h + 26) + BOX.h + (over ? 40 : 0);
+    // What changes one end of the route stands over that end, and otherwise under the direct arrow.
+    const by: Point[] = !moderator ? [] : over ? [[only === "first" ? left : right, BOX.h / 2 + 2]] : [[wide / 2, base + BOX.h + 44]];
+    return { at: [[left, base], ...at, [right, base], ...by], height: (moderator && !over ? base + BOX.h + 44 : base) + BOX.h / 2 + 4 };
   }
   // On an arc: a straight line between two of its points never runs through a third one.
   const top = BOX.h / 2 + 2;
@@ -75,7 +79,7 @@ function placeNumbers(boxes: Point[], arrows: { from: number; to: number }[]): P
 }
 
 /** Boxes and arrows of a mediation model. Without `paths` it shows only what will be estimated. */
-export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; label: string }> = ({ model, paths, label }) => {
+export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; changes?: Paths["changes"]; label: string }> = ({ model, paths, changes, label }) => {
   const { locale } = useI18n();
   const id = useId();
   // Between two boxes stays room for an arrow and its number.
@@ -83,14 +87,32 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
   const { at, height } = placeBoxes(model, wide);
   // Arabic reads the model from the right.
   const boxes = at.map(([x, y]): Point => [locale === "ar" ? wide - x : x, y]);
-  const last = boxes.length - 1;
-  const names = [model.focal, ...model.mediators, model.outcome];
+  const last = model.mediators.length + 1;
+  const names = [model.focal, ...model.mediators, model.outcome, ...(model.moderator ? [model.moderator.name] : [])];
   const all =
     paths ??
-    boxes.flatMap((_, to) =>
+    boxes.slice(0, last + 1).flatMap((_, to) =>
       Array.from({ length: to === last || model.serial ? to : Math.min(to, 1) }, (_, from) => ({ from, to, text: "", clear: true })),
     );
-  const numbers = placeNumbers(boxes, all);
+  const kindOf = (from: number, to: number) => (from > 0 ? "last" : to === last ? "direct" : "first");
+  /** Where the moderator meets an arrow, as a share of its length, and where the number of that arrow stands instead of the middle. */
+  const meets = (a: { from: number; to: number }) => (kindOf(a.from, a.to) === "direct" ? [0.38, 0.56] : [0.26, 0.68]);
+  const isChanged = (a: { from: number; to: number }) => model.moderator?.arrows.includes(kindOf(a.from, a.to)) ?? false;
+  const bent = (changes ?? all.filter(isChanged)).map((a) => {
+    const [p, q] = [edge(boxes[a.from], boxes[a.to], 2), edge(boxes[a.to], boxes[a.from], 3)];
+    const [share] = meets(a);
+    const end: Point = [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share];
+    const start = edge(boxes[last + 1], end, 2);
+    const middle: Point = [start[0] + (end[0] - start[0]) * 0.32, start[1] + (end[1] - start[1]) * 0.32];
+    return { ...a, start, end, middle };
+  });
+  const free = placeNumbers(boxes, all);
+  const numbers = all.map((a, i): Point => {
+    if (!isChanged(a)) return free[i];
+    const [p, q] = [edge(boxes[a.from], boxes[a.to], 2), edge(boxes[a.to], boxes[a.from], 3)];
+    const share = meets(a)[1];
+    return [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share];
+  });
   return (
     <svg className="path-diagram" viewBox={`0 0 ${wide} ${height}`} role="img" aria-label={label}>
       <defs>
@@ -112,6 +134,16 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
             </text>
           ),
       )}
+      {bent.map(({ from, to, start, end, middle, clear, text }) => (
+        <g key={`by-${from}-${to}`}>
+          <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="var(--accent)" strokeWidth={1.25} strokeDasharray={!changes || clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+          {changes && text && (
+            <text className="path-number" x={middle[0]} y={middle[1] + 5} direction="ltr">
+              {text}
+            </text>
+          )}
+        </g>
+      ))}
       {boxes.map(([x, y], i) => (
         <g key={i} className="path-box">
           <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={10} />
@@ -736,12 +768,12 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
 const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
     case "paths":
-      return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+      return <PathDiagram model={figure.model} paths={figure.paths} changes={figure.changes} label={figure.caption} />;
     case "measurement":
       return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} onPage={figure.onPage} label={figure.caption} />;
     case "structure":
-      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} label={figure.caption} />;
-      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} wide={figure.wide} label={figure.caption} />;
+      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} moderations={figure.moderations} label={figure.caption} />;
+      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} moderations={figure.moderations} wide={figure.wide} label={figure.caption} />;
     case "map":
       return <DiagramCanvas nodes={figure.nodes} arrows={figure.arrows} label={figure.caption} />;
     case "shares":

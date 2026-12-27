@@ -28,7 +28,7 @@ published_model <- function(data) {
 
   one <- joint_table(R, n, p, pairs)
   if (is.null(one)) fail("tables_do_not_fit")
-  z <- qnorm(0.975)
+  z <- qnorm(ENDS[[2L]])
   for (i in seq_len(k)) put("joint_studies", paste0("study", i), n = n[[i]], given = sum(!is.na(R[i, ])))
   se <- sqrt(diag(one$V))
   for (i in seq_len(nrow(pairs))) {

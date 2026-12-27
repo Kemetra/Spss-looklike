@@ -1,13 +1,14 @@
 # Thesis Studio: structural models of constructs measured by several items (PLS-SEM). Read by
 # analyze_data.R, which defines put(), note(), fail() and the other helpers, and describes the
-# contract with the app. Uses BOOT_SEED, boot_samples() and warn_about_sample() of models.R.
+# contract with the app. Uses BOOT_SEED, INSEPARABLE, boot_samples() and warn_about_sample() of models.R.
 #
 # Written from the published algorithm: Lohmoeller (1989), "Latent Variable Path Modeling with
-# Partial Least Squares", with the path weighting scheme and standardised columns, and from the
+# Partial Least Squares", with the path weighting scheme (or the factor scheme) and standardised columns, and from the
 # published formulas of each quality measure (named where they are used).
 #
-# Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3
+# Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3  scheme=factor
 #          parts_C3=C1,C2 (an axis made of axes; see pls_parts.R)
+#          moderations=C1:C2:C3 (C2 changes the arrow from C1 to C3; see pls_moderated.R)
 
 PLS_TOLERANCE <- 1e-7
 PLS_ROUNDS <- 3000L
@@ -72,11 +73,14 @@ pls_weights <- function(R, m, seen = NULL) {
     RW <- RW / size
     if (!is.null(seen)) seen(W)
     results <- t(m$P)
+    by_factor <- identical(opts[["scheme"]], "factor")
     for (round in seq_len(PLS_ROUNDS)) {
       C <- crossprod(W, RW)
-      # Path weighting: results count by their correlation, causes by their regression slopes.
+      # Path weighting: results count by their correlation, causes by their regression slopes. In the factor
+      # scheme both count by their correlation.
       E <- results * C
-      for (l in m$explained) {
+      if (by_factor) E <- E + m$P * C
+      else for (l in m$explained) {
         from <- m$causes[[l]]
         E[from, l] <- if (length(from) == 1L) C[from, l] / C[from, from] else solve.default(C[from, from], C[from, l])
       }
@@ -139,6 +143,8 @@ pls_htmt <- function(R, m) {
   sums <- crossprod(m$member, A %*% m$member)
   size <- colSums(m$member)
   within <- ifelse(size > 1, (diag(sums) - size) / (size * pmax(size - 1, 1)), 1)
+  # Items without any correlation leave nothing to divide by, and what rounding makes of it is nothing too.
+  within[within < 1e-12] <- 0
   sums / outer(size, size) / sqrt(outer(within, within))
 }
 
@@ -162,12 +168,22 @@ pls_htmt2 <- function(R, m) {
   ratio
 }
 
+# The interval of an HTMT. A sample whose items do not hang together at all has an endless one, which counts among the
+# highest; only a sample with nothing to divide either way lacks it.
+finite_or_na <- function(x) if (is.finite(x)) x else NA_real_
+htmt_interval <- function(value, x) {
+  x <- x[!is.na(x)]
+  if (!is.finite(value) || length(x) < 2L) return(list(boot_se = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
+  ends <- boot_ends(x, value)
+  list(boot_se = finite_or_na(sd(x)), boot_low = finite_or_na(ends[[1L]]), boot_high = finite_or_na(ends[[2L]]))
+}
+
 # The interval of an HTMT2. Some samples can lack it, see above; when more than half do, there is none.
 htmt2_interval <- function(value, x) {
   drawn <- length(x)
   x <- x[is.finite(x)]
   if (is.na(value) || length(x) < max(2, drawn / 2)) return(list(boot_se = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
-  ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+  ci <- boot_ends(x, value)
   list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
 }
 
@@ -188,7 +204,7 @@ pls <- function(data) {
   made <- pls_made_of_axes()
   m <- if (is.null(made)) read_pls_model() else made$above
   keys <- rownames((if (is.null(made)) m else made$below)$member)
-  data <- complete_rows(data[c(keys, opts[["group"]])])
+  data <- complete_or_means(data[c(keys, opts[["group"]])], opts[["group"]])
   group <- if (!is.null(opts[["group"]])) data[[opts[["group"]]]]
   data <- data[keys]
   n <- nrow(data)
@@ -212,6 +228,17 @@ pls <- function(data) {
   check_made_up(R, m, n)
   s <- pls_solve(R, m)
   if (is.null(s)) fail("no_solution")
+  moderated <- pls_moderations(m)
+  if (!is.null(moderated)) {
+    if (n <= max(colSums(m$P) + tabulate(moderated[, 3L], length(m$lv))) + 1L) fail("too_few_rows")
+    scores <- X %*% s$W
+    places <- pls_places(m, scores, data, moderated)
+    s <- pls_moderate(s, m, scores, moderated)
+    if (is.null(s)) fail("no_interaction")
+    slopes <- pls_slopes(s, m, moderated, places, scores)
+    # The samples need the scores of these axes only.
+    needed <- unique(c(m$lv[moderated], m$lv[unlist(m$causes[m$lv[moderated[, 3L]]])]))
+  }
   if (any(1 - s$r2 < 1e-10)) fail("perfect_fit")
 
   arrows <- which(m$P == 1, arr.ind = TRUE)
@@ -245,7 +272,7 @@ pls <- function(data) {
   results <- m$lv[arrows[, 2L]]
 
   # One long vector for each sample, in the order of these pieces.
-  pieces <- function(s, R) {
+  pieces <- function(s, R, slopes) {
     list(
       paths = s$B[arrows], loadings = s$L[inside], weights = s$W[inside],
       routes = vapply(all_routes, function(r) route_product(s$B, r), 0),
@@ -254,7 +281,8 @@ pls <- function(data) {
       # Cohen's f2: the R2 that is lost without an arrow, over what stays unexplained.
       f2 = s$B[arrows]^2 / s$vif[arrows] / (1 - unname(s$r2[results])),
       quality = pls_qualities(R, s, m)[, measured, drop = FALSE][by_measure],
-      joined = s$C[all_pairs], vif = s$vif[arrows], item_vif = pls_item_vif(R, m, inside)
+      joined = s$C[all_pairs], vif = s$vif[arrows], item_vif = pls_item_vif(R, m, inside),
+      products = s$products$b, slopes = slopes
     )
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
@@ -263,6 +291,8 @@ pls <- function(data) {
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   drawn <- vector("list", FIT_SAMPLES)
+  turned <- NULL
+  inseparable <- 0L
   inner <- if (!is.null(up)) vector("list", samples)
   for (i in seq_len(samples)) {
     D <- given[sample.int(n, n, replace = TRUE), , drop = FALSE]
@@ -278,19 +308,36 @@ pls <- function(data) {
       if (is.null(raised)) next
       S <- raised$R
     }
+    # The first step gave the weights of `s`, so the signs agree with it.
     b <- pls_solve(S, m, s$W)
     if (is.null(b)) next
-    found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
+    if (!is.null(moderated)) {
+      to <- b$W[, needed, drop = FALSE]
+      if (!is.null(up)) to <- raised$to %*% to
+      to <- to / (spread * sqrt(n / (n - 1)))
+      Z <- D %*% to
+      Z <- Z - rep(colSums(middle * to), each = n)
+      b <- pls_moderate(b, m, Z, moderated)
+      if (is.null(b)) {
+        inseparable <- inseparable + 1L
+        next
+      }
+      turned <- pls_slopes(b, m, moderated, places, Z)
+    }
+    found[[i]] <- unlist(pieces(b, S, turned), use.names = FALSE)
     if (!is.null(up)) inner[[i]] <- raised$pieces
   }
   boot <- do.call(rbind, found)
+  # Samples without an interaction are those that lost the few people who show it. The samples that are left all rest on
+  # the same few answers, so their spread is far too small: with three such people, 16 of 100 tests find what is not there.
+  if (inseparable > INSEPARABLE * samples) fail("no_interaction")
   if (NROW(boot) < samples / 2) fail("too_few_rows")
-  whole <- pieces(s, R)
+  whole <- pieces(s, R, if (!is.null(moderated)) slopes)
   piece_of <- rep(names(whole), lengths(whole))
   sampled <- lapply(setNames(nm = names(whole)), function(p) boot[, piece_of == p, drop = FALSE])
   interval <- function(piece, i) {
     x <- sampled[[piece]][, i]
-    ci <- quantile(x, c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(x, whole[[piece]][[i]])
     list(boot_se = sd(x), boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # t and p of the usual kind: the value over its standard error, read from the normal curve.
@@ -300,7 +347,7 @@ pls <- function(data) {
     t <- b / ci$boot_se
     # Something fixed at 1, such as the loading of a single item, has nothing to test.
     if (ci$boot_se < 1e-10) return(list(boot_se = NA_real_, t = NA_real_, p = NA_real_, boot_low = NA_real_, boot_high = NA_real_))
-    list(boot_se = ci$boot_se, t = t, p = 2 * pnorm(-abs(t)), boot_low = ci$boot_low, boot_high = ci$boot_high)
+    list(boot_se = ci$boot_se, t = t, p = SIDES * pnorm(-abs(t)), boot_low = ci$boot_low, boot_high = ci$boot_high)
   }
   ref <- function(...) paste(m$lv[c(...)], collapse = "|")
 
@@ -341,7 +388,7 @@ pls <- function(data) {
       do.call(put, c(list("fornell_larcker", shown[[i]]), row))
     }
     for (i in seq_len(nrow(pairs))) {
-      do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), interval("htmt", i)))
+      do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = finite_or_na(whole$htmt[[i]])), htmt_interval(whole$htmt[[i]], sampled$htmt[, i])))
     }
     for (i in seq_len(nrow(pairs))) {
       do.call(put, c(list("htmt2", ref(pairs[i, ]), htmt2 = whole$htmt2[[i]]), htmt2_interval(whole$htmt2[[i]], sampled$htmt2[, i])))
@@ -351,7 +398,7 @@ pls <- function(data) {
 
   # The model itself.
   for (l in m$explained) {
-    p <- length(m$causes[[l]])
+    p <- length(m$causes[[l]]) + sum(moderated[, 3L] == match(l, m$lv))
     put("pls_r2", l, r2 = s$r2[[l]], adj_r2 = 1 - (1 - s$r2[[l]]) * (n - 1) / (n - p - 1),
       bic = n * log((1 - s$r2[[l]]) * (n - 1) / n) + (p + 1) * log(n))
   }
@@ -368,6 +415,9 @@ pls <- function(data) {
     }
   }
   if (worst > 5) note(if (worst > 10) "high_vif" else "raised_vif", overlapping)
+  if (!is.null(moderated)) {
+    pls_put_moderations(s, m, moderated, places, scores, slopes, tested, function(piece, i, value) boot_facts(sampled[[piece]][, i], value))
+  }
   for (i in seq_along(all_routes)) {
     do.call(put, c(list("pls_indirect", paste(all_routes[[i]], collapse = "|"), b = whole$routes[[i]]), interval("routes", i)))
   }
@@ -384,10 +434,10 @@ pls <- function(data) {
   details <- function(table, piece, names, at = seq_along(names), test = FALSE, into = put) {
     for (i in seq_along(names)) {
       value <- whole[[piece]][[at[[i]]]]
-      found <- boot_facts(sampled[[piece]][, at[[i]]], value)
-      if (found$boot_se < 1e-10) next
+      found <- boot_facts(sampled[[piece]][, at[[i]]], value, endless = piece == "htmt")
+      if (isTRUE(found$boot_se < 1e-10)) next
       if (test) found <- append(found, tested(piece, at[[i]])[c("t", "p")], after = 3L)
-      do.call(into, c(list(table, names[[i]], b = value), found))
+      do.call(into, c(list(table, names[[i]], b = finite_or_na(value)), found))
     }
   }
   details("pls_paths_boot", "paths", arrow_refs, test = TRUE)
@@ -430,12 +480,14 @@ pls <- function(data) {
   for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])
 
   pls_importance(as.matrix(data), s, m)
-  if (is.null(up)) pls_predict(as.matrix(data), s, m) else note("predict_axes_of_axes")
+  if (!is.null(up)) note("predict_axes_of_axes")
+  else if (!is.null(moderated)) note("predict_moderated")
+  else pls_predict(as.matrix(data), s, m)
   if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
 
   note("boot_samples", samples)
   note("boot_seed", BOOT_SEED)
   if (NROW(boot) < samples) note("boot_dropped", samples - NROW(boot))
-  most <- max(colSums(m$P), lengths(m$items[m$formative]))
+  most <- max(colSums(m$P) + if (is.null(moderated)) 0 else tabulate(moderated[, 3L], length(m$lv)), lengths(m$items[m$formative]))
   if (n < 50 + 8 * most) note("few_rows_per_predictor", 50 + 8 * most)
 }

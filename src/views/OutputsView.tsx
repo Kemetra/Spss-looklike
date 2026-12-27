@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, ClipboardList, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
@@ -38,7 +38,12 @@ import type { StepPage } from "./nextSteps";
 import type { useTheses } from "./useTheses";
 import "../styles/blocks.css";
 import "../styles/ease.css";
+import { DraftBy } from "../components/DraftBy";
 import { OldMark, OldNumbers } from "../components/OldNumbers";
+import { PlanMark } from "../components/PlanMark";
+import { planRecordText } from "../i18n/planRecord";
+import { PlanRecordPanel } from "./PlanRecordPanel";
+import { usePlansNow } from "./plansNow";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -160,7 +165,10 @@ export const OutputsView: React.FC<{
   code: CodeShown;
   /** Opens a thesis or an SPSS output that was saved before. */
   onOpenFile: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile }) => {
+  /** Counts how often the page of the plans was asked for; 0 when it is closed. */
+  plansAsked?: number;
+  onClosePlans?: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile, plansAsked = 0, onClosePlans = () => {} }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, error, work, unread } = outputs;
@@ -215,7 +223,11 @@ export const OutputsView: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const planned = usePlansNow();
+  const plansOpen = planned.open;
+  const hasPlans = planned.plans.length > 0 || planned.old;
   const more: Entry[] = [
+    ...(hasPlans && plansOpen ? [{ id: "plans", label: planRecordText[locale].open, hint: planRecordText[locale].openHint, icon: ClipboardList, run: plansOpen }] : []),
     { id: "effects", label: t.effects.open, icon: ChartNoAxesGantt, run: () => setEffects(true) },
     { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => void repeat.show() },
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
@@ -283,6 +295,18 @@ export const OutputsView: React.FC<{
 
       {packing && items.length > 0 && <EvidencePackPanel items={items} chapter={outputs.chapter} onClose={() => setPacking(false)} />}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
+      {plansAsked > 0 && hasPlans && items.length > 0 && (
+        <PlanRecordPanel
+          items={items}
+          data={analysis.data}
+          asked={plansAsked}
+          onResult={(id) => {
+            outputs.select(id);
+            setTimeout(() => section.current?.scrollIntoView({ block: "start" }), 0);
+          }}
+          onClose={onClosePlans}
+        />
+      )}
       {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
@@ -343,6 +367,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               <OldNumbers item={selected} data={analysis.data} />
+              <PlanMark item={selected} data={analysis.data} />
               {report && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
               <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />
               {/* This one has its reason already, written before its numbers. */}
@@ -358,6 +383,7 @@ export const OutputsView: React.FC<{
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>
+                  <DraftBy by={selected.draftBy} />
                   <p className="ai-text ai-reply">{shown?.kind === "analysis" ? shown.aiDraft : selected.aiDraft}</p>
                 </div>
               )}

@@ -19,6 +19,9 @@ class Examples(unittest.TestCase):
     def test_words_need_no_check(self):
         self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md"]), set())
 
+    def test_a_study_beside_the_app_needs_no_check(self):
+        self.assertEqual(choose(["scripts/ordered_study/ordered.R", "docs/plans/2026-12-26-ordered-answers.md"]), set())
+
     def test_pages_do_not_wait_for_windows(self):
         self.assertEqual(choose(["src/views/MapView.tsx", "src/styles/frame.css", "docs/UX-SPECIFICATION.md"]), {"pages", "browser"})
 
@@ -105,7 +108,7 @@ class Repository(unittest.TestCase):
             self.assertRegex(text, r"\n  pull_request:\n(  #.*\n)*  schedule:\n", file)
             for job in jobs - {"choose"}:
                 block = re.search(rf"^  {job}:\n((?:    .*\n|\n)+)", text, re.M)[1]
-                self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or "needs: build\n" in block, job)
+                self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or re.search(r"^    needs: (build|\[build, older\])\n", block, re.M), job)
             seen |= jobs - {"choose"}
         self.assertEqual(seen, set(JOBS))
 

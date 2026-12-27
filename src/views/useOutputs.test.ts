@@ -8,6 +8,7 @@ import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./anal
 import { NEW_CHAPTER } from "./chapter";
 import { openEntry, parked, withCopy } from "./dataShelf";
 import { isItemOutOfDate, isOutOfDate, readOutputs, type OutputFile } from "./outputs";
+import { withoutToken } from "./planRecord";
 import { useOutputs } from "./useOutputs";
 
 const { api } = client;
@@ -715,5 +716,69 @@ describe("a thesis file that was saved elsewhere while it was open here", () => 
     expect(files["/a.tsout"]).toEqual(file("tuesday", "two"));
     // Going on here afterwards still does not replace it.
     expect(await act(() => again.current.saveTo("/a.tsout", null))).toBeUndefined();
+  });
+});
+
+describe("a locked plan in the saved work", () => {
+  const toLock = { from: "request" as const, by: { service: "claude" as const, model: "claude-opus-5-6", at: "2026-12-27T10:00:00Z" }, request: "Compare them", hypotheses: [], analyses: [{ hypotheses: [], request: withoutToken(made.request) }], work };
+  const lockOne = async (o: Awaited<ReturnType<typeof started>>) => act(() => o.current.lockPlan(toLock, (print) => `The plan ${print}`, "Plan"));
+
+  it("goes with the file and with the copy on this computer, letter by letter", async () => {
+    const o = await started();
+    await lockOne(o);
+    const [plan] = o.current.plans;
+    expect(o.current.items).toMatchObject([{ kind: "text", title: "Plan", id: plan.note, text: `The plan ${plan.fingerprint}` }]);
+    expect(o.current.unsaved).toBe(true);
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(o.current.unsaved).toBe(false);
+    const file = JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+    expect(file.plans).toEqual([plan]);
+    readFile.mockResolvedValue(file);
+    const other = await started();
+    await act(() => other.current.openFrom("/x.tsout"));
+    expect(other.current.plans).toEqual([plan]);
+    await wait(1000);
+    loadDraft.mockResolvedValue(JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0])));
+    expect((await started()).current.plans).toEqual([plan]);
+  });
+
+  it("stays when its note or its results are deleted, and leaves with the thesis", async () => {
+    const o = await started();
+    await lockOne(o);
+    act(() => o.current.setText(o.current.plans[0].note!, "Something else"));
+    act(() => o.current.remove(o.current.items[0].id));
+    expect([o.current.items.length, o.current.plans.length]).toEqual([0, 1]);
+    act(() => o.current.startEmpty());
+    expect(o.current.plans).toEqual([]);
+  });
+
+  it("does not go into another thesis that was opened while it was being locked", async () => {
+    const o = await started();
+    let fits: boolean | undefined;
+    await act(async () => {
+      const locking = o.current.lockPlan(toLock, (print) => print, "Plan");
+      o.current.startEmpty();
+      fits = await locking;
+    });
+    expect(fits).toBe(false);
+    expect([o.current.items, o.current.plans]).toEqual([[], []]);
+  });
+
+  it("adds nothing to a file without a plan, so an older version reads it as before", async () => {
+    const o = await started();
+    act(() => o.current.add(answer("A"), "new", null));
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(writeFile.mock.lastCall![1]).not.toHaveProperty("plans");
+  });
+
+  it("keeps who wrote a draft, until the words are gone", async () => {
+    const o = await started();
+    act(() => o.current.add(answer("A"), "new", null));
+    const by = { service: "openai" as const, model: "gpt-6.3-astra", at: "2026-12-27T10:00:00Z" };
+    act(() => o.current.setDraft("Words", by));
+    const read = readOutputs({ format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: JSON.parse(JSON.stringify(o.current.items)) })!;
+    expect(read.items[0]).toMatchObject({ aiDraft: "Words", draftBy: by });
+    act(() => o.current.setDraft(null));
+    expect(o.current.items[0]).not.toHaveProperty("draftBy", by);
   });
 });

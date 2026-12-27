@@ -72,7 +72,7 @@ partial <- function(data) {
     r <- max(-1, min(1, cor(E[, i[[1L]]], E[, i[[2L]]])))
     # Bonett and Wright's standard error for ranks.
     se <- sqrt((if (opts$method == "pearson") 1 else 1 + r^2 / 2) / (df - 1))
-    ci <- if (1 - abs(r) < 1e-12) c(NA_real_, NA_real_) else tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
+    ci <- if (1 - abs(r) < 1e-12) c(NA_real_, NA_real_) else tanh(atanh(r) + c(-1, 1) * qnorm(ENDS[[2L]]) * se)
     list(ref = paste(vars[i], collapse = "|"), plain = plain, p_plain = test(plain, n - 2), r = r, ci = ci, p = test(r, df))
   })
   holm <- p.adjust(vapply(rows, function(s) s$p, 0), "holm")

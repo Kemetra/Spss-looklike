@@ -41,7 +41,8 @@ const METHODS = {
   halves: { words: /التجزئه النصفيه|\bsplit half\b|سبيرمان براون|\bspearman brown\b/, is: ["steady_once"], extra: "omega" },
   items: { words: /بيرسون|معاملات? (?:ال)?ارتباط|\bcorrelations?\b/, needs: /فقر|بنود|عبارات|الاتساق الداخلي|\bitems?\b/, is: ["reliability", "steady_once"] },
   shape: { words: /التوزيع الطبيعي|اعتدالي|كول?[مو]+[جغق]روف|كولموجوروف|كولمجروف|شابيرو|الالتواء|\bkolmogorov\b|\bshapiro\b|\bskewness\b|\bnormality\b|\bnormal distribution\b|\bnormally distributed\b/, unless: RESIDUALS, is: ["shape"], extra: "shape" },
-  factors: { words: /التحليل العاملي(?! (?:ال)?(?:توكيدي|تاكيدي))|\bexploratory factor\b|\befa\b|\bprincipal components?\b/, is: ["find_factors", "components"], extra: "factors" },
+  factors: { words: /(?<!هارمان (?:\S+ ){0,3}ب?)التحليل العاملي(?! (?:ال)?(?:توكيدي|تاكيدي))|(?<!\bharman (?:s )?(?:(?:one|single) factor )?(?:test )?(?:an? |using |with |by |through |unrotated )*)(?:\bexploratory factor\b|\befa\b|\bprincipal components?\b)/, is: ["find_factors", "components"], extra: "factors" },
+  bias: { words: /هارمان|تحيز الطر(?:يقه|ق)|تباين الطر(?:يقه|ق) المشترك|\bharman\b|\bcommon method (?:bias(?:es)?|variances?)\b|\bcmb\b|\bfull collinearity\b/, is: ["method_bias"] },
   cfa: { words: /العاملي (?:ال)?(?:توكيدي|تاكيدي)|\bconfirmatory factor\b|\bcfa\b/, is: ["cfa", "sem", "fairness"], near: ["pls"] },
   pearson: { words: /بيرسون(?: وسبيرم\S*)?|\bpearson(?: s)? and spearman\b|(?:معاملات?|مصفوف\S+) (?:ال)?ارتباط(?!(?: \S+){0,2} (?:ل|لل|ال)?(?:سبيرم|كندال|جزئي|داخل))|\bpearson\b|(?<!intraclass |rank |spearman |partial )\bcorrelation (?:coefficients?|matrix|analysis)\b/, unless: ITEMS, is: ["pearson", "outcomes_relation"], near: ["spearman", "kendall"], extra: "relations" },
   spearman: { words: /سبيرم[اي]?ن(?! براون)|\bspearman\b(?! brown)/, unless: ITEMS, is: ["spearman"], near: ["pearson", "kendall"], extra: "ranks" },
@@ -54,9 +55,10 @@ const METHODS = {
     is: ["welch", "outcomes_two"],
     near: ["mann_whitney"],
   },
-  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|متعدد|مصاحب|مختلط|مشترك)| للانحدار)|\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
-  anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
-  ancova: { words: /التباين (?:ال)?مصاحب|\bancova\b|\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
+  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|(?:احادي (?:ال)?)?متعدد(?! (?:ال)?مقارن)|مصاحب|مختلط|مشترك)| للانحدار)|(?<!\bmultivariate )\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
+  anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي(?! (?:ال)?متعدد (?:ال)?متغير)|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
+  manova: { words: /التباين (?:(?:ال)?(?:احادي|ثنائي|مصاحب) )*و?(?:ال)?متعدد(?! (?:ذو |ذي )?(?:ال|لل)?(?:اتجاه|عوامل|عامل|مقارن))|(?<!\p{L})[وبف]?(?:ال)?مان[كو]?وفا|\bman(?:c)?ovas?\b|\bmultivariate (?:analys[ei]s of (?:co)?variance|anc?ovas?)\b/u, is: ["manova", "manova_unequal", "mancova"], near: ["outcomes_two", "outcomes_many"] },
+  ancova: { words: /التباين (?:ال)?مصاحب(?! (?:ال)?متعدد)|(?<!\bmultivariate )\bancova\b|(?<!multivariate )\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
   repeated: { words: /قياسات (?:ال)?متكرره|\brepeated measures\b/, is: ["repeated_anova", "mixed_design", "mixed_design_gg"], near: ["friedman"] },
   mann_whitney: { words: /م[اه]ن ?وي?تن[يى]|\bmann whitney\b/, is: ["mann_whitney"], near: ["welch", "outcomes_two"] },
   kruskal: { words: /كروسك[اي]?ل|\bkruskal\b/, is: ["kruskal"], near: ["welch_anova", "outcomes_many"] },
@@ -67,7 +69,7 @@ const METHODS = {
   multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
   stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"] },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
-  vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
+  vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
   mediation: { words: /تحليل (?:ال)?(?:وساطه|متغير الوسيط)|الاثر غير المباشر|الاثار غير المباشره|سوبل|\bsobel\b|\bmediation analys[ei]s\b|\bindirect effects?\b/, is: ["mediation", "pls", "sem"] },
   moderation: { words: /تحليل (?:ال)?(?:متغير (?:ال)?معدل|تفاعل)|انحدار(?: \S+){0,2} (?:ال)?تفاعلي|\bmoderation analys[ei]s\b|\bmoderated regressions?\b/, is: ["moderation"], near: ["pls"] },
@@ -167,7 +169,7 @@ export function keysOfResult(result: DataAnalysisResult): string[] {
 }
 
 /** What the result of these choices will be, before R has run. */
-export function keysOfChoices({ kind, chosen, group, second, ranks, method, shape, askedTwice, covariates, task, constructs, paths }: Choices, data: DatasetSummary): string[] {
+export function keysOfChoices({ kind, chosen, group, second, ranks, method, shape, askedTwice, covariates, others, roles, task, constructs, paths }: Choices, data: DatasetSummary): string[] {
   const groups = data.columns.find((c) => c.key === group)?.distinct ?? 0;
   if (kind === "descriptives") return shape ? ["descriptives", "shape"] : ["descriptives"];
   if (kind === "compare_groups") return [groups > 2 ? (ranks ? "kruskal" : "welch_anova") : ranks ? "mann_whitney" : "welch"];
@@ -178,6 +180,7 @@ export function keysOfChoices({ kind, chosen, group, second, ranks, method, shap
   if (kind === "blocks") return ["blocks", "vif"];
   if (kind === "factorial") return [!second ? "ancova" : covariates.length > 0 ? "two_way_ancova" : "two_way"];
   if (kind === "outcomes") return [data.columns.some((c) => c.key === group && c.kind === "numeric" && !c.categorical) ? "outcomes_relation" : groups > 2 ? "outcomes_many" : "outcomes_two"];
+  if (kind === "manova") return [others.some((k) => roles[k] !== "code" && data.columns.some((c) => c.key === k && c.kind === "numeric")) ? "mancova" : "manova"];
   if (kind === "steadiness") return [task === "twice" ? "steady_twice" : "steady_once"];
   if (kind === "known_number") return [task === "share" ? "known_share" : "known_mean"];
   if (kind === "sem") return [constructs.length > 0 && paths.length === 0 ? "cfa" : "sem"];
@@ -195,7 +198,10 @@ export interface Compared extends Named {
 /** Each named method beside the analyses that are there, by their keys. */
 export const compareMethods = (named: Named[], keys: ReadonlySet<string>): Compared[] =>
   named.map((n) => {
-    const { is, near = [], extra } = methodOf(n.id);
+    const { near = [], extra, ...method } = methodOf(n.id);
+    // A MANOVA has the analysis of variance of each result inside it. A plan often names that in the same sentence.
+    const inside = (n.id === "anova" || n.id === "ancova") && methodOf("manova").words.test(plainText(n.text));
+    const is = inside ? [...method.is, ...(n.id === "anova" ? ["manova", "manova_unequal"] : ["mancova"])] : method.is;
     const instead = near.filter((k) => keys.has(k));
     const state = is.some((k) => keys.has(k)) ? "there" : instead.length > 0 ? "other" : "missing";
     return { ...n, state, instead: state === "other" ? instead : [], ...(extra && { extra }) };

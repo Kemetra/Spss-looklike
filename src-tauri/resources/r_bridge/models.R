@@ -4,7 +4,9 @@
 # The models are ordinary regressions, as described in Hayes, "Introduction to Mediation,
 # Moderation, and Conditional Process Analysis". Written from the published formulas.
 
-BOOT_SEED <- 20251225L
+BOOT_SEED <- if (is.null(opts[["seed"]])) 20251225L else as.integer(opts[["seed"]])
+# The share of samples that may lose an interaction before it is refused.
+INSEPARABLE <- 0.02
 # One percentile interval needs thousands of samples. With tens of thousands of people a thousand
 # are plenty, and more would take minutes.
 boot_samples <- function(n, heavy = n > 20000L) {
@@ -12,6 +14,18 @@ boot_samples <- function(n, heavy = n > 20000L) {
   if (!heavy) return(asked)
   if (asked > 5000L) note("fewer_samples")
   1000L
+}
+
+# The interval that allows for samples that lie more to one side of the value (Efron, 1987).
+bias_corrected <- function(x, value) {
+  side <- qnorm(mean(x < value) + mean(x == value) / 2)
+  if (!is.finite(side)) return(c(NA_real_, NA_real_))
+  quantile(x, pnorm(2 * side + qnorm(ENDS)), type = 6, names = FALSE)
+}
+
+# The interval of a value from its samples, of the kind that the person chose.
+boot_ends <- function(x, value) {
+  if (is.null(opts[["corrected"]])) quantile(x, ENDS, type = 6, names = FALSE) else bias_corrected(x, value)
 }
 
 two_values <- function(x) length(unique(x)) == 2L
@@ -80,12 +94,12 @@ wald <- function(fit, terms) {
   list(f = f, df1 = length(terms), df2 = fit$df, p = pf(f, length(terms), fit$df, lower.tail = FALSE))
 }
 
-# A weighted sum of coefficients with its test and 95% interval.
+# A weighted sum of coefficients with its test and interval.
 estimate <- function(fit, weights) {
   terms <- names(weights)
   b <- sum(weights * fit$b[terms])
   se <- sqrt(sum(weights * (fit$V[terms, terms, drop = FALSE] %*% weights)))
-  half <- qt(0.975, fit$df) * se
+  half <- qt(ENDS[[2L]], fit$df) * se
   list(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), fit$df), ci_low = b - half, ci_high = b + half)
 }
 
@@ -154,15 +168,15 @@ route_values <- function(slopes, all_routes) {
   }, 0)
 }
 
-# Percentile bootstrap: people are drawn with replacement and every equation is estimated again.
-# Only sums of products are needed, so all samples come from one matrix of products.
-boot_routes <- function(Z, k, serial, all_routes) {
+# Bootstrap: people are drawn with replacement and every equation is estimated again.
+# Only sums of products are needed, so all samples come from one matrix of products. `each` turns the
+# cross-products of one sample into its values, or gives NULL for a sample that has none.
+boot_products <- function(Z, each) {
   n <- nrow(Z)
   q <- ncol(Z)
   samples <- boot_samples(n)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   # Centred columns of equal size keep the sums accurate. The products are turned back at the end.
-  spread <- c(1, apply(Z[, -1L, drop = FALSE], 2L, sd))
   Z[, -1L] <- scale(Z[, -1L, drop = FALSE])
   pairs <- which(upper.tri(diag(q), diag = TRUE), arr.ind = TRUE)
   products <- Z[, pairs[, 1L], drop = FALSE] * Z[, pairs[, 2L], drop = FALSE]
@@ -178,17 +192,28 @@ boot_routes <- function(Z, k, serial, all_routes) {
       S <- matrix(0, q, q)
       S[pairs] <- sums[, i]
       S[pairs[, 2:1]] <- sums[, i]
-      slopes <- path_slopes(S, k, serial)
-      if (!is.null(slopes)) found[[done + i]] <- route_values(slopes, all_routes)
+      values <- each(S)
+      if (!is.null(values)) found[[done + i]] <- values
     }
     done <- done + m
   }
-  # The spreads of the mediators cancel along a route.
-  values <- do.call(rbind, found) * spread[[q]] / spread[[q - k - 1L]]
+  values <- do.call(rbind, found)
   list(values = values, samples = samples, dropped = samples - NROW(values))
 }
 
+boot_routes <- function(Z, k, serial, all_routes) {
+  q <- ncol(Z)
+  boot <- boot_products(Z, function(S) {
+    slopes <- path_slopes(S, k, serial)
+    if (!is.null(slopes)) route_values(slopes, all_routes)
+  })
+  # The spreads of the mediators cancel along a route.
+  if (!is.null(boot$values)) boot$values <- boot$values * sd(Z[, q]) / sd(Z[, q - k - 1L])
+  boot
+}
+
 mediation <- function(data) {
+  if (length(opts$moderator) > 0L) return(moderated_mediation(data))
   y <- opts$outcome
   x <- opts$focal
   ms <- opts$mediators
@@ -231,7 +256,7 @@ mediation <- function(data) {
   boot <- boot_routes(Z, k, serial, all_routes)
   if (NROW(boot$values) < boot$samples / 2) fail("too_few_rows")
   put_route <- function(row, b, sampled) {
-    ci <- quantile(sampled, c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(sampled, b)
     put("indirect", row, b = b, boot_se = sd(sampled), boot_low = ci[[1L]], boot_high = ci[[2L]], std_effect = b * size)
   }
   for (i in seq_along(all_routes)) {
@@ -245,7 +270,7 @@ mediation <- function(data) {
       one <- pairs[[1L, j]]
       other <- pairs[[2L, j]]
       gap <- boot$values[, one] - boot$values[, other]
-      ci <- quantile(gap, c(0.025, 0.975), type = 6, names = FALSE)
+      ci <- boot_ends(gap, value[[one]] - value[[other]])
       put("route_contrasts", sprintf("route%d-route%d", one, other), b = value[[one]] - value[[other]], boot_se = sd(gap), boot_low = ci[[1L]], boot_high = ci[[2L]])
     }
   }
@@ -255,6 +280,26 @@ mediation <- function(data) {
   if (boot$dropped > 0L) note("boot_dropped", boot$dropped)
   warn_about_overlap(full$X)
   warn_about_sample(full)
+}
+
+# Where to look at the moderator: at each of its groups, or at a low, a middle and a high value.
+moderator_places <- function(seen, key, grouped) {
+  if (grouped) {
+    values <- sort(unique(seen))
+    return(list(values = values, rows = level_ref(key, values)))
+  }
+  values <- quantile(seen, c(0.16, 0.5, 0.84), type = 6, names = FALSE)
+  rows <- c("p16", "p50", "p84")
+  if (!is.null(opts$around_mean)) {
+    # A place that nobody reaches would be a guess, so the lowest or highest person stands for it.
+    around <- mean(seen) + c(-1, 0, 1) * sd(seen)
+    values <- pmin(pmax(around, min(seen)), max(seen))
+    rows <- c("mean_less_sd", "at_mean", "mean_plus_sd")
+    if (any(values != around)) note("moderator_end")
+  }
+  # A moderator with few answers may have the same value at two of them.
+  keep <- !duplicated(signif(values, 12L))
+  list(values = values[keep], rows = rows[keep])
 }
 
 moderation <- function(data) {
@@ -300,24 +345,9 @@ moderation <- function(data) {
   }
   slope_at <- function(v) estimate(fit, setNames(c(1, at_value(v)), c(xk, colnames(XW))))
 
-  if (grouped) {
-    values <- levels_of_w
-    rows <- level_ref(w, values)
-  } else {
-    values <- quantile(data[[w]], c(0.16, 0.5, 0.84), type = 6, names = FALSE)
-    rows <- c("p16", "p50", "p84")
-    if (!is.null(opts$around_mean)) {
-      # A place that nobody reaches would be a guess, so the lowest or highest person stands for it.
-      around <- mean(data[[w]]) + c(-1, 0, 1) * sd(data[[w]])
-      values <- pmin(pmax(around, min(data[[w]])), max(data[[w]]))
-      rows <- c("mean_less_sd", "at_mean", "mean_plus_sd")
-      if (any(values != around)) note("moderator_end")
-    }
-    # A moderator with few answers may have the same value at two of them.
-    keep <- !duplicated(signif(values, 12L))
-    values <- values[keep]
-    rows <- rows[keep]
-  }
+  places <- moderator_places(data[[w]], w, grouped)
+  values <- places$values
+  rows <- places$rows
   # Where the lines of the picture start and end.
   x_ends <- quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
   if (!is.null(opts$around_mean)) x_ends <- pmin(pmax(mean(X) + c(-1, 1) * sd(X), min(X)), max(X))
@@ -382,7 +412,7 @@ moderation <- function(data) {
 ask <- function(data) {
   y <- opts$outcome
   asked <- opts$factor
-  data <- complete_rows(data[c(y, opts$predictors)])
+  data <- complete_or_means(data[c(y, opts$predictors)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   if (is_constant(data[[y]])) fail("constant_column", y)
   coded <- lapply(opts$predictors, function(v) code_column(data[[v]], v))

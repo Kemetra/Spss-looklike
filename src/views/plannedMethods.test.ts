@@ -51,6 +51,33 @@ describe("the methods that a plan names", () => {
     ["Cronbach's alpha and McDonald's omega", ["alpha", "omega"]],
     ["The Shapiro-Wilk test, skewness and kurtosis", ["shape"]],
     ["An exploratory factor analysis of the items", ["factors"]],
+    ["Common method biases will be assessed", ["bias"]],
+    ["تحليل التباين المتعدد (MANOVA)", ["manova"]],
+    ["تحليل التباين متعدد المتغيرات", ["manova"]],
+    ["تحليل التباين المصاحب المتعدد", ["manova"]],
+    ["A one-way MANOVA, then a univariate ANOVA for each result", ["anova", "manova"]],
+    ["Multivariate analysis of covariance (MANCOVA)", ["manova"]],
+    ["Multivariate ANOVA", ["manova"]],
+    ["Multivariate ANCOVA", ["manova"]],
+    ["اختبار مانوفا", ["manova"]],
+    ["تحليل التباين الثنائي متعدد المتغيرات", ["manova"]],
+    ["تحليل التباين الأحادي المتعدد المتغيرات", ["manova"]],
+    ["تحليل التباين متعدد الاتجاهات", []],
+    ["اختبار أنوفا ومانوفا", ["manova"]],
+    ["تحليل التباين المتعدد ذو الاتجاهين", []],
+    ["Multivariate analyses of variance", ["manova"]],
+    ["تحليل التباين الأحادي متعدد المقارنات", ["anova"]],
+    ["تحليل التباين الأحادي", ["anova"]],
+    ["فحص تباين الطريقة المشتركة", ["bias"]],
+    ["فحص تحيز الطرق المشتركة", ["bias"]],
+    ["اختبار هارمان بالتحليل العاملي الاستكشافي", ["bias"]],
+    ["اختبار هارمان للعامل الواحد باستخدام التحليل العاملي الاستكشافي", ["bias"]],
+    ["Harman single factor test through exploratory factor analysis", ["bias"]],
+    ["The full collinearity test uses VIF", ["bias"]],
+    ["تباين الطرق التدريسية بين المجموعات", []],
+    ["CMB is assessed with the full collinearity VIF", ["bias"]],
+    ["Harman's one-factor test, an exploratory factor analysis", ["bias"]],
+    ["Harman's test, and an exploratory factor analysis of the items", ["factors", "bias"]],
     ["A confirmatory factor analysis", ["cfa"]],
     ["The Pearson correlation of the two axes", ["pearson"]],
     ["Corrected correlations of the items with their axis", ["items"]],
@@ -168,6 +195,13 @@ describe("the analyses that are there", () => {
     const results = sample as unknown as Record<string, DataAnalysisResult>;
     const found = Object.values(results).flatMap(keysOfResult);
     for (const key of ["welch", "welch_anova", "pearson", "multiple", "vif", "reliability"]) expect(found).toContain(key);
+  });
+
+  it("count the analysis of variance inside a MANOVA, where one sentence of the plan names both", () => {
+    const states = (text: string, key: string) => compareMethods(named("anova", "ancova").map((n) => ({ ...n, text })), new Set([key])).map((m) => m.state);
+    expect(states("A one-way MANOVA, then a univariate ANOVA for each result", "manova_unequal")).toEqual(["there", "missing"]);
+    expect(states("MANCOVA, then ANCOVA for each result", "mancova")).toEqual(["missing", "there"]);
+    expect(states("One-way ANOVA compares the age groups on income", "manova")).toEqual(["missing", "missing"]);
   });
 
   it("stand beside the plan: there, in another way, or missing", () => {

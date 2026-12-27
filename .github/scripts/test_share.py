@@ -19,6 +19,7 @@ SECONDS = {
     "number_checks_tests": 99,
     "hidden_groups_tests": 35,
     "hard_files_tests": 34,
+    "harmful_files_tests": 130,
     "htmt2_tests": 34,
     "more_tests": 26,
     "careful_tests": 20,

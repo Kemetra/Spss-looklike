@@ -1258,6 +1258,7 @@ fn structure_request(
             })
             .collect(),
         paths: paths.to_vec(),
+        moderations: vec![],
         errors: vec![],
         released: vec![],
     });

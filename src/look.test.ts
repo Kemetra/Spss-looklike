@@ -22,7 +22,7 @@ describe("the look of the tables", () => {
   });
 
   it("comes back from a file as it was, also from the list of setups of older versions", () => {
-    const mine = look({ style: "thesis", font: "Sakkal Majalla", textSize: 16, tableSize: 11, firstTable: 5, digits: 2, zero: true, stars: true, levels: "3", manySamples: true });
+    const mine = look({ style: "thesis", font: "Sakkal Majalla", textSize: 16, tableSize: 11, firstTable: 5, digits: 2, zero: true, stars: true, levels: "3", manySamples: true, level: 90 });
     expect(readLook(JSON.parse(JSON.stringify(keptLook(mine))))).toEqual(mine);
     const setups = [{ name: "MA", font: "Sakkal Majalla", textSize: 16, tableSize: 11 }, { name: "PhD", font: "Arial", textSize: 13, tableSize: 10 }];
     expect(readLook({ style: "thesis", firstTable: 5, setups, chosen: 1 })).toEqual(look({ style: "thesis", firstTable: 5, font: "Arial", textSize: 13, tableSize: 10 }));
@@ -43,7 +43,7 @@ describe("the look of the tables", () => {
   it("falls back to the default for a saved choice that cannot be used", () => {
     expect(readLook(null)).toEqual(DEFAULT_LOOK);
     expect(readLook({ setups: [], chosen: 3 })).toEqual(DEFAULT_LOOK);
-    expect(readLook({ style: "x", firstTable: 2.5, setup: { font: 'A"; }', textSize: 0, tableSize: "9" }, numbers: { digits: 1, zero: "yes", stars: 1 }, analyses: { levels: "7", manySamples: "yes" } })).toEqual({ ...DEFAULT_LOOK, font: "A" });
+    expect(readLook({ style: "x", firstTable: 2.5, setup: { font: 'A"; }', textSize: 0, tableSize: "9" }, numbers: { digits: 1, zero: "yes", stars: 1 }, analyses: { levels: "8", manySamples: "yes", level: 80 } })).toEqual({ ...DEFAULT_LOOK, font: "A" });
   });
 
   it("keeps a p-value on one line", () => {

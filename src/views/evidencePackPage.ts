@@ -47,7 +47,7 @@ summary{cursor:pointer}
 const unique = (texts: string[]) => [...new Set(texts)];
 
 /** The page to start from: what the pack holds, how to check it, and what it does not hold. */
-export function packPage({ answers, results, hypotheses, changes, left }: PackFacts, locale: Locale): string {
+export function packPage({ answers, results, hypotheses, changes, plans, left }: PackFacts, locale: Locale): string {
   const { page: t, why } = evidencePackText[locale];
   const [own, said] = [nameIn(locale), sentenceIn(locale)];
   const comma = locale === "ar" ? "، " : ", ";
@@ -61,6 +61,8 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
   const files = (r: PackedResult) => [link(`results/${r.n}/tables.csv`, t.tables), ...("code" in r.code ? [link(`results/${r.n}/code.R`, t.code)] : []), link(`results/${r.n}/settings.json`, t.settings)].join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
+  const hasPlans = plans.list.length > 0 || plans.old || plans.unread > 0;
+  const planned = ({ plan }: PackedResult) => (plan ? `${plain(plan.state)}${plan.plan === null ? "" : ` (${link(`#p${plan.plan}`, t.planN(plan.plan))})`}` : "");
   const parts = [
     `<h1>${plain(t.title)}</h1>`,
     p(t.lead),
@@ -74,16 +76,39 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
           [t.hypothesis, t.decision, t.restsOn],
           hypotheses.map((h) => [`<strong>${plain(h.name)}</strong><br>${own(h.text)}${h.note ? `<br><em>${plain(h.note)}</em>` : ""}`, plain(h.decision), h.found.length > 0 ? h.found.map(found).join("<br>") : plain(t.noResult)]),
         ),
+    ...(hasPlans
+      ? [
+          `<h2>${plain(t.plans)}</h2>`,
+          plans.list.length > 0 ? p(t.plansLead) + p(t.plansTime) : "",
+          plans.old ? p(t.planOld) : "",
+          plans.unread > 0 ? p(t.planUnread(plans.unread)) : "",
+          ...plans.list.map((x, i) =>
+            [
+              `<section id="p${i + 1}"><h3>${plain(t.planN(i + 1))}: ${said(t.approved(x.when))}</h3>`,
+              x.isSame ? "" : `<p class="note"><strong>${plain(t.planChanged)}</strong></p>`,
+              `<p>${said(x.who)} ${said(x.seen)}</p>`,
+              table(
+                [t.planned, t.hypothesis, t.came],
+                x.analyses.map((a) => [said(a.what), a.hypotheses ? own(a.hypotheses) : "", a.found.length > 0 ? a.found.map((f) => `${link(`#r${f.n}`, name(f))}${f.state && `: ${plain(f.state)}`}`).join("<br>") : plain(t.noCame)]),
+              ),
+              `<p>${plain(t.print)} <code>${plain(x.fingerprint)}</code></p>`,
+              x.file ? `<p>${plain(t.exact)} ${link(x.file, x.file)}</p>` : p(t.noExact),
+              "</section>",
+            ].join(""),
+          ),
+        ]
+      : []),
     changes.length > 0 ? `<h2>${plain(t.changes)}</h2>${list(changes.map((c) => `${own(c.day)}: ${c.sentences.map(said).join(" ")}`))}` : "",
     `<h2>${plain(t.results)}</h2>`,
     table(
-      [t.result, t.about, t.people, t.numbers, t.files],
-      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(t.of(r.item.result.rowsUsed, r.item.result.rowsTotal)), numbers(r), files(r)]),
+      [t.result, t.about, t.people, t.numbers, ...(hasPlans ? [t.besidePlan] : []), t.files],
+      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(t.of(r.item.result.rowsUsed, r.item.result.rowsTotal)), numbers(r), ...(hasPlans ? [planned(r)] : []), files(r)]),
     ),
     ...results.map((r) =>
       [
         `<section id="r${r.n}"><h3>${plain(name(r))}: ${said(r.title)}</h3>`,
         "why" in r.code ? p(`${t.noCode}. ${why[r.code.why]}`) : "",
+        r.plan && r.plan.differences.length > 0 ? `<p><strong>${plain(t.besidePlan)}</strong>: ${plain(r.plan.state)}</p>${list(r.plan.differences.map(said))}` : "",
         r.cautions.length > 0 ? `<p><strong>${plain(t.cautions)}</strong></p>${list(r.cautions.map(said))}` : "",
         r.report.tables.length > 0 ? `<details><summary>${plain(t.tablesOf(r.report.tables.length))}</summary>${r.report.tables.map((x) => resultTable(x, locale)).join("")}</details>` : "",
         "</section>",
@@ -96,7 +121,7 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
     `<h2>${plain(t.left)}</h2>`,
     list(left.map(said)),
     `<h2>${plain(t.all)}</h2>`,
-    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : [])].map(words)),
+    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : []), ...(plans.list.some((x) => x.file) ? [t.filePlans] : [])].map(words)),
   ];
   return `<!doctype html>
 <html lang="${locale}" dir="${DIR[locale]}">

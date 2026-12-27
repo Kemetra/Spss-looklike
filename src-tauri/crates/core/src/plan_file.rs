@@ -4,13 +4,14 @@
 use crate::comments_file::{attribute, heading_level, part_names, reader, styles, Styles};
 use crate::dataset::file_name;
 use crate::error::{CoreError, CoreResult};
-use crate::thesis_file::{is_on, letter_of, part_xml, unreadable, word_bytes};
+use crate::thesis_file::{is_on, letter_of, part_xml, unreadable, word_bytes, MAX_DEPTH};
 use quick_xml::events::Event;
 use serde::Serialize;
 use std::path::Path;
 
 /// A plan has a few hundred lines. A longer text is not one.
 const MAX_LINES: usize = 20_000;
+const MAX_CELLS: usize = 100_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct PlanLine {
@@ -69,8 +70,12 @@ fn lines(xml: &str, styles: &Styles) -> CoreResult<Vec<PlanLine>> {
     let mut rows: Vec<Vec<String>> = Vec::new();
     // Deleted text, and the second copy that Word keeps for older versions.
     let mut skipped = 0usize;
+    let mut cells = 0usize;
     let (mut in_run, mut in_text, mut hidden, mut bold) = (false, false, false, false);
     loop {
+        if paragraphs.len() > MAX_DEPTH || rows.len() > MAX_DEPTH {
+            return Err(unreadable(()));
+        }
         match reader.read_event().map_err(unreadable)? {
             Event::Start(e) => {
                 let name = e.local_name();
@@ -83,6 +88,10 @@ fn lines(xml: &str, styles: &Styles) -> CoreResult<Vec<PlanLine>> {
                     ("p", _) => paragraphs.push(Paragraph::default()),
                     ("tr", _) => rows.push(Vec::new()),
                     ("tc", _) => {
+                        cells += 1;
+                        if cells > MAX_CELLS {
+                            return Err(CoreError::data("thesis_too_large", ""));
+                        }
                         if let Some(row) = rows.last_mut() {
                             row.push(String::new());
                         }

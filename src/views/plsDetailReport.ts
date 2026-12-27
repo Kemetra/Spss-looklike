@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
+import { MODERATED_DRAWN_ONLY, MODERATED_MORE } from "./plsModeratedReport";
 import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
@@ -21,11 +22,12 @@ const MORE: Record<string, Pair> = {
   pls_least: ["The smallest relationship that this sample can show", "أصغر علاقة تستطيع هذه العينة إظهارها"],
   pls_items_seen: ["Answers to each item", "وصف إجابات كل فقرة"],
   ...PREDICT_MORE,
+  ...MODERATED_MORE,
 };
 export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE, ...PRINTOUT_TABLES };
 export const isDetail = (id: string) => id in MORE;
 /** Points of a drawing, never shown as a table. */
-export const PLS_DRAWN_ONLY = ["pls_spread"];
+export const PLS_DRAWN_ONLY = ["pls_spread", ...MODERATED_DRAWN_ONLY];
 
 export const PLS_DETAIL_WORDS: Record<string, Pair> = {
   saturated: ["Saturated model", "النموذج المشبع (Saturated)"],
@@ -271,7 +273,9 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
     );
   }
   if (find("pls_power")) {
-    const sides = byNewRules(result)
+    const sides = result.details?.oneSided
+      ? [", for a test to one side, as chosen for this result", "، لاختبار من اتجاه واحد كما اختير لهذه النتيجة"]
+      : byNewRules(result)
       ? [", for tests to both sides like all the tests here. SmartPLS prints the numbers for one side, which are smaller: its 5% level is the 10% level of a test to both sides", "، لاختبار من الاتجاهين مثل كل الاختبارات هنا. برنامج SmartPLS يعرض أرقام الاتجاه الواحد، وهي أقل: مستوى 5% فيه يساوي مستوى 10% في اختبار الاتجاهين"]
       : [", for a test to one side", "، لاختبار من اتجاه واحد"];
     note(

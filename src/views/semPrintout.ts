@@ -1,4 +1,5 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { intervalPercent, seedWord } from "./chosenSettings";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type NamedRow, type Pair, type Printed, type Tools } from "./printer";
 
 /** Everything that a printed report of a CFA or CB-SEM model has beside the results: matrices, scores, robust errors, answers and settings. */
@@ -247,8 +248,9 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       settings("boot_settings", ["Settings of the bootstrap", "إعدادات إعادة المعاينة"], [
         [["Samples", "عدد العينات"], samples],
         [["Samples that could be calculated", "العينات التي أمكن حسابها"], String(Number(samples) - Number(dropped ?? 0))],
-        [["Confidence interval method", "طريقة فترات الثقة"], L(["Percentile bootstrap", "المئينات (Percentile bootstrap)"])],
-        [["Seed", "البداية"], `${L(["Fixed", "ثابتة"])} (${seed ?? ""})`],
+        [["Confidence interval method", "طريقة فترات الثقة"], L(result.details?.corrected ? ["Bias-corrected bootstrap", "المصححة من التحيز (Bias-corrected bootstrap)"] : ["Percentile bootstrap", "المئينات (Percentile bootstrap)"])],
+        [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
+        [["Seed", "البداية"], `${L(seedWord(result))} (${seed ?? ""})`],
       ]);
     }
   }

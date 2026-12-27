@@ -17,7 +17,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { isScale, type Unfit } from "./axesInText";
 import { namesAsked } from "./mapNames";
 import { Answer, StepEditor } from "./MapParts";
-import { recordOf } from "./PlanPanel";
+import { recordOf, signed } from "./PlanPanel";
 import { leftOut } from "./planText";
 import { guessRange, itemColumns, questionName } from "./questionnaire";
 import { NameQuestions } from "./NameQuestions";
@@ -60,7 +60,9 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   const { data } = map;
   const open = map.state === "open" && !axis.own;
   const all = itemColumns(data);
-  const [low, high] = guessRange(all.filter((c) => axis.items.includes(c.key)));
+  // The scores say which range they were made with, also after the rules of the guess have changed.
+  const made = data.columns.find((c) => c.key === axis.key)?.origin;
+  const [low, high] = made?.type === "score" ? [made.min, made.max] : guessRange(all.filter((c) => axis.items.includes(c.key)), all);
   // An item that was unticked stays on the list, so that it can come back.
   const [seen, setSeen] = useState(axis.items);
   // An item with 99 among its answers would give the axis a range that no scale has.
@@ -243,12 +245,12 @@ export const MapBoard: React.FC<{
   });
   const approve = () =>
     session.approve({
-      record: [
+      record: signed([
         recordOf(rows.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, reason: reasonOf(s) })) })), data, items, locale, proposedBy),
         ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
         ...(shared.length > 0 ? ["", ...shared.map((s) => t.shared.recorded(nameOf(s.outcome), s.answer === true ? t.shared.together : t.shared.alone))] : []),
         ...(measured.length > 0 ? ["", t.names.recorded, ...measured.map((line) => `   ${line}`)] : []),
-      ].join("\n"),
+      ].join("\n"), locale),
       title: assistantText[locale].plan.recordTitle,
       words,
     });

@@ -176,7 +176,7 @@ rotate <- function(L, how) {
 find_factors <- function(data) {
   items <- opts$variables
   k <- length(items)
-  data <- complete_rows(data[items])
+  data <- complete_or_means(data[items])
   n <- nrow(data)
   if (n <= k) fail("fewer_people_than_items", "")
   for (v in items) if (is_constant(data[[v]])) fail("constant_column", v)

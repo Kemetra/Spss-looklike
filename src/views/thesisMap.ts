@@ -1,3 +1,4 @@
+import type { AiWriter } from "../ai";
 import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
@@ -16,6 +17,8 @@ import { statedSign } from "./statedDirection";
 /** What came of reading a plan, by the assistant or by the app alone. Its columns are those of the open file. */
 export interface MapSource {
   from: "ai" | "app";
+  /** Which assistant drew it. */
+  by?: AiWriter;
   /** The name of the plan file; empty for text that was pasted. */
   file: string;
   hypotheses: { text: string; kind: HypothesisKind; section: string; lacks: string }[];
@@ -106,10 +109,11 @@ export interface Drawing {
 export const sectionsForAi = (sections: PlanSection[]): AiPlanSection[] => sections.map((s) => ({ title: s.title, paragraphs: s.lines }));
 
 /** The reply about these sections. A hypothesis is always the plan's own words. */
-export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string): MapSource {
+export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string, by?: AiWriter): MapSource {
   const titles = sections.flatMap((s) => s.lines.map((_, i) => headingOf(s, i)));
   return {
     from: "ai",
+    ...(by && { by }),
     file,
     hypotheses: reply.hypotheses.map(({ paragraph, quote, lacks }) => {
       const [own] = parseHypotheses(quote.replace(/\s+/g, " "));
@@ -136,7 +140,7 @@ export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: cry
 export const newStep = (choices: Choices, reason = "", why?: Why): MapStep => ({ choices, reason, ...(why && { why }), state: "waiting", itemId: null, error: null });
 
 export function toAxis(data: DatasetSummary, { key, name, items, turn }: MapAxis): Axis {
-  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)));
+  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)), itemColumns(data));
   return { key, name, items, reversed: items.filter((k) => turn[k] === true), min, max, minAnswered: 0.8 };
 }
 

@@ -187,6 +187,10 @@ def cases(s, d):
       agr=("agreement", dict(outcome="@y", model=dict(focal="@x1", moderator="@x2"))),
       amap=("answer_map", dict(outcome="@o", group="@g3")),
       miss=("missing_answers", dict(outcome="@y", variables=V("x1","x2"), further=dict(others=V("x3")))),
+      mano=("manova", dict(group="@g3", variables=V("y","x1","x2"))),
+      manl=("manova", dict(group="@g2", variables=I[:4])),
+      manc=("manova", dict(group="@g3", variables=V("i5","y","i6"), further=dict(others=V("g2","x1","x3")))),
+      bias=("method_bias", dict(variables=[], structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])] + ([dict(name="X", items=V("x1","x2")), dict(name="Y", items=V("y"))] if s % 2 else []), paths=[]))),
       fair=("fairness", dict(group="@g2", structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])], paths=[]))),
     )
     return c | later_cases(s, d)
@@ -204,6 +208,11 @@ def later_cases(s, d):
     c = dict(
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
+      medf=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), moderator="@x3", moderates=["first"]))),
+      medl=("mediation", dict(outcome="@y", variables=V("g3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2"), moderator="@x3", moderates=["last"]))),
+      medg=("mediation", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2"), moderator="@g2", moderates=["first","last","direct"]))),
+      meda=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2"), moderator="@x3", moderates=["first","last","direct"]), details=dict(aroundMean=True))),
+      plsm=("pls", dict(variables=[], structure=S | dict(moderations=[[0,1,3],[0,2,3]]))),
       predict=("prediction", dict(outcome="@y", variables=V("x1","x2","g3"))),
       shk=("shake", dict(outcome="@y", variables=V("x1","x2","g3"), shake=dict(base="regression", focal=V("x1"), debated=V("x2"), reason="r"))),
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
@@ -226,7 +235,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1: c |= dict(plsb=c["pls"], highb=c["high"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if s % 8 == 1: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 

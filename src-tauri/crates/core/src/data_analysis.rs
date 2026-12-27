@@ -31,6 +31,9 @@ const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printou
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Axes that are made of other axes.
 const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
+/// A construct that changes the strength of an arrow.
+const PLS_MODERATED: &str = include_str!("../../../resources/r_bridge/pls_moderated.R");
+const MODERATED_MEDIATION: &str = include_str!("../../../resources/r_bridge/moderated_mediation.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -75,6 +78,8 @@ const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const MANOVA: &str = include_str!("../../../resources/r_bridge/manova.R");
+const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
 const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
@@ -83,7 +88,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 46] = [
+pub(crate) const PARTS: [(&str, &str); 50] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -94,6 +99,8 @@ pub(crate) const PARTS: [(&str, &str); 46] = [
     ("sem_printout.R", SEM_PRINTOUT),
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
+    ("pls_moderated.R", PLS_MODERATED),
+    ("moderated_mediation.R", MODERATED_MEDIATION),
     ("pls_predict.R", PLS_PREDICT),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -118,6 +125,8 @@ pub(crate) const PARTS: [(&str, &str); 46] = [
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("manova.R", MANOVA),
+    ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
     ("studies.R", STUDIES),
@@ -153,6 +162,8 @@ pub enum AnalysisKind {
     Sem,
     /// Do the items measure the same in the groups of `group`, so that comparing them is fair?
     Fairness,
+    /// Whether one way of answering could stand behind the axes (common-method bias).
+    MethodBias,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -208,6 +219,8 @@ pub enum AnalysisKind {
     Steadiness,
     /// Groups of `group` measured two or more times; `variables` are the times in order.
     MixedDesign,
+    /// Groups compared on several results at once.
+    Manova,
     /// A regression whose factors enter in the steps of `more.steps`.
     Blocks,
     /// Relationships of `variables` with the columns of `further.others` held constant.
@@ -248,6 +261,30 @@ pub enum AnalysisKind {
 }
 
 impl AnalysisKind {
+    /// Whether the intervals of its result can have another level than 95%.
+    fn has_level(self) -> bool {
+        !matches!(
+            self,
+            // No intervals, or a rule that is made for 95%.
+            Self::Descriptives
+                | Self::ItemTable
+                | Self::Theories
+                | Self::CauseMap
+                | Self::AnswerSigns
+                | Self::FindFactors
+                | Self::Published
+                | Self::Prediction
+                | Self::Shake
+                | Self::Checkup
+                | Self::Profiles
+                | Self::AnswerMap
+                | Self::Clusters
+                | Self::MustHave
+                | Self::Recipes
+                | Self::MethodBias
+        )
+    }
+
     pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Descriptives => "descriptives",
@@ -261,6 +298,7 @@ impl AnalysisKind {
             Self::Pls => "pls",
             Self::Sem => "sem",
             Self::Fairness => "fairness",
+            Self::MethodBias => "method_bias",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -286,6 +324,7 @@ impl AnalysisKind {
             Self::Profiles => "profiles",
             Self::Steadiness => "steadiness",
             Self::MixedDesign => "mixed_design",
+            Self::Manova => "manova",
             Self::Blocks => "blocks",
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
@@ -410,11 +449,11 @@ pub struct Details {
     /// Mediation, PLS-SEM and CB-SEM: how often people are drawn again for an interval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub samples: Option<u32>,
-    /// `ItemTable`: words for 3 or 5 levels of a mean, or 0 for no words. Without it, as many as the
+    /// `ItemTable`: words for 3, 5 or 7 levels of a mean, or 0 for no words. Without it, as many as the
     /// scale has answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<u8>,
-    /// Moderation: look at the moderator one standard deviation around its mean, not at percentiles.
+    /// Moderation, also inside mediation: look at the moderator one standard deviation around its mean, not at percentiles.
     #[serde(skip_serializing_if = "is_false")]
     pub around_mean: bool,
     /// Mediation: compare the routes with each other.
@@ -423,6 +462,25 @@ pub struct Details {
     /// Descriptives: skewness, kurtosis and the tests of a normal shape.
     #[serde(skip_serializing_if = "is_false")]
     pub shape: bool,
+    /// The models: how sure the intervals are, in percent, when it is not 95.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// The models: bootstrap intervals corrected for bias, not those of the percentiles.
+    #[serde(skip_serializing_if = "is_false")]
+    pub corrected: bool,
+    /// The models: where the drawing of samples starts, when it is not the start of the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
+    /// PLS-SEM: tests to one side, with the intervals that go with them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub one_sided: bool,
+    /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
+    #[serde(skip_serializing_if = "is_false")]
+    pub factor_scheme: bool,
+    /// PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers,
+    /// not without the people who left one out.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fill_means: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -432,28 +490,61 @@ fn is_false(b: &bool) -> bool {
 
 /// The other number of samples a person can ask for; 5,000 are drawn without asking.
 pub(crate) const MANY_SAMPLES: u32 = 10_000;
+/// R takes no larger start for its random numbers.
+const LAST_SEED: u32 = i32::MAX as u32;
 
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
-    fn of(self, analysis: AnalysisKind) -> CoreResult<Self> {
+    fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        use AnalysisKind::{
+            Ask, Checkup, CompareGroups, Correlation, FindFactors, Mediation, Moderation, Pls,
+            Prediction, Regression, Repeated, Sem,
+        };
+        // The other ways of an analysis keep the settings of the analysis they are about.
+        let analysis = (req.shake.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Shake)
+            .map_or(req.analysis, |s| s.base);
+        // Opinions of experts are counted, and have no interval.
+        let experts = analysis == AnalysisKind::Raters
+            && (req.rating.as_ref()).is_some_and(|r| r.task == RatingTask::Experts);
+        let moderated = analysis == Moderation
+            || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        // The questions after a regression are about the same people.
+        let fills = matches!(
+            analysis,
+            Pls | Regression | FindFactors | Checkup | Ask | Prediction
+        );
+        let drawn = matches!(analysis, Mediation | Pls | Sem);
+        let pls = analysis == Pls;
+        let level = analysis.has_level() && !experts;
+        let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
         let used = Self {
-            samples: self.samples.filter(|_| {
-                matches!(
-                    analysis,
-                    AnalysisKind::Mediation | AnalysisKind::Pls | AnalysisKind::Sem
-                )
-            }),
+            samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
-            around_mean: self.around_mean && analysis == AnalysisKind::Moderation,
+            around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
+            level: (self.level).filter(|l| *l != 95 && level),
+            corrected: self.corrected && drawn,
+            seed: self.seed.filter(|_| drawn),
+            one_sided: self.one_sided && sides,
+            factor_scheme: self.factor_scheme && pls,
+            fill_means: self.fill_means && fills,
         };
+        if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown level of an interval".into(),
+            ));
+        }
+        if used.seed.is_some_and(|s| !(1..=LAST_SEED).contains(&s)) {
+            return Err(CoreError::InvalidArgument("Unknown start".into()));
+        }
         if used.samples.is_some_and(|s| s != MANY_SAMPLES) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of samples".into(),
             ));
         }
-        if used.levels.is_some_and(|l| ![0, 3, 5].contains(&l)) {
+        if used.levels.is_some_and(|l| ![0, 3, 5, 7].contains(&l)) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of levels".into(),
             ));
@@ -466,10 +557,21 @@ impl Details {
         let mut args = vec![];
         args.extend(self.samples.map(|s| format!("samples={s}")));
         args.extend(self.levels.map(|l| format!("levels={l}")));
+        args.extend(self.level.map(|l| {
+            let share = if l == 90 { "0.9" } else { "0.99" };
+            format!("ci_level={share}")
+        }));
+        args.extend(self.seed.map(|s| format!("seed={s}")));
+        if self.factor_scheme {
+            args.push("scheme=factor".into());
+        }
         for (name, on) in [
             ("around_mean", self.around_mean),
             ("contrasts", self.contrasts),
             ("shape", self.shape),
+            ("corrected", self.corrected),
+            ("one_sided", self.one_sided),
+            ("fill_means", self.fill_means),
         ] {
             if on {
                 args.push(format!("{name}=yes"));
@@ -575,6 +677,9 @@ pub struct Structure {
     pub constructs: Vec<Construct>,
     /// Places in `constructs`: from, to.
     pub paths: Vec<[usize; 2]>,
+    /// PLS-SEM only: the second construct changes the arrow from the first to the third.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moderations: Vec<[usize; 3]>,
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
@@ -747,6 +852,31 @@ pub struct Model {
     pub moderator: Option<String>,
     /// Each mediator may lead to the next one.
     pub serial: bool,
+    /// Mediation with a moderator: the arrows that it may change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moderates: Vec<Arrow>,
+}
+
+/// An arrow of a mediation model.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrow {
+    /// From the factor to the mediators.
+    First,
+    /// From the mediators to the result.
+    Last,
+    /// From the factor to the result.
+    Direct,
+}
+
+impl Arrow {
+    fn name(self) -> &'static str {
+        match self {
+            Self::First => "first",
+            Self::Last => "last",
+            Self::Direct => "direct",
+        }
+    }
 }
 
 impl Model {
@@ -821,7 +951,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 7;
+pub const ENGINE: u32 = 8;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1322,6 +1452,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("focal", &[&model.focal]);
             push("mediators", &model.mediators.iter().collect::<Vec<_>>());
             push("moderator", &model.moderator.iter().collect::<Vec<_>>());
+            if !model.moderates.is_empty() {
+                let arrows: Vec<String> =
+                    (model.moderates.iter()).map(|a| a.name().into()).collect();
+                push("moderates", &arrows.iter().collect::<Vec<_>>());
+            }
             push("covariates", &variables);
             push("categorical", &text);
             if model.serial {
@@ -1386,7 +1521,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls | AnalysisKind::Sem | AnalysisKind::Fairness => {
+        AnalysisKind::Pls
+        | AnalysisKind::Sem
+        | AnalysisKind::Fairness
+        | AnalysisKind::MethodBias => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -1407,6 +1545,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
                     push(&format!("parts_{key}"), &parts);
                 }
+                let moderations: Vec<String> = structure
+                    .moderations
+                    .iter()
+                    .map(|m| m.map(|i| keys[i].as_str()).join(":"))
+                    .collect();
+                push("moderations", &moderations.iter().collect::<Vec<_>>());
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
@@ -1648,6 +1792,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Steadiness
         | AnalysisKind::MixedDesign
+        | AnalysisKind::Manova
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
@@ -1663,9 +1808,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Clusters
         | AnalysisKind::MustHave
         | AnalysisKind::Recipes
-        | AnalysisKind::Choices => return more::script_args(data, req),
+        | AnalysisKind::Choices => args = more::script_args(data, req)?,
     }
-    args.extend(req.details.of(req.analysis)?.args());
+    args.extend(req.details.of(req)?.args());
     Ok(args)
 }
 
@@ -1874,9 +2019,22 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     );
     if model.focal.is_empty()
         || model.mediators.is_empty() == needs_mediators
-        || model.moderator.is_some() != needs_second
+        || (!needs_mediators && model.moderator.is_some() != needs_second)
     {
         return Err(incomplete());
+    }
+    // A direct relationship that changes alone leaves the mediation as it is.
+    let changed = |arrow| model.moderates.contains(&arrow);
+    let wrong = if needs_mediators && model.moderator.is_some() {
+        model.serial
+            || !(changed(Arrow::First) || changed(Arrow::Last))
+            || (1..model.moderates.len())
+                .any(|i| model.moderates[..i].contains(&model.moderates[i]))
+    } else {
+        !model.moderates.is_empty()
+    };
+    if wrong {
+        return Err(CoreError::InvalidArgument("Invalid moderator".into()));
     }
     let limit = if model.serial {
         MAX_SERIAL_MEDIATORS
@@ -1896,6 +2054,8 @@ const MAX_CONSTRUCTS: usize = 15;
 const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
+/// More arrows that change than this cannot be read, nor told apart in most samples.
+const MAX_MODERATIONS: usize = 8;
 
 /// An axis made of axes has at least two of them and no items. Each of them has items, belongs to one axis
 /// only, and leaves its arrows to that axis.
@@ -1920,6 +2080,33 @@ fn right_parts(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
     Ok(())
 }
 
+/// A moderated arrow is in the model, and so is the arrow of its moderator to the same result. The two
+/// change places without changing the product, so each pair stands once for a result.
+fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    if s.moderations.is_empty() {
+        return Ok(());
+    }
+    if req.group.is_some() {
+        return Err(CoreError::data("moderations_with_groups", ""));
+    }
+    let again = |i: usize, [a, b, to]: [usize; 3]| {
+        s.moderations[..i]
+            .iter()
+            .any(|m| *m == [a, b, to] || *m == [b, a, to])
+    };
+    let wrong = |(i, m): (usize, &[usize; 3])| {
+        let [from, by, to] = *m;
+        from == by || !s.paths.contains(&[from, to]) || !s.paths.contains(&[by, to]) || again(i, *m)
+    };
+    if req.analysis != AnalysisKind::Pls
+        || s.moderations.len() > MAX_MODERATIONS
+        || s.moderations.iter().enumerate().any(wrong)
+    {
+        return Err(CoreError::InvalidArgument("Invalid moderation".into()));
+    }
+    Ok(())
+}
+
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
 fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
@@ -1928,11 +2115,15 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let count = s.constructs.len();
     let fairness = req.analysis == AnalysisKind::Fairness;
     let sem = fairness || req.analysis == AnalysisKind::Sem;
-    if fairness && (req.group.is_none() || !s.paths.is_empty()) {
+    let bias = req.analysis == AnalysisKind::MethodBias;
+    let items_in_all: usize = s.constructs.iter().map(|c| c.items.len()).sum();
+    if fairness && (req.group.is_none() || !s.paths.is_empty())
+        || bias && (req.group.is_some() || !s.paths.is_empty() || items_in_all < 3)
+    {
         return Err(incomplete());
     }
     if count < if sem { 1 } else { 2 }
-        || (s.paths.is_empty() && !sem)
+        || (s.paths.is_empty() && !sem && !bias)
         || s.constructs
             .iter()
             .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())
@@ -1965,6 +2156,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
     }
+    right_moderations(req, s)?;
     // The groups are lined up by the items that are equal in them, and one item alone cannot show
     // whether it is.
     for c in &s.constructs {
@@ -2142,6 +2334,9 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         A::Outcomes => (req.group.iter())
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
+        A::Manova => (req.group.iter().chain(&req.further.others))
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
         A::Regression
         | A::Blocks
         | A::Mediation
@@ -2252,7 +2447,13 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
     use AnalysisKind as A;
     let compares = matches!(
         req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
+        A::CompareGroups
+            | A::Outcomes
+            | A::Manova
+            | A::Association
+            | A::Factorial
+            | A::Fairness
+            | A::Pls
     );
     let group = data.index_of(req.group.as_ref()?)?;
     if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
@@ -2366,7 +2567,10 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() {
+    // Every sample of a moderated model goes back to the answers of the people, or has more to work out.
+    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty())
+        || (req.model.as_ref()).is_some_and(|m| !m.moderates.is_empty());
+    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT
@@ -2479,7 +2683,7 @@ pub fn run_analysis(
             column: column_name(data, &only.column),
             ..only.clone()
         }),
-        details: req.details.of(req.analysis)?,
+        details: req.details.of(req)?,
         factors: vec![],
         tables: vec![],
         printout: vec![],

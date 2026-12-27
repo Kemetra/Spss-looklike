@@ -76,6 +76,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["Whether the items work alike in the groups, step by step", "هل تعمل الفقرات بالطريقة نفسها في كل مجموعة، خطوة بخطوة"],
     mind: ["About 100 people or more in each group are better.", "الأفضل نحو 100 شخص أو أكثر في كل مجموعة."],
   },
+  method_bias: {
+    method: ["Harman's test and full collinearity", "اختبار هارمان والتداخل الكامل"],
+    needs: ["Two axes or more, answered by the same people in one questionnaire", "محوران أو أكثر أجاب عنهما نفس الأشخاص في استبيان واحد"],
+    gives: ["The share of one factor, the overlap of the axes, and how strong the bias would have to be", "نصيب العامل الواحد، وتداخل المحاور، وقوة التحيز التي تكفي لتفسير كل علاقة"],
+    mind: ["Passing these checks does not show that there is no bias.", "اجتياز هذه الفحوص لا يثبت عدم وجود تحيز."],
+  },
   test_items: {
     method: ["Classical item analysis: difficulty, discrimination, KR-20", "تحليل أسئلة الاختبار: الصعوبة والتمييز وKR-20"],
     needs: ["The answers to a test, and its key", "إجابات الاختبار ومفتاح التصحيح"],
@@ -129,6 +135,12 @@ export const GUIDE: Record<Kind, Guide> = {
     needs: ["The same measure at two times or more, and a column of groups", "القياس نفسه مرتين أو أكثر، وعمود مجموعات"],
     gives: ["Whether one group changed more than another", "هل تغيرت مجموعة أكثر من الأخرى"],
     mind: ["Without random assignment, the groups may differ from the start.", "من غير توزيع عشوائي قد تختلف المجموعات من البداية."],
+  },
+  manova: {
+    method: ["Multivariate analysis of variance (MANOVA and MANCOVA), with discriminant functions", "تحليل التباين المتعدد (MANOVA وMANCOVA) مع الدوال التمييزية"],
+    needs: ["Two to ten results that belong together, one or two columns of groups, and more people in each group than results", "من نتيجتين إلى عشر تنتمي إلى بعضها، وعمود مجموعات أو اثنان، وعدد أشخاص في كل مجموعة أكبر من عدد النتائج"],
+    gives: ["Whether the groups differ in the results taken together, in which of them, and in what mix", "هل تختلف المجموعات في النتائج معًا، وفي أي منها، وفي أي تركيبة"],
+    mind: ["If your hypotheses are about each result, test each result with a correction instead.", "إذا كانت فرضياتك عن كل نتيجة وحدها، فاختبر كل نتيجة مع التصحيح بدلًا من ذلك."],
   },
   outcomes: {
     method: ["One comparison for many results, with Holm's correction", "مقارنة واحدة لنتائج كثيرة مع تصحيح هولم"],

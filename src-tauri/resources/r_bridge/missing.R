@@ -244,7 +244,7 @@ missing_answers <- function(data) {
   for (i in seq_along(pool$b)) {
     term <- names(pool$b)[[i]]
     t <- pool$b[[i]] / se[[i]]
-    half <- qt(0.975, pool$df[[i]]) * se[[i]]
+    half <- qt(ENDS[[2L]], pool$df[[i]]) * se[[i]]
     put("missing_coefficients", term, b = pool$b[[i]], se = se[[i]], t = t, df = pool$df[[i]], p = 2 * pt(-abs(t), pool$df[[i]]),
       ci_low = pool$b[[i]] - half, ci_high = pool$b[[i]] + half, lost = 100 * pool$lost[[i]])
   }
