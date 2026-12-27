@@ -215,6 +215,19 @@ class Gate(unittest.TestCase):
         self.addCleanup(gate.REASONS.pop, ("sem", "coefficients/*/beta"))
         self.assertEqual(self.check(columns=columns)["problems"], [])
 
+    def test_a_column_that_is_only_called_stored(self):
+        self.show()
+        columns, check = self.listed(), {"analysis": "regression", "values": [{"table": "coefficients", "row": 0, "col": "beta"}]}
+        columns["regression"]["stored"] = ["coefficients/*/beta"]
+        self.fails("columns.json is wrong about a stored value", columns=columns, checks=[])
+        self.assertEqual(self.check(columns=columns, checks=[check])["problems"], [])
+        self.fails("columns.json is wrong about a stored value", columns=self.listed("coefficients/*/beta"), checks=[check])
+        # A stored value is no comparison: a complete analysis needs a reason beside it, in the quick run too.
+        self.made["analyses"]["reg"] = check["analysis"] = "sem"
+        columns["sem"] = columns.pop("regression")
+        self.fails("a column without a second source, and nobody says why", columns=columns, checks=[check])
+        self.fails("a column without a second source, and nobody says why", columns=columns, checks=[check], files=["1"], quick={"files": ["1"], "slow": []})
+
     def test_a_column_that_was_compared_before_and_is_no_longer(self):
         self.show("b2")
         columns = self.listed()
@@ -317,7 +330,7 @@ class Columns(unittest.TestCase):
         used = set()
         for analysis in gate.COMPLETE:
             self.assertGreater(len(self.listed[analysis]["quick"]) + len(self.listed[analysis]["whole"]), 50)
-            for name in self.listed[analysis]["nowhere"]:
+            for name in self.listed[analysis]["stored"] + self.listed[analysis]["nowhere"]:
                 self.assertTrue(gate.look_up(gate.REASONS, analysis, name), f"{analysis} {name}")
                 used |= {rule for rule in gate.REASONS if gate.look_up({rule: 1}, analysis, name)}
         self.assertEqual(set(gate.REASONS) - used, set(), "a reason for a column that is compared, or that is gone")

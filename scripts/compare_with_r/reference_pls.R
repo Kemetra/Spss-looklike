@@ -104,6 +104,9 @@ pls_quality <- function(e, d) {
     from <- PLS$causes[[l]]; m <- lm(reformulate(from, l), S); left <- sum(resid(m)^2); vif <- overlap(from, S); put(case, "pls_r2", l, r2 = summary(m)$r.squared, adj_r2 = summary(m)$adj.r.squared, bic = n * log(left / n) + (length(from) + 1) * log(n))
     for (f in from) put(case, "pls_paths", paste(f, l, sep = "|"), b = coef(m)[[f]], vif = vif[[f]], f2 = drop1(m)[f, "Sum of Sq"] / left)
   }
+  routes <- pls_routes(); for (w in routes) put(case, "pls_indirect", w, b = x[[paste("routes", w)]])
+  for (p in pls_reached()) put(case, "pls_total", p, b = x[[paste("total", p)]])
+  for (p in unique(pls_ends(routes))) put(case, "pls_total_indirect", p, b = x[[paste("between", p)]])
 }
 pls_items_seen <- function(d) for (v in names(d)) { q <- psych::describe(d[[v]], type = 2); put(PLS$case, "pls_items_seen", v, mean = q$mean, median = q$median, min = q$min, max = q$max, sd = q$sd, skewness = q$skew, kurtosis = q$kurtosis) }
 
@@ -180,7 +183,7 @@ pls_intervals <- function(e, B) {
 # The part that an axis made of axes prints for its parts too.
 pls_measures <- function(e, B, axes = pls_wide(), pairs = pls_pairs(pls_reflective())) {
   usual <- function(table, row, name, ...) pls_usual(table, row, name, e, B, ...)
-  for (l in axes) for (v in PLS$blocks[[l]]) if (l %in% PLS$formative) usual(paste0("pls_weights@", l), v, paste("weights", v)) else { usual(paste0("pls_loadings@", l), v, paste("loadings", v)); usual(paste0("pls_item_weights@", l), v, paste("weights", v)) }
+  for (l in axes) for (v in PLS$blocks[[l]]) if (l %in% PLS$formative) usual(paste0("pls_weights@", l), v, paste("weights", v), weight_b = e$x[[paste("weights", v)]], loading = e$x[[paste("loadings", v)]]) else { usual(paste0("pls_loadings@", l), v, paste("loadings", v), loading = e$x[[paste("loadings", v)]]); usual(paste0("pls_item_weights@", l), v, paste("weights", v)) }
   for (k in c("alpha_std", "rho_c", "ave")) for (l in intersect(axes, pls_measured())) pls_more(paste0("pls_quality_boot@", k), l, paste(k, l), e, B)
   for (p in pairs) for (k in c("htmt", "htmt2")) { p <- paste(p, collapse = "|"); usual(k, p, paste(k, p), FALSE) }
 }

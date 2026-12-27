@@ -19,7 +19,7 @@ COLUMNS = HERE / "columns.json"
 HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
-# In these analyses each column that nothing holds needs a reason here.
+# In these analyses each column that is not compared needs a reason here, a stored value or not.
 COMPLETE = ("sem", "pls", "fairness")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
@@ -65,7 +65,7 @@ LOOSER = {
     ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
     ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
     ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
-    ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same number as in sem_all_paths; in one file this arrow does nearly what the others do"),
+    ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same slopes; only file 29 needs it, where this arrow does nearly what the others do and lavaan has no number of its own"),
     ("fair", "fair_*"): (1e-4, 1e-4, "the same search, in two groups at once"),
     ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
     ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
@@ -343,9 +343,11 @@ class Comparison:
         """Which run compares this column, if one does."""
         return "quick" if name in self.soon[analysis] else "whole" if self.compared[analysis][name] else None
 
-    def columns(self, listed, runs):
+    def columns(self, listed, runs, checks):
         """Is every column that the app showed compared, or named in columns.json as one that is not? And is each that is
-        listed as compared by one of these `runs` still there and compared?"""
+        listed as compared by one of these `runs` still there and compared? The whole run also knows which columns hold a
+        stored value."""
+        kept = stored(checks, self.places)
         for analysis in sorted(set(self.shown) | set(listed)):
             names, shown = listed.get(analysis, {}), {k for k, n in self.shown[analysis].items() if n}
             for name in sorted(shown | {n for run in runs for n in names.get(run, ())}):
@@ -356,7 +358,9 @@ class Comparison:
                     self.wrong("this column was compared before", case=analysis, key=name)
                 elif now in runs and now != held:
                     self.wrong("columns.json is out of date", case=analysis, key=name)
-                if held == "nowhere" and analysis in COMPLETE and not look_up(REASONS, analysis, name):
+                elif "whole" in runs and not now and (held == "stored") != (name in kept[analysis]):
+                    self.wrong("columns.json is wrong about a stored value", case=analysis, key=name)
+                if held in ("stored", "nowhere") and analysis in COMPLETE and not look_up(REASONS, analysis, name):
                     self.wrong("a column without a second source, and nobody says why", case=analysis, key=name)
 
     def versions(self):
@@ -427,12 +431,12 @@ def written(text, mark, lines=None):
     return now.split("\n") if lines is None else f"{before}<!-- {mark} -->\n" + "\n".join(lines) + f"\n<!-- /{mark} -->{after}"
 
 
-def check(work, place, expected, files=None, cases=None, columns=None, quick=None):
+def check(work, place, expected, files=None, cases=None, columns=None, quick=None, checks=None):
     """The whole comparison as one dictionary. It passed only when `problems` is empty."""
-    return compare(work, place, expected, files, cases, columns, quick)[0]
+    return compare(work, place, expected, files, cases, columns, quick, checks)[0]
 
 
-def compare(work, place, expected, files=None, cases=None, columns=None, quick=None):
+def compare(work, place, expected, files=None, cases=None, columns=None, quick=None, checks=None):
     wanted, found = groups(expected), Comparison(quick)
     # Some of the files need not show every column.
     runs = ("quick", "whole") if files is None and cases is None else ("quick",) if quick and files == quick["files"] else ()
@@ -447,7 +451,7 @@ def compare(work, place, expected, files=None, cases=None, columns=None, quick=N
         found.file(Path(work), file, place, want, expected["files"][file]["sha256"])
     app, packages = found.versions()
     if columns is not None:
-        found.columns(columns, runs)
+        found.columns(columns, runs, json.loads(CHECKS.read_text(encoding="utf-8")) if checks is None else checks)
     left = {a: sorted(k for k, n in shown.items() if n and not found.compared[a][k]) for a, shown in sorted(found.shown.items())}
     return {
         "passed": not found.problems,
@@ -525,6 +529,9 @@ def tell(found):
         print("Another rule on purpose:", case, rule["numbers"], "numbers.", *rule["why"])
     for where, left in found["differences_that_wait_for_a_decision"].items():
         print("DIFFERENT, waits for a decision:", where, left["numbers"], "numbers.", left["why"])
+    late = {a: len(names) for a, names in found["shown_and_compared_only_by_the_whole_run"].items()}
+    if late:
+        print("Columns that columns.json calls compared by the whole run, which this run cannot tell (named in summary.json):", late)
     for p in found["problems"][:200]:
         print("PROBLEM", p["why"], "| file", p["file"], p["case"], p["key"], {k: v for k, v in p.items() if k not in ("why", "file", "case", "key")})
     print("PASSED" if found["passed"] else f"FAILED: {len(found['problems'])} problems")
