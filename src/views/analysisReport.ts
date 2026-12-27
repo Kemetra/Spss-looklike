@@ -1,3 +1,4 @@
+import { madeOfAxes, outerModel } from "./axesOfAxes";
 import { pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
@@ -134,6 +135,7 @@ const TABLES: Record<string, Pair> = {
   pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
   pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
   fornell_larcker: ["Discriminant validity: Fornell-Larcker", "الصدق التمايزي: معيار فورنل-لاركر"],
+  fornell_larcker_parts: ["Discriminant validity of the inner axes: Fornell-Larcker", "الصدق التمايزي للمحاور الداخلية: معيار فورنل-لاركر"],
   htmt: ["Discriminant validity: HTMT", "الصدق التمايزي: مؤشر HTMT"],
   htmt2: ["Discriminant validity: HTMT2", "الصدق التمايزي: مؤشر HTMT2"],
   cross_loadings: ["Cross-loadings", "التشبعات المتقاطعة"],
@@ -180,7 +182,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
 const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
-  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
+  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "fornell_larcker_parts", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
@@ -1012,6 +1014,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       paragraphs.push(...semAdvice(result, semTools), ...semLimits(result, semTools));
       figures.push(measurementFigure(result, structure, semTools));
     }
+    const outer = outerModel(structure);
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
@@ -1019,9 +1022,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),
-      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
-      paths: structure.paths.map(([from, to]) => {
-        const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
+      constructs: outer.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
+      paths: outer.paths.map(([from, to]) => {
+        const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
         return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
       }),
     });
@@ -1598,7 +1601,16 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         footnotes.push(L(["HTMT2 is missing where two items of the same axis have no correlation at all.", "لا تظهر قيمة HTMT2 إذا كانت فقرتان من نفس المحور بلا أي ارتباط."]));
       }
     }
-    const formative = structure.constructs.filter((c) => c.formative).map((c) => c.name);
+    for (const { name, formative, parts } of madeOfAxes(structure)) {
+      const names = parts.join(locale === "ar" ? "، " : ", ");
+      footnotes.push(
+        L([
+          `“${name}” is made of axes: ${names}. It was estimated in two steps (the disjoint two-stage approach): first the model with these axes in its place, then with their scores as its items${formative ? ", which make it up" : ""}. Every sample of the intervals repeats both steps.`,
+          `«${name}» محور مكوَّن من محاور: ${names}. حُسب على مرحلتين (Disjoint two-stage): الأولى والمحاور الداخلية مكانه في النموذج، والثانية ودرجاتها هي فقراته${formative ? " التي تكوّنه" : ""}. وكل عينة من عينات فترات الثقة تعيد المرحلتين.`,
+        ]),
+      );
+    }
+    const formative = structure.constructs.filter((c) => c.formative && !c.parts?.length).map((c) => c.name);
     if (formative.length > 0) {
       const names = formative.join(locale === "ar" ? "، " : ", ");
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));

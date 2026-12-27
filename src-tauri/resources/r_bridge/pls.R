@@ -7,6 +7,7 @@
 # published formulas of each quality measure (named where they are used).
 #
 # Options: constructs=C1,C2  items_C1=V1,V2  formative=C1  paths=C1:C2,C1:C3
+#          parts_C3=C1,C2 (an axis made of axes; see pls_parts.R)
 
 PLS_TOLERANCE <- 1e-7
 PLS_ROUNDS <- 3000L
@@ -15,12 +16,16 @@ MANY_ROUTES <- 40L
 # The parts of the model that never change between samples.
 read_pls_model <- function() {
   lv <- opts$constructs
-  items <- lapply(setNames(lv, lv), function(l) opts[[paste0("items_", l)]])
+  model_of_axes(lv, lapply(setNames(lv, lv), function(l) opts[[paste0("items_", l)]]), as.character(opts$paths))
+}
+
+# `items`: the columns of each axis in `lv`. `paths`: arrows such as C1:C2.
+model_of_axes <- function(lv, items, paths) {
   all_items <- unlist(items, use.names = FALSE)
   k <- length(lv)
   member <- matrix(0, length(all_items), k, dimnames = list(all_items, lv))
   for (l in lv) member[items[[l]], l] <- 1
-  arrows <- strsplit(as.character(opts$paths), ":", fixed = TRUE)
+  arrows <- strsplit(paths, ":", fixed = TRUE)
   P <- matrix(0, k, k, dimnames = list(lv, lv))
   for (a in arrows) P[a[[1L]], a[[2L]]] <- 1
   # Causes come before their results; a circle has no such order.
@@ -168,9 +173,21 @@ htmt2_interval <- function(value, x) {
 
 route_product <- function(B, route) prod(B[cbind(route[-length(route)], route[-1L])])
 
+# The items that make up an axis must not repeat one another, and need more people than items.
+check_made_up <- function(R, m, n) {
+  for (l in m$formative) {
+    b <- m$items[[l]]
+    if (n <= length(b) + 1L) fail("too_few_rows")
+    fit <- qr(R[b, b, drop = FALSE], tol = 1e-9)
+    if (fit$rank < length(b)) fail("overlapping_predictors", b[[fit$pivot[[fit$rank + 1L]]]])
+  }
+  if (n <= max(colSums(m$P)) + 1L) fail("too_few_rows")
+}
+
 pls <- function(data) {
-  m <- read_pls_model()
-  keys <- rownames(m$member)
+  made <- pls_made_of_axes()
+  m <- if (is.null(made)) read_pls_model() else made$above
+  keys <- rownames((if (is.null(made)) m else made$below)$member)
   data <- complete_rows(data[c(keys, opts[["group"]])])
   group <- if (!is.null(opts[["group"]])) data[[opts[["group"]]]]
   data <- data[keys]
@@ -180,13 +197,19 @@ pls <- function(data) {
   X <- scale(as.matrix(data))
   R <- crossprod(X) / (n - 1)
   dimnames(R) <- list(keys, keys)
-  for (l in m$formative) {
-    b <- m$items[[l]]
-    if (n <= length(b) + 1L) fail("too_few_rows")
-    fit <- qr(R[b, b, drop = FALSE], tol = 1e-9)
-    if (fit$rank < length(b)) fail("overlapping_predictors", b[[fit$pivot[[fit$rank + 1L]]]])
+  # The people are drawn from their answers, also when some axes are made of axes: `X` and `data` then
+  # go on with the scores of the inner axes in the place of their items.
+  given <- X
+  answers <- data
+  up <- NULL
+  if (!is.null(made)) {
+    up <- pls_raise(data, R, made)
+    data <- up$data
+    X <- scale(as.matrix(data))
+    R <- up$R
+    keys <- names(data)
   }
-  if (n <= max(colSums(m$P)) + 1L) fail("too_few_rows")
+  check_made_up(R, m, n)
   s <- pls_solve(R, m)
   if (is.null(s)) fail("no_solution")
   if (any(1 - s$r2 < 1e-10)) fail("perfect_fit")
@@ -236,20 +259,29 @@ pls <- function(data) {
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
   # with 5,000 samples took longer than the two minutes that the app waits.
-  samples <- boot_samples(n, heavy = n > 20000L || n * length(keys)^2 > 1.2e7)
+  samples <- boot_samples(n, heavy = n > 20000L || n * ncol(given)^2 > 1.2e7)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   drawn <- vector("list", FIT_SAMPLES)
+  inner <- if (!is.null(up)) vector("list", samples)
   for (i in seq_len(samples)) {
-    D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
+    D <- given[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     spread <- sqrt(pmax(diag(S), 0))
     if (any(spread < 1e-8)) next
-    if (i <= FIT_SAMPLES) drawn[[i]] <- S
+    if (i <= FIT_SAMPLES) drawn[[i]] <- if (is.null(up)) S else crossprod(up$to, S %*% up$to)
     S <- S / tcrossprod(spread)
+    if (!is.null(up)) {
+      # Every sample finds the scores of the inner axes again, so the intervals hold both steps.
+      raised <- up$again(S)
+      if (is.null(raised)) next
+      S <- raised$R
+    }
     b <- pls_solve(S, m, s$W)
-    if (!is.null(b)) found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
+    if (is.null(b)) next
+    found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
+    if (!is.null(up)) inner[[i]] <- raised$pieces
   }
   boot <- do.call(rbind, found)
   if (NROW(boot) < samples / 2) fail("too_few_rows")
@@ -272,6 +304,7 @@ pls <- function(data) {
   }
   ref <- function(...) paste(m$lv[c(...)], collapse = "|")
 
+  if (!is.null(up)) pls_inner_measures(up, do.call(rbind, inner))
   # The measures: does each construct hang together, and is it different from the others?
   for (l in reflective) {
     b <- m$items[[l]]
@@ -392,12 +425,12 @@ pls <- function(data) {
   put_full("pls_settings", "boot_samples", value = samples)
   put_full("pls_settings", "boot_used", value = NROW(boot))
   put_full("pls_settings", "boot_seed", value = BOOT_SEED)
-  pls_item_facts(data)
+  pls_item_facts(answers)
   pls_power(whole$paths, arrow_refs, n)
   for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])
 
   pls_importance(as.matrix(data), s, m)
-  pls_predict(as.matrix(data), s, m)
+  if (is.null(up)) pls_predict(as.matrix(data), s, m) else note("predict_axes_of_axes")
   if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
 
   note("boot_samples", samples)
