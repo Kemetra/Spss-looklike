@@ -55,6 +55,7 @@ templates!(
     "signed.part",
     "counts.part",
     "models.part",
+    "fill_means.part",
 );
 /// The data in the script until it is saved under a name of its own.
 const DATA_NAME: &str = "data.csv";
@@ -1020,7 +1021,15 @@ impl<'a> Writer<'a> {
             "regression" => (
                 self.single("outcome", &outcome, false)?
                     + &self.table("predictors", self.option("predictors"), None)?
-                    + &flag("robust", !self.option("errors").is_empty()),
+                    + &flag("robust", !self.option("errors").is_empty())
+                    + &if self.option("fill_means").is_empty() {
+                        String::new()
+                    } else {
+                        self.expand(
+                            template("fill_means.part").unwrap_or_default(),
+                            &mut BTreeSet::new(),
+                        )?
+                    },
                 "regression.R",
             ),
             "reliability" => (
@@ -1072,21 +1081,47 @@ impl<'a> Writer<'a> {
                     columns += &flag("around_mean", !self.option("around_mean").is_empty());
                 }
                 columns += &flag("robust", !self.option("errors").is_empty());
-                columns += match self.option("ci_level").first().map(String::as_str) {
-                    Some("0.9") => "ends <- c(0.05, 0.95)\n",
-                    Some("0.99") => "ends <- c(0.005, 0.995)\n",
-                    _ => "ends <- c(0.025, 0.975)\n",
-                };
                 (columns, two(!mediation, "mediation.R", "moderation.R"))
             }
             _ => return Ok(None),
         };
         let heading = self.tr("أعمدة هذا التحليل", "The columns of this analysis");
-        let analysis = self.expand(template(name).unwrap_or_default(), &mut BTreeSet::new())?;
+        let mut given = BTreeSet::from(["SIDES", "ENDS", "LEVEL"].map(String::from));
+        let analysis = self.expand(template(name).unwrap_or_default(), &mut given)?;
+        let certainty = self.certainty(&words(&analysis));
         Ok(Some(format!(
-            "# {heading}\n{columns}\n{}\n{analysis}",
+            "# {heading}\n{columns}{certainty}\n{}\n{analysis}",
             self.section(self.tr("التحليل", "The analysis"))
         )))
+    }
+
+    /// How sure the intervals are and to how many sides the tests look, as far as the script asks for it.
+    fn certainty(&self, used: &[&str]) -> String {
+        let one = !self.option("one_sided").is_empty();
+        let level = self.option("ci_level").first().map(String::as_str);
+        let (ends, share) = match (level, one) {
+            (Some("0.9"), false) => ("0.05, 0.95", "0.9"),
+            (Some("0.9"), true) => ("0.1, 0.9", "0.8"),
+            (Some(_), false) => ("0.005, 0.995", "0.99"),
+            (Some(_), true) => ("0.01, 0.99", "0.98"),
+            (None, false) => ("0.025, 0.975", "0.95"),
+            (None, true) => ("0.05, 0.95", "0.9"),
+        };
+        let mut out = String::new();
+        if used.contains(&"SIDES") {
+            let what = self.tr(
+                "الاختبار من طرفين (2) أو من طرف واحد (1)",
+                "Tests to both sides (2) or to one side (1)",
+            );
+            out += &format!("# {what}\nSIDES <- {}\n", if one { 1 } else { 2 });
+        }
+        let intervals = self.tr("مستوى فترات الثقة", "How sure the intervals are");
+        for (name, value) in [("ENDS", format!("c({ends})")), ("LEVEL", share.to_string())] {
+            if used.contains(&name) {
+                out += &format!("# {intervals}\n{name} <- {value}\n");
+            }
+        }
+        out
     }
 
     /// The axes of an item table: their items as they enter the score, and the score.

@@ -11,7 +11,7 @@ const TOGETHER: { kinds: AnalysisKind[]; says: (ltr: Ltr) => Pair }[] = [
     says: () => ["Moderation tests whether a relationship differs between groups.", "واختبار اختلاف العلاقة بين المجموعات يكون بتحليل التعديل (Moderation)."],
   },
   {
-    kinds: ["compare_groups", "factorial"],
+    kinds: ["compare_groups", "factorial", "manova"],
     says: () => ["A two-way analysis of variance tests whether a difference is itself different from group to group.", "واختبار اختلاف الفرق نفسه من مجموعة إلى أخرى يكون بتحليل التباين الثنائي."],
   },
   {

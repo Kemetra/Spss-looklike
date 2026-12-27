@@ -44,7 +44,7 @@ trend_change <- function(data) {
 
   line <- function(id, row, L, ...) {
     e <- ar1_contrast(fit, L)
-    half <- qt(0.975, e$df) * e$se
+    half <- qt(ENDS[[2L]], e$df) * e$se
     put(id, row, ..., b = e$b, se = e$se, t = e$b / e$se, df_real = e$df, p = 2 * pt(-abs(e$b / e$se), e$df), ci_low = e$b - half, ci_high = e$b + half)
   }
   unit <- function(...) { L <- numeric(p); L[c(...)] <- 1; L }

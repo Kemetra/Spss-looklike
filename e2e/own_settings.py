@@ -49,6 +49,7 @@ def main():
             shot = lambda name: page.screenshot(path=shots / f"{name}.png", full_page=False)
             top = page.locator(".top-thesis")
             DIGITS, ZERO, STARS, SAMPLES = "الأرقام بعد العلامة", "الصفر قبل العلامة في القيمة الاحتمالية", "نجوم الدلالة", "عدد مرات إعادة السحب"
+            LEVEL = "مستوى فترات الثقة"
             style = lambda: [chosen(DIGITS), chosen(ZERO), chosen(STARS), chosen(SAMPLES)]
             FIRST, MINE = ["3.418", ".032", "بلا نجوم", "5,000"], ["3.42", "0.032", "بنجوم *", "10,000"]
 
@@ -98,8 +99,11 @@ def main():
             # A new analysis begins with what the thesis says. The one that is there stays as it was.
             shell.go(page, "settings")
             press(SAMPLES, "10,000")
+            assert chosen(LEVEL) == "95%"
+            press(LEVEL, "99%")
             shell.pick(page, "mediation")
             expect(page.locator("input[name=da-samples]").nth(1)).to_be_checked()
+            expect(page.locator("#da-level")).to_have_value("99")
 
             # 2. The Word file says the same.
             page.evaluate("(p) => { window.pick.save = p; }", str(word))
@@ -115,7 +119,7 @@ def main():
             page.keyboard.press("Control+s")
             expect(top).to_contain_text("محفوظة")
             assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["numbers"] == {"digits": 2, "zero": True, "stars": True}
-            assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["analyses"] == {"levels": "", "manySamples": True}
+            assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["analyses"] == {"levels": "", "manySamples": True, "level": 99}
             shell.go(page, "settings")
             expect(page.locator("#thesis-settings")).to_contain_text("الماجستير")
             press(STARS, "بلا نجوم")
@@ -165,7 +169,7 @@ def main():
             assert style() == FIRST
             button("افتح ملف إعدادات").click()
             found = page.locator(".settings-found")
-            expect(found.locator("li")).to_have_count(5)
+            expect(found.locator("li")).to_have_count(6)
             found.scroll_into_view_if_needed()
             shot("5-file")
             button("استخدم هذه الإعدادات").click()

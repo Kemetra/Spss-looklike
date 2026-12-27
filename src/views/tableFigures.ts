@@ -296,7 +296,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       // The title says which step it is.
       const name = plan.keep ? t.names[i].replace(/^[^:]+: /, "") : nameOf(t.keys[i], t.names[i]);
       const p = decided ? t.number(i, decided) : null;
-      const clear = none === null ? true : p !== null ? p < 0.05 : low > none || high < none;
+      const clear = none === null ? true : p !== null ? p < 0.05 : isClear(result, low - none, high - none, t.columns.includes("p") ? t.number(i, "p") : null);
       return [{ name, value, low, high, text: `${name}: ${estimate}`, clear, cells: [estimate, ...beside.map((c) => `${t.text(i, c)}${c.endsWith("_percent") ? "%" : ""}`)] }];
     });
     if (rows.length < (plan.least ?? 2) || rows.length > MOST) return [];

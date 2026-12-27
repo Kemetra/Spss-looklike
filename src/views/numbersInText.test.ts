@@ -47,6 +47,16 @@ function read(ids: string, text: string) {
 /** How many numbers fit, the results, and what the thesis says. " // " starts a new paragraph, and "## " a heading. */
 const FITTING: [number, string, string][] = [
   [1, "regression", "Trust had a strong effect (B = 0.476, p < .001)."],
+  [1, "manova", "The multivariate test was significant by study year, F(6, 232) = 2.39, p = .029."],
+  ...["two_way,manova", "two_way,manova_two"].map((ids): [number, string, string] => [1, ids, "Study year had an effect on commitment, F(2, 114) = 6.06, p = .003."]),
+  [1, "ancova,manova", "With trust held constant, commitment differed by study year, F(2, 116) = 5.38, p = .006."],
+  [1, "anova,manova", "There were significant differences in commitment by study year, F = 6.96, p = .002."],
+  [1, "anova,manova_two", "توجد فروق ذات دلالة إحصائية في الالتزام تعزى للسنة الدراسية، ف = 6.96."],
+  [1, "manova", "The study years differed on trust, workload and commitment together, Pillai's V = .116, F(6, 232) = 2.39, p = .029."],
+  [1, "manova", "Wilks' lambda showed that the study years differed on trust, workload and commitment, F(6, 230) = 2.43, p = .027."],
+  [1, "manova", "Commitment differed by study year, F(2, 117) = 5.89, p = .011."],
+  [1, "manova", "تختلف السنة الدراسية في الثقة وعبء العمل والالتزام معًا حسب أثر بيلاي (ف(6, 232) = 2.39)."],
+  [1, "manova_two", "The interaction of gender and study year on trust, workload and commitment was not significant, F(6, 218) = 0.711, p = .641."],
   [1, "regression", "Trust had a strong effect on commitment, B = .48, p = .000."],
   [1, "regression", "Workload had no effect on commitment (B = 0.137, p = .126)."],
   [2, "regression", "Trust predicted commitment (B = 0.476), but workload did not (B = 0.137)."],
@@ -187,6 +197,7 @@ const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 const MARKED: [number, string, string][] = [
+  [1, "two_way,manova", "Study year had an effect on commitment, F(2, 114) = 6.60, p = .003."],
   [1, "regression", "Workload had a strong effect on commitment (B = 0.476, p < .001)."],
   [1, "regression", "كان لعبء العمل أثر قوي في الالتزام (ب = 0.476)."],
   [1, "regression", "Workload had a strong effect (B = 0.476, p < .001)."],

@@ -3,7 +3,7 @@ import type { Choices } from "./analysisChoices";
 import { suggestOrder } from "./questionnaire";
 
 /** The choices of the analyses in `more.rs`, each described by what its form asks for. */
-export const MORE_KINDS = ["mixed_design", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "test_items", "preferences", "answer_map", "trend_change", "clusters", "must_have", "recipes", "choices"] as const satisfies readonly AnalysisKind[];
+export const MORE_KINDS = ["mixed_design", "manova", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "test_items", "preferences", "answer_map", "trend_change", "clusters", "must_have", "recipes", "choices"] as const satisfies readonly AnalysisKind[];
 export type MoreKind = (typeof MORE_KINDS)[number];
 export const isMore = (kind: AnalysisKind): kind is MoreKind => MORE_KINDS.some((k) => k === kind);
 
@@ -67,6 +67,7 @@ const RECIPE_FORM: Form = { outcome: factor, list: { wanted: factor, least: 2, m
 
 const FORMS: Record<MoreKind, Form | Record<string, Form>> = {
   mixed_design: { group: { wanted: groups(10) }, list: { wanted: amount, least: 2, most: 10 } },
+  manova: { group: { wanted: groups(10) }, list: { wanted: amount, least: 2, most: 10 }, others: { wanted: factor, most: 5, optional: true }, asked: "others" },
   blocks: { outcome: amount, list: { wanted: factor, least: 2, most: 30 }, asked: "list" },
   partial: { list: { wanted: amount, least: 2, most: 20 }, others: { wanted: factor, most: 20 }, asked: "others" },
   known_number: {
@@ -260,9 +261,12 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const limitsWrong = kind === "recipes" && !(cut >= 50 && cut <= 100 && Number.isInteger(least) && least >= 1);
   const expected = kind === "recipes" ? variables.filter((k) => choices.expected[k] !== false) : [];
 
+  /** One more column of groups is crossed with the first. More than that leaves too few people in each group. */
+  const crossed = kind === "manova" ? others.filter((k) => byKey.get(k)!.kind === "text" || choices.roles[k] === "code") : [];
+
   const tooMany = (list !== undefined && variables.length > list.most) || (second !== undefined && others.length > second.most);
   const complete =
-    !tooMany && !stepsWrong && !numberWrong &&
+    !tooMany && crossed.length < 2 && !stepsWrong && !numberWrong &&
     (!form.outcome || outcome !== "") &&
     (!grouped || grouped.optional === true || group !== "") &&
     (!list || variables.length >= list.least) &&
@@ -282,7 +286,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   return {
     kind, task, needsNumber, items, sets, expected, cut, leastPeople: least, limitsWrong, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
     many: list !== undefined, exact: list && list.least === list.most ? list.least : null, least: list?.least ?? 0, most: list?.most ?? 0, listed, variables, otherOptions, others, one: second?.one === true, otherOptional: second?.optional === true, asked: form.asked === "list" ? variables : form.asked === "others" ? others : [],
-    answers, event, opinions, accepted, numberWrong, stepsWrong, order, ranked, against, wrongNumber, raked, tooMany, complete, record,
+    crossed, answers, event, opinions, accepted, numberWrong, stepsWrong, order, ranked, against, wrongNumber, raked, tooMany, complete, record,
   };
 }
 export type MoreForm = ReturnType<typeof readMore>;

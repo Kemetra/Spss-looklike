@@ -1,0 +1,7 @@
+# <<الإجابات الناقصة تأخذ متوسط عمودها. أما الفئات فليس لها متوسط، ومن لم يجب عن شيء يبقى خارج الحساب|Missing answers get the mean of their column. Categories have no mean, and who answered nothing stays out>>
+all_columns <- data.frame(outcome, predictors, check.names = FALSE)
+has_mean <- vapply(all_columns, is.numeric, NA)
+taken <- rowSums(!is.na(all_columns[has_mean])) > 0 & complete.cases(all_columns[!has_mean])
+with_mean <- function(x) if (is.numeric(x)) ifelse(is.na(x) & taken, mean(x[taken], na.rm = TRUE), x) else x
+outcome <- with_mean(outcome)
+predictors[] <- lapply(predictors, with_mean)

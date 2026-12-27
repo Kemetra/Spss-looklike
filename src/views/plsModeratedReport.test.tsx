@@ -82,7 +82,7 @@ describe("an axis that changes an arrow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Support.*Ease.*: 0\.05|Ease.*Support.*: 0\.05/ }));
     const panel = screen.getByRole("complementary").textContent!;
     expect(panel).toContain("There is evidence that the coefficient of the arrow rises");
-    expect(panel).toContain("99% CI");
+    expect(panel).toContain("99%\u00a0CI");
     expect(panel).not.toContain("do not agree");
   });
 

@@ -1,5 +1,5 @@
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
-import { sayLevel } from "./chosenSettings";
+import { isClear, sayLevel } from "./chosenSettings";
 import { clearest } from "./pairs";
 import { cellOf } from "./presentation";
 
@@ -10,6 +10,8 @@ export interface Claim {
   high: number;
   /** Where the estimate would stand if there were nothing to report. */
   none: number;
+  /** Whether there is evidence. Left out, the interval tells it. */
+  clear?: boolean;
   /** The same in words, with the digits of the table. */
   text: string;
 }
@@ -39,6 +41,7 @@ export function claimInterval(result: DataAnalysisResult, report: AnalysisReport
     return {
       ...(turn ? { value: -value, low: -high, high: -low } : { value, low, high }),
       none: 0,
+      clear: isClear(result, low, high, number("p") ?? null),
       text: sayLevel(L(`${name}: ${v}, 95% CI [${from}, ${to}]`, `${name}: ${ltr(v)}، فترة الثقة 95% ${ltr(`[${from}, ${to}]`)}`), result),
     };
   };

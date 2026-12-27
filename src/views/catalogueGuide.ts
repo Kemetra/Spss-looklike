@@ -136,6 +136,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["Whether one group changed more than another", "هل تغيرت مجموعة أكثر من الأخرى"],
     mind: ["Without random assignment, the groups may differ from the start.", "من غير توزيع عشوائي قد تختلف المجموعات من البداية."],
   },
+  manova: {
+    method: ["Multivariate analysis of variance (MANOVA and MANCOVA), with discriminant functions", "تحليل التباين المتعدد (MANOVA وMANCOVA) مع الدوال التمييزية"],
+    needs: ["Two to ten results that belong together, one or two columns of groups, and more people in each group than results", "من نتيجتين إلى عشر تنتمي إلى بعضها، وعمود مجموعات أو اثنان، وعدد أشخاص في كل مجموعة أكبر من عدد النتائج"],
+    gives: ["Whether the groups differ in the results taken together, in which of them, and in what mix", "هل تختلف المجموعات في النتائج معًا، وفي أي منها، وفي أي تركيبة"],
+    mind: ["If your hypotheses are about each result, test each result with a correction instead.", "إذا كانت فرضياتك عن كل نتيجة وحدها، فاختبر كل نتيجة مع التصحيح بدلًا من ذلك."],
+  },
   outcomes: {
     method: ["One comparison for many results, with Holm's correction", "مقارنة واحدة لنتائج كثيرة مع تصحيح هولم"],
     needs: ["Several number columns, and one column to compare by", "عدة أعمدة أرقام، وعمود للمقارنة"],

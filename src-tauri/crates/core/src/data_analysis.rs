@@ -78,6 +78,7 @@ const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const MANOVA: &str = include_str!("../../../resources/r_bridge/manova.R");
 const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
@@ -87,7 +88,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 49] = [
+pub(crate) const PARTS: [(&str, &str); 50] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -124,6 +125,7 @@ pub(crate) const PARTS: [(&str, &str); 49] = [
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("manova.R", MANOVA),
     ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
@@ -217,6 +219,8 @@ pub enum AnalysisKind {
     Steadiness,
     /// Groups of `group` measured two or more times; `variables` are the times in order.
     MixedDesign,
+    /// Groups compared on several results at once.
+    Manova,
     /// A regression whose factors enter in the steps of `more.steps`.
     Blocks,
     /// Relationships of `variables` with the columns of `further.others` held constant.
@@ -257,6 +261,30 @@ pub enum AnalysisKind {
 }
 
 impl AnalysisKind {
+    /// Whether the intervals of its result can have another level than 95%.
+    fn has_level(self) -> bool {
+        !matches!(
+            self,
+            // No intervals, or a rule that is made for 95%.
+            Self::Descriptives
+                | Self::ItemTable
+                | Self::Theories
+                | Self::CauseMap
+                | Self::AnswerSigns
+                | Self::FindFactors
+                | Self::Published
+                | Self::Prediction
+                | Self::Shake
+                | Self::Checkup
+                | Self::Profiles
+                | Self::AnswerMap
+                | Self::Clusters
+                | Self::MustHave
+                | Self::Recipes
+                | Self::MethodBias
+        )
+    }
+
     pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Descriptives => "descriptives",
@@ -296,6 +324,7 @@ impl AnalysisKind {
             Self::Profiles => "profiles",
             Self::Steadiness => "steadiness",
             Self::MixedDesign => "mixed_design",
+            Self::Manova => "manova",
             Self::Blocks => "blocks",
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
@@ -448,6 +477,10 @@ pub struct Details {
     /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
     #[serde(skip_serializing_if = "is_false")]
     pub factor_scheme: bool,
+    /// PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers,
+    /// not without the people who left one out.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fill_means: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -463,23 +496,40 @@ const LAST_SEED: u32 = i32::MAX as u32;
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
     fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
-        use AnalysisKind::{Mediation, Moderation, Pls, Sem};
-        let analysis = req.analysis;
+        use AnalysisKind::{
+            Ask, Checkup, CompareGroups, Correlation, FindFactors, Mediation, Moderation, Pls,
+            Prediction, Regression, Repeated, Sem,
+        };
+        // The other ways of an analysis keep the settings of the analysis they are about.
+        let analysis = (req.shake.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Shake)
+            .map_or(req.analysis, |s| s.base);
+        // Opinions of experts are counted, and have no interval.
+        let experts = analysis == AnalysisKind::Raters
+            && (req.rating.as_ref()).is_some_and(|r| r.task == RatingTask::Experts);
         let moderated = analysis == Moderation
             || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        // The questions after a regression are about the same people.
+        let fills = matches!(
+            analysis,
+            Pls | Regression | FindFactors | Checkup | Ask | Prediction
+        );
         let drawn = matches!(analysis, Mediation | Pls | Sem);
         let pls = analysis == Pls;
+        let level = analysis.has_level() && !experts;
+        let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
         let used = Self {
             samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
             around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
-            level: (self.level).filter(|l| *l != 95 && (drawn || analysis == Moderation)),
+            level: (self.level).filter(|l| *l != 95 && level),
             corrected: self.corrected && drawn,
             seed: self.seed.filter(|_| drawn),
-            one_sided: self.one_sided && pls,
+            one_sided: self.one_sided && sides,
             factor_scheme: self.factor_scheme && pls,
+            fill_means: self.fill_means && fills,
         };
         if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
             return Err(CoreError::InvalidArgument(
@@ -521,6 +571,7 @@ impl Details {
             ("shape", self.shape),
             ("corrected", self.corrected),
             ("one_sided", self.one_sided),
+            ("fill_means", self.fill_means),
         ] {
             if on {
                 args.push(format!("{name}=yes"));
@@ -1741,6 +1792,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Steadiness
         | AnalysisKind::MixedDesign
+        | AnalysisKind::Manova
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
@@ -1756,7 +1808,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Clusters
         | AnalysisKind::MustHave
         | AnalysisKind::Recipes
-        | AnalysisKind::Choices => return more::script_args(data, req),
+        | AnalysisKind::Choices => args = more::script_args(data, req)?,
     }
     args.extend(req.details.of(req)?.args());
     Ok(args)
@@ -2282,6 +2334,9 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         A::Outcomes => (req.group.iter())
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
+        A::Manova => (req.group.iter().chain(&req.further.others))
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
         A::Regression
         | A::Blocks
         | A::Mediation
@@ -2392,7 +2447,13 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
     use AnalysisKind as A;
     let compares = matches!(
         req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
+        A::CompareGroups
+            | A::Outcomes
+            | A::Manova
+            | A::Association
+            | A::Factorial
+            | A::Fairness
+            | A::Pls
     );
     let group = data.index_of(req.group.as_ref()?)?;
     if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {

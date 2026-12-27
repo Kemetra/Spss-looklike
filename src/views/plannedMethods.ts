@@ -55,9 +55,10 @@ const METHODS = {
     is: ["welch", "outcomes_two"],
     near: ["mann_whitney"],
   },
-  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|متعدد|مصاحب|مختلط|مشترك)| للانحدار)|\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
-  anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
-  ancova: { words: /التباين (?:ال)?مصاحب|\bancova\b|\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
+  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|(?:احادي (?:ال)?)?متعدد(?! (?:ال)?مقارن)|مصاحب|مختلط|مشترك)| للانحدار)|(?<!\bmultivariate )\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
+  anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي(?! (?:ال)?متعدد (?:ال)?متغير)|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
+  manova: { words: /التباين (?:(?:ال)?(?:احادي|ثنائي|مصاحب) )*و?(?:ال)?متعدد(?! (?:ذو |ذي )?(?:ال|لل)?(?:اتجاه|عوامل|عامل|مقارن))|(?<!\p{L})[وبف]?(?:ال)?مان[كو]?وفا|\bman(?:c)?ovas?\b|\bmultivariate (?:analys[ei]s of (?:co)?variance|anc?ovas?)\b/u, is: ["manova", "manova_unequal", "mancova"], near: ["outcomes_two", "outcomes_many"] },
+  ancova: { words: /التباين (?:ال)?مصاحب(?! (?:ال)?متعدد)|(?<!\bmultivariate )\bancova\b|(?<!multivariate )\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
   repeated: { words: /قياسات (?:ال)?متكرره|\brepeated measures\b/, is: ["repeated_anova", "mixed_design", "mixed_design_gg"], near: ["friedman"] },
   mann_whitney: { words: /م[اه]ن ?وي?تن[يى]|\bmann whitney\b/, is: ["mann_whitney"], near: ["welch", "outcomes_two"] },
   kruskal: { words: /كروسك[اي]?ل|\bkruskal\b/, is: ["kruskal"], near: ["welch_anova", "outcomes_many"] },
@@ -168,7 +169,7 @@ export function keysOfResult(result: DataAnalysisResult): string[] {
 }
 
 /** What the result of these choices will be, before R has run. */
-export function keysOfChoices({ kind, chosen, group, second, ranks, method, shape, askedTwice, covariates, task, constructs, paths }: Choices, data: DatasetSummary): string[] {
+export function keysOfChoices({ kind, chosen, group, second, ranks, method, shape, askedTwice, covariates, others, roles, task, constructs, paths }: Choices, data: DatasetSummary): string[] {
   const groups = data.columns.find((c) => c.key === group)?.distinct ?? 0;
   if (kind === "descriptives") return shape ? ["descriptives", "shape"] : ["descriptives"];
   if (kind === "compare_groups") return [groups > 2 ? (ranks ? "kruskal" : "welch_anova") : ranks ? "mann_whitney" : "welch"];
@@ -179,6 +180,7 @@ export function keysOfChoices({ kind, chosen, group, second, ranks, method, shap
   if (kind === "blocks") return ["blocks", "vif"];
   if (kind === "factorial") return [!second ? "ancova" : covariates.length > 0 ? "two_way_ancova" : "two_way"];
   if (kind === "outcomes") return [data.columns.some((c) => c.key === group && c.kind === "numeric" && !c.categorical) ? "outcomes_relation" : groups > 2 ? "outcomes_many" : "outcomes_two"];
+  if (kind === "manova") return [others.some((k) => roles[k] !== "code" && data.columns.some((c) => c.key === k && c.kind === "numeric")) ? "mancova" : "manova"];
   if (kind === "steadiness") return [task === "twice" ? "steady_twice" : "steady_once"];
   if (kind === "known_number") return [task === "share" ? "known_share" : "known_mean"];
   if (kind === "sem") return [constructs.length > 0 && paths.length === 0 ? "cfa" : "sem"];
@@ -196,7 +198,10 @@ export interface Compared extends Named {
 /** Each named method beside the analyses that are there, by their keys. */
 export const compareMethods = (named: Named[], keys: ReadonlySet<string>): Compared[] =>
   named.map((n) => {
-    const { is, near = [], extra } = methodOf(n.id);
+    const { near = [], extra, ...method } = methodOf(n.id);
+    // A MANOVA has the analysis of variance of each result inside it. A plan often names that in the same sentence.
+    const inside = (n.id === "anova" || n.id === "ancova") && methodOf("manova").words.test(plainText(n.text));
+    const is = inside ? [...method.is, ...(n.id === "anova" ? ["manova", "manova_unequal"] : ["mancova"])] : method.is;
     const instead = near.filter((k) => keys.has(k));
     const state = is.some((k) => keys.has(k)) ? "there" : instead.length > 0 ? "other" : "missing";
     return { ...n, state, instead: state === "other" ? instead : [], ...(extra && { extra }) };

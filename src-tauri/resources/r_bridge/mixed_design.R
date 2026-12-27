@@ -22,7 +22,7 @@ mixed_design <- function(data) {
 
   describe <- function(row, s) for (j in seq_len(k)) {
     y <- Y[s, j]
-    half <- qt(0.975, length(y) - 1) * sd(y) / sqrt(length(y))
+    half <- qt(ENDS[[2L]], length(y) - 1) * sd(y) / sqrt(length(y))
     put("mixed_stats", paste(c(row, vars[[j]]), collapse = "|"), n = length(y), mean = mean(y), sd = sd(y), ci_low = mean(y) - half, ci_high = mean(y) + half)
   }
   for (i in seq_len(a)) describe(G$refs[[i]], G$at == i)
@@ -82,7 +82,7 @@ mixed_design <- function(data) {
     x <- Y[G$at == q[[1L]], j]
     y <- Y[G$at == q[[2L]], j]
     if (is_constant(x) && is_constant(y)) next
-    first[[length(first) + 1L]] <- list(row = paste(c(vars[[j]], G$refs[q]), collapse = "|"), t = t.test(x, y), diff = mean(x) - mean(y))
+    first[[length(first) + 1L]] <- list(row = paste(c(vars[[j]], G$refs[q]), collapse = "|"), t = t.test(x, y, conf.level = LEVEL), diff = mean(x) - mean(y))
   }
   second <- list()
   for (i in seq_len(a)) for (q in combn(k, 2L, simplify = FALSE)) {
@@ -90,7 +90,7 @@ mixed_design <- function(data) {
     y <- Y[G$at == i, q[[1L]]]
     if (no_spread(x - y, x)) next
     # The later time minus the earlier one, so a rise is above zero.
-    second[[length(second) + 1L]] <- list(row = paste(c(G$refs[[i]], vars[q]), collapse = "|"), t = t.test(x - y), diff = mean(x - y))
+    second[[length(second) + 1L]] <- list(row = paste(c(G$refs[[i]], vars[q]), collapse = "|"), t = t.test(x - y, conf.level = LEVEL), diff = mean(x - y))
   }
   # How much more one group changed than another, from the first time to each later one.
   third <- list()
@@ -100,7 +100,7 @@ mixed_design <- function(data) {
     if (is_constant(x) && is_constant(y)) next
     pooled <- sqrt((sum((x - mean(x))^2) + sum((y - mean(y))^2)) / (length(x) + length(y) - 2))
     gap <- (mean(x) - mean(y)) / pooled
-    third[[length(third) + 1L]] <- list(row = paste(c(vars[c(1L, j)], G$refs[q]), collapse = "|"), t = t.test(x, y), diff = mean(x) - mean(y), d = gap,
+    third[[length(third) + 1L]] <- list(row = paste(c(vars[c(1L, j)], G$refs[q]), collapse = "|"), t = t.test(x, y, conf.level = LEVEL), diff = mean(x) - mean(y), d = gap,
       ends = cohen_d_ci(gap / sqrt(1 / length(x) + 1 / length(y)), c(length(x), length(y))))
   }
   put_all <- function(table_id, tests) {

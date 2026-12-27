@@ -6,6 +6,7 @@ import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
+import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { inOneRow } from "./testsReport";
@@ -90,6 +91,9 @@ const TESTS: Record<string, Pair> = {
   readers: ["Agreement of two people (Cohen's kappa)", "الاتفاق بين شخصين (معامل كابا لكوهين)"],
   steady_once: ["Reliability by McDonald's omega, split halves and Guttman's coefficients", "الثبات بمعامل أوميغا لماكدونالد والتجزئة النصفية ومعاملات جتمان"],
   steady_twice: ["Test-retest reliability: Pearson correlation and the intraclass correlation (ICC)", "الثبات بإعادة التطبيق: معامل ارتباط بيرسون ومعامل الارتباط داخل الفئات (ICC)"],
+  manova: ["Multivariate analysis of variance (MANOVA), Pillai's trace", "تحليل التباين المتعدد (MANOVA) بأثر بيلاي"],
+  manova_unequal: ["Multivariate comparison of groups with unequal spreads (Johansen's test)", "المقارنة المتعددة المتغيرات لمجموعات غير متساوية الانتشار (اختبار جوهانسن)"],
+  mancova: ["Multivariate analysis of covariance (MANCOVA), Pillai's trace", "تحليل التباين المصاحب المتعدد (MANCOVA) بأثر بيلاي"],
   mixed_design: ["Mixed analysis of variance: groups by repeated measurements", "تحليل التباين المختلط: مجموعات في قياسات متكررة"],
   mixed_design_gg: ["Mixed analysis of variance: groups by repeated measurements (Greenhouse-Geisser)", "تحليل التباين المختلط: مجموعات في قياسات متكررة، بتصحيح جرينهاوس-جيسر"],
   blocks: ["Hierarchical multiple linear regression", "الانحدار الخطي المتعدد الهرمي"],
@@ -170,6 +174,7 @@ export function testKey(result: DataAnalysisResult): string | null {
   const key =
     result.analysis === "steadiness" ? (find(result, "twice") ? "steady_twice" : "steady_once")
       : result.analysis === "mixed_design" ? (find(result, "mixed_mauchly") ? "mixed_design_gg" : "mixed_design")
+      : result.analysis === "manova" ? (manovaTerms(result).some((t) => t.held) ? "mancova" : manovaTerms(result).some((t) => t.lead === t.welch) ? "manova_unequal" : "manova")
       : result.analysis === "partial" ? (result.method === "spearman" ? "partial_ranks" : "partial")
       : result.analysis === "known_number" ? (find(result, "known_share") ? "known_share" : "known_mean")
       : result.analysis === "many_choices" ? (find(result, "choice_tests") ? "many_choices_groups" : "many_choices")
@@ -616,6 +621,32 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [group = "", from = "", to = ""] = row.label.names;
       byP(cell(changes, i, "p_holm"), { key: `change:${row.label.key}`, names: [group, from, to], main: false, label: L(`${group}: ${to} against ${from}`, `${group}: ${to} مقابل ${from}`), sign: signOf(cell(changes, i, "diff")), directions: higher(to, from), ...ci(changes, i, "diff", gap) }, part("t", "t", cell(changes, i, "t"), [cell(changes, i, "df")]));
     });
+  }
+
+  if (result.analysis === "manova") {
+    const [tests, followed, stats] = ["manova_tests", "manova_follow", "manova_stats"].map((id) => find(result, id));
+    const terms = manovaTerms(result);
+    const constant = terms.filter((t) => t.held).map((t) => quote(t.names.join(" ")));
+    const same = constant.length > 0 ? L(`, ${constant.join(", ")} held constant`, `، بتثبيت ${constant.join(" و")}`) : "";
+    const results = terms[0]?.follow.map((f) => f.name) ?? [];
+    for (const t of terms) {
+      const [a, b] = t.names.map(quote);
+      const label = t.held
+        ? L(`${a} with the results taken together, inside the same group`, `${a} مع النتائج معًا داخل المجموعة نفسها`)
+        : b
+          ? L(`The difference by ${a} in the results taken together changes with ${b}${same}`, `تغير الفرق في النتائج معًا حسب ${a} من فئة إلى أخرى في ${b}${same}`)
+          : L(`${results.join(", ")} taken together by ${a}${same}`, `${results.join(" و")} معًا حسب ${a}${same}`);
+      byP(cell(tests, t.lead, "p"), { key: `effect:${t.key}`, names: [...t.names, ...results], main: !t.held, about: [result.analysis, t.key].join("|"), label },
+        part("V", "value", cell(tests, t.lead, "value")), part("F", "f", cell(tests, t.lead, "f"), [cell(tests, t.lead, "df1"), cell(tests, t.lead, "df2")]), sizePart("ηp²", "partial_eta2", tests, t.lead));
+      if (t.held) continue;
+      for (const { row, name, welch, f, df1, df2, p } of t.follow) {
+        // The averages say which of two groups is higher only where nothing else is in the model.
+        const groups = terms.length === 1 ? (stats?.rows ?? []).flatMap((r, i) => (r.label.names[1] === name ? [{ name: r.label.names[0], mean: cell(stats, i, "mean") ?? 0 }] : [])) : [];
+        const way = groups.length === 2 ? { sign: signOf(groups[1].mean - groups[0].mean), directions: higher(groups[1].name, groups[0].name) } : {};
+        byP(p, { key: `result:${followed?.rows[row].label.key}`, names: [name, ...t.names], main: false, label: L(`${name} by ${t.names.join(" × ")}${same}`, `${name} حسب ${t.names.join(" × ")}${same}`), ...way },
+          part("F", "f", f, [df1, df2]), ...(welch ? [] : [sizePart("ηp²", "partial_eta2", followed, row)]));
+      }
+    }
   }
 
   if (result.analysis === "blocks") {

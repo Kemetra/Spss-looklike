@@ -10,7 +10,7 @@ published_studies <- function(data) {
   v <- effects$v
   k <- length(y)
   back <- effects$back
-  z <- qnorm(0.975)
+  z <- qnorm(ENDS[[2L]])
   put("_n", "used", value = k)
   note("study_kind", opts$kind)
   tau2 <- between_studies(y, v)
@@ -20,7 +20,7 @@ published_studies <- function(data) {
     row <- paste0("study", i)
     put("meta_studies", row, effect = back(y[[i]]), ci_low = back(y[[i]] - z * sqrt(v[[i]])), ci_high = back(y[[i]] + z * sqrt(v[[i]])), weight = 100 * w[[i]] / sum(w))
   }
-  crit <- qt(0.975, k - 1)
+  crit <- qt(ENDS[[2L]], k - 1)
   # Where the true effect of a new study of this kind would fall.
   far <- if (k > 2L) crit * sqrt(all$se^2 + tau2) else NA_real_
   put("meta_model", "random", effect = back(all$b), ci_low = back(all$b - crit * all$se), ci_high = back(all$b + crit * all$se),
@@ -33,7 +33,7 @@ published_studies <- function(data) {
   if (k > 2L) for (i in seq_len(k)) {
     t2 <- between_studies(y[-i], v[-i])
     rest <- pool(y[-i], v[-i], t2)
-    half <- qt(0.975, k - 2) * rest$se
+    half <- qt(ENDS[[2L]], k - 2) * rest$se
     put("meta_without", paste0("study", i), effect = back(rest$b), ci_low = back(rest$b - half), ci_high = back(rest$b + half), p = 2 * pt(-abs(rest$b / rest$se), k - 2),
       i2 = 100 * t2 / (t2 + usual_error(v[-i])))
   }

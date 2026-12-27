@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { intervalPercent, isClear } from "./chosenSettings";
 import type { ShownTable } from "./spssOrder";
 
 /**
@@ -536,8 +537,8 @@ export function describeSix(result: DataAnalysisResult, tools: Tools): SixReport
 export const verdictOf = (low: number, high: number, matters: number): "matters" | "small" | "unknown" =>
   low >= matters || high <= -matters ? "matters" : low > -matters && high < matters ? "small" : "unknown";
 
-/** The 95% intervals that can be held against the smallest difference that matters. */
-function intervalsOf(result: DataAnalysisResult): { table: ResultTable; rows: { row: ResultTable["rows"][number]; low: number; high: number }[] } | null {
+/** The intervals that can be held against the smallest difference that matters. `clear`: there is a difference, by the interval or by p when the interval has another level. */
+function intervalsOf(result: DataAnalysisResult): { table: ResultTable; rows: { row: ResultTable["rows"][number]; low: number; high: number; clear: boolean }[] } | null {
   const source = [
     ["t_test", "welch"],
     ["games_howell", null],
@@ -548,31 +549,30 @@ function intervalsOf(result: DataAnalysisResult): { table: ResultTable; rows: { 
   const t = source && result.tables.find((x) => x.id === source[0]);
   // The correlations of a published table stand beside a regression, which has its own sentences.
   if (!t || !["compare_groups", "repeated", "correlation"].includes(result.analysis)) return null;
-  const [low, high] = ["ci_low", "ci_high"].map((c) => columnOf(t, c));
+  const [low, high, holm, single] = ["ci_low", "ci_high", "p_holm", "p"].map((c) => columnOf(t, c));
   const rows = t.rows
     .filter((r) => source[1] === null || r.label.key === source[1])
     .flatMap((r) => {
       const [a, b] = [r.cells[low] ?? null, r.cells[high] ?? null];
-      return a === null || b === null ? [] : [{ row: r, low: a, high: b }];
+      return a === null || b === null ? [] : [{ row: r, low: a, high: b, clear: isClear(result, a, b, r.cells[holm] ?? r.cells[single] ?? null) }];
     });
   return rows.length > 0 ? { table: t, rows } : null;
 }
 
-const crossesZero = ({ low, high }: { low: number; high: number }) => low <= 0 && high >= 0;
 /** Whether the result would say more if the person had written the smallest difference that matters. */
-export const asksForLimit = (result: DataAnalysisResult) => (result.matters ?? null) === null && (intervalsOf(result)?.rows.some(crossesZero) ?? false);
+export const asksForLimit = (result: DataAnalysisResult) => (result.matters ?? null) === null && (intervalsOf(result)?.rows.some((r) => !r.clear) ?? false);
 
 /** No difference, or not enough information? Read from the 95% intervals that the tables show. */
 export function describeLimits(result: DataAnalysisResult, { locale, label, num }: Tools): { paragraphs: string[]; footnotes: string[] } {
   const { report, say, foot } = writer(result, locale);
   const found = intervalsOf(result);
   if (!found) return report;
-  const rows = found.rows.map(({ row, low, high }) => ({ name: label(row.label), low, high }));
+  const rows = found.rows.map(({ row, low, high, clear }) => ({ name: label(row.label), low, high, clear }));
   const relation = found.table.id === "correlation_pairs";
   const format = relation ? "r" : "diff";
   const thing = relation ? (["relationship", "للعلاقة", "علاقة"] as const) : (["difference", "للفرق", "فرق"] as const);
   const limit = result.matters ?? null;
-  const crosses = rows.some(crossesZero);
+  const crosses = rows.some((r) => !r.clear);
   if (limit === null) {
     // What the person can do about it is a next step, not a part of the result.
     if (crosses && rows.length === 1) {
@@ -585,10 +585,18 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
     return report;
   }
   const l = num(format, limit);
+  /** An interval beyond the limit says nothing yet while p says that there may be no difference at all. */
+  const judged = (r: (typeof rows)[number]) => (verdictOf(r.low, r.high, limit) === "matters" && !r.clear ? "doubtful" : verdictOf(r.low, r.high, limit));
   if (rows.length === 1) {
     const [row] = rows;
     const [from, to] = [num(format, row.low), num(format, row.high)];
-    const verdict = verdictOf(row.low, row.high, limit);
+    const verdict = judged(row);
+    if (verdict === "doubtful") {
+      say(
+        `It is not possible to tell yet: the whole 95% confidence interval for the ${thing[0]}, from ${from} to ${to}, is beyond ${l}, but p is not below .05. More people could settle it.`,
+        `لا يمكن الحكم بعد: فترة الثقة 95% ${thing[1]} من ${from} إلى ${to}، وكلها أبعد من ${l}، لكن القيمة الاحتمالية ليست أقل من \u200e.05\u200e. عدد أكبر من الأشخاص قد يحسم الأمر.`,
+      );
+    }
     if (verdict === "matters") say(`The ${thing[0]} matters: the whole interval is beyond ${l}, the smallest that matters to you.`, `${relation ? "العلاقة مهمة" : "الفرق مهم"}: فترة الثقة كلها أبعد من ${l}، وهو أصغر ما يهمك.`);
     if (verdict === "small") {
       say(
@@ -603,19 +611,20 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
       );
     }
   } else {
-    const names = (wanted: ReturnType<typeof verdictOf>) => {
-      const found = rows.filter((r) => verdictOf(r.low, r.high, limit) === wanted).map((r) => r.name);
+    const names = (...wanted: ReturnType<typeof judged>[]) => {
+      const found = rows.filter((r) => wanted.includes(judged(r))).map((r) => r.name);
       const comma = locale === "ar" ? "، " : "; ";
       return found.length === 0 ? "" : found.slice(0, 12).join(comma) + (found.length > 12 ? (locale === "ar" ? "، وغيرها" : "; and others") : "");
     };
-    const [big, small, unknown] = [names("matters"), names("small"), names("unknown")];
+    const [big, small, unknown] = [names("matters"), names("small"), names("unknown", "doubtful")];
     if (big) say(`Beyond ${l}, the smallest that matters to you: ${big}.`, `أكبر من ${l}، وهو أصغر ما يهمك: ${big}.`);
     if (small) say(`Too small to matter to you: ${small}.`, `أصغر من أن يهمك: ${small}.`);
     if (unknown) say(`Not enough information to tell: ${unknown}.`, `المعلومات لا تكفي للحكم: ${unknown}.`);
   }
+  const usual = intervalPercent(result) === 95;
   foot(
-    `Smallest ${thing[0]} that matters, chosen by the researcher: ${l}. It has a meaning only when it was chosen before seeing the result. The 95% interval is stricter than the usual equivalence test (TOST), which uses 90%.`,
-    `أصغر ${thing[2]} مهم${relation ? "ة" : ""} حسب اختيار الباحث: ${l}. لا معنى له إلا إذا اختير قبل رؤية النتيجة. وفترة الثقة 95% أشد من اختبار التكافؤ المعتاد (TOST) الذي يستخدم 90%.`,
+    `Smallest ${thing[0]} that matters, chosen by the researcher: ${l}. It has a meaning only when it was chosen before seeing the result.${usual ? " The 95% interval is stricter than the usual equivalence test (TOST), which uses 90%." : ""}`,
+    `أصغر ${thing[2]} مهم${relation ? "ة" : ""} حسب اختيار الباحث: ${l}. لا معنى له إلا إذا اختير قبل رؤية النتيجة.${usual ? " وفترة الثقة 95% أشد من اختبار التكافؤ المعتاد (TOST) الذي يستخدم 90%." : ""}`,
   );
   return report;
 }

@@ -11,7 +11,7 @@ k <- length(groups)
 
 describe <- function(x) {
   se <- sd(x) / sqrt(length(x))
-  half <- qt(0.975, length(x) - 1) * se
+  half <- qt(ENDS[[2]], length(x) - 1) * se
   data.frame(n = length(x), mean = mean(x), sd = sd(x), se = se, ci_low = mean(x) - half, ci_high = mean(x) + half, min = min(x), max = max(x))
 }
 result("group_stats", "<<المجموعات|The groups>>",
@@ -38,7 +38,7 @@ j <- pairs[2, ]
 pair_names <- paste(names(groups)[i], names(groups)[j], sep = " - ")
 compare_pairs <- function(se, df) {
   gap <- unname(means[i] - means[j])
-  half <- qtukey(0.95, k, df) * se / sqrt(2)
+  half <- qtukey(LEVEL, k, df) * se / sqrt(2)
   table <- data.frame(
     diff = gap, se_diff = se, p = ptukey(abs(gap) / se * sqrt(2), k, df, lower.tail = FALSE),
     ci_low = gap - half, ci_high = gap + half, row.names = pair_names
@@ -54,7 +54,7 @@ pooled_se <- unname(sqrt(within * (1 / n[i] + 1 / n[j])))
 result("tukey", "<<المقارنات بطريقة Tukey|Tukey's comparisons>>", compare_pairs(pooled_se, rep(within_df, length(i))))
 if (with_scheffe) {
   gap <- unname(means[i] - means[j])
-  half <- sqrt((k - 1) * qf(0.95, k - 1, within_df)) * pooled_se
+  half <- sqrt((k - 1) * qf(LEVEL, k - 1, within_df)) * pooled_se
   result("scheffe", "<<المقارنات بطريقة Scheffe|Scheffe's comparisons>>", data.frame(
     diff = gap, p = pf((gap / pooled_se)^2 / (k - 1), k - 1, within_df, lower.tail = FALSE),
     ci_low = gap - half, ci_high = gap + half, row.names = pair_names

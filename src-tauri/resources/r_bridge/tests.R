@@ -28,7 +28,8 @@ differences <- function(a, b) {
 no_spread <- function(d, a) sd(d) <= 1e-10 * max(abs(c(a, d)))
 
 tie_sum <- function(ranks) sum(vapply(split(ranks, ranks), function(t) length(t)^3 - length(t), 0))
-two_sided <- function(z) 2 * pnorm(-abs(z))
+# To both sides, unless the person chose one.
+chance_of <- function(z) SIDES * pnorm(-abs(z))
 # SPSS adjusts pairs this way. Holm is shown beside it, because it is never less able to find a difference.
 bonferroni <- function(p) pmin(1, p * length(p))
 quartile <- function(x, p) quantile(x, p, type = 6)[[1L]]
@@ -47,7 +48,9 @@ exact_rank_sum <- function(ranks, m, observed) {
     }
   }
   middle <- m * mean(r)
-  far <- abs(seq(0, size) - middle) >= abs(2 * observed - middle) - 1e-6
+  above <- 2 * observed - middle
+  sums <- seq(0, size) - middle
+  far <- if (SIDES == 2L) abs(sums) >= abs(above) - 1e-6 else sums * sign(above) >= abs(above) - 1e-6
   min(1, sum(ways[m + 1L, far]) / sum(ways[m + 1L, ]))
 }
 
@@ -60,7 +63,9 @@ exact_signed_rank <- function(ranks, observed) {
     to <- seq(x + 1L, size + 1L)
     ways[to] <- ways[to] + ways[to - x]
   }
-  far <- abs(seq(0, size) - size / 2) >= abs(2 * observed - size / 2) - 1e-6
+  above <- 2 * observed - size / 2
+  sums <- seq(0, size) - size / 2
+  far <- if (SIDES == 2L) abs(sums) >= abs(above) - 1e-6 else sums * sign(above) >= abs(above) - 1e-6
   min(1, sum(ways[far]) / sum(ways))
 }
 
@@ -93,11 +98,11 @@ rank_biserial_ci <- function(x, y) {
   p <- mean(first)
   a <- var(first) / m
   b <- var(second) / n
-  if (p > 1e-12 && p < 1 - 1e-12 && a + b > 0) return(2 * share_ci(p, a + b, qt(0.975, (a + b)^2 / (a^2 / (m - 1) + b^2 / (n - 1)))) - 1)
+  if (p > 1e-12 && p < 1 - 1e-12 && a + b > 0) return(2 * share_ci(p, a + b, qt(ENDS[[2L]], (a + b)^2 / (a^2 / (m - 1) + b^2 / (n - 1)))) - 1)
   # Nobody of one group is above anybody of the other, so the answers show no spread. Newcombe's fifth method
   # takes it from the size of the chance.
   far <- max(p, 1 - p)
-  away <- function(t) (far - t)^2 - qnorm(0.975)^2 * t * (1 - t) * (1 + ((m + n) / 2 - 1) * ((1 - t) / (2 - t) + t / (1 + t))) / (m * n)
+  away <- function(t) (far - t)^2 - qnorm(ENDS[[2L]])^2 * t * (1 - t) * (1 + ((m + n) / 2 - 1) * ((1 - t) / (2 - t) + t / (1 + t))) / (m * n)
   low <- 2 * uniroot(away, c(0, 1 - 1e-9), tol = 1e-12)$root - 1
   if (p > 0.5) c(low, 1) else c(-1, -low)
 }
@@ -111,7 +116,7 @@ matched_ranks_ci <- function(moved) {
   p <- (sum(signed) / sum(ranks) + 1) / 2
   if (p < 1e-12 || p > 1 - 1e-12) {
     # Everyone moved the same way.
-    low <- 2 * 0.025^(1 / n) - 1
+    low <- 2 * ENDS[[1L]]^(1 / n) - 1
     return(if (p > 0.5) c(low, 1) else c(-1, -low))
   }
   # Without one person, the ranks above that person's fall by 1 and equal ones by a half.
@@ -119,7 +124,7 @@ matched_ranks_ci <- function(moved) {
   at <- match(ranks, sort(unique(ranks)))
   above <- sum(by_size) - cumsum(by_size)
   without <- (sum(signed) - signed - above[at] - (by_size[at] - sign(moved)) / 2) / (n * (n - 1) / 2)
-  2 * share_ci(p, (n - 1) / n * sum((without - mean(without))^2) / 4, qt(0.975, n - 1)) - 1
+  2 * share_ci(p, (n - 1) / n * sum((without - mean(without))^2) / 4, qt(ENDS[[2L]], n - 1)) - 1
 }
 
 # Kendall's W: the wider of two intervals. The one of partial eta squared, on the ranks, is right for a weak order;
@@ -136,7 +141,7 @@ kendall_w_ci <- function(ranks, w) {
   if (any(left < 1e-9)) return(ci)
   sums <- colSums(away)
   without <- rowSums((rep(sums, each = n) - away)^2) / (n - 1) / left
-  other <- share_ci(w, (n - 1) / n * sum((without - mean(without))^2), qt(0.975, n - 1))
+  other <- share_ci(w, (n - 1) / n * sum((without - mean(without))^2), qt(ENDS[[2L]], n - 1))
   c(min(ci[[1L]], other[[1L]]), max(ci[[2L]], other[[2L]]))
 }
 
@@ -149,8 +154,8 @@ cramer_v_ci <- function(chi2, df, most) {
       error = function(e) NA_real_
     )
   }
-  if (pchisq(chi2, df) <= 0.025) return(c(NA_real_, NA_real_))
-  ends <- pmin(1, sqrt(c(bound(0.975), bound(0.025)) / most))
+  if (pchisq(chi2, df) <= ENDS[[1L]]) return(c(NA_real_, NA_real_))
+  ends <- pmin(1, sqrt(c(bound(ENDS[[2L]]), bound(ENDS[[1L]])) / most))
   c(ends[[1L]], max(ends[[2L]], sqrt(chi2 / most)))
 }
 
@@ -164,6 +169,7 @@ compare_ranks <- function(data) {
   k <- length(levels)
   if (k < 2L) fail("need_two_groups", gv)
   if (k > 20L) fail("too_many_groups", gv)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two", gv)
   y <- on_paper(data[[yv]])
   if (is_constant(y)) fail("constant_column", yv)
   g <- factor(data[[gv]], levels = levels)
@@ -185,7 +191,7 @@ compare_ranks <- function(data) {
     pairs <- n[[1L]] * n[[2L]]
     smaller <- min(u, pairs - u)
     z <- (smaller - pairs / 2) / sqrt(spread * pairs / total)
-    put("mann_whitney", "mann_whitney", u = smaller, z = z, p = two_sided(z),
+    put("mann_whitney", "mann_whitney", u = smaller, z = z, p = chance_of(z),
       p_exact = if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else NA_real_)
     put_effect("rank_biserial", 2 * u / pairs - 1, rank_biserial_ci(y[g == levels[[1L]]], y[g == levels[[2L]]]))
     return(invisible())
@@ -203,7 +209,7 @@ compare_ranks <- function(data) {
 }
 
 put_dunn <- function(table_id, rows, gap, z) {
-  p <- two_sided(z)
+  p <- chance_of(z)
   holm <- p.adjust(p, "holm")
   for (i in seq_along(z)) {
     put(table_id, rows[[i]], rank_diff = gap[[i]], z = z[[i]], p = p[[i]], p_holm = holm[[i]], p_bonferroni = bonferroni(p)[[i]])
@@ -217,7 +223,7 @@ scheffe <- function(refs, n, m, mse, df) {
     for (j in seq(i + 1L, k)) {
       d <- m[[i]] - m[[j]]
       se <- sqrt(mse * (1 / n[[i]] + 1 / n[[j]]))
-      half <- sqrt((k - 1) * qf(0.95, k - 1, df)) * se
+      half <- sqrt((k - 1) * qf(LEVEL, k - 1, df)) * se
       put("scheffe", paste(refs[[i]], refs[[j]], sep = "|"),
         diff = d, p = pf(d^2 / se^2 / (k - 1), k - 1, df, lower.tail = FALSE), ci_low = d - half, ci_high = d + half)
     }
@@ -244,6 +250,7 @@ repeated <- function(data) {
   data <- repeated_columns(data)
   n <- nrow(data)
   k <- length(vars)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two")
   if (n >= 5L && n < 10L) note("small_sample")
   for (v in vars) put("repeated_stats", v, mean = mean(data[[v]]), n = n, sd = sd(data[[v]]), se = sd(data[[v]]) / sqrt(n))
   if (k == 2L) {
@@ -257,9 +264,9 @@ repeated <- function(data) {
       ct <- suppressWarnings(cor.test(a, b))
       put("paired_correlation", ref, n = n, r = ct$estimate[[1L]], p = ct$p.value)
     }
-    tt <- t.test(d)
+    tt <- t.test(d, conf.level = LEVEL)
     put("paired_test", ref, diff = mean(d), sd = sd(d), se = sd(d) / sqrt(n), ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]],
-      t = tt$statistic[[1L]], df = n - 1, p = tt$p.value)
+      t = tt$statistic[[1L]], df = n - 1, p = tt$p.value * SIDES / 2)
     ci <- t_noncentrality_ci(tt$statistic[[1L]], n - 1) / sqrt(n)
     put("effect_size", "cohen_dz", value = mean(d) / sd(d), ci_low = ci[[1L]], ci_high = ci[[2L]])
     return(invisible())
@@ -304,7 +311,7 @@ repeated <- function(data) {
   holm <- p.adjust(p, "holm", n = length(p))
   for (i in seq_along(tests)) {
     t <- tests[[i]]
-    half <- qt(0.975, n - 1) * t[[2L]]
+    half <- qt(ENDS[[2L]], n - 1) * t[[2L]]
     put("repeated_pairs", paste(vars[pairs[, i]], collapse = "|"), diff = t[[1L]], se = t[[2L]],
       ci_low = t[[1L]] - half, ci_high = t[[1L]] + half, t = t[[3L]], p = p[[i]], p_holm = holm[[i]], p_bonferroni = bonferroni(p)[[i]])
   }
@@ -320,7 +327,7 @@ signed_ranks <- function(a, b) {
   first <- ranks[moved > 0]
   second <- ranks[moved < 0]
   z <- (min(sum(first), sum(second)) - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24 - tie_sum(ranks) / 48)
-  list(n = n, first = first, second = second, z = z, p = two_sided(z),
+  list(n = n, first = first, second = second, z = z, p = chance_of(z),
     p_exact = if (n <= EXACT_LIMIT) exact_signed_rank(ranks, sum(first)) else NA_real_,
     effect = (sum(first) - sum(second)) / sum(ranks), ci = matched_ranks_ci(moved))
 }
@@ -330,6 +337,7 @@ repeated_ranks <- function(data) {
   data <- repeated_columns(data)
   n <- nrow(data)
   k <- length(vars)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two")
   ranks <- t(apply(on_paper(as.matrix(data)), 1L, rank))
   for (i in seq_len(k)) {
     x <- data[[i]]
@@ -348,11 +356,11 @@ repeated_ranks <- function(data) {
     put(table_id, "total", n = n)
     put("wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = w$p_exact)
     changed <- c(length(w$first), length(w$second))
-    put("sign_test", "sign_test", n = sum(changed), p = min(1, 2 * pbinom(min(changed), sum(changed), 0.5)))
+    put("sign_test", "sign_test", n = sum(changed), p = min(1, SIDES * pbinom(min(changed), sum(changed), 0.5)))
     if (sum(changed) > 25L) {
       # SPSS prints this approximation instead of the exact p-value when more than 25 people changed.
       z <- min(0, (min(changed) + 0.5 - sum(changed) / 2) / sqrt(sum(changed) / 4))
-      put("sign_test", "sign_test", z = z, p_approx = two_sided(z))
+      put("sign_test", "sign_test", z = z, p_approx = chance_of(z))
     }
     put_effect("matched_rank_biserial", w$effect, w$ci)
     return(invisible())
@@ -397,7 +405,7 @@ put_matrix <- function(table_id, values, rows, cols) {
 }
 
 wilson <- function(x, n) {
-  z <- qnorm(0.975)
+  z <- qnorm(ENDS[[2L]])
   middle <- (x + z^2 / 2) / (n + z^2)
   half <- z / (n + z^2) * sqrt(x * (n - x) / n + z^2 / 4)
   c(middle - half, middle + half)
@@ -508,7 +516,7 @@ mcnemar <- function(data) {
   # Bonett and Price's interval: one imaginary person in each changing cell.
   hi <- (dropped + 1) / (n + 2)
   lo <- (gained + 1) / (n + 2)
-  half <- qnorm(0.975) * sqrt((hi + lo - (hi - lo)^2) / (n + 2))
+  half <- qnorm(ENDS[[2L]]) * sqrt((hi + lo - (hi - lo)^2) / (n + 2))
   put(paste0("share_change:", rows[[2L]]), paste(first, second, sep = "|"),
     first_percent = 100 * sum(counts[2L, ]) / n, second_percent = 100 * sum(counts[, 2L]) / n, diff_percent = 100 * (dropped - gained) / n,
     ci_low_percent = 100 * (hi - lo - half), ci_high_percent = 100 * (hi - lo + half))

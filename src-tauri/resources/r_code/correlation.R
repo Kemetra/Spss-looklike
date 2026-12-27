@@ -27,10 +27,10 @@ for (i in 1:(k - 1)) {
     # <<حدود الثقة بتحويل فيشر، وخطأ كندال من Fieller وHartley وPearson|The interval uses Fisher's transformation; the error for Kendall is that of Fieller, Hartley and Pearson>>
     enough <- length(x) > if (method == "kendall") 4 else 3
     se <- if (!enough) NA else switch(method, pearson = 1 / sqrt(length(x) - 3), spearman = sqrt((1 + r^2 / 2) / (length(x) - 3)), kendall = sqrt(0.437 / (length(x) - 4)))
-    ci <- if (perfect || !enough) c(NA, NA) else tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
+    ci <- if (perfect || !enough) c(NA, NA) else tanh(atanh(r) + c(-1, 1) * qnorm(ENDS[[2]]) * se)
     matrix_r[i, j] <- matrix_r[j, i] <- r
     rows[[paste(names(variables)[[i]], names(variables)[[j]], sep = " / ")]] <-
-      data.frame(r = r, ci_low = ci[[1]], ci_high = ci[[2]], p = if (!perfect) test$p.value else if (method == "pearson") 0 else perfect_order(x), n = length(x))
+      data.frame(r = r, ci_low = ci[[1]], ci_high = ci[[2]], p = if (!perfect) test$p.value * SIDES / 2 else if (method == "pearson") 0 else perfect_order(x), n = length(x))
   }
 }
 if (k > 2) result("correlation_matrix", "<<جدول الارتباطات|Correlation table>>", matrix_r)
