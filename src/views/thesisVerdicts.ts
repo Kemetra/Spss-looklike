@@ -108,6 +108,12 @@ export function numberingOf(lines: PlanLine[], texts: string[]): Map<number, num
   return new Map(sure);
 }
 
+/** The hypothesis of a heading such as "Results of the second hypothesis", by its place in the chapter. */
+export function hypothesisOf(heading: string, numbering: ReadonlyMap<number, number>): number | null {
+  const named = namesIn(spelled(heading));
+  return named.length === 1 && named[0].numbers?.length === 1 ? (numbering.get(named[0].numbers[0]) ?? null) : null;
+}
+
 const word = (forms: string) => `(?<!\\p{L})[وف]?(?:${forms})(?!\\p{L})`;
 const YES_AR = "ب?(?:ال)?قبول|قبلت|قبلنا|نقبل|تقبل|يقبل|مقبوله?|مدعومه?|مؤيده?|دعمت|تم دعم|تدعم|تتحقق(?! من)|تحققت|تحقق(?! من)|ايدت|تؤيد|تايدت|تاييد|ثبتت|ثبت|ثبوت|تاكدت|صحيحه|(?:يثبت|تثبت|اثبتت?|يؤكد|تؤكد|اكدت)(?: \\S+){0,2}? صحه|تتاكد|يدعم|يؤيد";
 const NO_AR = "ب?(?:ال)?رفض|رفضت|رفضنا|نرفض|ترفض|يرفض|مرفوضه?";
