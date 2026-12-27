@@ -258,7 +258,8 @@ function unitOf(c: DataColumn): string {
   if (grid) return `grid ${grid}`;
   // Up to the last number: "Part 1 Q1" and "Part 2 Q1" are items of two parts.
   const axis = plainText(/^(.+?)[\s_\-.:]*[0-9٠-٩]+[^0-9٠-٩]*$/s.exec(c.name)?.[1] ?? "");
-  const tells = /\p{N}/u.test(axis) || axis.split(" ").some((word) => word.length > 2 && !NUMBERED_ONLY.has(word.replace(/^ال/, "")));
+  // "10" and "11" share no name.
+  const tells = (/\p{N}/u.test(axis) && /\p{L}/u.test(axis)) || axis.split(" ").some((word) => word.length > 2 && !NUMBERED_ONLY.has(word.replace(/^ال/, "")));
   return tells ? `axis ${axis}` : "";
 }
 function byUnit(columns: DataColumn[]) {
@@ -308,7 +309,7 @@ function kindsOf(columns: DataColumn[]): Map<DataColumn, Kind> {
         const alone = patternOf(longer, [c]);
         const fitsIn = (shorter: string) => shorter !== all && [...alone].every((p) => shorter.includes(p));
         // Nothing says that these columns belong together, and this one could be of a shorter scale.
-        const sure = unit !== "" || alone === all || !SHORTER_THAN_SEVEN.some(fitsIn);
+        const sure = (unit !== "" && !mixed(unit)) || alone === all || (!UNEVEN.includes(longer) && !SHORTER_THAN_SEVEN.some(fitsIn));
         kinds.set(c, { family: longer, sure, offered: all });
       }
     }

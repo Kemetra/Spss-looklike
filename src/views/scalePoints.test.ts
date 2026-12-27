@@ -123,6 +123,20 @@ describe("columns of seven answers beside others", () => {
     }
   });
 
+  it.each([
+    ["two numbers that begin alike", "10. I trust it", "11. I use it", SEVEN.filter((t) => t !== "Neutral")],
+    ["frequencies without one place", "Q1", "Q2", ["Never", "Occasionally", "Sometimes", "Often", "Usually", "Always"]],
+  ])("are asked about where the names tell nothing: %s", (_, first, second, texts) => {
+    const seven = texts[0] === "Never" ? ["Never", "Rarely", "Occasionally", "Sometimes", "Often", "Usually", "Always"] : SEVEN;
+    const found = drafted(words("V1", seven, { name: first }), words("V2", texts, { name: second }));
+    expect(new Set(Object.values(found.find((d) => d.columns.includes("V2"))!.values))).toEqual(new Set([undefined]));
+  });
+
+  it("are asked about under a name that two scales already share", () => {
+    const found = drafted(...[SEVEN, FIVE, SEVEN.filter((t) => t !== "Neutral")].map((texts, i) => words(`V${i + 1}`, texts, { name: `Survey ${i + 1}` })));
+    expect(found.find((d) => d.columns.includes("V3"))!.values.Agree).toBeUndefined();
+  });
+
   it("have numbers of their own when another part of the file has a shorter scale", () => {
     const four = ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"];
     const found = drafted(words("V1", SEVEN, { name: "Trust 1" }), words("V2", four, { name: "Usefulness 1" }), words("V3", FIVE, { name: "Loyalty 1" }));
