@@ -303,7 +303,7 @@ fn bytes_of_a_row(bytes: &[u8]) -> Option<Result<usize, &'static str>> {
                 let (size, count) = (file.number()?, file.number()?);
                 if matches!(kind, 7 | 19) {
                     // A name and the space after it.
-                    sets += u64::from(count.unsigned_abs()) / 2;
+                    sets += u64::from(size.unsigned_abs()) * u64::from(count.unsigned_abs()) / 2;
                 }
                 // The reader does not ask how long these are.
                 file.skip(match kind {

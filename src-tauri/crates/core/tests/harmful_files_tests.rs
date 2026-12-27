@@ -262,6 +262,26 @@ fn an_excel_file_cannot_grow_by_its_styles_dates_or_formulas() {
     assert_eq!(code, "file_unpacks_too_large");
 }
 
+/// A sheet whose name in the archive is written as the link writes it.
+#[test]
+fn a_sheet_with_signs_in_its_name_is_counted_too() {
+    let _alone = alone();
+    let links = r#"<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet&#49;.xml"/></Relationships>"#;
+    let book = r#"<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let sheet = format!(
+        "<worksheet><sheetData>{}{TABLE}</sheetData></worksheet>",
+        " ".repeat(200 * MB)
+    );
+    let file = packed(&[
+        ("_rels/.rels", ROOT.as_bytes()),
+        ("xl/workbook.xml", book.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", links.as_bytes()),
+        ("xl/worksheets/sheet&#49;.xml", sheet.as_bytes()),
+    ]);
+    let code = refused("literal.xlsx", &file, 50 * MB, table);
+    assert_eq!(code, "file_unpacks_too_large");
+}
+
 /// The workbook can have any name, and a link can write it with signs.
 #[test]
 fn a_workbook_behind_a_link_in_signs_is_counted_too() {
@@ -413,6 +433,38 @@ fn cells_that_an_open_document_repeats_are_counted() {
         let code = refused(name, &file, 50 * MB, table);
         assert_eq!(code, "file_unpacks_too_large");
     }
+    // Cells and tables inside a cell, and a tag that says the same thing twice.
+    let letters = "a".repeat(MB);
+    let inner = format!(
+        r#"<table:table-row><table:table-cell table:number-columns-repeated="900" office:value-type="string"><text:p>{letters}</text:p><table:table-cell/></table:table-cell></table:table-row>"#
+    );
+    let twice = format!(
+        r#"<table:table-row><table:table-cell table:number-columns-repeated="900" office:value-type="float" office:value-type="string"><text:p>{letters}</text:p></table:table-cell></table:table-row>"#
+    );
+    let formula = format!(
+        r#"<table:table-row><table:table-cell a="" a="" table:number-columns-repeated="900" table:formula="" table:formula="{letters}"/></table:table-row>"#
+    );
+    for (name, body) in [
+        ("inner.ods", inner),
+        ("twice.ods", twice),
+        ("formula.ods", formula),
+    ] {
+        let code = refused(name, &open_document(&body), 50 * MB, table);
+        assert_eq!(code, "file_unpacks_too_large");
+    }
+    let number = r#"<table:table-cell table:number-columns-repeated="16384" office:value="1"/>"#;
+    let nested = row(1_000, number.into())
+        + &row(
+            1,
+            r#"<table:table-cell><table:table table:name="b"/></table:table-cell>"#.into(),
+        );
+    let code = refused(
+        "nested.ods",
+        &open_document(&nested.repeat(900)),
+        50 * MB,
+        table,
+    );
+    assert_eq!(code, "too_many_cells");
     let tables = format!(
         "</table:table>{}<table:table>",
         r#"<table:table table:name="a"/>"#.repeat(1_000_000)
@@ -480,7 +532,12 @@ fn record(kind: u16, body: &[u8]) -> Vec<u8> {
 
 /// An old Excel file with these records before its sheets, and one sheet that is listed `times` times.
 fn old_book(before: &[u8], times: usize, sheet: &[u8]) -> Vec<u8> {
-    let start = record(0x0809, &[0, 6, 5, 0, 0, 0, 0, 0]);
+    old_book_of(0x0600, before, times, sheet)
+}
+
+fn old_book_of(version: u16, before: &[u8], times: usize, sheet: &[u8]) -> Vec<u8> {
+    let version = version.to_le_bytes();
+    let start = record(0x0809, &[version[0], version[1], 5, 0, 0, 0, 0, 0]);
     let end = record(0x000A, &[]);
     let at = start.len() + before.len() + times * 17 + end.len();
     let mut book = [&start[..], before].concat();
@@ -570,9 +627,12 @@ fn an_old_excel_file_is_measured_by_what_its_shared_formulas_become() {
     // All of them long, and made of the longest numbers.
     let number = [&[0x1F][..], &1e300f64.to_le_bytes()].concat();
     let long = [&number[..], &[&number[..], &[0x03]].concat().repeat(700)].concat();
-    let file = old_book(&[], 1, &sheet(&long, 150));
-    let code = refused("shared.xls", &file, 400 * MB, table);
-    assert_eq!(code, "file_unpacks_too_large");
+    // A version that nobody wrote is read as the last one.
+    for version in [0x0600, 0x0601, 0] {
+        let file = old_book_of(version, &[], 1, &sheet(&long, 150));
+        let code = refused("shared.xls", &file, 400 * MB, table);
+        assert_eq!(code, "file_unpacks_too_large");
+    }
 }
 
 // ---- Text ----
@@ -653,8 +713,15 @@ fn an_spss_file_cannot_grow_when_it_is_read() {
         set.as_bytes(),
     ]
     .concat();
-    let file = sav(&vec![0; 90_000], 1, &set, &[]);
+    let mut file = sav(&vec![0; 90_000], 1, &set, &[]);
     let code = refused("sets.sav", &file, 50 * MB, open);
+    assert_eq!(code, "file_unpacks_too_large");
+    // The same as one piece of so many bytes, instead of so many pieces of one byte.
+    let head = [7, 19, 1].map(i32::to_le_bytes).concat();
+    let at = file.windows(12).position(|w| w == head).unwrap() + 8;
+    file.copy_within(at + 4..at + 8, at);
+    file[at + 4..at + 8].copy_from_slice(&1i32.to_le_bytes());
+    let code = refused("piece.sav", &file, 50 * MB, open);
     assert_eq!(code, "file_unpacks_too_large");
     // One column, and rows of megabytes that belong to no column.
     let hidden: Vec<u8> = [2, -1, 0, 0, 0, 0, 0x2020_2020, 0x2020_2020]

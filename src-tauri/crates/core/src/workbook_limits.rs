@@ -1,7 +1,8 @@
 //! What an Excel or OpenDocument file may grow to while it is read. These files are packed: a small one
 //! can hold gigabytes of nothing, or one long text that a million cells show. `calamine` reads whatever a
 //! file holds, so what is known to grow is counted first, and a file that is past a limit is not handed over.
-//! What nobody thought of is left to the time that a file may take, which `Frugal` watches.
+//! What nobody thought of is left to the time that a file may take, which `Frugal` watches. That
+//! ends work without end, but it is no limit to the memory.
 //!
 //! The limits lie above the largest table that the app opens (`dataset.rs`). Within them a file that is
 //! made for it can still take some gigabytes and a minute or two.
@@ -348,17 +349,19 @@ fn check_parts(bytes: &[u8]) -> CoreResult<()> {
             }
             let part = archive.by_index(*i).map_err(unread)?;
             each_tag(part.take(MAX_LIST_PART), |e| {
-                let Some(target) = own(e, "Target") else {
-                    return;
-                };
-                // The reader goes by the folder as well.
-                let folder = target.split('/').next().unwrap_or_default();
-                if of == "workbook.bin" && (folder.ends_with("sheets") || folder == "externalLinks")
-                {
-                    binary.insert(base(&target));
+                for (_, value) in pairs(e).filter(|(key, _)| *key == "Target") {
+                    // The reader takes some links as they are written, and others by what their signs mean.
+                    for target in plain(value).into_iter().chain([value.to_string()]) {
+                        // It goes by the folder as well.
+                        let folder = target.split('/').next().unwrap_or_default();
+                        let is_read = folder.ends_with("sheets") || folder == "externalLinks";
+                        if of == "workbook.bin" && is_read {
+                            binary.insert(base(&target));
+                        }
+                        let into = if root { &mut linked } else { &mut sheets };
+                        into.insert(base(&target));
+                    }
                 }
-                let into = if root { &mut linked } else { &mut sheets };
-                into.insert(base(&target));
             });
         }
     }
@@ -438,10 +441,8 @@ fn check_styles(part: impl Read) -> CoreResult<()> {
     let (mut longest, mut styles) = (0, 0u64);
     each_tag(part, |e| {
         styles += u64::from(e.local_name().as_ref() == "xf");
-        longest = e
-            .attributes()
-            .flatten()
-            .map(|a| a.value.len() as u64)
+        longest = pairs(e)
+            .map(|(_, value)| value.len() as u64)
             .fold(longest, u64::max);
     });
     match longest.saturating_mul(styles) > MAX_TEXT {
@@ -521,8 +522,10 @@ impl Names {
                 0x9C => self.longest = self.longest.max(length / 2),
                 0x27 => {
                     self.longest = self.longest.max(count(9));
-                    self.formulas += length;
-                    self.moves += length * length;
+                    // The formula comes after the name, and its length before it.
+                    let formula = count(13 + 2 * count(9) as usize).min(length);
+                    self.formulas += formula;
+                    self.moves += formula * formula;
                 }
                 _ => {
                     let mut at = 4;
@@ -573,11 +576,28 @@ fn each_tag(part: impl Read, mut each: impl FnMut(&BytesStart<'_>)) {
     }
 }
 
+/// The keys and values of a tag, cut as `calamine` cuts them: also a key that stands there twice. It gives
+/// the file up at a tag that does not go on like this.
+fn pairs<'a>(e: &'a BytesStart<'_>) -> impl Iterator<Item = (&'a str, &'a str)> {
+    let mut rest = e.attributes_raw();
+    std::iter::from_fn(move || {
+        let (key, after) = rest.split_once('=')?;
+        let after = after.trim_ascii_start();
+        let quote = after.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let (value, after) = after[1..].split_once(quote).unwrap_or((&after[1..], ""));
+        rest = after;
+        Some((key.trim_ascii(), value))
+    })
+}
+
+fn plain(value: &str) -> Option<String> {
+    let text = quick_xml::escape::unescape(value).ok()?;
+    Some(text.into_owned())
+}
+
 /// What a tag says under this key.
 fn own(e: &BytesStart<'_>, key: &str) -> Option<String> {
-    let attribute = e.try_get_attribute(key).ok()??;
-    let text = quick_xml::escape::unescape(&attribute.value).ok()?;
-    Some(text.into_owned())
+    plain(pairs(e).find(|(k, _)| *k == key)?.1)
 }
 
 /// The rows that a sheet of an .xlsx file does not show.
@@ -636,6 +656,63 @@ struct Repeats {
     written: u64,
 }
 
+/// Where the reader stands in the text of an OpenDocument file. What stands where it does not look, such as a
+/// table inside a cell, is nothing to it.
+enum Place {
+    Outside,
+    Table,
+    Row,
+    /// A cell that is known by its text. It ends with the first end of any cell.
+    Text(OpenCell),
+    /// A cell that says what it holds. It ends where it was begun: the ends that are still to come.
+    Value(OpenCell, String, u64),
+}
+
+/// How often a cell stands there, whether something is in it, and its letters.
+struct OpenCell {
+    times: u64,
+    filled: bool,
+    letters: u64,
+}
+
+/// A cell that begins, by the rules of the reader: the first value counts, and the last formula.
+fn cell_of(e: &BytesStart<'_>) -> Place {
+    let times = own(e, "table:number-columns-repeated").and_then(|n| n.parse().ok());
+    let (mut value, mut formula) = (None, 0);
+    let (mut is_text, mut is_error, mut is_blank) = (false, false, false);
+    for (key, text) in pairs(e) {
+        let length = text.len() as u64;
+        match key {
+            "office:value" | "office:boolean-value" if value.is_none() => value = Some(0),
+            "office:string-value" | "office:date-value" | "office:time-value"
+                if value.is_none() =>
+            {
+                value = Some(length);
+                is_blank = key == "office:string-value" && length == 0;
+            }
+            "office:value-type" => {
+                if value.is_none() {
+                    is_text = text == "string";
+                }
+                is_error |= text == "error";
+            }
+            "calcext:value-type" => is_error |= text == "error",
+            "table:formula" => formula = length,
+            _ => {}
+        }
+    }
+    let by_text = (value.is_none() && is_text) || (is_error && is_blank);
+    let cell = OpenCell {
+        times: times.unwrap_or(1),
+        filled: by_text || value.is_some() || formula > 0,
+        letters: value.unwrap_or(0) + formula,
+    };
+    match by_text {
+        true => Place::Text(cell),
+        false => Place::Value(cell, e.name().as_ref().to_string(), 1),
+    }
+}
+
 fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
     const ROWS: u64 = 1_048_576;
     const COLUMNS: u64 = 16_384;
@@ -645,14 +722,14 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
     let content = archive.by_name("content.xml").map_err(unread)?;
     let (mut xml, mut held) = (xml(content), vec![]);
     let times = |e: &BytesStart<'_>, key: &str| own(e, key).and_then(|n| n.parse::<u64>().ok());
+    let is_cell = |name: &str| matches!(name, "table:table-cell" | "table:covered-table-cell");
     let mut table = Repeats::default();
     let (mut cells, mut text, mut lists, mut lines) = (0u64, 0u64, 0u64, 0u64);
     // The bytes of the open note at a cell. The reader leaves it out, but not before it holds all of it.
     let mut note: Option<u64> = None;
     // The open row: how often it stands there, its columns so far, and the empty ones after them.
     let (mut row_times, mut column, mut empty) = (1u64, 0u64, 0u64);
-    // The open cell: how often it stands there, whether it is filled, and its letters.
-    let mut open: Option<(u64, bool, u64)> = None;
+    let mut place = Place::Outside;
     loop {
         held.clear();
         let event = xml.read_event_into(&mut held);
@@ -667,100 +744,95 @@ fn check_open_document(bytes: &[u8]) -> CoreResult<()> {
             }
             continue;
         }
+        let mut closed = None;
         match event {
-            Ok(Event::Start(e)) => match e.name().as_ref() {
-                "office:annotation" if open.is_some() => note = Some(0),
-                "table:table" => {
-                    lists += TABLE;
-                    table = Repeats {
-                        name: own(&e, "table:name").unwrap_or_default(),
-                        ..Repeats::default()
-                    };
+            Ok(Event::Start(e)) => match (&mut place, e.name().as_ref()) {
+                (Place::Outside, "table:table") => {
+                    // The reader passes over a table without a name, but not over one inside it.
+                    if let Some(name) = own(&e, "table:name") {
+                        lists += TABLE;
+                        place = Place::Table;
+                        table = Repeats {
+                            name,
+                            ..Repeats::default()
+                        };
+                    }
                 }
-                "table:table-row" => {
+                (
+                    Place::Outside,
+                    "style:style" | "table:named-range" | "table:named-expression",
+                ) => {
+                    lists += 1;
+                }
+                (Place::Table, "table:table-row") => {
                     let wanted = times(&e, "table:number-rows-repeated").unwrap_or(1);
                     row_times = wanted.min(ROWS.saturating_sub(table.row));
                     (column, empty) = (0, 0);
                     lines += 1;
+                    place = Place::Row;
                 }
-                "table:table-cell" | "table:covered-table-cell" => {
-                    let wanted = times(&e, "table:number-columns-repeated").unwrap_or(1);
-                    let (mut filled, mut letters) = (false, 0);
-                    for a in e.attributes().flatten() {
-                        match a.key.as_ref() {
-                            "office:value" | "office:boolean-value" => filled = true,
-                            "office:value-type" | "calcext:value-type" => {
-                                filled |= matches!(&*a.value, "string" | "error");
-                            }
-                            "office:string-value"
-                            | "office:date-value"
-                            | "office:time-value"
-                            | "table:formula" => {
-                                filled = true;
-                                letters += a.value.len() as u64;
-                            }
-                            _ => {}
-                        }
-                    }
-                    open = Some((wanted, filled, letters));
+                (Place::Row, name) if is_cell(name) => place = cell_of(&e),
+                (Place::Text(_), "office:annotation") => note = Some(0),
+                (Place::Text(cell), "text:s") => {
+                    cell.letters += times(&e, "text:c").unwrap_or(1).min(32_767);
                 }
-                "text:s" => {
-                    if let Some((_, _, letters)) = &mut open {
-                        *letters += times(&e, "text:c").unwrap_or(1).min(32_767);
-                    }
-                }
-                "text:p" | "text:tab" | "text:line-break" => {
-                    if let Some((_, _, letters)) = &mut open {
-                        *letters += 1;
-                    }
-                }
-                "style:style" | "table:named-range" | "table:named-expression" => lists += 1,
+                (Place::Text(cell), "text:p" | "text:tab" | "text:line-break") => cell.letters += 1,
+                (Place::Value(_, own, ends), name) if own == name => *ends += 1,
                 _ => {}
             },
             Ok(Event::Text(t)) => {
-                if let Some((_, _, letters)) = &mut open {
-                    *letters += t.len() as u64;
+                if let Place::Text(cell) = &mut place {
+                    cell.letters += t.len() as u64;
                 }
             }
             // A letter that is written as a number, or a sign such as `&amp;`.
             Ok(Event::GeneralRef(_)) => {
-                if let Some((_, _, letters)) = &mut open {
-                    *letters += 4;
+                if let Place::Text(cell) = &mut place {
+                    cell.letters += 4;
                 }
             }
-            Ok(Event::End(e)) => match e.name().as_ref() {
-                "table:table-cell" | "table:covered-table-cell" => {
-                    let Some((wanted, filled, letters)) = open.take() else {
-                        continue;
-                    };
-                    column += empty.min(COLUMNS.saturating_sub(column));
-                    let here = wanted.min(COLUMNS.saturating_sub(column));
-                    empty = if filled { 0 } else { here };
-                    if filled && here > 0 {
-                        let (first, last) = table.columns.unwrap_or((column, 0));
-                        table.columns = Some((first.min(column), last.max(column + here)));
-                        table.filled += here.saturating_mul(row_times);
-                        let (first, _) = table.rows.unwrap_or((table.row, 0));
-                        table.rows = Some((first, table.row + row_times));
-                        column += here;
-                        text += letters
-                            .saturating_mul(here)
-                            .saturating_mul(row_times.max(1));
+            Ok(Event::End(e)) => match (&mut place, e.name().as_ref()) {
+                (Place::Text(_), name) if is_cell(name) => {
+                    closed = Some(std::mem::replace(&mut place, Place::Row));
+                }
+                (Place::Value(_, own, ends), name) if own == name => {
+                    *ends -= 1;
+                    if *ends == 0 {
+                        closed = Some(std::mem::replace(&mut place, Place::Row));
                     }
                 }
-                "table:table-row" => {
+                (Place::Row, "table:table-row") => {
                     table.row += row_times;
                     table.written += column;
+                    place = Place::Table;
                 }
-                "table:table" => {
+                (Place::Table, "table:table") => {
                     let length = |ends: Option<(u64, u64)>| ends.map_or(0, |(a, b)| b - a);
                     cells += table.written + length(table.rows) * length(table.columns);
+                    table.written = 0;
+                    place = Place::Outside;
                 }
                 _ => {}
             },
             // The reader says what is wrong with the file.
             Ok(Event::Eof) | Err(_) => return Ok(()),
             Ok(_) => {}
+        }
+        if let Some(Place::Text(cell) | Place::Value(cell, ..)) = closed {
+            column += empty.min(COLUMNS.saturating_sub(column));
+            let here = cell.times.min(COLUMNS.saturating_sub(column));
+            empty = if cell.filled { 0 } else { here };
+            if cell.filled && here > 0 {
+                let (first, last) = table.columns.unwrap_or((column, 0));
+                table.columns = Some((first.min(column), last.max(column + here)));
+                table.filled += here.saturating_mul(row_times);
+                let (first, _) = table.rows.unwrap_or((table.row, 0));
+                table.rows = Some((first, table.row + row_times));
+                column += here;
+                text += (cell.letters)
+                    .saturating_mul(here)
+                    .saturating_mul(row_times.max(1));
+            }
         }
         if text > MAX_TEXT || lists > MAX_LIST_TAGS || lines > MAX_OPEN_DOCUMENT_ROWS {
             return Err(grows());
@@ -1006,7 +1078,13 @@ fn check_old(bytes: &[u8]) -> CoreResult<()> {
         }
         let body = record.pieces[0];
         match record.kind {
-            0x0809 => is_new = number(body, 0) == Some(0x0600),
+            // An unknown version is read as the last one.
+            0x0809 => {
+                is_new = match number(body, 0) {
+                    Some(0) => number(body, 2) != Some(0x1000),
+                    version => !matches!(version, Some(2 | 7 | 0x200 | 0x300 | 0x400 | 0x500)),
+                }
+            }
             0x00FC => lengths = text_lengths(&record.pieces),
             0x0085 => {
                 sheets.extend(number(body, 0).zip(number(body, 2)));
