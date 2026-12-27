@@ -388,7 +388,7 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
 export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = ({ session, planning }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
-  const { data, preparation, prepare, busy, change, setTab } = session;
+  const { data, preparation, prepareWith, busy, change, setTab } = session;
   const [byHand, setByHand] = useState<string | null>(null);
   const [editing, setEditing] = useState<Axis | null>(null);
   const [editingTotal, setEditingTotal] = useState(false);
@@ -398,9 +398,9 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
   if (!data) return null;
 
   const working = busy !== null;
-  const apply: Apply = (patch) => {
+  const apply = (patch: Partial<Preparation> | ((now: Preparation) => Partial<Preparation>)) => {
     setError(null);
-    return prepare({ ...preparation, ...patch, words: q.words });
+    return prepareWith((now) => ({ ...(typeof patch === "function" ? patch(now) : patch), words: q.words }));
   };
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
   const collected = (
@@ -462,7 +462,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
   const isSaved = (axis: Axis) => preparation.axes.some((a) => a.key === axis.key);
   const withAxis = (axis: Axis): Preparation => ({ ...preparation, axes: preparation.axes.map((a) => (a.key === axis.key ? axis : a)) });
   const saveAxis = async (axis: Axis) => {
-    const problem = await apply({ axes: isSaved(axis) ? withAxis(axis).axes : [...preparation.axes, axis] });
+    const problem = await apply(({ axes }) => ({ axes: axes.some((a) => a.key === axis.key) ? axes.map((a) => (a.key === axis.key ? axis : a)) : [...axes, axis] }));
     if (problem === null) setEditing(null);
     return problem;
   };

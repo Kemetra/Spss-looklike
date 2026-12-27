@@ -637,17 +637,22 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
   };
 
-  /** Saves the codes of written answers, one save after another. An empty set removes them. */
-  const saveThemes = (set: ThemeSet, words: Preparation["words"]): Promise<unknown> => {
+  /**
+   * Changes one part of the decisions, one save after another. Some saves come late, because R looks at the answers
+   * first, and what the person decided meanwhile stays.
+   */
+  const prepareWith = (part: (now: Preparation) => Partial<Preparation>): Promise<unknown> => {
     const { file } = open.current;
     const job = saving.current.then(() => {
       const { preparation: now, file: still } = open.current;
       // Another file may have been opened while an earlier save was running.
-      return still === file ? prepare({ ...now, themes: placeSet(now.themes ?? [], set), words }) : null;
+      return still === file ? prepare({ ...now, ...part(now) }) : null;
     });
     saving.current = job;
     return job;
   };
+  /** Saves the codes of written answers. An empty set removes them. */
+  const saveThemes = (set: ThemeSet, words: Preparation["words"]) => prepareWith((now) => ({ themes: placeSet(now.themes ?? [], set), words }));
 
   /** Fills the form with a complete example and runs it, as one press of a button. */
   const runExample = (example: Choices) => {
@@ -923,6 +928,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

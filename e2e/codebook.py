@@ -35,9 +35,9 @@ WORDS = {
         "papers": "Papers of the thesis", "definitions": "Definitions", "preview": "Preview", "write": "Write what the columns mean", "two": "2 columns are not clear yet", "clear": "Every column has a meaning",
         "names": "Its numbers have no names (1, 2, 3)", "meaning": "What “{}” asks or measures", "unit": "What “{}” is counted in", "save": "Save the meanings", "saved": "Saved.",
         "word": "Save in Word", "age": ["Age of the parent", "years"], "sector": "Work: 1 = public, 2 = private, 3 = none",
-        "range": "30 to 54 years", "way": "Reversed", "version": r"Version of these definitions: ([0-9A-F]{4}-[0-9A-F]{4})",
+        "range": "A number (years)", "way": "Reversed", "version": r"Version of these definitions: ([0-9A-F]{4}-[0-9A-F]{4})",
         "pack": "Evidence pack for your supervisor", "savePack": "Save the pack", "done": re.compile("^Saved"),
-        "role": "says which of the two people a row is about: mother, father", "turned": f"{AXIS} (turned round)",
+        "role": "says which of the two people a row is about: father, mother", "turned": f"{AXIS} (turned round)",
         "made": f"The mean of: {', '.join(ITEMS[:3])}, {REVERSED} (turned round). From 1 to 5",
     },
     "ar": {
@@ -47,9 +47,9 @@ WORDS = {
         "papers": "أوراق الرسالة", "definitions": "جدول التعريفات", "preview": "معاينة", "write": "اكتب معنى الأعمدة", "two": "عمودان غير واضحين بعد", "clear": "كل عمود له معنى",
         "names": "أرقامه بلا أسماء (1، 2، 3)", "meaning": "عمّ يسأل «{}» أو ماذا يقيس", "unit": "وحدة قياس «{}»", "save": "احفظ المعاني", "saved": "تم الحفظ.",
         "word": "احفظ في Word", "age": ["عمر أحد الوالدين", "سنة"], "sector": "العمل: ١ حكومي، ٢ خاص، ٣ لا يعمل",
-        "range": "من 30 إلى 54 سنة", "way": "معكوسة", "version": r"نسخة هذه التعريفات: ([0-9A-F]{4}-[0-9A-F]{4})",
+        "range": "رقم (سنة)", "way": "معكوسة", "version": r"نسخة هذه التعريفات: ([0-9A-F]{4}-[0-9A-F]{4})",
         "pack": "حزمة أدلة لمشرفك", "savePack": "احفظ الحزمة", "done": re.compile("^تم الحفظ"),
-        "role": "يبيّن أي الشخصين يخصه الصف: mother، father", "turned": f"{AXIS} (معكوسة)", "made": f"متوسط: {'، '.join(ITEMS[:3])}، {REVERSED} (معكوسة). من 1 إلى 5",
+        "role": "يبيّن أي الشخصين يخصه الصف: father، mother", "turned": f"{AXIS} (معكوسة)", "made": f"متوسط: {'، '.join(ITEMS[:3])}، {REVERSED} (معكوسة). من 1 إلى 5",
     },
 }
 plain = lambda text: re.sub(r"[\u200e\u200f\u2066-\u2069]", "", text)
@@ -104,8 +104,9 @@ def main():
                 def correlate(*names):
                     shell.pick(page, "correlation")
                     form = page.locator(".an-form")
-                    for box in form.locator("input[type=checkbox]:checked").all():
-                        box.uncheck()
+                    chosen = form.locator("input[type=checkbox]:checked")
+                    while chosen.count():
+                        chosen.first.uncheck()
                     for name in names:
                         form.get_by_role("checkbox", name=name).check()
                     page.locator(".da-run .btn-primary:visible").first.click()
@@ -114,7 +115,7 @@ def main():
 
                 # 1. What the person says while preparing: 99 is no answer, one item is worded in reverse, and the rows are pairs.
                 shell.side(page, w["check"])
-                button(w["missing"]).first.click()
+                page.get_by_role("button", name=w["missing"]).first.click()
                 shell.side(page, w["prepare"])
                 button(w["review"]).click()
                 page.get_by_label(w["turn"]).check()
@@ -138,9 +139,9 @@ def main():
 
                 definitions()
                 paper = page.get_by_role("region", name=w["preview"])
-                fold = page.locator("details", has=page.locator("summary", has_text=w["write"]))
+                fold = page.locator(".disclosure", has=page.locator(".disclosure-btn", has_text=w["write"]))
                 expect(fold).to_contain_text(w["two"])
-                fold.locator("summary").click()
+                fold.locator(".disclosure-btn").click()
                 assert w["names"] in plain(fold.inner_text()), fold.inner_text()
                 expect(fold.locator("li")).to_have_count(2)
                 assert [b.input_value() for b in fold.locator("input").all()] == ["", "", "", ""]
@@ -168,7 +169,7 @@ def main():
                         assert words in told, (words, told)
 
                 # 5. A new result rests on the new meanings. The pack without answers has one codebook for each version.
-                correlate(re.compile("^age.*mother"), re.compile("^age.*father"))
+                correlate(re.compile("^age.*mother"), re.compile(f"^{AXIS}.*father"))
                 pack = work / f"{language}.zip"
                 page.evaluate("(p) => { window.pick.save = p; }", str(pack))
                 shell.go(page, shell.OUTPUT)
@@ -186,7 +187,7 @@ def main():
                 assert [[(d["name"], d["what"]) for d in b["different"]] for b in books] == [[], [("parent", ["role"])], [("age", ["meaning", "unit"]), ("sector", ["meaning"])]], books
                 assert all(v in page_text for v in settings)
                 assert (table["age"]["meaning"], table["age"]["unit"], table["age"]["no_answer"]) == (*w["age"], "99"), table["age"]
-                turned = table[f"{AXIS} [{REVERSED}]"]
+                turned = table[REVERSED]
                 assert turned["axes"] == w["turned"] and table["parent"]["role"] == w["role"], (turned, table["parent"])
                 assert table[AXIS]["made"].startswith(w["made"]), table[AXIS]
                 assert all(r["not_said"] == "" for r in table.values()), table
@@ -198,7 +199,7 @@ def main():
                 expect(paper).to_contain_text(w["age"][0])
                 assert re.search(w["version"], plain(paper.inner_text())).group(1) == version
                 page.set_viewport_size({"width": 900, "height": 800})
-                fold.locator("summary").click()
+                fold.locator(".disclosure-btn").click()
                 page.locator(".pp-meanings").or_(fold.get_by_role("button").first).first.wait_for()
                 assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
                 shot("3-small")

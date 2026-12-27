@@ -49,7 +49,7 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
     if (scale) return range(...scale);
     // The ends of the column include the codes for no answer, so they are told only without such codes.
     if (answers.length > 0) return counted(c, range(Math.min(...answers.map((a) => a.value)), Math.max(...answers.map((a) => a.value))));
-    return c.low != null && c.high != null && missing(c).length === 0 ? counted(c, `${L("A number,", "رقم،")} ${range(c.low, c.high)}`) : counted(c, L("A number", "رقم"));
+    return c.low != null && c.high != null && missing(c).length === 0 ? counted(c, `${L("A number,", "رقم،")} ${range(c.low, c.high)}`) : `${L("A number", "رقم")}${c.unit ? ` (${c.unit})` : ""}`;
   };
 
   const axes = preparation.axes.filter((a) => byKey.get(a.key)?.origin?.type !== "score" || !(byKey.get(a.key)!.origin as { total: boolean }).total);
