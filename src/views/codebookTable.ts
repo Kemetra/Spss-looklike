@@ -37,11 +37,15 @@ export function sayRole(role: Role, locale: Locale, word: (text: string) => stri
   return role.type === "unit" ? t.unit[role.rows ?? "apart"] : t.person(word(role.people[0]), word(role.people[1]), role.times);
 }
 
-/** `name`: how the name of a code may be told. `code`: how a number or a day stands in the text. */
-export function sayNoAnswer(what: NoAnswer, locale: Locale, name: (text: string) => string, code: (text: string) => string = (text) => text): string {
+/** `word`: how a word of the file may be told. `code`: how a number or a day stands in the text. */
+export function sayNoAnswer(what: NoAnswer, locale: Locale, word: (text: string) => string, code: (text: string) => string = (text) => text): string {
   const t = codebookText[locale];
   if (typeof what === "number") return code(String(what));
-  if ("text" in what) return what.name ? `${what.text} (${name(what.name)})` : what.text;
+  if ("text" in what) {
+    // A code with a letter in it can be a word that people wrote. Where both are hidden, that is said once.
+    const [text, name] = [/\p{L}/u.test(what.text) ? word(what.text) : what.text, what.name && word(what.name)];
+    return name && name !== text ? `${text} (${name})` : text;
+  }
   return t.between(what.from && code(what.from), what.to && code(what.to));
 }
 

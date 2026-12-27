@@ -93,13 +93,13 @@ describe("the codebook of a study", () => {
     const study = file([
       { name: "age", kind: "numeric", low: 18, high: 60, labelled: true, allNames: [{ value: 98, text: "Refused" }], noAnswer: [{ from: "97", to: "98" }, 120, 99] },
       { name: "income", kind: "numeric", low: 0, high: 900, noAnswer: [{ from: null, to: "-1" }] },
-      { name: "why", kind: "text", noAnswer: [{ text: "X", name: "Refused" }, { text: "Y", name: null }] },
+      { name: "why", kind: "text", noAnswer: [{ text: "X", name: "Refused" }, { text: "Y", name: null }, { text: "99", name: "Not asked" }] },
       { name: "class", kind: "text", codes: "007" },
     ]);
     const rows = rowsOf(study);
-    expect([...rows.values()].map((r) => r.no_answer)).toEqual(["99; 120; 97 to 98", "-1 and lower", "X (Refused); Y", ""]);
+    expect([...rows.values()].map((r) => r.no_answer)).toEqual(["99; 120; 97 to 98", "-1 and lower", "99 (Not asked); X (Refused); Y", ""]);
     expect(rows.get("class")!.holds).toBe("codes, as they are written");
-    expect(rowsOf(study, false).get("why")!.no_answer).toBe("X ([not shown]); Y");
+    expect(rowsOf(study, false).get("why")!.no_answer).toBe("99 ([not shown]); [not shown]; [not shown]");
     // The cells are empty in the app, so the ends of the column are those of real answers.
     const text = textOf(buildDefinitions(study.data, NO_PREPARATION, "en"));
     expect(text).toContain("A number, 18 to 60 | 99, 120, 97 to 98");

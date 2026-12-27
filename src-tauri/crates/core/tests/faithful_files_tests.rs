@@ -1430,6 +1430,7 @@ fn a_column_says_what_its_file_declares_as_no_answer() {
         ("high", ages.clone()),
         ("none", ages),
         ("as_text", words(&["1", "2", "9", "1"])),
+        ("letters", words(&["1", "2", "NaN", "1"])),
     ];
     let mut meta = ambers::SpssMetadata::default();
     let [lowest, highest] = [
@@ -1446,9 +1447,17 @@ fn a_column_says_what_its_file_declares_as_no_answer() {
             "as_text",
             vec![ambers::MissingSpec::StringValue("9".into())],
         ),
+        (
+            "letters",
+            ["NaN", "inf"]
+                .map(|t| ambers::MissingSpec::StringValue(t.into()))
+                .to_vec(),
+        ),
+        ("none", vec![one(f64::NAN)]),
     ];
     (meta.variable_missing_values).extend(declared.map(|(name, specs)| (name.into(), specs)));
     (meta.variable_formats).insert("as_text".into(), "A1".into());
+    (meta.variable_formats).insert("letters".into(), "A3".into());
     spss(&path, columns, &[], meta);
     let (data, _) = look(&path);
     let both = json!([{ "from": "97", "to": "98.5" }, 99.0]);
@@ -1457,6 +1466,10 @@ fn a_column_says_what_its_file_declares_as_no_answer() {
     assert_eq!(told(&data, "high"), json!([{ "from": "97", "to": null }]));
     assert_eq!(told(&data, "none"), json!([]));
     assert_eq!(told(&data, "as_text"), json!([9.0]));
+    // These read like numbers, and the page could not be told of such ones.
+    let letters = json!([{ "text": "NaN", "name": null }, { "text": "inf", "name": null }]);
+    assert_eq!(about(&data, "letters").kind, ColumnKind::Numeric);
+    assert_eq!(told(&data, "letters"), letters);
     // The file that is saved from it says the same.
     let again = dir.path().join("again.sav");
     save(&data, &again).unwrap();

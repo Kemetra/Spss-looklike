@@ -801,18 +801,19 @@ fn no_answer(spss: &FromSpss, name: &str, read_as: ColumnKind) -> Vec<NoAnswer> 
     };
     let specs = specs.into_iter().flatten().filter(|_| counts);
     let told = specs.filter_map(|spec| match spec {
-        MissingSpec::Value(v) if time.is_none() => Some(NoAnswer::Number(*v)),
+        MissingSpec::Value(v) if time.is_none() => v.is_finite().then_some(NoAnswer::Number(*v)),
         MissingSpec::Value(v) => Some(NoAnswer::Text {
             text: end(v)?,
             name: named(&|value| matches!(value, Value::Numeric(x) if x == v)),
         }),
-        MissingSpec::Range { lo, hi } => Some(NoAnswer::Between {
+        MissingSpec::Range { lo, hi } => (lo <= hi).then(|| NoAnswer::Between {
             from: end(lo),
             to: end(hi),
         }),
         MissingSpec::StringValue(code) => {
             let code = plain(code, spss.as_written);
-            let number = code.trim().parse().ok();
+            // "NaN" can be read as a number, and is none.
+            let number = code.trim().parse().ok().filter(|n: &f64| n.is_finite());
             match number.filter(|_| read_as == ColumnKind::Numeric) {
                 Some(number) => Some(NoAnswer::Number(number)),
                 None => (!code.is_empty()).then(|| NoAnswer::Text {
