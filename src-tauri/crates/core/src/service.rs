@@ -269,11 +269,13 @@ impl AppService {
         reading: Option<Reading>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        if is_spss(path) {
+        let dataset = if is_spss(path) {
             crate::spss_file::open_sav_as(path, reading)
         } else {
             load_table_file(path, sheet, encoding, reading)
-        }
+        }?;
+        crate::output_file::protect(path);
+        Ok(dataset)
     }
 
     fn use_dataset(&self, dataset: Dataset) -> DatasetSummary {
@@ -310,6 +312,7 @@ impl AppService {
         } else {
             look_at_table_file(file, sheet, encoding, reading)?
         };
+        crate::output_file::protect(file);
         let summary = dataset.summary.clone();
         *self.previewed.lock().unwrap_or_else(|e| e.into_inner()) = Some(dataset);
         Ok(DatasetLook { summary, noticed })
@@ -473,6 +476,7 @@ impl AppService {
         if data.summary.token != token {
             return Err(CoreError::data("file_changed", ""));
         }
+        crate::output_file::spare_data(Path::new(dest))?;
         crate::spss_file::save(&data, Path::new(dest))
     }
 
@@ -679,6 +683,7 @@ impl AppService {
 
     /// Saves the script and its data; gives the name of the data file.
     pub fn save_r_code(&self, ask: &RCodeRequest, dest: &str) -> CoreResult<String> {
+        crate::output_file::spare_data(Path::new(dest))?;
         let data = self.r_code(ask)?.save(Path::new(dest))?;
         Ok(data
             .file_name()
@@ -734,6 +739,7 @@ impl AppService {
     }
 
     pub fn save_script_file(&self, name: &str, dest: &str) -> CoreResult<()> {
+        crate::output_file::spare_data(Path::new(dest))?;
         self.r_jobs.save_file(name, Path::new(dest))
     }
 
@@ -780,6 +786,7 @@ impl AppService {
     /// Writes results to one Word, Excel or PDF file, or a page for a browser, as the ending of the name says.
     pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);
+        crate::output_file::spare_data(dest)?;
         let bytes = match extension(dest).as_str() {
             "docx" => simple_docx(docs, look).map_err(CoreError::UnsupportedFormat)?,
             "pdf" => crate::export_pdf::pdf(docs, look).map_err(CoreError::UnsupportedFormat)?,

@@ -284,3 +284,63 @@ fn only_the_app_look_has_orange_bars() {
         assert!(xml.contains(&format!(r#"w:fill="{track}""#)), "look {i}");
     }
 }
+
+/// The save window asks whether to replace a file, and does not know that the file holds the answers.
+#[test]
+fn results_never_take_the_place_of_a_data_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let export = |dest: &str| svc.export_reports(dest, &[report("ar")], &Look::default());
+    let over_data = |r: thesis_studio_core::error::CoreResult<()>| matches!(r, Err(thesis_studio_core::error::CoreError::Data { code, .. }) if code == "save_over_source");
+    let mut book = rust_xlsxwriter::Workbook::new();
+    let sheet = book.add_worksheet();
+    for (r, cell) in ["age", "20", "30"].into_iter().enumerate() {
+        sheet.write_string(r as u32, 0, cell).unwrap();
+    }
+    let bytes = book.save_to_buffer().unwrap();
+    for name in ["open.xlsx", "looked at.xlsx", "repeated.xlsx", "other.xlsx"] {
+        std::fs::write(path(name), &bytes).unwrap();
+    }
+    let looked = svc.preview_dataset(&path("looked at.xlsx"), None, None, None);
+    looked.unwrap();
+    let repeated = svc.open_repeat_dataset(Some(&path("repeated.xlsx")), None, None, None, "ar");
+    repeated.unwrap();
+    let token = svc
+        .open_dataset(&path("open.xlsx"), None, None, None)
+        .unwrap()
+        .token;
+
+    std::fs::create_dir(path("folder")).unwrap();
+    for name in [
+        "open.xlsx",
+        "looked at.xlsx",
+        "repeated.xlsx",
+        "folder/../open.xlsx",
+    ] {
+        assert!(over_data(export(&path(name))), "{name}");
+        assert_eq!(std::fs::read(path(name)).unwrap(), bytes, "{name}");
+    }
+    // The file stays the person's own after it was changed in Excel, and after another one was opened.
+    std::fs::write(path("open.xlsx"), b"changed").unwrap();
+    svc.open_sample_dataset("ar").unwrap();
+    assert!(over_data(export(&path("open.xlsx"))));
+    assert_eq!(std::fs::read(path("open.xlsx")).unwrap(), b"changed");
+    assert!(svc.save_dataset(&token, &path("new.sav")).is_err());
+
+    // Any other file can be replaced, as the person said in the save window.
+    export(&path("other.xlsx")).unwrap();
+    export(&path("other.xlsx")).unwrap();
+    assert_ne!(std::fs::read(path("other.xlsx")).unwrap(), bytes);
+    // A pack of evidence is a zip, and data can come in one too.
+    let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
+    let plain = zip::write::SimpleFileOptions::default();
+    zip.start_file("answers.csv", plain).unwrap();
+    std::io::Write::write_all(&mut zip, b"age,score\n20,1\n30,2\n").unwrap();
+    std::fs::write(path("data.zip"), zip.finish().unwrap().into_inner()).unwrap();
+    svc.open_dataset(&path("data.zip"), None, None, None)
+        .unwrap();
+    let pack =
+        thesis_studio_core::evidence_pack::save(std::path::Path::new(&path("data.zip")), &[], "ar");
+    assert!(over_data(pack));
+}
