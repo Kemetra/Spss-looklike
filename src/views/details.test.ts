@@ -131,6 +131,26 @@ describe("small choices in the report", () => {
     expect(report("repeated").footnotes.join("\n")).not.toContain("Mauchly");
   });
 
+  it("says which models AIC and BIC can choose between, and stays silent where they are not shown", () => {
+    const only = "models of the same items and the same people";
+    expect(report("sem").footnotes.join("\n")).toContain(only);
+    expect(report("sem", "ar").footnotes.join("\n")).toContain("نماذج لها نفس الفقرات ونفس الأشخاص");
+    const without = structuredClone(results.sem);
+    const fit = without.tables.find((t) => t.id === "sem_fit")!;
+    fit.rows = fit.rows.filter((r) => !["aic", "bic"].includes(r.label.key));
+    expect(buildReport(without, "en").footnotes.join("\n")).not.toContain(only);
+
+    // In PLS each result has its own BIC, in the full list of numbers.
+    const pls = structuredClone(results.pls);
+    const notes = () => buildReport(pls, "en", true).printout?.notes.join("\n") ?? "";
+    expect(notes()).not.toContain("BIC");
+    const share = pls.tables.find((t) => t.id === "pls_r2")!;
+    share.columns.push({ key: "bic", names: [] });
+    share.rows.forEach((r, i) => r.cells.push(-10 - i));
+    expect(notes()).toContain("models that explain the same axis");
+    expect(notes()).toContain("does not compare two axes with each other");
+  });
+
   it("tells two results apart when only a small choice differs", () => {
     const plain = { ...results.mediation, details: {} };
     expect(questionOf(plain)).toBe(questionOf(results.mediation));

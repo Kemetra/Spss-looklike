@@ -249,6 +249,10 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       "Guides for a good fit (Hu and Bentler, 1999): CFI and TLI at least 0.95, RMSEA at most 0.06, SRMR at most 0.08. The looser ones: 0.90, 0.90, 0.08 and 0.08. They are guides, not laws.",
       `حدود المطابقة الجيدة (Hu & Bentler, 1999): ${ltr("CFI")} و${ltr("TLI")} لا يقلان عن ${ltr("0.95")}، و${ltr("RMSEA")} لا يزيد عن ${ltr("0.06")}، و${ltr("SRMR")} لا يزيد عن ${ltr("0.08")}. والحدود المتساهلة بنفس الترتيب: ${ltr("0.90")} و${ltr("0.90")} و${ltr("0.08")} و${ltr("0.08")}. وهي إرشادات وليست قوانين.`,
     ],
+    result.tables.some((t) => t.id === "sem_fit" && t.rows.some((r) => r.label.key === "aic")) && [
+      "AIC and BIC say nothing about one model alone. They help to choose between models of the same items and the same people, worked out by the same program: there, the lower number is better. A model with fewer items, or with other people, is not better because its AIC is lower.",
+      `لا يدل ${ltr("AIC")} و${ltr("BIC")} على شيء عند النظر إلى نموذج واحد. فائدتهما في الاختيار بين نماذج لها نفس الفقرات ونفس الأشخاص، ومحسوبة بنفس البرنامج، والأقل هو الأفضل. والنموذج الذي فقراته أقل، أو أشخاصه مختلفون، ليس أفضل لمجرد أن قيمته أقل.`,
+    ],
     result.tables.some((t) => t.id.startsWith("sem_add_")) && [
       "M.I. is how much chi-square would fall if this one thing were added. AMOS shows a lower, more careful number, given in its own column.",
       `M.I. هو مقدار نقص مربع كاي لو أضيف هذا الشيء وحده. ويعرض ${ltr("AMOS")} رقمًا أقل وأكثر تحفظًا، وهو في عمود مستقل.`,
