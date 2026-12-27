@@ -8,7 +8,7 @@ Every pair holds the same work of a made-up person: `.tsout` is the thesis they 
 | `2026-12-25-three-data-files` | `f344d06` | The first one with more than one data file in a thesis. Format 2 |
 | `2026-12-27-approved-plan` | `afc48bb` | Format 2, results of calculation rules 8, a thesis map that was approved and the chapter that came from it |
 | `2026-12-27-asked-and-drafted` | `fba2687` | The last version whose approved plans are only a note: it does not say which plan a result came from, and it does not say who wrote the draft of the assistant (a pretend one). One test was asked for in words, and no plan of it is kept |
-| `2026-12-27-before-going-on` | `2dd1f1c` | The last version that forgets an approved plan when the app is closed: the plans are there with their text, and none of them says how far it came |
+| `2026-12-27-before-going-on` | `2dd1f1c` | From before two additions. It forgets an approved plan when the app is closed: the plans are there with their text, and none of them says how far it came. And it knows no codebook: no result says what the columns meant |
 
 Read by `saved_files_tests.rs` (the engine), `src/views/olderFiles.test.ts` (the pages) and `e2e/older_files.py` (the whole app).
 

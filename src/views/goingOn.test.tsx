@@ -453,6 +453,24 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect([asksAgain(shown), isAnother(shown)]).toEqual([true, true]);
   });
 
+  it("does not ask again when the person writes what a column means, because no number changes", async () => {
+    const a = await interrupted();
+    await look(a);
+    const meanings = [{ column: "V4", text: "How much strain people feel", unit: "points" }];
+    vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...data, columns: data.columns.map((c) => (c.key === "V4" ? { ...c, description: meanings[0].text, unit: meanings[0].unit } : c)) });
+    await act(async () => void (await a.current.session.prepareWith(() => ({ meanings }))));
+    await settle();
+    expect(a.current.session.preparation.meanings).toEqual(meanings);
+    const shown = a.current.plan.plan!;
+    expect([shown.state, asksAgain(shown), isAnother(shown)]).toEqual(["left", false, false]);
+    await goOn(a);
+    expect(linksOf(a)).toEqual([1, 1, 1, 1]);
+    expect(a.current.outputs.plans).toHaveLength(1);
+    // The first result was made before that, and the others after it.
+    const versions = a.current.outputs.items.flatMap((i) => (i.kind === "analysis" ? [i.made!.work.codebook] : []));
+    expect([versions.every((v) => typeof v === "string"), new Set(versions).size]).toEqual([true, 2]);
+  });
+
   it("waits, with its approval, when another file is opened while R works, and belongs to its own data only", async () => {
     hangs = 2;
     const a = await approved();

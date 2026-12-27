@@ -421,6 +421,11 @@ export function widestRange(columns: DataColumn[]): [number, number] {
 }
 
 export const nextAxisKey = (axes: Axis[]) => `S${1 + Math.max(0, ...axes.map((a) => Number(a.key.slice(1))))}`;
+/** The axes with this one among them. `isNew`: another axis can have been saved meanwhile under the key that it was to get. */
+export function withAxis(axes: Axis[], axis: Axis, isNew: boolean): Axis[] {
+  if (axes.every((a) => a.key !== axis.key)) return [...axes, axis];
+  return isNew ? [...axes, { ...axis, key: nextAxisKey(axes) }] : axes.map((a) => (a.key === axis.key ? axis : a));
+}
 
 /** "Ease 1: ...", "Q2_3" and the grid questions of online forms ("Ease [The site is clear]") name their axis. */
 function axisName(name: string): string | null {

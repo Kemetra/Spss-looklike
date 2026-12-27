@@ -1,10 +1,12 @@
 import React from "react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
+import { codebookText } from "../i18n/codebook";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { planRecordText, sayDay, sayDifference, upper } from "../i18n/planRecord";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { Hypothesis } from "../views/chapter";
+import { useDataToday } from "../views/filesNow";
 import { testName } from "../views/findings";
 import type { NumberPlace } from "../views/numberTrace";
 import type { AnalysisItem } from "../views/outputs";
@@ -46,6 +48,11 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
   const { standing, open } = usePlansNow();
   const plan = standing(item);
   const p = planRecordText[locale];
+  const { preparedNow } = useDataToday();
+  const book = item.made?.work.codebook;
+  const today = item.made && preparedNow(item.made)?.codebook;
+  const b = codebookText[locale];
+  const means = book && `${b.road(book)}${today ? `${b.comma}${today === book ? b.sameToday : b.otherToday(today)}` : ""}.`;
   const day = plan?.plan ? sayDay(readPlan(plan.plan)?.at ?? "", locale) : "";
   const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
     ...(about ? [{ what: about.name, more: about.h.source ? <Mixed>{t.fromPlan(about.h.source.file, about.h.source.section)}</Mixed> : t.typed }] : []),
@@ -68,7 +75,18 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
           },
         ]
       : []),
-    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: collected ? <>{t.turned(reversed.length)}<div><Mixed>{collected[locale === "ar" ? 1 : 0]}</Mixed></div></> : t.turned(reversed.length) },
+    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: (reversed.length > 0 || collected || means) && (
+        <>
+          {t.turned(reversed.length)}
+          {collected && (
+            <div>
+              <Mixed>{collected[locale === "ar" ? 1 : 0]}</Mixed>
+            </div>
+          )}
+          {means && <div>{means}</div>}
+        </>
+      ),
+    },
     { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
     {
       what: <Mixed>{place.table}</Mixed>,

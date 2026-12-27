@@ -16,7 +16,7 @@ const MOST = 5;
 export const FileFindings: React.FC<{ session: ReturnType<typeof useDataAnalysis>; busy: boolean; onCheck: () => void }> = ({ session, busy, onCheck }) => {
   const { locale } = useI18n();
   const t = fileFindsText[locale];
-  const { data, preparation, prepare } = session;
+  const { data, preparation, prepareWith } = session;
   const [found, setFound] = useState<DataCheck | null>(null);
   const [error, setError] = useState<unknown>(null);
   const token = data && !data.joined ? data.token : null;
@@ -40,10 +40,9 @@ export const FileFindings: React.FC<{ session: ReturnType<typeof useDataAnalysis
   const nameOf = (key: string) => quoted(data.columns.find((c) => c.key === key)?.name ?? key, locale);
   const ltr = (v: number) => `\u2066${v}\u2069`;
   const settle = async (finding: Finding) => {
-    const next = settled(preparation, finding);
-    if (!next) return onCheck();
+    if (!settled(preparation, finding)) return onCheck();
     setError(null);
-    setError(await prepare({ ...next, words: questionnaireText[locale].words }));
+    setError(await prepareWith((now) => ({ ...settled(now, finding), words: questionnaireText[locale].words })));
   };
   const sentence = (f: Finding): string => {
     switch (f.what) {
