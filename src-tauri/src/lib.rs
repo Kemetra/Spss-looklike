@@ -1,5 +1,6 @@
 mod closing;
 mod demo;
+mod getting_r;
 mod saved;
 mod start;
 
@@ -1048,6 +1049,8 @@ fn app_data(app: &tauri::App) -> std::path::PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("thesis-studio"))
 }
 
+pub use getting_r::asked_by_installer as get_r_for_installer;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if !start::window_can_open() {
@@ -1091,6 +1094,7 @@ pub fn run() {
             app.manage(Assistant::default());
             app.manage(Link::new(&app_data));
             app.manage(closing::Closing::default());
+            app.manage(getting_r::GettingR::default());
             Ok(())
         })
         .on_window_event(closing::watch)
@@ -1101,6 +1105,9 @@ pub fn run() {
             get_runtime_snapshot,
             set_rscript_path,
             start::open_r_download,
+            getting_r::start_get_r,
+            getting_r::get_r_progress,
+            getting_r::stop_get_r,
             closing::finish_closing,
             list_adapters,
             get_active_run,
