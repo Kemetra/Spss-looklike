@@ -132,10 +132,16 @@ export function isFormOf(word: string, name: string): boolean {
   return stem.length >= 5 && stem !== name && word !== name && /^(?:t?ed|d|ied|ating|ing)$/.test(word.startsWith(stem) ? word.slice(stem.length) : "");
 }
 
+/** The letter that alone tells a name from others: "Vitamin C" and "Vitamin D", "Group A" and "Group B". */
+export function markOf(tokens: string[]): string {
+  const last = tokens[tokens.length - 1] ?? "";
+  return /^\p{L}$/u.test(last) && tokens.slice(0, -1).some((w) => w.length > 1 && !FILLERS.has(w.replace(/^ال/, ""))) ? last : "";
+}
 /** The words of a name that count, each in its forms. */
 export function wordsOfName(tokens: string[]): string[][] {
   const bare = tokens.map((w) => alias(w.replace(/^ال(?=\p{L}{3})/u, "")));
-  const own = bare.filter((w) => w.length > 1 || /\p{N}/u.test(w)).filter((w) => !FILLERS.has(w));
+  const mark = markOf(tokens);
+  const own = bare.filter((w, i) => (mark && i === bare.length - 1) || ((w.length > 1 || /\p{N}/u.test(w)) && !FILLERS.has(w)));
   return (own.length > 0 ? own : bare).map((w) => [...new Set([w, alias(w.replace(ENDINGS, ""))])]);
 }
 export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));

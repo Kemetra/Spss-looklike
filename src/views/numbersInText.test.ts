@@ -79,6 +79,13 @@ describe("groups with ordinary names", () => {
   const TIME = { First: "Less than 5 years", Second: "5 to 10 years", Third: "More than 10 years", "Study year": "Experience" };
   const SMOKERS = { Female: "Yes", Male: "No", Gender: "Smoker" };
   const DEGREES = { First: "بكالوريوس", Second: "ماجستير", Third: "دكتوراه", "Study year": "المؤهل العلمي" };
+  const METHODS = { "Mean ease": "Method A", "Mean interaction": "Method B", "Mean satisfaction": "Achievement" };
+  const VITAMINS = { "Mean ease": "Vitamin C", "Mean interaction": "Vitamin D", "Mean satisfaction": "Fatigue" };
+  const PRODUCTS = { "Mean ease": "Satisfaction with product A", "Mean interaction": "Satisfaction with product B", "Mean satisfaction": "Loyalty" };
+  const WAYS = { "Mean ease": "الطريقة أ", "Mean interaction": "الطريقة ب", "Mean satisfaction": "التحصيل" };
+  const LETTERS = { First: "Group A", Second: "Group B", Third: "Group C", "Study year": "Treatment", "Mean satisfaction": "Recall" };
+  const CLASSES = { First: "A", Second: "B", Third: "C", "Study year": "Class", "Mean satisfaction": "Recall" };
+  const LETTERS_AR = { First: "المجموعة أ", Second: "المجموعة ب", Third: "المجموعة ج", "Study year": "المعالجة" };
   const STUDIED = { First: "Arts", Second: "Science", Third: "Medicine", "Study year": "Faculty" };
   it.each<[string, Record<string, string>, string, string]>([
     ["welch", TREATED, "The means were 3.44 and 3.48 for the experimental group and the control group, respectively.", "The means were 3.48 and 3.44 for the experimental group and the control group, respectively."],
@@ -87,6 +94,18 @@ describe("groups with ordinary names", () => {
     ["anova", TIME, "M = 3.24 for teachers with less than 5 years of experience, M = 3.32 for teachers with 5 to 10 years, and M = 3.82 for teachers with more than 10 years.", "M = 3.24 for teachers with less than 5 years of experience, M = 3.82 for teachers with 5 to 10 years, and M = 3.32 for teachers with more than 10 years."],
     ["welch", SMOKERS, "M = 3.44 in smokers (“Yes”), compared with M = 3.48 in non-smokers (“No”).", "M = 3.48 in smokers (“Yes”), compared with M = 3.44 in non-smokers (“No”)."],
     ["anova", STUDIED, "The means were M = 3.24, M = 3.32 and M = 3.82 for the faculty of arts, the faculty of science and the faculty of medicine.", "The means were M = 3.82, M = 3.32 and M = 3.24 for the faculty of arts, the faculty of science and the faculty of medicine."],
+    ["regression", METHODS, "Method A had a strong effect (B = 0.476, p < .001).", "Method B had a strong effect (B = 0.476, p < .001)."],
+    ["regression", METHODS, "The coefficients of methods A and B were B = 0.476 and B = 0.137, respectively.", "The coefficients of methods B and A were B = 0.476 and B = 0.137, respectively."],
+    ["regression", VITAMINS, "The coefficients of vitamins C and D were B = 0.476 and B = 0.137.", "The coefficients of vitamins D and C were B = 0.476 and B = 0.137."],
+    ["anova", LETTERS, "The means of groups C and A were M = 3.82 and M = 3.24.", "The means of groups A and C were M = 3.82 and M = 3.24."],
+    ["regression", VITAMINS, "Vitamin C had a strong effect on fatigue (B = 0.476, p < .001).", "Vitamin D had a strong effect on fatigue (B = 0.476, p < .001)."],
+    ["regression", PRODUCTS, "Satisfaction with product A was B = 0.476, and satisfaction with product B was B = 0.137.", "Satisfaction with product B was B = 0.476, and satisfaction with product A was B = 0.137."],
+    ["regression", WAYS, "بلغ معامل الطريقتين أ وب ب = 0.476 وب = 0.137 على التوالي.", "بلغ معامل الطريقتين ب وأ ب = 0.476 وب = 0.137 على التوالي."],
+    ["anova", LETTERS, "Group A had a mean of M = 3.24.", "Group C had a mean of M = 3.24."],
+    ["anova", LETTERS, "The means were 3.24, 3.32 and 3.82 for groups A, B and C, respectively.", "The means were 3.24, 3.32 and 3.82 for groups C, B and A, respectively."],
+    ["anova", LETTERS, "The B group had a mean of M = 3.32, while C had one of M = 3.82.", "The B group had a mean of M = 3.82, while C had one of M = 3.32."],
+    ["anova", LETTERS_AR, "كان متوسط المجموعة ج هو الأعلى (م = 3.82).", "كان متوسط المجموعة أ هو الأعلى (م = 3.82)."],
+    ["anova", CLASSES, "Recall was M = 3.24 in class A, M = 3.32 in B and M = 3.82 in C.", "Recall was M = 3.24 in class A, M = 3.82 in B and M = 3.32 in C."],
   ])("are known in %s, %o: %s", (id, names, right, wrong) => {
     expect(say(id, names, right).states).toEqual([]);
     expect(say(id, names, wrong).states).toContain("differs");
@@ -97,6 +116,21 @@ describe("groups with ordinary names", () => {
     ["anova", DEGREES, "تعود المتوسطات م = 3.24، م = 3.32 وم = 3.82 إلى حملة البكالوريوس، حملة الماجستير وحملة الدكتوراه."],
   ])("are never called wrong in %s, %o: %s", (id, names, text) => {
     expect(say(id, names, text).states).not.toContain("differs");
+  });
+  it.each<[string, Record<string, string>, string]>([
+    ["anova", LETTERS, "In each group a mean of M = 3.82 or less was found."],
+    ["anova", LETTERS, "Group D had a mean of M = 3.82."],
+    ["regression", VITAMINS, "Vitamin E had a strong effect (B = 0.476)."],
+    ["regression", VITAMINS, "A vitamin had a strong effect (B = 0.476)."],
+    ["anova", LETTERS, "A group had a mean of M = 3.82."],
+    ["anova", LETTERS, "Unlike group C, group D had a mean of M = 3.24."],
+    ["anova", LETTERS, "As figure C shows, the mean was M = 3.24."],
+    ["correlations", { "Mean ease": "Affective commitment", "Mean interaction": "Normative commitment", "Mean satisfaction": "Workload" }, "The workload was high, but people were committed (M = 3.43)."],
+  ])("are not taken for another one in %s, %o: %s", (id, names, text) => {
+    expect(say(id, names, text)).toEqual({ fits: 0, states: ["unknown"] });
+  });
+  it("does not take the letter of a statistic for a name", () => {
+    expect(say("regression", VITAMINS, "For vitamin C the d was large, B = 0.476.")).toEqual({ fits: 1, states: [] });
   });
   it("leaves a number of a control group open that no result knows", () => {
     expect(say("regression", { "Mean interaction": "Workload" }, "In the control group, workload had no effect (B = 0.137).").states).toEqual(["unknown"]);

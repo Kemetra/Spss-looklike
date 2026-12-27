@@ -5,7 +5,7 @@ import { cellsOf, levelsOf, placesOf, type Place } from "./numberPlaces";
 import { findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
-import { comparedIn, formsOf, isDividing, isFiller, isFormOf, isGroupedBy, isKind, isLeading, isLonger, isLoose, isOfGroups, isReportWord, PHRASES, wordsOfName } from "./reportWords";
+import { comparedIn, formsOf, isDividing, isFiller, isFormOf, isGroupedBy, isKind, isLeading, isLonger, isLoose, isOfGroups, isReportWord, markOf, PHRASES, wordsOfName } from "./reportWords";
 import { isCited, spelled, type Said } from "./thesisSentences";
 
 /**
@@ -46,6 +46,8 @@ interface Known {
   name: string;
   words: string[][];
   loose: boolean;
+  /** The letter at its end, which stands alone in "groups A, B and C". */
+  mark: string;
   /** The words of the column that this is an answer of, and its id. */
   column: string[][];
   of: string[];
@@ -58,10 +60,10 @@ export class Names {
   constructor(names: string[], answers: [answer: string, column: string][] = []) {
     const all = new Map<string, Known>();
     for (const name of new Set(names)) {
-      const words = wordsOfName(tokensOf(name));
+      const [words, mark] = [wordsOfName(tokensOf(name)), markOf(tokensOf(name))];
       const id = words.map((w) => w[0]).join(" ");
       this.ids.set(name, id);
-      if (words.length > 0 && !all.has(id)) all.set(id, { id, name, words, loose: isLoose(words), column: [], of: [] });
+      if (words.length > 0 && !all.has(id)) all.set(id, { id, name, words, loose: !mark && isLoose(words), mark, column: [], of: [] });
     }
     for (const [answer, column] of answers) {
       all.get(this.id(answer))?.column.push(...wordsOfName(tokensOf(column)));
@@ -100,6 +102,9 @@ interface ReadNames {
 const blank = (text: string) => " ".repeat(text.length);
 /** Numbers, single letters, and the signs of hypotheses and statistics: "H2", "R²". */
 const NO_NAME = /^(?:و?\d.*|و?.|h\d+[a-z]?|\p{L}{1,2}[2²])$/u;
+const LONE = /^(?:([bceg-loqsu-z])|و?([\u0600-\u06ff]))$/;
+/** What follows "a" when it is no letter of a name: "a mean", and not "A had". */
+const ARTICLE = /^\s(?!(?:and|or|than|had|has|have|was|were|is|are|did|does|not|also|only|alone|both|with|in|at|on|to|of|for|from|by|as|but|while|whereas|because|before|after|the|its|who|which|that|versus|vs|will|would|can|could|may|might|scored?|scores|show(?:ed|s)?|report(?:ed|s)?|reached|reaches|got|came|comes|gave|gives|led|leads|lay|stood|differed|differs|performed|performs|predict(?:ed|s)?|affect(?:ed|s)?|explain(?:ed|s)?|correlate[ds]|improved|improves|increased|increases|raised|raises|reduced|reduces|compared|obtained|received|remained|rated|achieved|helped|worked|mattered|matters|depended|outperformed|proved|appeared|turned|respectively)\b)\p{L}/u;
 /** Words may stand between those of a name: "satisfaction with the site". */
 const BETWEEN = 3;
 /** Before a name that is written in part. After any other word it may be another column: "structural support". */
@@ -115,9 +120,46 @@ export function readNames(read: string, equations: { from: number; to: number }[
   /** Between quotes even an ordinary word is a name, unless a known name stands there with it. */
   const isAlone = (t: Token) => quotes.some((q) => inside(t, [q.from, q.to]) && !mentions.some((m) => inside(m, [q.from, q.to])));
   const mentions: Mention[] = [];
+  const strange: Token[] = [];
   const columnWords = new Set<Token>();
   const quotes = [...bare.matchAll(QUOTED)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
   const isQuoted = (from: number, to: number) => quotes.some((q) => inside({ from, to }, [q.from, q.to]));
+  const gap = (a: Token, b: Token) => bare.slice(a.to, b.from);
+  /** "Vitamin C", "groups A, B and C", "the A group". A letter that no known name has is another group. */
+  const findMarked = (k: Known) => {
+    const stem = k.words.slice(0, -1);
+    const isOfStem = (t: Token, word: string[]) => isWord(t, word) || word.includes(t.text.replace(/^(?:[وفبكل]?ال|لل)?(?=\p{L}{3})/u, "").replace(/ت(?:ين|ان)$/, "ه"));
+    const letterOf = (t: Token | undefined) => (t && !taken.has(t) ? (/^و?(\p{L})$/u.exec(t.text)?.[1] ?? "") : "");
+    tokens.forEach((first, i) => {
+      if (taken.has(first) || !isOfStem(first, stem[0])) return;
+      const own = [first];
+      let at = i + 1;
+      for (const word of stem.slice(1)) {
+        while (tokens[at] && isFiller(tokens[at].text)) at++;
+        if (!tokens[at] || taken.has(tokens[at]) || !isOfStem(tokens[at], word)) return;
+        own.push(tokens[at++]);
+      }
+      const letters: Token[] = [];
+      const isNext = (a: Token, b: Token | undefined) => b !== undefined && /^\s?(?:[,،/&("“«]\s?)?$/.test(gap(a, b));
+      for (let last = own[own.length - 1]; isNext(last, tokens[at]) && letterOf(tokens[at]); ) {
+        letters.push((last = tokens[at++]));
+        if (/^(?:and|or|و)$/.test(tokens[at]?.text ?? "") && letterOf(tokens[at + 1])) last = tokens[at++];
+      }
+      const before = tokens[i - 1];
+      if (letters.length === 0 && stem.length === 1 && letterOf(before) && /^[\s-]$/.test(gap(before, first)) && (before.text !== "a" || tokens[i - 2]?.text === "the")) letters.push(before);
+      if (letters.length === 0) return;
+      const last = letters[letters.length - 1];
+      // "In this group a mean of 3.2 was found."
+      if (last.text === "a" && last !== before && ARTICLE.test(bare.slice(last.to))) return void (strange.includes(first) || strange.push(first));
+      for (const t of own) taken.add(t);
+      for (const t of letters) {
+        const known = names.known.find((o) => o.mark === letterOf(t) && o.words.length === k.words.length && stem.every((w, n) => w[0] === o.words[n][0]));
+        if (known) mentions.push({ id: known.id, from: t === letters[0] ? Math.min(first.from, t.from) : t.from, to: Math.max(t.to, t === before ? first.to : 0), strength: "full" });
+        else strange.push(t);
+        taken.add(t);
+      }
+    });
+  };
   /** Names whose words stand together come before those with other words between them. */
   const find = (k: Known, together: boolean) =>
     tokens.forEach((first, i) => {
@@ -149,12 +191,28 @@ export function readNames(read: string, equations: { from: number; to: number }[
       if (!loose) for (const t of own) taken.add(t);
       if (!loose || together) mentions.push({ id: k.id, from: isBeside ? Math.min(from, beside.from) : from, to: isBeside ? Math.max(to, beside.to) : to, strength: loose ? "loose" : "full" });
     });
-  for (const together of [true, false]) for (const k of names.known) find(k, together);
+  for (const k of names.known) if (k.mark) findMarked(k);
+  for (const together of [true, false]) for (const k of names.known) if (!k.mark) find(k, together);
   for (const t of columnWords) taken.add(t);
   const isWordOfReport = (t: Token) => isReportWord(t.text) && !isAlone(t) && !isGroupedBy(bare.slice(0, t.from), t.text);
-  const isOfName = (t: Token) => names.known.some((k) => k.words.some((w) => w.some((x) => isFormOf(t.text, x))));
-  const left = tokens.filter((t) => !taken.has(t) && !NO_NAME.test(t.text) && !isWordOfReport(t) && !isOfName(t));
-  const strange: Token[] = [];
+  // "Group A had …, while C had …": beside another letter of its kind it is a name, but "d" and "p" may be those of a statistic.
+  const isBeside = (k: Known) => mentions.some((m) => m.strength === "full" && names.known.some((o) => o !== k && o.id === m.id && (k.mark ? o.mark && o.words.length === k.words.length && k.words.slice(0, -1).every((w, n) => w[0] === o.words[n][0]) : o.of.some((c) => k.of.includes(c)))));
+  for (const t of tokens.filter((x) => !taken.has(x))) {
+    const [, latin, arabic] = LONE.exec(t.text) ?? [];
+    const letter = latin ?? arabic;
+    const of = letter ? names.known.filter((k) => (k.mark || (k.words.length === 1 && k.words[0][0])) === letter && isBeside(k)) : [];
+    if (of.length !== 1) continue;
+    taken.add(t);
+    mentions.push({ id: of[0].id, from: t.from, to: t.to, strength: "full" });
+  }
+  const free = tokens.filter((t) => !taken.has(t) && !NO_NAME.test(t.text) && !isWordOfReport(t));
+  // "Most people were committed" speaks of commitment, and of no known name when two have that word.
+  const formed = new Map(free.map((t) => [t, names.known.filter((k) => k.words.some((w) => w.some((x) => isFormOf(t.text, x))))]));
+  for (const [t, of] of formed) {
+    if (of.length === 1) mentions.push({ id: of[0].id, from: t.from, to: t.to, strength: "part" });
+    else if (of.length > 1) strange.push(t);
+  }
+  const left = free.filter((t) => formed.get(t)!.length === 0);
   const runs = left.reduce<Token[][]>((all, t) => {
     const last = all[all.length - 1]?.[all[all.length - 1].length - 1];
     if (last && tokens.indexOf(t) - tokens.indexOf(last) <= 2) all[all.length - 1].push(t);
@@ -674,7 +732,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isClear = near.names.size > 0 && !POINTS_BACK.test(before) && owner !== undefined && [...near.names].every((n) => owner.all.has(n) || near.leading.has(n));
     const at = new Set([...near.names, ...near.others, ...near.since, ...(isClear ? [] : [...own, ...above, ...idsOf(last?.mentions ?? [])])]);
     // "Trust differed by study year", with the number that the same test gives for commitment.
-    const isOfOther = (p: Owned) => p.outcome.length > 0 && !p.outcome.some((o) => at.has(o)) && known.some((k) => k.item === p.item && k.outcome.some((o) => near.names.has(o)) && k.ways.some((w) => p.ways.some((v) => v.join() === w.join())));
+    const isOfOther = (p: Owned) => !UNNAMED.test(said.read) && p.outcome.length > 0 && !p.outcome.some((o) => at.has(o)) && known.some((k) => k.item === p.item && k.outcome.some((o) => near.names.has(o)));
     const isHere = (p: Owned) => isWithin(near.names, p.all) || (p.ways.some((w) => isWithin(w, at)) && !isOfOther(p));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
     // The same p comes from many tests by chance.
@@ -702,6 +760,8 @@ export const DENIED = /\b(?:not|no|nor|neither|without|insignificant|nonsignific
 const TO_P = /^[^\p{L}]*(?:(?:with|at|an?|the|and|was|is|p|sig|values?|significance|significant|level|of|ci|عند|و?ب?(?:ال)?(?:قيمه|دلاله|احتماليه|احصائيه|مستوي|معنويه|احتمال)|و?هي|و?هو|داله?|احصائيا)[^\p{L}]*)*$/u;
 /** "The model that included workload (B = .137) was significant (p < .001)." */
 const OF_A_MODEL = /\b(?:model|equation|regression)\b|نموذج|معادل/;
+/** One result of several without its name: "only the last outcome did". */
+const UNNAMED = /\b(?:others?|another|last|latter|former|remaining|rest|one of|outcomes?|dependent variables?)\b|(?<!\p{L})[وفبل]?(?:ال)?(?:اخر|اخري|اخير|اخيره|باقي|بقيه|متبقي|متبقيه|احد|احدي)(?!\p{L})/u;
 /** The number may be that of a name that stood before: "its effect", "once workload was entered". */
 const POINTS_BACK =
   /\b(?:its?|this|they|their|them|these|those|the former|the latter|that (?:remain|held|stay|did|was|is)\w*|add(?:ed|ing|ition)|enter(?:ed|ing)|includ\w*|inclusion)\b|(?<!\p{L})[وفبل]?(?:ال)?(?:اثر|تاثير|ارتباط|علاقت|معامل|قيمت|اسهام|دور|متوسط|انحراف)(?:ها|ه|هما)(?!\p{L})|(?<!\p{L})(?:[وف]?(?:هي|هو|هذا|هذه|ذلك)|[وب]?(?:ادخال|ادخل|دخول|اضافه|اضيف|وجود))(?!\p{L})/u;

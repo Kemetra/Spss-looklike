@@ -160,6 +160,8 @@ interface Beside {
   beside: Near;
 }
 /** Whether the number of this cell can be said of these names. */
+/** "… who did not differ from each other": a pair without the group that the sentence began with. */
+const EACH_OTHER = /\b(?:each other|one another|(?:these|those|the (?:other|latter|former|last|first|remaining)) two|two others)\b|بعضهما|بينهما|الاخيرتين|الاخيرين|الاخريين|الاخرين/;
 function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boolean {
   if (cell.kind === "check" && !isOfChecks(read)) return false;
   if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
@@ -175,6 +177,9 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boole
   const isAny = (names: Set<string>, of: Set<string>) => [...names].some((n) => of.has(n));
   if (isAny(beside.by, cell.target) || (cell.target.size > 0 && !isAny(beside.onto, cell.target) && isAny(beside.onto, way))) return false;
   const rest = without(without(way, own), cell.known);
+  // "Nurses differed from technicians (p = .006) and from doctors (p = .020)": both are pairs with the nurses.
+  const first = [...all].find((n) => cell.apart.some((names) => names.has(n)));
+  if (cell.kind === "pair" && !EACH_OTHER.test(read) && first !== undefined && rest.size > 0 && !own.has(first) && !rest.has(first)) return false;
   return isWithin(rest, all) && (rest.size === 0 || !isApart || CHANGING.test(read));
 }
 

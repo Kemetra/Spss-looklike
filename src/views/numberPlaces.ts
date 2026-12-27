@@ -96,7 +96,8 @@ function named(r: DataAnalysisResult, t: ResultTable, names: string[]): About {
   }
   // The result stands last, and has the place of an outcome.
   if (t.id === "manova_follow") return { names: [names.slice(0, -1)], implied: names.slice(-1), around: manovaGroups(r) };
-  const others = some(r.outcome, ...(t.subject?.names ?? [])).filter((n) => !names.includes(n));
+  // A model of several steps has a table for each result: "age on workload" is not "age on commitment".
+  const others = some(...(t.subject && t.id === "coefficients" ? t.subject.names : [r.outcome, ...(t.subject?.names ?? [])])).filter((n) => !names.includes(n));
   const outcome = t.subject && t.id === "coefficients" ? t.subject.names : r.outcome ? [r.outcome] : [];
   // "Gender, Male": the line of one answer is told by the answer or by its question.
   const ways = t.id === "block_coefficients" && names.length > 1 ? [names, [names[names.length - 1]], [names[0]]] : [names];

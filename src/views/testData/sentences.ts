@@ -188,6 +188,7 @@ export const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
+  [1, "route_changed", "Trust predicted commitment (B = 0.212, p = .012)."],
   [1, "manova", "Trust differed by study year, F(2, 117) = 5.89, p = .011."],
   [1, "manova", "اختلفت الثقة باختلاف السنة الدراسية (ف = 5.89)."],
   [1, "two_way,manova", "Study year had an effect on commitment, F(2, 114) = 6.60, p = .003."],
@@ -256,6 +257,10 @@ export const MARKED: [number, string, string][] = [
 ];
 /** It stays open whose number it is, or the results do not know a name of the sentence. */
 export const OPEN: [string, string][] = [
+  ["manova", "Commitment differed by study year, whereas study year did not matter for trust, F(2, 117) = 5.89."],
+  ["route_changed", "Age had no effect on commitment (B = -0.048, p = .242)."],
+  ["route_changed", "Age moderated the effect of trust on commitment (B = 0.026, p = .580)."],
+  ["correlations", "Trust was moderate, and most people were committed (M = 3.43)."],
   ["regression", "Workload had an effect on commitment (p = .003)."],
   ["regression", "Workload had an effect on commitment (p < .05)."],
   ["regression", "Trust predicted motivation (B = .476)."],
@@ -333,6 +338,11 @@ export const OPEN: [string, string][] = [
 
 /** Right, but told in a way that leaves the app in doubt. It may say so, and must never call them wrong. */
 export const RIGHT_BUT_OPEN: [string, string][] = [
+  ["correlations", "Trust was asked first. Committed people had a mean of M = 3.43 (SD = 0.86)."],
+  // One result of several without its name.
+  ["manova", "Trust did not differ by study year, the last outcome did, F(2, 117) = 5.89."],
+  ["manova", "Study year affected trust less than the other outcome, F(2, 117) = 5.89."],
+  ["manova", "لم تختلف الثقة باختلاف السنة الدراسية، بل المتغير الأخير (ف = 5.89)."],
   ["regression", "The coefficients were B = 0.476 trust, B = 0.137 workload."],
   ["regression", "The strongest was B = 0.476, trust, and the weakest was B = 0.137, workload."],
   // Lists that cannot be read name by name, or with more names than numbers.
@@ -447,6 +457,13 @@ export const TOLD: [ids: string, text: string, swap: Swap[]][] = [
   ["anova", "The means of 3.24, 3.32 and 3.82 belong to first-year students, second-year students and third-year students.", YEARS],
   ["anova", "The mean values were 3.24, 3.32 and 3.82 in the case of the first year, the second year and the third year.", YEARS],
   ["anova", "The Tukey test showed that the third year scored 0.58 points higher than the first year (p = .006) and 0.50 points higher than the second year (p = .020).", YEARS],
+  // A word for people who have much of what a variable measures.
+  ["correlations", "Trust was moderate (M = 3.43, SD = 0.86), and most people were committed (M = 3.46, SD = 0.85).", [["3.43", "3.46"], ["0.86", "0.85"]]],
+  ["correlations", "Trust had no link with age (r = .084), but it had one with how committed people were (r = .453).", [[".084", ".453"]]],
+  // Each of these pairs has the group that the sentence began with.
+  ["anova", "The first year differed from the third year (p = .006) and from the second year (p = .898).", [["third", "second"]]],
+  ["anova", "The first year differed from the third year (p = .006) and from the second year (p = .898).", [[".898", ".020"]]],
+  ["anova", "The third year (M = 3.82) scored higher than both the first year (M = 3.24, p = .006) and the second year (M = 3.32, p = .020), who did not differ from each other (p = .898).", [["first", "second"]]],
   // One result of several that were tested together.
   ["manova", "Trust did not differ by study year, F(2, 117) = 0.98, p = .761, and neither did workload, F(2, 117) = 0.41, p = .761.", [["trust", "workload"], ["Trust", "Workload"]]],
   ["manova", "The study years differed on commitment, F(2, 117) = 5.89, p = .011, but not on trust, F(2, 117) = 0.98, p = .761.", [["commitment", "trust"]]],
