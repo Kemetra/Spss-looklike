@@ -447,6 +447,8 @@ export interface Details {
   oneSided?: boolean;
   /** PLS-SEM: the factor weighting scheme, not the path weighting scheme. */
   factorScheme?: boolean;
+  /** PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers. */
+  fillMeans?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -904,6 +906,8 @@ type Drawing =
       type: "forest";
       caption: string;
       x: string;
+      /** How sure the intervals are, in percent, when it is not 95. "mixed": the names of the rows say it. */
+      percent?: number | "mixed";
       /** The value that means no difference or no relationship; null for averages, which have none. */
       none: number | null;
       /** `none` is a usual guide, and this is what it says. */

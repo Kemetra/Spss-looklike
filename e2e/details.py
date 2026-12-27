@@ -6,6 +6,7 @@ Both languages.
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,7 +43,7 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
             result = page.get_by_role("region", name="النتيجة", exact=True)
-            more = page.locator(".an-more > summary", has_text="اختيارات إضافية").last
+            more = page.locator(".an-more > summary", has_text=re.compile("اختيارات إضافية|إعدادات هذا التحليل")).last
 
             def pick(*wanted, boxes=None):
                 boxes = (boxes or page.locator(".da-columns")).first
@@ -79,6 +80,21 @@ def main():
             pick("ساعات المذاكرة", "الدرجة بعد", "الدرجة قبل")
             page.locator("select", has_text="كندال").select_option("kendall")
             run("2-kendall", "τb", "كندال (تاو-ب)")
+            more.click()
+            page.get_by_label("مستوى فترات الثقة").select_option("99")
+            page.get_by_label("من طرف واحد").check()
+            run("2-settings", "98%", "1-tailed", "كل قيمة احتمالية نصف القيمة المعتادة")
+            assert "الثقة 95%" not in result.text_content() and "95% CI" not in result.text_content()
+
+            # Another analysis begins with the level of the thesis again, and one press brings everything back.
+            shell.pick(page, "compare_groups")
+            page.locator("#da-outcome").select_option("V6")
+            expect(page.get_by_label("مستوى فترات الثقة")).to_have_count(1)
+            expect(page.get_by_label("مستوى فترات الثقة")).to_have_value("95")
+            more.click()
+            page.get_by_label("مستوى فترات الثقة").select_option("99")
+            button("الرجوع إلى الإعدادات المعتادة").click()
+            expect(page.get_by_label("مستوى فترات الثقة")).to_have_value("95")
 
             shell.pick(page, "mediation")
             page.locator("#da-outcome").select_option("V6")
@@ -114,7 +130,14 @@ def main():
             page.get_by_label("أخفِ التشبعات الصغيرة في الجدول").select_option("40")
             run("5-factors", "المكونات الأساسية", "Varimax", "محور لكل جذر كامن أكبر من 1", "متروكة فارغة")
             page.get_by_role("radio", name="نعم، بالطريقة الشائعة الأخرى (Direct Oblimin)").check()
+            # The mean of a column in the place of its missing answers, only when it was asked for.
+            means = page.get_by_role("radio", name="ضع متوسط العمود مكانها")
+            expect(means).not_to_be_checked()
+            means.check()
             run("6-oblimin", "Direct Oblimin (delta 0)")
+            button("كيف حُسبت هذه النتيجة").click()
+            expect(page.get_by_role("definition").filter(has_text="متوسط العمود")).to_be_visible()
+            button("كيف حُسبت هذه النتيجة").click()
 
             page.locator("[data-language-switch]").click()
             english = page.get_by_role("region", name="Result", exact=True)

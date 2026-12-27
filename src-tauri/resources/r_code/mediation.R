@@ -54,7 +54,7 @@ drawn <- do.call(rbind, lapply(seq_len(samples), function(i) indirect(sample.int
 route_row <- function(b, drawn) {
   # <<مع تصحيح التحيز تتحرك الحدود إذا مالت العينات إلى جانب واحد|With the correction for bias, the ends move when the samples lie more to one side>>
   side <- if (corrected) qnorm(mean(drawn < b) + mean(drawn == b) / 2) else 0
-  at <- if (side == 0) ends else pnorm(2 * side + qnorm(ends))
+  at <- if (side == 0) ENDS else pnorm(2 * side + qnorm(ENDS))
   ci <- if (is.finite(side)) quantile(drawn, at, type = 6, names = FALSE) else c(NA, NA)
   data.frame(b = b, boot_se = sd(drawn), boot_low = ci[[1]], boot_high = ci[[2]], std_effect = b * size)
 }

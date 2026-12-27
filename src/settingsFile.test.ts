@@ -31,12 +31,13 @@ describe("the settings file", () => {
 
   it("says what would change, and nothing else", () => {
     expect(changesBetween(start, start, "ar")).toEqual([]);
-    expect(changesBetween(start, { ...start, textSize: 115, theme: "system", look: { ...DEFAULT_LOOK, zero: true, levels: "none", manySamples: true } }, "ar")).toEqual([
+    expect(changesBetween(start, { ...start, textSize: 115, theme: "system", look: { ...DEFAULT_LOOK, zero: true, levels: "none", manySamples: true, level: 99 } }, "ar")).toEqual([
       { what: "textSize", from: "100%", to: "115%" },
       { what: "theme", from: "فاتحة", to: "مثل ويندوز" },
       { what: "zero", from: ".032", to: "0.032" },
       { what: "levels", from: "حسب المقياس", to: "بلا كلمات" },
       { what: "samples", from: "5,000", to: "10,000" },
+      { what: "level", from: "95%", to: "99%" },
     ]);
     // The number of the first table belongs to one thesis.
     expect(changesBetween(start, { ...start, look: { ...DEFAULT_LOOK, firstTable: 9 } }, "en")).toEqual([]);

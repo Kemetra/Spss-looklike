@@ -30,7 +30,7 @@ test_items <- function(data) {
     ncol(X) / (ncol(X) - 1) * (1 - sum(apply(X, 2L, var)) / all)
   }
   kr20 <- alpha(X)
-  ci <- 1 - (1 - kr20) * qf(c(0.975, 0.025), n - 1, (n - 1) * (k - 1))
+  ci <- 1 - (1 - kr20) * qf(rev(ENDS), n - 1, (n - 1) * (k - 1))
   spread <- var(total) * (n - 1) / n
   m <- mean(total)
   put("test_scale", "all_items", items = k, mean = m, mean_percent = 100 * m / k, sd = sd(total), min = min(total), max = max(total),

@@ -49,7 +49,7 @@ gap <- colMeans(change)
 se <- apply(change, 2, sd) / sqrt(n)
 t <- ifelse(se > 0, gap / se, NA)
 p <- ifelse(se > 0, 2 * pt(-abs(t), n - 1), ifelse(gap == 0, 1, NA))
-half <- qt(0.975, n - 1) * se
+half <- qt(ENDS[[2]], n - 1) * se
 result("repeated_pairs", "<<كل قياسين معًا|Every two measurements>>", data.frame(
   diff = gap, se = se, ci_low = gap - half, ci_high = gap + half, t = t, p = p,
   p_holm = p.adjust(p, "holm", n = length(p)), p_bonferroni = pmin(1, p * length(p)),

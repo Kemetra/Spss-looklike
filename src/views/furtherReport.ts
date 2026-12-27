@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { intervalPercent } from "./chosenSettings";
 import { byNewRules } from "./engineRules";
 import { OTHERS } from "./factorWords";
 
@@ -411,9 +412,10 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "Method: a mixed (growth) model by REML, in which each person has a start and a change of their own. Degrees of freedom follow Satterthwaite.",
       "الطريقة: نموذج نمو مختلط بطريقة REML، ولكل شخص فيه بداية وتغير خاصان به. درجات الحرية بطريقة ساترثويت (Satterthwaite).",
     );
+    const wrong = { 90: ["ten", "عشرة"], 99: ["a hundred", "مئة"] }[intervalPercent(result)] ?? ["twenty", "عشرين"];
     foot(
-      "A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in twenty may be placed wrongly by chance.",
-      "يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل عشرين خطأً بالصدفة.",
+      `A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in ${wrong[0]} may be placed wrongly by chance.`,
+      `يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل ${wrong[1]} خطأً بالصدفة.`,
     );
     if (byNewRules(result)) foot("The start is the first measurement.", "البداية هي القياس الأول.");
     else foot("The start is time 0.", "البداية هي الوقت 0.");

@@ -69,7 +69,7 @@ const WEAKENING = [
   ...["matched_rows", "part_of_whole", "same_answers", "nearly_exact", "impossible_table", "scales_look_different"],
   ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "theory_small_groups"],
   ...["few_rows_per_predictor", "few_people", "few_in_answer", "few_events", "few_people_for_model", "small_model_group", "small_fair_group", "small_for_turn", "short_side", "few_studies"],
-  ...["high_vif", "far_value", "many_left_out", "file_weight", "negative_variance", "constructs_not_apart", "negative_loading", "no_brant", "no_intervals"],
+  ...["high_vif", "far_value", "many_left_out", "many_filled", "file_weight", "negative_variance", "constructs_not_apart", "negative_loading", "no_brant", "no_intervals"],
   ...["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart"],
 ];
 

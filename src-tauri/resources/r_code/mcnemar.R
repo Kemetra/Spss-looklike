@@ -25,7 +25,7 @@ result("mcnemar", "<<هل تغيرت الإجابات؟|Did the answers change?>
 # <<التغير في النسبة وحدوده بطريقة Bonett وPrice|The change in the share, with Bonett and Price's interval>>
 hi <- (dropped + 1) / (n + 2)
 lo <- (gained + 1) / (n + 2)
-half <- qnorm(0.975) * sqrt((hi + lo - (hi - lo)^2) / (n + 2))
+half <- qnorm(ENDS[[2]]) * sqrt((hi + lo - (hi - lo)^2) / (n + 2))
 result("share_change:1", paste("<<نسبة|Share of>>", rownames(counts)[[2]]), data.frame(
   first_percent = 100 * sum(counts[2, ]) / n, second_percent = 100 * sum(counts[, 2]) / n, diff_percent = 100 * (dropped - gained) / n,
   ci_low_percent = 100 * (hi - lo - half), ci_high_percent = 100 * (hi - lo + half), row.names = "<<الأولى - الثانية|First - second>>"

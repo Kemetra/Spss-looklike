@@ -16,6 +16,15 @@ for (a in args[-1L]) {
   opts[[sub("=.*", "", a)]] <- strsplit(sub("^[^=]*=", "", a), ",", fixed = TRUE)[[1L]]
 }
 
+# How sure an interval is meant to be, and to how many sides a test looks. A test to one side goes with
+# the interval that leaves its 5% on each side, as in SmartPLS: 90% instead of 95%.
+SIDES <- if (is.null(opts[["one_sided"]])) 2L else 1L
+ENDS <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) c(0.025, 0.975) else {
+  outside <- 1 - if (is.null(opts[["ci_level"]])) 0.95 else as.numeric(opts[["ci_level"]])
+  c(outside / SIDES, 1 - outside / SIDES)
+}
+LEVEL <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) 0.95 else ENDS[[2L]] - ENDS[[1L]]
+
 out <- list()
 # The dots stop a statistic such as t = ... from partially matching an argument name.
 put <- function(.table, .row, ...) {
@@ -80,6 +89,27 @@ complete_rows <- function(data) {
   put("_n", "used", value = sum(keep))
   data[keep, , drop = FALSE]
 }
+
+# More missing answers than this in one column, and their mean says little: SmartPLS advises against it from 5%.
+MANY_FILLED <- 0.05
+# The same, unless the person asked for the mean of a column in the place of its missing answers, as SPSS
+# and SmartPLS offer. Groups and categories have no mean, and who answered nothing stays out.
+complete_or_means <- function(data, held = character()) {
+  if (is.null(opts$fill_means)) return(complete_rows(data))
+  asked <- setdiff(names(data), held)
+  keep <- rowSums(!is.na(data[asked])) > 0 & stats::complete.cases(data[held])
+  data[!keep, ] <- NA
+  gaps <- colSums(is.na(data[keep, asked, drop = FALSE]))
+  if (sum(gaps) > 0) {
+    note("means_filled", sum(gaps))
+    if (max(gaps) > MANY_FILLED * sum(keep)) note("many_filled", asked[[which.max(gaps)]])
+  }
+  for (v in asked) data[[v]][keep & is.na(data[[v]])] <- mean(data[[v]], na.rm = TRUE)
+  complete_rows(data)
+}
+
+# The answers as people gave them: a mean among them would hide that there are only two.
+as_answered <- function(y, given) if (is.null(opts$fill_means)) y else given[!is.na(given)]
 
 # How many people mention each thing in their written answers. One person can mention several.
 theme_counts <- function(data) {
@@ -183,6 +213,7 @@ compare_groups <- function(data) {
   k <- length(levels)
   if (k < 2L) fail("need_two_groups", gv)
   if (k > 20L) fail("too_many_groups", gv)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two", gv)
   g <- factor(data[[gv]], levels = levels)
   refs <- vapply(levels, function(l) level_ref(gv, l), "")
   n <- as.numeric(tapply(y, g, length))
@@ -194,7 +225,7 @@ compare_groups <- function(data) {
   describe <- function(row, x) {
     cells <- list("group_stats", row, n = length(x), mean = mean(x), sd = sd(x), se = sd(x) / sqrt(length(x)))
     if (k > 2L) {
-      half <- qt(0.975, length(x) - 1) * cells$se
+      half <- qt(ENDS[[2L]], length(x) - 1) * cells$se
       cells <- c(cells, ci_low = cells$mean - half, ci_high = cells$mean + half, min = min(x), max = max(x))
     }
     do.call(put, cells)
@@ -210,9 +241,9 @@ compare_groups <- function(data) {
 
   if (k == 2L) {
     for (kind in c("welch", "equal")) {
-      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal")
+      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal", conf.level = LEVEL)
       put("t_test", kind,
-        t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
+        t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value * SIDES / 2,
         diff = m[[1L]] - m[[2L]], se_diff = tt$stderr, ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
       )
     }
@@ -246,7 +277,7 @@ compare_groups <- function(data) {
   put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
   # SPSS prints no interval for each of two groups. The app only draws these, so they come last.
   if (k == 2L) for (i in 1:2) {
-    half <- qt(0.975, n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
+    half <- qt(ENDS[[2L]], n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
     put("group_ranges", refs[[i]], mean = m[[i]], ci_low = m[[i]] - half, ci_high = m[[i]] + half)
   }
   # How many people of each group gave each value, for one dot for each person on the screen. A count of 1 points at
@@ -277,7 +308,7 @@ t_noncentrality_ci <- function(t, df) {
       error = function(e) NA_real_
     )
   }
-  c(bound(0.975), bound(0.025))
+  c(bound(ENDS[[2L]]), bound(ENDS[[1L]]))
 }
 
 
@@ -294,7 +325,7 @@ eta_squared_ci <- function(f, df1, df2, n) {
       error = function(e) NA_real_
     )
   }
-  c(bound(0.975), bound(0.025))
+  c(bound(ENDS[[2L]]), bound(ENDS[[1L]]))
 }
 
 # Every pair of groups; se_df(i, j) gives the standard error for ptukey and its df.
@@ -305,7 +336,7 @@ pairwise <- function(table_id, refs, m, se_df) {
       sd <- se_df(i, j)
       if (!is.finite(sd[[2L]]) || sd[[1L]] == 0) next
       d <- m[[i]] - m[[j]]
-      half <- qtukey(0.95, k, sd[[2L]]) * sd[[1L]]
+      half <- qtukey(LEVEL, k, sd[[2L]]) * sd[[1L]]
       put(table_id, paste(refs[[i]], refs[[j]], sep = "|"),
         # ptukey works with the standard error divided by the square root of 2.
         diff = d, se_diff = sd[[1L]] * sqrt(2), p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
@@ -340,7 +371,7 @@ tau_b <- function(x, y) {
   v <- (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5)) - sum(u * (u - 1) * (2 * u + 5))) / 18 +
     sum(t * (t - 1) * (t - 2)) * sum(u * (u - 1) * (u - 2)) / (9 * n * (n - 1) * (n - 2)) +
     sum(t * (t - 1)) * sum(u * (u - 1)) / (2 * n * (n - 1))
-  list(r = s / size, p = 2 * pnorm(-abs(s) / sqrt(v)))
+  list(r = s / size, p = SIDES * pnorm(-abs(s) / sqrt(v)))
 }
 
 # One correlation of at least three people, its p-value and its 95% interval on Fisher's scale. The
@@ -356,19 +387,19 @@ relation_of <- function(x, y, method) {
       y <- rank(signif(y, 12L))
     }
     ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
-    found <- list(r = ct$estimate[[1L]], p = ct$p.value)
+    found <- list(r = ct$estimate[[1L]], p = ct$p.value * SIDES / 2)
   }
   r <- max(-1, min(1, found$r))
   if (1 - abs(r) < 1e-12) return(list(r = r, p = if (method == "pearson") 0 else perfect_order(x), ci = c(NA_real_, NA_real_)))
   se <- switch(method, pearson = 1 / sqrt(max(n - 3, 0)), spearman = sqrt((1 + r^2 / 2) / max(n - 3, 0)), kendall = sqrt(0.437 / max(n - 4, 0)))
-  list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se) else c(NA_real_, NA_real_))
+  list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(ENDS[[2L]]) * se) else c(NA_real_, NA_real_))
 }
 
 # The chance that two columns without a relationship stand in the same order, or in exactly the opposite
-# one: 2 of the n! orders there are, and more when people share a place.
+# one (to one side only the order that was seen): 2 of the n! orders there are, and more when people share a place.
 perfect_order <- function(x) {
   shared <- tabulate(match(x, unique(x)))
-  min(1, exp(log(2) + sum(lgamma(shared + 1)) - lgamma(length(x) + 1)))
+  min(1, exp(log(SIDES) + sum(lgamma(shared + 1)) - lgamma(length(x) + 1)))
 }
 
 correlation <- function(data) {
@@ -538,11 +569,12 @@ each_factor <- function(table, X, y, b, V, df) {
 regression <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
-  data <- complete_rows(data[c(yv, xs)])
+  given <- data[[yv]]
+  data <- complete_or_means(data[c(yv, xs)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   if (is_constant(data[[yv]])) fail("constant_column", yv)
   y <- data[[yv]]
-  if (length(unique(y)) == 2L) note("two_answers_only", yv)
+  if (length(unique(as_answered(y, given))) == 2L) note("two_answers_only", yv)
   X <- list()
   for (v in xs) {
     x <- data[[v]]
@@ -570,7 +602,7 @@ regression <- function(data) {
   sm <- suppressWarnings(summary(fit))
   estimates <- sm$coefficients
   V <- vcov(fit)
-  ci <- confint(fit)
+  ci <- confint(fit, level = LEVEL)
   if (!is.null(opts$errors)) {
     # HC3: each residual is divided by one minus its leverage before the usual sandwich.
     # Leverage of one means that a single row fixes a coefficient, so its error is unknown.
@@ -584,7 +616,7 @@ regression <- function(data) {
     estimates[, 2L] <- se
     estimates[, 3L] <- estimates[, 1L] / se
     estimates[, 4L] <- 2 * pt(abs(estimates[, 3L]), n - p - 1L, lower.tail = FALSE)
-    ci <- estimates[, 1L] + outer(se * qt(0.975, n - p - 1L), c(-1, 1))
+    ci <- estimates[, 1L] + outer(se * qt(ENDS[[2L]], n - p - 1L), c(-1, 1))
   }
   put("model", "model", r = sqrt(sm$r.squared), r2 = sm$r.squared, adj_r2 = sm$adj.r.squared, see = sm$sigma, n = n)
   ss_total <- sum((y - mean(y))^2)
@@ -672,7 +704,7 @@ reliability <- function(data) {
   alpha <- alpha_of(X)
   n <- nrow(X)
   # Feldt's interval.
-  ci <- 1 - (1 - alpha) * qf(c(0.975, 0.025), n - 1, (n - 1) * (k - 1))
+  ci <- 1 - (1 - alpha) * qf(rev(ENDS), n - 1, (n - 1) * (k - 1))
   put("reliability", "scale", alpha = alpha, ci_low = ci[[1L]], ci_high = ci[[2L]], alpha_std = k * mean_r / (1 + (k - 1) * mean_r), items = k)
   for (i in seq_len(k)) {
     rest <- rowSums(X[, -i, drop = FALSE])

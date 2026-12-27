@@ -42,7 +42,7 @@ export function readSettings(raw: unknown, now: Settings): Settings | null {
 }
 
 export interface Change {
-  what: "language" | "textSize" | "theme" | "style" | "font" | "tableText" | "digits" | "zero" | "stars" | "levels" | "samples";
+  what: "language" | "textSize" | "theme" | "style" | "font" | "tableText" | "digits" | "zero" | "stars" | "levels" | "samples" | "level";
   from: string;
   to: string;
 }
@@ -62,6 +62,7 @@ export function changesBetween(from: Settings, to: Settings, locale: Locale): Ch
     stars: look.stars ? t.withStars : t.noStars,
     levels: t.levelWords[look.levels],
     samples: look.manySamples ? "10,000" : "5,000",
+    level: `${look.level}%`,
   });
   const [a, b] = [say(from), say(to)];
   return (Object.keys(a) as Change["what"][]).filter((k) => a[k] !== b[k]).map((what) => ({ what, from: a[what], to: b[what] }));

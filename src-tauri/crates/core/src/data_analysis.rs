@@ -257,6 +257,30 @@ pub enum AnalysisKind {
 }
 
 impl AnalysisKind {
+    /// Whether the intervals of its result can have another level than 95%.
+    fn has_level(self) -> bool {
+        !matches!(
+            self,
+            // No intervals, or a rule that is made for 95%.
+            Self::Descriptives
+                | Self::ItemTable
+                | Self::Theories
+                | Self::CauseMap
+                | Self::AnswerSigns
+                | Self::FindFactors
+                | Self::Published
+                | Self::Prediction
+                | Self::Shake
+                | Self::Checkup
+                | Self::Profiles
+                | Self::AnswerMap
+                | Self::Clusters
+                | Self::MustHave
+                | Self::Recipes
+                | Self::MethodBias
+        )
+    }
+
     pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Descriptives => "descriptives",
@@ -448,6 +472,10 @@ pub struct Details {
     /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
     #[serde(skip_serializing_if = "is_false")]
     pub factor_scheme: bool,
+    /// PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers,
+    /// not without the people who left one out.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fill_means: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -463,23 +491,40 @@ const LAST_SEED: u32 = i32::MAX as u32;
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
     fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
-        use AnalysisKind::{Mediation, Moderation, Pls, Sem};
-        let analysis = req.analysis;
+        use AnalysisKind::{
+            Ask, Checkup, CompareGroups, Correlation, FindFactors, Mediation, Moderation, Pls,
+            Prediction, Regression, Repeated, Sem,
+        };
+        // The other ways of an analysis keep the settings of the analysis they are about.
+        let analysis = (req.shake.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Shake)
+            .map_or(req.analysis, |s| s.base);
+        // Opinions of experts are counted, and have no interval.
+        let experts = analysis == AnalysisKind::Raters
+            && (req.rating.as_ref()).is_some_and(|r| r.task == RatingTask::Experts);
         let moderated = analysis == Moderation
             || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        // The questions after a regression are about the same people.
+        let fills = matches!(
+            analysis,
+            Pls | Regression | FindFactors | Checkup | Ask | Prediction
+        );
         let drawn = matches!(analysis, Mediation | Pls | Sem);
         let pls = analysis == Pls;
+        let level = analysis.has_level() && !experts;
+        let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
         let used = Self {
             samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
             around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
-            level: (self.level).filter(|l| *l != 95 && (drawn || analysis == Moderation)),
+            level: (self.level).filter(|l| *l != 95 && level),
             corrected: self.corrected && drawn,
             seed: self.seed.filter(|_| drawn),
-            one_sided: self.one_sided && pls,
+            one_sided: self.one_sided && sides,
             factor_scheme: self.factor_scheme && pls,
+            fill_means: self.fill_means && fills,
         };
         if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
             return Err(CoreError::InvalidArgument(
@@ -521,6 +566,7 @@ impl Details {
             ("shape", self.shape),
             ("corrected", self.corrected),
             ("one_sided", self.one_sided),
+            ("fill_means", self.fill_means),
         ] {
             if on {
                 args.push(format!("{name}=yes"));
@@ -1756,7 +1802,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Clusters
         | AnalysisKind::MustHave
         | AnalysisKind::Recipes
-        | AnalysisKind::Choices => return more::script_args(data, req),
+        | AnalysisKind::Choices => args = more::script_args(data, req)?,
     }
     args.extend(req.details.of(req)?.args());
     Ok(args)

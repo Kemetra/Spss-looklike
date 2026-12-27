@@ -11,10 +11,11 @@ SHAPIRO_LIMIT <- 5000L
 checkup <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
-  data <- complete_rows(data[c(yv, xs)])
+  given <- data[[yv]]
+  data <- complete_or_means(data[c(yv, xs)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   y <- data[[yv]]
-  check_quantity(y, yv)
+  check_quantity(as_answered(y, given), yv)
   X <- do.call(cbind, lapply(xs, function(v) code_column(data[[v]], v)))
   n <- length(y)
   k <- ncol(X)

@@ -73,7 +73,7 @@ put_estimates <- function(table, f, b, V, ratio, more = function(name) list()) {
   line <- function(row, name) {
     se <- sqrt(V[name, name])
     w <- (b[[name]] / se)^2
-    half <- qnorm(0.975) * se
+    half <- qnorm(ENDS[[2L]]) * se
     cells <- c(list(table, row, b = b[[name]], se = se, wald = w, df = 1, p = pchisq(w, 1, lower.tail = FALSE)),
       setNames(as.list(if (name == "constant") c(exp(b[[name]]), NA, NA) else exp(b[[name]] + c(0, -half, half))), ratio), more(name))
     do.call(put, cells)

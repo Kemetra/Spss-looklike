@@ -113,7 +113,7 @@ export function printer(result: DataAnalysisResult, { locale, label, format }: T
       [["Data file", "ملف البيانات"], result.fileName],
       [result.only ? ["People in this group", "عدد الأشخاص في هذه المجموعة"] : ["Rows in the file", "عدد الصفوف في الملف"], String(result.rowsTotal)],
       [["People used", "عدد الأشخاص المستخدم"], String(result.rowsUsed)],
-      [["Missing answers", "الإجابات الناقصة"], L(["People without a missing answer (casewise deletion)", "من أجاب عن كل الفقرات فقط (Casewise deletion)"])],
+      [["Missing answers", "الإجابات الناقصة"], L(result.details?.fillMeans ? ["The mean of the column (mean replacement)", "متوسط العمود (Mean replacement)"] : ["People without a missing answer (casewise deletion)", "من أجاب عن كل الفقرات فقط (Casewise deletion)"])],
     ]);
 
   const forest = (id: string, from: ResultTable[], col: string, title: Pair, none: number, caption: Pair, guide?: Pair) => {

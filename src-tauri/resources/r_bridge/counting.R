@@ -11,7 +11,7 @@ known_number <- function(data) {
     n <- length(x)
     if (n < 2L) fail("no_values", v)
     if (is_constant(x)) fail("constant_column", v)
-    tt <- t.test(x, mu = known)
+    tt <- t.test(x, mu = known, conf.level = LEVEL)
     ci <- t_noncentrality_ci(tt$statistic[[1L]], n - 1) / sqrt(n)
     if (n < 30L) note("small_known", v)
     put("known_stats", v, n = n, mean = mean(x), sd = sd(x), se_mean = sd(x) / sqrt(n))
