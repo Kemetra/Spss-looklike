@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Axis, DataAnalysisRequest, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
+import { axesToday, requestToday } from "./decisions";
 import type { AnalysisItem } from "./outputs";
 import { hypothesesOn, touchedBy, whatChanged, wouldTouch } from "./touched";
 
@@ -96,6 +97,17 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(reached(less, construct("Belief", [T1, T2, T3]))).toBe(0);
     const more = work(axes(axis("S1", "Trust", [T1, T2, T3, S1])));
     expect([reached(more, construct("Trust", [T1, T2, T3])), reached(more, construct("Trust", [T1, T2, T3]), construct("Help", [S1, S2]))]).toEqual([1, 0]);
+  });
+
+  it("follows the axes that an axis of a model is made of, each by its own items", () => {
+    const whole = { ...construct("Trust and support", []), parts: [0, 1] };
+    const model = (first = "Trust") => result("whole", { analysis: "sem", structure: { constructs: [construct(first, [T1, T2, T3]), construct("Support", [S1, S2, S3]), whole, construct("Way", [DISTANCE])], paths: [[2, 3]] } as unknown as DataAnalysisRequest["structure"] });
+    const less = work(axes(axis("S1", "Trust", [T1, T2])));
+    const { request } = model().made!;
+    const today = axesToday({ request, work: work() }, less);
+    expect(today.map((a) => [a.at, a.items])).toEqual([[0, [T1, T2]]]);
+    expect(requestToday(request, today).structure!.constructs.map((c) => [c.name, c.items, c.parts])).toEqual([["Trust", [T1, T2], undefined], ["Support", [S1, S2, S3], undefined], ["Trust and support", [], [0, 1]], ["Way", [DISTANCE], undefined]]);
+    expect([touchedBy([model()], () => less).length, touchedBy([model("Belief")], () => less).length]).toEqual([1, 0]);
   });
 
   it("reaches no result of other data", () => {

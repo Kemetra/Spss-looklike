@@ -183,12 +183,11 @@ describe("a template that is opened", () => {
   });
 
   /** Goes through the start of a new thesis on other data, as the page does. */
-  async function begin(fields: [string, Partial<DataColumn>][], renames = {}, on: (p: ReturnType<typeof proposalsIn>[number]) => boolean = isOn) {
-    const t = opened();
+  async function begin(fields: [string, Partial<DataColumn>][], renames = {}, t = opened()) {
     const raw = dataset(fields, "new");
     prepare.mockImplementation(async (_, p) => ({ ...dataset(fields, "new", p), token: `p${prepare.mock.calls.length}` }));
     const place: Reopened = { summary: raw, source: { type: "file", path: "/new.csv" }, token: raw.token };
-    const agreedTo = agreed(t, proposalsIn(t, raw, renames), on);
+    const agreedTo = agreed(t, proposalsIn(t, raw, renames), isOn);
     const { work, lost } = await prepareAs(t, agreedTo, place, renames);
     const steps = stepsOn(t.steps.filter((s) => lacksOf(s, t, agreedTo, raw, renames).length === 0), agreedTo, work);
     return { t, place, work, lost, steps, renames };
@@ -239,6 +238,18 @@ describe("a template that is opened", () => {
     const raw = dataset(other({ sex: ["sex", words("male", "other")] }), "new");
     const lacks = t.steps.map((s) => lacksOf(s, t, agreed(t, proposalsIn(t, raw, {}), isOn), raw, {}));
     expect(lacks).toEqual([[], [], [], [], [], ["sex: female"]]);
+  });
+
+  it("keeps an axis that is made of axes, and finds the items of these in their new places", async () => {
+    const axis = (name: string, items: string[], parts?: number[]) => ({ name, items, formative: false, ...(parts && { parts }) });
+    const model = item("model", { kind: "sem", constructs: [axis("Trust", ["V4", "R5", "V6"]), axis("Years", ["V3"]), axis("Person", [], [0, 1]), axis("Mood", ["C7"])], paths: [[2, 3]] });
+    const t = opened(JSON.parse(JSON.stringify(make([model]).file)));
+    const { place, work, steps } = await begin([...other({})].reverse(), {}, t);
+    const { made } = await repeatStep(steps[0], place, {}, { today: { work, whole: true } });
+    expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [axis("Trust", ["V5", "R4", "V3"]), axis("Years", ["V6"]), axis("Person", [], [0, 1]), axis("Mood", ["C2"])], paths: [[2, 3]] });
+    expect(made.work.choices.constructs[2]).toEqual(axis("Person", [], [0, 1]));
+    const raw = dataset(other({ age: null }), "new");
+    expect(lacksOf(t.steps[0], t, agreed(t, proposalsIn(t, raw, {}), isOn), raw, {})).toEqual(["age"]);
   });
 
   it("calculates nothing on decisions that do not fit, and says which and why", async () => {
