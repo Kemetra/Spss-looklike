@@ -476,6 +476,7 @@ pub(crate) fn add_column(
         usual: None,
         answers: vec![],
         all_names: vec![],
+        no_answer: vec![],
         unit: None,
         origin: Some(origin),
         about_reply: false,

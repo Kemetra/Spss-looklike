@@ -146,6 +146,7 @@ export function dataIn(data: DatasetSummary, preparation: Preparation, words: Th
     answers: texts(c.answers),
     ...(c.unit && { unit: wanted(c.unit) }),
     ...(c.allNames && { allNames: texts(c.allNames) }),
+    ...(c.noAnswer && { noAnswer: c.noAnswer.map((code) => (typeof code === "object" && "text" in code && code.name ? { ...code, name: wanted(code.name) } : code)) }),
     origin: c.origin?.type === "coded" ? { ...c.origin, answers: texts(c.origin.answers) } : c.origin,
   });
   const { joined } = data;
@@ -219,7 +220,7 @@ export function namesIn({ items, chapter, papers, prior, viva, comments, data }:
   Object.values(viva).forEach((a) => add("texts")(a.text));
   comments.forEach((c) => add("texts")(c.reply));
   // The rest of the open file: these can stand in the definitions, and be translated before their first result.
-  for (const c of [...(data?.columns ?? []), ...(data?.joined?.before ?? [])]) [c.name, c.description, c.unit, ...(c.allNames ?? []).map((a) => a.text), ...(c.labelled ? c.answers.map((a) => a.text) : [])].forEach(add("data"));
+  for (const c of [...(data?.columns ?? []), ...(data?.joined?.before ?? [])]) [c.name, c.description, c.unit, ...(c.allNames ?? []).map((a) => a.text), ...(c.noAnswer ?? []).map((code) => (typeof code === "object" && "text" in code ? code.name : null)), ...(c.labelled ? c.answers.map((a) => a.text) : [])].forEach(add("data"));
   return [...found.values()];
 }
 

@@ -89,6 +89,9 @@ export interface More {
 }
 export type CorrelationMethod = "pearson" | "spearman" | "kendall";
 
+/** One number, all numbers or days from one to another (null: no end on that side), or a code among words with its name. Mirrors `dataset.rs`. */
+export type NoAnswer = number | { from: string | null; to: string | null } | { text: string; name: string | null };
+
 export interface DataColumn {
   key: string;
   name: string;
@@ -121,6 +124,8 @@ export interface DataColumn {
   answers: { value: number; text: string; count: number }[];
   /** Every name that the file gives to a number of this column, also of the ones that nobody chose. */
   allNames?: { value: number; text: string }[];
+  /** What its SPSS file declares as no answer. Such cells are empty here. */
+  noAnswer?: NoAnswer[];
   /** How the app made this column; null for the columns of the file. */
   origin: ColumnOrigin | null;
   /** A survey program wrote it about the reply itself, such as its number or its time. */

@@ -1,5 +1,5 @@
 import { codebookText } from "../i18n/codebook";
-import type { DataColumn } from "../types/dataAnalysis";
+import type { DataColumn, NoAnswer } from "../types/dataAnalysis";
 import { openIn, type Codebook, type Definition, type Role } from "./codebook";
 
 type Locale = "ar" | "en";
@@ -37,6 +37,14 @@ export function sayRole(role: Role, locale: Locale, word: (text: string) => stri
   return role.type === "unit" ? t.unit[role.rows ?? "apart"] : t.person(word(role.people[0]), word(role.people[1]), role.times);
 }
 
+/** `name`: how the name of a code may be told. `code`: how a number or a day stands in the text. */
+export function sayNoAnswer(what: NoAnswer, locale: Locale, name: (text: string) => string, code: (text: string) => string = (text) => text): string {
+  const t = codebookText[locale];
+  if (typeof what === "number") return code(String(what));
+  if ("text" in what) return what.name ? `${what.text} (${name(what.name)})` : what.text;
+  return t.between(what.from && code(what.from), what.to && code(what.to));
+}
+
 /** The codebook as rows, one for each column, for a file that Excel and every program can read. */
 export function codebookRows({ book, columns, locale, show, showNames, hidden, said, usedIn }: BookAsk): string[][] {
   const t = codebookText[locale];
@@ -56,9 +64,9 @@ export function codebookRows({ book, columns, locale, show, showNames, hidden, s
       d.meaning,
       d.meaningBy ? t.from[d.meaningBy] : "",
       d.unit,
-      t.holds[d.names.length > 0 ? "names" : d.order.length > 0 ? "ordered" : d.holds],
+      t.holds[d.names.length > 0 ? "names" : d.order.length > 0 ? "ordered" : byKey.get(d.key)!.codes ? "codes" : d.holds],
       (names.length > 0 ? names : d.order.map(word)).join(t.semicolon),
-      d.noAnswer.join(t.semicolon),
+      d.noAnswer.map((what) => sayNoAnswer(what, locale, word)).join(t.semicolon),
       d.axes.map((a) => (a.turned ? t.turned(a.name) : a.name)).join(t.semicolon),
       d.role ? sayRole(d.role, locale, word) : "",
       d.made ? sayMade(d.made, locale) : "",

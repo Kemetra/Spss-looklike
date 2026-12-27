@@ -1,8 +1,8 @@
 import { codebookText } from "../i18n/codebook";
 import type { AnalysisReport, DataColumn, DatasetSummary, Preparation, ReportBlock } from "../types/dataAnalysis";
 import { upper } from "../i18n/planRecord";
-import { codebookOf, columnsAnswered, saysSomething } from "./codebook";
-import { sayRole } from "./codebookTable";
+import { codebookOf, columnsAnswered, isNoAnswer, saysSomething } from "./codebook";
+import { sayNoAnswer, sayRole } from "./codebookTable";
 
 /** Answers are listed only when they are few and each is shared by several people. */
 const MOST_ANSWERS = 12;
@@ -37,6 +37,8 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   };
   const blocks: ReportBlock[] = [];
   const missing = (c: DataColumn) => defined.get(c.key)?.noAnswer ?? [];
+  /** The person said that some of its numbers are no answers. The ends of the column still include them. A cell that the file itself declares as missing is empty. */
+  const marked = (c: DataColumn) => missing(c).some((code) => typeof code === "number" && !c.noAnswer?.includes(code));
   const counted = (c: DataColumn, text: string) => (c.unit ? `${text} ${c.unit}` : text);
   const inUnit = (c: DataColumn) => (c.unit ? ` (${c.unit})` : "");
 
@@ -47,15 +49,14 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
     if (coded?.type === "coded") return coded.answers.map((a) => `${a.text} = ${a.value === null ? L("no answer", "بلا إجابة") : ltr(a.value)}`).join(comma);
     if (isPersonal(c)) return c.kind === "text" && !c.codes ? L("Written answer", "إجابة مكتوبة") : `${L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر")}${inUnit(c)}`;
     if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : c.codes ? L("A code", "كود") : L("Written answer", "إجابة مكتوبة");
-    const answers = c.answers.filter((a) => !missing(c).includes(a.value));
+    const answers = c.answers.filter((a) => !isNoAnswer(missing(c), a.value));
     // An answer that nobody chose belongs to the question too, unless the list gets too long with all of them.
-    const named = (c.allNames ?? []).filter((a) => !missing(c).includes(a.value) && !answers.some((x) => x.value === a.value));
+    const named = (c.allNames ?? []).filter((a) => !isNoAnswer(missing(c), a.value) && !answers.some((x) => x.value === a.value));
     const all = (answers.length + named.length <= MOST_ANSWERS ? [...answers, ...named] : [...answers]).sort((a, b) => a.value - b.value);
     if (c.labelled && c.distinct <= MOST_ANSWERS && all.length > 0) return all.map((a) => (a.text === String(a.value) ? ltr(a.value) : `${ltr(a.value)} = ${a.text}`)).join(comma);
     if (scale) return range(...scale);
-    // The ends of the column include the codes for no answer, so they are told only without such codes.
     if (answers.length > 0) return counted(c, range(Math.min(...answers.map((a) => a.value)), Math.max(...answers.map((a) => a.value))));
-    return c.low != null && c.high != null && missing(c).length === 0 ? counted(c, `${L("A number,", "رقم،")} ${range(c.low, c.high)}`) : `${L("A number", "رقم")}${inUnit(c)}`;
+    return c.low != null && c.high != null && !marked(c) ? counted(c, `${L("A number,", "رقم،")} ${range(c.low, c.high)}`) : `${L("A number", "رقم")}${inUnit(c)}`;
   };
 
   const axes = preparation.axes.filter((a) => byKey.get(a.key)?.origin?.type !== "score" || !(byKey.get(a.key)!.origin as { total: boolean }).total);
@@ -81,7 +82,7 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
       own: true,
       title,
       headers: [L("No.", "م"), ...(named ? [L("Name in the file", "الاسم في الملف")] : []), L("Meaning", "المعنى"), ...(shared ? [] : [L("Answers and their numbers", "الإجابات وأرقامها")]), ...(extra ? [L("Direction", "اتجاه الفقرة")] : []), ...(noted ? [L("No answer", "بلا إجابة")] : [])],
-      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c) || L("The same as the meaning", "المعنى نفسه")] : []), meaning(c), ...(shared ? [] : [answers[i]]), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map(ltr).join(comma)] : [])]),
+      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c) || L("The same as the meaning", "المعنى نفسه")] : []), meaning(c), ...(shared ? [] : [answers[i]]), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map((code) => sayNoAnswer(code, locale, (name) => name, ltr)).join(comma)] : [])]),
     });
     return shared ? answers[0] : null;
   };

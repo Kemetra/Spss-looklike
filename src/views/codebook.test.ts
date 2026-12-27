@@ -88,6 +88,31 @@ describe("the codebook of a study", () => {
     expect(by("The house is calm (number)").stands_for).toContain("5 = Always");
   });
 
+  it("lists what an SPSS file declares as no answer, as if the person had said it", () => {
+    const file = (columns: object[]): Case => ({ data: { columns: columns.map((c, i) => ({ key: `V${i + 1}`, description: "What was asked", valid: 40, distinct: 30, suspectCodes: [], answers: [], origin: null, ...c })) } as unknown as DatasetSummary, preparation: NO_PREPARATION });
+    const study = file([
+      { name: "age", kind: "numeric", low: 18, high: 60, labelled: true, allNames: [{ value: 98, text: "Refused" }], noAnswer: [{ from: "97", to: "98" }, 120, 99] },
+      { name: "income", kind: "numeric", low: 0, high: 900, noAnswer: [{ from: null, to: "-1" }] },
+      { name: "why", kind: "text", noAnswer: [{ text: "X", name: "Refused" }, { text: "Y", name: null }] },
+      { name: "class", kind: "text", codes: "007" },
+    ]);
+    const rows = rowsOf(study);
+    expect([...rows.values()].map((r) => r.no_answer)).toEqual(["99; 120; 97 to 98", "-1 and lower", "X (Refused); Y", ""]);
+    expect(rows.get("class")!.holds).toBe("codes, as they are written");
+    expect(rowsOf(study, false).get("why")!.no_answer).toBe("X ([not shown]); Y");
+    // The cells are empty in the app, so the ends of the column are those of real answers.
+    const text = textOf(buildDefinitions(study.data, NO_PREPARATION, "en"));
+    expect(text).toContain("A number, 18 to 60 | 99, 120, 97 to 98");
+    expect(text).not.toContain("98 = Refused");
+    expect(textOf(buildDefinitions(study.data, { ...NO_PREPARATION, missing: [{ column: "V1", value: 55 }] }, "en"))).not.toContain("18 to 60");
+    // The file that the app saved declares what the person said, and the book is the same one.
+    const [marked, declared] = [file([{ name: "age", kind: "numeric" }]), file([{ name: "age", kind: "numeric", noAnswer: [99] }])];
+    expect(bookOf({ ...marked, preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 99 }] } }).version).toBe(bookOf(declared).version);
+    expect(bookOf(marked).version).not.toBe(bookOf(declared).version);
+    const suspected = { ...study.data.columns[0], suspectCodes: [98] };
+    expect(openIn(bookOf(study).columns[0], suspected, said)).toEqual([]);
+  });
+
   it("does not repeat the words of people where the answers stay out", () => {
     const rows = rowsOf(the("joined"), false);
     expect(rows.get("We quarrel (number)")!.stands_for).toMatch(/^1 = \[not shown\]; /);

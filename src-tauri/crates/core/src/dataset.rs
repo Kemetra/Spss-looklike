@@ -89,6 +89,9 @@ pub struct ColumnSummary {
     /// for an item that was turned round.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub all_names: Vec<NamedValue>,
+    /// What its SPSS file declares as no answer. Such cells are empty here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub no_answer: Vec<NoAnswer>,
     /// How the app made this column; `None` for the columns of the file.
     pub origin: Option<Origin>,
     /// A survey program wrote it about the reply itself, such as its number or its time.
@@ -126,6 +129,22 @@ impl ColumnSummary {
 pub struct NamedValue {
     pub value: i64,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum NoAnswer {
+    Number(f64),
+    /// All numbers or days from one to another. `None`: there is no end on that side.
+    Between {
+        from: Option<String>,
+        to: Option<String>,
+    },
+    /// Among words or days, with the name that the file gives to it.
+    Text {
+        text: String,
+        name: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1206,6 +1225,7 @@ pub(crate) fn build_dataset(
             usual: None,
             answers: vec![],
             all_names: vec![],
+            no_answer: vec![],
             unit: None,
             origin: None,
             about_reply,

@@ -3546,6 +3546,9 @@
         "low": 30.0,
         "missing": 1,
         "name": "age",
+        "noAnswer": [
+          99.0
+        ],
         "origin": null,
         "strayCells": 0,
         "strayText": [],

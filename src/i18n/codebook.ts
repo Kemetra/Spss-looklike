@@ -7,8 +7,10 @@ const en = {
   semicolon: "; ",
   /** Who said what a column means. */
   from: { file: "the data file", person: "the researcher" },
-  holds: { words: "words", ordered: "words, from the lowest to the highest", numbers: "numbers", names: "numbers that stand for answers" },
+  holds: { words: "words", ordered: "words, from the lowest to the highest", codes: "codes, as they are written", numbers: "numbers", names: "numbers that stand for answers" },
   noAnswer: "no answer",
+  /** All numbers or days from one to another. null: there is no end on that side. */
+  between: (from: string | null, to: string | null) => (from === null ? `${to} and lower` : to === null ? `${from} and higher` : `${from} to ${to}`),
   turned: (name: string) => `${name} (turned round)`,
   coded: (from: string) => `The answers to “${from}” as numbers`,
   reversed: (from: string, sum: number) => `The answers to “${from}” turned round: ${sum} minus the answer`,
@@ -81,8 +83,9 @@ const ar: typeof en = {
   comma: "، ",
   semicolon: "؛ ",
   from: { file: "ملف البيانات", person: "الباحث" },
-  holds: { words: "كلمات", ordered: "كلمات مرتبة من الأقل إلى الأعلى", numbers: "أرقام", names: "أرقام ترمز إلى إجابات" },
+  holds: { words: "كلمات", ordered: "كلمات مرتبة من الأقل إلى الأعلى", codes: "أكواد كما هي مكتوبة", numbers: "أرقام", names: "أرقام ترمز إلى إجابات" },
   noAnswer: "بلا إجابة",
+  between: (from, to) => (from === null ? `${to} فأقل` : to === null ? `${from} فأكثر` : `من ${from} إلى ${to}`),
   turned: (name) => `${name} (معكوسة)`,
   coded: (from) => `إجابات «${from}» بالأرقام`,
   reversed: (from, sum) => `إجابات «${from}» معكوسة: ${sum} ناقص الإجابة`,

@@ -1,4 +1,4 @@
-import type { DataColumn, DatasetSummary, Preparation, Rows } from "../types/dataAnalysis";
+import type { DataColumn, DatasetSummary, NoAnswer, Preparation, Rows } from "../types/dataAnalysis";
 
 /** How the app made a column from others, which are called by name. */
 export type MadeFrom =
@@ -36,8 +36,8 @@ export interface Definition {
   /** The answers of a column of words from the first to the last, where the person put them in order. */
   order: string[];
   rewritten: Rewritten[];
-  /** Numbers that mean "no answer". */
-  noAnswer: number[];
+  /** What means "no answer": as the person said, and as an SPSS file declares it. */
+  noAnswer: NoAnswer[];
   axes: { name: string; turned: boolean }[];
   role: Role | null;
 }
@@ -81,6 +81,13 @@ function signOf(text: string): string {
   const hex = (a >>> 0).toString(16).toUpperCase().padStart(8, "0");
   return `${hex.slice(0, 4)}-${hex.slice(4)}`;
 }
+
+const isNumber = (code: NoAnswer): code is number => typeof code === "number";
+/** Each code once, and the numbers first. Who said it makes no difference to what it means. */
+const noAnswerIn = (codes: NoAnswer[]): NoAnswer[] => [...[...new Set(codes.filter(isNumber))].sort((a, b) => a - b), ...inOrder(codes.filter((code) => !isNumber(code)))];
+/** Whether this number counts as no answer. */
+export const isNoAnswer = (codes: NoAnswer[], value: number) =>
+  codes.some((code) => code === value || (typeof code === "object" && "from" in code && (code.from === null || value >= Number(code.from)) && (code.to === null || value <= Number(code.to))));
 
 const NONE: Record<string, boolean> = {};
 /** The last book of each data set. A page with many results asks for the same one again and again. */
@@ -153,7 +160,7 @@ function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Recor
       names: namesOf(c),
       order: preparation.orders?.find((o) => o.column === c.key)?.answers ?? [],
       rewritten: mends.flatMap((m): Rewritten[] => (m.type === "same" ? [{ texts: m.texts, to: m.to, grouped: m.grouped === true }] : m.answers.map((a) => ({ texts: [a.text], to: a.value, grouped: false })))),
-      noAnswer: own ? [...(codes.get(c.key) ?? [])].sort((a, b) => a - b) : [],
+      noAnswer: own ? noAnswerIn([...(codes.get(c.key) ?? []), ...(c.noAnswer ?? [])]) : [],
       axes: own ? preparation.axes.flatMap((a) => (a.items.some((k) => fileKey(k) === c.key) ? [{ name: a.name, turned: a.reversed.some((k) => fileKey(k) === c.key) }] : [])) : [],
       role: own ? roleOf(c.key) : null,
     };
@@ -200,7 +207,7 @@ export function openIn(d: Definition, column: DataColumn, { noAnswer, roles }: {
   const few = isNumbers && column.categorical && column.distinct > 1 && d.names.length === 0;
   // With two people in one row the person was asked about the column of one of them.
   const keys = ["", "a", "b"].map((side) => d.key + side);
-  const waits = column.suspectCodes.some((v) => !d.noAnswer.includes(v) && keys.every((key) => noAnswer[`${key}:${v}`] === undefined));
+  const waits = column.suspectCodes.some((v) => !isNoAnswer(d.noAnswer, v) && keys.every((key) => noAnswer[`${key}:${v}`] === undefined));
   return [
     ...(!d.meaning && !d.role && !saysSomething(d.name) ? (["meaning"] as const) : []),
     ...(few && !d.unit && d.axes.length === 0 && keys.every((key) => roles[key] !== "amount") && !namesEach(d.meaning, column) ? (["names"] as const) : []),
