@@ -42,8 +42,9 @@ const ids = (now: SavedSession) => touchedBy(items, () => now).map((t) => t.step
 
 const axes = (...changed: Axis[]): Preparation => ({ ...START, axes: START.axes.map((a) => changed.find((c) => c.key === a.key) ?? a) });
 const group: Mend = { type: "same", column: BRANCH, texts: ["north", "east"], to: "others", grouped: true };
-// The check of the answers to an axis names only its items, but it speaks for the axis.
-const ON_TRUST = ["itemsTrust", "alphaTrust", "trustSupport", "effect", "total", "through"];
+// The check of the answers to an axis, and a model with it, name only its items, but they speak for the axis.
+const BY_ITEMS = ["alphaTrust", "model"];
+const ON_TRUST = ["itemsTrust", "trustSupport", "effect", "total", "through", ...BY_ITEMS];
 const ON_BRANCH = ["branches", "byBranch", "total", "theory"];
 
 describe("what a change of the data reaches in a study with 15 results", () => {
@@ -71,7 +72,7 @@ describe("what a change of the data reaches in a study with 15 results", () => {
 
   it("finds the results of an axis that is gone, which keep the axis that they had", () => {
     const now = work({ ...START, axes: START.axes.filter((a) => a.key !== "S1" && a.key !== "S4") });
-    expect(ids(now).sort()).toEqual(ON_TRUST.filter((id) => id !== "alphaTrust").sort());
+    expect(ids(now).sort()).toEqual(ON_TRUST.filter((id) => !BY_ITEMS.includes(id)).sort());
     expect(whatChanged(touchedBy(items, () => now))).toEqual([{ what: "axis_gone", name: "Trust" }, { what: "axis_gone", name: "All" }]);
   });
 
@@ -85,6 +86,16 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     // A model belongs to its own result: the next one stands beside it, with its own arrows.
     const other = result("model2", { ...STUDY.model, structure: { ...STUDY.model.structure!, paths: [[1, 0]] } });
     expect(touchedBy([...items, other], () => work())).toEqual([]);
+  });
+
+  it("leaves a model alone that has other items than the axis, another name for it, or no place for the item", () => {
+    const less = work(axes(axis("S1", "Trust", [T1, T2])));
+    const reached = (now: SavedSession, ...constructs: ReturnType<typeof construct>[]) => touchedBy([result("own", { analysis: "sem", structure: { constructs, paths: [] } as unknown as DataAnalysisRequest["structure"] })], () => now).length;
+    expect(reached(less, construct("Trust", [T3, T1, T2]))).toBe(1);
+    expect(reached(less, construct("Trust", [T1, T3]))).toBe(0);
+    expect(reached(less, construct("Belief", [T1, T2, T3]))).toBe(0);
+    const more = work(axes(axis("S1", "Trust", [T1, T2, T3, S1])));
+    expect([reached(more, construct("Trust", [T1, T2, T3])), reached(more, construct("Trust", [T1, T2, T3]), construct("Help", [S1, S2]))]).toEqual([1, 0]);
   });
 
   it("reaches no result of other data", () => {
@@ -103,7 +114,7 @@ describe("what a change of the data reaches in a study with 15 results", () => {
   it("saves most of the calculations", () => {
     const counted = cases.map(([, now]) => ids(now).length);
     // Without this every one of these 14 changes would ask for all 15 results again.
-    expect(counted.reduce((a, b) => a + b, 0)).toBe(68);
+    expect(counted.reduce((a, b) => a + b, 0)).toBe(70);
     expect(counted.length * items.length).toBe(210);
   });
 });

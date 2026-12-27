@@ -1,5 +1,5 @@
-import type { Axis, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
-import { NO_PREPARATION, inOrder, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import type { Axis, Construct, DataAnalysisRequest, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
+import { NO_PREPARATION, inOrder, sameContents, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { withMend } from "./mends";
 import { keysOf } from "./repeat";
 
@@ -48,19 +48,48 @@ const CHECKS: readonly string[] = ["reliability", "steadiness"];
 /** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
 const checked = (axis: Axis) => axis.items.map((k) => (axis.reversed.includes(k) ? `R${k.slice(1)}` : k));
 
-/**
- * The columns that a check of an axis is about today, when the axis has other items than it was made for; null for every
- * other result. Such a check names only the items, but in the thesis it speaks for the axis.
- */
-export function checkNow({ request, work }: Made, now: SavedSession): { axis: Axis; items: string[] } | null {
-  if (!CHECKS.includes(request.analysis)) return null;
-  const before = work.preparation?.axes.find((a) => text(sorted(checked(a))) === text(sorted(request.variables)));
-  const [then, today] = [byName(work), byName(now)];
-  const axis = before && axisNow(before, then, today);
-  if (!axis) return null;
-  const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
-  return about(before, then) === about(axis, today) ? null : { axis, items: checked(axis) };
+/** An axis that has other items today than a result was made with. `at`: its place in a model; null in a check of the axis. */
+export interface AxisToday {
+  axis: Axis;
+  items: string[];
+  at: number | null;
 }
+
+/**
+ * The axes that a result names only by their items, where these are others today. The check of an axis is such a result, and so is
+ * a model with an axis under the same name and with the same items: in the thesis both speak for the axis.
+ */
+export function axesToday({ request, work }: Pick<Made, "request" | "work">, now: SavedSession): AxisToday[] {
+  const constructs = request.structure?.constructs ?? [];
+  const asked = CHECKS.includes(request.analysis) ? [{ name: null, items: request.variables, at: null }] : constructs.map(({ name, items }, at) => ({ name, items, at }));
+  const [then, today] = [byName(work), byName(now)];
+  const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
+  const found = asked.flatMap(({ name, items, at }): AxisToday[] => {
+    const before = then.preparation.axes.find((a) => (name === null || a.name === name) && text(sorted(checked(a))) === text(sorted(items)));
+    const axis = before && axisNow(before, then, today);
+    return !axis || about(before, then) === about(axis, today) ? [] : [{ axis, items: checked(axis), at }];
+  });
+  // One item cannot measure two axes of a model, so such a model keeps the items that it has.
+  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(today.nameOf) ?? c.items.map(then.nameOf));
+  return new Set(all).size < all.length ? [] : found;
+}
+
+/** A model with the items that its axes have today. What was said about an item goes with it. */
+function modelToday<M extends { constructs: Construct[]; errors?: [string, string][]; released?: string[] }>(model: M, axes: AxisToday[]): M {
+  if (!axes.some((a) => a.at !== null)) return model;
+  const constructs = model.constructs.map((c, i) => ({ ...c, items: axes.find((a) => a.at === i)?.items ?? c.items }));
+  const isIn = (key: string) => constructs.some((c) => c.items.includes(key));
+  return { ...model, constructs, ...(model.errors && { errors: model.errors.filter((pair) => pair.every(isIn)) }), ...(model.released && { released: model.released.filter(isIn) }) };
+}
+const checkToday = (axes: AxisToday[]) => axes.find((a) => a.at === null)?.items;
+
+/** The same question about the axes as they are today, as it is asked and as it stands on the form. */
+export const requestToday = (request: DataAnalysisRequest, axes: AxisToday[]): DataAnalysisRequest => ({
+  ...request,
+  variables: checkToday(axes) ?? request.variables,
+  structure: request.structure && modelToday(request.structure, axes),
+});
+export const choicesToday = (choices: Choices, axes: AxisToday[]): Choices => ({ ...modelToday(choices, axes), chosen: checkToday(axes) ?? choices.chosen });
 
 /** What was decided in another way since a result was calculated, as far as it touches the result. `now`: the same data as they are prepared today. */
 export function changedSince(made: Made, now: SavedSession): Changed[] {
@@ -79,8 +108,7 @@ export function changedSince(made: Made, now: SavedSession): Changed[] {
     if (!axis) found.push({ what: "axis_gone", name: before.name });
     else if (text(then.axis(before)) !== text(today.axis(axis))) found.push({ what: "axis", name: axis.name });
   }
-  const check = checkNow(made, now);
-  if (check) found.push({ what: "axis", name: check.axis.name });
+  for (const { axis } of axesToday(made, now)) found.push({ what: "axis", name: axis.name });
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });

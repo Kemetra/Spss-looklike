@@ -5,7 +5,7 @@ import {
   movePreparation, requestAgain, sessionOf, type Choices, type Made, type SavedSession,
 } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
-import { changedSince, checkNow, isOwnOnly } from "./decisions";
+import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday } from "./decisions";
 import { chosenWords, followWords, moveWords, type ChosenWords } from "./followWords";
 import { isTable } from "./joinedFit";
 import { titleOf } from "./outputExport";
@@ -84,14 +84,14 @@ function stepOf(item: Step, now: SavedSession | null, data: DatasetSummary, id: 
   if (isOwnOnly(changedSince(made, now))) return "old_axis";
   const isHere = isSameData(made.work, data);
   const move = isHere ? (key: string) => key : keyMover(made.work, data);
-  // The check of an axis is about the axis as it is today.
-  const items = checkNow(made, now)?.items;
-  const asked = { ...withKeys({ ...made.request, leaveOut: undefined }, move), ...(items && { variables: items }) };
+  // The check of an axis, and a model with it, are about the axis as it is today.
+  const axes = axesToday(made, now);
+  const asked = requestToday(withKeys({ ...made.request, leaveOut: undefined }, move), axes);
   const only = asked.only && groupNow(asked.only, preparation.mends);
   // The ideas in written answers are found by reading them, and other people wrote other answers.
   if ([...keysOf(asked, { ...preparation, excluded: [] })].some((key) => /^[TU]/.test(key))) return "written";
   const { chosen, said } = answersIn(item, isHere ? made.work.choices : moveChoices(made.work, data));
-  const followed = followWords({ ...chosen, ...(items && { chosen: items }), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
+  const followed = followWords({ ...choicesToday(chosen, axes), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
   if (chosen.event && !followed.event) return "cannot";
   const about = followUpBy(made.followUp, move);
   // The reason that the person wrote is theirs.

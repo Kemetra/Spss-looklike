@@ -18,7 +18,7 @@ import {
   type SavedSession,
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
-import { changedSince, checkNow, isOwnOnly, withMendsOf } from "./decisions";
+import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday, withMendsOf, type AxisToday } from "./decisions";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
@@ -315,8 +315,8 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   const byRows = made.request.only ? undefined : made.leaveOut;
   const leaveOut = same ? byRows : undefined;
   let asked = withKeys({ ...made.request, leaveOut }, move);
-  /** The items of its axis today, for a check of an axis that was put together in another way. */
-  let items: string[] | null = null;
+  /** The axes that it names by their items, where these are put together in another way today. */
+  let axes: AxisToday[] = [];
   const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
   let wanted = same && next ? next : mine;
   if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
@@ -332,8 +332,8 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     if (today.whole && !gone) {
       wanted = { ...theirs, excluded: theirs.excluded?.filter((e) => e.type !== "rows" || e.rows.length > 0) };
       codes = (known ? today.work.choices : moveChoices(today.work, summary)).noAnswer;
-      items = checkNow({ ...made, work }, today.work)?.items.map(known ? (key) => key : keyMover(today.work, summary)) ?? null;
-      if (items) asked = { ...asked, variables: items };
+      axes = axesToday({ ...made, work }, today.work).map((a) => (known ? a : { ...a, items: a.items.map(keyMover(today.work, summary)) }));
+      asked = requestToday(asked, axes);
     } else wanted = withMendsOf(wanted, theirs);
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
@@ -354,7 +354,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     return followed;
   };
   const own = same ? work.choices : moveChoices(work, summary);
-  const told = { ...own, ...(items && { chosen: items }), noAnswer: { ...own.noAnswer, ...codes } };
+  const told = { ...choicesToday(own, axes), noAnswer: { ...own.noAnswer, ...codes } };
   let choices: Choices = keepKnown(same && !renumbered ? told : follow(told), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.

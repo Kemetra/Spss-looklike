@@ -273,6 +273,16 @@ describe("with the decisions of today", () => {
     expect((await again(false)).request.variables).toEqual(["V1", "V2", "V3"]);
   });
 
+  it("gives a model the items that its axis has today, without what was said about an item that is gone", async () => {
+    const before = { ...axis, items: ["V1", "V2", "V3"] };
+    const model = step({ kind: "sem", constructs: [{ name: "Axis", items: before.items, formative: false }], errors: [["V1", "V2"], ["V2", "V3"]] }, { ...NO_PREPARATION, axes: [before] }, withScore("old"));
+    const again = async (whole: boolean) => (await repeatStep(model, await reopen(source, {}), {}, { today: { work: today({ ...NO_PREPARATION, axes: [axis] }), whole } })).made;
+    const { request, work } = await again(true);
+    expect(request.structure).toMatchObject({ constructs: [{ name: "Axis", items: ["V2", "V3"] }], errors: [["V2", "V3"]] });
+    expect(work.choices).toMatchObject({ constructs: [{ name: "Axis", items: ["V2", "V3"] }], errors: [["V2", "V3"]] });
+    expect((await again(false)).request.structure).toMatchObject({ constructs: [{ items: ["V1", "V2", "V3"] }], errors: [["V1", "V2"], ["V2", "V3"]] });
+  });
+
   it("counts a number such as 99 as the person does today", async () => {
     now = { ...now, columns: now.columns.map((c) => (c.key === "V1" ? { ...c, suspectCodes: [99] } : c)) };
     await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), true);
