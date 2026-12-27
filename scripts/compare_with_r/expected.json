@@ -96,6 +96,14 @@
   "couple6": {"sha256": "6ff8f6eaa425b47fe93100a4c0f5d7da83b4a53d4245f752336a4e8575356201", "people": 150, "seed": 6006},
   "couple7": {"sha256": "e2db56ee8877fff00336719adcc8f8f7b4cca133ba099708e68c566afe7d6b3f", "people": 360, "seed": 6007},
   "couple8": {"sha256": "b246820d6c95d12e6f51165c408b335162ad9cee0960f4f650abf974aa31c9e2", "people": 976, "seed": 6008},
+  "made1": {"sha256": "81244d4b2c9cd8436b22b7683c57a8582720ba2d41c435ad7c00e9649c72834f", "people": 80, "seed": 7001},
+  "made2": {"sha256": "9da3d6e88a26253a9735cf2cb1dae63449c1745f0d681a7384fe867e90b55915", "people": 150, "seed": 7002},
+  "made3": {"sha256": "7d59160073ebd882dd233a572d5208657b2422c1c62eeb70829a3481a30716df", "people": 200, "seed": 7003},
+  "made4": {"sha256": "2199ab07cf3ad9a5b68b0472c48740abc197ae914f6d7339c94c03225de0d769", "people": 250, "seed": 7004},
+  "made5": {"sha256": "d65b4cffa08619d4d54aa9a90e490f821dc5145ae1f3fa540c0c729d50364691", "people": 300, "seed": 7005},
+  "made6": {"sha256": "1930e761fd91c6b1eea8fccb70bd9724bc980aab5ba96abf0d07960f50b45958", "people": 400, "seed": 7006},
+  "made7": {"sha256": "0ec5f064f8db3ce75cadbe6af95e8e54c702932d90fbd3f23adfe2013487a16d", "people": 500, "seed": 7007},
+  "made8": {"sha256": "9887ad35df064bc2219ec2d6856e6dbbd1512f019f82b293688eca30d1e2c4b3", "people": 800, "seed": 7008},
   "published": {"sha256": "118d26eb06fb17b5aceb00c2702f18da22325a5998c6e28ce69d3ab71453664d", "people": 190, "seed": 5}
  },
  "cases": {
@@ -482,6 +490,86 @@
    {
     "files": ["14", "23", "34", "35", "37", "38"],
     "refused": "data_error|separated|g3"
+   }
+  ],
+  "made": [
+   {
+    "files": ["made1", "made5"],
+    "numbers": {"number": 66, "p": 11, "count": 1, "error": 25}
+   },
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 62, "p": 10, "count": 1, "error": 23}
+   },
+   {
+    "files": ["made3", "made6"],
+    "numbers": {"number": 87, "p": 15, "count": 1, "error": 32}
+   }
+  ],
+  "madepls": [
+   {
+    "files": ["made1", "made5"],
+    "numbers": {"number": 435, "error": 84, "interval": 168, "p": 43}
+   },
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 400, "error": 77, "interval": 154, "p": 38}
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 529, "error": 100, "interval": 200, "p": 51}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 318, "error": 62, "interval": 124, "p": 30}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 503, "error": 95, "interval": 190, "p": 48}
+   },
+   {
+    "files": ["made7"],
+    "numbers": {"number": 342, "error": 67, "interval": 134, "p": 33}
+   }
+  ],
+  "madeplsf": [
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 373, "error": 69, "interval": 138, "p": 35}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 292, "error": 55, "interval": 110, "p": 28}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 475, "error": 86, "interval": 172, "p": 44}
+   }
+  ],
+  "madeway": [
+   {
+    "files": ["made1", "made5"],
+    "numbers": {"number": 107, "p": 19, "count": 1, "error": 40}
+   },
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 96, "p": 16, "count": 1, "error": 35}
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 122, "p": 22, "count": 1, "error": 47}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 81, "p": 13, "count": 1, "error": 28}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 115, "p": 20, "count": 1, "error": 44}
+   },
+   {
+    "files": ["made7"],
+    "numbers": {"number": 88, "p": 15, "count": 1, "error": 31}
    }
   ],
   "med": [

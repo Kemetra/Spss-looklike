@@ -1225,6 +1225,7 @@ fn structure_request(
                 items: items.iter().map(key).collect(),
                 formative: false,
                 range: None,
+                parts: vec![],
             })
             .collect(),
         paths: paths.to_vec(),

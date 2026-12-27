@@ -22,21 +22,27 @@ export function axesOf({ result, made }: Pick<AnalysisItem, "result" | "made">):
 }
 
 interface Way {
+  /** What `items` names: items, or the axes of an axis that is made of axes. */
+  of: "items" | "axes";
   /** Null in a table from before the app kept them with it. */
   items: string[] | null;
   count: number;
   reversed: string[];
   scale: [low: number, high: number] | null;
+  /** What it is made of makes it up, and does not only show it. */
+  makes: boolean;
 }
 /** How a name of a result came to its numbers: put together from items, or "column" when it stood in the file. */
 function wayOf({ result, axes }: Kept, name: string): Way | "column" | null {
-  const latent = result.structure?.constructs.find((c) => c.name === name)?.items;
+  const constructs = result.structure?.constructs ?? [];
+  const { items: latent, parts, formative: makes = false } = constructs.find((c) => c.name === name) ?? {};
+  if (parts) return { of: "axes", items: parts.map((i) => constructs[i].name), count: parts.length, reversed: [], scale: null, makes };
   const tested = scaleOf(result)?.name === name ? result.tables.find((t) => t.id === "items" || t.id === "omega_items")?.rows.map((r) => r.label.names.join(" - ")) : undefined;
   const items = latent ?? tested;
-  if (items) return { items, count: items.length, reversed: [], scale: null };
+  if (items) return { of: "items", items, count: items.length, reversed: [], scale: null, makes };
   const score = result.preparation.scores.find((s) => s.name === name);
   const own = axes?.find((a) => a.name === name);
-  if (score) return { items: own?.items ?? null, count: score.items, reversed: own?.reversed ?? [], scale: [score.min, score.max] };
+  if (score) return { of: "items", items: own?.items ?? null, count: score.items, reversed: own?.reversed ?? [], scale: [score.min, score.max], makes: false };
   return namesOf(result).includes(name) ? "column" : null;
 }
 
@@ -69,6 +75,11 @@ export function aboutAxes(sources: Source[], arranged: Arranged, told: string[],
     const inFile = ways.filter((w) => w.way === "column").map((w) => w.name);
     const each = (say: (of: string, way: Way) => string) => made.map(({ of, way }) => say(quote(of), way)).join(comma);
     const known = made.every((m) => m.way.items !== null);
+    const holding = made.filter((m) => m.way.of === "axes");
+    if (holding.length > 0 && holding.length < made.length) {
+      const rest = made.filter((m) => m.way.of === "items");
+      return { other: [t.axesOrItems(quote(name), all(holding.map((m) => m.of)), some(holding[0].way.items!), all(rest.map((m) => m.of)))], units: [], parts: [] };
+    }
     /** Items by the results that they are in, where these are not all of them. */
     const apart = (of: (w: Way) => string[]) => {
       const owners = new Map<string, string[]>();
@@ -81,20 +92,27 @@ export function aboutAxes(sources: Source[], arranged: Arranged, told: string[],
       return [...owners].map(([names, items]) => t.only(names, some(items)));
     };
     const shared = (w: Way) => w.reversed.filter((i) => made.every((m) => m.way.items!.includes(i)));
+    const [up, by] = [true, false].map((makes) => made.filter((m) => m.way.makes === makes).map((m) => m.of));
     const [items, turned] = known ? [apart((w) => w.items!), apart(shared)] : [[], []];
     const other = [
-      items.length > 0 && t.items(quote(name), items.join(t.then)),
+      items.length > 0 && (holding.length > 0 ? t.axes : t.items)(quote(name), items.join(t.then)),
       turned.length > 0 && t.reversed(quote(name), turned.join(t.then)),
+      up.length > 0 && by.length > 0 && t.makes[made[0].way.of](quote(name), all(up), all(by)),
       !known && !alike(made.map((m) => m.way.count)) && t.count(quote(name), each((of, w) => t.of(of, w.count))),
     ].filter((x): x is string => Boolean(x));
     const units = [
       !alike(made.flatMap((m) => (m.way.scale ? [m.way.scale] : []))) && t.scale(quote(name), each((of, { scale }) => (scale ? t.range(of, scale[0], scale[1]) : of))),
       made.length > 0 && inFile.length > 0 && t.column(quote(name), all(made.map((m) => m.of)), all(inFile)),
     ].filter((x): x is string => Boolean(x));
-    return { other, units };
+    return { other, units, parts: holding.length > 0 && other.length === 0 ? holding[0].way.items! : [] };
   };
-  const found = namesIn(sources, arranged).filter((n) => !told.includes(n)).map(about);
-  const other = found.flatMap((f) => f.other);
+  const found = namesIn(sources, arranged).filter((n) => !told.includes(n)).map((name) => ({ name, ...about(name) }));
+  /** An axis is another one too when one of the axes that it is made of is. */
+  const through = found.flatMap(({ name, parts }) => {
+    const others = parts.filter((p) => about(p).other.length > 0);
+    return others.length > 0 ? [t.through(quote(name), all(others))] : [];
+  });
+  const other = [...found.flatMap((f) => f.other), ...through];
   return [...other, ...(other.length > 0 ? [t.so] : []), ...found.flatMap((f) => f.units)];
 }
 

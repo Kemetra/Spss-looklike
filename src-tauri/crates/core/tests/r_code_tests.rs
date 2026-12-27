@@ -284,6 +284,19 @@ fn newer_questions() {
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
     repeats(&data, nothing(), sem, false);
+    // An axis without items, because it is made of the two before it.
+    let whole = json!({
+        "constructs": [
+            construct("السهولة", &["V4", "V5", "V6"]),
+            construct("التفاعل", &["V9", "V10", "V11"]),
+            json!({"name": "التجربة", "items": [], "parts": [0, 1]}),
+            construct("الرضا", &["V13", "V14", "V15"]),
+        ],
+        "paths": [[2, 3]],
+    });
+    let sem = json!({"analysis": "sem", "variables": [], "structure": whole});
+    let code = repeats(&data, nothing(), sem, false);
+    assert!((code.result.tables.iter()).any(|t| t.id == "sem_parts"));
     for request in [
         json!({"analysis": "agreement", "outcome": "V19", "variables": [], "model": {"focal": "V17", "moderator": "V18"}}),
         json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),

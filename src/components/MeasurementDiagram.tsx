@@ -89,7 +89,7 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
                 </text>
               )}
               <g className="path-box path-item">
-                <rect x={box(2, ITEM.w, k) + 1} y={itemAt(k, i) - high / 2 + 1} width={ITEM.w - 2} height={high - 2} rx={4} />
+                <rect x={box(2, ITEM.w, k) + 1} y={itemAt(k, i) - high / 2 + 1} width={ITEM.w - 2} height={high - 2} rx={c.axes ? high / 2 : 4} />
                 <Words text={item.name} x={box(2, ITEM.w, k) + (ar ? ITEM.w - 10 : 10)} y={itemAt(k, i)} room={ITEM.room} side={ar ? "right" : "left"} />
               </g>
             </React.Fragment>

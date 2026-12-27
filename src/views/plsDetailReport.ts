@@ -1,3 +1,4 @@
+import { thinArrows } from "./madeOfAxes";
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
@@ -157,13 +158,14 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
   }
   const count = structure.constructs.reduce((n, c) => n + c.items.length, 0);
   if (model && count <= MOST_ITEMS && strength.size > 0) {
+    const thin = thinArrows(model.paths.some((p) => p.part) ? structure.constructs : []);
     figures.push({
       id: "whole_model",
       figure: {
         ...model,
         caption: L([
-          "Beside each item is its loading on its axis (its weight, where the items make up the axis). Numbers on the arrows between the axes are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
-          "بجانب كل فقرة تشبعها على محورها (أو وزنها إذا كانت الفقرات تكوّن المحور). الأرقام على الأسهم بين المحاور هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
+          `Beside each item is its loading on its axis (its weight, where the items make up the axis). Numbers on the arrows between the axes are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.${thin[0]}`,
+          `بجانب كل فقرة تشبعها على محورها (أو وزنها إذا كانت الفقرات تكوّن المحور). الأرقام على الأسهم بين المحاور هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.${thin[1]}`,
         ]),
         items: structure.constructs.map((c, i) => ({
           makes: c.formative,

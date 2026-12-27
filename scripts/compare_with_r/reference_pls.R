@@ -8,7 +8,7 @@ PLS <- list(blocks = list(A = I[1:3], B = I[4:6], C = c("x1", "x2"), Y = "y"), f
 PLS_ARROWS <- list(c("A", "B"), c("A", "Y"), c("B", "Y"), c("C", "Y"))
 
 # Lohmoeller (1989), path weighting. `like` holds weights that decide the arbitrary sign of each axis.
-lohmoeller <- function(Z, like = NULL, stop_at = 1e-11) {
+lohmoeller <- function(Z, like = NULL, stop_at = 1e-11, PLS = get("PLS", globalenv())) {
   axes <- names(PLS$blocks); n1 <- nrow(Z) - 1
   score <- function(w) { S <- vapply(axes, function(l) drop(Z[, PLS$blocks[[l]], drop = FALSE] %*% w[[l]]), numeric(nrow(Z))); s <- sqrt(colSums(S^2) / n1); list(S = sweep(S, 2, s, "/"), w = Map(`/`, w, s)) }
   now <- score(lapply(PLS$blocks, function(b) rep(1, length(b))))

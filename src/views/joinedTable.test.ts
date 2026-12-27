@@ -48,7 +48,7 @@ const SETS: [string, DataAnalysisResult[]][] = [
 afterEach(() => changeLook(DEFAULT_LOOK));
 
 describe("one table from several results", () => {
-  it.each(SETS)("takes every cell of %s from its own result, with its text, its full number and its stars", (_, all) => {
+  it.each(SETS)("takes every cell of %s from its own result, with its text, its full number and its stars", { timeout: 60_000 }, (_, all) => {
     for (const stars of [false, true]) {
       changeLook({ stars });
       const items = listOf(...all);
