@@ -68,6 +68,9 @@ pub struct Share {
 
 pub const MOST_STEPS: usize = 5;
 const MOST_TIMES: usize = 10;
+/// Results that are compared between groups at once, and columns held constant or read beside the groups.
+const MOST_RESULTS: usize = 10;
+const MOST_BESIDE: usize = 5;
 const MOST_PARTS: usize = 40;
 const MOST_ANSWERS: usize = 10;
 const MOST_FACTORS: usize = 30;
@@ -111,6 +114,7 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
         kind,
         AnalysisKind::Steadiness
             | AnalysisKind::MixedDesign
+            | AnalysisKind::Manova
             | AnalysisKind::Blocks
             | AnalysisKind::Partial
             | AnalysisKind::KnownNumber
@@ -347,6 +351,33 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
             asked.push("group", &[chosen(&req.group)?]);
             asked.push("variables", vars);
+        }
+        AnalysisKind::Manova => {
+            count(2, MOST_RESULTS)?;
+            if others.len() > MOST_BESIDE {
+                return Err(CoreError::data("too_many_columns", MOST_BESIDE.to_string()));
+            }
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("group", &[chosen(&req.group)?]);
+            asked.push("variables", vars);
+            // One category beside the groups is a second way to group the people. The rest is held constant.
+            let mut second: Vec<&String> = vec![];
+            let mut held: Vec<&String> = vec![];
+            for key in others {
+                let place = if asked.is_category(key)? {
+                    &mut second
+                } else {
+                    &mut held
+                };
+                place.push(key);
+            }
+            if second.len() > 1 {
+                return Err(CoreError::data("one_more_grouping", ""));
+            }
+            asked.push("second", &second);
+            asked.push("covariates", &held);
         }
         AnalysisKind::Blocks => {
             count(2, 30)?;

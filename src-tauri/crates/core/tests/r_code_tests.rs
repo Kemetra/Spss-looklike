@@ -352,6 +352,8 @@ fn newer_questions() {
         json!({"analysis": "steadiness", "variables": ["V9", "V10", "V11", "V12"], "more": {"task": "once"}}),
         json!({"analysis": "steadiness", "variables": ["V17", "V18"], "more": {"task": "twice"}}),
         json!({"analysis": "mixed_design", "group": "V1", "variables": ["V17", "V18", "V19"]}),
+        json!({"analysis": "manova", "group": "V3", "variables": ["V17", "V18", "V19"]}),
+        json!({"analysis": "manova", "group": "V1", "variables": ["V17", "V18"], "further": {"others": ["V3", "V2"]}, "categories": ["V3"]}),
         json!({"analysis": "blocks", "outcome": "V19", "variables": ["V1", "V17"], "more": {"steps": [1, 2]}}),
         json!({"analysis": "partial", "variables": ["V17", "V19"], "further": {"others": ["V18", "V1"]}}),
         json!({"analysis": "known_number", "variables": ["V17", "V18"], "more": {"task": "mean", "number": 3}}),

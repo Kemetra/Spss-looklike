@@ -60,13 +60,14 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "gaps", "pls", "axes", "moderated", "mediated", "bias", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "gaps", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
 for (part in names(gaps)) try1(part, gaps[[part]]())
 slow <- s %% 8 == 1; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
 try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
 try1("high", high_put("high", high_everybody(pls_people_of())$x)); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
 try1("bias", bias_case("bias"))
+try1("mano", manova_case("mano", c("y", "x1", "x2"), "g3")); try1("manl", manova_case("manl", c("i1", "i2", "i3", "i4"), "g2")); try1("manc", manova_case("manc", c("i5", "y", "i6"), c("g3", "g2"), c("x1", "x3")))
 for (case in c("medf", "medl", "medg", "meda")) { try1(case, mediated_case(case)); if (slow) try1(paste0(case, "b"), mediated_case(case, TRUE)) }
 try1("plsm", high_put("plsm", mod_everybody(pls_people_of())$x)); if (slow) try1("plsmb", mod_samples(mod_everybody(pls_people_of())))
 if (slow) {try1("plsb", pls_samples(pls_everybody(pls_people_of()))); try1("plsg", {d <- pls_people_of("g2"); pls_two_groups(d[1:9], d$g2)})}

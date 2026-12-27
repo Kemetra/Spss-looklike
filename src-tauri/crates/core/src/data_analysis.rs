@@ -78,6 +78,7 @@ const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const MANOVA: &str = include_str!("../../../resources/r_bridge/manova.R");
 const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
@@ -87,7 +88,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 49] = [
+pub(crate) const PARTS: [(&str, &str); 50] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -124,6 +125,7 @@ pub(crate) const PARTS: [(&str, &str); 49] = [
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("manova.R", MANOVA),
     ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
@@ -217,6 +219,8 @@ pub enum AnalysisKind {
     Steadiness,
     /// Groups of `group` measured two or more times; `variables` are the times in order.
     MixedDesign,
+    /// Groups compared on several results at once.
+    Manova,
     /// A regression whose factors enter in the steps of `more.steps`.
     Blocks,
     /// Relationships of `variables` with the columns of `further.others` held constant.
@@ -296,6 +300,7 @@ impl AnalysisKind {
             Self::Profiles => "profiles",
             Self::Steadiness => "steadiness",
             Self::MixedDesign => "mixed_design",
+            Self::Manova => "manova",
             Self::Blocks => "blocks",
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
@@ -1741,6 +1746,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Steadiness
         | AnalysisKind::MixedDesign
+        | AnalysisKind::Manova
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
@@ -2282,6 +2288,9 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         A::Outcomes => (req.group.iter())
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
+        A::Manova => (req.group.iter().chain(&req.further.others))
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
         A::Regression
         | A::Blocks
         | A::Mediation
@@ -2392,7 +2401,13 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
     use AnalysisKind as A;
     let compares = matches!(
         req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
+        A::CompareGroups
+            | A::Outcomes
+            | A::Manova
+            | A::Association
+            | A::Factorial
+            | A::Fairness
+            | A::Pls
     );
     let group = data.index_of(req.group.as_ref()?)?;
     if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {

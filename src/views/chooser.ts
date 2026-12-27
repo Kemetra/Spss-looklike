@@ -180,7 +180,21 @@ const difference: Question = {
           {
             text: ["Several numbers for each person", "عدة أرقام لكل شخص"],
             example: ["Marks in four subjects", "درجات أربع مواد"],
-            next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+            next: {
+              ask: ["What does your hypothesis ask about them?", "عن ماذا تسأل فرضيتك؟"],
+              options: [
+                {
+                  text: ["Each number on its own", "كل رقم وحده"],
+                  example: ["Do the groups differ in reading? And in writing?", "هل تختلف المجموعات في القراءة؟ وفي الكتابة؟"],
+                  next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+                },
+                {
+                  text: ["All of them together, as sides of one thing", "الأرقام كلها معًا، كجوانب لشيء واحد"],
+                  example: ["Do the groups differ in language skills as a whole?", "هل تختلف المجموعات في مهارات اللغة ككل؟"],
+                  next: { kind: "manova", why: ["Multivariate analysis of variance (MANOVA) tests all the numbers at once, then each of them with a correction.", "تحليل التباين المتعدد (MANOVA) يختبر كل الأرقام معًا، ثم كل رقم وحده مع التصحيح."] },
+                },
+              ],
+            },
           },
           {
             text: ["An answer in words", "إجابة بالكلمات"],
