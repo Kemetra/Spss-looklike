@@ -5,9 +5,9 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 599 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 113,425 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 97 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies. The app and another program got the same file, and 113,474 numbers of the app agree with the other side. The app itself uses none of these programs.
 
-**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 172 numbers hang on random draws that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
+**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 173 numbers hang on random draws that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
 **How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. `quick` and `test_gate.py` run on every pull request (`numbers-and-pages.yml`), with the packages that `.github/scripts/reference_r.sh` installs.
 
@@ -48,7 +48,7 @@ Two kinds of comparison stand behind each row:
 | `growth` | PASS | 7 Python | 320 (lme4) |
 | `readers` | PASS | 6 Python | 1,240 (psych) |
 | `missing_answers` | PASS | 7 Python | 96 (stats) |
-| `profiles` | PASS | 7 Python | 3,053 (mclust, poLCA, by hand; one chance value by other draws) |
+| `profiles` | PASS | 7 Python | 3,102 (mclust, poLCA, by hand; one chance value by other draws) |
 | `steadiness` | PASS | 11 Python | 199 (psych, lavaan) |
 | `mixed_design` | PASS | 10 Python | 114 (car) |
 | `blocks` | PASS | 4 Python | 4,120 (stats, car) |
@@ -124,6 +124,8 @@ At least one column of each of these tables has no stored value and no counterpa
 
 - **Repaired:** the covariance model (`sem`) gave no result at all on 5 of the 40 files, all with few people. The repeated samples without a solution were searched for so long that the limit of five minutes passed. The same files now give their result with intervals, and the page says how many samples had no solution.
 - **Repaired:** PLS-SEM with fewer people than items showed a chi-square of some hundreds, an NFI and a d_G that were only what rounding leaves. They are missing now.
+- **Repaired:** hidden groups (`profiles`). Only the 12 most promising of 60 starts were followed to the end, so a better split was missed when a group was very small, and often when the questions had a few answers. The search now goes on in further rounds and is settled to more digits. Results that were saved keep their numbers; the same analysis can give other groups when it is run again.
+- **Repaired:** omega (`steadiness`) was missing for 15 to 18 of 100 good scales of three items, and its interval for more, because the search gave up. It now ends at the exact solution.
 - **Repaired:** the assistant's number check let three kinds of invented numbers pass unmarked (see `crates/ai/src/numbers.rs`).
 - **The app was right where a package was not:** `mauchly.test()` and `car` put the number of times where the number of differences belongs (a gap below .00001 in p); `effectsize` stops its search for the ends of an interval too early (eta squared .1511 instead of .1495); `multinom()` stops before the top; `bain` draws its volumes at random and leans to one side (.846 where the exact volume is .784); `mclustBootstrapLRT()` searches once. In each case the other side was worked out from the definition, and what the package says by itself is kept and counted.
 
@@ -131,8 +133,7 @@ At least one column of each of these tables has no stored value and no counterpa
 
 | Analysis | What | How often |
 |---|---|---|
-| `profiles` | Of 60 starts only the 12 most promising are followed to the end. A split with a slightly higher likelihood can be missed when one of its groups has one or two people. In these files no groups fit best, and the app says so. More starts would change numbers that are already in theses, so it was not changed. | 4 of the 76 fits that were compared |
-| `profiles` | The search ends when the fit rises by less than a billionth. Where groups overlap the fourth digit can still move then (14.315% instead of 14.321%). | 1 file |
+| `profiles` | With 51 people and six questions of five answers each, hardly any two starts end at the same split. The app finds a split whose log-likelihood is .2 below the best one known. No groups fit best in this file, and the app says so. | 1 of the 76 fits that were compared |
 
 The comparison counts these numbers by themselves and never as agreement, and it fails when one of them is gone and still stands in the list.
 
