@@ -1,0 +1,145 @@
+import type { DatasetSummary } from "../types/dataAnalysis";
+import { NO_PREPARATION, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
+import { newLink, withDescription, type Chapter } from "./chapter";
+import { entryFor, type DataShelf } from "./dataShelf";
+import { ENGINE } from "./engineRules";
+import { followWords } from "./followWords";
+import type { AnalysisItem, OutputItem } from "./outputs";
+import { differencesOf, readPlan, type Asked, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
+import { sameHypothesis } from "./planText";
+import { directionOf } from "./thesisMap";
+
+/** What an approved plan still needs to go on. It stands beside the locked text until the plan has come to its end, and nobody approved it, so it proves nothing. */
+export interface PlanRest {
+  /** The rules that the results were to be calculated by. */
+  engine: number;
+  /** Whether each result goes to its hypothesis in the chapter. */
+  inChapter: boolean;
+  /** The person pressed Stop, which took their approval back. */
+  stopped?: true;
+  /** The data as they were prepared, and where they are. */
+  work: SavedSession;
+  /** The place of the data in the list of data files. */
+  entry: string | null;
+  /** For each analysis of the plan, in its order: the filled form, and the entry of its result once it ran. */
+  steps: { choices: Choices; result: string | null }[];
+}
+
+/** What is kept with a new plan. */
+export const restFor = (choices: Choices[], rest: Pick<PlanRest, "inChapter" | "work" | "entry">): PlanRest => ({ engine: ENGINE, ...rest, steps: choices.map((c) => ({ choices: c, result: null })) });
+
+const known = new WeakMap<PlanRecord, PlanRest | null>();
+/** What a plan still needs; null when it came to its end, or when this version cannot read it. */
+export function restOf(record: PlanRecord): PlanRest | null {
+  let rest = known.get(record);
+  if (rest === undefined) known.set(record, (rest = readRest(record)));
+  return rest;
+}
+function readRest(record: PlanRecord): PlanRest | null {
+  const { rest } = record;
+  const plan = readPlan(record);
+  if (!plan || !isObject(rest) || !Array.isArray(rest.steps) || rest.steps.length !== plan.analyses.length) return null;
+  const work = readSession(rest.work);
+  if (!work) return null;
+  const steps = rest.steps.map((step: unknown) => {
+    const read = isObject(step) ? readSession({ ...work, choices: step.choices }) : null;
+    return read && { choices: read.choices, result: isObject(step) && typeof step.result === "string" ? step.result : null };
+  });
+  if (!steps.every((s) => s !== null)) return null;
+  return { engine: typeof rest.engine === "number" ? rest.engine : 0, inChapter: rest.inChapter === true, ...(rest.stopped === true && { stopped: true }), work, entry: typeof rest.entry === "string" ? rest.entry : null, steps };
+}
+
+/** The plan with a change of what is left. What a newer version keeps there stays. */
+const withRest = (record: PlanRecord, change: (rest: Record<string, unknown>) => Record<string, unknown>): PlanRecord => (isObject(record.rest) ? { ...record, rest: change(record.rest) } : record);
+export const withResult = (record: PlanRecord, place: number, itemId: string) =>
+  withRest(record, (rest) => ({ ...rest, steps: (rest.steps as unknown[]).map((s, i) => (i === place && isObject(s) ? { ...s, result: itemId } : s)) }));
+export const asStopped = (record: PlanRecord) => withRest(record, (rest) => ({ ...rest, stopped: true }));
+/** The person approved what is left once more. */
+export const asApproved = (record: PlanRecord) => withRest(record, ({ stopped: _, ...rest }) => ({ ...rest, engine: ENGINE }));
+/** Nothing of the plan is offered any more. The plan itself stays. */
+export const asFinished = ({ rest: _, ...record }: PlanRecord): PlanRecord => record;
+
+/** An approved plan that has not come to its end. */
+export interface Unfinished {
+  record: PlanRecord;
+  plan: LockedPlan;
+  rest: PlanRest;
+  /** The entry of each analysis that ran, also when the person ran the very same one by hand since; null for one that is left. */
+  results: (string | null)[];
+}
+
+export function unfinishedOf(record: PlanRecord, items: OutputItem[]): Unfinished | null {
+  const rest = restOf(record);
+  const plan = rest && readPlan(record);
+  if (!plan) return null;
+  const taken = new Set(rest.steps.map((s) => s.result));
+  const results = rest.steps.map(({ result }, place) => {
+    if (result !== null) return result;
+    const own = items.find((i) => i.kind === "analysis" && !taken.has(i.id) && i.made !== null && (i.made.work.source.type === "sample") === plan.data.sample && Date.parse(i.result.ranAt) >= Date.parse(plan.at) && differencesOf(plan, plan.analyses[place], i)?.length === 0);
+    if (own) taken.add(own.id);
+    return own?.id ?? null;
+  });
+  return results.includes(null) ? { record, plan, rest, results } : null;
+}
+
+/** Whether the data of a plan are the open ones, also when their file has other answers now. */
+export function isOpenData({ work, entry }: PlanRest, source: DataSource, shelf: DataShelf): boolean {
+  if (work.source.type === "sample" || source.type === "sample") return work.source.type === source.type;
+  const own = shelf.all.find((e) => e.id === entry) ?? entryFor(shelf, work);
+  return own !== undefined && own.id === shelf.open;
+}
+
+const textOf = (x: unknown) => JSON.stringify(x, inOrder);
+
+/** The filled form for the data as they are now. A column that is gone leaves its place empty. */
+function choicesNow(saved: SavedSession, data: DatasetSummary, preparation: SavedSession["preparation"]): Choices {
+  const same = isSameData(saved, data);
+  if (same && textOf(saved.preparation ?? NO_PREPARATION) === textOf(preparation ?? NO_PREPARATION)) return saved.choices;
+  // No analysis of a plan names an answer by its number, so there are no words to follow.
+  return keepKnown(followWords(same ? saved.choices : moveChoices(saved, data), {}, data), data);
+}
+
+/** One analysis that is left, beside what was approved. */
+export interface StepNow {
+  choices: Choices;
+  /** null: it does not fit the data any more. */
+  differences: Difference[] | null;
+}
+/** What the analyses of a plan would be today. `planned`: what R would be asked now. */
+export function stepsNow({ plan, rest }: Unfinished, data: DatasetSummary, planned: (choices: Choices[]) => { work: SavedSession; asked: (Asked | null)[] } | null): StepNow[] | null {
+  const now = planned([])?.work;
+  if (!now) return null;
+  const choices = rest.steps.map((s) => choicesNow({ ...rest.work, choices: s.choices }, data, now.preparation));
+  const asked = planned(choices)?.asked ?? [];
+  return choices.map((c, place) => {
+    const request = asked[place];
+    if (!request) return { choices: c, differences: null };
+    // Held against the plan like a result, before there is one.
+    const result = { analysis: request.analysis, fileSha256: now.sha256, rowsTotal: data.rows } as AnalysisItem["result"];
+    const item: AnalysisItem = { id: "", kind: "analysis", title: null, addedAt: "", aiDraft: null, result, made: { work: now, request: { ...request, token: "" }, followUp: null } };
+    return { choices: c, differences: differencesOf(plan, plan.analyses[place], item) };
+  });
+}
+
+/** Whether a new result answers the very question that an earlier one did. */
+const isSameQuestion = (a: OutputItem | undefined, b: OutputItem | undefined) =>
+  a?.kind === "analysis" && b?.kind === "analysis" && a.made !== null && b.made !== null && JSON.stringify(a.made.request) === JSON.stringify(b.made.request);
+
+/** The chapter with the result of a planned analysis in its place. `texts`: the hypotheses that it answers. */
+export function withPlanned(chapter: Chapter, items: OutputItem[], { from, texts, kind }: Pick<LockedPlan, "from"> & { texts: string[]; kind: Choices["kind"] }, itemId: string): Chapter {
+  const link = (h: Chapter["hypotheses"][number], change: (h: Chapter["hypotheses"][number]) => Partial<typeof h>) => (h.results.some((l) => l.itemId === itemId) ? h : { ...h, ...change(h) });
+  if (from !== "map") {
+    const at = chapter.hypotheses.findIndex((h) => texts.length > 0 && h.text.trim() === texts[0]);
+    return { ...chapter, hypotheses: chapter.hypotheses.map((h, i) => (i === at ? link(h, () => ({ results: [...h.results, newLink(itemId)] })) : h)) };
+  }
+  if (texts.length === 0) return withDescription(chapter, itemId, items);
+  const itemOf = (id: string) => items.find((i) => i.id === id);
+  return {
+    ...chapter,
+    hypotheses: chapter.hypotheses.map((h) => {
+      const text = texts.find((t) => sameHypothesis(h.text, t));
+      // An older answer to the same question gives way. It stays in Output.
+      return text === undefined ? h : link(h, () => ({ results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), { ...newLink(itemId), expected: directionOf(text, kind) }] }));
+    }),
+  };
+}
