@@ -50,6 +50,7 @@ RULES = [
     (r"e2e/\w+\.py$", {"browser"}),
     (r"\.github/requirements\.txt$|\.github/actions/app/", {"numbers", "browser"}),
     (r"\.github/actions/pages/", {"browser"}),
+    (r"\.github/scripts/test_share\.py$", {"rust", "windows"}),
     (r"\.github/workflows/ci\.yml$", {"pages", "pages_windows", "rust", "windows"}),
     (r"\.github/workflows/numbers-and-pages\.yml$", {"numbers", "browser"}),
     (r"\.github/workflows/windows-installer\.yml$", {"installer"}),

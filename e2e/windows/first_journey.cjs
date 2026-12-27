@@ -61,6 +61,21 @@ async function windowOfApp() {
   }
 }
 
+/** The site of R sometimes breaks a connection off. That says nothing about the app, so it is asked again. */
+async function download(address, read) {
+  for (let i = 1; ; i++) {
+    try {
+      const answer = await fetch(address);
+      if (answer.status >= 500 && i < 4) throw new Error(`it answered ${answer.status}`);
+      return { answer, content: await read(answer) };
+    } catch (e) {
+      say(`${address} broke off (try ${i} of 4): ${e.cause ?? e}`);
+      if (i === 4) throw e;
+      await sleep(i * 5000);
+    }
+  }
+}
+
 /** Installs the newest R from the address that the app gives, while the app is open. */
 async function installR() {
   // bare_computer.ps1 closed the way to the site of R.
@@ -68,13 +83,13 @@ async function installR() {
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
   spawnSync("ipconfig", ["/flushdns"]);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
-  const answer = await fetch(address);
-  const text = await answer.text();
+  const { answer, content: text } = await download(address, (page) => page.text());
   const next = /url=([^"'\s>]+\.exe)/i.exec(text);
   // What came instead tells a site that is down from a page that has changed.
   need(next, `The address of R no longer leads to its installer. ${answer.url} answered ${answer.status}: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
   const file = path.join(os.tmpdir(), "R-setup.exe");
-  fs.writeFileSync(file, Buffer.from(await (await fetch(new URL(next[1], address))).arrayBuffer()));
+  const { content } = await download(new URL(next[1], address), (program) => program.arrayBuffer());
+  fs.writeFileSync(file, Buffer.from(content));
   say(`R downloaded: ${next[1]}, ${Math.round(fs.statSync(file).size / 1e6)} MB`);
   // Not spawnSync: the app must be watched while R is being copied. "/CURRENTUSER" is what a person without rights gets.
   // On GitHub's machine, where everybody is an administrator, the installer puts R in Program Files all the same.

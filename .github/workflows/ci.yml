@@ -93,9 +93,19 @@ jobs:
           pnpm build
 
   linux-verify:
+    name: linux-verify ${{ matrix.part }} of 3
     needs: choose
     if: ${{ !cancelled() && needs.choose.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
+    # Each machine runs a share of the test files (.github/scripts/test_share.py), and all of them together every one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # Nobody opens these programs in a debugger, and without its data they are built and stored much faster.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v4
 
@@ -111,25 +121,43 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # The first machine also keeps what clippy needs.
+          key: ${{ matrix.part == 1 && 'first' || 'others' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: A place for the pages, which the window of the app asks for and these tests do not open
         run: mkdir -p dist
 
-      - name: Rust format, clippy, tests & preview_bridge build
+      - name: Rust format, clippy & preview_bridge build
+        if: matrix.part == 1
+        run: |
+          cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace --doc
+
+      - name: Rust tests
         env:
           # Without this the tests that need R are skipped without a word.
           THESIS_STUDIO_REQUIRE_R: 1
         run: |
-          cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --workspace
-          cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
+          share=$(python .github/scripts/test_share.py ${{ matrix.part }}/3)
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace $share
 
   windows-verify:
+    name: windows-verify ${{ matrix.part }} of 3
     needs: choose
     if: ${{ !cancelled() && needs.choose.outputs.windows != 'false' }}
     runs-on: windows-latest
+    # Each machine runs a share of the test files (.github/scripts/test_share.py), and all of them together every one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # Nobody opens these programs in a debugger, and without its data they are built and stored much faster.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     defaults:
       run:
         # PowerShell ignores every failure in a step except the last command's.
@@ -144,15 +172,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # The first machine also keeps what clippy needs.
+          key: ${{ matrix.part == 1 && 'first' || 'others' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: A place for the pages, which the window of the app asks for and these tests do not open
         run: mkdir -p dist
 
-      - name: Rust clippy & tests (Windows MSVC + Job Object cfg(windows))
+      - name: Rust clippy (Windows MSVC)
+        if: matrix.part == 1
+        run: |
+          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace --doc
+
+      - name: Rust tests (Windows MSVC + Job Object cfg(windows))
         env:
           # GitHub's Windows image has R, so skipping the R tests would hide a problem.
           THESIS_STUDIO_REQUIRE_R: 1
         run: |
-          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --workspace
+          share=$(python .github/scripts/test_share.py ${{ matrix.part }}/3)
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace $share
