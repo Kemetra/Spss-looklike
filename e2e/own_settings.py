@@ -186,6 +186,15 @@ def main():
                 assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"), size
                 # And every other stage can be seen without sliding the row.
                 assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"), size
+                # The box of Ask or change stays in the window too.
+                page.locator(".rq-top > button").click()
+                box = page.locator(".rq-pop").bounding_box()
+                assert box["x"] >= 0 and box["x"] + box["width"] <= size[0], (size, box)
+                page.keyboard.press("Escape")
+                expect(page.locator(".rq-pop")).to_have_count(0)
+                # The four looks of the tables stand in one row, or two and two.
+                rows = page.evaluate("(() => { const n = {}; for (const e of document.querySelector('.look-choices').children) { const y = Math.round(e.getBoundingClientRect().top); n[y] = (n[y] || 0) + 1; } return Object.values(n); })()")
+                assert rows in ([4], [2, 2]), (size, rows)
                 # English titles are said in the serif made for Latin letters.
                 assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"Source Serif'), size
                 # In the high contrast of Windows the open stage still stands out.

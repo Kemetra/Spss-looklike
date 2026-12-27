@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ChevronRight } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type {
   AnalysisCatalogItem,
   CommandPreview,
@@ -11,6 +11,7 @@ import type {
 } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
 import { shortName, shortNameById } from "../study/names";
 import {
   GROUP_LABELS,
@@ -116,10 +117,7 @@ const AnalysisList: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{t.analysis.title}</h1>
-        <p className="page-subtitle">{t.analysis.subtitle}</p>
-      </div>
+      <PageHeader title={t.analysis.title} subtitle={t.analysis.subtitle} />
       <table className="data-table">
         <thead>
           <tr>
@@ -321,27 +319,11 @@ const AnalysisDetail: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <div>
-        <button type="button" className="back-link" onClick={() => onNavigate({ section: "analysis" })}>
-          <ChevronRight size={16} className="flip-ltr" aria-hidden="true" />
-          {t.analysis.catalog}
-        </button>
-        <div className="page-header" style={{ marginTop: 6 }}>
-          <div>
-            <h1 className="page-title">{shortName(def, locale)}</h1>
-            <p className="page-subtitle">{tb(def.description)}</p>
-            <p className="page-state">
-              {isLive ? (
-                <StatusBadge status="running" />
-              ) : (
-                <>
-                  <StateIcon state={state} />
-                  <span>{STATE_LABELS[state][locale]}</span>
-                </>
-              )}
-              {state === "locked" && !isLive && <span>· {lockReason(item, overview.catalog, locale)}</span>}
-            </p>
-          </div>
+      <PageHeader
+        title={shortName(def, locale)}
+        subtitle={tb(def.description)}
+        back={{ label: t.analysis.catalog, onClick: () => onNavigate({ section: "analysis" }) }}
+        actions={
           <div className="page-actions">
             {hasResults && (
               <button
@@ -353,8 +335,20 @@ const AnalysisDetail: React.FC<{
               </button>
             )}
           </div>
-        </div>
-      </div>
+        }
+      >
+        <p className="page-state">
+          {isLive ? (
+            <StatusBadge status="running" />
+          ) : (
+            <>
+              <StateIcon state={state} />
+              <span>{STATE_LABELS[state][locale]}</span>
+            </>
+          )}
+          {state === "locked" && !isLive && <span>· {lockReason(item, overview.catalog, locale)}</span>}
+        </p>
+      </PageHeader>
 
       {error && (
         <div className="callout callout-err" role="alert">

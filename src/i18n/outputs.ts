@@ -1,4 +1,5 @@
 import { spssFileError } from "./spssFiles";
+import { unknownError } from "./unknownError";
 
 /** Texts of the Output page. */
 const en = {
@@ -60,7 +61,6 @@ const en = {
     file_not_found: "The file was not found.",
     file_too_large: "The file is larger than 100 MB.",
   } as Record<string, string>,
-  unknownError: "Something went wrong:",
   effects: {
     open: "All the effects in one picture",
     title: "All the effects in one picture",
@@ -131,7 +131,6 @@ const ar: typeof en = {
     file_not_found: "الملف غير موجود.",
     file_too_large: "حجم الملف أكبر من 100 ميجابايت.",
   },
-  unknownError: "حدث خطأ:",
   effects: {
     open: "كل النتائج في صورة واحدة",
     title: "كل النتائج في صورة واحدة",
@@ -149,5 +148,5 @@ export function explainOutputError(error: unknown, locale: "ar" | "en"): string 
   const raw = error instanceof Error ? error.message : String(error);
   const t = outputsText[locale];
   const [marker, code] = raw.split("|");
-  return (marker === "data_error" && (t.errors[code] ?? spssFileError(code, locale))) || `${t.unknownError} ${raw}`;
+  return (marker === "data_error" && (t.errors[code] ?? spssFileError(code, locale))) || unknownError(error, locale);
 }

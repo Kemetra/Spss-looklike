@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { en } from "./en";
 import { ar } from "./ar";
 import { plainEnglish, translateBackendText } from "./backend";
+import { explainError } from "./dataAnalysis";
+import { errorWords } from "./unknownError";
 
 export type Locale = "en" | "ar";
 
@@ -35,7 +37,10 @@ function buildValue(locale: Locale, setLocale: (l: Locale) => void): I18nValue {
     setLocale,
     t: isAr ? ar : en,
     tx: (english, arabic) => (isAr ? arabic : english),
-    tb: (text) => (isAr ? translateBackendText(text) : plainEnglish(text)),
+    tb: (text) => {
+      const words = errorWords(text);
+      return words.startsWith("data_error|") ? explainError(words, locale) : isAr ? translateBackendText(words) : plainEnglish(words);
+    },
   };
 }
 

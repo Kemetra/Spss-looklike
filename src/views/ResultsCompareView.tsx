@@ -10,6 +10,7 @@ import type {
 } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { PageHeader } from "../components/PageHeader";
 import { fileLabel, shortNameById } from "../study/names";
 import {
   analysisOfArtifact,
@@ -592,15 +593,7 @@ const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Prom
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{t.results.compareTitle}</h1>
-        <p className="page-subtitle">
-          {tx(
-            "First we check that the two sources measure the same thing, then we compare number by number.",
-            "نتأكد أولًا أن المصدرين يقيسان الشيء نفسه، ثم نقارن رقمًا برقم.",
-          )}
-        </p>
-      </div>
+      <PageHeader title={t.results.compareTitle} subtitle={tx("First we check that the two sources measure the same thing, then we compare number by number.", "نتأكد أولًا أن المصدرين يقيسان الشيء نفسه، ثم نقارن رقمًا برقم.")} />
 
       {error && (
         <div className="callout callout-err" role="alert">
