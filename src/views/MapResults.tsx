@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Check, FileDown, History, Minus, Undo2 } from "lucide-react";
+import { Check, CircleX, FileDown, History, Minus, Undo2 } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
@@ -8,6 +8,7 @@ import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
 import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
+import { PageHeader } from "../components/PageHeader";
 import { RequestBar } from "../components/RequestBar";
 import { OldMark } from "../components/OldNumbers";
 import { ReportTable } from "../components/ReportBody";
@@ -137,25 +138,25 @@ export const MapResults: React.FC<{
 
   return (
     <div className="stack stack-page tm-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{thesisMapText[locale].title}</h1>
-          <p className="page-subtitle">
+      <PageHeader
+        title={thesisMapText[locale].title}
+        subtitle={
+          <>
             {t.summary(tested.length, entries.length)}{" "}
             {needs > 0 && (
               <button type="button" className="link" onClick={() => document.getElementById("chapter-needs")?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
                 {chapterNeedsText[locale].count(needs)}
               </button>
             )}
-          </p>
-        </div>
-        {api.isTauri() && (
+          </>
+        }
+        actions={api.isTauri() && (
           <button type="button" className="btn btn-large" onClick={() => save("docx")} disabled={saving}>
             <FileDown size={17} aria-hidden="true" />
             {saving ? chapterText[locale].saving : t.save}
           </button>
         )}
-      </div>
+      />
       {saved &&
         ("files" in saved ? (
           <SavedFiles files={saved.files} />
@@ -221,7 +222,10 @@ export const MapResults: React.FC<{
                       </span>
                     </>
                   ) : (
-                    <span className="tm-muted tm-untested">{whyNot(e.h)}</span>
+                    <span className="tm-state tm-muted tm-untested">
+                      <CircleX size={15} aria-hidden="true" />
+                      <span>{whyNot(e.h)}</span>
+                    </span>
                   )}
                 </button>
               </li>
