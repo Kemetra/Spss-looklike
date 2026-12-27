@@ -31,7 +31,7 @@ SEX, SEX_NOW = "النوع", "الجنس"
 EASE, TEACHER, LIKING = "سهولة الاستخدام", "التفاعل مع المعلم", "الرضا عن المنصة"
 FIRST, FIRST_NOW = "سهولة 1: المنصة سهلة الاستخدام", "سهولة 1: المنصه سهلة الاستخدام"
 PHONE = "سهولة 5: تعمل جيدًا على هاتفي"
-REACHED = 8  # of 13 results: five of the first ten, both groups, and the model
+MADE, REACHED = 14, 9  # of 14 results: five of the first ten, both groups, and both versions of the model
 item = lambda name: re.match(r"(سهولة|تفاعل|رضا) \d", name)
 
 
@@ -197,7 +197,17 @@ def main():
                 page.get_by_role("group", name=f"يؤدي إلى «{outcome}»").get_by_role("checkbox", name=cause).check()
                 choose(f"arrow {cause} > {outcome}")
             run()
+            # Another version of it, and what is different in the two.
+            page.get_by_role("group", name=f"يؤدي إلى «{LIKING}»").get_by_role("checkbox", name=TEACHER).uncheck()
+            choose(f"without the arrow {TEACHER} > {LIKING}")
+            run()
             shot("3-model")
+            shell.go(page, "outputs")
+            button("قارنه بنسخة أخرى من هذا النموذج").click()
+            join = page.locator(".join")
+            expect(join.locator(".join-models .path-diagram")).to_have_count(2)
+            button("أضفه إلى النتائج", join).click()
+            expect(entries).to_have_count(13)
 
             # 4. The same question for women and for men, and both answers in one table.
             shell.pick(page, "correlation")
@@ -211,20 +221,20 @@ def main():
             button("شغّل التحليل لكل مجموعة (العدد 2)").click()
             page.get_by_text("النتائج التي حُسبت: 2 من 2").wait_for(timeout=60000)
             button("اعرض النتائج").click()
-            assert len(asked) == 13, asked
-            women, men = [next(i for i in results().values() if (i["made"]["request"].get("only") or {}).get("text") == sex) for sex in ("أنثى", "ذكر")]
+            assert len(asked) == MADE, asked
+            found = [i for i in results().values() if i["result"]["analysis"] == "correlation"]
+            women, men = [next(i for i in found if (i["made"]["request"].get("only") or {}).get("text") == sex) for sex in ("أنثى", "ذكر")]
             for entry, sex in ((women, "أنثى"), (men, "ذكر")):
                 (r, n), (own, people_) = correlation(entry), by_hand(people, sex, least())
                 assert abs(r - own) < 1e-9 and n == people_, (sex, r, own, n, people_)
             shell.more(page, "جدول واحد من عدة نتائج")
-            join = page.locator(".join")
             for sex in ("أنثى", "ذكر"):
                 join.locator(".join-results label", has_text=sex).locator("input").check()
             choose("the results of the table")
             shot("4-one-table")
             button("أضفه إلى النتائج", join).click()
-            expect(entries).to_have_count(14)
-            assert len(asked) == 13, "a table of results calculates nothing"
+            expect(entries).to_have_count(MADE + 2)
+            assert len(asked) == MADE, "a table of results calculates nothing"
 
             # 5. The chapter is written.
             pick(save=chapter)
@@ -244,40 +254,44 @@ def main():
             choose(f"{EASE} without the phone")
             shot("5-what-it-reaches")
             button("احفظ المحور", axes).click()
-            expect(notice).to_contain_text(f"{REACHED} من 13. والباقي كما هو.")
+            expect(notice).to_contain_text(f"{REACHED} من {MADE}. والباقي كما هو.")
             expect(notice).to_contain_text("الفرضيات التي تعتمد عليها: 1، 2، 3.")
             shot("6-what-it-reached")
-            del asked[13:]  # the app looks which way the items of a changed axis go, which is no result
+            del asked[MADE:]  # the app looks which way the items of a changed axis go, which is no result
             assert results() == before, "nothing is calculated by itself"
             button(f"أعد حساب هذه وحدها ({REACHED})", notice).click()
             choose("calculate these again")
             panel = page.locator("section[aria-label='أعد حساب النتائج القديمة']")
             expect(panel).to_contain_text("انتهى حساب", timeout=180000)
             button("إغلاق", panel).click()
-            assert len(asked) == 13 + REACHED, asked
+            assert len(asked) == MADE + REACHED, asked
             after = results()
             single = {i for i in before if before[i]["result"]["analysis"] != "joined"}
             other = {i for i in single if before[i]["result"] != after[i]["result"]}
-            assert len(single) == 13 and len(other) == REACHED, [before[i]["result"]["analysis"] for i in other]
+            assert len(single) == MADE and len(other) == REACHED, [before[i]["result"]["analysis"] for i in other]
             for entry, sex in ((women, "أنثى"), (men, "ذكر")):
                 (r, n), (own, people_) = correlation(after[entry["id"]]), by_hand(people, sex, least(), [PHONE])
                 assert abs(r - own) < 1e-9 and n == people_, (sex, r, own, n, people_)
-            # The model has the axis under the same name, so it has the same items now, and the person did not choose them again.
-            [model] = [i for i in after.values() if i["result"]["analysis"] == "sem"]
-            assert [len(c["items"]) for c in model["result"]["structure"]["constructs"]] == [4, 4, 4]
+            # Both models have the axis under the same name, so they have the same items now, and the person did not choose them again.
+            models = [i["result"]["structure"] for i in after.values() if i["result"]["analysis"] == "sem"]
+            assert [[len(c["items"]) for c in m["constructs"]] for m in models] == [[4, 4, 4]] * 2
 
-            # 7. The table still has the earlier numbers, and says so until the person takes the new ones.
+            # 7. Both tables still have the earlier numbers, and say so until the person takes the new ones.
             shell.go(page, "outputs")
-            entries.last.click()
             shown = lambda: page.locator("main table").first.locator("tbody tr").all_inner_texts()
-            earlier = shown()
-            expect(page.locator(".main-content")).to_contain_text("الجدول ما زال يعرض الأرقام السابقة")
-            shot("7-the-table-waits")
-            button("خذ الأرقام الجديدة").click()
-            choose("the new numbers in the table")
-            expect(page.locator(".main-content")).not_to_contain_text("الجدول ما زال يعرض الأرقام السابقة")
-            assert shown() != earlier
-            assert len(asked) == 13 + REACHED
+            waits = page.locator(".main-content").get_by_text("الجدول ما زال يعرض الأرقام السابقة")
+            tables = entries.filter(has_text="نتائج عددها 2")
+            expect(tables).to_have_count(2)
+            for i, about in enumerate(("models", "groups")):
+                tables.nth(i).click()
+                earlier = shown()
+                expect(waits).to_have_count(1)
+                shot(f"7-the-table-of-{about}-waits")
+                button("خذ الأرقام الجديدة").click()
+                choose(f"the new numbers in the table of the {about}")
+                expect(waits).to_have_count(0)
+                assert shown() != earlier
+            assert len(asked) == MADE + REACHED
 
             # 8. The chapter in Word is from before the change: the check finds that. A new one fits again.
             differs, old, fits, unknown = checked(chapter)
@@ -299,7 +313,7 @@ def main():
             panel.get_by_label(ALL).set_checked(True)
             button(SAVE, panel).click()
             panel.get_by_text("تم الحفظ").wait_for(timeout=600000)
-            assert len(asked) == 13 + REACHED, "neither the chapter nor the pack calculates a result"
+            assert len(asked) == MADE + REACHED, "neither the chapter nor the pack calculates a result"
 
             # 10. The thesis is saved, another one is begun, and it opens again as it was.
             pick(save=thesis)
@@ -312,7 +326,7 @@ def main():
             pick(open=thesis)
             shell.file_menu(page, "open")
             shell.go(page, "outputs")
-            expect(entries).to_have_count(14)
+            expect(entries).to_have_count(MADE + 2)
             opened = kept()
             for part in ("items", "chapter"):
                 assert opened[part] == last[part], part
@@ -336,7 +350,7 @@ def main():
     assert not twice, twice
     print(f"""One whole study. All checks passed. Pictures: {shots}
 - the template brought {len(said)} decisions: 3 axes, 10 analyses, 5 hypotheses; the person made {len(chosen)} new ones, and {len(twice)} twice
-- calculations: 10 from the template, 3 new, {REACHED} after the axis changed; {13 - REACHED} of 13 were not needed again
+- calculations: 10 from the template, {MADE - 10} new, {REACHED} after the axis changed; {MADE - REACHED} of {MADE} were not needed again
 - numbers in the old chapter that the change made wrong: {stale}; in the new one: 0
 - numbers that a clean R gave again from the pack: {same}""")
 
