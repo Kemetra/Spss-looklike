@@ -39,8 +39,8 @@ RULES = [
     (r"src-tauri/", ENGINE),
     (r"scripts/compare_with_r/|scripts/reference_values\.py$|\.github/scripts/reference_r\.sh$", {"numbers"}),
     # A test of the pages reads the list of libraries.
-    (r"scripts/licences\.py$", {"installer"}),
     (r"scripts/r_runtime\.", {"pages", "installer"}),
+    (r"scripts/licences\.py$", {"installer"}),
     (r"fixtures/", {"rust", "windows", "browser", "installer"}),
     (r"src/|vitest\.config\.ts$|eslint\.config\.js$", {"pages", "browser"}),
     # These change how the pages are built or first loaded, and the window of the app is stricter than a browser.

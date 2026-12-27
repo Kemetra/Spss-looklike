@@ -110,6 +110,7 @@ function personAt(page) {
   const kept = await me.ask("load_outputs_draft");
   const session = await me.ask("load_analysis_session");
   need(kept.items.length === 3 && kept.unsaved, `The older version kept ${kept.items.length} entries`);
+  need(session?.source?.path === excel, `The older version did not keep the open data file: ${JSON.stringify(session?.source)}`);
   need(read(thesis).items.length === 2, "The note is in the saved file already, so the step would prove less");
   await me.shot("1-older-work");
   await browser.close();
@@ -177,11 +178,10 @@ function personAt(page) {
   const fresh = (await me.ask("load_outputs_draft")).items[0].result;
   need(fresh.ranAt !== old.items[0].result.ranAt, "The new version did not calculate anything");
   const [was, is] = [numbers(old.items[0].result), numbers(fresh)];
-  const other = [...was].filter(([name, value]) => is.has(name) && !(is.get(name) === value || Math.abs(is.get(name) - value) < 1e-9));
-  const same = [...was.keys()].filter((name) => is.has(name)).length;
-  need(same >= 10 && other.length === 0, `${same} numbers have the same name, and these differ: ${other.map(([name, value]) => `${name} ${value} → ${is.get(name)}`).join(", ")}`);
+  const other = [...was].filter(([name, value]) => !(is.get(name) === value || Math.abs(is.get(name) - value) < 1e-9));
+  need(was.size >= 10 && other.length === 0, `Of ${was.size} numbers these are gone or differ: ${other.map(([name, value]) => `${name} ${value} → ${is.get(name)}`).join(", ")}`);
   await me.shot("6-calculated-again");
-  say(`calculated again: the same ${same} numbers`);
+  say(`calculated again: the same ${was.size} numbers`);
   await browser.close();
   await closeApp();
 })().catch((e) => {

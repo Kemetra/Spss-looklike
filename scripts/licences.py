@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The licences of everything by others that is inside the app: the Rust crates, the npm packages and the fonts.
+"""The licences of the Rust crates, the npm packages and the fonts inside the app.
 
     python scripts/licences.py src-tauri/licences      # writes LICENCES.txt there
 
@@ -8,6 +8,7 @@ so it cannot fall behind them. A part without a licence, or with one that nobody
 R and its libraries are programs of their own and have ABOUT.txt (r_runtime.py). Needs cargo, and pnpm after an install.
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -21,6 +22,20 @@ WINDOWS = "x86_64-pc-windows-msvc"
 FINE = {"0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "CDLA-Permissive-2.0", "ISC", "MIT", "MIT-0", "MPL-2.0", "OFL-1.1", "Unicode-3.0", "Unlicense", "Zlib"}
 FONTS = ["src-tauri/resources/drawing_fonts/FONT-LICENSE.txt", "src-tauri/resources/web_report/FONT-LICENSE.txt"]
 
+# For parts that name a licence without bringing its text. The first one that a part offers is taken.
+TEXTS = {
+    "Apache-2.0": (ROOT / "LICENSE").read_text(encoding="utf-8").strip(),
+    "MIT": """Copyright (c) AUTHORS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""",
+    "0BSD": "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE.",
+    "MPL-2.0": "Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/. The source of these parts, which are used unchanged, is at the address in the list above.",
+}
+
 HEAD = """Thesis Studio is under the Apache License 2.0. These parts of it were made by others.
 "A OR B" means that either licence can be chosen. The texts follow the list.
 
@@ -30,19 +45,33 @@ HEAD = """Thesis Studio is under the Apache License 2.0. These parts of it were 
 def is_fine(licence: str) -> bool:
     """"OR" needs one side, "AND" needs both. Older crates write a slash for "OR"."""
     words = re.sub(r"\s*/\s*", " OR ", licence)
-    words = re.sub(r"(\S+) WITH \S+", r"\1", words)
+    # The one exception that is known here only gives more freedom.
+    words = words.replace("Apache-2.0 WITH LLVM-exception", "Apache-2.0")
     if re.search(r"[^\w.\-+() ]", words):
         return False
     said = re.sub(r"[\w.\-+]+", lambda m: {"OR": "or", "AND": "and"}.get(m[0], str(m[0] in FINE)), words)
     try:
         return bool(eval(said, {"__builtins__": {}}))  # Only True, False, and, or, and brackets are left.
-    except SyntaxError:
+    except (SyntaxError, TypeError):
         return False
 
 
 def texts(folder: Path) -> list[str]:
-    files = sorted(f for f in folder.iterdir() if f.is_file() and re.match(r"(un)?licen[sc]e|copying|copyright|notice", f.name, re.I))
+    """Also from the folders inside: a font or a table that a crate holds has a licence of its own beside it."""
+    files = []
+    for place, inside, names in os.walk(folder):
+        inside[:] = [d for d in inside if d not in {"node_modules", "tests", "test", "examples", "benches", "fuzz", "target"}]
+        files += [Path(place) / n for n in names if re.match(r"(un)?licen[sc]e|copying|copyright|notice", n, re.I) and not re.search(r"\.(rs|js|ts|json|py|c|h)$", n, re.I)]
+    files.sort()
     return [f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip() for f in files]
+
+
+def standard(licence: str, authors: list[str]) -> str | None:
+    """The text for a part that names its licence and does not bring it along."""
+    for name, text in TEXTS.items():
+        if re.search(rf"(^|\W){re.escape(name)}(\W|$)", licence) and " AND " not in licence:
+            return f"These parts name the licence {name} and bring no text of it. This is its text.\n\n" + text.replace("AUTHORS", ", ".join(filter(None, authors)) or "the authors")
+    return None
 
 
 def crates() -> list[tuple]:
@@ -61,13 +90,13 @@ def crates() -> list[tuple]:
             if not writes_code and any(k["kind"] is None for k in dep["dep_kinds"]):
                 waiting.append(dep["pkg"])
     ours = {p for p in inside if package[p]["source"] is None}
-    return [(p["name"], p["version"], p["license"] or "", p["repository"] or f"https://crates.io/crates/{p['name']}", texts(Path(p["manifest_path"]).parent)) for p in (package[i] for i in inside - ours)]
+    return [(p["name"], p["version"], p["license"] or "", p["repository"] or f"https://crates.io/crates/{p['name']}", texts(Path(p["manifest_path"]).parent), p["authors"]) for p in (package[i] for i in inside - ours)]
 
 
 def packages() -> list[tuple]:
     said = subprocess.run([shutil.which("pnpm"), "licenses", "list", "--prod", "--json"], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8")
     found = [one for group in json.loads(said.stdout).values() for one in group]
-    return [(p["name"], ", ".join(p["versions"]), p["license"], f"https://www.npmjs.com/package/{p['name']}", [t for place in p["paths"] for t in texts(Path(place))]) for p in found]
+    return [(p["name"], ", ".join(p["versions"]), p["license"], f"https://www.npmjs.com/package/{p['name']}", [t for place in p["paths"] for t in texts(Path(place))], [p.get("author") or ""]) for p in found]
 
 
 def main() -> None:
@@ -80,12 +109,14 @@ def main() -> None:
         sys.exit("Look at these licences, and add them to FINE only when the app may hold such a part:\n" + "\n".join(unclear))
     # The same text stands in many crates. It is written once, with the names of all of them.
     users: dict[str, list[str]] = {}
-    for name, version, licence, _, found in everything:
-        for text in found or [f"The package brings no text of its licence with it. It names: {licence}\nThe text is at https://spdx.org/licenses/"]:
+    beside = {place: found for *_, place, found, _ in everything if found}
+    for name, version, licence, place, found, authors in everything:
+        # A crate without the text mostly has a sister from the same source that brings it.
+        for text in found or beside.get(place) or [standard(licence, authors) or sys.exit(f"{name} {version} brings no text of its licence, {licence}. Add the text to TEXTS")]:
             users.setdefault(text, []).append(f"{name} {version}")
     out = HEAD
     for title, group in groups.items():
-        out += f"{title} ({len(group)})\n\n" + "".join(f"{name} {version} | {licence} | {place}\n" for name, version, licence, place, _ in group) + "\n"
+        out += f"{title} ({len(group)})\n\n" + "".join(f"{name} {version} | {licence} | {place}\n" for name, version, licence, place, *_ in group) + "\n"
     for text, names in users.items():
         out += f"{'=' * 80}\n{', '.join(names)}\n\n{text}\n\n"
     for font in FONTS:

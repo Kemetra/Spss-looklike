@@ -69,7 +69,7 @@ Your work is kept: next time, continue from the first page. To update, run the n
 
 **Which R the app uses:** the place you chose, then the R that came with the app (`r-runtime` in its folder), then, when that one does not start, the newest R in Program Files, your own programs folder, Documents, `C:\R` and the Windows registry, then `PATH`. It never changes an R that you installed. Libraries that you add on the **R scripts** page go to a separate folder of the app, and libraries that you had installed for the same version of R stay within reach of your scripts.
 
-**What comes with the app:** R 4.6.2 and the 17 libraries of the **R scripts** page with all that they need, as their authors made them. The list with versions, licences and the fingerprint of each file is [`scripts/r_runtime.json`](../scripts/r_runtime.json); `ABOUT.txt` in `r-runtime` says where the sources are. The licences of everything else that is inside the app are in `LICENCES.txt`, in the folder of the app.
+**What comes with the app:** R 4.6.2 and the 17 libraries of the **R scripts** page with all that they need, as their authors made them. The list with versions, licences and the fingerprint of each file is [`scripts/r_runtime.json`](../scripts/r_runtime.json); `ABOUT.txt` in `r-runtime` says where the sources are. The licences of the Rust crates, the npm packages and the fonts inside the app are in `LICENCES.txt`, in the folder of the app.
 
 ## 2. For developers: run or build it
 

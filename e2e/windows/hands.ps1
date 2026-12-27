@@ -114,15 +114,17 @@ switch ($Do) {
     # Adding WebView2 is the slow part; after the page that names it, nothing takes this long.
     $end = (Get-Date).AddMinutes(8)
     while (-not $setup.HasExited) {
+      # Over an older version the installer hides itself and starts the uninstaller of that one, which has pages of its own.
+      $ids = @($setup.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($setup.Id)" | Where-Object Name -like '*uninst*' | Select-Object -ExpandProperty ProcessId)
       if ((Get-Date) -gt $end) {
         Shot "$Name-stuck"
-        $d = [Hands]::Dialog([int[]]@($setup.Id))
+        $d = [Hands]::Dialog([int[]]$ids)
         Write-Output "stuck at: $(if ($d -eq [IntPtr]::Zero) { 'no window' } else { [Hands]::Words($d) })"
         Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $setup.Id -or $_.Name -match 'thesis|webview|explorer' } |
           ForEach-Object { Write-Output "  $($_.ProcessId) from $($_.ParentProcessId): $($_.Name)" }
         throw 'The installer did not finish'
       }
-      $d = [Hands]::Dialog([int[]]@($setup.Id))
+      $d = [Hands]::Dialog([int[]]$ids)
       if ($d -ne [IntPtr]::Zero) {
         $next = [Hands]::GetDlgItem($d, 1)
         if ($next -ne [IntPtr]::Zero -and [Hands]::IsWindowEnabled($next)) {
