@@ -10,8 +10,8 @@ About 20 minutes on a real Windows computer with real Office. Everything in part
 
 | | افعل هذا | يجب أن ترى | لو لم يحدث |
 |---|---|---|---|
-| 1 | ثبّت البرنامج وافتحه. لو ظهرت شاشة زرقاء **Windows protected your PC** فاضغط **More info** ثم **Run anyway**. | الصفحة الأولى بالعربية، وأسفل القائمة الجانبية: «برنامج R جاهز». | لو ظهرت خطوات عن R فاتبعها، ثم ارجع إلى البرنامج. |
-| 2 | من القائمة: **خريطة الرسالة**، ثم **شاهدها بمثال جاهز**، ثم **ارسم الخريطة**. | خمس فرضيات، وثلاثة أسئلة لا يعرف إجابتها غيرك. | صوّر الشاشة، وابدأ من جديد من آخر الصفحة. |
+| 1 | ثبّت البرنامج وافتحه. لو ظهرت شاشة زرقاء **Windows protected your PC** فاضغط **More info** ثم **Run anyway**. | الصفحة الأولى بالعربية، وفوقها مراحل الرسالة في صف واحد. لا يذكر البرنامج R ما دام يعمل. ولو لم يجده يظهر سطر في أول الصفحة مع زر «إعداد R». | لو ظهر هذا السطر فاضغط «إعداد R» واتبع الخطوات، ثم ارجع إلى البرنامج. |
+| 2 | من الصف الذي فوق: **خريطة الرسالة**، ثم **شاهدها بمثال جاهز**، ثم **ارسم الخريطة**. | خمس فرضيات، وثلاثة أسئلة لا يعرف إجابتها غيرك. | صوّر الشاشة، وابدأ من جديد من آخر الصفحة. |
 | 3 | اختر الإجابة الأولى في كل سؤال، ثم اضغط زر الموافقة في أعلى الصفحة. | خمس نتائج، بالأرقام التي تحت هذا الجدول، ومعها جملة واضحة. مرتان منها «لا توجد أدلة كافية». | لو اختلف رقم واحد فتوقف وأبلغنا به. هذا أهم شيء في الصفحة كلها. |
 | 4 | **احفظ الفصل في Word**، ثم افتح الملف في Word الحقيقي. | الكلام من اليمين، والجداول جداول Word حقيقية يمكنك تعديلها، والرسوم ظاهرة، ولا رسالة من Word بأن الملف تالف. | صوّر المكان، واكتب إصدار Word (من **ملف** ثم **حساب** داخل Word). |
 | 5 | اترك الملف مفتوحًا في Word، واحفظ الفصل مرة أخرى بالاسم نفسه. | رسالة تطلب أن تغلق الملف. لا يضيع شيء. | لو لم تظهر رسالة فاكتب ما حدث. |
@@ -60,8 +60,8 @@ About 20 minutes on a real Windows computer with real Office. Everything in part
 
 | | Do this | You should see | If not |
 |---|---|---|---|
-| 1 | Install the app and open it. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. | The first page, and "R is ready" at the end of the side menu. | If steps about R are shown, follow them and come back to the app. |
-| 2 | In the menu: **Thesis map**, then **See it with a ready example**, then **Draw the map**. | Five hypotheses, and three questions that only you can answer. | Take a picture of the screen, and start again from the end of the page. |
+| 1 | Install the app and open it. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. | The first page, with the stages of the thesis in one row above it. The app says nothing about R as long as it works. If R was not found, a line at the head of the page says so, with the button "Set up R". | If that line is there, press "Set up R", follow the steps and come back to the app. |
+| 2 | In the row above the page: **Thesis map**, then **See it with a ready example**, then **Draw the map**. | Five hypotheses, and three questions that only you can answer. | Take a picture of the screen, and start again from the end of the page. |
 | 3 | Choose the first answer of each question, then press the button of approval at the top. | Five results, with the numbers under this table and a clear sentence each. Two of them say "No sufficient evidence". | If one number is another, stop and tell us. Nothing on this page matters more. |
 | 4 | **Save the chapter in Word**, then open the file in the real Word. | Tables that Word can edit, all the drawings, and no message from Word that the file is damaged. | Take a picture of the place, and write down the version of Word (**File**, then **Account**, in Word). |
 | 5 | Leave the file open in Word, and save the chapter again under the same name. | A message that asks you to close the file. Nothing is lost. | If there is no message, write down what happened. |

@@ -9,10 +9,10 @@
 .look-thesis {
   color-scheme: light;
 
-  /* Teal ink for headings and choices */
+  /* Ink for headings and choices */
   --frame: #17294a;
 
-  /* The menu and the bar above */
+  /* The frame on top */
   --shell: #17294a;
   --shell-ink: #f2f5fa;
   --shell-soft: #aebdd6;

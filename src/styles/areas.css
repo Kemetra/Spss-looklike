@@ -4,6 +4,7 @@
 }
 
 /* The head of a page stands on the page tone, across the whole width. */
+#page-tabpanel > * > .page-header:first-child,
 .main-content > * > .page-header:first-child,
 .main-content > .page-header {
   margin-bottom: var(--sp-6);
@@ -16,6 +17,12 @@
 /* A notice before the head of a page stands on the same tone, and the tone must not cover it. It counts for nothing
    (:where), so a notice that stays in view and a dialog over the whole window keep their own place. */
 :where(:is(.main-content, .main-content > *) > :has(~ .page-header), .main-content > :has(~ * > .page-header:first-child)) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Where the tabs stand above the head, as in a study, they are part of it. */
+.main-content > .stack > :has(+ #page-tabpanel > * > .page-header:first-child) {
   position: relative;
   z-index: 1;
 }

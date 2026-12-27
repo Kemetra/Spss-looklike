@@ -324,6 +324,17 @@
 
 /* With large letters the first row takes the lines it needs, and the page keeps the rest. */
 [data-large-text] .topbar {
+  position: relative;
   flex-wrap: wrap;
   padding-block: 6px;
+}
+
+/* The box of a request then hangs from the row and not from its button, so it stays in the window. */
+[data-large-text] .rq-top {
+  position: static;
+}
+
+[data-large-text] .rq-pop {
+  inset-inline-end: 16px;
+  width: min(34rem, calc(100% - 32px));
 }

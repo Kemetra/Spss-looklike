@@ -3,6 +3,7 @@ import { AlertTriangle, Copy } from "lucide-react";
 import type { AdvisoryExplanation, WorkspaceOverview } from "../../types/domain";
 import { api } from "../../api/client";
 import { useI18n, type Locale } from "../../i18n";
+import { PageHeader } from "../../components/PageHeader";
 import { fileLabel, shortNameById } from "../../study/names";
 import { analysisOfArtifact, publicTables } from "../../study/outline";
 import { Disclosure } from "../../components/Disclosure";
@@ -97,15 +98,7 @@ export const ExplainerPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: 
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{t.evidence.explainerTitle}</h1>
-        <p className="page-subtitle">
-          {tx(
-            "A plain explanation and a first draft of the results paragraph. Read and correct it before you use it.",
-            "شرح بسيط ومسودة أولى لفقرة النتائج. راجعها وصحّحها قبل استخدامها.",
-          )}
-        </p>
-      </div>
+      <PageHeader title={t.evidence.explainerTitle} subtitle={tx("A plain explanation and a first draft of the results paragraph. Read and correct it before you use it.", "شرح بسيط ومسودة أولى لفقرة النتائج. راجعها وصحّحها قبل استخدامها.")} />
 
       {error && (
         <div className="callout callout-err" role="alert">
