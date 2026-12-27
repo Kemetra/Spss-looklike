@@ -4,7 +4,7 @@ import { sayWriter } from "../i18n/planRecord";
 import { DEFAULT_LOOK } from "../look";
 import type { AnalysisReport, DataAnalysisResult, Preparation, RCode, ReportTable, ResultLabel } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { codebookOf, differencesIn, usedBy, type Codebook, type Different } from "./codebook";
+import { codebookOf, differencesIn, fileKey, usedBy, type Codebook, type Different } from "./codebook";
 import { codebookRows } from "./codebookTable";
 import { isTold, type Chapter, type ChapterChange } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
@@ -238,7 +238,12 @@ function bookOf({ made }: AnalysisItem, code: CodeOf): Codebook | null {
 /** One file for each version, with the results that rest on every column. */
 function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { answers, locale }: PackAsk, { clear }: Known): { books: PackedBook[]; files: PackFile[] } {
   const versions = new Map<string, (PackedResult & { book: Codebook })[]>();
-  for (const r of results) if (r.book) versions.set(r.book.version, [...(versions.get(r.book.version) ?? []), { ...r, book: r.book }]);
+  for (const r of results) if (r.book && !versions.has(r.book.version)) versions.set(r.book.version, [{ ...r, book: r.book }]);
+  // A result without a script can have been saved with the version of another one that has a script.
+  for (const r of results) {
+    const of = r.codebook ? versions.get(r.codebook) : undefined;
+    if (of && of[0].n !== r.n) of.push({ ...r, book: of[0].book });
+  }
   const all = [...versions.values()];
   /** Two books of different files say nothing about each other. */
   const dataOf = ([{ item }]: (typeof all)[number]) => JSON.stringify([item.made?.work.fileName, item.made?.work.sheet]);
@@ -253,6 +258,8 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
   });
   const files = all.map((of, i): PackFile => {
     const { book, code } = of[0];
+    /** Schools, classes or teachers that the rows of a result are inside of. */
+    const places = new Set(of.flatMap(({ item: { made } }) => (made?.request.analysis === "nested" ? [fileKey(made.request.group ?? "")] : [])));
     const used = of.flatMap(({ n, item: { made } }) => (made ? [{ n, keys: usedBy(keysOf(made.request, made.work.preparation ?? NO_PREPARATION), made.work.preparation ?? NO_PREPARATION) }] : []));
     const said = of.flatMap(({ item: { made } }) => (made ? [made.work.choices] : []));
     return {
@@ -263,8 +270,8 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
           columns: ("code" in code && code.code.pack?.columns) || [],
           locale,
           show: (name) => answers || clear.has(name),
-          // A program can have numbered a column of names, and what several rows share can be the name of a family.
-          showNames: (c, role) => answers || (role?.type !== "unit" && (clear.has(c.code ?? c.name) || !isMany((c.allNames ?? c.answers).length, c.valid))),
+          // A program can have numbered a column of names, and what several rows share can be the name of a family or a teacher.
+          showNames: (c, role) => answers || (role?.type !== "unit" && !places.has(c.key) && !isMany((c.allNames ?? c.answers).length, c.valid)),
           hidden: evidencePackText[locale].page.hidden,
           said: { noAnswer: Object.assign({}, ...said.map((c) => c.noAnswer)), roles: Object.assign({}, ...said.map((c) => c.roles)) },
           usedIn: ({ key }) => used.filter((u) => u.keys.has(key)).map((u) => u.n),
@@ -275,7 +282,7 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
   return { books, files };
 }
 
-function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
+function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: PackedResult, { answers, locale }: PackAsk, { clear }: Known, books: PackedBook[]): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
   const keys = made && keysOf(made.request, made.work.preparation ?? NO_PREPARATION);
@@ -292,7 +299,7 @@ function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: Packe
       : {}),
     people: { used: result.rowsUsed, in_file: result.rowsTotal },
     collected: collectedIn(item),
-    codebook: { version: codebook, file: "code" in code && codebook ? `codebook/${codebook}.csv` : null, when_calculated: codebookThen },
+    codebook: { version: codebook, file: books.find((b) => b.version === codebook)?.file ?? null, when_calculated: codebookThen },
     ...(plan ? { plan: { state: plan.code, number: plan.plan, differences: plan.differences } } : {}),
     data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
@@ -414,7 +421,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     ...results.flatMap((r) => {
       const files: PackFile[] = [
         { name: "tables.csv", text: tablesFile(r.report) },
-        { name: "settings.json", text: settingsFile(r, ask, known) },
+        { name: "settings.json", text: settingsFile(r, ask, known, books) },
       ];
       if ("code" in r.code) {
         files.push({ name: "code.R", text: r.code.code.code });

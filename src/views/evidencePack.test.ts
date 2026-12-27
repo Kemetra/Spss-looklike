@@ -264,6 +264,12 @@ describe("a pack of evidence", () => {
     const read = (version: string) => page(packFiles(ask([withVersion(items[0], version)], { codes }))).body.textContent;
     expect(read("1111-2222")).toContain(`the app noted version 1111-2222 of the codebook. The data and the decisions, read again for this pack, give version ${books[0].version}.`);
     expect(read(books[0].version)).not.toContain("the app noted version");
+    // Another result has a script and the same version, so its codebook is there for both.
+    const two = [items[0], withVersion(items[1], books[0].version)];
+    const both = packFiles(ask(two, { codes: new Map([[two[0].id, codes.get(two[0].id)!], [two[1].id, { why: "changed" as const }]]) }));
+    expect(JSON.parse(file(both, "results/02/settings.json")).codebook).toEqual({ version: books[0].version, file: books[0].file, when_calculated: books[0].version });
+    expect(page(both).body.textContent).not.toContain("The codebook itself is not in this pack");
+    expect(file(both, books[0].file)).toMatch(/\r\nAge,.*,01 02\r\n/);
   });
 
   it("compares two versions only where they describe the same file", () => {
@@ -291,6 +297,15 @@ describe("a pack of evidence", () => {
     expect(book(false)).toContain("1 = Governorate 1; 2 = Governorate 2");
     expect(book(false)).not.toMatch(/Mirfat|Zahraa|Family \d/);
     for (const text of ["Mirfat 40", "Zahraa 9", "Family 3"]) expect(book(true)).toContain(text);
+    // A result that uses such a column does not make its names less personal, and neither does a teacher with many pupils.
+    const uses = (key: string, request: object = {}) => {
+      const other = item("correlation", { made: made({}, { variables: [key], ...request }) });
+      const codes = new Map([[other.id, ran(other, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]]);
+      return packFiles(ask([other], { codes })).find((f) => f.name.startsWith("codebook/"))!.text;
+    };
+    expect(uses("V1")).not.toContain("Mirfat");
+    expect(uses("V2")).toContain("1 = Governorate 1");
+    expect(uses("V3", { analysis: "nested", group: "V2" })).not.toContain("Governorate");
   });
 
   it("lists every result, and why one has no code", () => {

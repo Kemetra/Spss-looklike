@@ -116,7 +116,7 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, pla
         `<section id="r${r.n}"><h3>${plain(name(r))}: ${said(r.title)}</h3>`,
         "why" in r.code ? p(`${t.noCode}. ${why[r.code.why]}`) : "",
         r.plan && r.plan.differences.length > 0 ? `<p><strong>${plain(t.besidePlan)}</strong>: ${plain(r.plan.state)}</p>${list(r.plan.differences.map(said))}` : "",
-        "why" in r.code ? (r.codebook ? p(t.codebookOnly(r.codebook)) : "") : r.codebookThen && r.codebook && r.codebookThen !== r.codebook ? p(t.codebookOther(r.codebookThen, r.codebook)) : "",
+        r.codebook && codebooks.every((b) => b.version !== r.codebook) ? p(t.codebookOnly(r.codebook)) : r.codebookThen && r.codebook && r.codebookThen !== r.codebook ? p(t.codebookOther(r.codebookThen, r.codebook)) : "",
         r.cautions.length > 0 ? `<p><strong>${plain(t.cautions)}</strong></p>${list(r.cautions.map(said))}` : "",
         r.report.tables.length > 0 ? `<details><summary>${plain(t.tablesOf(r.report.tables.length))}</summary>${r.report.tables.map((x) => resultTable(x, locale)).join("")}</details>` : "",
         "</section>",

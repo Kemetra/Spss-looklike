@@ -36,3 +36,11 @@ it("loses only what is about a column that is gone, and names it", async () => {
   expect(lost[0].isSettled(preparation)).toBe(false);
   expect(lost[0].isSettled({ ...preparation, meanings: [gone] })).toBe(true);
 });
+
+it("puts all meanings back in one step when another decision no longer fits", async () => {
+  const { preparation, lost } = await replay(FILE, { ...NO_PREPARATION, missing: [{ column: "V9", value: 99 }], meanings });
+  // All together, then the decision that does not fit, then the two meanings.
+  expect(asked).toHaveLength(3);
+  expect(preparation.meanings).toEqual(meanings);
+  expect(lost.map((s) => s.what)).toEqual(["missing"]);
+});

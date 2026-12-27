@@ -49,12 +49,14 @@ describe("the codebook of a study", () => {
     expect(open({})).toEqual(["code"]);
     expect(open({ "V3:99": false })).toEqual([]);
     expect(find(codebookOf(data, { ...preparation, missing: [] }, { "V3:99": true, "V3:98": false }), "age").noAnswer).toEqual([99]);
+    // A number among the differences of two people is not an answer to the question.
+    expect(find(codebookOf(data, { ...preparation, missing: [] }, { "V3a:99": true, "V3d:57": true }), "age").noAnswer).toEqual([99]);
   });
 
   it("does not take a name with a number in it for a meaning, nor every number in a meaning for a name", () => {
     const column = (name: string, description: string | null = null) => ({ key: "V1", name, description, kind: "numeric", valid: 60, missing: 0, distinct: 3, categorical: true, labelled: false, suspectCodes: [99], origin: null, answers: [1, 2, 3].map((value) => ({ value, text: String(value), count: 20 })) }) as unknown as DataColumn;
     const open = (c: DataColumn, asked = said) => openIn(codebookOf({ columns: [c] }, NO_PREPARATION).columns[0], c, asked);
-    for (const name of ["Q7", "Q 7", "Q7 (2)", "Question 3", "سؤال 3", "العمر"]) expect(open(column(name)), name).toContain("meaning");
+    for (const name of ["Q7", "Q 7", "Q7 (2)", "Question 3", "سؤال 3", "العمر", "WRK_SAT", "hsc_grd", "Q7-work-place"]) expect(open(column(name)), name).toContain("meaning");
     for (const name of ["Age of the parent", "عمر الأب", "How old are you?"]) expect(open(column(name)), name).not.toContain("meaning");
     for (const text of ["Question 1 of part 2, asked 3 times", "Rated 1 to 3", "1 = public, 2 = private"]) expect(open(column("Q7", text)), text).toContain("names");
     for (const text of ["1 = public, 2 = private, 3 = other", "Sector: public (1), private (2), other (3)", "public 1, private 2, other 3", "١ حكومي، ٢ خاص، ٣ غير ذلك", "1- low 2- middle 3- high"]) expect(open(column("Q7", text)), text).not.toContain("names");
@@ -69,6 +71,11 @@ describe("the codebook of a study", () => {
     const columns = [{ ...base, key: "V4", name: "What would you change?", kind: "text" }, { ...base, key: "T4x1", name: "Time", kind: "text", origin: { type: "theme", from: "V4", second: false, read: 9, unread: 0 } }] as unknown as DataColumn[];
     const [question, theme] = codebookOf({ columns }, NO_PREPARATION).columns;
     expect([question.holds, theme.holds]).toEqual(["words", "numbers"]);
+    // What a second reader found is in a column that the app names in the language of the screen.
+    const second = (name: string) => codebookOf({ columns: [columns[0], { ...columns[1], key: "U4x1", name, origin: { type: "theme", from: "V4", second: true, read: 9, unread: 0 } }] }, { ...NO_PREPARATION, themes: [{ column: "V4", codes: [{ id: 1, name: "Time" }], answers: {}, second: {} }] });
+    const [english, arabic] = [second("Time (second reader)"), second("Time (القارئ الثاني)")];
+    expect(english.version).toBe(arabic.version);
+    expect(differencesIn(english, arabic)).toEqual([]);
     expect(usedBy(new Set(["T4x1"]), NO_PREPARATION).has("V4")).toBe(true);
   });
 
@@ -130,7 +137,7 @@ describe("the codebook of a study", () => {
     same(data.columns.map((c) => (c.origin?.type === "score" ? { ...c, origin: { ...c.origin, items: [...c.origin.items].reverse() } } : c)), { axes: [{ ...axis, items: back, reversed: [...axis.reversed].reverse() }] });
     // The names that the app gives to columns of its own are in the language of the screen.
     const inArabic = data.columns.map((c) => ({ ...c, name: c.name.replace("(number)", "(رقم)").replace("(reversed)", "(معكوسة)") }));
-    expect(codebookOf({ columns: inArabic }, preparation).version).toBe(version);
+    same(inArabic);
   });
 
   it("tells pairs, times and places apart", () => {

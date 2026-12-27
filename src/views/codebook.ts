@@ -2,7 +2,9 @@ import type { DataColumn, DatasetSummary, Preparation, Rows } from "../types/dat
 
 /** How the app made a column from others, which are called by name. */
 export type MadeFrom =
-  | { how: "coded" | "theme"; from: string }
+  | { how: "coded"; from: string }
+  /** `theme`: what the person called it. */
+  | { how: "theme"; from: string; theme: string; second: boolean }
   /** Every answer counts as `sum` minus itself. */
   | { how: "reversed"; from: string; sum: number }
   | { how: "score" | "total"; items: string[]; turned: string[]; min: number; max: number; minAnswered: number };
@@ -108,11 +110,16 @@ function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Recor
   const codes = new Map<string, Set<number>>();
   const isCode = (key: string, value: number) => codes.set(fileKey(key), (codes.get(fileKey(key)) ?? new Set()).add(value));
   preparation.missing.forEach((m) => isCode(m.column, m.value));
-  for (const [id, yes] of Object.entries(noAnswer)) if (yes) isCode(id.split(":")[0], Number(id.slice(id.indexOf(":") + 1)));
+  // A far number among the differences of two people is no answer to the question itself.
+  for (const [id, yes] of Object.entries(noAnswer)) if (yes && !/^\w+[dg]:/.test(id)) isCode(id.split(":")[0], Number(id.slice(id.indexOf(":") + 1)));
 
   const madeOf = ({ key, origin }: DataColumn): MadeFrom | null => {
     if (!origin || origin.type === "pair" || origin.type === "difference") return null;
-    if (origin.type === "coded" || origin.type === "theme") return { how: origin.type, from: nameOf(origin.from) };
+    if (origin.type === "coded") return { how: "coded", from: nameOf(origin.from) };
+    if (origin.type === "theme") {
+      const code = preparation.themes?.find((s) => s.column === origin.from)?.codes.find((x) => key.endsWith(`x${x.id}`));
+      return { how: "theme", from: nameOf(origin.from), theme: code?.name ?? nameOf(key), second: origin.second };
+    }
     if (origin.type === "reversed") return { how: "reversed", from: answered(origin.from), sum: origin.min + origin.max };
     const items = origin.items.map((k) => (origin.total ? nameOf(k) : answered(k)));
     const turned = origin.total ? [] : (preparation.axes.find((a) => a.key === key)?.reversed ?? []).map(answered);
@@ -152,10 +159,10 @@ function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Recor
     };
   });
   // The place of a column, and the order in which things were decided, say nothing about what they mean. The app names
-  // a turned column after the one it comes from, in the language of the screen, so that name says nothing new either.
+  // a column that it made from another one in the language of the screen, so that name says nothing new either.
   const text = book.map(({ key: _, ...d }) => ({
     ...d,
-    name: d.made && "from" in d.made && d.made.how !== "theme" ? "" : d.name,
+    name: d.made && "from" in d.made ? "" : d.name,
     names: inOrder(d.names),
     rewritten: inOrder(d.rewritten.map((r) => ({ ...r, texts: inOrder(r.texts) }))),
     axes: inOrder(d.axes),
@@ -170,8 +177,8 @@ export function usedBy(keys: Set<string>, { axes }: Preparation): Set<string> {
   return new Set([...keys].flatMap((k) => [k.replace(PERSON, ""), fileKey(k)]).concat(turned));
 }
 
-/** Whether a name says something to a reader, as "Age of the parent" does. "Q7", "Q 7", "Q7 (2)" and "Question 3" do not. */
-export const saysSomething = (name: string) => (name.match(/[\p{L}\p{M}]{2,}/gu)?.length ?? 0) > 1;
+/** Whether a name says something to a reader, as "Age of the parent" does. "Q7", "Q 7", "Q7 (2)", "Question 3" and "WRK_SAT" do not. */
+export const saysSomething = (name: string) => name.split(/\s+/).filter((word) => /[\p{L}\p{M}]{2,}/u.test(word)).length > 1;
 /** A number with what it stands for: "1 = public", "public (1)", "public: 1", "1- public". */
 const NAMED = /(-?\d+(?:\.\d+)?)\s*(?:[=:)–—-]|means?\s|is\s|تعني|يعني|معناه)|[=:(]\s*(-?\d+(?:\.\d+)?)/g;
 /** The same in a list: "1 public, 2 private" or "public 1, private 2". */
@@ -205,10 +212,13 @@ export function openIn(d: Definition, column: DataColumn, { noAnswer, roles }: {
 export type Different = "new" | "gone" | "meaning" | "unit" | "names" | "order" | "rewritten" | "noAnswer" | "axes" | "made" | "role";
 const FACETS = ["meaning", "unit", "names", "order", "rewritten", "noAnswer", "axes", "made", "role"] as const;
 
+/** What a column is known by in two books. The name of one that the app made from another can be in two languages. */
+const knownBy = ({ name, made }: Definition) => (made && "from" in made ? JSON.stringify([made.how, made.from, "theme" in made && [made.theme, made.second]]) : name);
+
 /** The columns that two books describe in different ways, by name. */
 export function differencesIn(before: Codebook, after: Codebook): { name: string; what: Different[] }[] {
-  const old = new Map(before.columns.map((d) => [d.name, d]));
-  const now = new Set(after.columns.map((d) => d.name));
+  const old = new Map(before.columns.map((d) => [knownBy(d), d]));
+  const now = new Set(after.columns.map(knownBy));
   const say = (d: Definition, facet: (typeof FACETS)[number]) => {
     const said = d[facet];
     // Only the answers of a column have an order that says something.
@@ -216,10 +226,10 @@ export function differencesIn(before: Codebook, after: Codebook): { name: string
   };
   return [
     ...after.columns.flatMap((d) => {
-      const was = old.get(d.name);
+      const was = old.get(knownBy(d));
       const what: Different[] = was ? FACETS.filter((f) => say(was, f) !== say(d, f)) : ["new"];
       return what.length > 0 ? [{ name: d.name, what }] : [];
     }),
-    ...before.columns.filter((d) => !now.has(d.name)).map((d) => ({ name: d.name, what: ["gone" as const] })),
+    ...before.columns.filter((d) => !now.has(knownBy(d))).map((d) => ({ name: d.name, what: ["gone" as const] })),
   ];
 }

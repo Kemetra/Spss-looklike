@@ -73,12 +73,12 @@ export function decisionsIn(wanted: Preparation, data: DatasetSummary): Decided[
     })),
     ...(wanted.joined ? [{ what: "pairs" as const, names: [], put: (p: Preparation) => ({ ...p, joined: wanted.joined }), isSettled: (p: Preparation) => Boolean(p.joined) }] : []),
     ...(wanted.design ? [{ what: "design" as const, names: wanted.design.unit ? [nameOf(wanted.design.unit)] : [], put: (p: Preparation) => ({ ...p, design: wanted.design }), isSettled: (p: Preparation) => Boolean(p.design) }] : []),
-    ...(wanted.meanings ?? []).map((m): Decided => ({
-      what: "meaning",
-      names: [nameOf(m.column)],
-      put: (p) => ({ ...p, meanings: [...(p.meanings ?? []), m] }),
-      isSettled: (p) => (p.meanings ?? []).some((x) => x.column === m.column),
-    })),
+    // Many columns can have one, so all that fit are one step, and those of columns that are gone another.
+    ...[true, false].flatMap((isThere): Decided[] => {
+      const about = (wanted.meanings ?? []).filter((m) => data.columns.some((c) => c.key === m.column) === isThere);
+      const others = (p: Preparation) => about.filter((m) => !(p.meanings ?? []).some((x) => x.column === m.column));
+      return about.length > 0 ? [{ what: "meaning", names: about.map((m) => nameOf(m.column)), put: (p) => ({ ...p, meanings: [...(p.meanings ?? []), ...others(p)] }), isSettled: (p) => others(p).length === 0 }] : [];
+    }),
   ];
 }
 
