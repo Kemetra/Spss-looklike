@@ -88,7 +88,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           PYTHON: python
-        run: node e2e/windows/on_linux.cjs "$RUNNER_TEMP/pages/windows-journey"
+        # The journey has a home folder of its own, and Playwright would look for its browser there.
+        run: PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" node e2e/windows/on_linux.cjs "$RUNNER_TEMP/pages/windows-journey"
 
       - uses: actions/upload-artifact@v4
         if: failure()
