@@ -56,6 +56,7 @@ pub mod service;
 pub mod spss_file;
 pub mod spss_trial;
 pub mod spv_file;
+pub mod study_pack;
 pub mod table_file;
 mod table_heads;
 mod table_shape;

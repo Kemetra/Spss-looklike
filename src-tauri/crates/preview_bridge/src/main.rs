@@ -427,6 +427,30 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
+        "find_study_files" => {
+            let files: Vec<thesis_studio_core::study_pack::Sought> =
+                serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
+                    .map_err(|e| e.to_string())?;
+            let beside = args.get("beside").and_then(Value::as_str).map(Path::new);
+            serde_json::to_value(thesis_studio_core::study_pack::find(&files, beside))
+                .map_err(|e| e.to_string())
+        }
+        "save_study_pack" => {
+            let given = |name: &str| args.get(name).cloned().ok_or(format!("Missing {name}"));
+            let files: Vec<thesis_studio_core::study_pack::DataFile> =
+                serde_json::from_value(given("files")?).map_err(|e| e.to_string())?;
+            let about = serde_json::from_value(given("about")?).map_err(|e| e.to_string())?;
+            let (dest, name) = (req_s("destPath")?, req_s("name")?);
+            let doc = given("doc")?;
+            thesis_studio_core::study_pack::save(Path::new(&dest), &name, doc, &files, about)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
+        "open_study_pack" => {
+            let (path, into) = (req_s("path")?, req_s("into")?);
+            let unpacked = thesis_studio_core::study_pack::open(Path::new(&path), Path::new(&into));
+            serde_json::to_value(unpacked.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,

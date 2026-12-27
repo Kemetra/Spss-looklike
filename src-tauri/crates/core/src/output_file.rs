@@ -25,7 +25,7 @@ const MAX_OBJECTS: usize = 2_000_000;
 const MAX_VALUES: usize = 20_000_000;
 
 /// Whether the text of a file has room in memory once it is read.
-fn has_room(json: &[u8]) -> bool {
+pub(crate) fn has_room(json: &[u8]) -> bool {
     let (mut objects, mut values) = (0, 0);
     let (mut in_text, mut escaped) = (false, false);
     for byte in json {
@@ -134,15 +134,20 @@ pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> 
             "The {what} file name must end in .{ending}"
         )));
     }
-    let bytes = serde_json::to_vec(doc)?;
-    // What could not be opened again is not saved either.
-    if bytes.len() as u64 > MAX_FILE_BYTES || !has_room(&bytes) {
-        return Err(CoreError::data("output_too_large", ""));
-    }
+    let bytes = bytes_of(doc)?;
     if replaces.is_some_and(|last| is_another(path, last)) {
         return Err(CoreError::data("output_changed", ""));
     }
     replace(path, &bytes).map_err(|e| CoreError::data("output_save_failed", e.to_string()))
+}
+
+/// The file as it is written. What could not be opened again is not saved either.
+pub(crate) fn bytes_of(doc: &Value) -> CoreResult<Vec<u8>> {
+    let bytes = serde_json::to_vec(doc)?;
+    match bytes.len() as u64 > MAX_FILE_BYTES || !has_room(&bytes) {
+        true => Err(CoreError::data("output_too_large", "")),
+        false => Ok(bytes),
+    }
 }
 
 /// Whether the file is not the one that was saved at `last`. One that is gone is no other file.
@@ -160,14 +165,23 @@ fn is_another(path: &Path, last: &str) -> bool {
 
 /// Written beside the old file and then moved over it, so a power cut keeps one of the two.
 pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    replace_with(path, |f| f.write_all(bytes))
+}
+
+/// The same for a file that is too large to be held in memory first.
+pub(crate) fn replace_with<E: From<std::io::Error>>(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> Result<(), E>,
+) -> Result<(), E> {
     // Its own short name: a long title and this one together could be more than a disk allows.
     let draft = path.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let written = fs::File::create(&draft).and_then(|mut f| {
-        f.write_all(bytes)?;
-        f.sync_all()
-    });
+    let written = (|| {
+        let mut f = fs::File::create(&draft)?;
+        write(&mut f)?;
+        Ok(f.sync_all()?)
+    })();
     written
-        .and_then(|()| fs::rename(&draft, path))
+        .and_then(|()| Ok(fs::rename(&draft, path)?))
         .inspect(|()| remember(path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&draft);
@@ -175,21 +189,24 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 pub fn open(path: &Path) -> CoreResult<Value> {
+    let doc = read(&read_limited(path)?, path)?;
+    remember(path);
+    Ok(doc)
+}
+
+/// What stands in a file with the name `path`, when it is one of ours and of a version that is known here.
+pub(crate) fn read(bytes: &[u8], path: &Path) -> CoreResult<Value> {
     let unreadable = || CoreError::data("output_unreadable", "");
-    let bytes = read_limited(path)?;
-    if !has_room(&bytes) {
+    if !has_room(bytes) {
         return Err(unreadable());
     }
-    let doc: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
+    let doc: Value = serde_json::from_slice(bytes).map_err(|_| unreadable())?;
     let (format, version) = kind_of(path);
     if doc["format"] != format {
         return Err(unreadable());
     }
     match doc["v"].as_u64() {
-        Some(v) if (1..=version).contains(&v) => {
-            remember(path);
-            Ok(doc)
-        }
+        Some(v) if (1..=version).contains(&v) => Ok(doc),
         Some(v) if v > version => Err(CoreError::data("output_newer", "")),
         _ => Err(unreadable()),
     }

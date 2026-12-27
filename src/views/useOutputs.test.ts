@@ -659,6 +659,21 @@ it("moves the results along when their data were found in another place", async 
   expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
 });
 
+it("moves a file with all its data and results, whatever they were read with, and leaves the others", async () => {
+  const o = await started();
+  const other = { ...work, source: { type: "file", path: "/other.csv" } } as SavedSession;
+  act(() => void o.current.changeShelf((s) => parked(parked(s, work), other), true));
+  act(() => void o.current.add(answer("A"), "beside", made));
+  act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
+  act(() => void o.current.add(answer("C"), "beside", { ...made, work: other }));
+  act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+  const places = (works: (SavedSession | undefined)[]) => works.map((w) => w?.source.type === "file" && w.source.path);
+  expect(places(o.current.items.map((i) => (i.kind === "analysis" ? i.made?.work : undefined)))).toEqual(["/new/f.csv", "/new/f.csv", "/other.csv"]);
+  expect(places(o.current.shelf.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
+  // The file for another computer holds the same.
+  expect(places(o.current.asFile().data!.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
+});
+
 it("gives results the place of a newer file, with the numbers and contents that they had", async () => {
   const o = await started();
   act(() => void o.current.add(answer("A"), "beside", made));

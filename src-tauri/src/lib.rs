@@ -28,6 +28,7 @@ use thesis_studio_core::responses::{Added, Addition, Followed, Look as Responses
 use thesis_studio_core::spss_file::SpssSaved;
 use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
 use thesis_studio_core::spv_file::SpssOutput;
+use thesis_studio_core::study_pack::{self, DataFile, Found, Sought, Unpacked};
 use thesis_studio_core::table_file::{DatasetLook, Reading};
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
@@ -887,6 +888,31 @@ fn save_evidence_pack(
     evidence_pack::save(std::path::Path::new(&dest_path), &files, &locale).map_err(Into::into)
 }
 
+/// Where the data files of a thesis are: in their places, or in the folder `beside`.
+#[tauri::command(async)]
+fn find_study_files(files: Vec<Sought>, beside: Option<String>) -> Vec<Found> {
+    study_pack::find(&files, beside.as_deref().map(std::path::Path::new))
+}
+
+/// The whole study in one file, for another computer.
+#[tauri::command(async)]
+fn save_study_pack(
+    dest_path: String,
+    name: String,
+    doc: serde_json::Value,
+    files: Vec<DataFile>,
+    about: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let dest = std::path::Path::new(&dest_path);
+    study_pack::save(dest, &name, doc, &files, about).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_study_pack(path: String, into: String) -> Result<Unpacked, String> {
+    use std::path::Path;
+    study_pack::open(Path::new(&path), Path::new(&into)).map_err(Into::into)
+}
+
 #[tauri::command(async)]
 fn save_dataset(
     state: State<'_, AppState>,
@@ -1191,6 +1217,9 @@ pub fn run() {
             r_code,
             save_r_code,
             save_evidence_pack,
+            find_study_files,
+            save_study_pack,
+            open_study_pack,
             export_reports,
             export_slides,
             compare_versions,

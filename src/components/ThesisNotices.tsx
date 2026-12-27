@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
+import { moveText } from "../i18n/moveStudy";
 import { thesesText } from "../i18n/theses";
 import { useNotKept } from "../keep";
 import type { useTheses } from "../views/useTheses";
 import "../styles/ease.css";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { MoveStudy } from "./MoveStudy";
 import { usePassing } from "./usePassing";
 import { SavedFiles } from "./SavedFiles";
 
@@ -16,7 +18,7 @@ const PASSES = 12000;
 const PASSES_WITH_FILES = 30000;
 
 /** What came of the last move between theses, and the question before one. They stand on every page, because a file can be dropped on any. */
-export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void }> = ({ theses, error, onFindData }) => {
+export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void; /** Calculates these results again, to compare them. */ onCheck: (ids: string[]) => void }> = ({ theses, error, onFindData, onCheck }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
@@ -29,7 +31,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [notice]);
   // Good news needs no answer, and would stand over the page. Everything else waits for the person.
-  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing;
+  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing && !notice.missing && !notice.check;
   usePassing(box, passing && notice, notice?.files ? PASSES_WITH_FILES : PASSES, () => setNotice(null));
   return (
     <>
@@ -42,15 +44,21 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
         </div>
       )}
       {notice && !(notice.failed && error === null) && (
-        <div ref={box} className={`callout ${wrong ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
+        <div ref={box} className={`callout ${wrong ? "callout-err" : notice.dataMissing || notice.missing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
           <div>
-            {notice.files ? <SavedFiles files={notice.files} announced>{notice.lines.length > 0 ? notice.lines.map((line) => line(t)).join(" ") : undefined}</SavedFiles> : notice.lines.map((line, i) => <p key={i}>{line(t)}</p>)}
+            {notice.files ? <SavedFiles files={notice.files} announced>{notice.lines.length > 0 ? notice.lines.map((line) => line(t, locale)).join(" ") : undefined}</SavedFiles> : notice.lines.map((line, i) => <p key={i}>{line(t, locale)}</p>)}
             {notice.failed && <p>{explainOutputError(error, locale)}</p>}
-            {notice.dataMissing && <p>{t.dataMissing}</p>}
+            {notice.dataMissing && !notice.missing && <p>{t.dataMissing}</p>}
+            {notice.missing && <p>{moveText[locale].missing(notice.missing)}</p>}
           </div>
           {notice.dataMissing && (
             <button type="button" className="btn btn-sm" onClick={() => { setNotice(null); onFindData(); }}>
               {t.findData}
+            </button>
+          )}
+          {notice.check && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => { setNotice(null); onCheck(notice.check ?? []); }}>
+              {moveText[locale].check}
             </button>
           )}
           {notice.failed === "save" && (
@@ -63,6 +71,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
           </button>
         </div>
       )}
+      {theses.moving && <MoveStudy study={theses.moving} name={theses.name} first={theses.packName} onClose={theses.stopMoving} onDone={theses.packed} />}
       <ConfirmDialog
         open={theses.asking}
         title={theses.elsewhere ? t.goneTitle : t.askTitle}

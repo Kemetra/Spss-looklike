@@ -111,7 +111,10 @@ const WorkspaceApp: React.FC = () => {
     onShelf: outputs.changeShelf,
     knows,
     thesis: outputs.path,
-    onMoved: outputs.moveData,
+    onMoved: (from, to, sha256) => {
+      outputs.moveData(from, to, sha256);
+      void theses.foundAt(to);
+    },
     onNewer: outputs.moveWork,
     onLeft: outputs.forgetGlance,
   });
@@ -451,6 +454,7 @@ const WorkspaceApp: React.FC = () => {
   const openFile = (path: string) => {
     const kind = droppedAs(path);
     if (kind === "thesis") theses.open(path);
+    else if (kind === "study") void theses.arrive(path);
     else if (kind === "spss") {
       showOutputs();
       outputs.addSpss(path);
@@ -571,6 +575,7 @@ const WorkspaceApp: React.FC = () => {
           theses={theses}
           error={outputs.error}
           onFindData={() => openMenu("analyse")}
+          onCheck={(ids) => again(outputs.items.filter(isStep).filter((i) => ids.includes(i.id)))}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (

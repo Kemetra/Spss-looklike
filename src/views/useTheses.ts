@@ -1,19 +1,24 @@
-import { useMemo, useState } from "react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { useMemo, useRef, useState } from "react";
+import { STUDY_PACK, api, pickDirectoryDialog, pickSaveFileDialog } from "../api/client";
+import type { TakenAlong } from "../components/MoveStudy";
 import { whyNotOpened } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
+import { explainMove, moveText } from "../i18n/moveStudy";
 import { explainOutputError } from "../i18n/outputs";
+import { shortVersion } from "../i18n/rSetup";
 import { thesesText, type ThesesText } from "../i18n/theses";
 import { rememberThesis, samePlace, thesisName } from "../recentTheses";
 import { hasNewWork, openEntry, parked } from "./dataShelf";
 import { sameState } from "./history";
 import type { OutputFile } from "./outputs";
+import { isStep } from "./repeat";
+import { asKnown, environmentOf, filesOf, goneOf } from "./studyMove";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
 const EXTENSION = "tsout";
 /** Kept as a question to the texts, so it follows a change of the language. */
-type Line = (t: ThesesText) => string;
+type Line = (t: ThesesText, locale: "ar" | "en") => string;
 
 /** What the app says above every page until the person closes it. */
 export interface Notice {
@@ -21,6 +26,10 @@ export interface Notice {
   /** The lines are about these files, which were just saved. */
   files?: string[];
   dataMissing?: boolean;
+  /** Data files that are not in their place, when the open one is not the only one. */
+  missing?: string[];
+  /** Results that can be calculated again here, to see whether they come out the same. */
+  check?: string[];
   warn?: boolean;
   /** Something did not work, and the lines say what. */
   wrong?: boolean;
@@ -93,14 +102,60 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   }, [snapshot, offer, own, items, shelf]);
   const unsaved = outputs.unsaved || (path !== null && moved);
 
-  const show = (file: string, before: Line[]) => async () => {
-    // When the file cannot be read, the open thesis stays.
-    const opened = await outputs.openFrom(file);
-    if (opened === undefined) return setNotice({ lines: before, failed: "open" });
-    onSwitched();
-    const { work, id } = opened;
-    const found = work ? await analysis.continueWith(work, id) : (analysis.close(), true);
-    setNotice({ lines: [...before, (t) => t.opened(thesisName(file))], dataMissing: !found });
+  /** Goes through all data files of the thesis, and gives those that lie beside `file` their new place. */
+  const lookBeside = async (file: string) => {
+    const files = filesOf(outputs.asFile()).filter((f) => !f.far);
+    const found = files.length > 0 ? await api.findStudyFiles(files.map(asKnown), file.replace(/[^\\/]+$/, "")).catch(() => []) : [];
+    const beside = files.filter((f, i) => {
+      const { state, path: to } = found[i] ?? {};
+      if (state !== "beside" || !to) return false;
+      outputs.movePlace(f.paths[0], to);
+      return true;
+    });
+    return { beside: beside.map((f) => f.name), gone: goneOf(files, found), lost: files.filter((_, i) => found[i]?.state === "gone").flatMap((f) => f.paths) };
+  };
+  /** Opening a thesis looks for all its files by itself. */
+  const opening = useRef(false);
+  /** The person showed where a file is. The others may lie there too. */
+  const foundAt = async (file: string) => {
+    if (opening.current) return;
+    const { beside } = await lookBeside(file);
+    if (beside.length > 0) setNotice({ lines: [(_, l) => moveText[l].beside(beside)] });
+  };
+
+  const show = (file: string, before: Line[], arrived = false) => async () => {
+    opening.current = true;
+    try {
+      // When the file cannot be read, the open thesis stays.
+      const opened = await outputs.openFrom(file);
+      if (opened === undefined) return setNotice({ lines: before, failed: "open" });
+      onSwitched();
+      const { work, id } = opened;
+      const found = work ? await analysis.continueWith(work, id) : (analysis.close(), true);
+      const { beside, gone, lost } = await lookBeside(file);
+      const lines: Line[] = [...before, ...(arrived ? [] : [(t: ThesesText) => t.opened(thesisName(file))])];
+      if (beside.length > 0) lines.push((_, l) => moveText[l].beside(beside));
+      const alone = !found && gone.length === 1;
+      const notice: Notice = { lines, dataMissing: !found, ...(gone.length > 0 && !alone && { missing: gone }) };
+      setNotice(arrived ? { ...notice, ...(await compared(lines, lost)) } : notice);
+    } finally {
+      opening.current = false;
+    }
+  };
+  /** What the person should know before they calculate on another computer than the first one. */
+  const compared = async (lines: Line[], lost: string[]): Promise<Pick<Notice, "lines" | "check">> => {
+    const { items } = outputs.asFile();
+    const steps = items.filter(isStep);
+    const able = steps.filter(({ made: { work: { source } } }) => source.type === "sample" || !lost.includes(source.path));
+    // Without the data nothing can be calculated, whatever this computer has.
+    if (able.length === 0) return { lines };
+    const runtime = await api.getRuntimeSnapshot().catch(() => null);
+    const { r, here, newer } = environmentOf(steps, runtime?.rAvailable ? shortVersion(runtime.rVersion) : null);
+    const about: Line = (_, l) => {
+      const t = moveText[l];
+      return newer ? t.newer : here === null ? t.noR : r.length > 0 ? t.otherR(r.join(l === "ar" ? " و" : " and "), here) : t.sameR(here);
+    };
+    return { lines: [...lines, about], ...(here !== null && !newer && { check: able.map((i) => i.id) }) };
   };
   const empty = (before: Line[]) => async () => {
     outputs.startEmpty();
@@ -130,6 +185,32 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     if (unsaved) setAsked({ next: show(file, []), elsewhere: false });
     else await show(file, [])();
   };
+  /** A study from another computer. The app compares it with its list and puts it in a new folder. Nothing in it runs. */
+  const arrive = (file: string) =>
+    leave((before) => async () => {
+      const into = await pickDirectoryDialog(moveText[locale].into);
+      if (!into) return setNotice(before.length > 0 ? { lines: before } : null);
+      setNotice({ lines: [...before, (_, l) => moveText[l].opening] });
+      try {
+        const { thesis, folder } = await api.openStudyPack(file, into);
+        await show(thesis, [...before, (_, l) => moveText[l].arrived(thesisName(thesis), folder)], true)();
+      } catch (e) {
+        setNotice({ lines: [...before, (_, l) => explainMove(e, l)], wrong: true });
+      }
+    });
+  /** The thesis as it is now, while the person chooses which data files go along to another computer. */
+  const [moving, setMoving] = useState<OutputFile | null>(null);
+  const startMoving = () => {
+    setNotice(null);
+    const { work } = workOf(true);
+    setMoving(outputs.asFile(work, analysis.park().open));
+  };
+  const packed = ({ dest, files, left }: TakenAlong) => {
+    setMoving(null);
+    const name = dest.split(/[\\/]/).pop() ?? dest;
+    setNotice({ lines: [(_, l) => moveText[l].made(name, files), ...(left.length > 0 ? [(_: ThesesText, l: "ar" | "en") => moveText[l].left(left)] : [])], files: [dest] });
+  };
+
   /** A second file with everything in it, for another try at the same thesis. This one and the open one stay as they are. */
   const duplicate = async (from: string) => {
     const dest = await pickSaveFileDialog(t.copyIt, copyOf(from), EXTENSION, t.fileKind);
@@ -161,5 +242,5 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     await now.next();
   };
 
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, showFile, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, arrive, foundAt, moving, startMoving, stopMoving: () => setMoving(null), packName: `${path?.replace(/\.tsout$/i, "") ?? suggested}.${STUDY_PACK}`, packed, start, showFile, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

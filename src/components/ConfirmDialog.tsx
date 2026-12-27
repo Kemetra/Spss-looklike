@@ -9,6 +9,8 @@ export const ConfirmDialog: React.FC<{
   cancelLabel?: string;
   tone?: "primary" | "danger";
   requireAckLabel?: string;
+  /** Not to be confirmed yet, or being done at this moment. */
+  busy?: boolean;
   children?: React.ReactNode;
   /** A third way, between the two. */
   other?: { label: string; onChoose: () => void };
@@ -22,6 +24,7 @@ export const ConfirmDialog: React.FC<{
   cancelLabel,
   tone = "primary",
   requireAckLabel,
+  busy = false,
   children,
   other,
   onConfirm,
@@ -69,7 +72,7 @@ export const ConfirmDialog: React.FC<{
 
   if (!open) return null;
 
-  const canConfirm = !requireAckLabel || acked;
+  const canConfirm = !busy && (!requireAckLabel || acked);
 
   return (
     <div

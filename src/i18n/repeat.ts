@@ -1,3 +1,5 @@
+import { isolated } from "./direction";
+
 /** Texts for repeating the entries of the output list on another data file. */
 /** What to do when another file was collected in another way. */
 const other = "If it was collected in another way, open it and say so at the top of “Prepare the questionnaire”.";
@@ -51,6 +53,7 @@ const en = {
   again: "Try it again",
   goOn: "Go on",
   skip: "Leave it out and go on",
+  next: (file: string) => `Go on with the results of “${isolated(file, "en")}”`,
   toData: "Look at the answers",
   toDataHint: "Mend them there, then come back and try again.",
   toChapter: "To the results chapter",
@@ -141,6 +144,7 @@ const ar: typeof en = {
   again: "حاول مرة أخرى",
   goOn: "أكمل",
   skip: "اتركها وأكمل الباقي",
+  next: (file) => `أكمل بنتائج «${isolated(file, "ar")}»`,
   toData: "راجع الإجابات",
   toDataHint: "صحّحها هناك، ثم ارجع وحاول مرة أخرى.",
   toChapter: "إلى فصل النتائج",
