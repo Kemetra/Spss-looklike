@@ -24,18 +24,18 @@ usual_aov <- function() {
 }
 usual_mw <- function() {
   d <- cc("i1", "g2"); of_groups("mw", d$i1, d$g2, TRUE); w <- wilcox.test(i1 ~ g2, d, exact = FALSE, correct = FALSE); n <- table(d$g2); test <- function(how) coin::wilcox_test(i1 ~ g2, d, distribution = how)
-  put("mw", "mann_whitney", "mann_whitney", u = min(w$statistic, prod(n) - w$statistic), z = -abs(as.numeric(coin::statistic(test("asymptotic")))), p = w$p.value); put("mw", "effect_size", "rank_biserial", value = effectsize::rank_biserial(i1 ~ g2, data = d, ci = NULL)$r_rank_biserial)
+  put("mw", "mann_whitney", "mann_whitney", u = min(w$statistic, prod(n) - w$statistic), z = -abs(as.numeric(coin::statistic(test("asymptotic")))), p = w$p.value); put("mw", "effect_size", "rank_biserial", value = effectsize::rank_biserial(i1 ~ g2, data = d, ci = NULL)$r_rank_biserial); two <- split(d$i1, d$g2); put_low_high("mw", "effect_size", "rank_biserial", ends_of_two(two[[1]], two[[2]]))
   if (min(n) <= 50 && sum(n) <= 50) put("mw", "mann_whitney", "mann_whitney", p_exact = as.numeric(coin::pvalue(test("exact"))))
 }
 usual_kw <- function() {
-  d <- cc("i1", "g3"); of_groups("kw", d$i1, d$g3, TRUE); w <- kruskal.test(i1 ~ g3, d); put("kw", "kruskal", "kruskal", h = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put("kw", "effect_size", "epsilon_squared", value = effectsize::rank_epsilon_squared(i1 ~ g3, data = d, ci = NULL)$rank_epsilon_squared)
+  d <- cc("i1", "g3"); of_groups("kw", d$i1, d$g3, TRUE); w <- kruskal.test(i1 ~ g3, d); put("kw", "kruskal", "kruskal", h = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put("kw", "effect_size", "epsilon_squared", value = effectsize::rank_epsilon_squared(i1 ~ g3, data = d, ci = NULL)$rank_epsilon_squared); a <- anova(lm(rank(i1) ~ g3, d)); put_low_high("kw", "effect_size", "epsilon_squared", ends_of_eta(a[1, 4], a[1, 1], a[2, 1]))
   n <- nrow(d); r <- rank(d$i1); s <- table(d$i1); S2 <- n * (n + 1) / 12 - sum(s^3 - s) / (12 * (n - 1)); all <- two_of_levels(d$g3); R <- tapply(r, d$g3, mean); size <- table(d$g3)
   gap <- vapply(all, function(x) R[[x$a]] - R[[x$b]], 0); z <- gap / vapply(all, function(x) sqrt(S2 * (1 / size[[x$a]] + 1 / size[[x$b]])), 0); p <- 2 * pnorm(-abs(z)); for (i in seq_along(all)) put("kw", "dunn", all[[i]]$row, rank_diff = gap[i], z = z[i], p = p[i], p_holm = holm(p)[i], p_bonferroni = bonf(p)[i])
 }
 usual_chi <- function() for (case in c("chi", "chi2")) {
   d <- if (case == "chi") cc("o", "g3") else cc("b", "g2"); T <- table(d); w <- chisq.test(T, correct = FALSE); n <- sum(T)
   for (i in rownames(T)) { for (j in colnames(T)) put(case, "crosstab", i, setNames(c(T[i, j], 100 * prop.table(T, 1)[i, j]), paste0(c("count|", "percent|"), j))); put(case, "expected_counts", i, w$expected[i, ]); put(case, "crosstab", i, n = sum(T[i, ])); if (case == "chi") put(case, "residuals", i, w$stdres[i, ]) }
-  put(case, "chi_square", "pearson_chi2", chi2 = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put(case, "effect_size", "cramer_v", value = effectsize::cramers_v(T, adjust = FALSE, ci = NULL)$Cramers_v)
+  put(case, "chi_square", "pearson_chi2", chi2 = w$statistic[[1]], df = w$parameter[[1]], p = w$p.value); put(case, "effect_size", "cramer_v", value = effectsize::cramers_v(T, adjust = FALSE, ci = NULL)$Cramers_v); z <- effectsize::cramers_v(T, adjust = FALSE, ci = .95, alternative = "two.sided"); far <- pmin(1, sqrt(ends_of_chi(w$statistic[[1]], w$parameter[[1]]) / (n * (min(dim(T)) - 1)))); put_ends(case, "effect_size/cramer_v/ci_", if (far[2] == 0) c(NA, NA) else c(far[1], max(far[2], z$Cramers_v)), z)
   if (all(dim(T) == 2)) { y <- suppressWarnings(chisq.test(T)); put(case, "chi_square", "continuity", chi2 = y$statistic[[1]], df = 1, p = y$p.value); x <- w$statistic[[1]] * (n - 1) / n; put(case, "chi_square", "n_minus_1", chi2 = x, df = 1, p = pchisq(x, 1, lower.tail = FALSE)); put(case, "chi_square", "fisher", p = fisher.test(T)$p.value)
     # Newcombe's interval from the two intervals of Wilson.
     s <- T[, 2]; N <- rowSums(T); ci <- lapply(1:2, function(i) prop.test(s[i], N[i], correct = FALSE)$conf.int); q <- s / N; gap <- q[[1]] - q[[2]]
@@ -86,7 +86,7 @@ usual_factorial <- function() for (case in c("two", "anc")) {
   put(case, "factorial_fit", "model", r2 = summary(m)$r.squared, adj_r2 = summary(m)$adj.r.squared); df <- m$df.residual
   for (v in setdiff(rownames(a), "Residuals")) {
     row <- switch(v, `(Intercept)` = "intercept", `g3:g2` = "g3|g2", v); put(case, "between_effects", row, df = a[v, 2], f = robust[v, "F"], p = robust[v, "Pr(>F)"])
-    if (identical(V, vcov(m))) put(case, "between_effects", row, ss = a[v, 1], ms = a[v, 1] / a[v, 2], partial_eta2 = a[v, 1] / (a[v, 1] + deviance(m)))
+    if (identical(V, vcov(m))) put(case, "between_effects", row, ss = a[v, 1], ms = a[v, 1] / a[v, 2], partial_eta2 = a[v, 1] / (a[v, 1] + deviance(m)), setNames(ends_of_eta(a[v, "F value"], a[v, 2], df), c("effect_low", "effect_high")))
   }
   g <- if (case == "two") interaction(d$g3, d$g2) else d$g3; e <- if (case == "two") d$y else resid(m); l <- if (case == "two") leveneTest(d$y, g, center = mean) else { u <- abs(e); x <- anova(lm(u ~ g)); data.frame(x[, 1], x[, 4], x[, 5]) }; if (all(table(g) > 1)) put(case, "factorial_levene", "levene", f = l[1, 2], df1 = l[1, 1], df2 = l[2, 1], p = l[1, 3])
   of <- function(v) { e <- emmeans::emmeans(m, v, vcov. = V); w <- summary(e, infer = TRUE); for (i in seq_len(nrow(w))) put(case, "adjusted_means", as.character(w[[v]][i]), ci_low = w$lower.CL[i], ci_high = w$upper.CL[i]); x <- summary(pairs(e), infer = TRUE, adjust = "none"); q <- x$p.value

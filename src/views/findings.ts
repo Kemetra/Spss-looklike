@@ -290,6 +290,17 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     });
     return texts && texts.length > 0 ? { size: ltr(texts.join(", ")) } : {};
   };
+  /** Its interval, for a test that has no difference in the units of the answers. A result saved by an older version may have none. */
+  const sizeRange = () => {
+    const t = find(result, "effect_size");
+    return ci(t, 0, t?.rows[0]?.label.key ?? "value");
+  };
+  /** "ηp² = 0.14, 95% CI [0.03, 0.25]": an effect size in the row of its test. */
+  const sizePart = (name: string, key: string, t: ResultTable | undefined, row: number | string) => {
+    const [value, from, to] = [key, "effect_low", "effect_high"].map((c) => cell(t, row, c));
+    const shown = part(name, key, value);
+    return shown === null || from === null || to === null ? shown : `${shown}, 95% CI [${formatNumber(key, from)}, ${formatNumber(key, to)}]`;
+  };
   const several = (all: { key: string; name: string }[], pairs: PairFound[]) => (all.length > 2 && pairs.length > 0 ? { groups: { all, pairs } } : {});
   const groupsOf = (id: string) => find(result, id)?.rows.filter((r) => r.label.names.length > 0).map((r) => ({ key: r.label.key, name: r.label.names.join(" - ") })) ?? [];
   const byInterval = (t: ResultTable, i: number, low: string, high: string, f: Omit<Parameters<typeof add>[0], "clear" | "stat" | "sign">, size: "b" | "beta" | "r" = "b") => {
@@ -334,9 +345,9 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const many = { key: "groups", names: [outcome, result.group ?? "", ...groups], label: L(`${outcome} by ${result.group}`, `${outcome} حسب ${result.group}`), ...mainSize(), ...several(groupsOf(find(result, "group_stats") ? "group_stats" : "group_ranks"), pairsOf(pairsTable(result))) };
     const [t, welch, ranks, kruskal] = ["t_test", "welch_anova", "mann_whitney", "kruskal"].map((id) => find(result, id));
     if (t) byP(cell(t, 0, "p"), { ...two, sign: signOf(cell(t, 0, "diff")), ...ci(t, 0, "diff", gap) }, part("t", "t", cell(t, 0, "t"), [cell(t, 0, "df")]));
-    if (welch) byP(cell(welch, 0, "p"), { ...many, ...ci(find(result, "effect_size"), 0, "eta_squared") }, part("F", "f", cell(welch, 0, "f"), [cell(welch, 0, "df1"), cell(welch, 0, "df2")]));
-    if (ranks) byP(cell(ranks, 0, "p_exact") ?? cell(ranks, 0, "p"), { ...two, sign: signOf(effect) }, part("U", "u", cell(ranks, 0, "u")), part("Z", "z", cell(ranks, 0, "z")));
-    if (kruskal) byP(cell(kruskal, 0, "p"), many, part("H", "h", cell(kruskal, 0, "h"), [cell(kruskal, 0, "df")]));
+    if (welch) byP(cell(welch, 0, "p"), { ...many, ...sizeRange() }, part("F", "f", cell(welch, 0, "f"), [cell(welch, 0, "df1"), cell(welch, 0, "df2")]));
+    if (ranks) byP(cell(ranks, 0, "p_exact") ?? cell(ranks, 0, "p"), { ...two, sign: signOf(effect), ...sizeRange() }, part("U", "u", cell(ranks, 0, "u")), part("Z", "z", cell(ranks, 0, "z")));
+    if (kruskal) byP(cell(kruskal, 0, "p"), { ...many, ...sizeRange() }, part("H", "h", cell(kruskal, 0, "h"), [cell(kruskal, 0, "df")]));
   }
 
   if (result.analysis === "repeated") {
@@ -348,9 +359,9 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const [paired, anova, wilcoxon, friedman] = ["paired_test", "repeated_anova", "wilcoxon", "friedman"].map((id) => find(result, id));
     if (paired) byP(cell(paired, 0, "p"), { ...two, sign: signOf(cell(paired, 0, "diff")), ...ci(paired, 0, "diff", gap) }, part("t", "t", cell(paired, 0, "t"), [cell(paired, 0, "df")]));
     const gg = "greenhouse_geisser";
-    if (anova) byP(cell(anova, gg, "p"), many, part("F", "f", cell(anova, gg, "f"), [cell(anova, gg, "df1"), cell(anova, gg, "df2")]));
-    if (wilcoxon) byP(cell(wilcoxon, 0, "p_exact") ?? cell(wilcoxon, 0, "p"), { ...two, sign: signOf(effect) }, part("Z", "z", cell(wilcoxon, 0, "z")));
-    if (friedman) byP(cell(friedman, 0, "p"), many, part("χ²", "chi2", cell(friedman, 0, "chi2"), [cell(friedman, 0, "df")]));
+    if (anova) byP(cell(anova, gg, "p"), { ...many, ...sizeRange() }, part("F", "f", cell(anova, gg, "f"), [cell(anova, gg, "df1"), cell(anova, gg, "df2")]));
+    if (wilcoxon) byP(cell(wilcoxon, 0, "p_exact") ?? cell(wilcoxon, 0, "p"), { ...two, sign: signOf(effect), ...sizeRange() }, part("Z", "z", cell(wilcoxon, 0, "z")));
+    if (friedman) byP(cell(friedman, 0, "p"), { ...many, ...sizeRange() }, part("χ²", "chi2", cell(friedman, 0, "chi2"), [cell(friedman, 0, "df")]));
   }
 
   if (result.analysis === "association") {
@@ -358,7 +369,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, "chi_square") ?? find(result, "mcnemar");
     const change = find(result, "share_change")?.rows[0]?.label.names;
     const names = change ?? [outcome, result.group ?? ""];
-    if (row) byP(cell(t, row, "p"), { key: "categories", names, label: names.map(quote).join(" × "), ...mainSize() }, part("χ²", "chi2", cell(t, row, "chi2"), [cell(t, row, "df")]));
+    if (row) byP(cell(t, row, "p"), { key: "categories", names, label: names.map(quote).join(" × "), ...mainSize(), ...sizeRange() }, part("χ²", "chi2", cell(t, row, "chi2"), [cell(t, row, "df")]));
   }
 
   if (result.analysis === "correlation") {
@@ -535,7 +546,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const all = groupsOf("adjusted_means").filter((g) => g.key.startsWith(`${row.label.key}=`));
       const [a, b] = all;
       const way = all.length === 2 && pairs.length === 1 ? { sign: pairs[0].higher.key === a.key ? (1 as const) : (-1 as const), directions: higher(a.name, b.name) } : several(all, pairs);
-      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), sizePart("ηp²", "partial_eta2", t, i));
     });
   }
 
@@ -570,12 +581,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     for (const [key, label, main] of effects) {
       const i = mixedRow(t, key);
       const way = main && only ? { sign: signOf(cell(differences, 0, "diff")), directions: [L(`${quote(only[3])} rose more`, `${quote(only[3])} ارتفعت أكثر`), L(`${quote(only[2])} rose more`, `${quote(only[2])} ارتفعت أكثر`)] as [string, string] } : {};
-      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")), main && only ? part("d", "d", cell(differences, 0, "d")) : null);
+      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label, ...way }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), sizePart("ηp²", "partial_eta2", t, i), main && only ? sizePart("d", "d", differences, 0) : null);
     }
     if (!only) {
       differences?.rows.forEach((row, i) => {
         const [from = "", to = "", one = "", other = ""] = row.label.names;
-        byP(cell(differences, i, "p_holm"), { key: `difference:${row.label.key}`, names: [one, other, from, to], main: false, label: L(`${from} to ${to}: the change of ${one} against that of ${other}`, `من ${from} إلى ${to}: تغير ${one} مقابل تغير ${other}`), sign: signOf(cell(differences, i, "diff")), directions: higher(one, other) }, part("t", "t", cell(differences, i, "t"), [cell(differences, i, "df")]), part("d", "d", cell(differences, i, "d")));
+        byP(cell(differences, i, "p_holm"), { key: `difference:${row.label.key}`, names: [one, other, from, to], main: false, label: L(`${from} to ${to}: the change of ${one} against that of ${other}`, `من ${from} إلى ${to}: تغير ${one} مقابل تغير ${other}`), sign: signOf(cell(differences, i, "diff")), directions: higher(one, other) }, part("t", "t", cell(differences, i, "t"), [cell(differences, i, "df")]), sizePart("d", "d", differences, i));
       });
     }
     changes?.rows.forEach((row, i) => {

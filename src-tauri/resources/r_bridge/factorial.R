@@ -92,13 +92,14 @@ factorial_groups <- function(data) {
   ss_total <- sum((y - mean(y))^2)
   put_test <- function(row, t) {
     ss <- if (robust) NA_real_ else t$f * t$df1 * mse
+    ci <- if (robust) c(NA_real_, NA_real_) else partial_eta_ci(t$f, t$df1, fit$df)
     put("between_effects", row, ss = ss, df = t$df1, ms = ss / t$df1, f = t$f, p = t$p,
-      partial_eta2 = if (robust) NA_real_ else t$f * t$df1 / (t$f * t$df1 + fit$df))
+      partial_eta2 = if (robust) NA_real_ else t$f * t$df1 / (t$f * t$df1 + fit$df), effect_low = ci[[1L]], effect_high = ci[[2L]])
   }
   put_test("corrected_model", wald(fit, colnames(X)))
   put_test("intercept", wald(fit, "constant"))
   for (term in names(terms)) put_test(term, wald(fit, terms[[term]]))
-  blank <- function(row, ss, df, ms) put("between_effects", row, ss = ss, df = df, ms = ms, f = NA_real_, p = NA_real_, partial_eta2 = NA_real_)
+  blank <- function(row, ss, df, ms) put("between_effects", row, ss = ss, df = df, ms = ms, f = NA_real_, p = NA_real_, partial_eta2 = NA_real_, effect_low = NA_real_, effect_high = NA_real_)
   blank("error", sum(e^2), fit$df, mse)
   blank("raw_total", sum(y^2), n, NA_real_)
   blank("corrected_total", ss_total, n - 1L, NA_real_)
