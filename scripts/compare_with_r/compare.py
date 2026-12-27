@@ -98,17 +98,19 @@ def label(l, names=None):
     return "|".join("~" * p.startswith("~") + names.pop(0) if own else p for p, own in zip(parts, ids))
 
 
-def flat(result):
-    """[(table, row, col, value, kind)] with the person's own names, and the notes as table _note. The kind is the row
-    and column with a star for every name that belongs to the file, so that it is the same in all files."""
+def flat(result, made=()):
+    """[(table, row, col, value, name)] with the person's own names, and the notes as table _note. The last one names the
+    column of the page for columns.json: a star stands for every name that belongs to the file, so that it is the same in
+    all files. The axes in `made` are made of axes, which the app works out in another way, so they are told apart."""
     out = []
-    any_name = lambda l: gate.any_name(label(l, ["*"] * len(l["names"])))
+    any_name = lambda l: gate.any_name(label(l, ["made" if n in made else "*" for n in l["names"]]))
     for t in result["tables"] + result.get("printout", []):
-        columns = [(label(c), any_name(c)) for c in t["columns"]]
+        columns, about = [(label(c), any_name(c)) for c in t["columns"]], any_name(t["subject"]) if t["subject"] else "*"
+        table = t["id"] + (f"@{about}" if about != "*" else "")
         for i, r in enumerate(t["rows"]):
             row, any_row = label(r["label"]), any_name(r["label"])
             for (c, any_column), v in zip(columns, r["cells"]):
-                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, row, c, v, f"{any_row}/{any_column}"))
+                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, row, c, v, f"{table}/{any_row}/{any_column}"))
     for n in result["notes"]:
         out.append(("_note", 0, n["code"], "value", n["detail"]["key"] if n.get("detail") else "", ""))
     out.append(("_n", 0, "rows_used", "value", result["rowsUsed"], ""))
@@ -243,7 +245,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if s % 8 == 1 or s == 20: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 
@@ -265,7 +267,7 @@ def ask(d, name, analysis, kw):
         result = d.run(analysis, **kw)
     except RuntimeError as e:
         return [("_error", 0, str(e)[:300], "value", None, "")], {}
-    return flat(result), result
+    return flat(result, {c["name"] for c in (kw.get("structure") or {}).get("constructs", []) if c.get("parts")}), result
 
 
 def prepare(work, file):
@@ -436,7 +438,7 @@ def check(work, quick=False):
     expected = json.loads(gate.EXPECTED.read_text(encoding="utf-8"))
     names = None
     if quick: names = {c for c in expected["cases"] if c not in QUICK["slow"]}
-    found = gate.check(work, place, expected, QUICK["files"] if quick else None, names, json.loads(gate.COLUMNS.read_text(encoding="utf-8")))
+    found = gate.check(work, place, expected, QUICK["files"] if quick else None, names, json.loads(gate.COLUMNS.read_text(encoding="utf-8")), QUICK)
     if not quick:
         # A place that no package ever filled says nothing about the app.
         used = {(c, k) for f in expected["files"] for c, keys in gate.read_reference(work / f"ref_{f}.csv")[0].items() for k in keys} if found["packages"] else set()
@@ -449,7 +451,7 @@ def check(work, quick=False):
 
 def expect(work):
     seeds = {**{f: int(f) for f in FILES if f.isdigit()}, **{f: more_files.seed_of(f) for f in more_files.FILES}, "published": 5, "tables": 7}
-    expected, found = gate.expect(work, place, FILES, seeds)
+    expected, found = gate.expect(work, place, FILES, seeds, QUICK)
     for p in found.problems: print("PROBLEM", p)
     if found.problems: return False
     gate.write(expected)

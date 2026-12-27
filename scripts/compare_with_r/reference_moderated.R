@@ -31,5 +31,6 @@ mod_samples <- function(all) {
     if (at[1] == "pls_moderation") sample_facts("plsmb", "pls_moderation_boot", at[2], all$x[[k]], B[, k], FALSE)
   }
 }
+mod_put <- function(x) for (k in names(x)) add("plsm", k, x[[k]])
 # What the arrows and the products together leave of the result.
 mod_people <- function(d, all) { S <- as.data.frame(all$e$S); pls_people_and_squares("plsm", d, all$e, list(Y = cbind(S$A * S$B, S$A * S$C))) }

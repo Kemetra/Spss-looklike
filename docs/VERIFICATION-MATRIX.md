@@ -5,9 +5,9 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 600 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 319,189 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 98 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 56 have other shapes (tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 336,051 numbers of the app agree with the other side. The app itself uses none of these programs.
 
-**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. 207 more follow the app's draws but hang on a few samples: ends of intervals in `sem`, where some samples have no solution and the search in each one ends early on purpose, and bars of `pls`, where a sample can lie on an edge. Their room is what those samples can change. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
+**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. 308 more follow the app's draws but hang on a few samples: ends of intervals in `sem`, where some samples have no solution and the search in each one ends early on purpose, and bars of `pls`, where a sample can lie on an edge. Their room is what those samples can change. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
 **How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. `quick` and `test_gate.py` run on every pull request (`numbers-and-pages.yml`), with the packages that `.github/scripts/reference_r.sh` installs.
 
@@ -21,10 +21,10 @@ Two kinds of comparison stand behind each row:
 | `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
 | `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire`, `scales_of_four_and_seven_answers`; `scale_points_tests` | 1,624 (by hand) |
-| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 15,945 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
+| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 16,002 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
-| `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 86,342 (plspm, semTools, nortest; axes made of axes, moderators, samples, hidden people and groups by hand, same draws) |
-| `sem` | PASS | 19 printed AMOS output, 21 Python | 75,698 (lavaan, semTools, nortest; intervals by hand, same draws) |
+| `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 102,591 (plspm, semTools, nortest; moderators, samples, hidden people and groups by hand, same draws) |
+| `sem` | PASS | 19 printed AMOS output, 21 Python | 76,254 (lavaan, semTools, nortest; intervals by hand, same draws) |
 | `fairness` | PASS | 21 Python | 3,699 (lavaan) |
 | `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
 | `method_bias` | PASS | `method_bias_tests` | 883 (stats, by hand) |
@@ -74,7 +74,7 @@ Two kinds of comparison stand behind each row:
 
 ### Shown in the app, but compared with no other program: `NOT RUN`
 
-`scripts/compare_with_r/columns.json` names every column of every table that the app showed on the made-up files, in one of three lists: compared on those files, held only by a stored value, or held by nothing. `compare.py` writes the lists and checks them: a column that is new and stands in none of them fails the comparison, also on a pull request, and so does one that was compared before and is not any more. The rows of a table count together, so a column is one kind of number, such as the standard error of a path.
+`scripts/compare_with_r/columns.json` names every column of every table that the app showed on the made-up files, in one of four lists: compared by the quick run (`quick`), compared only by the whole run (`whole`), held only by a stored value (`stored`), or held by nothing (`nowhere`). `compare.py` writes the lists and checks them. The run on every pull request fails when a column is new and stands in none of them, and when one of the first list is gone or no longer compared, so a new column cannot be called compared by writing its name there. The other list needs the whole run. The rows of a table count together, so a column is one kind of number, such as the standard error of a path. What stands after an `@` is the measure that a table is about; `made` is an axis made of axes, which is worked out in two steps.
 
 These columns are held by nothing. Some are a plain count or an average, and many are the interval, the error or the p-value beside a number that was compared. That they are right is not shown here. `#` stands for any number in a row that only counts, and a star for the names of a file.
 
@@ -107,11 +107,11 @@ These columns are held by nothing. Some are a plain count or an average, and man
 | `must_have` | 13 of 20 | `must_cells`: all; `must_edges`: all; `must_effects`: `above_line`; `must_levels`: `level#/y_value`; `must_line`: all; `must_steps`: all |
 | `nested` | 10 of 37 | `nested_model`: all; `nested_ordinary`: `b_nested`, `p_nested`, `se_nested`; `place_share`: `icc/chi2`, `icc/ci_high`, `icc/ci_low`, `icc/design_effect`, `icc/p` |
 | `partial` | 4 of 8 | `partial_pairs`: `ci_high`, `df`, `p_plain`, `r_plain` |
-| `pls` | 2 of 455 | `pls_settings`: `most_rounds/value`, `tolerance/value` |
+| `pls` | 2 of 785 | `pls_settings`: `most_rounds/value`, `tolerance/value` |
 | `prediction` | 5 of 19 | `prediction_groups`: all |
 | `profiles` | 3 of 25 | `profile_fit`: `groups#/smallest_percent`; `profile_test`: `one_fewer/samples`; `profile_z`: all |
 | `published` | 35 of 78 | `joint_fit`: `rmsea/ci_high`, `rmsea/ci_low`; `joint_left`: all; `joint_paths`: `highest_without`, `lowest_without`; `joint_pooled`: `new_high`, `new_low`; `joint_studies`: all; `meta_common`: `common/ci_low`, `common/p`, `common/z`; `meta_model`: `random/ci_high`, `random/df`, `random/new_high`, `random/t`; `meta_small`: all; `meta_spread`: `between/df`; `meta_studies`: `ci_high`, `ci_low`, `weight`; `meta_without`: `ci_high`, `ci_low`, `i2` |
-| `raters` | 17 of 74 | `disputed_rows`: all; `judge_table`: all; `kappa`: `linear/agree_percent`, `linear/ci_high`, `linear/ci_low`, `linear/p`, `plain/luck_percent`, `plain/p`, `plain/z`, `quadratic/agree_percent`, `quadratic/ci_high`, `quadratic/ci_low`, `quadratic/p`, `quadratic/z` |
+| `raters` | 18 of 74 | `disputed_rows`: all; `judge_table`: all; `kappa`: `linear/agree_percent`, `linear/ci_high`, `linear/ci_low`, `linear/p`, `linear/z`, `plain/luck_percent`, `plain/p`, `plain/z`, `quadratic/agree_percent`, `quadratic/ci_high`, `quadratic/ci_low`, `quadratic/p`, `quadratic/z` |
 | `recipes` | 8 of 79 | `recipe_parts`: all; `recipe_sets`: all |
 | `regression` | 1 of 43 | `coefficients`: `tolerance` |
 | `repeated` | 6 of 88 | `repeated_anova`: `greenhouse_geisser/df1`, `greenhouse_geisser/df2`, `huynh_feldt/df1`, `huynh_feldt/df2`, `huynh_feldt/f`; `repeated_mauchly`: `mauchly/df` |
@@ -126,6 +126,13 @@ These columns are held by nothing. Some are a plain count or an average, and man
 <!-- /gap -->
 
 In `sem`, `pls` and `fairness`, where a report leans on errors, intervals and fit indices that nobody can check by eye, nothing may be left out in silence. Every column there is compared, or its reason stands here (`REASONS` in `gate.py`); without one the comparison fails.
+
+How much stands behind a column differs. It counts as compared when one of its numbers is, in one file at least. Of the tables with a row for each person, four people of each file are compared. The samples are the thinnest part, because repeating them takes minutes: six of the 40 questionnaires do it. For the intervals of `sem` there is less still:
+
+- The smaller model is compared on four files, the wider one on three. On the others more than 1% of the 5,000 samples have no solution. The app shows its intervals there and says how many samples it lost, but nothing stands beside them.
+- On one of the four files the lost samples leave a room of up to .86 standard errors, so that file alone would not show a fault. On the other three the room is .12 at most, and on one of them .001.
+
+Whether these intervals hold what they promise was tried in another way, see below.
 
 <!-- reasons -->
 | Analysis | Column | Why nothing stands beside it |
@@ -146,7 +153,7 @@ In `sem`, `pls` and `fairness`, where a report leans on errors, intervals and fi
 - **Repaired:** hidden groups (`profiles`). Only the 12 most promising of 60 starts were followed to the end, so a better split was missed when a group was very small, and often when the questions had a few answers. The search now goes on in further rounds and is settled to more digits. Results that were saved keep their numbers; the same analysis can give other groups when it is run again.
 - **Repaired:** omega (`steadiness`) was missing for 15 to 18 of 100 good scales of three items, and its interval for more, because the search gave up. It now ends at the exact solution.
 - **Repaired:** the assistant's number check let three kinds of invented numbers pass unmarked (see `crates/ai/src/numbers.rs`).
-- **The app was nearer than `lavaan`:** `lavaan` ends its search for a covariance model up to .00004 of a number beside the best point, most of all where two axes go together by more than 1. The other side now follows the search to its end and lets `lavaan` work out errors and tests at that point.
+- **The app was nearer than `lavaan`:** `lavaan` ends its search for a covariance model up to .00004 of a number beside the best point, most of all where two axes go together by more than 1. The other side now follows the search to its end and lets `lavaan` work out errors and tests at that point. In the same case `modindices()` first corrects one covariance and then speaks of another model than the one that was fitted: an arrow that would take 1.5 off the chi-square stood there with 630. Held at the solution, it gives the numbers of the app.
 - **The app was right where a package was not:** `mauchly.test()` and `car` put the number of times where the number of differences belongs (a gap below .00001 in p); `effectsize` stops its search for the ends of an interval too early (eta squared .1511 instead of .1495); `multinom()` stops before the top; `bain` draws its volumes at random and leans to one side (.846 where the exact volume is .784); `mclustBootstrapLRT()` searches once. In each case the other side was worked out from the definition, and what the package says by itself is kept and counted.
 
 ### When a result warns about its own assumptions
@@ -165,9 +172,8 @@ These notes change no number and choose no other test. A small p alone never rai
 | Analysis | What | How often |
 |---|---|---|
 | `profiles` | With 51 people and six questions of five answers each, hardly any two starts end at the same split. The app finds a split whose log-likelihood is .2 below the best one known. No groups fit best in this file, and the app says so. | 1 of the 76 fits that were compared |
-
-| `sem`, the model with only its measures | 28 people answer six questions. The search comes closer so slowly that the app gives up after 300 rounds and leaves out the table that says whether the axes are apart; `lavaan` reaches the solution. | 1 of 75 fits |
-| `sem`, the model with only its measures | With 15 and with 55 people for 25 unknowns, the discrepancy has several low points and the app ends in one where chi-square is 1.3 and .07 above the lowest known. With 55 people a single search of `lavaan` ends in the same one. | 2 of 75 fits |
+| `sem`, the model with only its measures | 28 people answer six questions. The search comes closer so slowly that the app gives up after 300 rounds and leaves out the table that says whether the axes are apart; `lavaan` reaches the solution. | 1 of 71 fits |
+| `sem`, the model with only its measures | With 15 and with 55 people for 25 unknowns, the discrepancy has several low points and the app ends in one where chi-square is 1.3 and .07 above the lowest known. With 55 people a single search of `lavaan` ends in the same one. | 2 of 71 fits |
 
 The comparison counts these numbers by themselves and never as agreement, and it fails when one of them is gone and still stands in the list.
 

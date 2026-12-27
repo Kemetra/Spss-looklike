@@ -12,9 +12,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXPECTED = HERE / "expected.json"
-# Every column that the app showed on the made-up files, and what holds it: these files, a value stored in checks.json, or
-# nothing. A star stands for the names of the person's own columns, axes, groups and rows.
+# Every column that the app showed on the made-up files, and what holds it: a comparison on the files of the quick run
+# (`quick`), one that only the whole run makes (`whole`), a value stored in checks.json (`stored`), or nothing (`nowhere`).
+# A star stands for the names of the person's own columns, axes, groups and rows.
 COLUMNS = HERE / "columns.json"
+HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
 # In these analyses each column that nothing holds needs a reason here.
@@ -62,7 +64,8 @@ LOOSER = {
     ("the[goa]", "theory_support/*/chance"): (1e-4, 5e-5, "a percentage of the same volumes"),
     ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
     ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
-    ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where lavaan stopped"),
+    ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
+    ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same number as in sem_all_paths; in one file this arrow does nearly what the others do"),
     ("fair", "fair_*"): (1e-4, 1e-4, "the same search, in two groups at once"),
     ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
     ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
@@ -82,7 +85,8 @@ CONVENTIONS = {
     ("cfa*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
     ("cfa*", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("cfa*", "sem_fit_all/rmsea_*/model_scaled"): "The interval comes from the scaled chi-square with the degrees of freedom of the model, as the robust interval of lavaan does; its scaled one takes the plain chi-square and multiplies the degrees of freedom.",
-    ("cfa*", "*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
+    ("cfa*", "sem_test/*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
+    ("cfa*", "sem_fit/*"): "Follows from this chi-square.",
     ("efa", "h*"): "The search stops when the shares move by less than .001 (SPSS); psych goes on longer.",
     ("aov", "effect_size/eta_squared/ci_*"): "The interval of eta squared divides by the number of people (Steiger, 2004); effectsize divides by the degrees of freedom.",
     ("chi*", "effect_size/cramer_v/ci_*"): "effectsize searches for the ends of the interval and can stop too early; the reference solves the same definition. The app never lets the upper end fall below the value itself, and shows no interval instead of [0, 0].",
@@ -113,8 +117,8 @@ MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
     ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. No groups fit best in this file."),
     ("cfa", "1"): (ANY, "28 people answer six questions. The search for the model with only its measures comes closer so slowly that the app gives up after 300 rounds and leaves the table out; lavaan reaches the solution.", *MEASURES),
-    ("cfaw", "1"): (ANY, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known.", *MEASURES),
-    ("cfaw", "16"): (ANY, "55 people and a model with 25 unknowns. With only its measures it has several low points; the app and a single search of lavaan end in the same one, where chi-square is .07 above the lowest known.", *MEASURES),
+    ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21.", *MEASURES),
+    ("cfaw", "16"): (.5, "55 people and a model with 25 unknowns. With only its measures it has several low points; the app and a single search of lavaan end in the same one, where chi-square is .07 above the lowest known. The correlations of the axes hang on that: A and B go together by .57 and not by .82.", *MEASURES),
 }
 
 
@@ -179,7 +183,7 @@ def rows_of(path):
 
 def read_app(path):
     """{case: {(table, row or its place, column): value}}, the reasons for refusing, and by the same places the row that it is and
-    the name of its column in columns.json, such as `sem_paths/*/se`."""
+    the name of its column in columns.json, such as `sem_paths/*/se` or `pls_quality_boot@ave/*/boot_se`."""
     found, refused, names = defaultdict(dict), {}, defaultdict(dict)
     for _, case, table, place, row, column, value, *kind in rows_of(path):
         if table == "_error":
@@ -188,7 +192,7 @@ def read_app(path):
         table = table.split("@")[0] if case.startswith(("fair", "cfa")) else table
         found[case][table, row, column] = found[case][table, int(place), column] = number(value)
         if not table.startswith("_"):
-            name = f"{table.split('@')[0]}/{kind[0] if kind else f'{row}/{column}'}"
+            name = kind[0] if kind else f"{table}/{row}/{column}"
             names[case][table, row, column] = names[case][table, int(place), column] = (int(place), name)
     return found, refused, names
 
@@ -219,14 +223,16 @@ def groups(expected):
 class Comparison:
     """What one or more files gave: the problems, and what agreed."""
 
-    def __init__(self):
+    def __init__(self, quick=None):
         self.problems, self.about, self.furthest = [], {}, {}
+        # The files of the quick run and the cases that it leaves out.
+        self.quick, self.soon = quick or {"files": [], "slow": []}, defaultdict(set)
         self.same, self.refused = defaultdict(Counter), defaultdict(Counter)
         self.conventions, self.nowhere = Counter(), Counter()
         self.open = Counter()
         self.stopped = defaultdict(Counter)
-        # {analysis: {column: how many numbers}}, as named in columns.json, and where each row of a table is.
-        self.shown, self.compared, self.places = defaultdict(Counter), defaultdict(Counter), defaultdict(dict)
+        # {analysis: {column: how many numbers}}, as named in columns.json, and what stood at each place of a table.
+        self.shown, self.compared, self.places = defaultdict(Counter), defaultdict(Counter), defaultdict(lambda: defaultdict(set))
 
     def wrong(self, why, file="", case="", key="", **more):
         self.problems.append({"why": why, "file": file, "case": case, "key": key, **more})
@@ -278,7 +284,7 @@ class Comparison:
         count, empty, seen = Counter(), [], set()
         for (table, row, column), (at, name) in names.items():
             if row == at:
-                self.places[analysis][table.split("@")[0], at, column] = name
+                self.places[analysis][table.split("@")[0], at, column].add(name)
                 self.shown[analysis][name] += math.isfinite(mine[table, row, column])
         for key, (value, plain, within) in reference.items():
             where = place(case, key)
@@ -290,6 +296,8 @@ class Comparison:
             if math.isfinite(here) and math.isfinite(value) and name and (where[0], at, where[2]) not in seen:
                 seen.add((where[0], at, where[2]))
                 self.compared[analysis][name] += 1
+                if file in self.quick["files"] and case not in self.quick["slow"]:
+                    self.soon[analysis].add(name)
             if not math.isfinite(here) and math.isfinite(value) and self.waits(case, file, key):
                 count[allowed(case, key, where[2])[0]] += 1
                 self.open[case, file] += 1
@@ -331,17 +339,23 @@ class Comparison:
             else:
                 self.wrong("another rule than the package, and nobody says why", file, case, key, app=mine, reference=plain)
 
-    def columns(self, listed, whole):
-        """Is every column that the app showed compared, or named in columns.json as one that is not?"""
-        for analysis, shown in self.shown.items():
-            names = listed.get(analysis, {})
-            for name in sorted(k for k, n in shown.items() if n):
-                now = self.compared[analysis][name] > 0
-                held = next((how for how in ("files", "stored", "nowhere") if name in names.get(how, ())), None)
+    def how(self, analysis, name):
+        """Which run compares this column, if one does."""
+        return "quick" if name in self.soon[analysis] else "whole" if self.compared[analysis][name] else None
+
+    def columns(self, listed, runs):
+        """Is every column that the app showed compared, or named in columns.json as one that is not? And is each that is
+        listed as compared by one of these `runs` still there and compared?"""
+        for analysis in sorted(set(self.shown) | set(listed)):
+            names, shown = listed.get(analysis, {}), {k for k, n in self.shown[analysis].items() if n}
+            for name in sorted(shown | {n for run in runs for n in names.get(run, ())}):
+                now, held = self.how(analysis, name), next((h for h in HELD if name in names.get(h, ())), None)
                 if held is None and not now:
                     self.wrong("a column without a second source that columns.json does not name", case=analysis, key=name)
-                elif whole and now != (held == "files"):
-                    self.wrong("columns.json is out of date" if now else "this column was compared before", case=analysis, key=name)
+                elif held in runs and not now:
+                    self.wrong("this column was compared before", case=analysis, key=name)
+                elif now in runs and now != held:
+                    self.wrong("columns.json is out of date", case=analysis, key=name)
                 if held == "nowhere" and analysis in COMPLETE and not look_up(REASONS, analysis, name):
                     self.wrong("a column without a second source, and nobody says why", case=analysis, key=name)
 
@@ -367,12 +381,14 @@ def rules_of(case):
 
 
 def stored(checks, places):
-    """{analysis: the columns that a value of checks.json stands in}. Those values name a row by its place."""
+    """{analysis: the columns that a value of checks.json stands in}. Those values name a row by its place, which says
+    nothing where another file has another row there."""
     out = defaultdict(set)
     for c in checks:
         for v in c["values"]:
-            name = places[c["analysis"]].get((v["table"].split(":")[0], v["row"], v["col"]))
-            if name: out[c["analysis"]].add(name)
+            names = places[c["analysis"]].get((v["table"].split(":")[0], v["row"], v["col"]), ())
+            if len(names) == 1:
+                out[c["analysis"]] |= names
     return out
 
 
@@ -380,10 +396,9 @@ def columns_of(found, checks):
     """What columns.json has to say after this comparison."""
     held, out = stored(checks, found.places), {}
     for analysis, shown in sorted(found.shown.items()):
-        names = {k for k, n in shown.items() if n}
-        files = {k for k in names if found.compared[analysis][k]}
-        also = (names - files) & held[analysis]
-        out[analysis] = {"files": sorted(files), "stored": sorted(also), "nowhere": sorted(names - files - also)}
+        out[analysis] = {how: [] for how in HELD}
+        for name in sorted(k for k, n in shown.items() if n):
+            out[analysis][found.how(analysis, name) or ("stored" if name in held[analysis] else "nowhere")].append(name)
     return out
 
 
@@ -412,13 +427,15 @@ def written(text, mark, lines=None):
     return now.split("\n") if lines is None else f"{before}<!-- {mark} -->\n" + "\n".join(lines) + f"\n<!-- /{mark} -->{after}"
 
 
-def check(work, place, expected, files=None, cases=None, columns=None):
+def check(work, place, expected, files=None, cases=None, columns=None, quick=None):
     """The whole comparison as one dictionary. It passed only when `problems` is empty."""
-    return compare(work, place, expected, files, cases, columns)[0]
+    return compare(work, place, expected, files, cases, columns, quick)[0]
 
 
-def compare(work, place, expected, files=None, cases=None, columns=None):
-    wanted, found, whole = groups(expected), Comparison(), files is None and cases is None
+def compare(work, place, expected, files=None, cases=None, columns=None, quick=None):
+    wanted, found = groups(expected), Comparison(quick)
+    # Some of the files need not show every column.
+    runs = ("quick", "whole") if files is None and cases is None else ("quick",) if quick and files == quick["files"] else ()
     files = [str(f) for f in (files if files is not None else expected["files"])]
     if not files:
         found.wrong("no file was asked for")
@@ -430,7 +447,7 @@ def compare(work, place, expected, files=None, cases=None, columns=None):
         found.file(Path(work), file, place, want, expected["files"][file]["sha256"])
     app, packages = found.versions()
     if columns is not None:
-        found.columns(columns, whole)
+        found.columns(columns, runs)
     left = {a: sorted(k for k, n in shown.items() if n and not found.compared[a][k]) for a, shown in sorted(found.shown.items())}
     return {
         "passed": not found.problems,
@@ -446,12 +463,13 @@ def compare(work, place, expected, files=None, cases=None, columns=None):
         "differences_that_wait_for_a_decision": {f"{c} {f}": {"numbers": n, "why": OPEN[c, f][1]} for (c, f), n in sorted(found.open.items())},
         "furthest_apart": {f"{c} {k}": {"relative": g[0], "key": g[1], "file": g[2]} for (c, k), g in sorted(found.furthest.items())},
         "shown_but_not_compared": {a: names for a, names in left.items() if names},
+        "shown_and_compared_only_by_the_whole_run": {a: names for a, k in left.items() if (names := sorted(set(k) & set((columns or {}).get(a, {}).get("whole", ()))))} if "whole" not in runs else {},
         "numbers_shown_and_compared": {a: [sum(shown.values()), sum(found.compared[a].values())] for a, shown in sorted(found.shown.items())},
         "problems": found.problems,
     }, found
 
 
-def expect(work, place, files, seeds):
+def expect(work, place, files, seeds, quick=None):
     """What `work` holds, written as what has to be there from now on, and the comparison with it. A difference is never written
     down as expected."""
     work = Path(work)
@@ -487,7 +505,7 @@ def expect(work, place, files, seeds):
             else:
                 ways[case].append({"files": [file], **way})
     out["cases"] = dict(sorted(ways.items()))
-    return out, compare(work, place, out)[1]
+    return out, compare(work, place, out, quick=quick)[1]
 
 
 def write(what, path=EXPECTED):

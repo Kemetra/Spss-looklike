@@ -185,27 +185,44 @@ sem_whole <- function(case) {
   X <- scale(as.matrix(d), scale = FALSE); far <- X %*% solve(S) %*% t(X); skew <- sum(far^3) / n^2; how <- p * (p + 1) * (p + 2) / 6; kurt <- mean(diag(far)^2); wide <- sqrt(8 * p * (p + 2) / n); small <- p * (p + 2) * (n - 1) / (n + 1)
   put(case, "sem_mardia", "skewness", size = skew, test = n * skew / 6, df = how, p = pchisq(n * skew / 6, how, lower.tail = FALSE)); put(case, "sem_mardia", "kurtosis", size = kurt - small, test = (kurt - small) / wide, p = 2 * pnorm(-abs(kurt - small) / wide)); put(case, "sem_normality", "multivariate", kurtosis = kurt - p * (p + 2), z = (kurt - p * (p + 2)) / wide)
 
-  # What could be added: Sorbom (1989) at the settled solution, with lavaan's own chi-square beside it.
-  sem_additions(case, model, m, sure, S, n, items)
+  sem_additions(case, model, d, sure, S, n)
   sem_robust(case, words, d, m, a, sure, f, n, items, axes)
 }
 
-sem_additions <- function(case, model, m, sure, S, n, items) {
-  M <- sure$M; x <- rownames(M$lambda); axes <- colnames(M$lambda); W <- sure$W; WW <- W %x% W; J <- sure$J; g <- suppressWarnings(modindices(m)); off <- c(W %*% (M$S - S[x, x]) %*% W); H <- crossprod(J, WW %*% J); sd_item <- sqrt(diag(M$S)); sd_axis <- sqrt(diag(M$axes)); owner <- setNames(rep(names(model$blocks), lengths(model$blocks)), items); found <- list()
-  one <- function(table, row, kind, i, j, unit, own) {
-    h <- sem_moves(M, data.frame(kind = kind, i = i, j = j)); alone <- drop(crossprod(h, WW %*% h)); across <- crossprod(J, WW %*% h); room <- alone - drop(crossprod(across, solve(H, across))); if (room / alone < 1e-6 || length(own) != 1) return(invisible())
-    # Half of the discrepancy is what one person adds to the logarithm of the likelihood.
-    up <- sum(h * off); chi <- (n - 1) * up^2 / room / 2; change <- -up / room
-    add(case, paste0("sem_all_", table, "/", row, "/", c("mi", "p", "change", "change_std")), c(chi, pchisq(chi, 1, lower.tail = FALSE), change, change * unit), c(own, pchisq(own, 1, lower.tail = FALSE), NA, NA))
+# What the chi-square falls by when one more arrow, loading or pair of errors is free, and how large it would then be.
+# lavaan works this out where it starts, and would first correct a start where two axes go together by more than 1.
+sem_indices <- function(m) {
+  check <- lavaan:::lav_start_check_cov; on.exit(assignInNamespace("lav_start_check_cov", check, "lavaan"))
+  assignInNamespace("lav_start_check_cov", function(lavpartable, start) start, "lavaan")
+  modindices(m, na.remove = FALSE)
+}
+sem_additions <- function(case, model, d, sure, S, n) {
+  M <- sure$M; x <- rownames(M$lambda); axes <- colnames(M$lambda); on_n <- (n - 1) / n; owner <- setNames(rep(names(model$blocks), lengths(model$blocks)), unlist(model$blocks))
+  off <- c(sure$W %*% (M$S - S[x, x]) %*% sure$W); found <- list()
+  # An arrow that stands in the model as 0 is among those that lavaan tries out.
+  none <- if (case == "cfaw") list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y")); words <- paste(c(sem_words(model, d), vapply(none, function(a) paste0(a[2], "~0*", a[1]), "")), collapse = "\n")
+  g <- suppressWarnings(sem_indices(sem_at(words, d, sure$x, 1 / on_n, likelihood = "wishart")))
+  WW <- sure$W %x% sure$W; H <- crossprod(sure$J, WW %*% sure$J); p <- function(chi) pchisq(chi, 1, lower.tail = FALSE)
+  one <- function(table, row, own, kind, i, j) {
+    if (nrow(own) != 1) stop("lavaan does not try out ", row)
+    h <- sem_moves(M, data.frame(kind = kind, i = i, j = j)); up <- sum(h * off); alone <- sum(h * (WW %*% h)); chi <- own$mi * on_n; change <- own$epc * if (kind == "theta") on_n else 1; std <- own$sepc.all
+    # Where the rest of the model can nearly do the same, lavaan gives no number: Sorbom (1989), written out.
+    if (is.na(chi)) {
+      across <- crossprod(sure$J, WW %*% h); room <- alone - sum(across * solve(H, across)); if (room / alone < 1e-6) return(invisible())
+      chi <- (n - 1) * up^2 / room / 2; change <- -up / room; std <- change * if (kind == "theta") 1 / sqrt(M$theta[i, i] * M$theta[j, j]) else sqrt(M$axes[j, j] / if (kind == "beta") M$axes[i, i] else M$S[i, i])
+    }
+    if (kind == "theta" && min(diag(M$theta)[c(i, j)]) <= 0) std <- NA
+    add(case, paste0("sem_all_", table, "/", row, "/", c("mi", "p", "change", "change_std")), c(chi, p(chi), change, std), c(own$mi, p(own$mi), NA, NA))
+    # The least that it falls by: all the other numbers of the model stay as they are.
     found[[length(found) + 1]] <<- data.frame(table = table, row = row, mi = chi, mi_low = (n - 1) * up^2 / alone / 2, change = change)
   }
-  open <- names(Filter(function(l) length(model$blocks[[l]]) > 1, setNames(owner, names(owner)))); error <- diag(M$theta)
-  for (b in seq_along(open)) for (a in seq_len(b - 1)) { q <- open[c(a, b)]; if (any(vapply(model$errors, setequal, NA, q))) next; k <- match(q, x); one("errors", paste(q, collapse = "|"), "theta", max(k), min(k), if (min(error[k]) > 0) 1 / sqrt(prod(error[k])) else NA, g$mi[g$op == "~~" & g$lhs %in% q & g$rhs %in% q]) }
-  for (l in unique(owner[open])) for (v in open) if (owner[[v]] != l) one("loadings", paste(l, v, sep = "|"), "lambda", match(v, x), match(l, axes), sd_axis[[l]] / sd_item[[v]], g$mi[g$op == "=~" & g$lhs == l & g$rhs == v])
-  if (case == "cfaw") for (at in list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y"))) one("paths", paste(at, collapse = "|"), "beta", match(at[2], axes), match(at[1], axes), sd_axis[[at[1]]] / sd_axis[[at[2]]], g$mi[g$op == "~" & g$lhs == at[2] & g$rhs == at[1]])
+  open <- names(owner)[lengths(model$blocks)[owner] > 1]
+  for (q in combn(open, 2, simplify = FALSE)) if (!any(vapply(model$errors, setequal, NA, q))) one("errors", paste(q, collapse = "|"), g[g$op == "~~" & g$lhs %in% q & g$rhs %in% q, ], "theta", max(match(q, x)), min(match(q, x)))
+  for (l in unique(owner[open])) for (v in open[owner[open] != l]) one("loadings", paste(l, v, sep = "|"), g[g$op == "=~" & g$lhs == l & g$rhs == v, ], "lambda", match(v, x), match(l, axes))
+  for (a in none) one("paths", paste(a, collapse = "|"), g[g$op == "~" & g$lhs == a[2] & g$rhs == a[1], ], "beta", match(a[2], axes), match(a[1], axes))
   found <- do.call(rbind, found)
   # The page shows the eight largest of each kind from 4 on.
-  for (t in split(found, found$table)) { t <- t[t$mi > 4, ]; t <- t[order(-t$mi), ][seq_len(min(8, nrow(t))), ]; for (i in seq_len(nrow(t))) put(case, paste0("sem_add_", t$table[i]), t$row[i], mi = t$mi[i], mi_low = t$mi_low[i], change = t$change[i]) }
+  for (t in split(found, found$table)) { t <- t[which(t$mi > 4), ]; t <- t[order(-t$mi), ][seq_len(min(8, nrow(t))), ]; for (i in seq_len(nrow(t))) put(case, paste0("sem_add_", t$table[i]), t$row[i], mi = t$mi[i], mi_low = t$mi_low[i], change = t$change[i]) }
 }
 
 # Errors that hold for answers that are not normal, and the fit in four columns: this model and the one without any

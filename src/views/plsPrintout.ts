@@ -252,6 +252,12 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
       "Fit against samples: the answers are first turned so that the model is exactly true in them, then samples are drawn from those (Bollen & Stine, 1992). A value of this data above the 95% limit is worse than chance alone would give.",
       "المطابقة مع إعادة المعاينة: تُحوَّل الإجابات أولًا حتى يصدق فيها النموذج تمامًا، ثم تُسحب منها العينات (Bollen & Stine, 1992). إذا زادت قيمة بياناتك عن حد 95% فهي أسوأ مما تعطيه الصدفة وحدها.",
     );
+    if (of("pls_fit_boot").some((table) => table.rows.some((row) => row.cells.some((cell) => cell === null)))) {
+      note(
+        "With few people, many samples hold fewer different people than items. d_G has no end in such a sample, so an average or a limit that rests on these samples is left out.",
+        "مع عدد قليل من الأشخاص تضم عينات كثيرة أشخاصًا مختلفين أقل من عدد الفقرات. في هذه العينات لا نهاية لقيمة d_G، ولذلك لا يظهر المتوسط أو الحد الذي يقوم عليها.",
+      );
+    }
   }
   if (share.size > 0) {
     note(

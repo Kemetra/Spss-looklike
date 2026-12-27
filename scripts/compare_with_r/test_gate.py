@@ -186,12 +186,12 @@ class Gate(unittest.TestCase):
 
     # What the app shows and nothing compares. `nowhere` names the columns that columns.json says so of.
     def listed(self, *nowhere, analysis="regression"):
-        columns = {"regression": {"files": ["coefficients/*/b", "coefficients/*/ci_low", "coefficients/*/p"], "stored": [], "nowhere": []}, "waiting": {"files": ["waiting_people/*/median"], "stored": [], "nowhere": []}}
+        columns = {"regression": {"whole": ["coefficients/*/b", "coefficients/*/ci_low", "coefficients/*/p"], "nowhere": []}, "waiting": {"whole": ["waiting_people/*/median"], "nowhere": []}}
         columns[analysis]["nowhere"] = list(nowhere)
         return columns
 
-    def show(self, column="beta", kind="*/beta"):
-        self.app = [[*r, "*/" + r[4]] for r in self.app if len(r) == 6] + [["reg", "coefficients", 0, "x1", column, 0.3, kind]]
+    def show(self, column="beta", table="coefficients"):
+        self.app = [[*r, f"{r[1]}/*/{r[4]}"] for r in self.app if len(r) == 6] + [["reg", table, 0, "x1", column, 0.3, f"{table}/*/{column}"]]
 
     def test_what_the_app_shows_and_nobody_compares_is_listed(self):
         self.show()
@@ -216,17 +216,36 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.check(columns=columns)["problems"], [])
 
     def test_a_column_that_was_compared_before_and_is_no_longer(self):
-        self.show("b2", "*/b2")
+        self.show("b2")
         columns = self.listed()
-        columns["regression"]["files"].append("coefficients/*/b2")
+        columns["regression"]["whole"].append("coefficients/*/b2")
         self.fails("this column was compared before", columns=columns)
         # One file of many need not show every column.
         self.assertTrue(self.check(columns=columns, files=["1"])["passed"])
 
+    def test_a_column_that_is_gone(self):
+        columns = self.listed()
+        columns["regression"]["whole"].append("coefficients/*/b2")
+        self.fails("this column was compared before", columns=columns)
+
+    def test_a_measure_after_the_table_is_a_column_of_its_own(self):
+        self.show("high_95", "pls_fit_boot@d_new")
+        self.fails("a column without a second source that columns.json does not name", columns=self.listed("pls_fit_boot@d_g/*/high_95"))
+
+    def test_the_quick_run_holds_what_is_listed_for_it(self):
+        self.show()
+        quick, columns = {"files": ["1"], "slow": ["wait"]}, self.listed()
+        columns["regression"] = {"quick": columns["regression"]["whole"], "whole": ["coefficients/*/beta"]}
+        found = self.check(columns=columns, files=["1"], quick=quick)
+        self.assertEqual((found["problems"], found["shown_and_compared_only_by_the_whole_run"]), ([], {"regression": ["coefficients/*/beta"]}))
+        # Whoever writes a new column into the list by hand has to compare it too.
+        columns["regression"]["quick"].append(columns["regression"]["whole"].pop())
+        self.fails("this column was compared before", columns=columns, files=["1"], quick=quick)
+
     def test_a_list_that_calls_a_compared_column_unheld(self):
         self.show()
         columns = self.listed("coefficients/*/beta", "coefficients/*/b")
-        columns["regression"]["files"].remove("coefficients/*/b")
+        columns["regression"]["whole"].remove("coefficients/*/b")
         self.fails("columns.json is out of date", columns=columns)
 
     def test_the_names_of_the_person_make_no_new_column(self):
@@ -239,7 +258,7 @@ class Gate(unittest.TestCase):
         check = {"analysis": "regression", "values": [{"table": "coefficients", "row": 0, "col": "beta"}, {"table": "coefficients", "row": 0, "col": "b"}]}
         self.assertEqual(gate.columns_of(found, [])["regression"]["nowhere"], ["coefficients/*/beta"])
         held = gate.columns_of(found, [check])["regression"]
-        self.assertEqual((held["stored"], held["nowhere"], len(held["files"])), (["coefficients/*/beta"], [], 3))
+        self.assertEqual((held["stored"], held["nowhere"], len(held["whole"])), (["coefficients/*/beta"], [], 3))
 
     def test_versions_that_changed_between_the_files(self):
         self.expected["files"]["2"] = {"sha256": self.made["sha256"], "people": 1}
@@ -290,14 +309,14 @@ class Columns(unittest.TestCase):
 
     def test_every_column_stands_in_one_list(self):
         for analysis, held in self.listed.items():
-            names = [n for how in ("files", "stored", "nowhere") for n in held[how]]
+            names = [n for how in gate.HELD for n in held[how]]
             self.assertEqual(len(names), len(set(names)), analysis)
             self.assertEqual([k for k, v in held.items() if v != sorted(v)], [], analysis)
 
     def test_each_column_of_the_models_is_compared_or_has_a_reason(self):
         used = set()
         for analysis in gate.COMPLETE:
-            self.assertGreater(len(self.listed[analysis]["files"]), 50)
+            self.assertGreater(len(self.listed[analysis]["quick"]) + len(self.listed[analysis]["whole"]), 50)
             for name in self.listed[analysis]["nowhere"]:
                 self.assertTrue(gate.look_up(gate.REASONS, analysis, name), f"{analysis} {name}")
                 used |= {rule for rule in gate.REASONS if gate.look_up({rule: 1}, analysis, name)}
@@ -307,7 +326,7 @@ class Columns(unittest.TestCase):
         # A table that no made-up file brings up would never be missed.
         bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
         for analysis, start, files in (("sem", "sem", "sem*.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
-            shown = {name.split("/")[0] for how in self.listed[analysis].values() for name in how}
+            shown = {re.split("[/@]", name)[0] for how in self.listed[analysis].values() for name in how}
             text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(bridge.glob(files)))
             written = set(re.findall(rf'(?<!note\()"(?:full/)?({start}_[a-z0-9_]+|fornell_larcker\w*|htmt2?|cross_loadings)[:"]', text))
             self.assertGreater(len(written), 5)
