@@ -9,7 +9,7 @@ import { methodName } from "./plannedMethods";
 
 const en = {
   title: "What the text says",
-  hint: "The app looks for five things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, words of cause where the result is only a relationship, and the numbers of your tests in a sentence: r, t, F, B, β, p, R², averages and Cronbach’s alpha. A number counts as fitting only when your results have it for the variables that the app recognises in the sentence. It does not understand every way of writing, so read these sentences yourself as well.",
+  hint: "The app looks for five things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, words of cause where the result is only a relationship, and the numbers of your tests in a sentence, such as r, t, F, B, β, p, R², averages and Cronbach’s alpha. A number counts as fitting only when your results have it for the variables that the app recognises in the sentence. It does not understand every way of writing, so read these sentences yourself as well.",
   read: (parts: string) => `Parts that were read: ${parts}. Introductions, earlier studies and references are left out.`,
   parts: { abstract: "abstract", method: "method", results: "results", discussion: "discussion", conclusion: "conclusion" } as Record<PartKind, string>,
   noParts: "The text was not checked, because no heading such as Abstract, Method or Results was found. Give the headings a heading style in Word, save the file, then read it again.",
@@ -54,7 +54,7 @@ const en = {
 
 const ar: typeof en = {
   title: "ما يقوله النص",
-  hint: "يبحث البرنامج عن خمسة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، وكلمات السبب حيث النتيجة علاقة فقط، وأرقام اختباراتك داخل الجمل: ر وت وف وB وβ وp وR² والمتوسطات ومعامل ألفا. ولا يُعد الرقم موافقًا إلا إذا كان في نتائجك للمتغيرات التي يتعرف عليها البرنامج في الجملة. ولا يفهم البرنامج كل طرق الكتابة، فاقرأ هذه الجمل بنفسك أيضًا.",
+  hint: "يبحث البرنامج عن خمسة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، وكلمات السبب حيث النتيجة علاقة فقط، وأرقام اختباراتك داخل الجمل مثل ر وت وف وB وβ وp وR² والمتوسطات ومعامل ألفا. ولا يُعد الرقم موافقًا إلا إذا كان في نتائجك للمتغيرات التي يتعرف عليها البرنامج في الجملة. ولا يفهم البرنامج كل طرق الكتابة، فاقرأ هذه الجمل بنفسك أيضًا.",
   read: (parts) => `الأجزاء التي قرأناها: ${parts}. ولا نفحص المقدمات والدراسات السابقة والمراجع.`,
   parts: { abstract: "الملخص", method: "المنهج", results: "النتائج", discussion: "المناقشة", conclusion: "الخاتمة" },
   noParts: "لم نفحص النص، لأننا لم نجد عنوانًا مثل الملخص أو المنهج أو النتائج. اجعل العناوين بنمط عنوان في Word، واحفظ الملف، ثم اقرأه من جديد.",

@@ -117,6 +117,23 @@ export function wordsOfName(tokens: string[]): string[][] {
   return (own.length > 0 ? own : bare).map((w) => [...new Set([w, alias(w.replace(ENDINGS, ""))])]);
 }
 export const isLoose = (words: string[][]) => words.every((forms) => forms.some((w) => w.length === 1 || LOOSE.has(w) || FILLERS.has(w) || /^\d+$/.test(w)));
+/** With these words before it, a name is what its statement is about: "The effect of workload was …", and not "Next to workload the effect was …". */
+const LEADING = list(`
+  the a an for as and or but yet so while whereas however also only both neither nor not similarly likewise finally first second secondly third thirdly then next in contrast of there is are was were no
+  effect effects impact influence role contribution coefficient coefficients slope relation relations relationship relationships correlation correlations association associations link between mean means average averages score scores total overall
+  predictor predictors variable factor strongest best strong weak moderate positive negative significant direct higher high low lower clear small large medium
+  و اما بينما فقد لقد كان كانت يكون لم لا لن ليس ليست هناك وجود توجد يوجد وجد وجدت ان كذلك ايضا كما في المقابل بين حيث تبين اتضح ل هو هي
+  علاقه علاقات ارتباط اثر اثرا تاثير تاثيرا دور معامل معاملات قيمه متوسط متوسطات حسابي بيتا انحدار درجات درجه داله دال احصائيه احصائيا دلاله ذو ذات ذي موجب موجبه سالب سالبه ايجابي ايجابيه قوي قويه ضعيف ضعيفه اقوي متغيرات متغير
+  اثرت يؤثر تؤثر بلغ بلغت حقق حققت ارتبط ارتبطت يرتبط ترتبط اسهم اسهمت يسهم تسهم ساهم ساهمت يساهم تساهم تنبا تنبات يتنبا تتنبا فسر فسرت يفسر تفسر جاء جاءت
+`);
+const TO_THE_NEXT = /\b(?:followed by|(?:correlated|associated) with|related to)\b/g;
+export const isLeading = (before: string) => [...before.replace(TO_THE_NEXT, " ").matchAll(/[\p{L}\p{N}]+/gu)].every(([word]) => /^(?:h?\d+[a-z]?|\p{L})$/u.test(word) || formsOf(word).some((w) => LEADING.has(w)));
+
+/** What makes another name of a known one: "role commitment", "commitment to change", "الالتزام المعياري", "عدم الالتزام". */
+const BEFORE_A_NAME = /^(?:role|value|group|class|individual|personal|[وفبل]?عدم)$/;
+const AFTER_A_NAME = /^(?: to change\b| to (?:the )?(?:group|time|role)\b| (?:ال(?:معياري|قيمي|زمني|جماعي|فردي|شخصي|لفظي|داخلي|خارجي|عام)ه?|بال(?:قيم|وقت|زمن|تغيير|تغير|مواعيد|معايير))(?!\p{L}))/u;
+export const isLonger = (before: string | undefined, after: string) => (before !== undefined && BEFORE_A_NAME.test(before)) || AFTER_A_NAME.test(after);
+
 /** Words that only look like those of a report: "relatedness" is no relation, and "نفسي" no form of "نفس". */
 const LOOKS_SO = /^(?:relational|relatedness|variety|accountability|appearance|existential|reflective|rejection|followership|[وف]?(?:لل|[بلك])?(?:ال)?(?:نفسي|زوجي|ذاتي)(?:ه|ا)?)$/;
 export const isReportWord = (word: string) => {
@@ -126,4 +143,4 @@ export const isReportWord = (word: string) => {
 };
 
 /** Said of the numbers themselves although a word of it could be a variable: "فترة الثقة" is no trust. */
-export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b/gu;
+export const PHRASES = /(?:فتره|فترات|مستوي|حدود|درجه|بدرجه|حد) (?:ال)?ثقه|معامل (?:ال)?ثبات|(?:ال)?قوه (?:ال)?احصائيه|statistical power|\bas well(?: as)?\b|goodness of fit|model fit|\bstructural (?:equation|model|path|relation|regression|part|weight|coefficient)\p{L}*|\bprincipal (?:component|ax[ei]s|factor)\p{L}*|\brejection of (?:the )?(?:null|hypothes\p{L}*|h\d)|مقارن(?:ه|ات) (?:ال)?زوجيه|ارتباط (?:ال)?ذاتي|internal consistency|\bin support of\b|\bsupport(?= (?:for )?(?:(?:the|this|our|these|both|all) )?(?:\p{L}+ )?(?:hypothes|h\d|idea|view|claim|theory|model|finding|assumption))|\bcontrol (?:variables?|groups?)\b|\bto control for\b/gu;

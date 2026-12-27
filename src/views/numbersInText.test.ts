@@ -182,6 +182,8 @@ const FITTING: [number, string, string][] = [
   [1, "correlations", "The correlation between commitment and the remaining variables was low except for trust (r = .453)."],
   [1, "correlations", "There is a moderate relation between trust and the commitment of the employees (r = .453)."],
   [1, "correlations", "توجد علاقة بين الثقة ومستوى التزام العاملين (ر = 0.453)."],
+  [1, "regression", "Trust remained significant after controlling for workload, with a coefficient of B = .476 (p < .001)."],
+  [1, "welch", "Commitment was compared by gender. For women it was 0.03 lower than for men (M = 3.44)."],
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 const MARKED: [number, string, string][] = [
@@ -209,7 +211,6 @@ const MARKED: [number, string, string][] = [
   [1, "pls", "Ease had an effect on interaction (β = .474)."],
   [1, "regression", "كانت قيمة بيتا لعبء العمل (0.480) في نموذج الالتزام."],
   [2, "correlation", "Trust (M = 3.46, SD = .85) correlated with commitment (M = 3.43, SD = .86)."],
-  [2, "regression", "Of the two predictors, workload (B = .476, p < .001) mattered more than trust (B = .137, p = .126)."],
   [1, "correlation", "تبين وجود ارتباط بين الثقة والالتزام (ر = 0.51، القيمة الاحتمالية = 0.27)."],
   [2, "welch", "بلغ متوسط الإناث في الالتزام (3.48) بينما بلغ متوسط الذكور (3.44)."],
   [1, "regression", "Of the three predictors only workload made a significant contribution to commitment (β = .480, t = 5.93, p < .001)."],
@@ -218,7 +219,6 @@ const MARKED: [number, string, string][] = [
   [1, "regression", "كان عبء العمل أقوى المتغيرات تأثيرًا في الالتزام (بيتا = 0.480، ت = 5.93)."],
   [1, "regression", "لم تؤثر الثقة في الالتزام (ب = 0.137)."],
   [1, "correlations", "Commitment correlated with workload (r = .453)."],
-  [2, "correlations", "Commitment correlated with workload (r = .453) more than with trust (r = .232)."],
   [1, "correlations", "Age was related to commitment, r = .453."],
   [1, "correlations", "لم توجد علاقة بين العمر والالتزام (ر = 0.084)."],
   [1, "correlations", "ارتبط العمر بالالتزام (ر = 0.453)."],
@@ -230,6 +230,13 @@ const MARKED: [number, string, string][] = [
   [1, "regression", "Workload predicted commitment (B = 0.137, Sig. = 0.000)."],
   [1, "regression", "Workload predicted commitment, B = .137, with p < .001."],
   [1, "regression", "عبء العمل يؤثر في الالتزام تأثيرًا دالًا (ب = 0.137، بدلالة 0.001)."],
+  [1, "regression", "Trust was related to commitment. Workload had a strong effect on commitment (B = .476)."],
+  [1, "regression", "أثرت الثقة في الالتزام. كما أثر عبء العمل في الالتزام (ب = 0.476)."],
+  [1, "regression", "Trust was tested first. The coefficient for workload was large (B = .476)."],
+  [1, "regression", "## Trust and commitment // Workload was a strong predictor of commitment (B = .476)."],
+  [1, "correlations", "Trust correlated with commitment. Workload correlated with commitment as well (r = .453)."],
+  [1, "correlations", "ارتبطت الثقة بالالتزام. وارتبط عبء العمل بالالتزام أيضًا (ر = 0.453)."],
+  [1, "regression", "Workload was significant (B = .137, p < .001)."],
 ];
 /** It stays open whose number it is, or the results do not know a name of the sentence. */
 const OPEN: [string, string][] = [
@@ -305,6 +312,11 @@ const OPEN: [string, string][] = [
   ["correlation", "There was a relation between relatedness and commitment (r = .505)."],
   ["correlation", "The correlation between rejection and commitment was r = .505."],
   ["correlation", "توجد علاقة بين الالتزام والاتجاه نحو المهنة (ر = 0.505)."],
+  ["correlation", "Role commitment was related to trust (r = .505)."],
+  ["correlation", "Commitment to change was related to trust (r = .505)."],
+  ["correlation", "توجد علاقة بين الثقة والالتزام المعياري (ر = 0.505)."],
+  ["correlation", "ارتبط عدم الالتزام بالثقة (ر = 0.505)."],
+  ["correlation", "ارتبط الالتزام بالوقت بالثقة (ر = 0.505)."],
 ];
 
 /** Right, but told in a way that leaves the app in doubt. It may say so, and must never call them wrong. */
@@ -338,6 +350,24 @@ const RIGHT_BUT_OPEN: [string, string][] = [
   ["correlations", "Trust and commitment were related (Pearson r(118) = .505, Spearman ρ(118) = .453)."],
   ["welch", "For commitment, the mean of the women lay 0.03 below that of the men, t(118) = -0.21, p = .831."],
   ["anova", "توجد فروق في الالتزام بين السنوات الدراسية الثلاث (ف = 5.889)."],
+  ["regression", "The first hypothesis stated that trust predicts commitment. When controlling for workload, the hypothesis was supported (B = .476, p < .001)."],
+  ["regression", "## Trust and commitment // Controlling for workload, the effect was positive and significant (B = .476, p < .001)."],
+  ["regression", "Trust was a strong predictor of commitment. The coefficient was larger than the one for workload (B = .476)."],
+  ["regression", "Trust was the stronger of the two predictors. The difference from workload was clear (β = .480 against β = .125)."],
+  ["regression", "Among the predictors trust stands out. Next to workload, whose effect was weak, the coefficient is large (β = .480)."],
+  ["regression", "Trust predicted commitment (B = .476, p < .001) better than workload, with a coefficient of β = .480."],
+  ["regression", "Trust drives commitment. Workload did not explain the effect away (B = .476, p < .001)."],
+  ["regression", "تؤثر الثقة في الالتزام أكثر من غيرها. ومقارنة بعبء العمل كان المعامل أعلى (ب = 0.476)."],
+  ["regression", "تؤثر الثقة في الالتزام. وعند تثبيت عبء العمل كانت قيمة بيتا 0.480 وقيمة ت 5.933."],
+  ["regression", "الثقة هي أقوى المتغيرات في التنبؤ بالالتزام. وهي أقوى من عبء العمل (بيتا = 0.480)."],
+  ["regression", "تؤثر الثقة في الالتزام. ولم يغير عبء العمل من قيمة المعامل (ب = 0.476)."],
+  ["regression", "كان للثقة الأثر الأكبر، إذ فاق معاملها معامل عبء العمل (ب = 0.476)."],
+  ["welch", "Men were slightly more committed. Compared with women, the mean was a little higher (M = 3.48)."],
+  ["regression", "The regression model that included workload (B = .137) was significant (p < .001)."],
+  ["regression", "رفضنا الفرضية بأن لعبء العمل أثرًا في الالتزام (ب = 0.137) عند مستوى الدلالة p < 0.05."],
+  ["regression", "توقعت الفرضية الثانية أثرًا لعبء العمل في الالتزام (ب = 0.137) بدلالة 0.05، وقد رُفضت."],
+  ["mediation", "Trust affects commitment in total by B = 0.500. Workload takes little of it, so the direct effect is B = 0.475."],
+  ["partial", "Trust and commitment were related. Workload did not account for that relation (r = .482)."],
 ];
 /** The results of a whole study, saved side by side. */
 const STUDY = ["descriptives", "welch", "anova", "kruskal", "mann_whitney", "correlation", "correlations", "partial", "regression", "mediation", "moderation", "two_way", "ancova", "paired", "repeated", "before_after_groups", "steps"].join(",");
@@ -358,9 +388,9 @@ describe("a number and the variable it is said of", () => {
   describe.each<[string, RegExp]>([["English", /^[^\u0600-\u06ff]*$/], ["Arabic", /[\u0600-\u06ff]/]])("with the results of a whole study beside it, %s", (_, language) => {
     const says = (rows: [string, string][]) => rows.filter(([ids, text]) => STUDY.split(",").includes(ids) && language.test(text)).map(([, text]) => ({ text, ...read(STUDY, text) }));
     it("still calls no right sentence wrong", () => {
-      const right = says([...FITTING.map(([, ids, text]): [string, string] => [ids, text]), ...RIGHT_BUT_OPEN]);
-      expect(right.filter((r) => r.states.includes("differs")).map((r) => r.text)).toEqual([]);
-      expect(right.filter((r) => r.fits > 0).length).toBeGreaterThan(right.length * 0.6);
+      const right = says(FITTING.map(([, ids, text]): [string, string] => [ids, text]));
+      expect([...right, ...says(RIGHT_BUT_OPEN)].filter((r) => r.states.includes("differs")).map((r) => r.text)).toEqual([]);
+      expect(right.filter((r) => r.fits > 0).length).toBeGreaterThan(right.length * 0.8);
     });
     it("still counts no number of another variable", () => {
       const wrong = says([...MARKED.map(([, ids, text]): [string, string] => [ids, text]), ...OPEN]);
@@ -372,6 +402,10 @@ describe("a number and the variable it is said of", () => {
   it("tells right and wrong numbers of one sentence apart", () => {
     expect(read("welch", "Women (M = 3.48, SD = 0.87) and men (M = 3.44, SD = 0.84) did not differ in commitment, t(111.71) = -0.21, p = .831.")).toMatchObject({ fits: 1, states: ["differs", "differs"] });
     expect(read("correlation", "The correlation between trust and commitment was r = .47, p = .271 and r(118) = .60.")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
+  });
+  it("marks the first of two swapped numbers when the second name is only compared with", () => {
+    expect(read("regression", "Of the two predictors, workload (B = .476, p < .001) mattered more than trust (B = .137, p = .126).")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
+    expect(read("correlations", "Commitment correlated with workload (r = .453) more than with trust (r = .232).")).toMatchObject({ fits: 0, states: ["differs", "unknown"] });
   });
   it("leaves the sentences about other studies alone", () => {
     expect(read("regression", "Smith (2019) found an effect of workload on commitment (B = 0.476).")).toMatchObject({ fits: 0, states: [] });
