@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { DataAnalysisResult, ReadAs } from "../types/dataAnalysis";
 import { fileColumnNames, namedLike, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
+import { isStopped, useStopper } from "./stopping";
 import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Notice, type Renames, type Reopened, type Step } from "./repeat";
 
 /** One entry that was repeated: its numbers before and now. */
@@ -35,6 +36,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const [state, setState] = useState<"idle" | "opening" | "running" | "stopped" | "finished">("idle");
   const [error, setError] = useState<unknown>(null);
   const stopping = useRef(false);
+  const { begin, stop } = useStopper();
   /** The panel is on the page of the output. */
   const [shown, setShown] = useState(false);
   /** The results that the person asked for from another place, already ticked; null for all of one file. */
@@ -75,6 +77,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const work = useCallback(
     async (file: Reopened, job: Job, from: number) => {
       stopping.current = false;
+      const run = begin();
       setJob(job);
       setError(null);
       setState("running");
@@ -85,17 +88,17 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
         try {
           // Another file has answers of its own.
           const now = isOwnFile(step, file) ? today.current(step.made) : null;
-          const { result, made, notices } = await repeatStep(step, file, job.renames, { today: now && { work: now, whole: job.asNow ?? false } });
+          const { result, made, notices } = await repeatStep(step, file, job.renames, { today: now && { work: now, whole: job.asNow ?? false }, run });
           onRepeated(step.id, result, made, job.renames, job.inPlace ? null : `${title} (${file.summary.fileName})`);
           setDone((all) => [...all, { id: step.id, title, before: step.result, after: result, notices }]);
         } catch (e) {
-          setError(e);
+          if (!isStopped(e)) setError(e);
           return setState("stopped");
         }
       }
       setState("finished");
     },
-    [onRepeated],
+    [onRepeated, begin],
   );
 
   const start = (job: Job) => {
@@ -131,7 +134,13 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     setState("idle");
   };
 
-  return { file, job, done, at, state, error, shown, asked, show, todayOf, open, start, goOn, stop: () => void (stopping.current = true), close };
+  /** Ends the result that is being calculated, and does not begin the ones after it. */
+  const stopNow = () => {
+    stopping.current = true;
+    void stop().catch(() => {});
+  };
+
+  return { file, job, done, at, state, error, shown, asked, show, todayOf, open, start, goOn, stop: stopNow, close };
 }
 
 /** What has to be settled before `steps` can run on `file`: columns that are gone, and what each could be now. */

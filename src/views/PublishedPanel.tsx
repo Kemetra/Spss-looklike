@@ -2,6 +2,7 @@ import React from "react";
 import { Calculator, Plus, X } from "lucide-react";
 import { Mixed } from "../components/Mixed";
 import { ReportBody } from "../components/ReportBody";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 import { useI18n } from "../i18n";
 import type { StudyKind } from "../types/dataAnalysis";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -62,7 +63,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const { locale } = useI18n();
   const all = sixQuestionsText[locale];
   const t = all.published;
-  const { published, setPublished, publishedResult, publishedError, analysePublished, busy } = session;
+  const { published, setPublished, publishedResult, publishedError, analysePublished, busy, stop, stopped } = session;
   const d = published;
   const change = (patch: Partial<PublishedDraft>) => setPublished({ ...d, ...patch });
   const read = readPublished(d);
@@ -366,6 +367,8 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           {problem && <span className="sheet-meta">{problem === "matters" ? all.mattersWrong : t.problems[problem]}</span>}
         </div>
       </section>
+      {busy === "published" && <StopCalculation onStop={stop} />}
+      {stopped === "published" && <StoppedNote />}
       {publishedError !== null && (
         <p className="callout callout-err" role="alert">
           {explainError(publishedError, locale)}

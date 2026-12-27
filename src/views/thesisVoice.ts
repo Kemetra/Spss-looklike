@@ -28,6 +28,10 @@ const ENGLISH: Rule[] = [
   [", so look at the drawing too.", "."],
   ["Check it in your file, because one such value can change the whole result.", "One such value can change the whole result."],
   ["so use it as a description only.", "so it is a description only."],
+  [" Run it again with “robust standard errors (HC3)”, which allow for that.", ""],
+  [" Look at the scatter plot.", ""],
+  [" The analysis “Turning point” can show where it changes.", ""],
+  ["Do not take it as evidence that one changes the effect of the other.", "It is no evidence that one changes the effect of the other."],
   [/^You asked for (\d+) ax[ie]s\./, "Number of axes set in advance: $1."],
   [/^You asked for /, "Number of axes set in advance: "],
   [", so do not choose by it alone.", "."],
@@ -113,6 +117,10 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  [" أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.", ""],
+  [" راجع مخطط الانتشار.", ""],
+  [" ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.", ""],
+  ["فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.", "فهو ليس دليلًا على أن أحدهما يغيّر أثر الآخر."],
   [/ اجعل كل «[^»]*» في صف واحد أولًا من الخطوة 3 .*$/, ""],
   [/ استخدم بدلًا منه «أشخاص داخل أماكن .*$/, ""],
   [" ولا توجد في التطبيق صورة من هذا التحليل للأزواج.", ""],

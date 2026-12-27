@@ -323,9 +323,10 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
         const back = m.removed.at(-1);
         return back ? { rows: [...m.rows.slice(0, back.at), back.row, ...m.rows.slice(back.at)], removed: m.removed.slice(0, -1) } : {};
       }),
-    /** The analysis that runs is finished first. */
+    /** Ends the analysis that runs, and does not begin the ones after it. */
     stop: () => {
       stopping.current = true;
+      void session.stop().catch(() => {});
     },
     /** Back to the page where a map begins. The files that were read stay. */
     restart: () => {

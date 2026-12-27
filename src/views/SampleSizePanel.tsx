@@ -11,11 +11,12 @@ import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { SavedFiles } from "../components/SavedFiles";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].sample;
-  const { sample, setSample, sampled, calculate, busy, failed } = planning;
+  const { sample, setSample, sampled, calculate, busy, stop, stopped, failed } = planning;
   const look = useLook();
   const [saved, setSaved] = useState<string[] | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
@@ -145,6 +146,8 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
               {busy === "sample" ? t.running : t.run}
             </button>
           </div>
+          {busy === "sample" && <StopCalculation onStop={stop} />}
+          {stopped === "sample" && <StoppedNote />}
         </section>
       </div>
       {error !== null && (
