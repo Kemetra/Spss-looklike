@@ -1,0 +1,23 @@
+name: Which checks does this change need
+description: Everything on main, every night and by hand; on a pull request what its files need (.github/scripts/what_to_check.py)
+
+outputs:
+  pages: { value: "${{ steps.choose.outputs.pages }}" }
+  pages_windows: { value: "${{ steps.choose.outputs.pages_windows }}" }
+  rust: { value: "${{ steps.choose.outputs.rust }}" }
+  windows: { value: "${{ steps.choose.outputs.windows }}" }
+  numbers: { value: "${{ steps.choose.outputs.numbers }}" }
+  browser: { value: "${{ steps.choose.outputs.browser }}" }
+  installer: { value: "${{ steps.choose.outputs.installer }}" }
+  scripts: { value: "${{ steps.choose.outputs.scripts }}" }
+
+runs:
+  using: composite
+  steps:
+    - id: choose
+      shell: bash
+      # A pull request is checked out as its merge into the base: the first parent is the base.
+      run: |
+        set -o pipefail
+        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then commits="HEAD^1 HEAD"; fi
+        python3 .github/scripts/what_to_check.py ${commits:-} | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"

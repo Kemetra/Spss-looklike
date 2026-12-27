@@ -55,7 +55,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens, ECharts visual intelligence (Forest, Fit, Reliability, Diagnostics, Comparison Sensitivity, and interactive 5-column Lineage Graph with SVG/3× PNG export and mandatory tabular toggles), Onboarding Manifest Wizard, Quick Evidence Search, Environment Doctor, Academic Export Bundle + Printable Preview, and Advisory Explainer.
 - `fixtures/v38_fictional/`, `fixtures/eduwell_fictional/`, & `fixtures/custom_study_fictional/` — Clearly fictional synthetic study fixtures with SHA256 manifests and synthetic `renv.lock` files.
 - `scripts/generate_manifest.py` — Standalone Python stdlib CLI for generating read-only SHA256 `manifest.json` files locally.
-- `.github/workflows/ci.yml` — Automated `ubuntu-latest` + `windows-latest` CI verification workflow.
+- `.github/workflows/` — the checks on Ubuntu and Windows. A pull request runs those that its files need, by the rules in `.github/scripts/what_to_check.py`; `main` and every night run all of them.
 - `src-tauri/resources/checks/checks.json` — every number on the **How we checked the numbers** page, with its source. The Rust tests, the page and the check on the user's computer all read this file.
 - `src-tauri/resources/sample/` — the fictional sample questionnaire, made by `scripts/make_sample_questionnaire.py`.
 - `e2e/verify_ui.py` — Playwright E2E, `.docx` XML validation, and visual screenshot inspection suite (runs against isolated sandbox copies).
@@ -68,7 +68,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -
 cargo test --manifest-path src-tauri/Cargo.toml --workspace
 python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
-python3 e2e/run_all.py --small  # the browser scripts of every pull request; without --small all of them, as every night
+python3 e2e/run_all.py --small  # the browser scripts of pull requests that change the app; without --small all of them, as every night
 python3 e2e/first_journey.py  # needs R and openpyxl; a computer without R: the steps, R arriving, an Excel file, the result
 node e2e/windows/on_linux.cjs  # needs R, openpyxl and python-docx; the steps of the Windows journey in a browser, before a round of 40 minutes on GitHub
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model

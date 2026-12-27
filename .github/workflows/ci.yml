@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Pull requests run only the checks that their files need, so everything runs once more every night.
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +18,83 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which of these jobs a pull request needs. A job that it does not need counts as passed on GitHub.
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.choose.outputs.pages }}
+      pages_windows: ${{ steps.choose.outputs.pages_windows }}
+      rust: ${{ steps.choose.outputs.rust }}
+      windows: ${{ steps.choose.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: The rules choose what they should
+        run: python3 .github/scripts/test_what_to_check.py
+      - uses: ./.github/actions/choose
+        id: choose
+
+  pages:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.pages != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck, lint, test & build
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+
+  # The same on Windows, only on main, every night, and when this file changes.
+  pages-windows:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.pages_windows != 'false' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        # PowerShell ignores every failure in a step except the last command's.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck, lint, test & build
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+
   linux-verify:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,24 +113,8 @@ jobs:
           workspaces: src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Frontend typecheck, lint, test & build
-        run: |
-          pnpm typecheck
-          pnpm lint
-          pnpm test
-          pnpm build
+      - name: A place for the pages, which the window of the app asks for and these tests do not open
+        run: mkdir -p dist
 
       - name: Rust format, clippy, tests & preview_bridge build
         env:
@@ -63,6 +127,8 @@ jobs:
           cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
 
   windows-verify:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.windows != 'false' }}
     runs-on: windows-latest
     defaults:
       run:
@@ -80,24 +146,8 @@ jobs:
           workspaces: src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Frontend typecheck, lint, test & build
-        run: |
-          pnpm typecheck
-          pnpm lint
-          pnpm test
-          pnpm build
+      - name: A place for the pages, which the window of the app asks for and these tests do not open
+        run: mkdir -p dist
 
       - name: Rust clippy & tests (Windows MSVC + Job Object cfg(windows))
         env:
