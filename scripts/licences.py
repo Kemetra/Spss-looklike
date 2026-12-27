@@ -61,7 +61,7 @@ def texts(folder: Path) -> tuple[list[str], list[str]]:
     files: list[Path] = []
     for place, inside, names in os.walk(folder):
         inside[:] = [d for d in inside if d not in {"node_modules", "tests", "test", "examples", "benches", "fuzz", "target"}]
-        files += [Path(place) / n for n in names if re.match(r"(un)?licen[sc]e|copying|copyright|notice", n, re.I) and not re.search(r"\.(rs|js|ts|json|py|c|h)$", n, re.I)]
+        files += [Path(place) / n for n in names if re.match(r"(un)?licen[sc]e|copying|copyright|notice", n, re.I) and not re.search(r"\.(rs|js|ts|json|py|c|h|spdx|map|toml)$", n, re.I)]
     read = [(f.parent == folder, f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()) for f in sorted(files)]
     return [text for own, text in read if own], [text for own, text in read if not own]
 
