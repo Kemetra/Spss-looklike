@@ -64,4 +64,5 @@ pub mod thesis_file;
 pub use error::{CoreError, CoreResult};
 pub use service::AppService;
 pub mod versions;
+mod workbook_limits;
 mod written_numbers;

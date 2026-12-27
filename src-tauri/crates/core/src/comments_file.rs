@@ -3,14 +3,16 @@
 
 use crate::dataset::file_name;
 use crate::error::{CoreError, CoreResult};
-use crate::thesis_file::{hash, is_on, letter_of, part_xml, unreadable, word_bytes};
+use crate::thesis_file::{hash, is_on, letter_of, part_xml, unreadable, word_bytes, MAX_DEPTH};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 const MAX_COMMENTS: usize = 5_000;
+/// Word keeps one line for each comment about its thread, and may keep those of comments that are gone.
+const MAX_THREADS: usize = 20 * MAX_COMMENTS;
 const MAX_COMMENT_CHARS: usize = 10_000;
 /// The words around a comment are kept with it, so only as many as it takes to find the place.
 const MAX_AROUND_CHARS: usize = 300;
@@ -64,7 +66,8 @@ pub fn read(path: &Path) -> CoreResult<CommentsFile> {
     let raw = raw_comments(&named("comments", "word/comments.xml")?)?;
     let threads = threads(&named("commentsExtended", "word/commentsExtended.xml")?)?;
     let headings = styles(&named("styles", "word/styles.xml")?)?.levels;
-    let (places, tracked_changes) = places(&document, &headings)?;
+    let ids: HashSet<&str> = raw.iter().map(|c| c.id.as_str()).collect();
+    let (places, tracked_changes) = places(&document, &headings, &ids)?;
     Ok(CommentsFile {
         file_name: file_name(path),
         sha256: hash(&bytes),
@@ -102,7 +105,7 @@ fn elements(xml: &str, mut each: impl FnMut(&str, &BytesStart<'_>)) -> CoreResul
     }
 }
 
-/// The parts that belong to the document, by the last word of their kind.
+/// The parts that are read beside the document, by the last word of their kind.
 pub(crate) fn part_names(rels: &str) -> CoreResult<HashMap<String, String>> {
     let mut names = HashMap::new();
     elements(rels, |name, e| {
@@ -111,6 +114,9 @@ pub(crate) fn part_names(rels: &str) -> CoreResult<HashMap<String, String>> {
         }
         if let (Some(kind), Some(target)) = (attribute(e, "Type"), attribute(e, "Target")) {
             let kind = kind.rsplit('/').next().unwrap_or_default().to_string();
+            if !["comments", "commentsExtended", "styles"].contains(&kind.as_str()) {
+                return;
+            }
             let path = match target.strip_prefix('/') {
                 Some(whole) => whole.to_string(),
                 None => format!("word/{target}"),
@@ -238,7 +244,7 @@ struct Thread {
 fn threads(xml: &str) -> CoreResult<HashMap<String, Thread>> {
     let mut threads = HashMap::new();
     elements(xml, |name, e| {
-        if name != "commentEx" {
+        if name != "commentEx" || threads.len() > MAX_THREADS {
             return;
         }
         if let Some(id) = attribute(e, "paraId") {
@@ -247,7 +253,10 @@ fn threads(xml: &str) -> CoreResult<HashMap<String, Thread>> {
             threads.insert(id, Thread { parent, done });
         }
     })?;
-    Ok(threads)
+    match threads.len() > MAX_THREADS {
+        true => Err(CoreError::data("comments_too_many", "")),
+        false => Ok(threads),
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -273,10 +282,12 @@ struct Paragraph {
     heading: bool,
 }
 
-/// Where each comment stands, by its number in the file, and whether changes were tracked.
+/// Where each comment stands, by its number in the file, and whether changes were tracked. Marks of
+/// comments that the file does not hold, `ids`, are passed over.
 fn places(
     xml: &str,
     headings: &HashMap<String, u8>,
+    ids: &HashSet<&str>,
 ) -> CoreResult<(BTreeMap<String, PlaceOf>, bool)> {
     let mut reader = reader(xml);
     let mut places: BTreeMap<String, PlaceOf> = BTreeMap::new();
@@ -285,7 +296,7 @@ fn places(
     let mut paragraphs: Vec<Paragraph> = Vec::new();
     let mut heading = String::new();
     // Comments whose words are being read, and those whose paragraph has not ended yet.
-    let (mut open, mut starting): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    let (mut open, mut starting) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut tables: Vec<usize> = Vec::new();
     let mut table_count = 0;
     // As in thesis_file.rs, which counts the same tables: deleted text, and the second copy that
@@ -302,30 +313,28 @@ fn places(
         });
     };
     loop {
+        if paragraphs.len() > MAX_DEPTH {
+            return Err(unreadable(()));
+        }
         match reader.read_event().map_err(unreadable)? {
             Event::Start(e) => {
                 let name = e.local_name();
                 let name = name.as_ref();
                 tracked |= matches!(name, "ins" | "del" | "moveFrom" | "moveTo");
                 // The marks of a comment on deleted words may stand among them.
-                let id = || attribute(&e, "id").unwrap_or_default();
-                match name {
-                    "commentRangeStart" => {
-                        let id = id();
+                let id = attribute(&e, "id").filter(|id| ids.contains(id.as_str()));
+                match (name, id) {
+                    ("commentRangeStart", Some(id)) => {
                         start(&mut places, &id, tables.last().copied());
-                        starting.push(id.clone());
-                        open.push(id);
+                        starting.insert(id.clone());
+                        open.insert(id);
                     }
-                    "commentRangeEnd" => {
-                        let id = id();
-                        open.retain(|o| *o != id);
+                    ("commentRangeEnd", Some(id)) => {
+                        open.remove(&id);
                     }
-                    "commentReference" => {
-                        let id = id();
-                        if !places.contains_key(&id) {
-                            start(&mut places, &id, tables.last().copied());
-                            starting.push(id);
-                        }
+                    ("commentReference", Some(id)) if !places.contains_key(&id) => {
+                        start(&mut places, &id, tables.last().copied());
+                        starting.insert(id);
                     }
                     _ => {}
                 }
@@ -351,7 +360,7 @@ fn places(
                     "t" => in_text = !hidden,
                     "tab" | "br" | "cr" | "noBreakHyphen" => {
                         let c = if name == "noBreakHyphen" { '-' } else { ' ' };
-                        write(&mut paragraphs, &mut places, &open, c);
+                        write(&mut paragraphs, &mut places, &mut open, c);
                     }
                     "tbl" => {
                         tables.push(table_count);
@@ -376,29 +385,25 @@ fn places(
                         if p.heading && !text.is_empty() {
                             heading.clone_from(&text);
                         }
-                        for id in starting.drain(..) {
+                        for id in std::mem::take(&mut starting) {
                             if let Some(place) = places.get_mut(&id) {
                                 place.passage.clone_from(&text);
                                 place.heading.clone_from(&heading);
                             }
                         }
-                        for id in &open {
-                            if let Some(place) = places.get_mut(id) {
-                                place.quote.push(' ');
-                            }
-                        }
+                        quote(&mut places, &mut open, ' ');
                     }
                     _ => {}
                 }
             }
             Event::Text(t) if in_text && skipped == 0 => {
                 for c in t.xml10_content().chars() {
-                    write(&mut paragraphs, &mut places, &open, c);
+                    write(&mut paragraphs, &mut places, &mut open, c);
                 }
             }
             Event::GeneralRef(r) if in_text && skipped == 0 => {
                 if let Some(c) = letter_of(&r)? {
-                    write(&mut paragraphs, &mut places, &open, c);
+                    write(&mut paragraphs, &mut places, &mut open, c);
                 }
             }
             Event::Eof => break,
@@ -415,20 +420,24 @@ fn places(
 fn write(
     paragraphs: &mut [Paragraph],
     places: &mut BTreeMap<String, PlaceOf>,
-    open: &[String],
+    open: &mut BTreeSet<String>,
     c: char,
 ) {
     if let Some(p) = paragraphs.last_mut() {
         p.text.push(c);
     }
-    for id in open {
-        if let Some(place) = places.get_mut(id) {
-            // A comment on a whole chapter needs only its first words. Four bytes hold any letter.
-            if place.quote.len() <= 4 * MAX_AROUND_CHARS {
-                place.quote.push(c);
-            }
-        }
-    }
+    quote(places, open, c);
+}
+
+/// A comment on a whole chapter needs only its first words, and is closed once it has them. Four bytes
+/// hold any letter.
+fn quote(places: &mut BTreeMap<String, PlaceOf>, open: &mut BTreeSet<String>, c: char) {
+    open.retain(|id| {
+        places.get_mut(id).is_some_and(|place| {
+            place.quote.push(c);
+            place.quote.len() <= 4 * MAX_AROUND_CHARS
+        })
+    });
 }
 
 /// Replies go under the comment that their thread began with.

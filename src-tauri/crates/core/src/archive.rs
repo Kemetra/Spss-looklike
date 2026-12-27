@@ -344,12 +344,26 @@ pub fn import_archive(zip_path: &Path, target_dir: &Path) -> CoreResult<ArchiveI
         ));
     }
 
+    // The sizes above are what the archive says of itself. This counts what really comes out.
+    let mut left = MAX_ARCHIVE_TOTAL_BYTES;
+    let mut unpacked = |entry: &mut dyn Read, name: &str| -> CoreResult<Vec<u8>> {
+        let limit_bytes = left.min(MAX_ARCHIVE_ENTRY_BYTES);
+        let mut bytes = Vec::new();
+        entry.take(limit_bytes + 1).read_to_end(&mut bytes)?;
+        left = left.saturating_sub(bytes.len() as u64);
+        match bytes.len() as u64 > limit_bytes {
+            true => Err(CoreError::FileTooLarge {
+                path: name.to_string(),
+                limit_bytes,
+            }),
+            false => Ok(bytes),
+        }
+    };
+
     // Read manifest first
     let manifest: ExportManifest = {
-        let mut mf = archive.by_name("archive_manifest.json")?;
-        let mut buf = String::new();
-        mf.read_to_string(&mut buf)?;
-        serde_json::from_str(&buf)?
+        let name = "archive_manifest.json";
+        serde_json::from_slice(&unpacked(&mut archive.by_name(name)?, name)?)?
     };
     if manifest.schema_version != "1.0" {
         return Err(CoreError::UnsupportedFormat(format!(
@@ -367,8 +381,7 @@ pub fn import_archive(zip_path: &Path, target_dir: &Path) -> CoreResult<ArchiveI
                 "Manifest-listed file missing from archive: '{rel}'"
             ))
         })?;
-        let mut bytes = Vec::new();
-        zf.read_to_end(&mut bytes)?;
+        let bytes = unpacked(&mut zf, rel)?;
         let actual = sha256_bytes(&bytes);
         if actual != *expected_sha {
             return Err(CoreError::ChecksumMismatch {
