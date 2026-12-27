@@ -47,7 +47,9 @@ class Model(BaseHTTPRequestHandler):
         else:
             # The Welch row starts with two empty cells: Levene's test stands beside the other row.
             t = re.search(r'"label": "[^"]*(?:Welch|ولش)[^"]*",\s*"cells": \[(?:\s*"",)*\s*"([^"]+)"', body["messages"][1]["content"]).group(1)
-            text = f"أظهر اختبار ولش أن قيمة ت تساوي {t}، وبلغ حجم الأثر ٩٫٩٩."
+            # A right number on the wrong group: the average of the women is given to the men.
+            women = re.search(r'"label": "أنثى",\s*"cells": \[\s*"[^"]*",\s*"([^"]+)"', body["messages"][1]["content"]).group(1)
+            text = f"أظهر اختبار ولش أن قيمة ت تساوي {t}، وبلغ حجم الأثر ٩٫٩٩. وبلغ متوسط الدرجة لدى الذكور {women}."
         self.reply({"choices": [{"finish_reason": "stop", "message": {"content": text}}]})
 
     def log_message(self, *_):
@@ -136,6 +138,9 @@ def main():
             page.get_by_role("button", name="أرسل", exact=True).click()
             page.locator("mark").wait_for()
             assert page.locator("mark").all_inner_texts() == ["٩٫٩٩"]
+            swapped = page.get_by_role("alert").filter(has_text="هذا لا يوافق نتائجك")
+            assert swapped.count() == 2, "the average of the women was given to the men, in the draft and in the explanation"
+            assert "«أنثى»" in swapped.first.inner_text()
             page.locator("section[aria-label='مساعد الذكاء الاصطناعي']").screenshot(path=SHOTS / "4-draft.png")
 
             # Saving exists only in the desktop app, so stand in for its save window.

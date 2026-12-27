@@ -1,24 +1,32 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { AiSettingsValue } from "../ai";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiResultText, AiSegment, AiTask } from "../types/ai";
+import { ownersIn } from "../views/numbersInAiText";
+import type { AnalysisItem } from "../views/outputs";
 import { AiSend } from "./AiSend";
 import { CopyButton } from "./CopyButton";
+import { NumberOwners } from "./NumberOwners";
 import { Segments, UnverifiedNumbers, keepSigns } from "./Segments";
 
 export const AiResult: React.FC<{
   settings: AiSettingsValue;
   result: AiResultText;
+  /** The same result as it was calculated, to see whose each number is. */
+  source: AnalysisItem[];
   /** The draft that will go into the Word file, or null. */
   included: string | null;
   onInclude: (text: string | null) => void;
-}> = ({ settings, result, included, onInclude }) => {
+}> = ({ settings, result, source, included, onInclude }) => {
   const { locale } = useI18n();
   const t = aiText[locale];
   const [task, setTask] = useState<AiTask | null>(null);
   const [explanation, setExplanation] = useState<AiSegment[] | null>(null);
   const [draft, setDraft] = useState<{ text: string; unverified: string[] } | null>(null);
+  const explained = useMemo(() => ownersIn((explanation ?? []).map((s) => s.text).join(""), source, locale), [explanation, source, locale]);
+  // It follows what the person changes in the draft.
+  const drafted = useMemo(() => ownersIn(draft?.text ?? "", source, locale), [draft?.text, source, locale]);
 
   const receive = (reply: AiReply) => {
     const kind = task?.task;
@@ -64,6 +72,7 @@ export const AiResult: React.FC<{
             <Segments of={explanation} />
           </p>
           <UnverifiedNumbers numbers={explanation.filter((s) => s.unverified).map((s) => s.text)} />
+          <NumberOwners found={explained} marked={explanation.filter((s) => s.unverified).map((s) => s.text)} />
         </>
       )}
 
@@ -71,6 +80,7 @@ export const AiResult: React.FC<{
         <>
           <textarea className="input ai-area" rows={7} dir="auto" aria-label={t.draft} value={draft.text} onChange={(e) => edit(e.target.value)} />
           <UnverifiedNumbers numbers={draft.unverified.filter((n) => draft.text.includes(n))} />
+          <NumberOwners found={drafted} marked={draft.unverified} />
           <div className="row-wrap">
             <CopyButton text={draft.text} />
             <label className="da-check">

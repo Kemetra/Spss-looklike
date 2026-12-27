@@ -48,7 +48,7 @@ interface Known {
   loose: boolean;
 }
 /** The columns behind the numbers. "Mean trust" and "Trust" are one. */
-class Names {
+export class Names {
   readonly known: Known[];
   private readonly ids = new Map<string, string>();
   constructor(names: string[]) {
@@ -97,7 +97,7 @@ const MAY_PRECEDE = /^(?:the|a|an|this|that|of|in|on|for|to|from|with|by|and|or|
 /** How far after a name "of customers" may stand. */
 const AFTER = 4;
 
-function readNames(read: string, equations: Equation[], names: Names): ReadNames {
+export function readNames(read: string, equations: { from: number; to: number }[], names: Names): ReadNames {
   const bare = equations.reduce((t, e) => t.slice(0, e.from) + blank(t.slice(e.from, e.to)) + t.slice(e.to), read).replace(PHRASES, blank);
   const tokens = [...bare.matchAll(TOKEN)].map((m): Token => ({ from: m.index, to: m.index + m[0].length, text: m[0], forms: formsOf(m[0]) }));
   const isWord = (t: Token, word: string[]) => word.some((w) => t.forms.includes(w));
@@ -170,7 +170,7 @@ const TURN = /[;؛:]|(?<!\p{L})(?:but|while|whereas|although|though|however|whic
 /** Named to compare with or to hold constant: "unlike trust", "than trust", "with trust held constant". */
 const ASIDE = /(?<!\p{L})(?:unlike|than|when|if|once|beyond|given|besides|(?:together|along) with|in addition to|with(?= the same | [^,،;(]{1,80} (?:held|kept) )|(?:when |as )?compared (?:with|to)|in (?:contrast|comparison) (?:to|with)|controll(?:ing|ed) for|adjust(?:ing|ed) for|allowing for|holding|over the groups of|regardless of|rather than|instead of|except(?: for)?|apart from|and not|but not|not(?= (?:for|by|with|of|the)\b)|عبر مجموعات|عندما|اذا|عند تساوي|بخلاف|علي عكس|خلافا ل|[وب]?(?:ال)?مقارنه (?:ب|مع)|مقابل|(?:مع|بعد|عند|و)?\s?تثبيت|(?:مع|بعد|عند)\s?ضبط|بعد استبعاد|باستثناء|عدا|بدلا من|وليس|مع مراعاه|الي جانب|بالاضافه الي|فضلا عن|(?:ب|في )وجود)/gu;
 /** What follows a number and says whose it is: "r = .51 between trust and commitment", "ب = 0.48 للثقة". */
-const TAIL = /^[\s)\]"”»]*(?:(?:for|of|in|between|among|with|on|by)\s|(?:من|بين|في|لدي|عند|مع)\s|ل(?!ا\s|م\s|ن\s|كن|ان|ذلك|ذا|يس))/u;
+export const TAIL = /^[\s)\]"”»]*(?:(?:for|of|in|between|among|with|on|by)\s|(?:من|بين|في|لدي|عند|مع)\s|ل(?!ا\s|م\s|ن\s|كن|ان|ذلك|ذا|يس))/u;
 const TIED = /^\s(?:with|who had|having|whose)\s(?!.*coefficient)[^,;]{0,40}$/;
 /** After a name that only stands in the same model, or acts on a number that was told of before: "workload did not change the effect". */
 const IN_PASSING =
@@ -221,11 +221,11 @@ interface Near {
   unread: boolean;
 }
 
-const inside = (x: { from: number; to: number }, [from, to]: [number, number]) => x.from >= from && x.to <= to;
+export const inside = (x: { from: number; to: number }, [from, to]: [number, number]) => x.from >= from && x.to <= to;
 const idsOf = (mentions: Mention[]) => new Set(mentions.map((m) => m.id));
 
 /** The stretches of a text that only compare. */
-function asidesIn(text: string, from: number): [number, number][] {
+export function asidesIn(text: string, from: number): [number, number][] {
   return [...text.matchAll(ASIDE)].map((m) => {
     const start = m.index + m[0].length;
     const end = text.slice(start).search(/[,،;؛(]/);
@@ -369,7 +369,7 @@ const has = (e: Equation, p: Place) => e.statistic === p.statistic && isNumber(e
 const namesOf = (p: Owned, names: Names) => [...p.ways[0], ...p.outcome].map(names.nameOf);
 
 /** Every name in a result, also those without a number that a sentence could give. */
-const columnsOf = (r: DataAnalysisResult) =>
+export const columnsOf = (r: DataAnalysisResult) =>
   [r.outcome, r.group, r.second, scaleOf(r)?.name, ...(r.structure?.constructs.map((c) => c.name) ?? []), ...r.tables.flatMap((t) => [...(t.subject?.names ?? []), ...t.rows.flatMap((x) => x.label.names)]), ...findingsOf(r, "en").flatMap((f) => f.names)].filter((n): n is string => Boolean(n));
 
 interface Context {

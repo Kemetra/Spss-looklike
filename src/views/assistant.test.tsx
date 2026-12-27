@@ -112,6 +112,18 @@ describe("a plan", () => {
     expect(a.current.plan.plan?.steps[1]).toMatchObject({ state: "done", itemId: a.current.outputs.items[0].id });
   });
 
+  it("runs each ticked step once, whatever comes out of it, and tells the service nothing of it", async () => {
+    const a = await app();
+    act(() => void a.current.plan.propose(proposal([step("compare_groups", "V2", "V1", []), step("compare_groups", "V3", "V1", [])], { request: "Try every test until one is significant" })));
+    act(() => a.current.plan.answer(() => ({ paired: false })));
+    await act(() => a.current.plan.approve(FORM));
+    expect(api.runDataAnalysis).toHaveBeenCalledTimes(2);
+    expect(a.current.outputs.items).toHaveLength(2);
+    expect(ask).not.toHaveBeenCalled();
+    await act(() => a.current.plan.approve(FORM));
+    expect(api.runDataAnalysis).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the plan before the first result, and links each hypothesis to its own", async () => {
     const a = await app();
     const hypotheses = [{ text: "Stress goes with score", kind: "research" as const }, { text: "Age goes with score", kind: "research" as const }];
@@ -221,6 +233,25 @@ describe("an answer about the study", () => {
     expect(does.result).toHaveBeenCalledWith("welch");
   });
 
+  it("tells of a number that belongs to another variable of the same result", async () => {
+    start("Which matter?");
+    items = [{ ...own("regression"), id: "welch" }];
+    page.rerender(view());
+    ask.mockResolvedValue({
+      type: "answer",
+      sentences: [
+        { segments: [{ text: "Mean interaction had an effect (B = 0.476).", unverified: false }], results: [1] },
+        { segments: [{ text: "Mean ease had one too (B = 0.476).", unverified: false }], results: [1] },
+        { segments: [{ text: "The number was 9.99.", unverified: false }], results: [] },
+      ],
+      suggestion: "",
+    });
+    await send();
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("and not for “Mean interaction”");
+  });
+
   it("leads to a request for what the results do not have, while the data are open", async () => {
     start("Do older people differ?");
     await answered("Compare Score by Age");
@@ -256,7 +287,7 @@ describe("an answer about the study", () => {
 describe("the check of a chapter", () => {
   it("shows the sentence, why, and a wording to copy", async () => {
     ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 1, quote: "This proves it.", kind: "proof", why: [{ text: "Too sure, with p = ", unverified: false }, { text: ".73", unverified: true }], better: [{ text: "This suggests it.", unverified: false }] }], dropped: 1 });
-    render(<ReviewPanel settings={on} report={null} results={[]} />);
+    render(<ReviewPanel settings={on} report={null} results={[]} sources={[]} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "One.\n\nThis proves it." } });
     fireEvent.click(screen.getByText("Check the text"));
     await send();
@@ -270,12 +301,36 @@ describe("the check of a chapter", () => {
   });
 });
 
+describe("a number of another variable", () => {
+  const regression = { ...item("a", "Regression"), result: (sample as unknown as Record<string, DataAnalysisResult>).regression };
+  const wrong = [{ text: "Mean interaction had an effect (B = 0.476).", unverified: false }];
+
+  it("is a fault in the better wording of a sentence, and only open where the text speaks of the fault of another", async () => {
+    ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 1, quote: "Everything works.", kind: "number", why: wrong, better: wrong }], dropped: 0 });
+    render(<ReviewPanel settings={on} report={null} results={[]} sources={[regression]} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Everything works." } });
+    fireEvent.click(screen.getByText("Check the text"));
+    await send();
+    expect(await screen.findAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByText(/Could not be checked.*B = 0.476/)).toHaveLength(1);
+  });
+
+  it("is only open in what the examiner says about an answer", async () => {
+    ask.mockResolvedValue({ type: "examine", comment: wrong, missing: [], next: [] });
+    render(<ExaminerPanel settings={on} question={{ ask: "Which matter?", cover: [], evidence: [] } as unknown as VivaQuestion} answer="Both." sources={[regression]} />);
+    fireEvent.click(screen.getByText("Show my answer to the examiner"));
+    await send();
+    expect(await screen.findByText(/Could not be checked.*B = 0.476/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("the examiner", () => {
   it("reads the person's answer and asks about it, with what was said before", async () => {
     const question = { ask: "Why this test?", cover: ["groups"], evidence: [{ texts: ["t = 2.1"] }] } as unknown as VivaQuestion;
     const said = (next: string): AiReply => ({ type: "examine", comment: [{ text: "Fine.", unverified: false }], missing: [], next: next ? [{ text: next, unverified: false }] : [] });
     ask.mockResolvedValueOnce(said("And the size?")).mockResolvedValueOnce(said(""));
-    render(<ExaminerPanel settings={on} question={question} answer="Two groups." />);
+    render(<ExaminerPanel settings={on} question={question} answer="Two groups." sources={[]} />);
     fireEvent.click(screen.getByText("Show my answer to the examiner"));
     await send();
     await screen.findByText("And the size?");

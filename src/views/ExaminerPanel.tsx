@@ -1,18 +1,27 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { AiSettingsValue } from "../ai";
 import { AiSend } from "../components/AiSend";
+import { NumberOwners } from "../components/NumberOwners";
 import { Segments, UnverifiedNumbers, plainText } from "../components/Segments";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
-import type { AiReply, AiTask, AiTurn } from "../types/ai";
+import type { AiReply, AiSegment, AiTask, AiTurn } from "../types/ai";
+import { ownersIn } from "./numbersInAiText";
+import type { AnalysisItem } from "./outputs";
 import type { VivaQuestion } from "./viva";
 import "../styles/assistant.css";
 
 type Said = Extract<AiReply, { type: "examine" }>;
 
 /** The examiner reads the person's own answer and asks about it. It never writes an answer. */
-export const ExaminerPanel: React.FC<{ settings: AiSettingsValue; question: VivaQuestion; answer: string }> = ({ settings, question, answer }) => {
+export const ExaminerPanel: React.FC<{
+  settings: AiSettingsValue;
+  question: VivaQuestion;
+  answer: string;
+  /** The results behind the question, to see whose each number is. */
+  sources: AnalysisItem[];
+}> = ({ settings, question, answer, sources }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].examine;
   const [talk, setTalk] = useState<{ turn: AiTurn; said: Said }[]>([]);
@@ -36,6 +45,10 @@ export const ExaminerPanel: React.FC<{ settings: AiSettingsValue; question: Viva
     }
     setTask(null);
   };
+  const owners = useMemo(() => {
+    const text = (of: AiSegment[]) => of.map((s) => s.text).join("");
+    return talk.map(({ turn, said }) => ownersIn([said.comment, ...said.missing, said.next].map(text).join("\n"), sources, locale, `${turn.ask}\n${turn.answer}`));
+  }, [talk, sources, locale]);
   const numbers = (said: Said) => [said.comment, ...said.missing, said.next].flat().filter((s) => s.unverified).map((s) => s.text);
 
   return (
@@ -84,6 +97,7 @@ export const ExaminerPanel: React.FC<{ settings: AiSettingsValue; question: Viva
                   <p>{t.done}</p>
                 )}
                 <UnverifiedNumbers numbers={numbers(said)} />
+                <NumberOwners found={owners[i]} marked={numbers(said)} retold />
               </div>
             </React.Fragment>
           ))}

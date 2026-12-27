@@ -13,6 +13,7 @@ import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
+import type { AnalysisItem } from "./outputs";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
@@ -72,6 +73,7 @@ export const VivaView: React.FC<{
   const { words } = files;
   const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l), [items, chapter, words]);
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
+  const shownItems = useMemo(() => itemsIn(items, words, locale), [items, words, locale]);
   const isReady = (id: string) => viva[id]?.ready === true;
 
   const [ai] = useState(loadAiSettings);
@@ -84,6 +86,7 @@ export const VivaView: React.FC<{
   const index = Math.max(0, questions.findIndex((q) => q.id === (at ?? first)));
   const question = questions[index];
   const last = index === questions.length - 1;
+  const sources = useMemo(() => shownItems.filter((i): i is AnalysisItem => i.kind === "analysis" && question.evidence.some((e) => e.source?.id === i.id)), [shownItems, question]);
   const goTo = (id: string) => {
     onGoTo(id);
     setShown(false);
@@ -209,7 +212,7 @@ export const VivaView: React.FC<{
                 </section>
               </div>
             )}
-            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} />}
+            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} sources={sources} />}
             <label className="da-check">
               <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
               <span>{t.ready}</span>

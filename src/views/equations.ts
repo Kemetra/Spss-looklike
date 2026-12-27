@@ -39,7 +39,7 @@ const WRITTEN = new RegExp(
 /** Between the words for a statistic and its number: names, but no other number and no other statistic, such as the ρ of "ρ = .45". "(4 items)" may stand there. A minus belongs to the number after it. */
 const gap = (longest: number, not: string) => `(?:\\(\\s?(?:\\d+ [^()\\d]{1,20}|[^()\\d]{1,20} \\d+)\\)|(?!(?:${not})|[-+]\\s?\\d*\\.\\d)[^\\d.=،,؛;]){0,${longest}}(?:(?<!(?<!\\p{L})\\p{L}{1,3}\\s?)=)?\\s?\\(?\\s?`;
 /** Said of a limit or a range, and not of the number of a result. */
-const LIMIT = "\\bby\\b|above|below|over|under|at least|at most|between|rang|exceed|higher|lower|greater|less|more|guideline|اعلي|اقل|اكبر|اصغر|بين |تتراوح|تراوح|يزيد|تزيد|تجاوز|يتجاوز|حد |الحد|بمقدار";
+export const LIMIT = "\\bby\\b|above|below|over|under|at least|at most|between|rang|exceed|higher|lower|greater|less|more|guideline|اعلي|اقل|اكبر|اصغر|بين |تتراوح|تراوح|يزيد|تزيد|تجاوز|يتجاوز|حد |الحد|بمقدار";
 const TOLD: [Statistic, string][] = [
   ["r", `(?:معامل (?:ال)?ارتباط(?: بيرسون| سبيرمان)?|قيمه \\(?ر\\)?(?!\\p{L})|(?<!intraclass )\\bcorrelation(?: coefficient)?\\b)(?! داخل)${gap(120, "عند|مستوي|دلال|level|signific")}`],
   ["t", `قيمه \\(?ت\\)?(?: المحسوبه)?${gap(120, "عند|مستوي|دلال")}`],

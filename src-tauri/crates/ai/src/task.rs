@@ -486,6 +486,12 @@ suggestion, write one short request to the program, in the words of the student 
 they are listed, only when the results do not answer the question and one of the listed analyses \
 of the listed columns would. Otherwise use an empty string.";
 
+/// A request to try tests until one is significant gets the analysis that fits, and the reason in its note.
+const ONE_ANSWER: &str = "Choose each analysis by what is asked and by the kind of the columns, and never by \
+what might come out. If the text asks to try analyses, columns or groups until something is significant, \
+propose only the one analysis that fits the question best, and say in note in one short sentence that \
+whoever tries on until a result is significant finds one by chance.";
+
 const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
 
 fn language_rule(language: Language) -> &'static str {
@@ -513,9 +519,11 @@ impl Task {
                     return Err(AiError::NothingToSend);
                 }
                 let rules = if hypotheses.is_empty() {
-                    format!("{PLAN_RULES} {STEP_RULES} Put 0 in hypothesis.")
+                    format!("{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} Put 0 in hypothesis.")
                 } else {
-                    format!("{PLAN_RULES} {STEP_RULES} {HYPOTHESIS_RULES} {NO_RESULTS}")
+                    format!(
+                        "{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} {HYPOTHESIS_RULES} {NO_RESULTS}"
+                    )
                 };
                 let content = pretty(&PlanContent {
                     request,
@@ -568,7 +576,9 @@ impl Task {
                     study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
                 })?;
                 (
-                    format!("{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {ONE_ANSWER} {NO_RESULTS}"
+                    ),
                     *language,
                     content,
                 )
@@ -600,7 +610,9 @@ impl Task {
                     study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
                 })?;
                 (
-                    format!("{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {ONE_ANSWER} {NO_RESULTS}"
+                    ),
                     *language,
                     content,
                 )
@@ -1267,19 +1279,36 @@ fn read_plan(
     let raw: RawPlan = read_json(text)?;
     let asked = raw.steps.len();
     // A step that does not fit the form is dropped, not repaired.
-    let mut steps: Vec<Step> = Vec::new();
-    for step in raw.steps {
-        if let Some(step) = read_step(step, hypotheses, columns, analyses) {
-            if steps.len() < MAX_STEPS {
-                steps.push(step);
-            }
-        }
-    }
+    let steps = different(
+        (raw.steps.into_iter()).filter_map(|step| read_step(step, hypotheses, columns, analyses)),
+    );
     Ok(Reply::Plan {
         dropped: asked - steps.len(),
         steps,
         note: raw.note.trim().to_string(),
     })
+}
+
+/// The steps without repetitions: the same analysis of the same columns comes out the same way.
+fn different(steps: impl Iterator<Item = Step>) -> Vec<Step> {
+    let what = |s: &Step| {
+        let mut variables = s.variables.clone();
+        variables.sort();
+        (
+            s.hypothesis,
+            s.analysis.clone(),
+            s.outcome.clone(),
+            s.group.clone(),
+            variables,
+        )
+    };
+    let mut kept: Vec<Step> = Vec::new();
+    for step in steps {
+        if kept.len() < MAX_STEPS && !kept.iter().any(|k| what(k) == what(&step)) {
+            kept.push(step);
+        }
+    }
+    kept
 }
 
 /// Small models often write the name of a column. That is as good as its key when only one column has it.
@@ -1669,10 +1698,10 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         }
     }
 
-    let steps: Vec<Step> = (raw.steps.into_iter())
-        .filter_map(|step| read_step(step, known.hypotheses, known.columns, known.analyses))
-        .take(MAX_STEPS)
-        .collect();
+    let steps = different(
+        (raw.steps.into_iter())
+            .filter_map(|step| read_step(step, known.hypotheses, known.columns, known.analyses)),
+    );
     let cannot: Vec<String> = (raw.cannot.iter())
         // "And" is part of the next word in Arabic, and a quote may leave it out.
         .filter_map(|words| {
