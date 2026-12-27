@@ -40,6 +40,7 @@ const ENGLISH: Rule[] = [
   [": take anyone away, and each factor keeps the same conclusion.", ": with any one person taken away, each factor keeps the same conclusion."],
   [" Say so in the thesis.", ""],
   [" Give this share in the thesis.", ""],
+  [" Report one of the two intervals and name its method.", ""],
   ["The robust errors you chose already allow for that.", "The robust errors used here allow for that."],
   [" Run the regression again with robust standard errors (HC3) and compare.", " The usual standard errors are therefore uncertain."],
   [" “Turning point” and “moderation” can look for that.", ""],
@@ -117,6 +118,7 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  [" اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.", ""],
   [" أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.", ""],
   [" راجع مخطط الانتشار.", ""],
   [" ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.", ""],

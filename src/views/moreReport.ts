@@ -1,5 +1,7 @@
 import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
+import { leftOutSamples } from "./lostSamples";
+import { AGAIN, FEW_FOR_AGAIN, aboutAgain } from "./ratersReport";
 import { forScale, scaleOf } from "./scaleName";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
@@ -86,6 +88,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     sem: ["Standard error of measurement", "الخطأ المعياري للقياس"],
     smallest_change: ["Smallest real change", "أصغر تغير حقيقي"],
     icc: ["ICC", "ICC"],
+    ...AGAIN,
     exact_single: ["The same score, one time", "نفس الدرجة، مرة واحدة"],
     exact_average: ["The same score, average of the two", "نفس الدرجة، متوسط المرتين"],
     alike_single: ["The same order, one time", "نفس الترتيب، مرة واحدة"],
@@ -293,7 +296,7 @@ function describeOnce({ result, say, warn, foot, quote, list, find, notes, num, 
   foot("Lambda 3 is Cronbach's alpha. Lambda 4 is for the first half of the items against the second.", "لامدا 3 هي ألفا كرونباخ. ولامدا 4 للنصف الأول من الفقرات مقابل الثاني.");
 }
 
-function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
+function describeTwice({ result, say, warn, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
   const [t, icc, gap] = [find("twice"), find("twice_icc"), find("twice_gap")];
   const [first = "", second = ""] = t?.rows[0]?.label.names ?? [];
   const r = at(t, 0, "r") ?? 0;
@@ -311,6 +314,19 @@ function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range,
       `وللبقاء على نفس الدرجة، وليس نفس الترتيب فقط، معامل ICC هو ${num("icc", exact)}${interval ? ` (فترة الثقة 95%: ${interval})` : ""}، وهو ${name[1]} حسب الإرشادات الشائعة.`,
     );
   }
+  const again = range(icc, 0, "boot_low", "boot_high", "icc");
+  if (again) {
+    say(
+      `Drawing the people again at random (bootstrap) gives a second 95% interval for it: ${again}. It is about these two times only, while the first interval also allows for other times. Report one of the two intervals and name its method.`,
+      `إعادة المعاينة من الأشخاص (Bootstrap) تعطي له فترة ثقة 95% ثانية: ${again}. وهي تخص هاتين المرتين فقط، أما الأولى فتراعي أيضًا مرات أخرى. اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.`,
+    );
+    if (result.rowsUsed < FEW_FOR_AGAIN) {
+      warn(
+        `With fewer than ${FEW_FOR_AGAIN} people, the bootstrap interval is often too narrow, so the first interval is the safer one.`,
+        `عندما يقل عدد الأشخاص عن ${FEW_FOR_AGAIN}، تكون فترة إعادة المعاينة في الغالب أضيق من اللازم، لذلك الفترة الأولى أكثر أمانًا.`,
+      );
+    }
+  }
   const [diff, low, high] = ["diff", "ci_low", "ci_high"].map((c) => at(gap, 0, c) ?? 0);
   if (gap && (low > 0 || high < 0)) {
     say(
@@ -325,6 +341,12 @@ function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range,
   if (notes("few_twice").length > 0) warn("Fewer than 30 people answered both times, so these numbers are uncertain.", "عدد من أجابوا في المرتين أقل من 30، لذلك هذه الأرقام غير مؤكدة.");
   foot("The standard error of measurement and the smallest real change (1.96 × √2 × the error) count a steady shift between the times as error too.", "الخطأ المعياري للقياس وأصغر تغير حقيقي (1.96 × √2 × الخطأ) يحسبان التحرك العام بين المرتين ضمن الخطأ.");
   foot("ICC: two-way model. “The same score” is absolute agreement, and “the same order” is consistency.", "معامل ICC من نموذج ثنائي الاتجاه. «نفس الدرجة» تعني الاتفاق التام، و«نفس الترتيب» تعني الاتساق.");
+  const [[samples], [seed]] = [notes("boot_samples"), notes("boot_seed")];
+  if (again && samples && seed) {
+    foot(...aboutAgain(samples, seed, ltr, ["times other than these two", "مرات أخرى غير هاتين المرتين"]));
+    const lost = leftOutSamples(result, ltr);
+    if (lost) foot(...lost);
+  }
 }
 
 function describeMixed({ result, report, say, foot, quote, list, find, num, plain, pText, ltr, range, ar }: Parts) {

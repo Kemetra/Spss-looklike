@@ -85,6 +85,8 @@ period <- function() try1("period", {
 # R's merge puts the two people of a branch in one row. A branch with nobody or with two people in one role stays out.
 couple <- function() {
   one <- function(role) { d <- D[D$role == role, ]; d[!(d$branch %in% d$branch[duplicated(d$branch)]), ] }; both <- merge(one("head"), one("deputy"), by = "branch", suffixes = c("a", "b"))
+  # merge() sorts; the app keeps the order of the file, and the samples of the ICC are drawn from the rows in that order.
+  both <- both[order(match(both$branch, D$branch[D$role %in% c("head", "deputy")])), ]
   two <- function(v) { X <- both[paste0(v, c("a", "b"))]; X <- X[complete.cases(X), ]; names(X) <- paste0(v, c(" (head)", " (deputy)")); X }
   try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount")))
 }

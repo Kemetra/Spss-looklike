@@ -46,9 +46,24 @@ more_times_by_ranks <- function(case, X) {
   }
 }
 
+# By hand, same draws: the rows are drawn 5,000 times, and each time the squares are added up cell by cell.
+icc_by_drawing <- function(case, table, X) {
+  n <- nrow(X); k <- ncol(X); same_draws(20251225)
+  one <- function(Y) {
+    m <- mean(Y); b <- k * sum((rowMeans(Y) - m)^2) / (n - 1); j <- n * sum((colMeans(Y) - m)^2) / (k - 1); e <- (sum((Y - m)^2) - b * (n - 1) - j * (k - 1)) / ((n - 1) * (k - 1))
+    if (b + e < 1e-12) c(NA, NA) else c((b - e) / (b + (k - 1) * e + k * (j - e) / n), (b - e) / (b + (k - 1) * e))
+  }
+  again <- vapply(1:5000, function(i) one(X[sample.int(n, replace = TRUE), , drop = FALSE]), c(0, 0))
+  for (i in 1:2) { q <- quantile(again[i, ], c(.025, .975), type = 6, names = FALSE, na.rm = TRUE); kind <- c("exact", "alike")[i]
+    put(case, table, paste0(kind, "_single"), boot_low = q[1], boot_high = q[2])
+    # Spearman and Brown's formula turns the interval of one judge into that of their average.
+    q <- k * q / (1 + (k - 1) * q); put(case, table, paste0(kind, "_average"), boot_low = q[1], boot_high = q[2]) }
+}
+
 raters <- function(case, X) {
   for (v in names(X)) put(case, "judge_stats", v, n = nrow(X), mean = mean(X[[v]]), sd = sd(X[[v]]), min = min(X[[v]]), max = max(X[[v]]))
   a <- suppressMessages(psych::ICC(X, lmer = FALSE))$results; kinds <- c(exact_single = 2, alike_single = 3, exact_average = 5, alike_average = 6)
   for (i in names(kinds)) { l <- a[kinds[[i]], ]; put(case, "icc", i, icc = l$ICC, ci_low = l$`lower bound`, ci_high = l$`upper bound`, f = l$F, df1 = l$df1, df2 = l$df2, p = l$p) }
+  icc_by_drawing(case, "icc", as.matrix(X))
   if (length(X) == 2) { two <- two_of(X)[[1]]; w <- t.test(two$a, two$b, paired = TRUE); s <- sd(two$a - two$b); put(case, "judge_gap", two$row, diff = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], sd = s, limit_low = w$estimate[[1]] + qnorm(.025) * s, limit_high = w$estimate[[1]] + qnorm(.975) * s) }
 }
