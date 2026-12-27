@@ -11,13 +11,24 @@ use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 use std::path::Path;
+use std::rc::Rc;
 
 /// One part of the archive; a larger one is damaged or hostile.
 const MAX_PART_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_PARTS: usize = 50_000;
+/// All parts that are read, each as often as the outline shows it.
+const MAX_UNPACKED: u64 = 500 * 1024 * 1024;
+/// Letters that are written for all tables. A text can show others inside it, and every number keeps the
+/// names around it, so a small file can ask for any number of them.
+const MAX_LETTERS: u64 = 500_000_000;
+/// Values of one table, with those inside others, and the notes at one of them.
+const MAX_VALUES: usize = 2_000_000;
+const MAX_NOTES: usize = 1_000;
+const MAX_DIMENSIONS: usize = 100;
 const MAX_CELLS: usize = 200_000;
 /// Rows times columns of one table on the screen, with its empty places.
 const MAX_GRID: usize = 400_000;
@@ -124,24 +135,34 @@ pub fn parse(bytes: &[u8], name: &str) -> CoreResult<SpssOutput> {
         parts: vec![],
     };
     let mut cells = 0;
+    let mut unpacked = MAX_UNPACKED;
+    let left = Rc::new(Cell::new(MAX_LETTERS));
+    let too_large = || CoreError::data("spv_too_large", "");
     for outline in outlines {
-        let xml = part(&mut archive, &outline)?;
+        let xml = part(&mut archive, &outline, &mut unpacked)?;
         let xml = String::from_utf8(xml).map_err(unreadable)?;
         for found in read_outline(&xml, &mut out.version)? {
             let shown = match found {
                 Found::Ready(p) => p,
                 Found::Table { member, mut table } => {
-                    let bytes = part(&mut archive, &member).unwrap_or_default();
-                    match light_table(&bytes) {
+                    let bytes = match part(&mut archive, &member, &mut unpacked) {
+                        Err(_) if unpacked == 0 => return Err(too_large()),
+                        read => read.unwrap_or_default(),
+                    };
+                    match light_table(&bytes, &left) {
                         Some(light) => {
                             cells += light.cells.len();
                             if cells > MAX_CELLS {
-                                return Err(CoreError::data("spv_too_large", ""));
+                                return Err(too_large());
                             }
                             let layers = light.layers();
                             for layer in 0..layers.min(MAX_LAYERS) {
                                 let mut one = table.clone();
-                                if !light.fill(&mut one, layer) {
+                                let filled = light.fill(&mut one, layer);
+                                if left.get() == 0 {
+                                    return Err(too_large());
+                                }
+                                if !filled {
                                     out.parts.push(missing("damaged", &table.title));
                                     break;
                                 }
@@ -166,14 +187,20 @@ fn missing(what: &'static str, title: &str) -> OutputPart {
     }
 }
 
-fn part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> CoreResult<Vec<u8>> {
+/// `left`: bytes that may still be unpacked from the whole file.
+fn part(
+    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    left: &mut u64,
+) -> CoreResult<Vec<u8>> {
     let entry = archive.by_name(name).map_err(unreadable)?;
     let mut bytes = Vec::new();
     entry
         .take(MAX_PART_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(unreadable)?;
-    if bytes.len() as u64 > MAX_PART_BYTES {
+    *left = left.saturating_sub(bytes.len() as u64);
+    if bytes.len() as u64 > MAX_PART_BYTES || *left == 0 {
         return Err(CoreError::data("spv_too_large", ""));
     }
     Ok(bytes)
@@ -344,8 +371,8 @@ fn plain_text(html: &str) -> String {
             .find(|n| lower[1..].starts_with(n))
         {
             let end = format!("</{name}>");
-            // ASCII only, so the places are the same in both.
-            match rest.to_ascii_lowercase().find(&end) {
+            let mut places = rest.as_bytes().windows(end.len());
+            match places.position(|w| w.eq_ignore_ascii_case(end.as_bytes())) {
                 Some(to) => rest = &rest[to + end.len()..],
                 None => rest = "",
             }
@@ -418,6 +445,8 @@ struct Bytes<'a> {
     left: &'a [u8],
     v3: bool,
     depth: usize,
+    /// Values that were read.
+    values: usize,
 }
 
 impl<'a> Bytes<'a> {
@@ -462,7 +491,8 @@ impl<'a> Bytes<'a> {
 
     fn value(&mut self) -> Option<Value<'a>> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
+        self.values += 1;
+        if self.depth > MAX_DEPTH || self.values > MAX_VALUES {
             return None;
         }
         while self.left.first() == Some(&0) {
@@ -553,7 +583,7 @@ impl<'a> Bytes<'a> {
         if self.byte()? == 0x58 {
             return Some((vec![], vec![]));
         }
-        let n = self.count()?;
+        let n = self.count().filter(|n| *n <= MAX_NOTES)?;
         let notes = (0..n)
             .map(|_| {
                 Some(usize::from(u16::from_le_bytes(
@@ -561,7 +591,7 @@ impl<'a> Bytes<'a> {
                 )))
             })
             .collect::<Option<_>>()?;
-        let n = self.count()?;
+        let n = self.count().filter(|n| *n <= MAX_NOTES)?;
         let subscripts = (0..n).map(|_| self.text()).collect::<Option<_>>()?;
         if self.v3 {
             self.counted()?;
@@ -590,7 +620,7 @@ struct Dimension<'a> {
 struct Leaf<'a> {
     index: usize,
     /// From the outermost group to the category itself.
-    names: Vec<Value<'a>>,
+    names: Vec<Rc<Value<'a>>>,
 }
 
 struct Light<'a> {
@@ -614,13 +644,16 @@ struct Words {
     /// Whether variables and values show their name (1), their label (2) or both (3).
     show_variables: u8,
     show_values: u8,
+    /// Letters that may still be written.
+    left: Rc<Cell<u64>>,
 }
 
-fn light_table(bytes: &[u8]) -> Option<Light<'_>> {
+fn light_table<'a>(bytes: &'a [u8], left: &Rc<Cell<u64>>) -> Option<Light<'a>> {
     let mut b = Bytes {
         left: bytes,
         v3: false,
         depth: 0,
+        values: 0,
     };
     b.expect(1)?;
     b.expect(0)?;
@@ -698,18 +731,21 @@ fn light_table(bytes: &[u8]) -> Option<Light<'_>> {
         small: 0.0001,
         show_variables: 0,
         show_values: 0,
+        left: left.clone(),
     };
     if b.v3 {
         let mut m = Bytes {
             left: more,
             v3: true,
             depth: 0,
+            values: 0,
         };
         if let Some(x1) = m.counted() {
             let mut x1 = Bytes {
                 left: x1,
                 v3: true,
                 depth: 0,
+                values: 0,
             };
             let start = x1.take(6)?;
             (words.show_variables, words.show_values) = (start[4], start[5]);
@@ -722,7 +758,7 @@ fn light_table(bytes: &[u8]) -> Option<Light<'_>> {
         }
     }
 
-    let n = b.count()?;
+    let n = b.count().filter(|n| *n <= MAX_DIMENSIONS)?;
     let mut dimensions = Vec::new();
     for _ in 0..n {
         let name = b.value()?;
@@ -792,6 +828,7 @@ fn third_block(bytes: &[u8]) -> Option<(Raw<'_>, f64)> {
         left: bytes,
         v3: true,
         depth: 0,
+        values: 0,
     };
     b.take(6)?;
     b.text()?;
@@ -812,13 +849,13 @@ fn encoding_of(locale: Raw<'_>) -> &'static Encoding {
 
 fn category<'a>(
     b: &mut Bytes<'a>,
-    groups: &mut Vec<Value<'a>>,
+    groups: &mut Vec<Rc<Value<'a>>>,
     leaves: &mut Vec<Leaf<'a>>,
 ) -> Option<()> {
-    if groups.len() > MAX_DEPTH {
+    if groups.len() > MAX_DEPTH || leaves.len() > MAX_GRID {
         return None;
     }
-    let name = b.value()?;
+    let name = Rc::new(b.value()?);
     let head = b.take(3)?;
     b.int()?;
     let index = b.int()?;
@@ -846,8 +883,19 @@ fn category<'a>(
 }
 
 impl Words {
+    /// Notes that so many letters are written or read. False when there were too many, and then every text
+    /// stays empty until `parse` refuses the file.
+    fn may_write(&self, letters: usize) -> bool {
+        let left = self.left.get().saturating_sub(letters as u64);
+        self.left.set(left);
+        left > 0
+    }
+
     /// Files exist whose texts are in UTF-8 although they name another character set.
     fn read(&self, raw: Raw<'_>) -> String {
+        if !self.may_write(raw.len()) {
+            return String::new();
+        }
         match UTF_8.decode_without_bom_handling_and_without_replacement(raw) {
             Some(t) => t.trim().to_string(),
             None => self
@@ -870,6 +918,10 @@ impl Words {
     }
 
     fn show(&self, v: &Value<'_>) -> String {
+        // The text itself takes room, also when it is empty.
+        if !self.may_write(size_of::<String>()) {
+            return String::new();
+        }
         let pick = |own: u8, table: u8| if own == 0 { table } else { own };
         match &v.kind {
             ValueKind::Number {
@@ -918,7 +970,7 @@ impl Words {
     fn expand(&self, text: &[char], args: &[Vec<Value<'_>>]) -> String {
         let mut out = String::new();
         let mut i = 0;
-        while i < text.len() {
+        while i < text.len() && self.left.get() > 0 {
             match text[i] {
                 '\\' if i + 1 < text.len() => {
                     out.push(if text[i + 1] == 'n' {
@@ -931,7 +983,9 @@ impl Words {
                 '^' => {
                     let (n, next) = digits(text, i + 1);
                     if let Some(v) = n.checked_sub(1).and_then(|n| args.get(n)?.first()) {
-                        out.push_str(&self.show(v));
+                        let shown = self.show(v);
+                        self.may_write(shown.len());
+                        out.push_str(&shown);
                     }
                     i = next;
                 }
@@ -942,7 +996,7 @@ impl Words {
                     let values = n.checked_sub(1).and_then(|n| args.get(n));
                     let mut left = values.map_or(&[][..], Vec::as_slice);
                     let mut first = (!first.is_empty()).then_some(first);
-                    while !left.is_empty() {
+                    while !left.is_empty() && self.left.get() > 0 {
                         let form = first.take().unwrap_or(later);
                         let used = self.fill(form, left, &mut out);
                         left = &left[used.clamp(1, left.len())..];
@@ -961,7 +1015,8 @@ impl Words {
     /// Writes one round of a repeated text and says how many values it used.
     fn fill(&self, form: &[char], values: &[Value<'_>], out: &mut String) -> usize {
         let (mut i, mut used) = (0, 0);
-        while i < form.len() {
+        self.may_write(form.len() + 1);
+        while i < form.len() && self.left.get() > 0 {
             match form[i] {
                 '\\' if i + 1 < form.len() => {
                     out.push(if form[i + 1] == 'n' {
@@ -974,7 +1029,9 @@ impl Words {
                 '^' | '%' if form.get(i + 1).is_some_and(char::is_ascii_digit) => {
                     let (n, next) = digits(form, i + 1);
                     if let Some(v) = n.checked_sub(1).and_then(|n| values.get(n)) {
-                        out.push_str(&self.show(v));
+                        let shown = self.show(v);
+                        self.may_write(shown.len());
+                        out.push_str(&shown);
                     }
                     used = used.max(n);
                     i = next;
@@ -1100,7 +1157,7 @@ impl Light<'_> {
         self.axes[axis]
             .iter()
             .map(|d| self.dimensions[*d].leaves.len())
-            .product()
+            .fold(1, usize::saturating_mul)
     }
 
     /// How many tables this one makes: one for each choice of its layers.
@@ -1131,15 +1188,15 @@ impl Light<'_> {
         }
     }
 
-    fn marked(&self, v: &Value<'_>, used: &mut Vec<usize>) -> String {
+    fn marked(&self, v: &Value<'_>, used: &mut BTreeSet<usize>) -> String {
         let mut text = self.words.show(v);
         let mut marks: Vec<String> = v.subscripts.iter().map(|s| self.words.read(s)).collect();
         for n in &v.notes {
             if *n < self.footnotes.len() {
-                marks.push(self.mark(*n));
-                if !used.contains(n) {
-                    used.push(*n);
-                }
+                let mark = self.mark(*n);
+                self.words.may_write(mark.len() + size_of::<String>());
+                marks.push(mark);
+                used.insert(*n);
             }
         }
         text.push_str(&raised(&marks.join(",")));
@@ -1149,10 +1206,10 @@ impl Light<'_> {
     /// Writes the table for one choice of the layers. False when it is too large to show.
     fn fill(&self, table: &mut SpssTable, layer: usize) -> bool {
         let (rows, columns) = (self.size(1), self.size(2));
-        if rows.saturating_mul(columns) > MAX_GRID {
+        if rows.max(1).saturating_mul(columns.max(1)) > MAX_GRID || self.size(0) == 0 {
             return false;
         }
-        let mut used = Vec::new();
+        let mut used = BTreeSet::new();
         table.title = self.marked(&self.title, &mut used);
         let layers = self.place(0, layer);
         for (d, leaf) in &layers {
@@ -1216,6 +1273,7 @@ impl Light<'_> {
                 .flat_map(|(d, leaf)| {
                     let d = &self.dimensions[*d];
                     (d.leaves[*leaf].names.iter())
+                        .map(Rc::as_ref)
                         .chain([&d.name])
                         .flat_map(|n| self.words.all_names(n))
                 })
@@ -1228,6 +1286,10 @@ impl Light<'_> {
         (table.rows, table.numbers, table.cells) = (vec![], vec![], vec![]);
         let mut before: Vec<String> = vec![];
         for r in 0..rows {
+            // Every place takes its time, also an empty one.
+            if !self.words.may_write((columns + 1) * size_of::<String>()) {
+                return false;
+            }
             let row_place = self.place(1, r);
             let mut labels = Vec::new();
             for (d, leaf) in &row_place {
@@ -1236,6 +1298,7 @@ impl Light<'_> {
                     continue;
                 }
                 let names = &d.leaves[*leaf].names;
+                self.words.may_write(d.depth * size_of::<String>());
                 for level in 0..d.depth {
                     labels.push(
                         names
@@ -1281,10 +1344,15 @@ impl Light<'_> {
                     _ => None,
                 });
                 if let Some(value) = number {
-                    table.cells.push(NamedNumber {
-                        names: [&row_names[..], names, &layer_names].concat(),
-                        value,
-                    });
+                    let around = [&row_names[..], names, &layer_names];
+                    let letters = |n: &[String]| -> usize {
+                        n.iter().map(|n| n.len() + size_of::<String>()).sum()
+                    };
+                    if !self.words.may_write(around.into_iter().map(letters).sum()) {
+                        return false;
+                    }
+                    let names = around.concat();
+                    table.cells.push(NamedNumber { names, value });
                 }
                 numbers.push(number);
             }
@@ -1296,22 +1364,25 @@ impl Light<'_> {
             }
         }
         // The same for columns.
-        for c in (0..columns).rev() {
-            let at = table.label_columns + c;
-            if table.rows.iter().all(|r| r[at].is_empty()) {
-                table.headers.remove(at);
-                for (cells, numbers) in table.rows.iter_mut().zip(&mut table.numbers) {
-                    cells.remove(at);
-                    numbers.remove(c);
-                }
-            }
+        let labels = table.label_columns;
+        let mut filled = vec![true; labels];
+        filled.extend((labels..labels + columns).map(|at| {
+            let mut cells = table.rows.iter().map(|r| &r[at]);
+            cells.any(|c| !c.is_empty())
+        }));
+        fn keep<T>(row: &mut Vec<T>, wanted: &[bool]) {
+            let mut wanted = wanted.iter();
+            row.retain(|_| wanted.next() == Some(&true));
         }
+        keep(&mut table.headers, &filled);
+        table.rows.iter_mut().for_each(|r| keep(r, &filled));
+        let numbers = &filled[labels..];
+        table.numbers.iter_mut().for_each(|r| keep(r, numbers));
         if let Some(c) = &self.caption {
             table.footnotes = vec![self.marked(c, &mut used)];
         } else {
             table.footnotes.clear();
         }
-        used.sort_unstable();
         for n in used {
             let text = self.words.show(&self.footnotes[n].0);
             table.footnotes.push(format!("{}. {text}", self.mark(n)));
