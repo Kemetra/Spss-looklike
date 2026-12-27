@@ -24,7 +24,7 @@ from comments_studies import DIALOGS
 from data_analysis import ROOT, SHOTS, wait
 from thesis_map import SIZE
 
-BRIDGE, UI = 14791, 14792
+BRIDGE, UI = 14931, 14932
 WORDS = {
     "ar": {
         "scales": [

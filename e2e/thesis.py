@@ -19,7 +19,7 @@ from playwright.sync_api import expect, sync_playwright
 import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
-BRIDGE, UI = 14495, 14496
+BRIDGE, UI = 14927, 14928
 
 
 def paragraph(text):
