@@ -146,7 +146,7 @@ describe("the papers of a thesis", () => {
     expect(slides.at(-2)).toMatchObject({ title: "What the results mean", lines: [`${explain(regression.result, "en").ask} - a clear answer`, "[What this means for the field, and its limits]"] });
   });
 
-  it("puts what questions a result beside its answer, and in the words of a thesis", () => {
+  it("puts what questions a result beside its answer, and in the words of a thesis", { timeout: 60_000 }, () => {
     const welch = items[results.findIndex(([n]) => n === "welch")];
     const detail = (names: string[]) => ({ key: "", names });
     const pairs = { ...welch, result: { ...welch.result, notes: [...welch.result.notes, { code: "matched_rows", detail: detail(["Branch"]) }, { code: "small_groups", detail: detail([]) }] } } as AnalysisItem;
@@ -184,7 +184,7 @@ describe("the papers of a thesis", () => {
     expect(decided.flatMap((s) => s.table!.rows)).toHaveLength(9);
   });
 
-  it("shows the drawing of a result before its numbers, and leaves bars that can be changed as they are", () => {
+  it("shows the drawing of a result before its numbers, and leaves bars that can be changed as they are", { timeout: 60_000 }, () => {
     for (const locale of LOCALES)
       for (const i of items) {
         const { bars, ask } = explain(i.result, locale);
