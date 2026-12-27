@@ -351,3 +351,63 @@ fn reliability_once_and_twice() {
     assert!(cell(&kept, "twice", "V1|V2", "r") > 0.4);
     assert_eq!(code(twice(four)).0, "too_many_columns");
 }
+
+/// With three items the model of one axis has a solution that can be written down: what an item leaves
+/// unexplained is 1 - r12 r13 / r23. The search used to give up on about one good scale in six.
+#[test]
+fn omega_of_three_items_is_found_and_is_the_exact_one() {
+    let Some(r) = rscript() else { return };
+    for seed in 1..=12 {
+        let mut noise = Noise(seed);
+        let mut rows = Vec::new();
+        for _ in 0..150 {
+            let own = 6.0 * noise.next();
+            rows.push([3.0, 4.0, 5.0].map(|wide| own + wide * noise.next()));
+        }
+        let mut text = "a,b,c\n".to_string();
+        for [a, b, c] in &rows {
+            text += &format!("{a},{b},{c}\n");
+        }
+        let data = open(&text);
+        let parts = json!({"analysis": "steadiness", "variables": ["V1", "V2", "V3"]});
+        let result = run_analysis(&data, &request(&data, parts), &r).unwrap();
+
+        let n = rows.len() as f64;
+        let mean = [0, 1, 2].map(|i| rows.iter().map(|x| x[i]).sum::<f64>() / n);
+        let shared = |i: usize, j: usize| {
+            let products = rows.iter().map(|x| (x[i] - mean[i]) * (x[j] - mean[j]));
+            products.sum::<f64>() / (n - 1.0)
+        };
+        let (ab, ac, bc) = (shared(0, 1), shared(0, 2), shared(1, 2));
+        // The loading of each item in its own units.
+        let common =
+            ((ab * ac / bc).sqrt() + (ab * bc / ac).sqrt() + (ac * bc / ab).sqrt()).powi(2);
+        let whole = shared(0, 0) + shared(1, 1) + shared(2, 2) + 2.0 * (ab + ac + bc);
+        let omega = cell(&result, "omega", "scale", "omega");
+        assert!(
+            (omega - common / whole).abs() < 1e-6,
+            "seed {seed}: {omega}"
+        );
+        // The interval needs nearly all of the repeated samples.
+        assert!(cell(&result, "omega", "scale", "ci_low") < omega);
+        assert!(!result.notes.iter().any(|n| n.code == "boot_dropped"));
+    }
+}
+
+/// The same item twice leaves nothing to find, and the app says so instead of showing a number.
+#[test]
+fn omega_is_not_made_up_when_an_item_repeats_another() {
+    let Some(r) = rscript() else { return };
+    let mut noise = Noise(5);
+    let mut text = "a,again,c,d\n".to_string();
+    for _ in 0..40 {
+        let own = 5.0 * noise.next();
+        let [a, c, d] = [(); 3].map(|()| (own + 2.0 * noise.next()).round());
+        text += &format!("{a},{a},{c},{d}\n");
+    }
+    let data = open(&text);
+    let parts = json!({"analysis": "steadiness", "variables": ["V1", "V2", "V3", "V4"]});
+    let result = run_analysis(&data, &request(&data, parts), &r).unwrap();
+    assert!(result.notes.iter().any(|n| n.code == "omega_unavailable"));
+    assert!(!result.tables.iter().any(|t| t.id == "omega"));
+}

@@ -269,7 +269,7 @@ function describeOnce({ result, say, warn, foot, quote, list, find, notes, num, 
   } else if (alpha !== null) {
     say(`Cronbach's alpha${forIt} is ${num("alpha", alpha)}.`, `معامل ألفا كرونباخ${ofIt} هو ${num("alpha", alpha)}.`);
     if (notes("omega_three_items").length > 0) say("Omega needs three items or more.", "معامل أوميغا يحتاج إلى ثلاث فقرات أو أكثر.");
-    if (notes("omega_unavailable").length > 0) say("Omega could not be calculated, because one axis does not describe these answers well enough.", "تعذر حساب معامل أوميغا، لأن محورًا واحدًا لا يصف هذه الإجابات بشكل كافٍ.");
+    if (notes("omega_unavailable").length > 0) say("Omega could not be calculated: some items repeat others exactly, or there are too few people for so many items.", "تعذر حساب معامل أوميغا: بعض الفقرات تكرر غيرها تمامًا، أو عدد الأشخاص قليل مقارنة بعدد الفقرات.");
   }
   if (lead !== null) {
     if (lead < ENOUGH) say("This is below .70, the value that is usually asked for.", "وهذا أقل من 0.70، وهي القيمة المطلوبة عادة.");

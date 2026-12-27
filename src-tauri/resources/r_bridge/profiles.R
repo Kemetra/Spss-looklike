@@ -33,12 +33,15 @@ profile_data <- function(all, few, least = NULL, answers = lapply(which(few), fu
 # What the steps have cost so far: people times groups, columns included. The number of samples depends
 # on this and not on a clock, so that the same file gives the same numbers on every computer.
 profile_cost <- 0
+# And how many steps they were: with few people a step costs its calls and not its people.
+profile_steps <- 0
 # About half a minute, so that a slow computer still ends within the two minutes that the app waits.
 MOST_PROFILE_COST <- 6e9
 
 # Densities of each person in each group, as logs, up to the same constant for everyone.
 profile_step <- function(D, fit) {
   profile_cost <<- profile_cost + length(fit$share) * (8 * D$n + D$size)
+  profile_steps <<- profile_steps + 1
   w <- 1 / fit$v
   n <- D$n
   e <- D$X %*% (t(fit$m) * w) + rep(log(fit$share) - as.vector(fit$m^2 %*% w) / 2, each = n)
@@ -106,7 +109,7 @@ profile_run <- function(D, P, steps, tol) {
 }
 
 # The best of many random starts: short runs first, then the most promising to the end.
-fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 1e-9) {
+fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 1e-11) {
   n <- D$n
   if (k == 1L) {
     fit <- profile_update(D, matrix(1, n, 1L))
@@ -138,10 +141,46 @@ fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 
   c(top, found = sum(logs > max(logs) - 1e-3))
 }
 
+# Which start is the best one shows late when groups overlap, are very small, or are told apart by questions with a
+# few answers: the first steps lead most starts to the same split, and a better one is dropped. So there are further
+# rounds, and in every second one all starts are followed to the end. There are at least this many, and more until
+# the best split was reached from this many starts, as long as another round fits in this much work for one number of
+# groups (some seconds). In a file with many people one round already takes longer, and the first search has to do.
+MORE_ROUNDS <- 5L
+REACHED_OFTEN <- 3L
+MORE_PROFILE_COST <- 6e8
+STEP_COST <- 4e4
+search_profiles <- function(D, k) {
+  best <- fit_profiles(D, k)
+  # What comes later draws the same random numbers, and has the same work left, as without the further rounds.
+  drawn <- get(".Random.seed", envir = globalenv())
+  cost <- profile_cost
+  on.exit({
+    assign(".Random.seed", drawn, envir = globalenv())
+    profile_cost <<- cost
+  })
+  work <- function() profile_cost + STEP_COST * profile_steps
+  start <- before <- work()
+  # A first guess at the work of one round: 60 starts with 100 steps each.
+  round <- 6000 * (k * (8 * D$n + D$size) + STEP_COST)
+  rounds <- 0L
+  while ((rounds < MORE_ROUNDS || best$found < REACHED_OFTEN) && work() - start + round < MORE_PROFILE_COST) {
+    before <- work()
+    new <- fit_profiles(D, k, finish = if (rounds %% 2L == 0L) 60L else 12L)
+    round <- work() - before
+    rounds <- rounds + 1L
+    if (is.null(new)) next
+    if (is.null(best) || new$loglik > best$loglik + 1e-3) best <- new
+    else if (new$loglik > best$loglik - 1e-3) best$found <- best$found + new$found
+  }
+  best
+}
+
 # In a large file the groups are looked for among some of the people, and settled with everyone.
 MANY_FOR_PROFILES <- 5000L
 find_profiles <- function(D, k) {
-  if (D$n <= MANY_FOR_PROFILES || k == 1L) return(fit_profiles(D, k))
+  if (k == 1L) return(fit_profiles(D, k))
+  if (D$n <= MANY_FOR_PROFILES) return(search_profiles(D, k))
   some <- sort(sample.int(D$n, MANY_FOR_PROFILES))
   part <- fit_profiles(profile_data(D$all[some, , drop = FALSE], D$few, D$least, D$answers), k, 30L, 8L, tol = 1e-6)
   if (is.null(part)) return(NULL)
