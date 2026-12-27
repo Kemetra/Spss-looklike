@@ -2,7 +2,7 @@ import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/d
 import { isClear, sayLevel } from "./chosenSettings";
 import { clearest } from "./pairs";
 import { cellOf } from "./presentation";
-import { isWithheld } from "./studyDesign";
+import { isWithheld, placeColumns } from "./studyDesign";
 
 /** The one estimate behind the first sentence of a result, with its 95% interval, to draw under that sentence. */
 export interface Claim {
@@ -47,7 +47,7 @@ export function claimInterval(result: DataAnalysisResult, report: AnalysisReport
     };
   };
   // An interval that does not hold is not drawn under the sentence that says so.
-  if (isWithheld(result)) return null;
+  if (isWithheld(result) || placeColumns(result).length > 0) return null;
   const less = (first: string | undefined, second: string | undefined) =>
     first && second ? L(`${quote(first)} minus ${quote(second)}`, `${quote(first)} ناقص ${quote(second)}`) : L("Difference", "الفرق");
 
