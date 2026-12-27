@@ -1,4 +1,4 @@
-import { intervalDecides, sayLevelIn } from "./chosenSettings";
+import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
 import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
@@ -420,9 +420,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const b = cell(direct, i, "b");
       byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(b), directions: together, ...ci(direct, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b), part("t", "t", cell(direct, i, "t")));
     });
-    indirect?.rows.forEach((row, i) =>
-      byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }),
-    );
+    indirect?.rows.forEach((row, i) => {
+      const found = { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together };
+      const [b, p] = [cell(indirect, i, "b"), intervalDecides(result) ? null : chanceIn(result, "pls_indirect_boot", row.label.key)];
+      if (p === null) byInterval(indirect, i, "boot_low", "boot_high", found);
+      else byP(p, { ...found, sign: signOf(b), ...ci(indirect, i, "b", null, ["boot_low", "boot_high"]) }, part("β", "b", b));
+    });
     groups?.rows.forEach((row, i) =>
       byP(cell(groups, i, "p_holm"), { key: `group:${row.label.key}`, names: [...row.label.names, result.group ?? ""], main: false, label: L(`Difference between the groups in: ${route(row.label.names)}`, `الفرق بين المجموعتين في: ${route(row.label.names)}`) }, part(L("difference", "الفرق"), "b", cell(groups, i, "difference"))),
     );

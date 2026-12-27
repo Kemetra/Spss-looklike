@@ -1,3 +1,4 @@
+import { chanceIn, isClear } from "./chosenSettings";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { OTHERS } from "./factorWords";
 
@@ -71,7 +72,7 @@ export function describePlsMore(result: DataAnalysisResult, { locale, label, num
       const [importance, performance] = [cell(t, i, "importance"), cell(t, i, "performance")];
       if (r.label.key === key || importance === null || performance === null) return [];
       const at = totals?.rows.findIndex((x) => x.label.key === `${r.label.key}|${key}`) ?? -1;
-      const clear = (cell(totals, at, "boot_low") ?? 0) > 0 || (cell(totals, at, "boot_high") ?? 0) < 0;
+      const clear = isClear(result, cell(totals, at, "boot_low") ?? 0, cell(totals, at, "boot_high") ?? 0, chanceIn(result, "pls_total_boot", `${r.label.key}|${key}`));
       return [{ name: label(r.label), importance, performance, clear }];
     });
     if (points.length === 0) continue;

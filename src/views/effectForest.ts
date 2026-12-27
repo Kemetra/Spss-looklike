@@ -1,6 +1,6 @@
 import type { DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
-import { intervalPercent } from "./chosenSettings";
+import { intervalPercent, isClear } from "./chosenSettings";
 import { cell, find } from "./findings";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
@@ -87,7 +87,7 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
         if (rows.some((x) => x.name === name && x.value === value && x.low === low && x.high === high)) return;
         const [size, from, to] = [value, low, high].map((v) => formatNumber(family === "odds" ? "odds" : "r", v));
         const text = `${name}: ${size} [${from}, ${to}]`;
-        found.set(family, [...rows, { name, value, low, high, text, clear: low > none || high < none }]);
+        found.set(family, [...rows, { name, value, low, high, text, clear: isClear(result, low - none, high - none, cell(t, i, "p")) }]);
       });
     }
     if (!any) without.push(titleOf(item, locale));

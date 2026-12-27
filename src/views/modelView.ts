@@ -1,6 +1,6 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
-import { intervalDecides, intervalPercent } from "./chosenSettings";
+import { chanceIn, intervalDecides, intervalPercent } from "./chosenSettings";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -49,6 +49,8 @@ export interface ModelArrow {
 export interface ModelRoute {
   through: number[];
   estimate: Estimate;
+  /** Its p is below .05. Only where p decides and there is one. */
+  clear?: boolean;
 }
 export interface ModelView {
   axes: ModelAxis[];
@@ -142,7 +144,8 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
-    return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta") }] : [];
+    const p = pls && !intervalDecides(result) ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : null;
+    return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 
   const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr"].includes(r.of.rows[r.i]));

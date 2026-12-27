@@ -471,6 +471,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <p className="xp-says">
             {!path.estimate.low || !path.estimate.high
               ? tx("No interval was calculated for this indirect relationship, so there is nothing to judge it by.", "لم تُحسب فترة ثقة لهذه العلاقة غير المباشرة، فلا يوجد ما نحكم به عليها.")
+              : path.clear !== undefined
+              ? evidence(path.clear, path.estimate)
               : apart(path.estimate)
               ? tx("The interval of this indirect relationship does not include zero.", "فترة هذه العلاقة غير المباشرة لا تضم الصفر.")
               : tx("Not enough evidence of an indirect relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على علاقة غير مباشرة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.")}

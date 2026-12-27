@@ -16,7 +16,7 @@ import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, rat
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
-import { ONE_SIDED, bootstrapOf, intervalDecides, intervalPercent, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
+import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isClear, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
 import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
@@ -1000,12 +1000,15 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       say(e, r);
     }
     const indirect = part("indirect");
-    const found = indirect?.rows.filter((_, i) => (at(indirect, i, "boot_low") ?? 0) > 0 || (at(indirect, i, "boot_high") ?? 0) < 0) ?? [];
+    // PLS-SEM has a p for each route, and it decides when the interval has another level.
+    const chance = (key: string) => (sem ? null : chanceIn(result, "pls_indirect_boot", key));
+    const byChance = !intervalDecides(result) && indirect?.rows.some((r) => chance(r.label.key) !== null);
+    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(r.label.key))) ?? [];
     if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
-        `Indirect routes whose 95% interval does not include zero: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
-        `مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
+        `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
+        `${byChance ? "مسارات غير مباشرة قيمتها الاحتمالية أقل من \u200e.05\u200e" : "مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر"}: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
       );
     } else if (indirect?.rows.some((_, i) => at(indirect, i, "boot_low") !== null)) {
       say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));

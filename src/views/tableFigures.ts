@@ -1,3 +1,4 @@
+import { isClear } from "./chosenSettings";
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, Written } from "../types/dataAnalysis";
 
 /**
@@ -326,7 +327,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       const [value, from, to] = [t.number(i, "b"), t.number(i, low), t.number(i, high)];
       if (value === null || from === null || to === null) return [];
       const estimate = `${t.text(i, "b")} [${t.text(i, low)}, ${t.text(i, high)}]`;
-      return [{ name, value, low: from, high: to, text: `${name}: ${estimate}`, clear: from > 0 || to < 0, cells: [estimate] }];
+      return [{ name, value, low: from, high: to, text: `${name}: ${estimate}`, clear: isClear(result, from, to, t.number(i, "p")), cells: [estimate] }];
     };
     const rows = [...range(effects.keys.length).flatMap((i) => row(effects, i, "ci_low", "ci_high", effects.names[i])), ...range(indirect.keys.length).flatMap((i) => row(indirect, i, "boot_low", "boot_high", indirect.names[i]))];
     if (rows.length > 1 && rows.length <= MOST) {

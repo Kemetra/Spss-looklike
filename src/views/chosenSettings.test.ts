@@ -4,7 +4,10 @@ import { NO_CHOICES, isSeedWrong, readDetails, type Choices } from "./analysisCh
 import { buildReport } from "./analysisReport";
 import { intervalDecides, intervalPercent, readSeed, sayLevel } from "./chosenSettings";
 import { findingsOf } from "./findings";
+import { lostSamples } from "./lostSamples";
+import { modelView } from "./modelView";
 import { keyNumbers } from "./presentation";
+import { withoutReport } from "./withoutReport";
 import results from "./testData/sampleResults.json";
 
 /** The settings of a model that a person can change, from the choice to the words of the result. */
@@ -77,6 +80,60 @@ describe("the level in the words of a result", () => {
     expect(said).toContain("one side only");
     expect(said).not.toMatch(/95%/);
     expect(words(saved.pls, "en")).not.toContain("one side only");
+  });
+});
+
+describe("a relationship through other axes", () => {
+  /** The one route of the sample with this p, and an interval at this level that says the opposite of p. */
+  const routed = (details: Details, p: number, [low, high]: [number, number]): DataAnalysisResult => {
+    const pls = withSettings("pls", details);
+    const route = pls.tables.find((t) => t.id === "pls_indirect")!;
+    const at = (key: string) => route.columns.findIndex((c) => c.key === key);
+    const [row] = route.rows;
+    const changed = { ...route, rows: [{ ...row, cells: row.cells.map((v, i) => (i === at("boot_low") ? low : i === at("boot_high") ? high : v)) }] };
+    const samples = { ...route, id: "pls_indirect_boot", columns: [{ ...route.columns[0], key: "p" }], rows: [{ ...row, cells: [p] }] };
+    return { ...pls, tables: [...pls.tables.map((t) => (t === route ? changed : t)), samples] };
+  };
+  const clear = (result: DataAnalysisResult) => findingsOf(result, "en").find((f) => f.key.startsWith("indirect:"))!.clear;
+  const route = (result: DataAnalysisResult) => modelView(result, buildReport(result, "en"))!.routes[0].clear;
+  const text = (result: DataAnalysisResult) => buildReport(result, "en").paragraphs.join(" ");
+
+  it("goes by its p in PLS-SEM when the interval has another level", () => {
+    const wide = routed({ level: 99 }, 0.03, [-0.01, 0.2]);
+    expect([clear(wide), route(wide)]).toEqual([true, true]);
+    expect(text(wide)).toContain("Indirect routes with p below .05: ");
+    const narrow = routed({ level: 90 }, 0.07, [0.01, 0.2]);
+    expect([clear(narrow), route(narrow)]).toEqual([false, false]);
+    expect(text(narrow)).not.toMatch(/Indirect routes (with|whose)/);
+  });
+
+  it("goes by its interval as before when nobody chose a level", () => {
+    const usual = routed({}, 0.07, [0.01, 0.2]);
+    expect([clear(usual), route(usual)]).toEqual([true, undefined]);
+    expect(text(usual)).toContain("Indirect routes whose 95% interval does not include zero: ");
+  });
+});
+
+describe("the same analysis without some people", () => {
+  it("names the level of its intervals", () => {
+    const said = (details: Details, locale: "ar" | "en") => JSON.stringify(withoutReport(withSettings("mediation", details), withSettings("mediation", details), locale));
+    expect(said({}, "en")).toContain("95% interval");
+    for (const locale of ["en", "ar"] as const) {
+      expect(said({ level: 99 }, locale)).toContain("99%");
+      expect(said({ level: 99 }, locale)).not.toContain("95%");
+    }
+  });
+});
+
+describe("samples that could not be calculated", () => {
+  it("make an interval unsure from the share that it leaves out at one end", () => {
+    const unsure = (lost: number, details: Details) => {
+      const count = (code: string, key: number) => ({ code, detail: { key: String(key), names: [] } });
+      return lostSamples({ ...withSettings("pls", details), notes: [count("boot_samples", 1000), count("boot_dropped", lost)] })!.unsure;
+    };
+    expect([unsure(25, {}), unsure(26, {})]).toEqual([false, true]);
+    expect([unsure(5, { level: 99 }), unsure(6, { level: 99 })]).toEqual([false, true]);
+    expect([unsure(50, { level: 90 }), unsure(51, { level: 90 })]).toEqual([false, true]);
   });
 });
 

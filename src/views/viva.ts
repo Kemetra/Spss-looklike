@@ -1134,6 +1134,11 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     const { kind: decision } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
+    /** The level that the results behind this hypothesis have. With two different ones no number is named. */
+    const shown = (words: string) => {
+      const said = [...new Set(linked.map((l) => sayLevel(words, l.item.result)))];
+      return said.length > 1 ? L("Which values are still possible: the confidence interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة تعرضها.") : (said[0] ?? words);
+    };
     const numbers = linked.flatMap((l) => l.chosen.map((f) => from(l.item, said(f))));
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => from(l.item, s)));
     tests += numbers.length;
@@ -1156,7 +1161,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     if (decision === "unsupported" || decision === "not_rejected") {
       add("hypothesis", `${id}:nothing`, L(`There was no sufficient evidence in the test of ${text}. Does that mean that there is nothing there?`, `لم توجد أدلة كافية عند اختبار ${text}. هل يعني هذا أنه لا يوجد شيء؟`), [...numbers, ...size], [
         L("No. Lack of evidence is not evidence of absence.", "لا. عدم كفاية الأدلة ليس دليلًا على عدم الوجود."),
-        L("Which values are still possible: the confidence interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة تعرضها."),
+        shown(L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها.")),
         L("Possible reasons: the size of the sample, the measurement, or a small or absent difference.", "أسباب محتملة: حجم العينة، أو القياس، أو أن الفرق صغير أو غير موجود."),
       ]);
     }
