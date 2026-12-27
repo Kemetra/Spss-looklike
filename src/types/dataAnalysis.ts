@@ -372,7 +372,12 @@ export interface AnalysisModel {
   moderator: string | null;
   /** Each mediator may lead to the next one. */
   serial: boolean;
+  /** Mediation with a moderator: the arrows that it may change. */
+  moderates?: RouteArrow[];
 }
+
+/** Arrows of a mediation model: from the factor to the mediators, from them to the result, and straight to the result. */
+export type RouteArrow = "first" | "last" | "direct";
 
 /** Constructs measured by several items, and the arrows between them (PLS-SEM or CB-SEM): items by key in a request, by name in a result. */
 export interface Construct {
@@ -763,6 +768,8 @@ export interface PathModel {
   mediators: string[];
   outcome: string;
   serial: boolean;
+  /** What changes the strength of some arrows. */
+  moderator?: { name: string; arrows: RouteArrow[] };
 }
 
 /** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
@@ -790,6 +797,8 @@ type Drawing =
       model: PathModel;
       /** Places count from the factor (0) through the mediators to the result. */
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** How much the moderator changes the arrow between these two places. */
+      changes?: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {
       type: "structure";

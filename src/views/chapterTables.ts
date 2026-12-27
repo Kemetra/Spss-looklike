@@ -29,7 +29,7 @@ export function detailsIn(result: DataAnalysisResult): boolean[] {
     // A factor without categories has one row in the coefficients already.
     if (["factor_shares", "block_shares"].includes(t.id)) return t.rows.every((r) => r.cells[t.columns.findIndex((c) => c.label.key === "df1")] === 1);
     // The effects say in one table what the equations of a mediation lead to.
-    if (result.analysis === "mediation" && has("effects")) return ["model_fit", "coefficients"].includes(t.id);
+    if (result.analysis === "mediation" && (has("effects") || has("conditional_indirect"))) return ["model_fit", "coefficients"].includes(t.id);
     return DETAILS.has(t.id);
   });
 }

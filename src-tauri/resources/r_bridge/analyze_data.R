@@ -807,6 +807,7 @@ about_the_people <- function(data) {
 }
 
 if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
+if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
 if (mode == "profiles") source("profiles.R", encoding = "UTF-8")

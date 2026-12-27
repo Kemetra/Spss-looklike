@@ -1,3 +1,4 @@
+import { changeTable, isModeratedMediation } from "./moderatedMediation";
 import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
@@ -394,7 +395,19 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     });
   }
 
-  if (result.analysis === "mediation") {
+  if (isModeratedMediation(result)) {
+    const products = find(result, "interaction");
+    products?.rows.forEach((row, i) => {
+      const [from, by, to] = row.label.names;
+      byP(cell(products, i, "p"), { key: `moderation:${row.label.key}`, names: row.label.names, main: false, label: L(`The relationship of ${quote(from)} with ${quote(to)} changes with ${quote(by)}`, `تغير علاقة ${quote(from)} بـ${quote(to)} حسب ${quote(by)}`) }, part("F", "f", cell(products, i, "f"), [cell(products, i, "df1"), cell(products, i, "df2")]), part("ΔR²", "r2_change", cell(products, i, "r2_change")));
+    });
+    const changes = changeTable(result);
+    const by = quote(result.model?.moderator ?? "");
+    changes?.rows.forEach((row, i) => {
+      const names = row.label.names;
+      byInterval(changes, i, "boot_low", "boot_high", { key: `change:${row.label.key}`, names: [...names, result.model?.moderator ?? ""], label: L(`The indirect relationship ${route(names)} changes with ${by}`, `تغير العلاقة غير المباشرة ${route(names)} حسب ${by}`) });
+    });
+  } else if (result.analysis === "mediation") {
     const [t, effects] = [find(result, "indirect"), find(result, "effects")];
     t?.rows.forEach((row, i) => {
       const names = row.label.names;
@@ -928,7 +941,8 @@ export function mentioned(text: string, names: string[], plain = false): (name: 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(given: Finding[], text: string): Finding[] {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
-  const apart = asksOfChange(text, given.flatMap((f) => f.names)) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
+  const rest = withoutNames(text, given.flatMap((f) => f.names));
+  const apart = asksOfChange(rest) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
   const all = apart.length > 0 ? apart : given;
   const namedBy = (plain: boolean) => {
     const share = mentioned(text, all.flatMap((f) => f.names), plain);
@@ -941,7 +955,10 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   const exact = named.filter((f) => f.names.length === longest);
   // Several findings can be about the same columns: the one that the analysis is made for leads.
   const leading = exact.filter((f) => f.main);
-  return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
+  if (exact.length > 0) return leading.length > 0 ? leading : exact;
+  // That a route changes does not answer whether there is a route.
+  const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
+  return all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
 }
 
 /** Marks that Arabic writes above and below its letters. */
@@ -949,31 +966,43 @@ const VOWELS = /[\u064b-\u0652\u0640]/g;
 const MEDIATES = /وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i;
 const MODERATES = /معدل|(ي|ت)عدل|\bmoderat|\binteract/i;
 const THROUGH = /من خلال|عبر |عن طريق|بواسط[ةه]|\bthrough\b|\bvia\b/i;
+/** Two arrows beside each other, such as "the effect of A does not differ from the effect of B". Names of columns stand as "…". */
+const COMPARED = /[يت]ختلف .*عن (ال)?(علاق[ةه]|[أا]ثر|ت[أا]ثير) (بين )?…|\bdiffers? from the (relation\w*|effect|impact|influence) (of|between) (the )?…/i;
+/** Words of change in a text about a route, where "a role in the relationship" speaks of the route itself. */
+const ROUTE_CHANGES = /[يت]عدل|(ال|ك|دور[اه]? |متغير )معدل|تعديل|مشروط|حسب|باختلاف|[يت]ختلف|[يت]تغير|[أا]قو[يى]|[أا]ضعف|\b(moderat|interact|conditional|contingent|depend|differ|chang|stronger|weaker)|\bvar(y|ies)\b/i;
 /**
  * Ways to say that a relationship is not the same for everyone. "معدل" alone also means a rate, and "stronger than"
  * compares two arrows, so each needs the words around it.
  */
 const NOT_FOR_ALL = [
   /[يت]عدل|(ال|ك|دور[اه]? |متغير )معدل|معدلا|\bmoderat|\binteract/i,
+  /تعديل (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
+  /[يت](عتمد|توقف) (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
   /تفاعل (بين|ال)|[أا]ثر (ال|لل)?تفاعل/,
   /(على|في) (ال)?(علاق[ةه]|[أا]ثر|ت[أا]ثير)/,
   /قو[ةه] (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
   /[يت](عزز|قوي|ضعف|زيد|قلل|خفف|غير|تغير|ختلف)\S*( \S+){0,4} (ال)?(علاق|[أا]ثر|ت[أا]ثير)/,
   /(علاق|[أا]ثر|ت[أا]ثير)\S*( \S+){0,6} (حسب|باختلاف|[يت]ختلف|[يت]تغير|[أا]قو[يى] (عند|لدى|كلما)|[أا]ضعف (عند|لدى|كلما))/,
-  /\b(affect|influenc|impact|shap|chang|strengthen|weaken|buffer|amplif|dampen|enhanc|reduc)\w*( \S+){0,2} the (relation|link|association|effect|impact|influence)/i,
+  /\b(affect|influenc|impact|shap|chang|strengthen|weaken|buffer|amplif|dampen|enhanc|reduc)\w*( \S+){0,2} (on )?the (relation|link|association|effect|impact|influence)/i,
+  /\b(effect|impact|influence|role) (on|in) the (relation|link|association|effect)|\b(contingent|conditional) (up)?on\b|\bthe (higher|lower|more|less)\b.*\bthe (stronger|weaker)\b/i,
   /\b(strengthen|weaken|buffer|amplif|dampen)/i,
+  /\bdiffers? from the (relation|effect|impact|influence)/i,
   /\bdepends? (up)?on\b|\bvar(y|ies) (with|by|across|according)|\bchanges? (with|by|across|according)|\bdiffers? (by|with|across|between|according)/i,
   /\b(stronger|weaker) (for|when|among|at|in|with)\b/i,
 ];
-/** Whether a text asks if a relationship changes. The names of the columns say nothing about that: one can be called "Interaction". */
-function asksOfChange(text: string, names: string[]): boolean {
+/** A text without the names of the columns, which say nothing about the question: one can be called "Interaction". */
+function withoutNames(text: string, names: string[]): string {
   const own = [...new Set(names.flatMap((n) => words(n)))].filter((w) => w.length > 1 && !FILLERS.has(w));
-  const rest = text
+  return text
     .replace(VOWELS, "")
     .split(/\s+/)
     .map((w) => (words(w).flatMap(forms).some((f) => own.some((o) => same(f, o))) ? "…" : w))
     .join(" ");
-  return !MEDIATES.test(rest) && !THROUGH.test(rest) && NOT_FOR_ALL.some((way) => way.test(rest));
+}
+/** Whether a text asks if a relationship changes. */
+function asksOfChange(rest: string): boolean {
+  if ([MEDIATES, THROUGH].some((other) => other.test(rest))) return false;
+  return !COMPARED.test(rest) && NOT_FOR_ALL.some((way) => way.test(rest));
 }
 
 /** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */

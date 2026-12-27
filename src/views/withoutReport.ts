@@ -10,6 +10,8 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "repeated_pairs", value: "diff", p: ["p_holm", "p"] },
   { table: "correlation_pairs", value: "r", p: ["p_holm", "p"] },
   { table: "indirect", value: "b", interval: ["boot_low", "boot_high"] },
+  { table: "mediation_index", value: "b", interval: ["boot_low", "boot_high"] },
+  { table: "indirect_change", value: "b", interval: ["boot_low", "boot_high"] },
   { table: "interaction", value: "r2_change", p: ["p"] },
   { table: "agreement_lines", value: "b", p: ["p"] },
   { table: "turning_point", value: "value", p: ["p"] },

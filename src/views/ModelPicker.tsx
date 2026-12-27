@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { DataColumn } from "../types/dataAnalysis";
-import { MAX_MEDIATORS, besideName, madeFirst, type Choices, type readChoices } from "./analysisChoices";
+import { MAX_MEDIATORS, ROUTE_ARROWS, besideName, changesRoute, madeFirst, type Choices, type readChoices } from "./analysisChoices";
 
 type Model = NonNullable<ReturnType<typeof readChoices>["model"]>;
 
@@ -20,12 +20,12 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
   const pair = kind === "agreement" ? sixQuestionsText[locale].agreement : null;
 
   /** Where two people share a row, "S1a" and "S1b" are one score from both of them. */
-  const patchOf = (field: "outcome" | "focal" | "moderator", key: string): Partial<Choices> => {
+  const patchOf = (field: "outcome" | "focal" | "moderator" | "changer", key: string): Partial<Choices> => {
     const partner = pair && field === "focal" && key.endsWith("a") ? `${key.slice(0, -1)}b` : "";
     return { [field]: key, ...(!model.moderator && model.moderators.some((c) => c.key === partner) && { moderator: partner }) };
   };
 
-  const select = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "focal" | "moderator") => (
+  const select = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "focal" | "moderator" | "changer") => (
     <div className="da-field">
       <label className="field-label" htmlFor={id}>
         {label}
@@ -60,7 +60,7 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
     </div>
   );
 
-  const nameOf = (key: string) => [...model.outcomes, ...model.focals, ...model.between].find((c) => c.key === key)?.name ?? "";
+  const nameOf = (key: string) => [...model.outcomes, ...model.focals, ...model.between, ...model.changers].find((c) => c.key === key)?.name ?? "";
 
   return (
     <>
@@ -82,12 +82,35 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
       ) : (
         kind !== "turning" && select("da-moderator", pair?.second ?? m.moderator, model.moderator, model.moderators, "moderator")
       )}
+      {mediation && model.changers.length > 0 && model.mediators.length > 0 && (
+        <details className="da-preview" open={model.changer !== "" || undefined}>
+          <summary>{m.changer}</summary>
+          <p className="sheet-meta">{m.changerHint}</p>
+          {select("da-changer", m.changerColumn, model.changer, model.changers, "changer")}
+          {model.changer && (
+            <fieldset className="da-question">
+              <legend>{m.changed}</legend>
+              {ROUTE_ARROWS.map((arrow) => (
+                <label key={arrow} className="da-check">
+                  <input
+                    type="checkbox"
+                    checked={model.moderates.includes(arrow)}
+                    onChange={() => change({ moderates: ROUTE_ARROWS.filter((a) => (a === arrow) !== choices.moderates.includes(a)) })}
+                  />
+                  <span>{m.arrows[arrow]}</span>
+                </label>
+              ))}
+              {!changesRoute(model.moderates) && <p className="callout callout-warn">{m.changeRoute}</p>}
+            </fieldset>
+          )}
+        </details>
+      )}
       {select("da-outcome", pair?.outcome ?? m.outcome, model.outcome, model.outcomes, "outcome")}
 
       {mediation && model.complete && (
         <figure className="da-figure" aria-label={m.preview}>
           <PathDiagram
-            model={{ focal: nameOf(model.focal), mediators: model.mediators.map(nameOf), outcome: nameOf(model.outcome), serial: model.serial }}
+            model={{ focal: nameOf(model.focal), mediators: model.mediators.map(nameOf), outcome: nameOf(model.outcome), serial: model.serial, ...(model.changer && { moderator: { name: nameOf(model.changer), arrows: model.moderates } }) }}
             label={m.preview}
           />
         </figure>
