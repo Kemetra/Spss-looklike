@@ -20,7 +20,7 @@ The person's own file is never changed. Everything below was tried on made-up fi
 | Other numbers with a zero before them (`05` among `12`, `-05`, `05.5`) | Said | Read as numbers: 5, -5, 5.5 |
 | Long numbers, more than 15 digits | Kept, and said, when most of the column is like that or all are equally long | Otherwise read as numbers, and the page says that the last digits are not right. The same is said of negative numbers and of numbers with commas between the thousands. In Excel itself a number has only 15 digits, so such a code has to be text there |
 | Long numbers in Excel | Said | Excel writes zeros after the fifteenth digit, and the page says that the last digits are not right. The same for longer numbers that another program wrote into an Excel file |
-| Numbers that were shortened in a CSV (`2.98E+13` by Excel, `2.98010112345679E+017` by LibreOffice or R) | Said | The last digits are not in the file. The page says how to save it again |
+| Numbers that were shortened in a CSV (`2.98E+13` by Excel, `2.98010112345679E+017` by LibreOffice, R or Python) | Said | The last digits are not in the file. The page says how to save it again |
 | `1E2` | Kept, and said, among codes | Among numbers it is read as 100, and the page says so |
 | Decimals | Kept | As many digits as a number holds, 15 to 17. Those after them are left out without a word. The page shows ten decimals at most; the analyses use the whole number |
 | A comma in numbers (`60,5`) | Said | Asked, or read and said |
@@ -49,12 +49,12 @@ The person's own file is never changed. Everything below was tried on made-up fi
 | Names of variables | Kept | Kept, also the ones with Arabic letters. A new column gets its own name when SPSS allows it |
 | Labels of variables | Kept, as the question | Kept. **Said** when one has more than 255 bytes and is cut |
 | Labels of values | Kept. Labels of 1.5 and other decimals are **said**: the app shows the number | Kept. **Said** when one is longer than 120 bytes and is cut |
-| Codes that differ only by a space before them (` 1` and `1`) | Kept as two answers when they have labels. Without labels the space is left out | The same |
+| Codes that differ only by a space before them (` 1` and `1`) | Kept as two answers when one of them has a label or is declared as missing. Otherwise the space is left out | The same |
 | Two codes with one label (N and S are both "Other") | **Said**: the code stands beside it, "Other (N)" | Kept as two codes with one label |
 | Codes behind words (N for "North", or a for "2019") | The app shows the label, as words | Kept: the codes and their labels |
 | Codes declared as missing: single ones, a range, text | **Said**: empty cells | Kept, the declaration and the codes in the cells, also beside long texts and in a column where nobody answered. What the person marked as "no answer" is added. **Said** when there are more than SPSS can hold, or when a code has more than 8 bytes, as an Arabic code of an old file can have now: its cells are empty |
 | System-missing cells | Kept, empty | Kept |
-| Text that holds only numbers | **Said**: read as numbers, unless they are codes such as `007` | Numbers, when they were read as numbers, with the labels of whole numbers. **Said** when a label or a missing code is no such number and is left out |
+| Text that holds only numbers | **Said**: read as numbers, unless they are codes such as `007`, or `09` with a label or declared as missing beside `9` | Numbers, when they were read as numbers, with the labels of whole numbers. **Said** when a label or a missing code is no such number and is left out |
 | Numbers | Kept. SPSS holds 15 digits | Kept to the last digit |
 | Kind of measurement, role, width, alignment, attributes of variables | Not shown | Kept |
 | Formats of numbers (dollar, percent, decimals) | Not shown | Kept. A format for writing (WRITE FORMATS) that differs from the one for showing is not supported: it becomes the same |
@@ -100,7 +100,7 @@ Each is the time to open and the most memory that was in use. As work from befor
 
 ## Work from before
 
-How a file is read is kept with the work. Work that an earlier version saved reads its file as it did, so that no number changes by itself. What is read in another way is named under the data there too, also what only the old way leaves out: the time beside a day, the time that SPSS holds behind one, and two answers with one name that count as one. Earlier versions showed some days of SPSS before 1970 as the day after, and a missing code among days as a day in 1582; such columns are named as well. When such data are saved for SPSS, the page names the columns whose codes or labels do not come back. The new way holds for files that are opened from now on, and for one that is read again as a new file.
+How a file is read is kept with the work. Work that an earlier version saved reads its file as it did, so that no number changes by itself. What is read in another way is named under the data there too, also what only the old way leaves out: the time beside a day, the time that SPSS holds behind one, and two answers with one name that count as one. Earlier versions showed some days of SPSS before 1970 as the day after, and a missing code among days as a day in 1582; such columns are named as well. Two codes that differ only by a space before them count as one there, which is named only when the data are saved for SPSS. When such data are saved for SPSS, the page names the columns whose codes or labels do not come back. The new way holds for files that are opened from now on, and for one that is read again as a new file.
 
 ## How this was checked
 
@@ -109,6 +109,7 @@ How a file is read is kept with the work. Work that an earlier version saved rea
 | `faithful_files_tests.rs` | Most of the lines above that say "Kept" or "Said", on made-up tables and on the files in [`tests/data/files`](../src-tauri/crates/core/tests/data/files/README.md) | PASS |
 | `table_file_tests.rs`, `old_sav_tests.rs`, `hard_files_tests.rs`, `harmful_files_tests.rs` | Letters, commas, headings, old Arabic SPSS files, damaged and harmful files | PASS |
 | The version before and this one, side by side | 1,620 made-up CSV and SPSS files with codes, times, labels and missing codes in every mix, read as work from before | The same rows, cells, labels and counts |
+| `pyreadstat` 1.3.9 (ReadStat) | 2,000 made-up columns of codes in letters, with spaces and zeros before them, labels and missing codes in every mix, before and after saving | Each person has the same code with the same label, and is missing or not as before, or the page says so |
 | `pyreadstat` 1.3.9 (ReadStat) | 718 of these SPSS files before and after saving, read as new files: cells, labels, missing codes, formats | The same, except texts that became numbers, which the page says, and a text that needs one byte more for an Arabic letter |
 | `e2e/files_as_written.py` | Some of the messages on the page in both languages, codes that become numbers and back, saving for SPSS | PASS |
 | R 4.3.3, `foreign` 0.8.86 | Values, labels and missing codes of the SPSS file before and after | The same |

@@ -222,9 +222,27 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
                 _ => {}
             }
         }
-        let mut named = false;
         if let Some(first) = decimals.first() {
             note(What::Decimals, first.clone(), decimals.len());
+        }
+        let mut named = false;
+        if reading.as_written && numbers.is_none() {
+            // The codes that have a name, or that mean no answer.
+            let declared = missing.into_iter().flatten().filter_map(|m| match m {
+                MissingSpec::StringValue(code) => Some(plain(code, true)),
+                _ => None,
+            });
+            let codes: BTreeSet<&str> = words.keys().map(String::as_str).chain(declared).collect();
+            // A space before a text counts only where the text is such a code with it or without it.
+            for cell in rows.iter_mut().filter_map(|row| row.last_mut()) {
+                let short = cell.trim();
+                let is_code = || codes.contains(short) || codes.contains(cell.as_str());
+                if cell.starts_with(' ') && !is_code() {
+                    *cell = short.to_string();
+                }
+            }
+            let cells = rows.iter().filter_map(|row| row.last());
+            named = share_a_number(&codes, cells.map(String::as_str));
         }
         // A column of words has no codes to hang the labels on, so its answers are read by their labels.
         if !words.is_empty() {
@@ -277,18 +295,6 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         }
         if text > MAX_TEXT_BYTES {
             return Err(CoreError::data("file_unpacks_too_large", ""));
-        }
-        // A space before a text counts only where the text without it is a code with a name.
-        let mut spaced = rows.iter_mut().filter_map(|row| row.last_mut());
-        let mut spaced = spaced.by_ref().filter(|c| c.starts_with(' ')).peekable();
-        if spaced.peek().is_some() {
-            let codes: BTreeSet<&String> = own.codes.values().collect();
-            for cell in spaced {
-                let short = cell.trim().to_string();
-                if !codes.contains(&short) {
-                    *cell = short;
-                }
-            }
         }
         labels.named.push(named);
         labels.values.push(answers);
@@ -393,6 +399,20 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
 
 fn is_text(format: &str) -> bool {
     format.starts_with('A') && !format.starts_with("ADATE")
+}
+
+/// Whether one of these codes and another text, such as 09 and 9, would be one number.
+fn share_a_number<'a>(codes: &BTreeSet<&'a str>, mut cells: impl Iterator<Item = &'a str>) -> bool {
+    let number = |text: &str| text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+    let numbers = codes
+        .iter()
+        .filter_map(|c| Some((number(c)?.to_bits(), *c)));
+    let found: BTreeMap<u64, &str> = numbers.clone().collect();
+    found.len() < numbers.count()
+        || cells.any(|cell| {
+            let code = number(cell).and_then(|n| found.get(&n.to_bits()));
+            code.is_some_and(|code| *code != cell)
+        })
 }
 
 /// Two codes with one name, such as N and S for "Other", are two answers. The code stands beside such a
@@ -1121,7 +1141,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             let at = own.hidden.binary_search_by_key(&number, |(n, _)| *n).ok()?;
             Some(own.hidden[at].1.as_str())
         };
-        let hidden_number = |row: usize| hidden(row)?.parse::<f64>().ok();
+        let hidden_number = |row: usize| hidden(row)?.trim().parse::<f64>().ok();
         let rows = place.as_ref().map(|(_, rows)| rows.as_slice());
         let declared: &[MissingSpec] = own
             .and_then(|(s, own)| s.meta.variable_missing_values.get(&own.name))

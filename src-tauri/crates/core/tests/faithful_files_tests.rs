@@ -2,8 +2,10 @@
 //! up, and other programs wrote them: PSPP the SPSS file, LibreOffice the two others.
 
 use arrow::array::{AsArray, StringArray};
+use arrow::datatypes::Float64Type;
 use arrow::record_batch::RecordBatch;
 use serde_json::{json, Value as Json};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -1100,12 +1102,13 @@ fn numbers_that_another_program_shortened_are_told() {
         "2.98010112345679E+017",
         "2.98010112345679e+17",
         "-2.98010112345679E+17",
+        "1.7841400000000124e+16",
     ] {
         let changes = told_of(text);
         assert_eq!(told(&changes, "n"), [(What::Shortened, text, 1)]);
     }
     // R and Python write every digit that a number has, and these have no more.
-    for text in ["1e+10", "2.5e+20", "1.5E-05"] {
+    for text in ["1e+10", "2.5e+20", "1.5E-05", "4.111111111111117e+15"] {
         assert_eq!(told_of(text), [], "{text}");
     }
     // "1E2" can be a room. Among numbers it is one of them.
@@ -1120,7 +1123,7 @@ fn what_excel_cannot_hold_is_told_and_empty_cells_are_not() {
     let path = dir.path().join("answers.xlsx");
     let mut book = Workbook::new();
     let sheet = book.add_worksheet();
-    let names = ["card", "exact", "large", "city", "city", "none"];
+    let names = ["card", "whole", "large", "city", "city", "none"];
     for (c, name) in (0..).zip(names) {
         sheet.write_string(0, c, name).unwrap();
     }
@@ -1129,8 +1132,9 @@ fn what_excel_cannot_hold_is_told_and_empty_cells_are_not() {
         // Excel writes zeros after the fifteenth digit. Sixteen digits still fit, and 2.5E+20 has two.
         let card: f64 = format!("29801011234567{r}000").parse().unwrap();
         sheet.write_number(r, 0, card).unwrap();
-        let exact = 4_111_111_111_111_111.0 + more;
-        sheet.write_number(r, 1, exact).unwrap();
+        // One of these ends in a zero, and it is a digit like the others.
+        let whole = 4_111_111_111_111_117.0 + more;
+        sheet.write_number(r, 1, whole).unwrap();
         sheet.write_number(r, 2, 2.5e20 * more).unwrap();
     }
     let plain = Format::new();
@@ -1229,6 +1233,121 @@ fn names_that_do_not_come_back_are_told() {
     let data = prepared(data, json!({ "mends": [mend] }));
     let (_dir, _, said) = saved(&data);
     assert_eq!((said.left, said.missing), (vec!["region".into()], vec![]));
+}
+
+/// An SPSS file with this column, opened, and the column in the file that is saved again.
+fn there_and_back(
+    cells: &[&str],
+    names: &[(&str, &str)],
+    missing: &str,
+) -> (Dataset, Vec<Change>, Vec<String>, SpssSaved) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("codes.sav");
+    let mut meta = ambers::SpssMetadata::default();
+    meta.variable_formats.insert("q".into(), "A6".into());
+    let names = names.iter();
+    let names = names.map(|(v, t)| (ambers::Value::String((*v).into()), t.to_string()));
+    (meta.variable_value_labels).insert("q".into(), names.collect());
+    let missing = vec![ambers::MissingSpec::StringValue(missing.into())];
+    meta.variable_missing_values.insert("q".into(), missing);
+    let person: Vec<_> = (1..)
+        .map(|n| Some(f64::from(n)))
+        .take(cells.len())
+        .collect();
+    let columns = vec![("person", numbers(&person)), ("q", words(cells))];
+    spss(&path, columns, &[], meta);
+    let (data, changes) = look(&path);
+    let (_dir, new, said) = saved(&data);
+    let (now, _) = ambers::read_sav(&new).unwrap();
+    let column = now.column_by_name("q").unwrap();
+    let back = match column.as_primitive_opt::<Float64Type>() {
+        Some(numbers) => numbers.iter().map(|n| n.unwrap().to_string()).collect(),
+        None => texts(&now, "q"),
+    };
+    (data, changes, back, said)
+}
+
+#[test]
+fn a_space_before_a_code_changes_no_answer() {
+    // Codes that stand at the right, with one for "no answer" among them.
+    let cells_of_file = [" 1", " 2", " 9", " 3", " 9", "10"];
+    let (data, _, back, said) = there_and_back(&cells_of_file, &[], " 9");
+    assert_eq!(about(&data, "q").kind, ColumnKind::Numeric);
+    assert_eq!(values(&data, "q")[2..4], [None, Some(3.0)]);
+    assert_eq!(back, ["1", "2", "9", "3", "9", "10"]);
+    assert_eq!(said, SpssSaved::default());
+
+    // SPSS counts 9 as an answer when only " 9" is none, and the other way round.
+    for (here, missing) in [("9", " 9"), (" 9", "9"), ("9", "09")] {
+        let (data, _, back, said) = there_and_back(&["1", here, "3"], &[], missing);
+        assert_eq!(cells(&data, "q"), ["1", here, "3"], "{missing:?}");
+        assert_eq!(about(&data, "q").kind, ColumnKind::Text, "{missing:?}");
+        assert_eq!(back, ["1", here, "3"], "{missing:?}");
+        assert_eq!(said, SpssSaved::default());
+    }
+
+    // A person who wrote the name of an answer did not choose its code.
+    let names = [("C", "Cairo"), ("A", "Aswan")];
+    let (data, changes, back, _) = there_and_back(&["C", " Cairo", "A", " Giza"], &names, "X");
+    assert_eq!(cells(&data, "q"), ["Cairo (C)", "Cairo", "Aswan", "Giza"]);
+    assert_eq!(told(&changes, "q"), [(What::SameName, "Cairo (C)", 1)]);
+    assert_eq!(back, ["C", "Cairo", "A", "Giza"]);
+}
+
+#[test]
+fn two_codes_that_would_be_one_number_stay_codes() {
+    let names = [("09", "Refused")];
+    let (data, _, back, said) = there_and_back(&["1", "9", "09", "2"], &names, "09");
+    assert_eq!(cells(&data, "q"), ["1", "9", "", "2"]);
+    assert_eq!(back, ["1", "9", "09", "2"]);
+    assert_eq!(said, SpssSaved::default());
+    // Without such a pair they are numbers, with the name.
+    let (data, _, back, _) = there_and_back(&["1", "7", "09", "2"], &names, "X");
+    assert_eq!(cells(&data, "q"), ["1", "7", "Refused", "2"]);
+    assert_eq!(back, ["1", "7", "09", "2"]);
+}
+
+#[test]
+fn a_midnight_of_libreoffice_is_the_day_that_begins() {
+    let content = |cells: &[&str]| -> String {
+        let rows = cells.iter().map(|iso| {
+            let kind = r#"office:value-type="date""#;
+            format!(r#"<table:table-row><table:table-cell {kind} office:date-value="{iso}"><text:p>x</text:p></table:table-cell></table:table-row>"#)
+        });
+        let head = r#"<table:table-row><table:table-cell office:value-type="string"><text:p>when</text:p></table:table-cell></table:table-row>"#;
+        let office = "urn:oasis:names:tc:opendocument:xmlns";
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="{office}:office:1.0" xmlns:table="{office}:table:1.0" xmlns:text="{office}:text:1.0"><office:body><office:spreadsheet><table:table table:name="A">{head}{}</table:table></office:spreadsheet></office:body></office:document-content>"#,
+            rows.collect::<String>()
+        )
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("series.ods");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let plain = zip::write::SimpleFileOptions::default();
+    zip.start_file("mimetype", plain).unwrap();
+    let kind = b"application/vnd.oasis.opendocument.spreadsheet";
+    zip.write_all(kind).unwrap();
+    zip.start_file("META-INF/manifest.xml", plain).unwrap();
+    zip.write_all(br#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>"#)
+        .unwrap();
+    zip.start_file("content.xml", plain).unwrap();
+    let times = [
+        "2024-02-28T23:00:00",
+        "2024-02-28T23:59:59.999999623",
+        "2024-02-29T23:59:59.999999623",
+        "2024-12-31T23:59:59.9994",
+    ];
+    zip.write_all(content(&times).as_bytes()).unwrap();
+    zip.finish().unwrap();
+    let (data, _) = look(&path);
+    let shown = [
+        "2024-02-28 23:00:00",
+        "2024-02-29",
+        "2024-03-01",
+        "2024-12-31 23:59:59.999",
+    ];
+    assert_eq!(cells(&data, "when"), shown);
 }
 
 #[test]

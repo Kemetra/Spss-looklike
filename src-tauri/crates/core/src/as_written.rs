@@ -6,6 +6,7 @@
 use crate::dataset::{cell_text, cell_text_with_time, Odd, Region};
 use crate::table_file::Table;
 use calamine::Data;
+use chrono::NaiveDate;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -185,18 +186,22 @@ fn is_shortened(cell: &str) -> bool {
     let Some(power) = power.parse::<usize>().ok().filter(|_| is_digits(&digits)) else {
         return false;
     };
-    let all_that_fit = (ALL_DIGITS..=power).contains(&digits.len());
-    all_that_fit || (by_excel && power >= 10 && digits.len() <= 6)
+    let is_longer = power >= digits.len() || cell.parse::<f64>().is_ok_and(|n| n.abs() >= INEXACT);
+    (digits.len() >= ALL_DIGITS && is_longer) || (by_excel && power >= 10 && digits.len() <= 6)
 }
 
-/// Excel holds 15 digits of a number and writes zeros for the others. Of a longer number that another program
-/// wrote, 9,007,199,254,740,992 is the first one that can have other digits here.
-pub(crate) fn is_rounded(number: f64) -> bool {
+/// From this whole number on, 2 to the power of 53, the next one can have the same digits here.
+const INEXACT: f64 = 9_007_199_254_740_992.0;
+
+/// Excel holds 15 digits of a number and writes zeros for the others. Another program can write longer ones.
+fn is_rounded(number: f64) -> bool {
+    if number.abs() < SAFE_BELOW {
+        return false;
+    }
     let written = format!("{:e}", number.abs());
     let digits = written.split('e').next().unwrap_or_default();
     let digits = digits.len() - usize::from(digits.contains('.'));
-    let whole = number.abs() < 2f64.powi(53);
-    number.abs() >= SAFE_BELOW && (digits == ALL_DIGITS || (digits > ALL_DIGITS && !whole))
+    digits == ALL_DIGITS || (digits > ALL_DIGITS && number.abs() >= INEXACT)
 }
 
 /// Words that count as an empty cell, such as "NA".
@@ -288,7 +293,20 @@ pub(crate) fn odd(cell: &Data, whole_times: bool) -> Option<(What, f64)> {
 /// These cells by the columns of the people.
 pub(crate) fn odd_cells(cells: &[Odd], table: &Table) -> Vec<Noted> {
     let mut found: BTreeMap<(usize, What), (String, usize)> = BTreeMap::new();
+    // Where one number has a sixteenth digit, Excel did not write the column, and a zero at the end is a digit.
+    let rounded = cells.iter().filter(|(_, _, what, _)| *what == What::Digits);
+    let mut whole: BTreeSet<usize> = rounded.map(|(_, column, ..)| *column).collect();
+    whole.retain(|column| {
+        let mut cells = table.rows.iter().filter_map(|(_, row)| row.get(*column));
+        cells.any(|c| {
+            let digits = c.trim_start_matches('-');
+            digits.len() > ALL_DIGITS && is_digits(digits) && !digits.ends_with('0')
+        })
+    });
     for (row, column, what, number) in cells {
+        if *what == What::Digits && number.abs() < INEXACT && whole.contains(column) {
+            continue;
+        }
         if let Ok(at) = table.rows.binary_search_by_key(row, |(n, _)| *n) {
             let example = || match what {
                 What::Days => {
@@ -328,7 +346,8 @@ fn clock(iso: &str) -> Option<String> {
     Some(crate::spss_file::clock(sign * micros))
 }
 
-/// 2024-03-01T10:30:15 as a person writes it. At midnight only the day is left.
+/// 2024-03-01T10:30:15 as a person writes it. At midnight only the day is left. LibreOffice writes many a midnight
+/// as 23:59:59.999999 of the day before.
 fn moment(iso: &str) -> Option<String> {
     let (day, time) = iso.split_once('T')?;
     let time = time.split(['Z', '+']).next()?;
@@ -336,6 +355,7 @@ fn moment(iso: &str) -> Option<String> {
     let (minutes, seconds) = rest.split_once(':').unwrap_or((rest, "0"));
     match clock(&format!("PT{hours}H{minutes}M{seconds}S"))?.as_str() {
         "00:00:00" => Some(day.to_string()),
+        "24:00:00" => Some(day.parse::<NaiveDate>().ok()?.succ_opt()?.to_string()),
         time => Some(format!("{day} {time}")),
     }
 }
