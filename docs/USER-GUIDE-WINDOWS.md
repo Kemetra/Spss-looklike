@@ -135,7 +135,8 @@ This is for a study that has its own analysis files in R and a list of them (`ma
 | Remove the app; its R goes too, the Excel and Word files stay | Checked |
 | A temporary folder with a space and Arabic letters in its path: an analysis and a script of the person run | Checked |
 | The file of the thesis is open in another program, or its folder may not be written: the app says what to do, the saved file stays whole, and saving works afterwards | Checked |
-| A thesis in a deep folder, saved and opened with a path of up to 259 letters through the Windows window, and with a longer one by the app itself | Checked (240 and 280 letters) |
+| A thesis in a deep folder: saved through the Windows window with a path of 240 letters, and saved and opened with one of 280 letters by the app itself | Checked |
+| Opening a thesis with such a long path through the Windows window | `NOT RUN` |
 | Demo study in the installed app on a machine that already has R and WebView2 | Checked |
 | Stop a running analysis, R's own child processes included (`windows_cancel_tests.rs`) | Checked |
 | A person's own Windows 10 or Windows 11 computer | `NOT RUN` |
