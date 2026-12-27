@@ -19,27 +19,34 @@ const thesis = path.join(work, "رسالة الماجستير.tsout");
 /**
  * What an address of the site of R leads to. The site sometimes breaks a connection off, is down, or refuses GitHub's
  * machines for a while because they ask too often (429). That says nothing about the app, so it is asked again, for seven
- * minutes, or twelve when it asks for more patience itself. Every other answer, such as a page that is not there, comes back at once.
+ * minutes, or ten when it asks for more patience itself or stays silent. Every other answer, such as a page that is not
+ * there, comes back at once.
  */
 async function download(read, address, ...copies) {
   const waits = [5, 15, 40, 120, 240];
+  const begin = Date.now();
   for (let i = 0; ; i++) {
     const problems = [];
     let asked = 0;
     for (const place of [address, ...copies]) {
       try {
-        const answer = await fetch(place);
+        // The limit also holds for reading: a site that accepts the call and stays silent would use up the time of the job.
+        const answer = await fetch(place, { signal: AbortSignal.timeout(120000) });
         const refused = answer.status === 429 || answer.status >= 500;
         // A copy may be behind the site; only the site itself says that a file is not there.
-        if (!refused && (place === address || answer.ok)) return { answer, content: await read(answer) };
+        if (!refused && (place === address || answer.ok)) {
+          const content = await read(answer);
+          if (problems.length) say(`${problems.join("; ")}. Taken from ${place}`);
+          return { answer, content };
+        }
         problems.push(`${place} answered ${answer.status}`);
         if (refused) asked = Math.max(asked, Number(answer.headers.get("retry-after")) || 0);
       } catch (e) {
         problems.push(`${place}: ${e.cause ?? e}`);
       }
     }
-    need(i < waits.length, `The site of R gave no answer for minutes. Unless its address has died, that says nothing about the app: ${problems.join("; ")}`);
-    const wait = Math.max(waits[i], Math.min(asked, 120));
+    const wait = Math.max(waits[i] ?? 0, Math.min(asked, 120));
+    need(i < waits.length && Date.now() - begin + wait * 1000 < 600000, `The site of R gave no answer for minutes. Unless its address has died, that says nothing about the app: ${problems.join("; ")}`);
     say(`${problems.join("; ")}. Asked again in ${wait} seconds`);
     await sleep(wait * 1000);
   }
