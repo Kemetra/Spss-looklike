@@ -114,6 +114,21 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      # The same program without R inside: it offers to download R while it installs. The full one is put back for the steps below.
+      - name: Build the small installer
+        run: |
+          full=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
+          pnpm tauri bundle --bundles nsis --config src-tauri/tauri.small.json
+          mv "$full" Thesis-Studio-Setup-Small.exe
+          cp Thesis-Studio-Setup.exe "$full"
+          ls -l Thesis-Studio-Setup*.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Thesis-Studio-Setup-Small.exe
+          archive: false
+          if-no-files-found: error
+
       # Many people have an Arabic Windows user name, and with it an Arabic folder for programs.
       - name: Install in an Arabic folder, start its R there, and remove it
         shell: pwsh
@@ -212,6 +227,51 @@ jobs:
           path: ${{ runner.temp }}/journey
           if-no-files-found: ignore
 
+  # The small installer on a computer without R: the site of R is out of reach, then R lies beside the installer, and at
+  # the end R comes from its real site.
+  small-journey:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Thesis-Studio-Setup-Small.exe
+          path: setup
+
+      # The build has just used and kept it.
+      - uses: actions/cache/restore@v4
+        with:
+          path: r-downloads
+          key: r-runtime-${{ hashFiles('scripts/r_runtime.json') }}
+          fail-on-cache-miss: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Take R away
+        shell: pwsh
+        run: ./e2e/windows/bare_computer.ps1 -KeepWebView2
+
+      - name: Install without R, and get it in three ways
+        shell: pwsh
+        run: |
+          python -m pip install --quiet openpyxl
+          Set-Location e2e/windows
+          npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
+          node small_journey.cjs ../../setup/Thesis-Studio-Setup-Small.exe ../../r-downloads "$env:RUNNER_TEMP/small"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: small-journey-pictures
+          path: ${{ runner.temp }}/small
+          if-no-files-found: ignore
+
   # The installer of the older version. Main builds it once and keeps it for every branch; GitHub forgets what nobody
   # asked for in seven days, and then it is built again.
   older:
@@ -271,9 +331,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Somebody who has worked with the older version installs the new one over it.
+  # Somebody who has worked with the older version installs the new one over it: the full one, or the small one, which
+  # must not take away the R that the older one had brought. Then the two new ones go over each other.
   update:
     needs: [build, older]
+    strategy:
+      fail-fast: false
+      matrix:
+        to: [full, small]
+    name: update (${{ matrix.to }})
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -287,6 +353,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: older-setup.exe
+          path: setup
+
+      - uses: actions/download-artifact@v8
+        if: matrix.to == 'small'
+        with:
+          name: Thesis-Studio-Setup-Small.exe
           path: setup
 
       - uses: actions/setup-python@v5
@@ -303,13 +375,21 @@ jobs:
           python -m pip install --quiet openpyxl
           Set-Location e2e/windows
           npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
-          node update_journey.cjs ../../setup/older-setup.exe ../../setup/Thesis-Studio-Setup.exe "$env:RUNNER_TEMP/update"
+          node update_journey.cjs ../../setup/older-setup.exe ../../setup/${{ matrix.to == 'small' && 'Thesis-Studio-Setup-Small.exe' || 'Thesis-Studio-Setup.exe' }} "$env:RUNNER_TEMP/update"
+          exit $LASTEXITCODE
+
+      - name: Install the full one and the small one over each other
+        if: matrix.to == 'small'
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe "$env:RUNNER_TEMP/update/over"
           exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: update-pictures
+          name: update-pictures-${{ matrix.to }}
           path: ${{ runner.temp }}/update
           if-no-files-found: ignore
 
@@ -317,7 +397,7 @@ jobs:
   # A run by hand that only chooses R ends red here: skipped, it would stand on the branch as if the installer had passed.
   passed:
     name: Windows installer passed
-    needs: [choose, build, first-journey, older, update]
+    needs: [choose, build, first-journey, small-journey, older, update]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

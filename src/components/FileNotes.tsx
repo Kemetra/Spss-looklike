@@ -2,9 +2,10 @@ import React from "react";
 import { useI18n } from "../i18n";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
-import type { DatasetSummary, ReadAs, Reading, WithoutResult } from "../types/dataAnalysis";
+import type { Change, ChangeKind, DatasetSummary, ReadAs, Reading, WithoutResult } from "../types/dataAnalysis";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
+import { LOST } from "../views/analysisChoices";
 import { isolated } from "../i18n/direction";
 
 type Session = ReturnType<typeof useDataAnalysis>;
@@ -14,6 +15,10 @@ const PLAIN: Reading = { header: null, decimalComma: false };
 type Look = NonNullable<Session["look"]>;
 /** So many columns with formulas and no result are named. */
 const NAMED = 3;
+/** What is lost in the file itself, or for good, comes first. */
+const CHANGES: ChangeKind[] = [...LOST, "codes", "zeros", "empty", "missing", "same_name", "one_answer", "days", "old_times", "numbers", "decimals"];
+/** How many cells it is says more than how one of them is written. */
+const COUNTED: ChangeKind[] = ["empty", "merged", "missing"];
 /** Other names can be long again, so they are made short where that says enough. */
 const OTHER_NAMES = { shortNames: true };
 /** The choice of two rows for the names, among the numbers of the rows. */
@@ -61,12 +66,51 @@ export const NamesNote: React.FC<{ data: DatasetSummary; busy: boolean; onName: 
   );
 };
 
+/** What is read in another way than it stands in the file, a line for each kind of change. `quiet`: under the open data, where the codes have a place of their own. */
+export const ChangesNote: React.FC<{ changes?: Change[]; quiet?: boolean }> = ({ changes: all = [], quiet = false }) => {
+  const { locale } = useI18n();
+  const t = importText[locale];
+  const changes = quiet ? all.filter((c) => c.what !== "codes") : all;
+  const lost = changes.some((c) => LOST.includes(c.what));
+  const found = CHANGES.map((what) => ({ what, columns: changes.filter((c) => c.what === what) })).filter((c) => c.columns.length > 0);
+  if (found.length === 0) return null;
+  const listOf = (what: ChangeKind, columns: Change[]) => {
+    // Of what is lost, each column needs the person.
+    const most = LOST.includes(what) ? columns.length : NAMED;
+    const named = columns.slice(0, most).map((c) => t.changedColumn(isolated(c.column, locale), isolated(c.example, locale), COUNTED.includes(what) ? c.cells : null));
+    const others = columns.length - most;
+    return [...named, ...(others > 0 ? [t.moreColumns(others)] : [])].join(locale === "ar" ? "، " : ", ");
+  };
+  const list = (
+    <ul>
+      {found.map(({ what, columns }) => (
+        <li key={what}>{t.changes[what](listOf(what, columns))}</li>
+      ))}
+    </ul>
+  );
+  if (quiet)
+    return (
+      <details className="da-preview" open={lost}>
+        <summary>{t.changedColumns(new Set(changes.map((c) => c.column)).size)}</summary>
+        {list}
+      </details>
+    );
+  return (
+    <div className={`callout${lost ? " callout-warn" : ""}`}>
+      <div>
+        <p>{t.changed}</p>
+        {list}
+      </div>
+    </div>
+  );
+};
+
 /** Above the first rows of a file: where its table starts, and what in it needs the person's word. */
 export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt, turnRound } }) => {
   const { locale } = useI18n();
   const t = importText[locale];
   if (!look) return null;
-  const { reading, noticed } = look.summary;
+  const { reading, noticed, changes } = look.summary;
   const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion, onItsSide, withoutResult = [] } = noticed;
   const turned = reading?.turned ?? false;
   const questions = [...new Set(look.summary.columns.flatMap((c) => c.question ?? []))];
@@ -146,6 +190,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
               </div>
             ),
         )}
+      {!onItsSide && <ChangesNote changes={changes} />}
       {below.length > 0 && (
         <div className={`callout row-wrap${reading?.withoutEnd ? "" : " callout-warn"}`}>
           <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map(rowSaid).join(comma), turned)}</span>

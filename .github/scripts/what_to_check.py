@@ -33,6 +33,8 @@ RULES = [
     (r"docs/|README\.md$|LICENSE$", set()),
     # Tools that a person runs by hand. No check runs them.
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
+    # Times and memory depend on the computer, so a person measures them by hand.
+    (r"scripts/measure/", set()),
     # Studies beside the app, run by hand. Nothing of the app reads them.
     (r"scripts/(ordered_study|robustness)/", set()),
     # What only the installer and the window of the app use.

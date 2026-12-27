@@ -17,10 +17,11 @@ describe("the rules of the calculation", () => {
     expect(["regression", "sem", "choices"].map((a) => canDiffer(by(a)))).toEqual([true, true, true]);
     expect([2, 5, 6, 8].map((n) => canDiffer(by("sem", n)))).toEqual([true, true, false, false]);
     expect([3, 4].map((n) => canDiffer(by("profiles", n)))).toEqual([true, false]);
+    expect([8, 9].map((n) => canDiffer(by("pls", n)))).toEqual([true, false]);
     expect(canDiffer(by("regression", 2))).toBe(false);
     expect(canDiffer(by("published"))).toBe(false);
     // What a newer version calculated is not old.
-    expect([olderRules(by("sem", 99)), olderRules(by("sem", 8)), olderRules(by("sem", 7)), olderRules(by("sem"))]).toEqual([null, null, 7, 1]);
+    expect([olderRules(by("sem", 99)), olderRules(by("sem", ENGINE)), olderRules(by("sem", 7)), olderRules(by("sem"))]).toEqual([null, null, 7, 1]);
   });
 });
 

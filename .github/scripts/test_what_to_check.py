@@ -23,6 +23,9 @@ class Examples(unittest.TestCase):
         for file in ["scripts/ordered_study/ordered.R", "scripts/robustness/trials.R", "scripts/robustness/limits.csv"]:
             self.assertEqual(choose([file, "docs/plans/2026-12-26-ordered-answers.md"]), set(), file)
 
+    def test_measuring_needs_no_check(self):
+        self.assertEqual(choose(["scripts/measure/measure.py", "docs/plans/2026-12-27-speed-baseline.md"]), set())
+
     def test_pages_do_not_wait_for_windows(self):
         self.assertEqual(choose(["src/views/MapView.tsx", "src/styles/frame.css", "docs/UX-SPECIFICATION.md"]), {"pages", "browser"})
 

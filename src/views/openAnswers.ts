@@ -120,10 +120,10 @@ export function placeSet(sets: ThemeSet[], set: ThemeSet): ThemeSet[] {
   return known ? sets.flatMap((s) => (s.column !== set.column ? [s] : empty ? [] : [set])) : empty ? sets : [...sets, set];
 }
 
-/** Columns of the file with written answers that have no codes yet, those with the most different answers first. */
+/** Columns of the file with written answers that have no codes yet, those with the most different answers first. A column of codes such as 007 holds no answers to read. */
 export const writtenColumns = (data: DatasetSummary, preparation: Preparation) =>
   data.columns
-    .filter((c) => c.kind === "text" && !c.origin && c.valid > 0 && !preparation.themes?.some((s) => s.column === c.key))
+    .filter((c) => c.kind === "text" && !c.codes && !c.origin && c.valid > 0 && !preparation.themes?.some((s) => s.column === c.key))
     .sort((a, b) => b.distinct - a.distinct);
 
 /** The columns that a reader's codes became, in the order of the codes. */

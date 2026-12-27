@@ -4,9 +4,12 @@ import { plainText } from "./questionnaire";
 /** The words among the numbers of a column, when the app can list them all and nothing else was decided about them. */
 export function strayWords(column: DataColumn, preparation: Preparation): DataColumn["strayText"] {
   const listed = column.strayText.reduce((n, s) => n + s.count, 0);
-  const decided = preparation.codings.some((c) => c.columns.includes(column.key)) || preparation.themes?.some((s) => s.column === column.key);
-  return listed > 0 && listed === column.strayCells && !decided ? column.strayText : [];
+  return listed > 0 && listed === column.strayCells && canBeNumbers(column, preparation) ? column.strayText : [];
 }
+
+/** Whether nothing was decided about the words of a column that goes by them. */
+export const canBeNumbers = ({ key }: DataColumn, preparation: Preparation) =>
+  !preparation.codings.some((c) => c.columns.includes(key)) && !preparation.themes?.some((s) => s.column === key);
 
 /** Written answers that were read are known by their words, so the words of such a column are neither joined nor taken apart. */
 export const canJoin = (key: string, preparation: Preparation) => !preparation.themes?.some((s) => s.column === key);

@@ -4,7 +4,7 @@ import { quoted, sayMended } from "../i18n/mends";
 import type { DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keyMover, moveChoices, movePreparation, readSession, sessionOf } from "./analysisChoices";
 import { chosenWords, followWords, moveWords } from "./followWords";
-import { groupable, isMend, isOneAnswer, joinOf, nameOfJoin, orderable, strayWords, withMend, withOrder, withoutMend } from "./mends";
+import { canBeNumbers, groupable, isMend, isOneAnswer, joinOf, nameOfJoin, orderable, strayWords, withMend, withOrder, withoutMend } from "./mends";
 import { NO_THEORY } from "./theories";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
@@ -221,4 +221,13 @@ it("names one example when each number was read from the words beside it", () =>
 it("keeps the words of single people away from the optional AI", () => {
   const report = { locale: "en" as const, title: "Means", paragraphs: ["A sentence."], tables: [], footnotes: ["Quartiles.", "“age” has words."], ofCells: ["“age” has words."] };
   expect(resultForAi(report, "f.csv").notes).toEqual(["A sentence.", "Quartiles."]);
+});
+
+it("says that codes became numbers, and offers no other way for words that were decided about", () => {
+  const done = { type: "numbers" as const, column: "id", given: [], none: [], cells: 0 };
+  expect(sayMended(done, "en")).toBe("“id” holds codes that the researcher used as numbers, so a zero before them does not count.");
+  expect(sayMended(done, "ar")).toContain("أكواد");
+  const column = { key: "V1" } as DataColumn;
+  expect(canBeNumbers(column, NO_PREPARATION)).toBe(true);
+  expect(canBeNumbers(column, { ...NO_PREPARATION, codings: [{ columns: ["V1"], answers: [] }] })).toBe(false);
 });

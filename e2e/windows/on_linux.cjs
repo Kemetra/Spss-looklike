@@ -147,15 +147,18 @@ const without = (from, to) => {
   if (a < 0 || b < a) throw new Error(`The journey has no "${from}" before "${to}"`);
   text = text.slice(0, a) + text.slice(b);
 };
+/** Where the steps of a journey end. */
+const END = "})().catch(";
 // Libraries that came with the app, a damaged R, WebView2 and removing the app are only on Windows.
 if (isFirst) {
   without("  // 6. The libraries", "  // 7. The next day");
-  without("  // 11. An antivirus", "})().catch((e)");
+  without("  // 11. An antivirus", END);
 }
+if (!text.includes(END)) throw new Error(`The journey has no "${END}"`);
 text = text
   // The app writes its draft a moment later. Its own window waits for that when it closes, and this browser does not.
   .replaceAll("  await browser.close();", "  await sleep(3000);\n  await browser.close();")
-  .replace("})().catch((e)", `  say("${isFirst ? "steps 1 to 5 and 7 to 10" : "all steps"} passed");\n  process.exit(0);\n})().catch((e)`);
+  .replace(END, `  say("${isFirst ? "steps 1 to 5 and 7 to 10" : "all steps"} passed");\n  process.exit(0);\n${END}`);
 process.argv = [process.argv[0], journey, ...(isFirst ? ["setup.exe"] : ["older-setup.exe", "setup.exe"]), process.argv[2]];
 const run = new Module(journey, module);
 run.filename = journey;

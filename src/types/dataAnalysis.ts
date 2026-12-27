@@ -121,6 +121,8 @@ export interface DataColumn {
   origin: ColumnOrigin | null;
   /** A survey program wrote it about the reply itself, such as its number or its time. */
   aboutReply?: boolean;
+  /** One of its cells, such as "007": codes that would lose digits as numbers, so the column holds words. */
+  codes?: string;
 }
 
 export interface CodedAnswer {
@@ -304,6 +306,8 @@ export interface Reading {
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
   labelNames?: boolean;
+  /** Codes such as 007 stay words, times stay beside their days, and answers of an SPSS file with one name stay apart. Without it: as the earlier versions read them. */
+  asWritten?: boolean;
   /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
@@ -333,6 +337,14 @@ export interface Noticed {
   /** Cells with a formula and no result, by column. They count as empty. */
   withoutResult?: WithoutResult[];
 }
+/** Mirrors `as_written.rs`. */
+export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers" | "one_answer" | "old_times";
+export interface Change {
+  what: ChangeKind;
+  column: string;
+  example: string;
+  cells: number;
+}
 export interface WithoutResult {
   column: string;
   /** What Excel wrote instead, such as "#DIV/0!". Empty when the formulas were never calculated. */
@@ -340,6 +352,19 @@ export interface WithoutResult {
   cells: number;
   /** The first rows of them. */
   rows: number[];
+}
+/** What a file for SPSS could not take, by the names of the columns. Mirrors `spss_file.rs`. */
+export interface SpssSaved {
+  questions: string[];
+  answers: string[];
+  texts: string[];
+  missing: string[];
+  /** The codes of their answers, or the names of these, are not all in the new file. */
+  left: string[];
+  sets: string[];
+  weightedBy: string | null;
+  /** The file before counted people by this column, and the new one does not. */
+  weightLeft: string | null;
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 
@@ -383,6 +408,8 @@ export interface DatasetSummary {
   found?: FoundWork;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
+  /** What is read in another way than it stands in the file. */
+  changes?: Change[];
   /** Rows under the table that are not people, and that were left out. */
   leftBelow?: number[];
   sha256: string;

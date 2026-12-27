@@ -30,8 +30,8 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   const values = (c: DataColumn, scale: [number, number] | null): string => {
     const coded = columns.find((x) => x.origin?.type === "coded" && x.origin.from === c.key)?.origin;
     if (coded?.type === "coded") return coded.answers.map((a) => `${a.text} = ${a.value === null ? L("no answer", "بلا إجابة") : ltr(a.value)}`).join(comma);
-    if (isPersonal(c)) return c.kind === "text" ? L("Written answer", "إجابة مكتوبة") : L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر");
-    if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : L("Written answer", "إجابة مكتوبة");
+    if (isPersonal(c)) return c.kind === "text" && !c.codes ? L("Written answer", "إجابة مكتوبة") : L("A number that differs from person to person", "رقم يختلف من شخص إلى آخر");
+    if (c.kind === "text") return listable(c) ? c.answers.map((a) => a.text).join(comma) : c.codes ? L("A code", "كود") : L("Written answer", "إجابة مكتوبة");
     const answers = c.answers.filter((a) => !missing(c).includes(a.value));
     if (listable(c) && c.labelled) return answers.map((a) => (a.text === String(a.value) ? ltr(a.value) : `${ltr(a.value)} = ${a.text}`)).join(comma);
     if (scale) return range(...scale);
