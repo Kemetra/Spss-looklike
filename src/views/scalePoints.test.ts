@@ -52,6 +52,70 @@ describe("answers in words", () => {
   });
 });
 
+/** Columns with a name of their own each, and the numbers that every text got: undefined where the person is asked. */
+const drafted = (...columns: DataColumn[]) => coded(...columns).map((d) => ({ columns: d.columns, values: Object.fromEntries(d.answers.map((a) => [a.text, a.value])) }));
+const FIVE = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"];
+
+describe("answers that leave the scale open", () => {
+  it.each([
+    ["five frequencies in Arabic", ["نادرا جدا", "نادرا", "أحيانا", "غالبا", "دائما"]],
+    ["six frequencies in Arabic", ["أبدا", "نادرا جدا", "نادرا", "أحيانا", "غالبا", "دائما"]],
+    ["the lowest and four more", ["أبدا", "نادرا", "أحيانا", "غالبا", "غالبا جدا"]],
+    ["five frequencies", ["Never", "Occasionally", "Often", "Usually", "Always"]],
+    ["six frequencies", ["Never", "Occasionally", "Sometimes", "Often", "Usually", "Always"]],
+    ["seven without both ends", SEVEN.slice(1, 6)],
+    ["six without the highest", ["Strongly disagree", "Disagree", "Somewhat disagree", "Somewhat agree", "Agree"]],
+    ["four with somewhat, without the highest", ["Strongly disagree", "Somewhat disagree", "Somewhat agree"]],
+  ])("are the person's to number: %s", (_, texts) => {
+    const values = numbersOf(texts);
+    expect(values).toContain(undefined);
+    // What is numbered stays in the order of the answers.
+    const given = values.filter((v): v is number => typeof v === "number");
+    expect(new Set(given).size).toBe(given.length);
+    expect([...given].sort((a, b) => a - b)).toEqual(given);
+  });
+
+  it("are asked about when too few people answered to miss the middle", () => {
+    const six = SEVEN.filter((t) => t !== "Neutral");
+    const few = column("V1", six.map((text, i) => ({ value: i + 1, text, count: 3 })));
+    expect(new Set(coded(few)[0].answers.map((a) => a.value))).toEqual(new Set([undefined]));
+  });
+});
+
+describe("columns of seven answers beside others", () => {
+  const some = ["Disagree", "Somewhat agree", "Agree", "Strongly agree"];
+
+  it("share the scale of the axis that their names tell", () => {
+    const found = drafted(words("V1", SEVEN, { name: "Trust 1" }), words("V2", some, { name: "Trust 2" }), words("V3", ["Neutral", "Agree", "Strongly agree"], { name: "Trust 3" }));
+    expect(found).toHaveLength(1);
+    expect(found[0].columns).toEqual(["V1", "V2", "V3"]);
+    expect(SEVEN.map((t) => found[0].values[t])).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("are asked about when nothing says that they belong together", () => {
+    for (const texts of [some, ["Neutral", "Agree", "Strongly agree"], FIVE]) {
+      const found = drafted(words("V1", SEVEN, { name: "Q1" }), words("V2", texts, { name: "Q2" }));
+      expect(found.map((d) => d.columns)).toEqual([["V1"], ["V2"]]);
+      expect(found[0].values["Strongly agree"]).toBe(7);
+      expect(new Set(Object.values(found[1].values))).toEqual(new Set([undefined]));
+    }
+  });
+
+  it("have numbers of their own when another part of the file has a shorter scale", () => {
+    const four = ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"];
+    const found = drafted(words("V1", SEVEN, { name: "Trust 1" }), words("V2", four, { name: "Usefulness 1" }), words("V3", FIVE, { name: "Loyalty 1" }));
+    expect(found.map((d) => d.values["Strongly agree"])).toEqual([7, 4, 5]);
+    const loose = drafted(words("V1", SEVEN, { name: "Q1" }), words("V2", four, { name: "Q2" }));
+    expect(loose.find((d) => d.columns.includes("V2"))?.values["Strongly agree"]).toBeUndefined();
+  });
+
+  it("change nothing for a file without a scale of seven", () => {
+    const found = drafted(words("V1", FIVE, { name: "Q1" }), words("V2", ["Disagree", "Neutral", "Agree"], { name: "Q2" }));
+    expect(found).toHaveLength(1);
+    expect(FIVE.map((t) => found[0].values[t])).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
 describe("the range of an axis", () => {
   it("ends at 4 or 6 when many chose it and nobody chose more", () => {
     expect(guessRange([counts("V1", [20, 30, 60, 60])])).toEqual([1, 4]);
@@ -62,6 +126,17 @@ describe("the range of an axis", () => {
   it("leaves room for a higher answer when few people chose the highest one", () => {
     expect(guessRange([counts("V1", [60, 60, 60, 10])])).toEqual([1, 5]);
     expect(guessRange([counts("V1", [0, 5, 5, 5])])).toEqual([1, 5]);
+  });
+
+  it("counts the people of one item, not the answers of all items together", () => {
+    const ease = ["V1", "V2", "V3", "V4", "V5"].map((k) => counts(k, [2, 5, 8, 10]));
+    expect(guessRange(ease)).toEqual([1, 5]);
+  });
+
+  it("stays the usual one while another item of the file goes further", () => {
+    const four = counts("V1", [20, 30, 60, 60]);
+    expect(guessRange([four], [four, counts("V2", [9, 9, 9, 9, 9])])).toEqual([1, 5]);
+    expect(guessRange([four], [four, counts("V2", [20, 30, 60, 60])])).toEqual([1, 4]);
   });
 
   it("does not take the one 5 of an item for a mistake where the others end at 4", () => {
@@ -75,6 +150,7 @@ describe("words for the mean", () => {
   const scaled = (max: number, level: number): DataAnalysisResult => ({
     ...sample,
     details: undefined,
+    engine: 8,
     preparation: { ...sample.preparation, scores: sample.preparation.scores.map((s) => ({ ...s, min: 1, max })) },
     tables: sample.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (t.columns[i].key === "level" ? level : c)) })) })),
   });
@@ -84,6 +160,11 @@ describe("words for the mean", () => {
     expect(line.split(", ")).toHaveLength(max);
     expect(line).toMatch(new RegExp(`${word} ≤ ${max}\\.00$`));
     expect(JSON.stringify(buildReport(scaled(max, level), "en").tables)).toContain(word);
+  });
+
+  it("are not told for a result that was saved before they were in its table", () => {
+    for (const [max, lines] of [[4, 0], [5, 1], [6, 0], [7, 0]]) expect(levelLimits({ ...scaled(max, 1), engine: 7 }, "en")).toHaveLength(lines);
+    expect(levelLimits({ ...scaled(7, 1), engine: 7, details: { levels: 5 } }, "en")).toHaveLength(1);
   });
 
   it("have a middle on seven and none on six", () => {

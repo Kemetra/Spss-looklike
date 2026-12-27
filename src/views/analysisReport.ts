@@ -17,6 +17,7 @@ import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult,
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
+import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
@@ -176,7 +177,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   return [...new Set(result.preparation.scores.map((s) => `${s.min},${s.max}`))].flatMap((range) => {
     const [min, max] = range.split(",").map(Number);
     const k = levelsOf(result, { min, max });
-    if (!LEVELS[k]) return [];
+    if (!LEVELS[k] || (!result.details?.levels && !byScaleRules(result) && ![3, 5].includes(k))) return [];
     return [LEVELS[k].map((pair, i) => `${pair[at]} ${ltr(`≤ ${(min + ((i + 1) * (max - min)) / k).toFixed(2)}`, locale)}`).join(locale === "ar" ? "، " : ", ")];
   });
 }

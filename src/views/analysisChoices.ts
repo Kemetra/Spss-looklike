@@ -653,7 +653,7 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
 }
 
 /** `LATEST` in `order.rs`. */
-const ANSWER_ORDER = 1;
+const ANSWER_ORDER = 2;
 /** A file that was just chosen: the app looks for the first and the last row of the table itself, for names that say what was asked, and for the order of the answers. */
 export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, propose: true };
 /** The person decides something about a new file. The numbers of its answers have no results behind them yet. */
