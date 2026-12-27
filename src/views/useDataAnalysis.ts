@@ -34,6 +34,8 @@ import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
+import type { DraftWriter } from "./outputs";
+import { withoutToken, type Asked } from "./planRecord";
 import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import { chosenWords, followWords, moveWords } from "./followWords";
@@ -74,7 +76,7 @@ interface MainRun {
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. An answer is the id of its entry. */
   onResult: (result: DataAnalysisResult, how: "new" | "again" | "update" | "beside", made: Made | null) => unknown;
-  onDraft: (text: string | null) => void;
+  onDraft: (text: string | null, by?: DraftWriter) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
   /** Changes the list of the data files of the thesis, and gives the new one. */
@@ -653,6 +655,17 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (next) execute(next, "new", source && sessionOf(data, source, { ...choices, ...example }, preparation, true, autoUpdate));
   };
 
+  /** What a plan of these analyses fixes: the data as they are prepared now, and what R will be asked. null for one that is not ready. */
+  const planned = (steps: Choices[]): { work: SavedSession; asked: (Asked | null)[] } | null => {
+    const { data, source, preparation } = open.current;
+    if (!data || !source) return null;
+    const asked = steps.map((step) => {
+      const { request } = readChoices(data, step);
+      return request && withoutToken(request);
+    });
+    return { work: sessionOf(data, source, NO_CHOICES, preparation, true, autoUpdate), asked };
+  };
+
   /** Runs several analyses one after another. Each result is an entry of its own, and the form stays as it is. */
   const runSteps = async (steps: Choices[], on: { start: (place: number) => void; end: (place: number, outcome: { itemId: string | null } | { error: unknown }) => void; stopped: () => boolean }) => {
     // The data may have been prepared a moment ago, before the page was drawn again.
@@ -880,9 +893,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     keep(session, setAutosaved);
   }, [snapshot, offer, keep]);
 
-  const acceptDraft = (text: string | null) => {
+  const acceptDraft = (text: string | null, by?: DraftWriter) => {
     setAiDraft(text);
-    sink.current?.onDraft(text);
+    sink.current?.onDraft(text, by);
   };
 
   return {
@@ -905,7 +918,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedResult(null);
       setPublishedError(null);
     },
-    runExample, runSteps, startOver,
+    runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
