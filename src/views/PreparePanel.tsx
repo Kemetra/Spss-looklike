@@ -374,8 +374,8 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
             type="button"
             className="btn btn-primary"
             disabled={busy || !keys.unit || !keys.role || people.includes("")}
-            // Whoever puts two people in one row says with it that their rows go together.
-            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] }, design: { rows: together?.rows ?? "pairs", unit: keys.unit } }))}
+            // Whoever puts two people in one row says with it that their rows go together. That they come from schools stays true.
+            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] }, design: design?.rows === "places" ? design : { rows: together?.rows ?? "pairs", unit: keys.unit } }))}
           >
             {t.apply}
           </button>

@@ -204,6 +204,22 @@ describe("repeating one result", () => {
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
   });
 
+  it("says that what was told of the rows of one file was taken for another", async () => {
+    const pairs = { ...NO_PREPARATION, design: { rows: "pairs" as const, unit: "V1" } };
+    now = old;
+    expect((await again(step({}, pairs))).notices).toEqual([]);
+    now = file(["age", "score"], "new");
+    const there = await again(step({}, pairs));
+    expect(there.notices).toEqual([{ code: "design_pairs", detail: "age" }]);
+    expect(there.made.work.preparation?.design).toEqual(pairs.design);
+    expect((await again(step({}, { ...NO_PREPARATION, design: { rows: "apart", unit: null } }))).notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // The column that named the pairs is gone, so nobody knows anything of the rows.
+    now = file(["score", "extra"], "new");
+    const gone = await again(step({ chosen: ["V2", "V3"] }, pairs));
+    expect(gone.notices).toEqual([{ code: "design_gone", detail: "age" }]);
+    expect(gone.made.work.preparation?.design).toBeUndefined();
+  });
+
   it("leaves out only the mended answer that nobody gives in the new file", async () => {
     now = file(["age", "score", "extra", "unused"], "new", { extra: { kind: "text" }, unused: { kind: "text" } });
     const same = (column: string) => ({ type: "same" as const, column, texts: ["Yes", "yes"], to: "Yes" });

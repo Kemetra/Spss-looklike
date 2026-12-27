@@ -1,4 +1,10 @@
 /** Texts for repeating the entries of the output list on another data file. */
+/** What to do when another file was collected in another way. */
+const other = "If it was collected in another way, open it and say so at the top of “Prepare the questionnaire”.";
+const otherAr = "إذا جُمع بطريقة أخرى، فافتحه واذكر ذلك في أول «جهّز الاستبيان».";
+const by = (column: string) => (column ? `, by “${column}”` : "");
+const byAr = (column: string) => (column ? `، حسب «${column}»` : "");
+
 const en = {
   open: "Repeat on another file",
   title: "Repeat these analyses",
@@ -78,6 +84,11 @@ const en = {
   notices: {
     rows_kept: () => "People left out by row number were not left out here, because row numbers mean nothing in another file.",
     unread_answers: (detail: string) => `Written answers that nobody has read yet (${detail}). They count as missing until you read them in “Prepare the questionnaire”.`,
+    design_apart: () => `You said that every row of the first file is another person, and the same was taken for this one. ${other}`,
+    design_pairs: (detail: string) => `You said that the rows of the first file are pairs${by(detail)}, and the same was taken for this one. ${other}`,
+    design_times: (detail: string) => `You said that the rows of the first file are the same people at different times${by(detail)}, and the same was taken for this one. ${other}`,
+    design_places: (detail: string) => `You said that the people of the first file stand in places${by(detail)}, and the same was taken for this one. ${other}`,
+    design_gone: (detail: string) => `You said of the first file that its rows go together by “${detail}”. This file has no such column, so nothing is known of its rows. Say at the top of “Prepare the questionnaire” how its answers were collected.`,
     mend_absent: (detail: string) => `You made several ways of writing “${detail}” one answer. None of them is in this file.`,
     answer_absent: (detail: string) => `You left out people who answered “${detail}”. Nobody in this file did.`,
     own_decisions: (detail: string) => (detail ? `The axis “${detail}” is no longer in your data, so this was calculated with your decisions as they were.` : "The people were joined in another way then, so this was calculated with your decisions as they were."),
@@ -163,6 +174,11 @@ const ar: typeof en = {
   notices: {
     rows_kept: () => "من استبعدتهم برقم الصف لم يُستبعدوا هنا، لأن أرقام الصفوف لا معنى لها في ملف آخر.",
     unread_answers: (detail) => `إجابات مكتوبة لم يقرأها أحد بعد (${detail}). تُحسب ناقصة حتى تقرأها في «جهّز الاستبيان».`,
+    design_apart: () => `ذكرت أن كل صف في الملف الأول لشخص مختلف، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_pairs: (detail) => `ذكرت أن صفوف الملف الأول أزواج${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_times: (detail) => `ذكرت أن صفوف الملف الأول لنفس الأشخاص في أوقات مختلفة${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_places: (detail) => `ذكرت أن أشخاص الملف الأول موزعون على أماكن${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_gone: (detail) => `ذكرت أن صفوف الملف الأول مرتبطة ببعضها حسب «${detail}». لا يوجد هذا العمود في هذا الملف، لذلك لا يُعرف شيء عن صفوفه. اذكر في أول «جهّز الاستبيان» كيف جُمعت إجاباته.`,
     mend_absent: (detail) => `كنت قد جعلت أشكال كتابة «${detail}» إجابة واحدة، ولا يوجد أي منها في هذا الملف.`,
     answer_absent: (detail) => `كنت قد استبعدت من أجاب «${detail}». لا أحد في هذا الملف أجاب بذلك.`,
     own_decisions: (detail) => (detail ? `محور «${detail}» لم يعد موجودًا في بياناتك، فحُسبت هذه النتيجة بقراراتك كما كانت.` : "كان جمع الأشخاص في صف واحد مختلفًا وقتها، فحُسبت هذه النتيجة بقراراتك كما كانت."),

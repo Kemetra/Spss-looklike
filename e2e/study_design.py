@@ -123,6 +123,12 @@ def main():
                 expect(section).to_contain_text(w["said"])
                 shot("3-said")
 
+                # The result from before the answer is read by it too: the list of results says that it is no evidence.
+                shell.go(page, shell.OUTPUT)
+                expect(page.locator("main")).to_contain_text(w["none"])
+                expect(page.locator("main")).not_to_contain_text(w["maybe"])
+                shot("3-earlier-result")
+
                 # 3. Before a run the form warns; after it, the first sentence says that this is no evidence.
                 shell.pick(page, "correlation")
                 expect(page.locator(".an-page .callout-warn:visible", has_text=w["before"]).first).to_be_visible()

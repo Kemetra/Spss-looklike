@@ -178,7 +178,8 @@ fn across_groups(data: &Dataset, req: &DataAnalysisRequest) -> Option<(usize, To
 
 /// A column by which the rows seem to go together, whatever is asked about them: nearly every one of its
 /// values stands in several rows that differ in another column, such as the manager and the deputy of a
-/// branch or the first and the second time of a person.
+/// branch or the first and the second time of a person. Without such a column, nearly all of its values stand
+/// in the same small number of rows, such as a family code with two rows each.
 pub(crate) fn sign_of(data: &Dataset) -> Option<DesignSign> {
     let columns = &data.summary.columns;
     // An amount such as an income names nobody.
@@ -186,17 +187,18 @@ pub(crate) fn sign_of(data: &Dataset) -> Option<DesignSign> {
         columns[i].kind == ColumnKind::Text
             || (data.columns[i].values.iter().flatten()).all(|v| v.fract() == 0.0)
     };
-    let units = (0..columns.len())
+    let units: Vec<usize> = (0..columns.len())
         .filter(|i| names_units(data, *i, columns[*i].valid) && whole(*i))
         // Half of the rows at least must share their value with another row.
-        .filter(|i| shared_by(&data.columns[*i]).1 * 2 >= columns[*i].valid);
+        .filter(|i| shared_by(&data.columns[*i]).1 * 2 >= columns[*i].valid)
+        .collect();
     let tells: Vec<usize> = (0..columns.len())
         .filter(|i| {
             let about = &columns[*i];
             about.origin.is_none() && (2..=10).contains(&about.distinct) && data.is_categorical(*i)
         })
         .collect();
-    units
+    (units.iter().copied())
         .filter_map(|unit| {
             let found = |role: &usize| {
                 let units = groups_of_units(&data.columns[unit], &data.columns[*role]);
@@ -214,14 +216,37 @@ pub(crate) fn sign_of(data: &Dataset) -> Option<DesignSign> {
             })
         })
         .next()
+        .or_else(|| {
+            let unit = (units.iter()).find(|i| stands_equally_often(&data.columns[**i]))?;
+            Some(DesignSign {
+                unit: columns[*unit].key.clone(),
+                role: None,
+            })
+        })
 }
 
-/// How many different units a column names, and how many rows share theirs with another row.
-fn shared_by(unit: &Column) -> (usize, usize) {
+/// Whether nine rows in ten stand in units of one small size. Chance does not spread people so evenly.
+fn stands_equally_often(unit: &Column) -> bool {
+    let sizes = sizes_of(unit);
+    let rows: usize = sizes.values().sum();
+    (2..=10).any(|size| {
+        let such = sizes.values().filter(|n| **n == size).count();
+        such >= 10 && such * size * 10 >= rows * 9
+    })
+}
+
+/// In how many rows each unit stands.
+fn sizes_of(unit: &Column) -> BTreeMap<u64, usize> {
     let mut rows: BTreeMap<u64, usize> = BTreeMap::new();
     for value in unit.values.iter().flatten() {
         *rows.entry(id(*value)).or_default() += 1;
     }
+    rows
+}
+
+/// How many different units a column names, and how many rows share theirs with another row.
+fn shared_by(unit: &Column) -> (usize, usize) {
+    let rows = sizes_of(unit);
     (rows.len(), rows.values().filter(|n| **n > 1).sum())
 }
 
@@ -253,8 +278,18 @@ pub(crate) fn record_of_design(data: &Dataset) -> Option<DesignRecord> {
 /// So many rows must repeat what another row of their place says before a column counts as one of places.
 const ENOUGH_REPEATS: usize = 10;
 
+/// How many of these answers are the commonest one.
+fn most_alike<'a>(answers: impl Iterator<Item = &'a u64>) -> usize {
+    let mut times: BTreeMap<u64, usize> = BTreeMap::new();
+    for answer in answers {
+        *times.entry(*answer).or_default() += 1;
+    }
+    times.into_values().max().unwrap_or(0)
+}
+
 /// The columns of an analysis that say the same about everybody in a place, such as the type of a school.
-/// One cell in fifty may be a mistake.
+/// One cell in fifty may be a mistake. An answer that few people gave stands alone in its place too, so it is
+/// also compared with how many people gave another answer than most.
 fn same_in_places(data: &Dataset, req: &DataAnalysisRequest, unit: usize) -> Vec<String> {
     let mut found: Vec<String> = vec![];
     for key in req.columns() {
@@ -267,12 +302,9 @@ fn same_in_places(data: &Dataset, req: &DataAnalysisRequest, unit: usize) -> Vec
         let places = groups_of_units(&data.columns[unit], &data.columns[i]);
         let more: Vec<&Vec<u64>> = places.values().filter(|p| p.len() > 1).collect();
         let rows: usize = more.iter().map(|p| p.len()).sum();
-        let usual = |place: &Vec<u64>| {
-            let times = |v: &u64| place.iter().filter(|x| *x == v).count();
-            place.iter().map(times).max().unwrap_or(0)
-        };
-        let differ = rows - more.iter().map(|p| usual(p)).sum::<usize>();
-        if rows - more.len() >= ENOUGH_REPEATS && differ * 50 <= rows {
+        let differ = rows - more.iter().map(|p| most_alike(p.iter())).sum::<usize>();
+        let rare = rows - most_alike(more.iter().copied().flatten());
+        if rows - more.len() >= ENOUGH_REPEATS && differ * 50 <= rows && differ * 10 <= rare {
             found.push(key.clone());
         }
     }
@@ -334,6 +366,8 @@ pub fn told_of_rows(data: &Dataset, req: &DataAnalysisRequest) -> Vec<(&'static 
         (Takes::Apart, _) if unit.is_none() && req.only.is_some() => one("rows_may_share"),
         (Takes::Apart, _) => one("rows_not_apart"),
         (Takes::Counted, Rows::Pairs | Rows::Times) if !few => one("rows_counted"),
+        // Its intervals would be too narrow. A description without them stays true.
+        (Takes::Counted, Rows::Places) if has_level(req.analysis) => one("places_ignored"),
         _ => vec![],
     }
 }

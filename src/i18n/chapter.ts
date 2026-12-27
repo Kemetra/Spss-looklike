@@ -1,3 +1,4 @@
+import { studyDesignText } from "./studyDesign";
 import type { Decision } from "../views/chapter";
 import type { Changed } from "../views/decisions";
 import { arabicCount } from "./thesisMap";
@@ -266,7 +267,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     clear: L("statistically significant", "دالة إحصائيًا"),
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),
     /** Beside the numbers of a test that takes rows which go together for people who have nothing to do with each other. */
-    withheld: L("no evidence, because the test does not suit the way the answers were collected", "ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات"),
+    withheld: studyDesignText[locale].noEvidence,
     interpretation: L("Interpretation", "التفسير"),
     decisionLabel: L("Decision", "القرار"),
     /** Several results about the same columns that do not say the same. Each is a test with its numbers. */

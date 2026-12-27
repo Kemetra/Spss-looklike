@@ -1,3 +1,4 @@
+import { studyDesignText } from "../i18n/studyDesign";
 import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
 import { changeTable, isModeratedMediation } from "./moderatedMediation";
 import { isMust } from "./strongerReport";
@@ -935,8 +936,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     byP(cell(t, 0, "p"), { key: "answer", names: [factor, outcome], label: L(`${quote(outcome)} when ${quote(factor)} is ${to} instead of ${from}`, `${quote(outcome)} عندما يكون ${quote(factor)} ${to} بدلًا من ${from}`), sign: signOf(b), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part(L("difference", "الفرق"), "b", b), part("t", "t", cell(t, 0, "t")));
   }
   const isOut = withheldFrom(result);
-  return sayLevelIn(out.map((f) => (isOut(f.names) ? { ...f, withheld: true as const } : f)), result);
+  return sayLevelIn(out.map((f) => (isOut(f) ? { ...f, withheld: true as const } : f)), result);
 }
+
+/** The numbers of a finding where they stand alone, such as in a reply to a comment. Numbers that are no evidence say so themselves. */
+export const saidWithNumbers = (f: Finding, locale: Locale) => `${f.label}: ${f.stat}${f.withheld ? ` (${studyDesignText[locale].noEvidence})` : ""}`;
 
 const FILLERS = new Set(["متوسط", "درجه", "درجات", "محور", "مجموع", "كلي", "كليه", "في", "من", "علي", "الي", "عن", "mean", "average", "score", "total", "scale", "of", "the", "and", "in", "to", "a"]);
 /** A word with and without the letters that Arabic joins to its start. */

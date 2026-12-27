@@ -38,8 +38,8 @@ function byName({ columns, choices, preparation = NO_PREPARATION }: Pick<SavedSe
     design: ({ analysis, group }: Pick<DataAnalysisRequest, "analysis" | "group">) => {
       const { design, joined } = preparation;
       if (!design || design.rows === "apart" || (joined && design.rows !== "places")) return null;
-      const { rows } = NEEDS[analysis];
-      const isSilent = rows === "own" || (rows === "shared" && group === design.unit) || (rows === "counted" && !group && design.rows === "places");
+      const { rows, level } = NEEDS[analysis];
+      const isSilent = rows === "own" || (rows === "shared" && group === design.unit) || (rows === "counted" && !level && !group && design.rows === "places");
       return isSilent ? null : { rows: design.rows, unit: design.unit && nameOf(design.unit) };
     },
   };
@@ -118,5 +118,5 @@ export function withMendsOf(own: Preparation, today: Preparation): Preparation {
   const now = (column: string, answer: string) => mends.reduce((said, m) => (m.type === "same" && m.column === column && m.texts.includes(said) ? m.to : said), answer);
   const groups = (own.mends ?? []).flatMap((m) => (m.type === "same" && isGroup(m) ? [{ ...m, texts: [...new Set(m.texts.map((x) => now(m.column, x)))] }] : []));
   const start = mends.reduce(withMend, { ...own, mends: others });
-  return { ...start, mends: [...(start.mends ?? []), ...groups], ...(today.design && { design: today.design }) };
+  return { ...start, mends: [...(start.mends ?? []), ...groups], design: today.design };
 }

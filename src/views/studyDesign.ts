@@ -37,7 +37,7 @@ export const sharedRows = (data: Pick<DatasetSummary, "design" | "joined"> | nul
 export type Fit = "unsaid" | "fits" | "places" | "unfit";
 
 export function fitOf(data: Pick<DatasetSummary, "design" | "joined" | "rows">, design: Design | undefined, asked: { kind: AnalysisKind; group?: string; second?: string }): Fit | null {
-  const { rows } = NEEDS[asked.kind];
+  const { rows, level } = NEEDS[asked.kind];
   if (rows === "own" || (data.joined && !design)) return null;
   if (!design) return "unsaid";
   const said = sharedRows(data);
@@ -46,7 +46,8 @@ export function fitOf(data: Pick<DatasetSummary, "design" | "joined" | "rows">, 
   if (!said || (said.unit !== null && said.shared * 20 < data.rows)) return "fits";
   // The units themselves are compared, or their form has no place for them yet.
   if (unit ? [asked.group, asked.second].includes(unit) : false) return "fits";
-  if (!asked.group && rows !== "apart") return "fits";
+  // What only counts rows goes on, but intervals among its numbers are too narrow for people of one place.
+  if (!asked.group && rows !== "apart") return rows === "counted" && level && said.rows === "places" ? "places" : "fits";
   return said.rows === "places" ? "places" : "unfit";
 }
 
@@ -59,8 +60,14 @@ export const ROW_NOTES = [NO_EVIDENCE, NONE_OF_THESE, "places_ignored", "rows_co
 /** What the engine says when the file looks as if rows go together. "rows_may_share" also stands where the person said so and few do. */
 export const GUESSES = ["matched_rows", "one_and_many", "rows_may_share"];
 
-/** Whether a result is no evidence about these columns, because its tests take rows for people who have nothing to do with each other. */
-export function withheldFrom(result: DataAnalysisResult): (names: string[]) => boolean {
+/** The columns in the key of a row or of a finding: "factor:V2|V2=3" is about V2. */
+const columnsIn = (key: string | null) => (key ?? "").split(/[|=:~]/);
+
+/**
+ * Whether what a result found is no evidence, because its tests take rows for people who have nothing to do with each
+ * other. A group is called by its answer ("private") and not by its column, so the keys count beside the names.
+ */
+export function withheldFrom(result: DataAnalysisResult): (found: { key: string; names: string[] }) => boolean {
   if (result.notes.some((n) => n.code === NO_EVIDENCE)) return () => true;
   const same = new Set(placeColumns(result));
   if (same.size === 0) return () => false;
@@ -68,7 +75,17 @@ export function withheldFrom(result: DataAnalysisResult): (names: string[]) => b
   const axes = result.structure?.constructs ?? [];
   const holds = (name: string, seen: string[] = []): boolean =>
     same.has(name) || (!seen.includes(name) && axes.some((a) => a.name === name && [...a.items, ...(a.parts ?? []).map((i) => axes[i].name)].some((item) => holds(item, [...seen, name]))));
-  return (names) => names.some((name) => holds(name));
+  const keys = new Set(result.notes.filter((n) => n.code === NONE_OF_THESE).flatMap((n) => (n.detail.key ? columnsIn(n.detail.key) : [])));
+  const isAbout = (key: string | null) => columnsIn(key).some((k) => keys.has(k));
+  return ({ key, names }) => {
+    const step = /^step:(\d+)$/.exec(key)?.[1];
+    if (step && keys.size > 0) {
+      const inStep = result.tables.find((t) => t.id === "block_coefficients")?.rows.filter((r) => r.label.key.startsWith(`step${step}|`)) ?? [];
+      return holds(names[0]) || inStep.some((r) => isAbout(r.label.key));
+    }
+    // A test of all factors together rests on every one of them.
+    return key === "model" || isAbout(key) || names.some((name) => holds(name));
+  };
 }
 
 /** The columns that say the same about everybody in a place, where a result is no evidence about them. */
@@ -111,11 +128,16 @@ export function remedyFor(kind: AnalysisKind, design: Pick<DesignRecord, "rows" 
   const [en, ar] = unit ? [`with “${unit}” as the place`, `واجعل «${unit}» هو المكان`] : ["with the place as a column", "واجعل المكان عمودًا"];
   const inside: Pair = [`Use “${names("nested")[0]}” instead, ${en}.`, `استخدم بدلًا منه «${names("nested")[1]}»، ${ar}.`];
   if (design.rows === "places") return nested ? inside : ["Name this among the limits of the study.", "اذكر ذلك ضمن حدود الدراسة."];
+  // Without a column that names them, the two people cannot be brought together.
+  if (!unit) return ["A column that tells which rows belong together, such as a code for each pair or person, would let the app put them in one row or allow for them. Without it, name this among the limits of the study.", "لو وُجد عمود يبين الصفوف المرتبطة ببعضها، مثل كود لكل زوج أو شخص، لأمكن جمعها في صف واحد أو مراعاتها في التحليل. وبدونه، اذكر ذلك ضمن حدود الدراسة."];
   if (paired) {
     const row: Pair = [`Put what belongs together in one row first, in step 3 of “Prepare the questionnaire”. Then use “${names(paired)[0]}”.`, `اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان»، ثم استخدم «${names(paired)[1]}».`];
     return nested ? [`${row[0]} With more than two rows for each, use “${names("nested")[0]}”, ${en}.`, `${row[1]} وإذا كان لكل واحد أكثر من صفين، فاستخدم «${names("nested")[1]}»، ${ar}.`] : row;
   }
-  return nested ? inside : ["Put what belongs together in one row first, in step 3 of “Prepare the questionnaire”, or look at one of the two people at a time.", "اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان»، أو حلّل أحد الطرفين وحده."];
+  if (nested) return inside;
+  return design.rows === "times"
+    ? ["Put what belongs together in one row first, in step 3 of “Prepare the questionnaire”, or look at one of the times alone.", "اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان»، أو حلّل وقتًا واحدًا وحده."]
+    : ["Put what belongs together in one row first, in step 3 of “Prepare the questionnaire”, or look at one of the two people at a time.", "اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان»، أو حلّل أحد الطرفين وحده."];
 }
 
 /** What a report says of each of these notes. A new line begins a paragraph of its own: the first one can stand as the headline of a result. */
@@ -147,8 +169,8 @@ export function rowNotes(result: DataAnalysisResult, names: (kind: AnalysisKind)
       `${ar} وأفراد المكان الواحد يتشابهون غالبًا، وهذا التحليل لا يراعي ذلك، فقد تكون القيم الاحتمالية أصغر مما يجب. ${remedy[1]}`,
     ],
     rows_counted: () => [
-      `${en} The numbers here count rows: ${rows === "times" ? "a person stands in them once for each time" : "each pair stands in them more than once"}.`,
-      `${ar} والأرقام هنا تعد الصفوف: ${rows === "times" ? "فالشخص الواحد محسوب فيها مرة عن كل وقت" : "فالزوج الواحد محسوب فيها أكثر من مرة"}.`,
+      `${en} The numbers here count rows: ${rows === "times" ? "a person stands in them once for each time" : "each pair stands in them more than once"}. Intervals and p-values among them take every row for another person, so they look surer than they are.`,
+      `${ar} والأرقام هنا تعد الصفوف: ${rows === "times" ? "فالشخص الواحد محسوب فيها مرة عن كل وقت" : "فالزوج الواحد محسوب فيها أكثر من مرة"}. وما فيها من فترات ثقة وقيم احتمالية يعتبر كل صف شخصًا آخر، فتبدو مؤكدة أكثر من حقيقتها.`,
     ],
     rows_may_share: () => {
       if (!design) {

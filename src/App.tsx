@@ -48,6 +48,7 @@ import { AskResultsView } from "./views/AskResultsView";
 import { NO_TALK, type ResultsTalk } from "./views/askStudy";
 import { isQuestion } from "./views/questionOrRequest";
 import { ThesisMapView } from "./views/ThesisMapView";
+import { allToday } from "./views/readToday";
 import { usePlan } from "./views/usePlan";
 import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
@@ -139,6 +140,9 @@ const WorkspaceApp: React.FC = () => {
     },
     [shelf, entryOf, openNow, offer],
   );
+  /** The results as they have to be read since the person said how the answers were collected. The list itself stays as it was calculated. */
+  const readItems = useMemo(() => allToday(outputs.items, preparedNow), [outputs.items, preparedNow]);
+  const told = readItems === outputs.items ? outputs : { ...outputs, items: readItems, selected: readItems.find((i) => i.id === outputs.selected?.id) ?? null };
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
@@ -149,7 +153,7 @@ const WorkspaceApp: React.FC = () => {
   /** The page that the last question came from. */
   const [askedFrom, setAskedFrom] = useState<"map" | "writing">("map");
   const { t, tx, tb, locale } = useI18n();
-  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: outputs.items, locale, plan }));
+  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: told.items, locale, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -486,7 +490,7 @@ const WorkspaceApp: React.FC = () => {
 
   const { data } = dataAnalysis;
   const opened = openEntry(outputs.shelf);
-  const shownItems = useMemo(() => itemsIn(outputs.items, outputs.words, locale), [outputs.items, outputs.words, locale]);
+  const shownItems = useMemo(() => itemsIn(readItems, outputs.words, locale), [readItems, outputs.words, locale]);
   const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
   const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
@@ -539,7 +543,7 @@ const WorkspaceApp: React.FC = () => {
         rAvailable={runtime?.rAvailable ?? null}
         sidebar={
           activeSection === "outputs" && outputs.items.length > 0
-            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} theses={theses} code={code} /> }
+            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={told} theses={theses} code={code} /> }
             : undefined
         }
         onOpenMonitor={() =>
@@ -572,14 +576,14 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
         {activeSection === "writing" && (
-          <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+          <WritingView outputs={told} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "map" && (
           <ThesisMapView
             map={map}
             change={change}
             session={dataAnalysis}
-            outputs={outputs}
+            outputs={told}
             rSetup={rSetup}
             onShowResult={showResult}
             onCode={showCode}
@@ -603,13 +607,13 @@ const WorkspaceApp: React.FC = () => {
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
+          <OutputsView outputs={told} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
             session={thesis}
-            items={outputs.items}
-            chapter={outputs.chapter}
+            items={told.items}
+            chapter={told.chapter}
             data={dataAnalysis.data}
             onShowResult={showResult}
             onBack={showWriting}
@@ -617,7 +621,7 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "chapter" && (
           <ChapterView
-            outputs={outputs}
+            outputs={told}
             data={dataAnalysis.data}
             change={change}
             busy={dataAnalysis.busy !== null}
@@ -630,15 +634,15 @@ const WorkspaceApp: React.FC = () => {
             onData={() => openMenu("data")}
           />
         )}
-        {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
+        {activeSection === "viva" && <VivaView outputs={told} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "comments" && <CommentsView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "prior" && <PriorStudiesView outputs={told} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "ask" && (
           <AskResultsView
-            items={outputs.items}
-            chapter={outputs.chapter}
+            items={told.items}
+            chapter={told.chapter}
             data={dataAnalysis.data}
             talk={talk}
             onTalk={setTalk}

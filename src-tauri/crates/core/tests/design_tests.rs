@@ -3,6 +3,7 @@
 //! without it.
 
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use thesis_studio_core::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
@@ -138,10 +139,31 @@ fn tests_of_rows() -> Vec<Value> {
         "prediction",
         "checkup",
         "shake",
+        "recipes",
     ] {
         all.push(json!({ "analysis": kind, "outcome": "V5", "variables": ["V3", "V9"] }));
     }
+    for kind in ["clusters", "profiles", "steadiness"] {
+        all.push(json!({ "analysis": kind, "variables": ["V3", "V4", "V5"] }));
+    }
+    for kind in ["mixed_design", "answer_map"] {
+        all.push(
+            json!({ "analysis": kind, "group": "V2", "outcome": "V10", "variables": ["V3", "V4"] }),
+        );
+    }
     all
+}
+
+#[test]
+fn every_analysis_that_takes_rows_for_independent_is_tried() {
+    let needs: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("../../../resources/analyses/needs.json")).unwrap();
+    let tried: Vec<String> = (tests_of_rows().iter())
+        .map(|r| r["analysis"].as_str().unwrap().to_string())
+        .collect();
+    for (kind, about) in needs {
+        assert!(about["rows"] != "apart" || tried.contains(&kind), "{kind}");
+    }
 }
 
 #[test]
@@ -245,6 +267,53 @@ fn what_is_the_same_in_a_whole_school_is_no_answer_of_its_students() {
     // The file alone does not show that a school is more than an answer, so the app says nothing by itself.
     assert!(told(&file, by("V5")).is_empty());
     assert_eq!(file.summary.design_sign, None);
+}
+
+#[test]
+fn an_answer_that_few_people_gave_is_not_one_of_the_place() {
+    let places = |file: &Dataset| said(file, json!({ "rows": "places", "unit": "V1" }));
+    let by = json!({ "analysis": "compare_groups", "outcome": "V2", "group": "V3" });
+    // `school` and `few`: which school a pupil goes to, and whether the pupil gave the rare answer.
+    let file = |rows: u32, few: fn(u32) -> bool| {
+        let mut chance = chance();
+        let row = |i| {
+            vec![
+                f64::from(1 + i % 12),
+                (chance() * 9.0).round(),
+                f64::from(1 + u8::from(few(i))),
+            ]
+        };
+        csv(&["school", "x", "few"], (0..rows).map(row))
+    };
+    // 3 of 180 and 18 of 1,000 pupils, spread over the schools.
+    for data in [file(180, |i| i % 61 == 7), file(1000, |i| i % 56 == 3)] {
+        assert_eq!(told(&places(&data), by.clone()), ["places_ignored V1"]);
+    }
+    // One school in twelve, where one pupil was typed in wrongly.
+    let data = file(600, |i| i % 12 == 5 && i != 5);
+    assert_eq!(
+        told(&places(&data), by),
+        ["same_for_place V3", "places_ignored V1"]
+    );
+}
+
+#[test]
+fn a_code_with_two_rows_each_is_a_sign_without_a_role() {
+    let mut chance = chance();
+    let rows: Vec<Vec<f64>> = (0..120)
+        .map(|i| {
+            vec![
+                f64::from(500 + i / 2),
+                1.0 + (chance() * 4.0).round(),
+                18.0 + (chance() * 40.0).round(),
+            ]
+        })
+        .collect();
+    let data = csv(&["family", "x", "age"], rows.into_iter());
+    let sign = data.summary.design_sign.clone().unwrap();
+    assert_eq!((sign.unit.as_str(), sign.role), ("V1", None));
+    let ask = json!({ "analysis": "correlation", "variables": ["V2", "V3"] });
+    assert_eq!(told(&data, ask), ["rows_may_share V1"]);
 }
 
 #[test]

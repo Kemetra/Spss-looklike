@@ -27,8 +27,9 @@ const en = {
   nobody: (unit: string) => `No two rows have the same “${unit}”, so nothing in this file goes together by it. Look at the column again.`,
   toJoin: "Put them in one row (step 3)",
   unsaid: "not said yet",
+  noEvidence: "no evidence, because the test does not suit the way the answers were collected",
   unfit: "You said that these rows go together. This analysis takes every row for somebody who has nothing to do with the others, so its result will not count for or against a hypothesis. You can still run it to look at the data.",
-  places: "You said that these people come from places. This analysis does not allow for people of one place being alike, so its p-values can be smaller than they should be.",
+  places: "You said that these people come from places. This analysis does not allow for people of one place being alike, so its p-values can be smaller than they should be. What is the same for a whole place, such as the type of a school, will not count for or against a hypothesis.",
   useNested: "Use “People inside places”",
 };
 
@@ -58,8 +59,9 @@ const ar: typeof en = {
   nobody: (unit) => `لا يوجد صفان لهما نفس «${unit}»، فلا شيء في هذا الملف مرتبط به. راجع العمود الذي اخترته.`,
   toJoin: "اجعلهم في صف واحد (الخطوة 3)",
   unsaid: "لم تُحدد بعد",
+  noEvidence: "ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات",
   unfit: "ذكرت أن هذه الصفوف مرتبطة ببعضها. وهذا التحليل يعتبر كل صف شخصًا لا علاقة له بالباقين، لذلك لن تُحسب نتيجته مع أي فرضية أو ضدها. ويمكنك تشغيله لتستكشف البيانات فقط.",
-  places: "ذكرت أن هؤلاء الأشخاص من أماكن تم اختيارها. وهذا التحليل لا يراعي أن أفراد المكان الواحد يتشابهون، فقد تكون القيم الاحتمالية أصغر مما يجب.",
+  places: "ذكرت أن هؤلاء الأشخاص من أماكن تم اختيارها. وهذا التحليل لا يراعي أن أفراد المكان الواحد يتشابهون، فقد تكون القيم الاحتمالية أصغر مما يجب. وما هو نفسه لكل أفراد المكان الواحد، مثل نوع المدرسة، لن يُحسب مع أي فرضية أو ضدها.",
   useNested: "استخدم «أشخاص داخل أماكن»",
 };
 

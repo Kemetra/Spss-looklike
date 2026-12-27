@@ -4,6 +4,7 @@ type Rule = readonly [RegExp | string, string];
 const ENGLISH: Rule[] = [
   [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
   [/ Put what belongs together in one row first, in step 3 of “.*$/, ""],
+  [/ A column that tells which rows belong together, .*$/, ""],
   [" Name this among the limits of the study.", ""],
   [" Compare with the result without the second row of each.", ""],
   [/ Say at the top of “Prepare the questionnaire” .*$/, ""],
@@ -129,6 +130,7 @@ const ARABIC: Rule[] = [
   ["فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.", "فهو ليس دليلًا على أن أحدهما يغيّر أثر الآخر."],
   [/ اجعل كل «[^»]*» في صف واحد أولًا من الخطوة 3 .*$/, ""],
   [/ اجعل المرتبطين ببعضهم في صف واحد أولًا من الخطوة 3 في «.*$/, ""],
+  [/ لو وُجد عمود يبين الصفوف المرتبطة ببعضها، .*$/, ""],
   [" اذكر ذلك ضمن حدود الدراسة.", ""],
   [" قارن بالنتيجة بعد استبعاد الصف الثاني لكل منها.", ""],
   [/ اذكر في أول «جهّز الاستبيان» .*$/, ""],

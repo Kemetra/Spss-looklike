@@ -5,7 +5,7 @@ import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, saidWithNumbers, testName, type Finding } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { GUESSES, ROW_NOTES } from "./studyDesign";
@@ -103,7 +103,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     out.push({ id, topic, ask, evidence, cover });
   };
   const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
-  const said = (f: Finding) => `${f.label}: ${f.stat}`;
+  const said = (f: Finding) => saidWithNumbers(f, locale);
   /** The person's own reason stands before the numbers of the entry. */
   const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
   const main = (i: AnalysisItem) => findingsOf(i.result, locale).filter((f) => f.main);

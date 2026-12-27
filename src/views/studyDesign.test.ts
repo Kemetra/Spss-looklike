@@ -11,13 +11,18 @@ import { NEW_CHAPTER, decide, resolve, type Chapter, type Hypothesis } from "./c
 import { entriesOf } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { buildChapter } from "./chapterReport";
+import { limitsOf } from "./chapterCautions";
 import { claimInterval } from "./claim";
+import { numbersFor, typedCards } from "./comments";
+import { withMendsOf } from "./decisions";
 import { findingsOf } from "./findings";
 import { buildMethod } from "./methodReport";
 import type { AnalysisItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
 import { buildPlain } from "./plainReport";
 import { groundOf } from "./planGround";
+import { buildPrior } from "./priorReport";
+import { newEntry, newQuestion, type PriorBoard } from "./priorStudies";
 import { buildDeck } from "./slides";
 import { NEEDS, ROW_NOTES, fitOf, isWithheld, rowNotes, sharedRows, withheldFrom } from "./studyDesign";
 import sample from "./testData/sampleResults.json";
@@ -65,10 +70,14 @@ describe("the register of what each analysis needs", () => {
       expect(fitOf(inPairs, unit, { kind }), kind).toBe(rows === "own" ? null : rows === "apart" ? "unfit" : "fits");
     }
     // A group compares them, so counting is no longer enough.
-    expect(fitOf(inPairs, unit, { kind: "clusters", group: "V2" })).toBe("unfit");
+    expect(fitOf(inPairs, unit, { kind: "many_choices" })).toBe("fits");
+    expect(fitOf(inPairs, unit, { kind: "many_choices", group: "V2" })).toBe("unfit");
     expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "correlation" })).toBe("places");
     expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "nested", group: "V1" })).toBe("fits");
     expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "nested", group: "V2" })).toBe("places");
+    // Descriptions of people from places stay true, and their intervals come out too narrow.
+    expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "descriptives" })).toBe("fits");
+    expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "reliability" })).toBe("places");
     // Four of 120 rows do not turn a result, and two people in one row are no two rows.
     expect(fitOf(file({ design: { ...PAIRS, shared: 4 } }), unit, { kind: "correlation" })).toBe("fits");
     const joined = { joined: { unit: "Branch" } } as unknown as Partial<DatasetSummary>;
@@ -140,11 +149,53 @@ describe("a result whose rows go together", () => {
     const r = told("regression", PLACES, ["same_for_place", first], ["places_ignored", "School"]);
     expect(isWithheld(r)).toBe(false);
     const about = withheldFrom(r);
-    expect(about([first])).toBe(true);
-    expect(about([results.regression.factors![1].name])).toBe(false);
+    expect(about({ key: "x", names: [first] })).toBe(true);
+    expect(about({ key: "x", names: [results.regression.factors![1].name] })).toBe(false);
     const found = findingsOf(r, "en");
     expect(found.some((f) => f.withheld)).toBe(true);
     expect(found.some((f) => !f.withheld)).toBe(true);
+  });
+
+  it("knows such a column by its answers too, in every model that has groups as a factor", () => {
+    // The result names the group ("Male") and not the column, as with private and public schools.
+    const cases: [name: string, key: string, column: string, answers: string[]][] = [
+      ["regression", "V1", "Gender", ["Male"]], ["whole_factor", "V4", "prog", ["general", "vocational"]], ["steps", "V1", "Gender", ["Male"]], ["steps_category", "V4", "prog", ["general", "vocational"]],
+      ["ordered", "V4", "Way", ["Usual"]], ["unordered", "V4", "Way", ["Usual"]], ["counts_wide", "V4", "Way", ["Usual"]], ["waiting_groups", "V4", "Way", ["Usual", "New"]],
+      ["growth", "V1", "sex", ["girl"]], ["before_after_groups", "V1", "Teaching", ["New", "Usual"]], ["fair_released", "V1", "school", ["North", "South"]], ["logistic", "V17", "Mean ease", ["Mean ease"]],
+    ];
+    for (const [name, key, column, answers] of cases) {
+      const r: DataAnalysisResult = { ...told(name, PLACES), notes: [{ code: "same_for_place", detail: { key, names: [column] } }, ...results[name].notes] as DataAnalysisResult["notes"] };
+      const found = findingsOf(r, "en");
+      const about = found.filter((f) => f.key === "model" || answers.some((a) => f.label.includes(`“${a}”`) || f.label.includes(` ${a}`)));
+      expect(found.some((f) => f.withheld), name).toBe(true);
+      expect(about.filter((f) => !f.withheld).map((f) => f.label), name).toEqual([]);
+    }
+    // What the other factor says still counts, and so does a step without the column.
+    const left = (name: string, key: string, column: string) => findingsOf({ ...told(name, PLACES), notes: [{ code: "same_for_place", detail: { key, names: [column] } }] as DataAnalysisResult["notes"] }, "en").filter((f) => !f.withheld).map((f) => f.key);
+    expect(left("regression", "V1", "Gender").length).toBeGreaterThan(0);
+    expect(left("steps_category", "V4", "prog")).toContain("step:1");
+    expect(left("steps_category", "V4", "prog")).not.toContain("step:2");
+  });
+
+  it("says so wherever its numbers go", () => {
+    const summary = (r: DataAnalysisResult) => plain(buildPlain([item("t", r)], "", "en").blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
+    for (const name of ["welch", "regression", "correlation"]) expect(summary(told(name, PAIRS, ["rows_not_apart", "Branch"])), name).toContain("This result cannot answer the question.");
+    // The chapter puts what limits an answer beside the decision.
+    for (const code of ROW_NOTES) for (const locale of ["en", "ar"] as const) expect(limitsOf(told("welch", code === "rows_may_share" ? undefined : PLACES, [code, "School"]), locale), code).not.toEqual([]);
+    const [reply] = numbersFor(typedCards("Do men and women differ in satisfaction?", "")[0], item("t", pairs), "en");
+    expect(reply).toMatch(/p = .*\(no evidence, because the test does not suit/);
+    expect(numbersFor(typedCards("Do men and women differ in satisfaction?", "")[0], item("t", results.welch), "en")[0]).not.toContain("evidence");
+  });
+
+  it("does not compare its size with an earlier study, and still says what that study found", () => {
+    const board = (r: DataAnalysisResult): PriorBoard => {
+      const q = newQuestion(item("t", r), findingsOf(r, "en")[0], "q");
+      const compared = { key: "k", mine: [-0.039, -0.4, 0.3] as [number, number, number], theirs: [0.4, 0.1, 0.7] as [number, number, number], q: 4, p: 0.04 };
+      return { studies: [{ id: "s", name: "Salem", year: "2020", people: "70", sample: "", tool: "" }], questions: [{ ...q, entries: [{ ...newEntry("s"), found: "down", size: "0.4", people: ["30", "40"], compared }] }] };
+    };
+    const cells = (r: DataAnalysisResult) => JSON.stringify(buildPrior(board(r), [item("t", r)], "en").blocks);
+    expect(cells(pairs)).toContain("no evidence, because the test does not suit");
+    expect(cells(pairs)).not.toMatch(/Q\(1\)|[Uu]ndecided/);
   });
 
   it("changes nothing where only the file looks so", () => {
@@ -174,6 +225,12 @@ describe("the saved answer", () => {
     expect(preparationBy(before, (key) => (key === "V1" ? "V4" : key), data).design).toEqual({ rows: "pairs", unit: "V4" });
     expect(preparationBy(before, () => "", data).design).toBeUndefined();
     expect(preparationBy({ ...before, design: { rows: "apart", unit: null } }, () => "", data).design).toEqual({ rows: "apart", unit: null });
+  });
+
+  it("goes into a result that is calculated again, also when it was taken back", () => {
+    const own: Preparation = { ...NO_PREPARATION, design: { rows: "pairs", unit: "V1" } };
+    expect(withMendsOf(NO_PREPARATION, own).design).toEqual(own.design);
+    expect(withMendsOf(own, NO_PREPARATION).design).toBeUndefined();
   });
 
   it("answers the question about the groups of a comparison", () => {
