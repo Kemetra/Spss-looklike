@@ -197,6 +197,14 @@ describe("suggesting results", () => {
     expect(ids("Income is related to sleep")).toEqual([]);
   });
 
+  it("knows a word that ends in -y in its plural", () => {
+    const paired = item("paired", { result: JSON.parse(JSON.stringify(results.paired).replaceAll("Mean ease", "Trust (Manager)").replaceAll("Mean interaction", "Trust (Deputy)")) });
+    const ids = (text: string) => suggest(text, [], [paired]).map((i) => i.id);
+    expect(ids("Managers and deputies differ in trust")).toEqual(["paired"]);
+    expect(ids("A manager and a deputy differ in trust")).toEqual(["paired"]);
+    expect(ids("Managers and teachers differ in trust")).toEqual([]);
+  });
+
   it("puts the kind of analysis that the words ask for first", () => {
     const first = (text: string) => suggest(text, [], ["mediation", "regression", "correlations", "anova"].map((id) => item(id)))[0]?.id;
     expect(first("Ease is correlated with satisfaction")).toBe("correlations");

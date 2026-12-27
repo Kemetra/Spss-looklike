@@ -3,9 +3,10 @@ import type { AiChanges, AiTask } from "../types/ai";
 import type { DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
 import { isSameData, type Choices, type Made } from "./analysisChoices";
 import type { PlannedKind } from "./assistantPlan";
-import { analysesForAi, columnsForAi } from "./assistantPlan";
+import { analysesForAi, columnsForAi, needsOf } from "./assistantPlan";
 import type { Chapter, Hypothesis } from "./chapter";
 import { chosenWords, followWords } from "./followWords";
+import { titleOfResult } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { groupable, isJoin, joinOf, nameOfJoin, withMend } from "./mends";
 import { itemColumns, plainText } from "./questionnaire";
@@ -320,6 +321,7 @@ export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetS
     const item = items.find((i) => i.id === itemId);
     if (!item || !isStep(item)) return [];
     const { choices } = item.made.work;
+    if (!needsOf(choices.kind)) return [titleOfResult(item.result, language)];
     return [`${kinds[choices.kind as PlannedKind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(language === "ar" ? "، " : ", ")}`];
   };
   return {

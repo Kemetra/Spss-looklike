@@ -245,6 +245,9 @@ const en = {
   still: {
     choose: (what: string) => `Still to choose: ${what}`,
     answer: (question: string) => `Still to answer: ${question}`,
+    columns: (least: number) => (least === 1 ? "Still to choose: one column or more" : `Still to choose: ${least} columns or more`),
+    axes: (least: number) => (least === 1 ? "Still to make: one axis or more, each with a name and its items" : `Still to make: ${least} axes or more, each with a name and its items`),
+    arrows: "Still to choose: what leads to what. Every axis needs at least one arrow",
     rest: "Complete the choices above this button first.",
   },
   pairedQuestion: "Are these the same people measured twice, such as before and after, or pairs, such as a manager and the deputy?",
@@ -734,6 +737,9 @@ const ar: typeof en = {
   still: {
     choose: (what) => `بقي أن تختار: ${what}`,
     answer: (question) => `بقي أن تجيب: ${question}`,
+    columns: (least) => (least === 1 ? "بقي أن تختار: عمودًا واحدًا على الأقل" : least === 2 ? "بقي أن تختار: عمودين على الأقل" : `بقي أن تختار: ${least} أعمدة على الأقل`),
+    axes: (least) => (least === 1 ? "بقي أن تكوّن: محورًا واحدًا على الأقل، باسمه وفقراته" : "بقي أن تكوّن: محورين على الأقل، لكل منهما اسم وفقرات"),
+    arrows: "بقي أن تختار: ما الذي يؤدي إلى ماذا. كل محور يحتاج إلى سهم واحد على الأقل",
     rest: "أكمل الاختيارات التي فوق هذا الزر أولًا.",
   },
   pairedQuestion: "هل هم نفس الأشخاص وتم قياسهم مرتين، مثل قبل وبعد، أو أزواج، مثل المدير ونائبه؟",
