@@ -169,7 +169,7 @@ def main():
                 assert z.read("plans/01.json").decode() == record["text"]
                 assert f"{record['fingerprint']}  plans/01.json" in z.read("manifest-sha256.txt").decode()
                 readme = z.read("README.html").decode()
-                assert record["fingerprint"] in readme and "استكشافي، ليس في أي خطة" in readme
+                assert record["fingerprint"] in readme and "استكشافي، ليس في أي خطة للدراسة" in readme
                 states = [json.loads(z.read(n)).get("plan", {}).get("state") for n in sorted(z.namelist()) if n.endswith("settings.json")]
                 assert states[-2:] == ["changed", "exploratory"], states
             (SHOTS / "locked-pack.html").write_text(readme, encoding="utf-8")

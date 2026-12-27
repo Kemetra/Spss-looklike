@@ -64,8 +64,29 @@ describe("the plan in the results chapter", () => {
     const fewer = work({}, { excluded: [{ type: "rows", rows: [4] }] });
     const [plan, change] = [await locked([GROUPS]), await changed([GROUPS], "2026-12-27T11:00:00.000Z", fewer)];
     const item = real(ran(GROUPS, LATER, fewer));
+    // A second change moved the numbers, so there are earlier ones, of after the first.
+    const fewest = work({}, { excluded: [{ type: "rows", rows: [4, 5] }] });
+    const later = { ...once(item, real(ran(GROUPS, "2026-12-27T14:00:00Z", fewest))), id: item.id };
     const story = { id: "c", at: "2026-12-27T11:00:00.000Z", data: null, request: "", why: "", seen: true, people: null, out: [], back: [], scales: [], joined: [], added: [], replaced: [], described: [], again: [item.id], before: work().preparation!, after: fewer.preparation! };
-    for (const locale of ["en", "ar"] as const) expect(said([item], [plan, change], locale, { ...chapterOf([item]), changes: [story as unknown as NonNullable<Chapter["changes"]>[number]] }).join()).not.toMatch(/differs from the plan|يختلف هذا التحليل/);
+    const changes = [story, { ...story, id: "d", at: "2026-12-27T13:00:00.000Z", before: story.after, after: fewest.preparation }] as unknown as NonNullable<Chapter["changes"]>;
+    for (const locale of ["en", "ar"] as const) {
+      expect(said([item], [plan, change], locale, { ...chapterOf([item]), changes: changes.slice(0, 1) }).join()).not.toMatch(/differs from the plan|يختلف هذا التحليل/);
+      expect(said([later], [plan, change], locale, { ...chapterOf([later]), changes }).join()).not.toMatch(/differs from the plan|يختلف هذا التحليل/);
+    }
+  });
+
+  it("does not take a question to the assistant for the plan", async () => {
+    const question = (at: string) => locked([GROUPS], { at, from: "request", hypotheses: [] });
+    const ranks = real(ran({ ...GROUPS, ranks: true }, LATER));
+    // Asked after a map that does not have the test, and run in another way than asked.
+    const after = said([ranks], [await locked([LINE]), await question("2026-12-27T11:00:00.000Z")]).join();
+    expect(after).toContain("This analysis was not in the plan of 27 December 2026, so its result is exploratory.");
+    expect(after).not.toContain("differs from the plan");
+    // Asked and run before a map that does not have it.
+    const first = await question("2026-12-27T08:00:00.000Z");
+    expect(said([real(ran(GROUPS, BEFORE))], [first, await locked([LINE])]).join()).toContain("This analysis was run before the plan of 27 December 2026 was approved.");
+    // The map has it with ranks. That the question had it with averages excuses nothing.
+    expect(said([real(ran(GROUPS, AFTER))], [first, await locked([{ ...GROUPS, ranks: true }])]).join()).toContain("This analysis differs from the plan of 27 December 2026. ");
   });
 
   it("still calls a test exploratory after people were left out of it", async () => {

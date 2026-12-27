@@ -767,6 +767,27 @@ describe("a request", () => {
     expect(now.session.preparation.excluded ?? []).toEqual([]);
   });
 
+  it("changes nothing when the plan of the change cannot be locked, and does it all the second time", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.prepareDataset).mockResolvedValueOnce(fewer).mockResolvedValueOnce(data);
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    const before = now.outputs.items;
+    await press("I agree, make the changes");
+    await waitFor(() => expect(now.change.draft?.state).toBe("open"));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect([ran(), now.outputs.items, now.outputs.plans.length]).toEqual([[], before, 1]);
+    expect([now.session.preparation.excluded ?? [], now.session.data?.rows]).toEqual([[], 40]);
+    // Data that cannot be prepared are said in the same place.
+    vi.mocked(api.prepareDataset).mockRejectedValueOnce({ kind: "failed", message: "x" });
+    await press("I agree, make the changes");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect([ran(), now.outputs.plans.length]).toEqual([["correlation", "compare_groups"], 2]);
+  });
+
   it("keeps the earlier numbers of an analysis that fails, and says so", async () => {
     await asked(change({ leaveOut: [{ column: "V3", answers: [], below: 2, above: null, quote: "" }] }));
     await screen.findByText("One analysis is calculated again");

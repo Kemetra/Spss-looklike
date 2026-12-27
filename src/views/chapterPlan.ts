@@ -22,11 +22,11 @@ export function lockedOn(items: AnalysisItem[], standing: StandingOf, locale: Lo
 function untold(item: AnalysisItem, { differences }: Standing, standing: StandingOf, changes: Chapter["changes"] = []): Difference[] {
   const ran = (x: Pick<AnalysisItem, "result">) => Date.parse(x.result.ranAt) || 0;
   const [first] = [item, ...(item.earlier ?? [])].sort((a, b) => ran(a) - ran(b));
-  if (!first.made || !item.made) return differences;
-  // The same numbers as before leave no earlier ones, but the change says how the data were until then.
-  const change = first === item ? changes.find((c) => c.again.includes(item.id)) : undefined;
+  if (!first.made) return differences;
+  // A change that leaves the numbers as they were leaves no earlier ones, but it says how the data were until then.
+  const change = changes.find((c) => c.again.includes(item.id) && Date.parse(c.at) <= ran(first));
   if (first === item && !change) return differences;
-  const made = change ? { ...item.made, work: { ...item.made.work, preparation: change.before } } : first.made;
+  const made = change ? { ...first.made, work: { ...first.made.work, preparation: change.before } } : first.made;
   const aboutData = (d: Difference) => d.what === "prepared" || d.what === "answers";
   const then = standing({ ...item, made, result: first.result, earlier: undefined })?.differences ?? [];
   return [...differences.filter((d) => !aboutData(d)), ...then.filter(aboutData)];
