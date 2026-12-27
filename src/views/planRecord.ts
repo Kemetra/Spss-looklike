@@ -1,6 +1,6 @@
 import type { AiWriter } from "../ai";
 import { assistantText } from "../i18n/assistant";
-import type { AnalysisKind, Axis, DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, Axis, DataAnalysisRequest, DataAnalysisResult, Details, Factoring, Further, More, Preparation, Rating } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, contentsOf, inOrder, isObject, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { DESCRIBING, type Chapter, type Hypothesis } from "./chapter";
 import { changedSince, type Changed } from "./decisions";
@@ -92,13 +92,19 @@ export const isTest = ({ analysis }: Pick<DataAnalysisResult, "analysis">) => !N
 export const testsSeen = (items: OutputItem[], work: SavedSession) =>
   items.filter((i) => i.kind === "analysis" && isTest(i.result) && (sameContents(contentsOf(i), work) || (i.result.fileName === work.fileName && i.result.sheet === work.sheet))).length;
 
+type Under<Name extends string, T> = `${Name}.${string & keyof T}`;
+/** The choices of an analysis that are held against the plan. A new one needs its name in the texts of the plan. */
+export type Setting =
+  | "method" | "completeRows" | "robust" | "ranks" | "scheffe" | "paired" | "matters" | "event" | "categories" | "missingCodes" | "theories"
+  | Under<"factoring", Omit<Factoring, "hideBelow">> | Under<"details", Details> | Under<"rating", Rating> | Under<"more", More> | Under<"further", Omit<Further, "others">>;
+
 /** One way in which an analysis is not the one of the plan. */
 export type Difference =
   | { what: "analysis"; planned: AnalysisKind; done: AnalysisKind }
   | { what: "columns"; added: string[]; gone: string[] }
   /** The same columns in other places, or another drawing of what leads to what. */
   | { what: "model" }
-  | { what: "setting"; setting: string; planned: unknown; done: unknown }
+  | { what: "setting"; setting: Setting; planned: unknown; done: unknown }
   /** Without some people, or for one group alone. */
   | { what: "group"; name: string; text: string }
   | { what: "without"; count: number }
@@ -161,7 +167,7 @@ function partsOf(request: Asked, of: Session) {
   withKeys({ ...rest, missingCodes: [], token: "" }, (key) => (key && used.add(label(key)), key));
   const asked = withKeys({ ...rest, missingCodes, token: "" }, label);
   const { outcome, group, second, variables, categories, model, structure, map, further, question, details, factoring, rating, more, theories } = asked;
-  const under = (name: string, all: object | null | undefined, without: string[] = []) => Object.entries(all ?? {}).filter(([k]) => !without.includes(k)).map(([k, v]) => [`${name}.${k}`, v] as const);
+  const under = (name: string, all: object | null | undefined, without: string[] = []) => Object.entries(all ?? {}).filter(([k]) => !without.includes(k)).map(([k, v]) => [`${name}.${k}` as Setting, v] as const);
   return {
     used, outcome, group: group ?? null, only: only && { ...only, column: label(only.column) }, leaveOut: leaveOut ?? [],
     places: textOf([
@@ -169,7 +175,7 @@ function partsOf(request: Asked, of: Session) {
       structure && { ...structure, constructs: structure.constructs.map(({ items, formative, parts }) => ({ items: sorted(items), formative, parts })) },
       map && { ...map, nodes: map.nodes.map((n) => [n.name, n.hidden]) },
     ]),
-    settings: new Map<string, unknown>([
+    settings: new Map<Setting, unknown>([
       ...(["method", "completeRows", "robust", "ranks", "scheffe", "paired", "matters", "event"] as const).map((k) => [k, asked[k]] as const),
       ["categories", sorted(categories)], ["missingCodes", sorted(asked.missingCodes.map((m) => `${m.column}${m.value}`))],
       ["theories", (theories ?? []).map(({ claims, tiedEqual }) => ({ claims, tiedEqual }))],
@@ -286,4 +292,36 @@ export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean):
   if (again) return said("late", again);
   const near = nearest(late);
   return near ? said("changed", near) : { state: "exploratory", differences: [] };
+}
+
+/** The columns of a planned analysis by their names, each kind of them together. An axis is one of them, and not its items. */
+export function namesIn(plan: LockedPlan, request: Asked): Record<"outcome" | "group" | "second" | "variables" | "mediators" | "moderator", string[]> {
+  const axes = plan.preparation.axes;
+  const names = (keys: (string | null | undefined)[]) => keys.filter((k): k is string => !!k).map((k) => nameOf(labelIn(plan)(k), axes));
+  const { outcome, group, second, variables, model, structure, map } = request;
+  return {
+    outcome: names([outcome]),
+    group: names([group, model?.focal]),
+    second: names([second]),
+    variables: [...names(variables), ...(structure?.constructs.map((c) => c.name) ?? []), ...(map?.nodes.map((n) => (n.hidden ? n.name : names([n.name])[0])) ?? [])],
+    mediators: names(model?.mediators ?? []),
+    moderator: names([model?.moderator]),
+  };
+}
+
+/** The results of each analysis of a plan, by its place. One that differs stands with the analysis that it is nearest to. */
+export function resultsOf(plan: LockedPlan, items: OutputItem[]): { item: AnalysisItem; differences: Difference[] }[][] {
+  const all: ReturnType<typeof resultsOf> = plan.analyses.map(() => []);
+  const at = Date.parse(plan.at);
+  for (const item of items) {
+    if (item.kind !== "analysis" || !item.made || (item.made.work.source.type === "sample") !== plan.data.sample || firstRun(item) < at) continue;
+    const found = plan.analyses.flatMap((analysis, place) => {
+      const differences = differencesOf(plan, analysis, item);
+      return differences ? [{ place, differences }] : [];
+    });
+    const exact = found.filter((f) => f.differences.length === 0);
+    const near = found.sort((a, b) => a.differences.length - b.differences.length).slice(0, 1);
+    for (const { place, differences } of exact.length > 0 ? exact : near) all[place].push({ item, differences });
+  }
+  return all;
 }

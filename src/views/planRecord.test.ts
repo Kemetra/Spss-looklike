@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Axis, DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import type { AnalysisItem, OutputItem, TextItem } from "./outputs";
-import { hasOldPlan, lock, readPlan, readPlans, standingOf, testsSeen, withoutToken, type LockedPlan, type PlanRecord } from "./planRecord";
+import { fingerprintOf, hasOldPlan, lock, readPlan, readPlans, standingOf, testsSeen, withoutToken, type LockedPlan, type PlanRecord } from "./planRecord";
 
 const COLUMNS = ["age", "gender", "trust", "score", "stress"];
 const work = (patch: Partial<SavedSession> = {}, preparation: Partial<Preparation> = {}): SavedSession => ({
@@ -39,7 +38,9 @@ const says = (item: OutputItem, ...plans: PlanRecord[]) => {
 describe("a locked plan", () => {
   it("has the fingerprint that any other program gives its text, and says nothing about where the file is", async () => {
     const plan = await locked([GROUPS]);
-    expect(plan.fingerprint).toBe(createHash("sha256").update(plan.text, "utf8").digest("hex"));
+    expect(plan.fingerprint).toBe(await fingerprintOf(plan.text));
+    // What every other program says of these letters.
+    expect(await fingerprintOf("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     expect(plan.text).not.toMatch(/secret|f\.csv/);
     expect(readPlan(plan)).toMatchObject({ from: "map", analyses: [{ request: { analysis: "compare_groups", outcome: "V4" } }], columns: COLUMNS });
   });
