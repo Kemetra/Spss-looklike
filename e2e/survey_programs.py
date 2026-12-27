@@ -24,7 +24,7 @@ from data_analysis import ROOT, wait
 from old_spss import welch
 from two_languages import WINDOW
 
-BRIDGE, UI = 14801, 14802
+BRIDGE, UI = 14921, 14922
 AGREE = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]
 ITEMS = ["The library is quiet", "The staff are helpful", "I find the books I need"]
 USED = ["Facebook", "Instagram", "TikTok"]
