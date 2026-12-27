@@ -961,6 +961,8 @@ const ar: typeof en = {
 };
 
 export const dataAnalysisText = { en, ar };
+/** What the page calls an analysis, for a sentence about another one. */
+export const analysisName = (kind: AnalysisKind): readonly [en: string, ar: string] => [en.kinds[kind][0], ar.kinds[kind][0]];
 
 /** Turns the backend's `data_error|code|detail` into a sentence. */
 export function explainError(error: unknown, locale: "ar" | "en"): string {

@@ -10,6 +10,7 @@ import type { NumberPlace } from "../views/numberTrace";
 import type { AnalysisItem } from "../views/outputs";
 import { readPlan } from "../views/planRecord";
 import { usePlansNow } from "../views/plansNow";
+import { sayDesign } from "../views/studyDesign";
 
 /** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
 export const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
@@ -35,7 +36,8 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const { result } = item;
-  const { scores, reversed } = result.preparation;
+  const { scores, reversed, design, joined } = result.preparation;
+  const collected = sayDesign(design, Boolean(joined));
   const axes = scores.filter((s) => !s.total);
   const model = result.model ? [result.model.focal, ...result.model.mediators, result.model.moderator ?? ""] : [];
   const names = new Set([result.outcome ?? "", result.group ?? "", result.second ?? "", ...model, ...result.tables.filter((x) => ["correlation_pairs", "coefficients"].includes(x.id)).flatMap((x) => x.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names))].filter(Boolean));
@@ -66,7 +68,7 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
           },
         ]
       : []),
-    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
+    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: collected ? <>{t.turned(reversed.length)}<div><Mixed>{collected[locale === "ar" ? 1 : 0]}</Mixed></div></> : t.turned(reversed.length) },
     { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
     {
       what: <Mixed>{place.table}</Mixed>,

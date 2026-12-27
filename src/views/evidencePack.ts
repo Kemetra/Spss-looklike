@@ -204,6 +204,12 @@ function preparationFor(all: Preparation, keys: Set<string>, show: (key: string)
   };
 }
 
+/** How the answers were collected. A result from before the person said it is read by it, and its own preparation does not have it. */
+function collectedIn({ result }: AnalysisItem) {
+  const design = result.preparation.design;
+  return design ? { rows: design.rows, by: design.unit, said: design.later ? "after the calculation" : "before the calculation" } : null;
+}
+
 function settingsFile({ item, code, seeds, plan }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
@@ -220,6 +226,7 @@ function settingsFile({ item, code, seeds, plan }: PackedResult, { answers, loca
         }
       : {}),
     people: { used: result.rowsUsed, in_file: result.rowsTotal },
+    collected: collectedIn(item),
     ...(plan ? { plan: { state: plan.code, number: plan.plan, differences: plan.differences } } : {}),
     data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },

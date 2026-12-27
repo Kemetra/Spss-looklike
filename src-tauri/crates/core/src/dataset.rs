@@ -1,6 +1,7 @@
 //! Reads a person's own data file (Excel or CSV) into memory. The file is never modified and its
 //! contents are never written to app storage.
 
+use crate::design::{DesignRecord, DesignSign};
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::Found;
 use crate::reply;
@@ -141,6 +142,11 @@ pub struct DatasetSummary {
     pub columns: Vec<ColumnSummary>,
     /// Set when a row stands for a unit with two people instead of one person.
     pub joined: Option<Joined>,
+    /// What the person said about how the rows go together, and what the file shows as long as nobody has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design: Option<DesignRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design_sign: Option<DesignSign>,
     /// People whom the person left out of every analysis.
     pub excluded: Option<ExcludedPeople>,
     /// Scores that somebody calculated before, and items that stand in the file twice.
@@ -1090,6 +1096,8 @@ pub(crate) fn build_dataset(
             rows: grid.len(),
             columns: summaries,
             joined: None,
+            design: None,
+            design_sign: None,
             excluded: None,
             found: Found::default(),
             preview: vec![],
@@ -1108,5 +1116,6 @@ pub(crate) fn build_dataset(
     dataset.refresh();
     (0..dataset.columns.len()).for_each(|i| dataset.note_strays(i));
     dataset.summary.found = crate::file_scores::look(&dataset);
+    dataset.look_at_design();
     Ok(dataset)
 }

@@ -119,6 +119,8 @@ export function sameWork(items: AnalysisItem[]): SameWork[] {
       scores: union(x.scores, y.scores),
       differences: union(x.differences ?? [], y.differences ?? []),
       mended: union(x.mended ?? [], y.mended ?? []),
+      // A fact about the data, so what was said last counts for all of them.
+      design: y.design ?? x.design,
     };
   }
   return all;

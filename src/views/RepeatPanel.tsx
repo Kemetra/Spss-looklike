@@ -283,7 +283,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat; calledNo
   const changed = useMemo(() => {
     const all = own ? steps.flatMap((s) => {
       const now = repeat.todayOf(s.made);
-      return now ? changedSince({ ...s.made, work: calledAs(s.made.work, renames) }, now).filter((c) => c.what !== "words") : [];
+      return now ? changedSince({ ...s.made, work: calledAs(s.made.work, renames) }, now, s.result.notes).filter((c) => c.what !== "words") : [];
     }) : [];
     return all.filter((c, i) => all.findIndex((x) => x.what === c.what && x.name === c.name) === i);
   }, [own, steps, repeat, renames]);

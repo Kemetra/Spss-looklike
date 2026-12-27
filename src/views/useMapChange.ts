@@ -15,6 +15,7 @@ import { sameHypothesis } from "./planText";
 import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
+import type { OutputItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
 
 /** Where one part of the work stands. */
@@ -55,7 +56,7 @@ const names = (data: DatasetSummary, keys: string[]) => keys.map((k) => data.col
 type Sentence = (choices: ChangeOf<"test">["choices"]) => string;
 
 /** Changes to a study that has results already. Lives in the app, so that a request can come from any page. */
-export function useMapChange(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
+export function useMapChange(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>, /** The results as they have to be read since the person said how the answers were collected. */ read: (items: OutputItem[]) => OutputItem[]) {
   const { data, preparation } = session;
   const { chapter, items } = outputs;
   const { open: entry } = outputs.shelf;
@@ -305,7 +306,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.setComments((desk, { chapter, items }) => {
         const said = chapter?.changes?.find((c) => c.id === change.id);
         if (!chapter || !said) return desk;
-        const reply = replyTo(said, chapter, items, said.again.filter((id) => !failed.has(id)).length, locale);
+        const reply = replyTo(said, chapter, read(items), said.again.filter((id) => !failed.has(id)).length, locale);
         return desk.map((c) => (c.id === draft.comment ? answered(c, said.id, reply, whole) : c));
       });
     }

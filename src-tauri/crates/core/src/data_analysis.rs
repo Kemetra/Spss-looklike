@@ -4,6 +4,7 @@
 use crate::analysis_run::{run_script, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT, TIME_LIMIT};
 use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
+use crate::design::{has_level, told_of_rows};
 use crate::error::{CoreError, CoreResult};
 use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
@@ -141,7 +142,7 @@ pub(crate) const PARTS: [(&str, &str); 50] = [
     ("profiles.R", PROFILES),
 ];
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum AnalysisKind {
     Descriptives,
@@ -261,30 +262,6 @@ pub enum AnalysisKind {
 }
 
 impl AnalysisKind {
-    /// Whether the intervals of its result can have another level than 95%.
-    fn has_level(self) -> bool {
-        !matches!(
-            self,
-            // No intervals, or a rule that is made for 95%.
-            Self::Descriptives
-                | Self::ItemTable
-                | Self::Theories
-                | Self::CauseMap
-                | Self::AnswerSigns
-                | Self::FindFactors
-                | Self::Published
-                | Self::Prediction
-                | Self::Shake
-                | Self::Checkup
-                | Self::Profiles
-                | Self::AnswerMap
-                | Self::Clusters
-                | Self::MustHave
-                | Self::Recipes
-                | Self::MethodBias
-        )
-    }
-
     pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Descriptives => "descriptives",
@@ -516,7 +493,7 @@ impl Details {
         );
         let drawn = matches!(analysis, Mediation | Pls | Sem);
         let pls = analysis == Pls;
-        let level = analysis.has_level() && !experts;
+        let level = has_level(analysis) && !experts;
         let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
         let used = Self {
             samples: self.samples.filter(|_| drawn),
@@ -2400,92 +2377,14 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         .collect()
 }
 
-/// How the rows of one unit, such as a branch, are spread over the groups that are compared.
-enum Together {
-    /// One row of the unit in each group, such as its manager and its deputy.
-    Pairs,
-    /// One row of the unit in one group and several in another, such as its manager and its employees.
-    OneAndMany,
-}
-
-fn together(units: &BTreeMap<u64, Vec<u64>>, grouped: usize) -> Option<Together> {
-    let more: Vec<&Vec<u64>> = units.values().filter(|g| g.len() > 1).collect();
-    let times = |groups: &[u64], one: u64| groups.iter().filter(|g| **g == one).count();
-    let full: Vec<usize> = (more.iter())
-        .filter(|g| g.iter().collect::<BTreeSet<_>>().len() == g.len())
-        .map(|g| g.len())
-        .collect();
-    if full.len() >= 5 && full.iter().sum::<usize>() * 10 >= grouped * 9 {
-        return Some(Together::Pairs);
-    }
-    // Some units have no partner or stand twice in a group. By chance alone, rows of one unit would often
-    // be in the same group; here that nearly never happens.
-    let all: Vec<u64> = more.iter().copied().flatten().copied().collect();
-    if all.len() * 2 < grouped {
-        return None;
-    }
-    let twos = |n: usize| (n * n.saturating_sub(1) / 2) as f64;
-    let seen: BTreeSet<u64> = all.iter().copied().collect();
-    let share = |g: &u64| times(&all, *g) as f64 / all.len() as f64;
-    let alike: f64 = seen.iter().map(|g| share(g).powi(2)).sum();
-    let by_chance = alike * more.iter().map(|g| twos(g.len())).sum::<f64>();
-    let same: f64 = (more.iter())
-        .flat_map(|groups| seen.iter().map(|g| twos(times(groups, *g))))
-        .sum();
-    if by_chance >= 7.0 && same * 10.0 <= by_chance {
-        return Some(Together::Pairs);
-    }
-    let one_in = |g: &u64| more.iter().filter(|u| times(u, *g) == 1).count();
-    (more.len() >= 14 && seen.iter().any(|g| one_in(g) * 10 >= more.len() * 9))
-        .then_some(Together::OneAndMany)
-}
-
-/// A column whose units stand in more than one group, such as a branch with one row of its manager and one
-/// of its deputy. Such rows go together, and a comparison of groups takes them for people who have nothing
-/// to do with each other.
-fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
-    use AnalysisKind as A;
-    let compares = matches!(
-        req.analysis,
-        A::CompareGroups
-            | A::Outcomes
-            | A::Manova
-            | A::Association
-            | A::Factorial
-            | A::Fairness
-            | A::Pls
-    );
-    let group = data.index_of(req.group.as_ref()?)?;
-    if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
-        return None;
-    }
-    let asked: Vec<&String> = req.columns().collect();
-    let id = |v: f64| (v + 0.0).to_bits();
-    let grouped = data.summary.columns[group].valid;
-    let columns = data.summary.columns.iter().zip(&data.columns);
-    let (key, how) = columns
-        .filter(|(about, _)| {
-            // A column with few different values, such as an answer, names no unit.
-            let names_units = about.distinct >= 5 && about.distinct * 20 >= grouped;
-            about.origin.is_none() && !asked.contains(&&about.key) && names_units
+/// What a result has to say about rows that go together.
+fn rows_together(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
+    (told_of_rows(data, req).into_iter())
+        .map(|(code, reference)| ResultNote {
+            code: code.into(),
+            detail: resolve(data, &[], &reference),
         })
-        .find_map(|(about, column)| {
-            let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-            for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
-                if let (Some(unit), Some(group)) = (unit, group) {
-                    units.entry(id(*unit)).or_default().push(id(*group));
-                }
-            }
-            Some((&about.key, together(&units, grouped)?))
-        })?;
-    let code = match how {
-        Together::Pairs => "matched_rows",
-        Together::OneAndMany => "one_and_many",
-    };
-    Some(ResultNote {
-        code: code.into(),
-        detail: resolve(data, &[], key),
-    })
+        .collect()
 }
 
 /// Items that hold the same answers for everybody: a question that was copied makes its axis look steadier
@@ -2703,7 +2602,7 @@ pub fn run_analysis(
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     result.notes = overlapping_columns(data, req);
-    result.notes.extend(matched_rows(data, req));
+    result.notes.extend(rows_together(data, req));
     result.notes.extend(answers_as_numbers(data, req));
     result.notes.extend(twin_items(data, req));
     if let Some(name) = &data.summary.weighted_by {

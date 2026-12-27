@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Mend, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Design, Mend, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -19,6 +19,7 @@ import {
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
 import { changedSince, checkNow, isOwnOnly, withMendsOf } from "./decisions";
+import { NEEDS } from "./studyDesign";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
@@ -45,7 +46,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions"; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | `design_${Design["rows"]}`; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -295,6 +296,12 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
+  }
+  // How another file was collected is a new question. The answer goes along, and the person hears of it.
+  const collected = work.preparation?.design;
+  if (!same && collected && NEEDS[made.request.analysis].rows !== "own") {
+    const column = collected.unit === null ? "" : work.columns[Number(numberOf(collected.unit)) - 1];
+    notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
   }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};
