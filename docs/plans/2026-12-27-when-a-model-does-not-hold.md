@@ -15,29 +15,45 @@ done. The person decides.
 | Mediation, with a moderator too | yes, by arrow | yes, by arrow | yes, by arrow |
 | Logistic, ordered answers, choices, counts | no such errors | yes | yes |
 
-- **Uneven errors**: Koenker's test below .01, and HC3 errors at least 1.15 times as large. It also has to be there without
-  the person who weighs most, because one person is no uneven spread of everybody. Nothing is said when HC3 was chosen.
-- **Bent relationship**: a square explains at least 5% more, with p below .01 divided by the number of tests, and it is
-  there without the person at the end of the curve. In a model that is found by its likelihood, the share is that of Cox
-  and Snell. In a mediation the total relationship is not judged, because its curve is that of its arrows.
-- **One person**: the model is found again without the three who weigh most. A warning needs two things together. The
-  person is far from the others, in the factors or in the result: such a place would come up in fewer than 1 of 100 files
-  of this size. And without the person a number moves by at least one standard error of the others, and that matters: its
-  test at .05 or its direction turns (`one_person_turns`), or a clear relationship changes by a third of its size, or the
-  number moves by two errors (`one_person_pulls`). Somebody who is alone in a group is named too, because the number of
-  that group is that person.
+- **Far from the others** means here: such a place would come up in fewer than 1 of 100 files of this size, if the values
+  had the shape of a bell. It can be the place in the factors or the distance of the result from the line of the others.
+  Groups, and columns of two values, have no such shape, so nobody is far out by their group.
+- **Uneven errors**: Koenker's test below .01, and HC3 errors at least 1.15 times as large. If the person who weighs most
+  is far from the others, it also has to be there without them, because one person is no uneven spread of everybody.
+  Nothing is said when HC3 was chosen.
+- **Bent relationship**: a square explains at least 5% more, with p below .01 divided by the number of tests. If the person
+  at the end of the curve is far from the others, it also has to be there without them. In a model that is found by its
+  likelihood that person is always left out once, and the share is that of Cox and Snell. In a mediation the total
+  relationship is not judged, because its curve is that of its arrows.
+- **One person who decides**: the model is found again without the three who weigh most. A warning needs two things
+  together. The person is far from the others. And without them a number moves by at least one standard error of the
+  others, and that matters: its test at .05 or its direction turns (`one_person_turns`), or a clear relationship changes by
+  a third of its size, or the number moves by two errors (`one_person_pulls`). With HC3 these are HC3 errors, but never
+  smaller than the usual ones, because HC3 errors of two or three people can come out near zero by chance.
+- **One person between the model and no answer** (`one_person_holds`): in a logistic regression, ordered answers, choices
+  and counts, the others can be divided completely by a factor. Then there is no number without this person, wherever they
+  stand.
+- **A group of one person** (`one_person_group`): the number of that group is the answer of that person.
 - **A curve that looks like an interaction** is now looked for in a mediation with a moderator as well.
 
-A warning never says which row it is or what the person answered, because a result can be handed in. For a regression the
-page "Can it be trusted?" shows the row, inside the app.
+A number gets the heaviest of these warnings about one person, and only one. In a mediation the way from the first factor to
+the result stands in two equations, with the mediators and without them. Both are looked at, and the arrow is named once.
+
+A warning names the factor or the arrow. It never says which row it is, nor the group or the answer of the person, because
+a result can be handed in. For a regression the page "Can it be trusted?" shows inside the app the rows that weigh most; it
+does not show somebody who is alone in a group, whose weight cannot be compared.
+
+A check can never take a result away: where one stops, the result says that this could not be looked for.
 
 ## What has no check says so
 
-Each result says under its tables what was looked for, and that no warning is no proof. With too few people it says what
-could not be looked for. These analyses have no such check yet and say it themselves: comparing theories, the map of
-causes, missing answers, agreement of two people, turning point, importance, relationships with something held, waiting
-times, people inside places, growth, covariance analysis and designs of two groups, PLS-SEM and SEM. The list is `NEVER`
-in `src/views/modelChecks.ts`; whoever adds a check takes the analysis out of it.
+Each result says under its tables what was looked for, and that no warning is no proof. It also says what could not be
+looked for in these data, for example with too few people. Analyses without one of these checks say so themselves:
+comparing theories, the map of causes, missing answers, agreement of two people, turning point, importance, relationships
+with something held, prediction, waiting times, people inside places, growth, a changed trend, two or more groupings with
+or without a held number, several results together, groups over time, fairness of a scale, choice experiments, PLS-SEM and
+SEM. The list is `NEVER` in `src/views/modelChecks.ts`. It holds every kind of analysis, so a new one does not compile
+before somebody has sorted it; whoever adds a check takes it out of the list.
 
 ## How often the warnings are right
 

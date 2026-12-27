@@ -194,7 +194,9 @@ fn a_slip_of_the_hand_shows_where_most_answers_are_equal() {
 
 /// Everything that a result says against its own model.
 fn doubts(result: &DataAnalysisResult) -> Vec<String> {
-    const DOUBTS: [&str; 7] = [
+    const DOUBTS: [&str; 9] = [
+        "one_person_group",
+        "one_person_holds",
         "one_person_turns",
         "one_person_pulls",
         "uneven_spread",
@@ -213,7 +215,7 @@ fn slope(result: &DataAnalysisResult, table: &str, row: &str) -> f64 {
     let t = result.tables.iter().find(|t| t.id == table).unwrap();
     let b = t.columns.iter().position(|c| c.key == "b").unwrap();
     let r = t.rows.iter().find(|r| r.label.key == row).unwrap();
-    serde_json::to_value(&r.cells[b]).unwrap().as_f64().unwrap()
+    r.cells[b].unwrap()
 }
 
 fn mediation() -> Value {
@@ -273,7 +275,7 @@ fn a_logistic_regression_says_when_one_person_decides() {
     let ask = json!({"analysis": "logistic", "outcome": "V1", "event": 1, "variables": ["V2"]});
     let good = run(&yes_or_no(None), &r, ask.clone());
     assert!(doubts(&good).is_empty());
-    assert_eq!(notes(&good, "looked_at"), ["person", "bends"]);
+    assert_eq!(notes(&good, "looked_at"), ["bends", "person"]);
     let pulled = run(&yes_or_no(Some(9.0)), &r, ask);
     let said = doubts(&pulled);
     assert_eq!(said.len(), 1, "{said:?}");
@@ -304,6 +306,8 @@ fn one_person_who_turns_the_answer_is_told_from_one_who_only_pulls() {
         let of = |data: Dataset| doubts(&run(&data, &r, parts.clone()));
         assert_eq!(of(with(0.0, [9.0, 9.0])), ["one_person_turns V2"]);
         assert_eq!(of(with(1.0, [0.0, 7.0])), ["one_person_pulls V2"]);
+        // Usual in the factors, and far out in the result alone.
+        assert_eq!(of(with(0.0, [-12.0, 2.0])), ["one_person_turns V2"]);
         // Far out, but on the line of the others.
         assert!(of(with(1.0, [7.0, 7.0])).is_empty());
     }
@@ -314,19 +318,140 @@ fn one_person_who_turns_the_answer_is_told_from_one_who_only_pulls() {
     assert_eq!(told, ["one_person_turns V1|V2"]);
 }
 
-/// Whoever is alone in a group decides the number of that group.
+/// Whoever is alone in a group is the whole number of that group. Naming the group would tell their answer.
 #[test]
-fn a_group_of_one_person_is_named() {
+fn a_group_of_one_person_is_told_without_naming_it() {
     let Some(r) = rscript() else { return };
-    let data = file("y,city", 90, |i, bell| {
-        let city = if i == 89 { 3 } else { 1 + i % 2 };
-        vec![bell.next(), city as f64]
+    let with = |alone: usize| {
+        file("y,city,x", 90, |i, bell| {
+            let city = if i >= 90 - alone { 3 } else { 1 + i % 2 };
+            vec![bell.next(), city as f64, bell.next()]
+        })
+    };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"], "categories": ["V2"]});
+    let result = run(&with(1), &r, ask.clone());
+    assert_eq!(doubts(&result), ["one_person_group V2"]);
+    let note = result.notes.iter().find(|n| n.code == "one_person_group");
+    assert_eq!(note.unwrap().detail.names, ["city"]);
+    // Two in a group: without one of them the other is alone, and then HC3 has no errors. That is no doubt of its own.
+    let mut robust = ask.clone();
+    robust["robust"] = true.into();
+    for parts in [ask, robust] {
+        let result = run(&with(2), &r, parts);
+        assert!(doubts(&result).is_empty(), "{:?}", doubts(&result));
+        assert!(notes(&result, "looked_at").contains(&"person".to_string()));
+    }
+}
+
+/// 40 people and a weak relationship: someone always weighs more than others, and p is often near .05.
+#[test]
+fn whoever_weighs_most_by_luck_is_not_blamed() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]});
+    for start in [80, 81, 85, 97] {
+        let data = file_from(start, "y,x,z", 40, |_, bell| {
+            let (x, z, e) = (bell.next(), bell.next(), bell.next());
+            vec![0.35 * x + e, x, z]
+        });
+        let said = doubts(&run(&data, &r, ask.clone()));
+        assert!(!said.concat().contains("one_person"), "{start}: {said:?}");
+    }
+}
+
+/// With HC3 it is the HC3 error that has to turn, and not the usual one.
+#[test]
+fn one_person_is_judged_by_the_errors_that_were_asked_for() {
+    let Some(r) = rscript() else { return };
+    let mut said = Vec::new();
+    for robust in [false, true] {
+        let data = file_from(9, "y,x,z", 60, |i, bell| {
+            let (x, z, e) = (bell.next(), bell.next(), bell.next());
+            let (x, e) = if i == 59 { (5.0, 2.0 * e) } else { (x, e) };
+            vec![0.3 * x + e, x, z]
+        });
+        let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"], "robust": robust});
+        said.push(doubts(&run(&data, &r, ask)));
+    }
+    assert_eq!(said, [vec!["one_person_turns V2".to_string()], vec![]]);
+}
+
+#[test]
+fn a_moderation_and_a_question_warn_like_a_regression() {
+    let Some(r) = rscript() else { return };
+    let with = |bent: bool, far: bool| {
+        file("y,x,w", 150, |i, bell| {
+            let (x, w, e) = (bell.next(), bell.next(), bell.next());
+            match i {
+                149 if far => vec![9.0, 9.0, 0.0],
+                _ => vec![if bent { x * x + e } else { e }, x, w],
+            }
+        })
+    };
+    let moderation = json!({"analysis": "moderation", "outcome": "V1", "variables": [],
+        "model": {"focal": "V2", "mediators": [], "moderator": "V3", "serial": false}});
+    let question = json!({"analysis": "ask", "outcome": "V1", "variables": ["V2", "V3"],
+        "question": {"factor": "V2", "from": 0, "to": 1}});
+    for parts in [moderation, question] {
+        let of = |data: Dataset| doubts(&run(&data, &r, parts.clone()));
+        assert!(of(with(false, false)).is_empty());
+        // Around a line that should be a curve, the errors look uneven as well.
+        let bent = of(with(true, false));
+        assert!(bent.contains(&"bent_relation V2".to_string()), "{bent:?}");
+        assert!(!bent.concat().contains("one_person"), "{bent:?}");
+        assert_eq!(of(with(false, true)), ["one_person_turns V2"]);
+    }
+}
+
+/// With the mediator held the errors are even. Without it, its uneven errors reach the result.
+#[test]
+fn the_whole_relationship_of_a_mediation_is_looked_at_too() {
+    let Some(r) = rscript() else { return };
+    let data = file("y,x,m", 200, |_, bell| {
+        let (x, e) = (bell.next(), bell.next());
+        let m = 0.5 * x + e * x.abs();
+        vec![2.0 * m + 0.3 * x + bell.next(), x, m]
     });
-    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2"], "categories": ["V2"]});
-    let result = run(&data, &r, ask);
-    assert_eq!(notes(&result, "one_person_pulls"), ["V2|V2=3"]);
-    let note = result.notes.iter().find(|n| n.code == "one_person_pulls");
-    assert_eq!(note.unwrap().detail.names, ["city", "3"]);
+    let said = doubts(&run(&data, &r, mediation()));
+    assert_eq!(said, ["uneven_arrow V3|V2", "uneven_arrow V1|V2"]);
+}
+
+#[test]
+fn a_mediation_that_changes_warns_once_for_each_arrow() {
+    let Some(r) = rscript() else { return };
+    let parts = json!({"analysis": "mediation", "outcome": "V1", "variables": [],
+        "model": {"focal": "V2", "mediators": ["V3", "V4"], "moderator": "V5", "moderates": ["first"], "serial": false}});
+    // The first mediator is bent by the factor, which goes together with what should change the arrow.
+    let bent = file("y,x,m,k,w", 250, |_, bell| {
+        let x = bell.next();
+        let w = 0.8 * x + 0.6 * bell.next();
+        let m = x * x + 0.7 * bell.next();
+        let k = 0.4 * x + bell.next();
+        vec![0.4 * m + 0.4 * k + bell.next(), x, m, k, w]
+    });
+    let said = doubts(&run(&bent, &r, parts.clone()));
+    assert!(said.contains(&"curve_or_interaction V3|V2|V5".to_string()));
+    assert!(said.contains(&"bent_arrow V3|V2".to_string()), "{said:?}");
+    assert!(said.iter().all(|s| s.contains(" V3|")), "{said:?}");
+    let mut once = said.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), said.len(), "{said:?}");
+    let one = file("y,x,m,k,w", 250, |i, bell| {
+        let (x, w) = (bell.next(), bell.next());
+        let (m, k) = (0.5 * x + bell.next(), bell.next());
+        let far = i == 249;
+        let k = if far { 9.0 } else { k };
+        vec![
+            0.4 * m + bell.next(),
+            if far { 9.0 } else { x },
+            if far { 4.5 } else { m },
+            k,
+            w,
+        ]
+    });
+    let said = doubts(&run(&one, &r, parts));
+    assert!(said.contains(&"one_person_turns V4|V2".to_string()));
+    assert!(said.iter().all(|s| s.contains(" V4|V2")), "{said:?}");
 }
 
 /// The result as a yes or no, as one of three steps, as one of three choices and as a count.
@@ -387,7 +512,7 @@ fn good_answers_get_no_warning() {
         for (name, parts) in four_models() {
             let result = run(&data, &r, parts);
             assert!(doubts(&result).is_empty(), "{name}, {start}");
-            assert_eq!(notes(&result, "looked_at"), ["person", "bends"], "{name}");
+            assert_eq!(notes(&result, "looked_at"), ["bends", "person"], "{name}");
         }
         let data = file_from(start, "y,x,m,w", 200, |_, bell| {
             let (x, w) = (bell.next(), bell.next());
@@ -413,4 +538,122 @@ fn too_few_people_to_look_is_said_too() {
     let result = run(&data, &r, ask);
     assert_eq!(notes(&result, "looked_at"), ["person"]);
     assert_eq!(notes(&result, "not_looked_at"), ["bends"]);
+}
+
+/// Everybody above the middle says yes and everybody below it no, but for one, who is not far out at all.
+#[test]
+fn one_person_between_the_model_and_no_answer_is_told() {
+    let Some(r) = rscript() else { return };
+    let with = |others: usize| {
+        file("yes,x", 100, |i, _| {
+            let x = (i as f64 - 49.5) / 25.0;
+            let yes = x > 0.0 || (30..30 + others).contains(&i);
+            vec![f64::from(u8::from(yes)), x]
+        })
+    };
+    let ask = json!({"analysis": "logistic", "outcome": "V1", "event": 1, "variables": ["V2"]});
+    let of = |others| doubts(&run(&with(others), &r, ask.clone()));
+    assert_eq!(of(1), ["one_person_holds V2"]);
+    assert!(of(4).is_empty(), "{:?}", of(4));
+}
+
+fn steps(task: &str, answers: usize) -> Value {
+    let order: Vec<usize> = (1..=answers).collect();
+    json!({"analysis": "many_answers", "outcome": "V1", "variables": ["V2"], "more": {"task": task, "order": order}})
+}
+
+/// The only one with the lowest answer stands where the curve is looked for. Without them there is no such answer.
+#[test]
+fn a_check_never_takes_the_result_away() {
+    let Some(r) = rscript() else { return };
+    let data = file("step,x", 80, |i, bell| {
+        let x = bell.next();
+        let at = 1.3 * (1.0 - x * x) + 1.5 * bell.next();
+        let step = 2 + u8::from(at > -1.0) + u8::from(at > 1.0);
+        if i == 79 {
+            vec![1.0, 4.0]
+        } else {
+            vec![f64::from(step), x]
+        }
+    });
+    let result = run(&data, &r, steps("ordered", 4));
+    assert!(slope(&result, "ordered_coefficients", "V2").is_finite());
+    let told = [
+        notes(&result, "bent_relation"),
+        notes(&result, "not_looked_at"),
+    ]
+    .concat();
+    assert_eq!(told, ["bends"]);
+}
+
+/// Without the only one who gave some answer it is another model, and not a weaker one.
+#[test]
+fn the_only_one_with_an_answer_is_not_blamed_for_the_model() {
+    let Some(r) = rscript() else { return };
+    let data = file("step,x", 100, |i, bell| {
+        let x = bell.next();
+        let step = 1 + u8::from(0.6 * x + 1.8 * bell.next() > 0.0);
+        vec![if i == 99 { 3.0 } else { f64::from(step) }, x]
+    });
+    for task in ["ordered", "unordered"] {
+        let result = run(&data, &r, steps(task, 3));
+        assert!(doubts(&result).is_empty(), "{task}: {:?}", doubts(&result));
+    }
+}
+
+/// A choice among three has two numbers for each factor, so its curve has two as well and has to be clearer.
+#[test]
+fn a_curve_of_choices_is_judged_by_all_its_numbers() {
+    let Some(r) = rscript() else { return };
+    for start in [1, 5, 19, 22] {
+        let data = file_from(start, "step,x", 120, |_, bell| {
+            let x = bell.next();
+            let at = 0.3 * x * x - 0.3 + 1.8 * bell.next();
+            let step = 1 + u8::from(at > -0.8) + u8::from(at > 0.8);
+            vec![f64::from(step), x]
+        });
+        let said = doubts(&run(&data, &r, steps("unordered", 3)));
+        assert!(said.is_empty(), "{start}: {said:?}");
+    }
+}
+
+/// Counts of people who were watched for a different time. The time bends with the factor, and the rate does not.
+#[test]
+fn counts_are_checked_with_the_time_they_were_counted_in() {
+    let Some(r) = rscript() else { return };
+    let data = file("times,x,months", 150, |i, bell| {
+        let x = bell.next();
+        let months = if i == 149 { 200.0 } else { (0.6 * x * x).exp() };
+        let rate = 3.0 * (0.4 * x + 0.3 * bell.next()).exp();
+        vec![(rate * months).round(), x, months]
+    });
+    let ask = json!({"analysis": "counts", "outcome": "V1", "variables": ["V2"], "further": {"others": ["V3"]}});
+    let result = run(&data, &r, ask);
+    assert!(doubts(&result).is_empty(), "{:?}", doubts(&result));
+    assert_eq!(notes(&result, "looked_at"), ["bends", "person"]);
+}
+
+/// One person far out makes neither a curve nor an uneven spread of everybody.
+#[test]
+fn one_person_far_out_is_not_taken_for_everybody() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2"]});
+    let with = |y: f64, x: f64| {
+        file("y,x", 120, |i, bell| {
+            let (a, e) = (bell.next(), bell.next());
+            if i == 119 {
+                vec![y, x]
+            } else {
+                vec![a + e, a]
+            }
+        })
+    };
+    for (y, x) in [(-9.0, 5.0), (30.0, 6.0)] {
+        let said = doubts(&run(&with(y, x), &r, ask.clone()));
+        assert!(!said.is_empty(), "{y}, {x}");
+        assert!(
+            said.iter().all(|s| s.starts_with("one_person_")),
+            "{said:?}"
+        );
+    }
 }

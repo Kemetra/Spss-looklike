@@ -34,6 +34,8 @@ fit_ordered <- function(y, k, f) {
       information = crossprod(each) - crossprod(above, bend(u, du) * above) + crossprod(below, bend(l, dl) * below))
   }
   counts <- tabulate(y, k)
+  # Without somebody, an answer can be gone. Then it is no model of these answers.
+  if (any(counts == 0L)) return(NULL)
   fit <- climb(c(qlogis(cumsum(counts)[limits] / n), numeric(q)), look)
   if (is.null(fit)) return(NULL)
   # Back from the standardised columns.
@@ -96,6 +98,7 @@ fit_unordered <- function(y, k, f) {
     list(value = sum(Y * eta) - sum(whole), slope = c(crossprod(D, Y - P)), information = information)
   }
   counts <- tabulate(y, k)
+  if (any(counts == 0L)) return(NULL)
   start <- numeric(q * (k - 1L))
   start[(seq_len(k - 1L) - 1L) * q + 1L] <- log(counts[-1L] / counts[[1L]])
   fit <- climb(start, look)
@@ -239,7 +242,7 @@ many_answers <- function(data) {
   again <- function(g, rows) if (ordered) fit_ordered(y[rows], k, g) else fit_unordered(y[rows], k, g)
   # The only one with some answer: without them it would be another model.
   only <- function(i) counts[[y[[i]]]] == 1L
-  person <- if (ordered) {
+  person <- function() if (ordered) {
     check_people(f, fit, slopes_ordered(y, k, f$X, fit$b) %*% fit$V, function(g, rows) if (only(-rows)) list(b = fit$b * NA, V = fit$V * NA) else again(g, rows), function(m, i) {
       each <- cumsum(chances_ordered(m, f$X[i, , drop = FALSE], k))
       2 * min(each[[y[[i]]]], 1 - (if (y[[i]] > 1L) each[[y[[i]] - 1L]] else 0))
@@ -266,5 +269,5 @@ many_answers <- function(data) {
       if (!is.null(others)) c(tests(others), chance = chances_unordered(others, f$X[i, , drop = FALSE])[[y[[i]]]])
     })
   }
-  looked_at(person = person, bends = warn_about_curves(f$X, function(X, rows) again(in_one(X), rows)$value, if (ordered) 1L else k - 1L))
+  looked_at(person = person(), bends = warn_about_curves(f$X, function(X, rows) again(in_one(X), rows)$value, if (ordered) 1L else k - 1L))
 }

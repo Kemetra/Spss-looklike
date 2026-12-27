@@ -18,12 +18,13 @@ describe("a doubt about a model", () => {
   it("says what it is about: a factor, a group of it, an interaction or an arrow", () => {
     const about = (key: string, names: string[], arrow: string | null = null) => doubtAbout({ key, names }, arrow);
     expect(about("V2", ["Trust"])).toBe("Trust");
-    expect(about("V2|V2=3", ["City", "Other"])).toBe("City: Other");
     expect(about("V2|V3", ["Trust", "Age"])).toBe("Trust × Age");
     expect(about("V2|V3=2", ["Trust", "Women"])).toBe("Trust × Women");
     expect(about("V1|V3", ["Sales", "Trust"], " → ")).toBe("Trust → Sales");
     expect(about("V1|V3|V4", ["Sales", "Trust", "Age"], " → ")).toBe("Trust × Age → Sales");
     expect(about("V1|V5|V5=2", ["Sales", "City", "Other"], " → ")).toBe("City: Other → Sales");
+    // A column whose groups are meant, as in the spread of a mediation.
+    expect(about("V2|V2=3", ["City", "Other"])).toBe("City: Other");
     // A column that is no longer in the file keeps what is known of it.
     expect(about("V9", [])).toBe("V9");
   });
@@ -32,6 +33,32 @@ describe("a doubt about a model", () => {
     const result = noted("mediation", ["uneven_arrow", "V1|V3", "Sales", "Trust"], ["one_person_turns", "V1|V3", "Sales", "Trust"]);
     expect(plain(buildReport(result, "en").cautions)).toContain("are not safe: Trust → Sales.");
     expect(plain(buildReport(result, "ar").cautions)).toContain("الإجابة عن: Trust ← Sales.");
+  });
+
+  it("names what an interaction leads to in a mediation, also in a result from before that was kept", () => {
+    const said = (...note: [string, string, ...string[]]) => plain(buildReport(noted("route_changed", note), "en").cautions);
+    expect(said("curve_or_interaction", "V1|V3|V4", "Sales", "Trust", "Age")).toContain("may be only a curve: Trust × Age → Sales.");
+    expect(said("curve_or_interaction", "V3|V4", "Trust", "Age")).toContain("may be only a curve: “Trust” with “Age”.");
+  });
+
+  it("does not make one person of two", () => {
+    for (const code of ["one_person_turns", "one_person_pulls"]) {
+      const one = plain(buildReport(noted("regression", [code, "V2", "Trust"]), "en").cautions);
+      const two = plain(buildReport(noted("regression", [code, "V2", "Trust"], [code, "V3", "Age"]), "en").cautions);
+      expect(one, code).not.toContain("another person each time");
+      expect(two, code).toContain("it can be another person each time: Trust, Age.");
+      expect(plain(buildReport(noted("regression", [code, "V2", "Trust"], [code, "V3", "Age"]), "ar").cautions), code).toContain("وقد يكون شخصًا مختلفًا في كل مرة");
+    }
+    const arrows = plain(buildReport(noted("mediation", ["bent_arrow", "V1|V3", "Sales", "Trust"], ["bent_arrow", "V4|V3", "Ease", "Trust"]), "en").cautions);
+    expect(arrows).toContain("These arrows are bent and not straight lines: Trust → Sales, Trust → Ease.");
+  });
+
+  it("does not advise to look for someone where too few people are the matter", () => {
+    for (const name of MODELS) for (const code of ["one_person_group", "one_person_holds"]) {
+      const said = plain(buildReport(noted(name, [code, "V2", "City"]), "en").cautions);
+      expect(said, name).toContain(": City.");
+      expect(said, name).not.toMatch(/with and without this person|Look in your file/);
+    }
   });
 
   it("says what can be done about it, and removes or repairs nothing", () => {
@@ -65,7 +92,7 @@ describe("a doubt about a model", () => {
 describe("the checks of a model", () => {
   const notes = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => buildReport(r, locale).footnotes;
   const LOOKED = "Looked for in this model";
-  const COULD_NOT = "These data are not enough to look for";
+  const COULD_NOT = "Could not be looked for in these data";
   const NO_CHECK = "This analysis has no check for";
 
   it("are named, also when they found nothing", () => {
@@ -83,15 +110,20 @@ describe("the checks of a model", () => {
   });
 
   it("are missed aloud where an analysis has none", () => {
-    for (const name of ["theories", "cause_map", "missing_answers", "agreement", "turning", "importance", "partial", "waiting_groups", "nested", "ancova", "growth", "pls", "sem"]) {
+    for (const name of ["theories", "cause_map", "missing_answers", "agreement", "turning", "importance", "partial", "waiting_groups", "nested", "two_way", "ancova", "growth", "pls", "sem", "manova", "manova_two", "before_after_groups", "choices", "unfair", "prediction"]) {
       const said = notes(results[name]).filter((f) => f.startsWith(NO_CHECK));
       expect(said, name).toHaveLength(1);
       expect(said[0], name).toContain("one person who decides a number alone");
       expect(said[0], name).not.toContain("(");
     }
-    // No arrows, so nothing that could bend.
-    expect(notes(results.cfa).find((f) => f.startsWith(NO_CHECK))).not.toContain("bent");
-    for (const name of ["welch", "descriptives", "correlation", "logistic", "regression", "mediation"]) expect(notes(results[name]).some((f) => f.startsWith(NO_CHECK)), name).toBe(false);
+    const missing = (name: string) => notes(results[name]).find((f) => f.startsWith(NO_CHECK));
+    // No arrows or no number that is held, so nothing that could bend.
+    for (const name of ["cfa", "two_way", "manova"]) expect(missing(name), name).not.toContain("bent");
+    for (const name of ["sem", "ancova", "manova_two"]) expect(missing(name), name).toContain("bent");
+    // Months are no people.
+    expect(missing("trend_change")).not.toContain("person");
+    for (const name of ["importance", "partial", "nested", "theories"]) expect(missing(name), name).toContain("errors that are larger for some people");
+    for (const name of ["waiting_alone", "welch", "descriptives", "correlation", "logistic", "regression", "mediation"]) expect(notes(results[name]).some((f) => f.startsWith(NO_CHECK)), name).toBe(false);
   });
 
   it("say nothing in a result from before they were made", () => {

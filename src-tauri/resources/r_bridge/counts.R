@@ -144,10 +144,10 @@ counts <- function(data) {
   D <- cbind(1, f$X)
   weight <- 1 / (1 + best$alpha * best$mu)
   leverage <- best$mu * weight * rowSums((D %*% best$V) * D)
-  person <- check_people(f, best, D %*% best$V * ((y - best$mu) * weight / pmax(1 - leverage, 1e-8)), function(g, rows) fit_counts(y[rows], g, offset[rows]), function(m, i) {
+  person <- function() check_people(f, best, D %*% best$V * ((y - best$mu) * weight / pmax(1 - leverage, 1e-8)), function(g, rows) fit_counts(y[rows], g, offset[rows]), function(m, i) {
     mu <- exp(sum(D[i, ] * m$b) + offset[[i]])
     below <- function(q) if (m$alpha == 0) ppois(q, mu) else pnbinom(q, size = 1 / m$alpha, mu = mu)
     2 * min(below(y[[i]]), 1 - below(y[[i]] - 1))
   })
-  looked_at(person = person, bends = warn_about_curves(f$X, function(X, rows) fit_counts(y[rows], in_one(X), offset[rows])$value))
+  looked_at(person = person(), bends = warn_about_curves(f$X, function(X, rows) fit_counts(y[rows], in_one(X), offset[rows])$value))
 }

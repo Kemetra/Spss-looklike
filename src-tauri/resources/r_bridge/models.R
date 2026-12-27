@@ -121,20 +121,27 @@ put_coefficients <- function(table, fit, beta = TRUE) {
 # The same checks for every equation of a mediation. A note names the arrow: the result that it leads to, and what it
 # comes from. The indirect relationships need no even spread, because their samples are drawn from the people.
 warn_about_arrows <- function(equations) {
-  told <- character()
-  tell <- function(to) function(code, v) {
-    key <- paste(to, v, sep = "|")
-    if (!paste(code, key) %in% told) note(code, key)
-    told <<- c(told, paste(code, key))
+  arrow <- function(to, v) paste(to, v, sep = "|")
+  # The way from the first factor to the result stands in two equations, with the mediators and without them.
+  once <- function(code) {
+    told <- character()
+    function(key) if (!key %in% told) {
+      told <<- c(told, key)
+      note(code, key)
+    }
   }
+  uneven <- once("uneven_arrow")
+  bent <- once("bent_arrow")
+  group <- once("one_person_group")
+  told <- heaviest_first(note)
   tests <- sum(vapply(equations, function(e) if (isTRUE(e$total)) 0L else sum(is_amount(e$X)), 0L))
   ran <- vapply(equations, function(e) {
-    say <- tell(e$to)
     # A total runs through the mediators, so its curve is that of its arrows.
-    c(spread = warn_about_spread(e$X, e$y, function(v) say("uneven_arrow", v)),
-      bends = if (isTRUE(e$total)) NA else warn_about_bends(e$X, e$y, function(v) say("bent_arrow", v), tests),
-      person = warn_about_pull(e$X, e$y, say))
+    c(spread = attempt(warn_about_spread(e$X, e$y, function(v) uneven(arrow(e$to, v)))),
+      bends = if (isTRUE(e$total)) NA else attempt(warn_about_bends(e$X, e$y, function(v) bent(arrow(e$to, v)), tests)),
+      person = attempt(warn_about_pull(e$X, e$y, function(code, v) if (code == "one_person_group") group(arrow(e$to, v)) else told$add(code, arrow(e$to, v)))))
   }, c(spread = NA, bends = NA, person = NA))
+  told$say()
   every <- apply(ran, 1L, function(x) if (all(is.na(x))) NA else all(x, na.rm = TRUE))
   do.call(looked_at, as.list(every))
 }
@@ -147,7 +154,7 @@ is_only_a_curve <- function(y, design, gone, bends) {
   if (nrow(wide) <= ncol(wide) + 1L || qr(scale(wide))$rank < ncol(wide)) return(FALSE)
   whole <- lm(y ~ wide)
   p_of <- function(gone) anova(lm(y ~ wide[, setdiff(colnames(wide), gone), drop = FALSE]), whole)[["Pr(>F)"]][[2L]]
-  p_of(gone) >= 0.05 && p_of(colnames(bends)) < 0.05
+  isTRUE(p_of(gone) >= 0.05) && isTRUE(p_of(colnames(bends)) < 0.05)
 }
 
 warn_about_sample <- function(fit) {
