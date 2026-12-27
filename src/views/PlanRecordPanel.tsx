@@ -60,8 +60,8 @@ const Planned: React.FC<{ plan: LockedPlan; place: number; results: ReturnType<t
           <button type="button" className="link" onClick={() => onResult(item.id)}>
             <Mixed>{terms(titleOf(item, locale))}</Mixed>
           </button>
-          <span className="pr-state">{t.state[differences.length > 0 ? "changed" : plan.seen > 0 ? "late" : "planned"]}</span>
-          <Differences list={differences} data={data} />
+          {isTest(request) && <span className="pr-state">{t.state[differences.length > 0 ? "changed" : plan.seen > 0 ? "late" : "planned"]}</span>}
+          {isTest(request) && <Differences list={differences} data={data} />}
         </div>
       ))}
     </li>
@@ -123,7 +123,7 @@ export const PlanRecordPanel: React.FC<{ items: OutputItem[]; data: DatasetSumma
   // The way here can start far below, beside a result.
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
-    title.current?.scrollIntoView({ block: "start" });
+    title.current?.scrollIntoView?.({ block: "start" });
   }, [asked]);
   const { plans, old, standing } = usePlansNow();
   const terms = useTerms(locale);

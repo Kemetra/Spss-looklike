@@ -2,7 +2,7 @@ import { evidencePackText } from "../i18n/evidencePack";
 import { kindName, planRecordText, sayDifference, sayProposer, sayWhen } from "../i18n/planRecord";
 import type { Preparation } from "../types/dataAnalysis";
 import type { AnalysisItem } from "./outputs";
-import { namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
+import { isTest, namesIn, readPlan, resultsOf, type Difference, type LockedPlan, type PlanRecord } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 import { numberOf } from "./repeat";
 
@@ -59,11 +59,13 @@ export function packedPlans({ plans, same }: PackPlans, analyses: AnalysisItem[]
   const [t, p] = [planRecordText[locale], evidencePackText[locale].page];
   const comma = locale === "ar" ? "، " : ", ";
   const files: { name: string; text: string }[] = [];
-  let unread = 0;
+  let [unread, place] = [0, 0];
   const packed = plans.flatMap((record: PlanRecord): PackedPlan[] => {
     const plan = readPlan(record);
     if (!plan) return (unread++, []);
-    const file = clear === null || isClear(plan, clear) ? `plans/${String(files.length + 1).padStart(2, "0")}.json` : null;
+    // The number of a file is the number of its plan on the page, also where the text of another plan is left out.
+    const n = String(++place).padStart(2, "0");
+    const file = clear === null || isClear(plan, clear) ? `plans/${n}.json` : null;
     if (file) files.push({ name: file, text: record.text });
     const results = resultsOf(plan, analyses);
     return [
@@ -81,7 +83,7 @@ export function packedPlans({ plans, same }: PackPlans, analyses: AnalysisItem[]
           return {
             hypotheses: hypotheses.map((h) => plan.hypotheses[h]?.text).filter(Boolean).join("; "),
             what: `${kindName(request.analysis, locale)}: ${[...new Set(Object.values(names).flat())].join(comma)}`,
-            found: results[place].map(({ item, differences }) => ({ n: folderOf(item), state: differences.length > 0 ? p.planState.changed : plan.seen > 0 ? p.planState.late : p.planState.planned })),
+            found: results[place].map(({ item, differences }) => ({ n: folderOf(item), state: !isTest(request) ? "" : differences.length > 0 ? p.planState.changed : plan.seen > 0 ? p.planState.late : p.planState.planned })),
           };
         }),
       },

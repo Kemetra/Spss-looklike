@@ -1,35 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Axis, DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
-import type { AnalysisItem, OutputItem, TextItem } from "./outputs";
-import { fingerprintOf, hasOldPlan, lock, readPlan, readPlans, standingOf, testsSeen, withoutToken, type LockedPlan, type PlanRecord } from "./planRecord";
+import type { Axis } from "../types/dataAnalysis";
+import type { OutputItem, TextItem } from "./outputs";
+import { fingerprintOf, hasOldPlan, readPlan, readPlans, standingOf, testsSeen, type PlanRecord } from "./planRecord";
+import { AFTER, BEFORE, COLUMNS, GROUPS, LATER, LINE, locked, ran, request, work } from "./testData/plans";
 
-const COLUMNS = ["age", "gender", "trust", "score", "stress"];
-const work = (patch: Partial<SavedSession> = {}, preparation: Partial<Preparation> = {}): SavedSession => ({
-  v: 1, source: { type: "file", path: "/secret/f.csv" }, fileName: "f.csv", sheet: null, encoding: null, sha256: "one", contents: "answers", columns: COLUMNS, rows: 40,
-  choices: NO_CHOICES, preparation: { ...NO_PREPARATION, ...preparation }, showResult: true, autoUpdate: true, savedAt: "", ...patch,
-});
-const request = (analysis: string, patch: Partial<DataAnalysisRequest> = {}): DataAnalysisRequest =>
-  ({
-    token: "t", analysis, outcome: null, group: null, variables: [], method: "pearson", completeRows: false, robust: false, ranks: false, scheffe: false, paired: false, categories: [], missingCodes: [],
-    model: null, structure: null, theories: [], map: null, further: { split: false, times: [], others: [], count: null }, matters: null, ...patch,
-  }) as DataAnalysisRequest;
-const GROUPS = request("compare_groups", { outcome: "V4", group: "V2" });
-const LINE = request("regression", { outcome: "V4", variables: ["V1", "V3"] });
-
-let n = 0;
-const ran = (asked: DataAnalysisRequest, at: string, from = work(), patch: Partial<AnalysisItem> = {}): AnalysisItem => ({
-  id: `r${(n += 1)}`, kind: "analysis", title: null, addedAt: at, aiDraft: null, made: { work: from, request: { ...asked, token: "" }, followUp: null },
-  result: { analysis: asked.analysis, ranAt: at, fileSha256: from.sha256, fileName: from.fileName, sheet: null, rowsTotal: from.rows, tables: [], notes: [] } as unknown as DataAnalysisResult, ...patch,
-});
-const locked = (requests: DataAnalysisRequest[], patch: Partial<LockedPlan> = {}, from = work()): Promise<PlanRecord> =>
-  lock({
-    at: "2026-12-27T10:00:00.000Z", from: "map", by: null, request: "", hypotheses: [{ text: "H", kind: "research" }], analyses: requests.map((r) => ({ hypotheses: [0], request: withoutToken(r) })),
-    columns: from.columns, preparation: from.preparation!, data: { sha256: from.sha256, contents: from.contents!, rows: from.rows!, sample: from.source.type === "sample" }, seen: 0, ...patch,
-  });
-const BEFORE = "2026-12-27T09:00:00.000000001+00:00";
-const AFTER = "2026-12-27T10:00:00.900000001+00:00";
-const LATER = "2026-12-27T12:00:00Z";
 const says = (item: OutputItem, ...plans: PlanRecord[]) => {
   const found = standingOf(item, plans, false);
   return found && [found.state, ...found.differences.map((d) => (d.what === "setting" ? `${d.setting}: ${JSON.stringify(d.planned)} -> ${JSON.stringify(d.done)}` : d.what === "columns" ? `+${d.added} -${d.gone}` : d.what === "prepared" ? d.changed.map((c) => `${c.what} ${c.name}`).join() : d.what))];

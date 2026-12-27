@@ -56,6 +56,8 @@ const sent = <T extends AiTask["task"]>(call = 0) => ask.mock.calls[call][1] as 
 beforeEach(() => {
   localStorage.clear();
   ask.mockReset();
+  // The real one answers after a moment that no test can know.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
   vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
   vi.spyOn(api, "runDataAnalysis").mockReset().mockImplementation(async (r) => resultOf(r));
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);

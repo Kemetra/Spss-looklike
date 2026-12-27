@@ -1,7 +1,7 @@
 import React from "react";
 import { ClipboardCheck, ClipboardList, Compass } from "lucide-react";
 import { useI18n } from "../i18n";
-import { planRecordText, sayDifference, sayWhen } from "../i18n/planRecord";
+import { planRecordText, sayDifference, sayWhen, upper } from "../i18n/planRecord";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
 import type { OutputItem } from "../views/outputs";
@@ -9,8 +9,6 @@ import { readPlan, type Difference } from "../views/planRecord";
 import { usePlansNow } from "../views/plansNow";
 import { Mixed } from "./Mixed";
 import "../styles/plan-record.css";
-
-const upper = (text: string) => text.replace(/^[a-z]/, (c) => c.toUpperCase());
 
 /** What is not as in the plan, one line for each. */
 export const Differences: React.FC<{ list: Difference[]; data?: DatasetSummary | null }> = ({ list, data }) => {
@@ -38,7 +36,7 @@ export const PlanMark: React.FC<{ item: OutputItem; data: DatasetSummary | null 
   const when = (record: typeof approved) => sayWhen((record && readPlan(record)?.at) ?? "", locale);
   const Icon = state === "planned" ? ClipboardCheck : state === "exploratory" ? Compass : ClipboardList;
   return (
-    <div className={`pr-mark pr-${state}`} role="note" aria-label={t.title}>
+    <div className={`pr-mark pr-${state}`} role="note" aria-label={t.open}>
       <Icon size={18} aria-hidden="true" />
       <div>
         <p>

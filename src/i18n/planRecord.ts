@@ -12,11 +12,14 @@ import { quoted, shortList } from "./mends";
 import { moreText } from "./more";
 import { ratersText } from "./raters";
 
+/** A difference at the beginning of a line or a sentence. */
+export const upper = (text: string) => text.replace(/^[a-z]/, (c) => c.toUpperCase());
+
 /** Texts for the locked plan of the analyses, and for what a result is beside it. */
 const en = {
   open: "Analysis plan",
   openHint: "What was approved and when, and what differs from it",
-  title: "Analysis plan",
+  title: "The plan and its results",
   close: "Close",
   show: "Open the plan",
   state: {
@@ -49,7 +52,7 @@ const en = {
   sample: "This plan is for the made-up answers of the app.",
   noResult: "No result for it in the list",
   noTest: "It describes or checks the data, so it is not held against the plan.",
-  others: "Results that are in no plan",
+  others: "Results that are in no locked plan",
   print: "Fingerprint (SHA-256)",
   isSame: "The plan is the same as when it was locked.",
   isOther: "This plan was changed outside the app after it was locked. Its time and its analyses prove nothing any more.",
@@ -70,7 +73,7 @@ const en = {
   chapter: {
     locked: (when: string) => `The analyses were fixed in a plan on ${when}, before any test of these data.`,
     late: (when: string) => `This analysis was approved on ${when}, after other tests of the same data.`,
-    changed: (when: string, what: string) => `This analysis differs from the plan of ${when}: ${what}.`,
+    changed: (when: string, what: string) => `This analysis differs from the plan of ${when}. ${upper(what)}.`,
     exploratory: "This analysis was not in the plan, so its result is exploratory.",
     before: "This analysis was run before the plan of the analyses was approved.",
   },
@@ -80,7 +83,7 @@ const en = {
 const ar: typeof en = {
   open: "خطة التحليل",
   openHint: "ما اعتمدته ومتى، وما اختلف عنه",
-  title: "خطة التحليل",
+  title: "الخطة ونتائجها",
   close: "إغلاق",
   show: "افتح الخطة",
   state: {
@@ -113,7 +116,7 @@ const ar: typeof en = {
   sample: "هذه الخطة لإجابات المثال المصنوعة في البرنامج.",
   noResult: "لا توجد له نتيجة في القائمة",
   noTest: "يصف البيانات أو يفحصها، لذلك لا يُقارن بالخطة.",
-  others: "نتائج ليست في أي خطة",
+  others: "نتائج ليست في أي خطة مقفلة",
   print: "البصمة (SHA-256)",
   isSame: "الخطة كما كانت وقت إقفالها.",
   isOther: "تغيّرت هذه الخطة من خارج البرنامج بعد إقفالها، فلم يعد وقتها ولا تحليلاتها دليلًا على شيء.",
@@ -133,7 +136,7 @@ const ar: typeof en = {
   chapter: {
     locked: (when) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
     late: (when) => `اعتُمد هذا التحليل بتاريخ ${when}، بعد اختبارات أخرى على البيانات نفسها.`,
-    changed: (when, what) => `يختلف هذا التحليل عن الخطة المعتمدة بتاريخ ${when}: ${what}.`,
+    changed: (when, what) => `يختلف هذا التحليل عن الخطة المعتمدة بتاريخ ${when}. ${what}.`,
     exploratory: "لم يكن هذا التحليل في الخطة، لذلك تُعد نتيجته استكشافية.",
     before: "أُجري هذا التحليل قبل اعتماد خطة التحليلات.",
   },
@@ -228,7 +231,7 @@ export function sayDifference(d: Difference, locale: Locale, called: (name: stri
   switch (d.what) {
     case "analysis": {
       const [was, is] = [quoted(kindName(d.planned, locale), locale), quoted(kindName(d.done, locale), locale)];
-      return L(`another analysis (in the plan ${was}, here ${is})`, `تحليل آخر (في الخطة ${was}، وهنا ${is})`);
+      return L(`another analysis: ${was} in the plan, ${is} here`, `تحليل آخر: في الخطة ${was}، وهنا ${is}`);
     }
     case "columns":
       return [d.added.length > 0 && L(`added: ${list(d.added)}`, `أُضيف: ${list(d.added)}`), d.gone.length > 0 && L(`left out: ${list(d.gone)}`, `تُرك: ${list(d.gone)}`)].filter(Boolean).join(L("; ", "؛ "));
@@ -236,7 +239,7 @@ export function sayDifference(d: Difference, locale: Locale, called: (name: stri
     case "setting": {
       const [name, say] = settingsIn(locale)[d.setting] ?? [d.setting];
       const [was, is] = say ? [say(d.planned), say(d.done)] : ["", ""];
-      return was === is ? name : L(`${name} (in the plan ${was}, here ${is})`, `${name} (في الخطة ${was}، وهنا ${is})`);
+      return was === is ? name : L(`${name}: ${was} in the plan, ${is} here`, `${name}: في الخطة ${was}، وهنا ${is}`);
     }
     case "group": return L(`only those who answered ${quoted(d.text, locale)} in ${list([d.name])}`, `فقط من أجاب ${quoted(d.text, locale)} في ${list([d.name])}`);
     case "without": return d.count > 0 ? L(`people left out of this analysis alone: ${d.count}`, `أشخاص استُبعدوا من هذا التحليل وحده: ${d.count}`) : L("people are in it that the plan left out", "فيه أشخاص تستبعدهم الخطة");
@@ -247,6 +250,6 @@ export function sayDifference(d: Difference, locale: Locale, called: (name: stri
       return [...names].map(([what, all]) => words.laterWhat(what, list(all))).join(L("; ", "؛ "));
     }
     case "answers":
-      return d.planned === null || d.planned === d.done ? L("the answers in the data file", "الإجابات في ملف البيانات") : L(`the answers in the data file (rows in the plan: ${d.planned}, here: ${d.done})`, `الإجابات في ملف البيانات (عدد الصفوف في الخطة: ${d.planned}، وهنا: ${d.done})`);
+      return d.planned === null || d.planned === d.done ? L("the answers in the data file", "الإجابات في ملف البيانات") : L(`the answers in the data file: ${d.planned} rows in the plan, ${d.done} here`, `الإجابات في ملف البيانات: عدد الصفوف في الخطة ${d.planned}، وهنا ${d.done}`);
   }
 }

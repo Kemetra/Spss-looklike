@@ -90,7 +90,7 @@ export function packPage({ answers, results, hypotheses, changes, plans, left }:
               `<p>${said(x.who)} ${said(x.seen)}</p>`,
               table(
                 [t.planned, t.hypothesis, t.came],
-                x.analyses.map((a) => [said(a.what), a.hypotheses ? own(a.hypotheses) : "", a.found.length > 0 ? a.found.map((f) => `${link(`#r${f.n}`, name(f))}: ${plain(f.state)}`).join("<br>") : plain(t.noCame)]),
+                x.analyses.map((a) => [said(a.what), a.hypotheses ? own(a.hypotheses) : "", a.found.length > 0 ? a.found.map((f) => `${link(`#r${f.n}`, name(f))}${f.state && `: ${plain(f.state)}`}`).join("<br>") : plain(t.noCame)]),
               ),
               `<p>${plain(t.print)} <code>${plain(x.fingerprint)}</code></p>`,
               x.file ? `<p>${plain(t.exact)} ${link(x.file, x.file)}</p>` : p(t.noExact),

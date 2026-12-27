@@ -2,7 +2,7 @@ import React from "react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
-import { planRecordText, sayDay, sayDifference } from "../i18n/planRecord";
+import { planRecordText, sayDay, sayDifference, upper } from "../i18n/planRecord";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { Hypothesis } from "../views/chapter";
 import { testName } from "../views/findings";
@@ -50,10 +50,10 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
     ...(plan
       ? [
           {
-            what: `${p.title}: ${p.state[plan.state]}`,
+            what: `${p.open}: ${p.state[plan.state]}`,
             more: (
               <>
-                {plan.differences.length > 0 ? <Mixed>{plan.differences.map((d) => sayDifference(d, locale)).join(p.and)}</Mixed> : day && p.approvedAt(day)}
+                {plan.differences.length > 0 ? <Mixed>{upper(plan.differences.map((d) => sayDifference(d, locale)).join(p.and))}</Mixed> : day && p.approvedAt(day)}
                 {open && (
                   <span className="row-wrap">
                     <button type="button" className="link" onClick={open}>
