@@ -331,9 +331,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Somebody who has worked with the older version installs the new one over it.
+  # Somebody who has worked with the older version installs the new one over it: the full one, or the small one, which
+  # must not take away the R that the older one had brought. Then the two new ones go over each other.
   update:
     needs: [build, older]
+    strategy:
+      fail-fast: false
+      matrix:
+        to: [full, small]
+    name: update (${{ matrix.to }})
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -347,6 +353,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: older-setup.exe
+          path: setup
+
+      - uses: actions/download-artifact@v8
+        if: matrix.to == 'small'
+        with:
+          name: Thesis-Studio-Setup-Small.exe
           path: setup
 
       - uses: actions/setup-python@v5
@@ -363,13 +375,21 @@ jobs:
           python -m pip install --quiet openpyxl
           Set-Location e2e/windows
           npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
-          node update_journey.cjs ../../setup/older-setup.exe ../../setup/Thesis-Studio-Setup.exe "$env:RUNNER_TEMP/update"
+          node update_journey.cjs ../../setup/older-setup.exe ../../setup/${{ matrix.to == 'small' && 'Thesis-Studio-Setup-Small.exe' || 'Thesis-Studio-Setup.exe' }} "$env:RUNNER_TEMP/update"
+          exit $LASTEXITCODE
+
+      - name: Install the full one and the small one over each other
+        if: matrix.to == 'small'
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe "$env:RUNNER_TEMP/update/over"
           exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: update-pictures
+          name: update-pictures-${{ matrix.to }}
           path: ${{ runner.temp }}/update
           if-no-files-found: ignore
 

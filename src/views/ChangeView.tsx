@@ -17,13 +17,14 @@ import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { fileColumns, type Choices } from "./analysisChoices";
-import { namesOf, type PlannedKind } from "./assistantPlan";
+import { namesOf, needsOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
 import { after } from "./commentReading";
 import type { CommentCard, Desk } from "./comments";
 import { Answer, StepEditor } from "./MapParts";
 import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, studyForAi, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
+import { titleOfResult } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { isQuestion } from "./questionOrRequest";
 import { columnsOf, signed } from "./PlanPanel";
@@ -446,7 +447,8 @@ export const ChangeView: React.FC<{
           <ul className="ch-list">
             {(effect?.again ?? []).map((s) => {
               const { choices } = s.made.work;
-              return line(s.id, RefreshCw, `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}`, true);
+              // Only the result itself knows the columns of an analysis that no step can name.
+              return line(s.id, RefreshCw, needsOf(choices.kind) ? `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}` : titleOfResult(s.result, locale), true);
             })}
             {(effect?.renewed ?? []).map((r) => line(r.id, RefreshCw, chapterNeedsText[locale].renews(renewedName(r, effect!, locale)), true))}
             {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, items, locale).title, false))}
