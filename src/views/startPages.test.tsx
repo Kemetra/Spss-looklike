@@ -68,6 +68,7 @@ describe("the arrows of a model", () => {
   const view: ModelView = {
     axes: ["A", "B", "C", "D"].map(axis),
     // The p-values say the opposite of the intervals, so that only the intervals can be behind the lines.
+    changes: [],
     arrows: [
       { from: 0, to: 1, estimate: { ...n(0.4), low: n(0.2), high: n(0.6) }, clear: false, facts: [] },
       { from: 0, to: 2, estimate: { ...n(0.1), low: n(-0.1), high: n(0.3) }, clear: true, facts: [] },

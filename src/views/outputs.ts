@@ -9,7 +9,7 @@ import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
-import { KINDS, contentsOf, inOrder, isObject, isParts, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, contentsOf, inOrder, isObject, isModerations, isParts, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { NO_FILES, type FilesNow } from "./filesNow";
 
 interface Common {
@@ -172,6 +172,7 @@ const isStructureRecord = (x: unknown) => {
   return (
     x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean" && isParts(c.parts, count)) &&
     x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count)) &&
+    isModerations(x.moderations, count) &&
     (x.released === undefined || (Array.isArray(x.released) && x.released.every(isText))) &&
     (x.errors === undefined || (Array.isArray(x.errors) && x.errors.every((p) => Array.isArray(p) && p.length === 2 && p.every(isText))))
   );

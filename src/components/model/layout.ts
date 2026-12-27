@@ -167,6 +167,29 @@ export function route(from: Box, to: Box, inTheWay: Box[]): Curve {
   return start < end ? cut(best, start, end) : best;
 }
 
+/** From each axis that changes an arrow to a place on that arrow: straight, and where it can be past the other axes and the `numbers` on the arrows. */
+export function placeChanges(changes: { by: number; from: number; to: number }[], arrows: ({ from: number; to: number } & Curve)[], axes: Box[], numbers: Box[] = [], others: Box[] = []): Curve[] {
+  const taken: Point[] = [];
+  return changes.map(({ by, from, to }) => {
+    const box = axes[by];
+    const target = arrows.find((a) => a.from === from && a.to === to)!;
+    const line = (s: number): Curve => {
+      const b = on(target, s);
+      const whole: Curve = { a: [box.x, box.y], m: mix([box.x, box.y], b, 0.5), b };
+      return cut(whole, STEPS.find((t) => !inBox(on(whole, t), box, 0)) ?? 0, 1);
+    };
+    const inTheWay = [...axes.filter((_, i) => i !== by), ...others];
+    const cost = (s: number) => {
+      const c = line(s);
+      const near = numbers.some((n) => inBox(c.b, n, 6)) || taken.some((p) => Math.hypot(p[0] - c.b[0], p[1] - c.b[1]) < 24);
+      return STEPS.filter((t) => inTheWay.some((o) => inBox(on(c, t), o, 4))).length + STEPS.filter((t) => numbers.some((n) => inBox(on(c, t), n, 2))).length + (near ? 20 : 0) + 6 * Math.abs(s - 0.5);
+    };
+    const best = line([0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.2, 0.8].reduce((a, b) => (cost(b) < cost(a) ? b : a)));
+    taken.push(best.b);
+    return best;
+  });
+}
+
 /** Two axes that are only correlated: a curve on the side where no items stand. */
 export function joinedCurve(from: Box, to: Box, rtl: boolean): Curve {
   const way = rtl ? 1 : -1;
