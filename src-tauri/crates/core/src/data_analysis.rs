@@ -33,6 +33,7 @@ const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
 /// A construct that changes the strength of an arrow.
 const PLS_MODERATED: &str = include_str!("../../../resources/r_bridge/pls_moderated.R");
+const MODERATED_MEDIATION: &str = include_str!("../../../resources/r_bridge/moderated_mediation.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -85,7 +86,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 47] = [
+pub(crate) const PARTS: [(&str, &str); 48] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -97,6 +98,7 @@ pub(crate) const PARTS: [(&str, &str); 47] = [
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
     ("pls_moderated.R", PLS_MODERATED),
+    ("moderated_mediation.R", MODERATED_MEDIATION),
     ("pls_predict.R", PLS_PREDICT),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -417,7 +419,7 @@ pub struct Details {
     /// scale has answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<u8>,
-    /// Moderation: look at the moderator one standard deviation around its mean, not at percentiles.
+    /// Moderation, also inside mediation: look at the moderator one standard deviation around its mean, not at percentiles.
     #[serde(skip_serializing_if = "is_false")]
     pub around_mean: bool,
     /// Mediation: compare the routes with each other.
@@ -438,7 +440,11 @@ pub(crate) const MANY_SAMPLES: u32 = 10_000;
 
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
-    fn of(self, analysis: AnalysisKind) -> CoreResult<Self> {
+    fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        let analysis = req.analysis;
+        let moderated = analysis == AnalysisKind::Moderation
+            || (analysis == AnalysisKind::Mediation
+                && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
         let used = Self {
             samples: self.samples.filter(|_| {
                 matches!(
@@ -447,7 +453,7 @@ impl Details {
                 )
             }),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
-            around_mean: self.around_mean && analysis == AnalysisKind::Moderation,
+            around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
         };
@@ -753,6 +759,31 @@ pub struct Model {
     pub moderator: Option<String>,
     /// Each mediator may lead to the next one.
     pub serial: bool,
+    /// Mediation with a moderator: the arrows that it may change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moderates: Vec<Arrow>,
+}
+
+/// An arrow of a mediation model.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrow {
+    /// From the factor to the mediators.
+    First,
+    /// From the mediators to the result.
+    Last,
+    /// From the factor to the result.
+    Direct,
+}
+
+impl Arrow {
+    fn name(self) -> &'static str {
+        match self {
+            Self::First => "first",
+            Self::Last => "last",
+            Self::Direct => "direct",
+        }
+    }
 }
 
 impl Model {
@@ -1328,6 +1359,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("focal", &[&model.focal]);
             push("mediators", &model.mediators.iter().collect::<Vec<_>>());
             push("moderator", &model.moderator.iter().collect::<Vec<_>>());
+            if !model.moderates.is_empty() {
+                let arrows: Vec<String> =
+                    (model.moderates.iter()).map(|a| a.name().into()).collect();
+                push("moderates", &arrows.iter().collect::<Vec<_>>());
+            }
             push("covariates", &variables);
             push("categorical", &text);
             if model.serial {
@@ -1677,7 +1713,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Recipes
         | AnalysisKind::Choices => return more::script_args(data, req),
     }
-    args.extend(req.details.of(req.analysis)?.args());
+    args.extend(req.details.of(req)?.args());
     Ok(args)
 }
 
@@ -1886,9 +1922,22 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     );
     if model.focal.is_empty()
         || model.mediators.is_empty() == needs_mediators
-        || model.moderator.is_some() != needs_second
+        || (!needs_mediators && model.moderator.is_some() != needs_second)
     {
         return Err(incomplete());
+    }
+    // A direct relationship that changes alone leaves the mediation as it is.
+    let changed = |arrow| model.moderates.contains(&arrow);
+    let wrong = if needs_mediators && model.moderator.is_some() {
+        model.serial
+            || !(changed(Arrow::First) || changed(Arrow::Last))
+            || (1..model.moderates.len())
+                .any(|i| model.moderates[..i].contains(&model.moderates[i]))
+    } else {
+        !model.moderates.is_empty()
+    };
+    if wrong {
+        return Err(CoreError::InvalidArgument("Invalid moderator".into()));
     }
     let limit = if model.serial {
         MAX_SERIAL_MEDIATORS
@@ -2408,8 +2457,9 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    // Every sample of a moderated model goes back to the answers of the people.
-    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty());
+    // Every sample of a moderated model goes back to the answers of the people, or has more to work out.
+    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty())
+        || (req.model.as_ref()).is_some_and(|m| !m.moderates.is_empty());
     let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
         SEM_TIME_LIMIT
     } else {
@@ -2523,7 +2573,7 @@ pub fn run_analysis(
             column: column_name(data, &only.column),
             ..only.clone()
         }),
-        details: req.details.of(req.analysis)?,
+        details: req.details.of(req)?,
         factors: vec![],
         tables: vec![],
         printout: vec![],

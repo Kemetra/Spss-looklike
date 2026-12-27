@@ -1,3 +1,4 @@
+import { isModeratedMediation } from "./moderatedMediation";
 import type { AnalysisReport, Bars, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
 import { apartName, peopleOfStudy } from "./apartReport";
@@ -185,6 +186,15 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     const names = [...new Set(main.flatMap((f) => f.names))].map(quote).join(comma);
     ask = names ? L(`Do ${names} agree?`, `هل يتفق ${names}؟`) : ask;
     say.push(...(clear && main[0].sign >= 0 ? [L("They agree more often than chance alone would give.", "يتفقون أكثر مما تعطيه المصادفة وحدها."), L("That alone does not mean that they agree well.", "وهذا وحده لا يعني أن اتفاقهم كبير.")] : [unclear]));
+  } else if (isModeratedMediation(result) && main.length > 0) {
+    const by = quote(result.model?.moderator ?? "");
+    const [from, to] = [quote(main[0].names[0]), quote(outcome ?? "")];
+    ask = L(`Does the way from ${from} to ${to} change with ${by}?`, `هل يتغير المسار من ${from} إلى ${to} حسب ${by}؟`);
+    for (const f of main.slice(0, MOST)) {
+      const way = quote(f.names[1]);
+      say.push(f.clear ? L(`The way through ${way} changes with ${by}.`, `المسار من خلال ${way} يتغير حسب ${by}.`) : L(`The answers show no clear change in the way through ${way}.`, `لا تُظهر الإجابات تغيرًا واضحًا في المسار من خلال ${way}.`));
+    }
+    say.push(together);
   } else if (analysis === "mediation" && main.length > 0) {
     const and = L(" and ", " و");
     const between = [...new Set(main.flatMap((f) => f.names.slice(1, -1)))].map(quote);

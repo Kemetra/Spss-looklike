@@ -113,7 +113,7 @@ export function describeDetails(result: DataAnalysisResult, { locale, label, num
     );
   }
 
-  if (find("conditional")?.rows.some((r) => r.label.key === "at_mean")) {
+  if ((find("conditional") ?? find("conditional_indirect"))?.rows.some((r) => r.label.key === "at_mean")) {
     foot("The relationship is shown at the mean of the moderator, and one standard deviation below and above it.", "العلاقة معروضة عند متوسط العامل المعدِّل، وتحته وفوقه بانحراف معياري واحد.");
     if (noted("moderator_end")) {
       foot(

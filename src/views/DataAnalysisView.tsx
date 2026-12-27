@@ -801,7 +801,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </details>
             )}
 
-            <DetailsPicker key={kind} choices={choices} change={change} />
+            <DetailsPicker key={kind} choices={choices} model={form.model} change={change} />
 
             <NumberQuestions name="da" form={form} choices={choices} change={change} />
 

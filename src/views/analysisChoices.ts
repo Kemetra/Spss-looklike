@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -58,6 +58,9 @@ export interface Choices extends TheoryChoices {
   /** In the order chosen, which matters when `serial`. */
   mediators: string[];
   moderator: string;
+  /** Mediation: the column that may change the strength of the route, and the arrows that it changes. */
+  changer: string;
+  moderates: RouteArrow[];
   /** Columns held constant in a model. */
   covariates: string[];
   serial: boolean;
@@ -159,6 +162,8 @@ export const NO_CHOICES: Choices = {
   focal: "",
   mediators: [],
   moderator: "",
+  changer: "",
+  moderates: ["first"],
   covariates: [],
   serial: false,
   robust: false,
@@ -263,6 +268,10 @@ function readFurther(columns: DataColumn[], choices: Choices, outcome: string, v
 export const categoryColumns = (columns: DataColumn[]) =>
   groupOptions(columns, "").filter((c) => c.origin === null || ["coded", "reversed", "theme"].includes(c.origin.type));
 
+export const ROUTE_ARROWS: readonly RouteArrow[] = ["first", "last", "direct"];
+/** A direct relationship that changes alone leaves the mediation as it is. */
+export const changesRoute = (arrows: readonly RouteArrow[]) => arrows.includes("first") || arrows.includes("last");
+
 /** The model of the form: only columns that can take their place, none of them twice. */
 function readModel(columns: DataColumn[], choices: Choices) {
   const usable = columns.filter((c) => c.valid > 0 && c.distinct > 1);
@@ -282,13 +291,17 @@ function readModel(columns: DataColumn[], choices: Choices) {
   const mediators = mediation ? choices.mediators.filter((k) => between.some((c) => c.key === k)) : [];
   const moderators = without(usable, outcome, focal).filter((c) => (kind === "agreement" ? c.kind === "numeric" && c.distinct > 2 : c.kind === "numeric" || c.distinct <= 20));
   const moderator = mediation || kind === "turning" ? "" : pick(choices.moderator, moderators);
-  const others = without(usable, outcome, focal, moderator, ...mediators).filter((c) => c.kind === "numeric" || c.distinct <= 20);
-  const covariates = choices.covariates.filter((k) => others.some((c) => c.key === k));
   const serial = choices.serial && mediators.length > 1;
+  // One number says how much a route changes, so words fit only when there are two of them.
+  const changers = mediation && !serial ? without(usable, outcome, focal, ...mediators).filter((c) => c.kind === "numeric" || c.distinct === 2) : [];
+  const changer = pick(choices.changer, changers);
+  const moderates = changer ? ROUTE_ARROWS.filter((a) => choices.moderates.includes(a)) : [];
+  const others = without(usable, outcome, focal, moderator, changer, ...mediators).filter((c) => c.kind === "numeric" || c.distinct <= 20);
+  const covariates = choices.covariates.filter((k) => others.some((c) => c.key === k));
   const tooMany = mediators.length > (serial ? MAX_MEDIATORS.serial : MAX_MEDIATORS.parallel);
   return {
-    outcome, outcomes, focal, focals, mediators, between, moderator, moderators, covariates, others, serial, tooMany,
-    complete: Boolean(outcome && focal && (mediation ? mediators.length > 0 && !tooMany : kind === "turning" || moderator)),
+    outcome, outcomes, focal, focals, mediators, between, moderator, moderators, changer, changers, moderates, covariates, others, serial, tooMany,
+    complete: Boolean(outcome && focal && (mediation ? mediators.length > 0 && !tooMany && (!changer || changesRoute(moderates)) : kind === "turning" || moderator)),
   };
 }
 
@@ -436,20 +449,23 @@ export const SPSS_WAY = { factorCount: "", countRule: "eigenvalue", extraction: 
 /** Analyses with small choices that most people leave alone. */
 export const hasDetails = ({ kind }: Pick<Choices, "kind">) => ["descriptives", "item_table", "mediation", "moderation", "pls", "sem", "find_factors"].includes(kind);
 
+/** What is left of the picked columns once the model is read: a moderator that no longer fits is not in it. */
+export type ModelInUse = Pick<Choices, "mediators" | "changer">;
+
 /** The small choices that this analysis uses and that differ from what the app does by itself; null when there are none. */
-export function readDetails({ kind, manySamples, levels, aroundMean, contrasts, shape, mediators }: Choices): Details | null {
+export function readDetails({ kind, manySamples, levels, aroundMean, contrasts, shape, mediators, changer }: Choices, model: ModelInUse = { mediators, changer }): Details | null {
   const found: Details = {
     ...(["mediation", "pls", "sem"].includes(kind) && manySamples && { samples: 10000 }),
     ...(kind === "item_table" && levels !== "" && { levels: levels === "none" ? 0 : Number(levels) }),
-    ...(kind === "moderation" && aroundMean && { aroundMean }),
-    ...(kind === "mediation" && contrasts && mediators.length > 1 && { contrasts }),
+    ...((kind === "moderation" || (kind === "mediation" && model.changer)) && aroundMean && { aroundMean }),
+    ...(kind === "mediation" && contrasts && !model.changer && model.mediators.length > 1 && { contrasts }),
     ...(kind === "descriptives" && shape && { shape }),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
 
 /** Whether someone changed a small choice of this analysis, so that the form shows it. */
-export const detailsAsked = (choices: Choices) => readDetails(choices) !== null || (choices.kind === "find_factors" && choices.hideBelow > 0);
+export const detailsAsked = (choices: Choices, model?: ModelInUse) => readDetails(choices, model) !== null || (choices.kind === "find_factors" && choices.hideBelow > 0);
 
 /** null: nothing was typed. "wrong": it cannot be a number of axes. */
 export function readFactorCount({ factorCount }: Pick<Choices, "factorCount">, items: number): number | null | "wrong" {
@@ -522,7 +538,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const accepted = opinions.filter((text) => choices.accepted.includes(text));
   const factorCount = finding ? readFactorCount(choices, variables.length) : null;
   const further = isFurther(kind) ? readFurther(columns, choices, outcome, variables) : null;
-  const used = [...new Set([...((single || model || more) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...((grouped || repeating || more) && group ? [group] : []), ...(second ? [second] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables), ...(further?.others ?? more?.others ?? [])])]
+  const used = [...new Set([...((single || model || more) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator, model.changer] : []), ...((grouped || repeating || more) && group ? [group] : []), ...(second ? [second] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables), ...(further?.others ?? more?.others ?? [])])]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
@@ -569,7 +585,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
               : factorCount !== "wrong" && variables.length >= (signs ? MIN_SIGN_ITEMS : finding ? MIN_FACTOR_ITEMS : kind === "correlation" || kind === "reliability" || kind === "repeated" || kind === "importance" ? 2 : 1) &&
                 (kind !== "importance" || variables.length <= MAX_SHARES) && (!asRegression || Boolean(outcome));
 
-  const details = readDetails(choices);
+  const details = readDetails(choices, model ?? undefined);
   const request: DataAnalysisRequest | null =
     enough && askRole.every((c) => roles[c.key])
       ? {
@@ -586,7 +602,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           paired: maybeTwice && choices.askedTwice === true,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
-          model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
+          model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || model.changer || null, serial: model.serial, ...(model.changer && { moderates: model.moderates }) },
           structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.moderations.length > 0 && { moderations: structure.moderations }), ...(structure.sem && { errors: structure.errors }), ...(structure.released.length > 0 && { released: structure.released }) },
           theories: both,
           map: cause && mapRecord(cause),
@@ -768,6 +784,8 @@ const isStructure = ({ constructs, paths, moderations, errors, released }: Recor
     constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range) && isParts(c.parts, constructs.length)) &&
     paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
 
+export const isRouteArrows = (x: unknown): x is RouteArrow[] => Array.isArray(x) && x.every((a) => ROUTE_ARROWS.some((known) => known === a));
+
 /** Saved work that this version of the app cannot read counts as no saved work. */
 export function readSession(raw: unknown): SavedSession | null {
   if (!isObject(raw) || raw.v !== 1 || !isObject(raw.source) || !isObject(raw.choices) || !isStrings(raw.columns)) return null;
@@ -776,7 +794,8 @@ export function readSession(raw: unknown): SavedSession | null {
   const usable =
     KINDS.some((k) => k === choices.kind) && isStrings(choices.chosen) && isObject(choices.roles) && isObject(choices.noAnswer) &&
     [choices.mediators, choices.covariates, choices.others].every((list) => list === undefined || isStrings(list)) && isStructure(choices) &&
-    [choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against, choices.cut, choices.least].every((x) => x === undefined || typeof x === "string") &&
+    (choices.moderates === undefined || isRouteArrows(choices.moderates)) &&
+    [choices.changer, choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against, choices.cut, choices.least].every((x) => x === undefined || typeof x === "string") &&
     [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     (choices.expected === undefined || (isObject(choices.expected) && Object.values(choices.expected).every((x) => typeof x === "boolean"))) &&
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "oblimin", "varimax", "none"].some((x) => x === choices.rotation) &&
@@ -927,6 +946,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     focal: newKey(choices.focal),
     mediators: choices.mediators.map(newKey).filter(Boolean),
     moderator: newKey(choices.moderator),
+    changer: newKey(choices.changer),
     covariates: choices.covariates.map(newKey).filter(Boolean),
     others: choices.others.map(newKey).filter(Boolean),
     times: moved(choices.times, newKey),
@@ -971,6 +991,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     focal: keep(choices.focal),
     mediators: all(choices.mediators),
     moderator: keep(choices.moderator),
+    changer: keep(choices.changer),
     covariates: all(choices.covariates),
     others: all(choices.others),
     constructs: choices.constructs.map((c) => ({ ...c, items: all(c.items) })),

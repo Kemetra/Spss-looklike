@@ -5,6 +5,8 @@
 # Moderation, and Conditional Process Analysis". Written from the published formulas.
 
 BOOT_SEED <- 20251225L
+# The share of samples that may lose an interaction before it is refused.
+INSEPARABLE <- 0.02
 # One percentile interval needs thousands of samples. With tens of thousands of people a thousand
 # are plenty, and more would take minutes.
 boot_samples <- function(n, heavy = n > 20000L) {
@@ -155,14 +157,14 @@ route_values <- function(slopes, all_routes) {
 }
 
 # Percentile bootstrap: people are drawn with replacement and every equation is estimated again.
-# Only sums of products are needed, so all samples come from one matrix of products.
-boot_routes <- function(Z, k, serial, all_routes) {
+# Only sums of products are needed, so all samples come from one matrix of products. `each` turns the
+# cross-products of one sample into its values, or gives NULL for a sample that has none.
+boot_products <- function(Z, each) {
   n <- nrow(Z)
   q <- ncol(Z)
   samples <- boot_samples(n)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   # Centred columns of equal size keep the sums accurate. The products are turned back at the end.
-  spread <- c(1, apply(Z[, -1L, drop = FALSE], 2L, sd))
   Z[, -1L] <- scale(Z[, -1L, drop = FALSE])
   pairs <- which(upper.tri(diag(q), diag = TRUE), arr.ind = TRUE)
   products <- Z[, pairs[, 1L], drop = FALSE] * Z[, pairs[, 2L], drop = FALSE]
@@ -178,17 +180,28 @@ boot_routes <- function(Z, k, serial, all_routes) {
       S <- matrix(0, q, q)
       S[pairs] <- sums[, i]
       S[pairs[, 2:1]] <- sums[, i]
-      slopes <- path_slopes(S, k, serial)
-      if (!is.null(slopes)) found[[done + i]] <- route_values(slopes, all_routes)
+      values <- each(S)
+      if (!is.null(values)) found[[done + i]] <- values
     }
     done <- done + m
   }
-  # The spreads of the mediators cancel along a route.
-  values <- do.call(rbind, found) * spread[[q]] / spread[[q - k - 1L]]
+  values <- do.call(rbind, found)
   list(values = values, samples = samples, dropped = samples - NROW(values))
 }
 
+boot_routes <- function(Z, k, serial, all_routes) {
+  q <- ncol(Z)
+  boot <- boot_products(Z, function(S) {
+    slopes <- path_slopes(S, k, serial)
+    if (!is.null(slopes)) route_values(slopes, all_routes)
+  })
+  # The spreads of the mediators cancel along a route.
+  if (!is.null(boot$values)) boot$values <- boot$values * sd(Z[, q]) / sd(Z[, q - k - 1L])
+  boot
+}
+
 mediation <- function(data) {
+  if (length(opts$moderator) > 0L) return(moderated_mediation(data))
   y <- opts$outcome
   x <- opts$focal
   ms <- opts$mediators
@@ -257,6 +270,26 @@ mediation <- function(data) {
   warn_about_sample(full)
 }
 
+# Where to look at the moderator: at each of its groups, or at a low, a middle and a high value.
+moderator_places <- function(seen, key, grouped) {
+  if (grouped) {
+    values <- sort(unique(seen))
+    return(list(values = values, rows = level_ref(key, values)))
+  }
+  values <- quantile(seen, c(0.16, 0.5, 0.84), type = 6, names = FALSE)
+  rows <- c("p16", "p50", "p84")
+  if (!is.null(opts$around_mean)) {
+    # A place that nobody reaches would be a guess, so the lowest or highest person stands for it.
+    around <- mean(seen) + c(-1, 0, 1) * sd(seen)
+    values <- pmin(pmax(around, min(seen)), max(seen))
+    rows <- c("mean_less_sd", "at_mean", "mean_plus_sd")
+    if (any(values != around)) note("moderator_end")
+  }
+  # A moderator with few answers may have the same value at two of them.
+  keep <- !duplicated(signif(values, 12L))
+  list(values = values[keep], rows = rows[keep])
+}
+
 moderation <- function(data) {
   y <- opts$outcome
   x <- opts$focal
@@ -300,24 +333,9 @@ moderation <- function(data) {
   }
   slope_at <- function(v) estimate(fit, setNames(c(1, at_value(v)), c(xk, colnames(XW))))
 
-  if (grouped) {
-    values <- levels_of_w
-    rows <- level_ref(w, values)
-  } else {
-    values <- quantile(data[[w]], c(0.16, 0.5, 0.84), type = 6, names = FALSE)
-    rows <- c("p16", "p50", "p84")
-    if (!is.null(opts$around_mean)) {
-      # A place that nobody reaches would be a guess, so the lowest or highest person stands for it.
-      around <- mean(data[[w]]) + c(-1, 0, 1) * sd(data[[w]])
-      values <- pmin(pmax(around, min(data[[w]])), max(data[[w]]))
-      rows <- c("mean_less_sd", "at_mean", "mean_plus_sd")
-      if (any(values != around)) note("moderator_end")
-    }
-    # A moderator with few answers may have the same value at two of them.
-    keep <- !duplicated(signif(values, 12L))
-    values <- values[keep]
-    rows <- rows[keep]
-  }
+  places <- moderator_places(data[[w]], w, grouped)
+  values <- places$values
+  rows <- places$rows
   # Where the lines of the picture start and end.
   x_ends <- quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
   if (!is.null(opts$around_mean)) x_ends <- pmin(pmax(mean(X) + c(-1, 1) * sd(X), min(X)), max(X))
