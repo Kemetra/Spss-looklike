@@ -18,7 +18,7 @@ import shell
 from data_analysis import DESKTOP, ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14521, 14522
+BRIDGE, UI = 14919, 14920
 
 
 def made_up_file(folder):

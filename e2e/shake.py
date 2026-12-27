@@ -15,7 +15,7 @@ import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14551, 14552
+BRIDGE, UI = 14917, 14918
 TITLE = "النتيجة مع اختيارات أخرى"
 
 

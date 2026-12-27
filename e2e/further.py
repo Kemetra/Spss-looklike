@@ -15,7 +15,7 @@ import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14535, 14536
+BRIDGE, UI = 14905, 14906
 CHECKS = ROOT / "src-tauri/resources/checks"
 
 

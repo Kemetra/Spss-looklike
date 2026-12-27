@@ -23,7 +23,7 @@ scores
 summary(lm(`الدرجة` ~ hours, scores))
 plot(scores$hours, scores$`الدرجة`)
 """
-BRIDGE, UI = 14493, 14494
+BRIDGE, UI = 14911, 14912
 
 
 def main():

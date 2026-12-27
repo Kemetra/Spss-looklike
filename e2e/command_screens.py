@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from data_analysis import ROOT, SHOTS, wait
 
-BRIDGE, UI = 14497, 14498
+BRIDGE, UI = 14901, 14902
 
 
 def main():
