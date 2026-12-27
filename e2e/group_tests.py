@@ -57,6 +57,7 @@ def main():
             # 1. Three groups: averages with Scheffé, then ranks.
             shell.example(page, "هل يختلف الرضا بين السنوات الدراسية؟")
             settled()
+            shell.choices(page)
             page.get_by_label("اعرض مقارنات شيفيه أيضًا").check()
             settled()
             heading("المقارنات البعدية، شيفيه (Multiple Comparisons: Scheffé)")

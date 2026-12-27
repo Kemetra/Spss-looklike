@@ -23,6 +23,15 @@ def pick(page, kind):
     """Opens one analysis by its id, such as compare_groups."""
     analyses(page)
     page.locator(f'.cat-entry[data-kind="{kind}"]').click()
+    choices(page)
+
+
+def choices(page):
+    """The other choices of an analysis. Where the question stands as a sentence, they are folded until they are asked for."""
+    page.locator(".an-form").wait_for(state="attached")
+    fold = page.locator(".question-choices[aria-expanded=false]")
+    if fold.count():
+        fold.click()
     page.locator(".an-form").wait_for()
 
 
@@ -31,6 +40,7 @@ def choose(page, name):
     page.locator(".find input").fill(name)
     page.locator(".find-list [role=option]", has_text=name).first.click()
     page.locator(".an-title", has_text=name).wait_for()
+    choices(page)
 
 
 def example(page, question):
@@ -81,7 +91,7 @@ def alone(page, press, back):
     assert abs(box["width"] - page.viewport_size["width"]) < 2 and box["height"] > 400, box
     page.get_by_role("button", name=back, exact=True).wait_for()
     page.keyboard.press("Escape")
-    page.locator(".pane-setup, .pane-strip").first.wait_for()
+    page.locator(".pane-setup:visible, .pane-strip, .pane-top:visible").first.wait_for()
 
 
 def part(page, which):
