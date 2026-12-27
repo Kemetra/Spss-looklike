@@ -178,7 +178,7 @@ function personAt(page) {
   const fresh = (await me.ask("load_outputs_draft")).items[0].result;
   need(fresh.ranAt !== old.items[0].result.ranAt, "The new version did not calculate anything");
   const [was, is] = [numbers(old.items[0].result), numbers(fresh)];
-  const other = [...was].filter(([name, value]) => !(is.get(name) === value || Math.abs(is.get(name) - value) < 1e-9));
+  const other = [...was].filter(([name, value]) => !(is.get(name) === value || (typeof value === "number" && typeof is.get(name) === "number" && Math.abs(is.get(name) - value) < 1e-9)));
   need(was.size >= 10 && other.length === 0, `Of ${was.size} numbers these are gone or differ: ${other.map(([name, value]) => `${name} ${value} → ${is.get(name)}`).join(", ")}`);
   await me.shot("6-calculated-again");
   say(`calculated again: the same ${was.size} numbers`);

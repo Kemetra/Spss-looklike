@@ -25,14 +25,14 @@ FONTS = ["src-tauri/resources/drawing_fonts/FONT-LICENSE.txt", "src-tauri/resour
 # For parts that name a licence without bringing its text. The first one that a part offers is taken.
 TEXTS = {
     "Apache-2.0": (ROOT / "LICENSE").read_text(encoding="utf-8").strip(),
-    "MIT": """Copyright (c) AUTHORS
+    "MIT": """Copyright (c) {authors}
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""",
-    "0BSD": "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE.",
+    "0BSD": "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
     "MPL-2.0": "Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/. The source of these parts, which are used unchanged, is at the address in the list above.",
 }
 
@@ -56,21 +56,21 @@ def is_fine(licence: str) -> bool:
         return False
 
 
-def texts(folder: Path) -> list[str]:
-    """Also from the folders inside: a font or a table that a crate holds has a licence of its own beside it."""
-    files = []
+def texts(folder: Path) -> tuple[list[str], list[str]]:
+    """The part's own texts, and those from the folders inside: a font that a crate holds has a licence of its own."""
+    files: list[Path] = []
     for place, inside, names in os.walk(folder):
         inside[:] = [d for d in inside if d not in {"node_modules", "tests", "test", "examples", "benches", "fuzz", "target"}]
         files += [Path(place) / n for n in names if re.match(r"(un)?licen[sc]e|copying|copyright|notice", n, re.I) and not re.search(r"\.(rs|js|ts|json|py|c|h)$", n, re.I)]
-    files.sort()
-    return [f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip() for f in files]
+    read = [(f.parent == folder, f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()) for f in sorted(files)]
+    return [text for own, text in read if own], [text for own, text in read if not own]
 
 
 def standard(licence: str, authors: list[str]) -> str | None:
     """The text for a part that names its licence and does not bring it along."""
     for name, text in TEXTS.items():
-        if re.search(rf"(^|\W){re.escape(name)}(\W|$)", licence) and " AND " not in licence:
-            return f"These parts name the licence {name} and bring no text of it. This is its text.\n\n" + text.replace("AUTHORS", ", ".join(filter(None, authors)) or "the authors")
+        if name in re.findall(r"[\w.\-+]+", licence) and " AND " not in licence:
+            return f"These parts name the licence {name} and bring no text of it. This is its text.\n\n" + text.replace("{authors}", ", ".join(filter(None, authors)) or "the authors")
     return None
 
 
@@ -90,13 +90,14 @@ def crates() -> list[tuple]:
             if not writes_code and any(k["kind"] is None for k in dep["dep_kinds"]):
                 waiting.append(dep["pkg"])
     ours = {p for p in inside if package[p]["source"] is None}
-    return [(p["name"], p["version"], p["license"] or "", p["repository"] or f"https://crates.io/crates/{p['name']}", texts(Path(p["manifest_path"]).parent), p["authors"]) for p in (package[i] for i in inside - ours)]
+    return [(p["name"], p["version"], p["license"] or "", p["repository"] or f"https://crates.io/crates/{p['name']}", *texts(Path(p["manifest_path"]).parent), p["authors"]) for p in (package[i] for i in inside - ours)]
 
 
 def packages() -> list[tuple]:
     said = subprocess.run([shutil.which("pnpm"), "licenses", "list", "--prod", "--json"], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8")
     found = [one for group in json.loads(said.stdout).values() for one in group]
-    return [(p["name"], ", ".join(p["versions"]), p["license"], f"https://www.npmjs.com/package/{p['name']}", [t for place in p["paths"] for t in texts(Path(place))], [p.get("author") or ""]) for p in found]
+    read = [[texts(Path(place)) for place in p["paths"]] for p in found]
+    return [(p["name"], ", ".join(p["versions"]), p["license"], f"https://www.npmjs.com/package/{p['name']}", [t for own, _ in places for t in own], [t for _, inner in places for t in inner], [p.get("author") or ""]) for p, places in zip(found, read)]
 
 
 def main() -> None:
@@ -109,10 +110,10 @@ def main() -> None:
         sys.exit("Look at these licences, and add them to FINE only when the app may hold such a part:\n" + "\n".join(unclear))
     # The same text stands in many crates. It is written once, with the names of all of them.
     users: dict[str, list[str]] = {}
-    beside = {place: found for *_, place, found, _ in everything if found}
-    for name, version, licence, place, found, authors in everything:
-        # A crate without the text mostly has a sister from the same source that brings it.
-        for text in found or beside.get(place) or [standard(licence, authors) or sys.exit(f"{name} {version} brings no text of its licence, {licence}. Add the text to TEXTS")]:
+    beside = {(place, licence): own for _, _, licence, place, own, *_ in everything if own}
+    for name, version, licence, place, own, inner, authors in everything:
+        # A crate without the text mostly has a sister from the same source, under the same licence, that brings it.
+        for text in (own or beside.get((place, licence)) or [standard(licence, authors) or sys.exit(f"{name} {version} brings no text of its licence, {licence}. Add the text to TEXTS")]) + inner:
             users.setdefault(text, []).append(f"{name} {version}")
     out = HEAD
     for title, group in groups.items():
