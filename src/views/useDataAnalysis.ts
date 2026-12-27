@@ -41,6 +41,7 @@ import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
 import { ofRun } from "./repeat";
 import { applyEach, replay, type Decided } from "./replay";
+import { isStopped, useStopper } from "./stopping";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
@@ -141,6 +142,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
+  const { begin, stop } = useStopper();
+  /** What the person stopped last, until something else is asked for. */
+  const [stopped, setStopped] = useState<typeof busy>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
   const [saved, setSaved] = useState<boolean | string[]>(false);
   /** An AI draft that the person chose to put in the Word file. */
@@ -226,6 +230,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples } : start)), ...patch }));
     setAiDraft(null);
     setError(null);
+    setStopped(null);
     setFailed(null);
     setSaved(false);
   };
@@ -234,12 +239,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const asked = keyOf(request)!;
     const mine = round.current;
     const back = keepPlace();
+    const name = begin();
     setBusy("run");
     setError(null);
+    setStopped(null);
     setAiDraft(null);
     setSaved(false);
     try {
-      const raw = await api.runDataAnalysis(request);
+      const raw = await api.runDataAnalysis(request, name);
       if (mine !== round.current) return;
       const result = naming.current(raw);
       setShown({ key: asked, result });
@@ -248,6 +255,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (work) sink.current?.onStep?.("run", work, { request, result });
       sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
+      if (isStopped(e)) {
+        setStopped("run");
+        // An automatic update waits for the next change, also when the choices changed since.
+        return setFailed(latestKey.current);
+      }
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
       setFailed(asked);
@@ -256,7 +268,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setBusy(null);
       back();
     }
-  }, []);
+  }, [begin]);
 
   const request = form?.request ?? null;
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
@@ -272,17 +284,20 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const mine = round.current;
     const work = snapshot();
     const settle = (outcome: Partial<FollowUp>) => setFollowUps((all) => ({ ...all, [kind]: { about: key, key: asked, result: null, error: null, ...outcome } }));
+    const name = begin();
     setBusy(kind);
+    setStopped(null);
     setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
     try {
-      const raw = await api.runDataAnalysis(wanted);
+      const raw = await api.runDataAnalysis(wanted, name);
       const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return false;
       settle({ result });
       sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null, ...(shake && { shake }) } });
       return true;
     } catch (error) {
-      if (mine === round.current) settle({ error });
+      if (isStopped(error)) setStopped(kind);
+      else if (mine === round.current) settle({ error });
       return false;
     } finally {
       setBusy(null);
@@ -300,16 +315,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const compareWithout = async (rows: number[]) => {
     if (!main || !key || !fresh) return;
     const mine = round.current;
+    const name = begin();
     setBusy("without");
+    setStopped(null);
     setApart(null);
     try {
-      const raw = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
+      const raw = await api.runDataAnalysis({ ...main.request, leaveOut: rows }, name);
       const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return;
       setApart({ main, about: key, result, error: null });
       sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
     } catch (error) {
-      if (mine === round.current) setApart({ main, about: key, result: null, error });
+      if (isStopped(error)) setStopped("without");
+      else if (mine === round.current) setApart({ main, about: key, result: null, error });
     } finally {
       setBusy(null);
     }
@@ -318,16 +336,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const runGroups = async (column: string, texts: string[], onDone: (text: string, error: unknown) => void) => {
     if (!request) return;
     const [mine, work] = [round.current, snapshot()];
+    const name = begin();
     setBusy("groups");
+    setStopped(null);
     try {
       for (const text of texts) {
         const wanted: DataAnalysisRequest = { ...request, only: { column, text, groups: texts.length } };
         try {
-          const result = named(await api.runDataAnalysis(wanted));
+          const result = named(await api.runDataAnalysis(wanted, name));
           if (mine !== round.current) return;
           sink.current?.onResult(result, "beside", work && { work, ...ofRun(wanted, result), followUp: null });
           onDone(text, null);
         } catch (error) {
+          if (isStopped(error)) return setStopped("groups");
           if (mine !== round.current) return;
           onDone(text, error);
         }
@@ -340,15 +361,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const analysePublished = async (request: PublishedRequest) => {
     const mine = typed.current;
+    const name = begin();
     setBusy("published");
+    setStopped(null);
     setPublishedError(null);
     try {
-      const result = await api.analysePublished(request);
+      const result = await api.analysePublished(request, name);
       if (mine !== typed.current) return;
       setPublishedResult(result);
       // No file stands behind typed numbers.
       sink.current?.onResult(result, "beside", null);
     } catch (e) {
+      if (isStopped(e)) return setStopped("published");
       if (mine !== typed.current) return;
       setPublishedResult(null);
       setPublishedError(e);
@@ -636,6 +660,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (!data || !source) return;
     // Another file, or no file, was opened while R worked.
     const left = () => open.current.file !== file;
+    const name = begin();
     setBusy("run");
     try {
       for (const [place, step] of steps.entries()) {
@@ -644,7 +669,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
         if (!wanted) continue;
         on.start(place);
         try {
-          const raw = await api.runDataAnalysis(wanted);
+          const raw = await api.runDataAnalysis(wanted, name);
           if (left()) break;
           const result = named(raw);
           const work = sessionOf(data, source, step, preparation, true, autoUpdate);
@@ -653,6 +678,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
           on.end(place, { itemId: typeof entry === "string" ? entry : null });
         } catch (error) {
           on.end(place, { error });
+          if (isStopped(error)) break;
         }
       }
     } finally {
@@ -863,7 +889,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     data,
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
-    source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
+    source, look, form, choices, change, error, setError, busy, setBusy, stop, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
@@ -875,6 +901,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setPublished: (next: PublishedDraft) => {
       typed.current += 1;
       setPublished(next);
+      setStopped(null);
       setPublishedResult(null);
       setPublishedError(null);
     },

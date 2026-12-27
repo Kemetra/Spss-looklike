@@ -29,3 +29,10 @@
 .vv-clock {
   font-variant-numeric: tabular-nums;
 }
+
+/* The question of the examiner, as it would be said. */
+.vv-question {
+  font-family: var(--font-say);
+  font-size: calc(1.6rem * var(--say-scale));
+  font-weight: 600;
+}

@@ -99,6 +99,7 @@ import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -368,6 +369,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {explainError(error, locale)}
     </p>
   );
+  const { stopped } = session;
+  /** R works on something that belongs to this page. */
+  const calculating = busy !== null && busy !== "open" && busy !== "prepare" && busy !== "save" && busy !== "published";
   /** The names of the example's constructs, in the language of the page. */
   const named = (example: Choices): Choices => ({ ...example, constructs: example.constructs.map((c, i) => ({ ...c, name: t.sample.constructs[i] })) });
   const offering = offer !== null && !data && !look;
@@ -812,8 +816,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <div className="an-answer">
             <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
             {rSetup}
+            {calculating && <StopCalculation onStop={session.stop} atOnce={!report} />}
+            {stopped !== null && stopped !== "published" && <StoppedNote text={stopped === "groups" ? t.stoppedGroups : undefined} />}
 
-            {!report && error === null && (busy === "run" ? <p className="an-empty">{t.running}</p> : <BeforeResult kind={kind} asked={inQuestion} />)}
+            {!report && error === null && busy !== "run" && <BeforeResult kind={kind} asked={inQuestion} />}
             {report && result && (
               <ResultWorkspace<ToolTab>
                 report={report}

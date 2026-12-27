@@ -4,6 +4,7 @@ import type { PlanResult, SamplePlan, Scale } from "../types/planning";
 import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type Study, type Tested, NO_STUDY } from "./planning";
 import { NO_CHOICE_DRAFT, makeSets, readChoiceDraft, readChoiceForm, type ChoiceDraft, type ChoiceForm } from "./choiceQuestions";
 import { readLibrary } from "./scales";
+import { isStopped, useStopper } from "./stopping";
 
 const SAVE_DELAY = 400;
 export type PlanTab = "scales" | "sample" | "rehearsal" | "choices" | "responses";
@@ -20,6 +21,8 @@ export function usePlanning() {
   const [rehearsed, setRehearsed] = useState<{ study: Study; tested: Tested[]; result: PlanResult } | null>(null);
   const [busy, setBusy] = useState<"sample" | "rehearsal" | null>(null);
   const [failed, setFailed] = useState<{ on: "sample" | "rehearsal"; error: unknown } | null>(null);
+  const { begin, stop } = useStopper();
+  const [stopped, setStopped] = useState<"sample" | "rehearsal" | null>(null);
   const [choice, setChoice] = useState<ChoiceDraft | null>(null);
   /** There are not so many different questions with these parts. */
   const [noRoom, setNoRoom] = useState(false);
@@ -57,10 +60,12 @@ export function usePlanning() {
     setSampleForm((now) => ({ ...now, ...patch }));
     setSampled(null);
     setFailed(null);
+    setStopped(null);
   };
   const setStudy = (next: Study) => {
     setStudyState(next);
     setFailed(null);
+    setStopped(null);
   };
 
   const loaded = useRef<Study | null>(null);
@@ -102,11 +107,14 @@ export function usePlanning() {
   const calculate = async () => {
     const { plan } = readSample(sample);
     if (!plan) return;
+    const run = begin();
     setBusy("sample");
+    setStopped(null);
     setFailed(null);
     try {
-      setSampled({ plan, result: await api.planSampleSize(plan) });
+      setSampled({ plan, result: await api.planSampleSize(plan, run) });
     } catch (e) {
+      if (isStopped(e)) return setStopped("sample");
       setFailed({ on: "sample", error: e });
     } finally {
       setBusy(null);
@@ -118,11 +126,14 @@ export function usePlanning() {
     if (!study) return;
     const { plan, ...rest } = readRehearsal(study, (seed.current += 1));
     if (!plan || !("tested" in rest)) return;
+    const run = begin();
     setBusy("rehearsal");
+    setStopped(null);
     setFailed(null);
     try {
-      setRehearsed({ study, tested: rest.tested, result: await api.rehearseStudy(plan) });
+      setRehearsed({ study, tested: rest.tested, result: await api.rehearseStudy(plan, run) });
     } catch (e) {
+      if (isStopped(e)) return setStopped("rehearsal");
       setFailed({ on: "rehearsal", error: e });
       setRehearsed(null);
     } finally {
@@ -130,7 +141,7 @@ export function usePlanning() {
     }
   };
 
-  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, choice, setChoiceForm, makeChoices, noRoom, busy, failed };
+  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, choice, setChoiceForm, makeChoices, noRoom, busy, stop, stopped, failed };
 }
 
 export type Planning = ReturnType<typeof usePlanning>;
