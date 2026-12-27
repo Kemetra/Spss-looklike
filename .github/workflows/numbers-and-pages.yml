@@ -1,0 +1,65 @@
+name: Numbers and pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The numbers of the app beside those of established R packages. Ubuntu 24.04, because its R is the one compared with.
+  numbers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The comparison finds planted errors
+        run: python3 -m unittest scripts/compare_with_r/test_gate.py
+
+      - uses: ./.github/actions/app
+
+      - name: Install the packages to compare with
+        run: .github/scripts/reference_r.sh "$RUNNER_TEMP/r-libraries"
+
+      - name: Compare one file of every shape
+        env:
+          R_LIBS: ${{ runner.temp }}/r-libraries
+        run: |
+          mkdir -p "$RUNNER_TEMP/compare"
+          python scripts/compare_with_r/compare.py quick "$RUNNER_TEMP/compare"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: comparison
+          path: ${{ runner.temp }}/compare
+          if-no-files-found: ignore
+
+  # A few scripts that go through the app in a browser. All of them run every night (browser-nightly.yml).
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # Shown, but it does not stop a pull request until it has proved steady.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/app
+      - uses: ./.github/actions/pages
+
+      - name: Go through the app
+        run: python e2e/run_all.py --small --keep "$RUNNER_TEMP/pages"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-pictures
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: ignore
+          retention-days: 14
