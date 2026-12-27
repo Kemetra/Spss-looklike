@@ -11,6 +11,8 @@ from what_to_check import ENGINE, EVERYTHING, RULES, choose, scripts  # noqa: E4
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
+# The names that GitHub asks for before a merge into main. A new name here needs a new rule there.
+ANSWERS = {"ci.yml": "CI passed", "numbers-and-pages.yml": "Numbers and pages passed", "windows-installer.yml": "Windows installer passed"}
 
 
 class Examples(unittest.TestCase):
@@ -75,14 +77,32 @@ class Passed(unittest.TestCase):
 class Repository(unittest.TestCase):
     def test_the_answer_of_a_workflow_waits_for_all_its_jobs(self):
         seen = set()
-        for file in WORKFLOWS.glob("*.yml"):
-            text = file.read_text(encoding="utf-8")
-            if "/passed.py" not in text:
-                continue
-            jobs = set(re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n")[1], re.M)) - {"passed", "choose-r"}
-            asked = set(re.search(r"  passed:\n    name: .*\n    needs: \[(.*)\]", text)[1].split(", "))
-            self.assertEqual(asked, jobs, file.name)
-            self.assertNotIn("continue-on-error", text, file.name)
+        for file, name in ANSWERS.items():
+            text = (WORKFLOWS / file).read_text(encoding="utf-8")
+            # Every key of two spaces is a job, however it is written.
+            jobs = {line.split("#")[0].strip().rstrip(":").strip("\"' ") for line in text.split("\njobs:\n")[1].splitlines() if re.match(r"  [^\s#]", line)}
+            jobs -= {"passed", "choose-r"}
+            # Word for word: without always(), or with a way around the script, a failure would look like a success.
+            answer = f"""
+  passed:
+    name: {name}
+    needs: [NEEDS]
+    if: ${{{{ always() }}}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{{{ toJSON(needs) }}}}
+        run: python3 .github/scripts/passed.py
+"""
+            asked = re.search(r"  passed:\n    name: .*\n    needs: \[(.*)\]", text)[1]
+            self.assertTrue(text.endswith(answer.replace("NEEDS]", f"{asked}]")), file)
+            self.assertEqual(set(asked.split(", ")), jobs, file)
+            self.assertNotIn("continue-on-error", text, file)
+            self.assertNotIn("|| true", text, file)
+            # With a filter of its own a workflow would not start, and its answer would never come.
+            self.assertRegex(text, r"\n  pull_request:\n(  #.*\n)*  schedule:\n", file)
             for job in jobs - {"choose"}:
                 block = re.search(rf"^  {job}:\n((?:    .*\n|\n)+)", text, re.M)[1]
                 self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or "needs: build\n" in block, job)
