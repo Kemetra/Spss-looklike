@@ -138,13 +138,17 @@
   list-style: none;
 }
 
-.cs-list > li {
-}
-
 .cs-common {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   column-gap: var(--sp-8);
+}
+
+/* Beside each other, every command has its own name on a line below. */
+.cs-common .cs-command {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 
 .cs-saved {
@@ -161,8 +165,9 @@
   align-items: baseline;
   width: 100%;
   min-height: 44px;
-  padding: var(--sp-2) var(--sp-1);
+  padding: var(--sp-2) 10px;
   border: 0;
+  border-radius: var(--r-md);
   background: none;
   color: var(--text-primary);
   font: inherit;

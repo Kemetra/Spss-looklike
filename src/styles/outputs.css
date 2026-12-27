@@ -73,8 +73,8 @@
 /* The R code of a result, above its tables. */
 .rc-panel {
   padding: var(--sp-4);
-  border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
+  background: var(--surface-subtle);
 }
 
 /* An output file of SPSS */
@@ -103,6 +103,11 @@
   font-weight: 650;
 }
 
+/* The results stand further apart than the tables of the one that is open. */
+.out-list-head ~ div > .outline-item {
+  min-height: 44px;
+}
+
 .outline-item > svg {
   flex: none;
   color: var(--text-muted);
@@ -122,13 +127,15 @@
 
 .out-tools .look-menu > summary {
   min-height: 40px;
-  padding: 7px 14px;
-  border: 1px solid var(--border-button);
+  padding: 8px 14px;
   border-radius: var(--r-md);
   background: var(--button);
-  box-shadow: var(--shadow-control);
   color: var(--text-primary);
   font-size: var(--text-sm);
+}
+
+.out-tools .look-menu > summary:hover {
+  background: var(--button-hover);
 }
 
 .out-tools .look-menu[open] {
