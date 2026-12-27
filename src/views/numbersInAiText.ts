@@ -1,6 +1,6 @@
 import { reasonOf } from "../i18n/thesisWording";
 import { equationsIn, isNumber, QUOTED, type Equation } from "./equations";
-import { ASSUMPTION, checkNumbers, DENIED, groupsIn, KINDS, lists, namesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
+import { ASSUMPTION, checkNumbers, DENIED, groupsIn, idleIn, KINDS, labelledIn, lists, namesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
 import { kindOf, placesOf, type Place } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
 import { isCited, readSentences, type Said } from "./thesisSentences";
@@ -37,7 +37,7 @@ export function ownersIn(text: string, items: AnalysisItem[], locale: "ar" | "en
   const [above, own] = [before, text].map((part) => readSentences([{ text: "Results", level: 1, bold: false, table: false }, ...asWritten(part).split("\n").map((line) => ({ text: line, level: null, bold: false, table: false }))]).map((s) => ({ ...s, heading: "" })));
   // The text goes on in the last paragraph of what stands above it.
   const from = (above.at(-1)?.line ?? 1) - 1;
-  const said = own.map((s) => ({ ...s, line: s.line + from }));
+  const said = own.map((s): Said => ({ ...s, line: s.line + from, around: aroundOf(own, s) }));
   // The assistant was not told the numbers of an earlier time.
   const { remarks } = checkNumbers([...above, ...said], items.map((i) => ({ ...i, earlier: undefined })), new Set(), () => null);
   const wrong = remarks.filter((r) => r.state === "differs" && said.includes(r.said));
@@ -49,6 +49,15 @@ export function ownersIn(text: string, items: AnalysisItem[], locale: "ar" | "en
     return strays(s, [...above, ...said.slice(0, i)], mine.join(), wrong.some((r) => r.said === s));
   });
   return { wrong: wrong.map((r) => ({ said: r.about.said, reason: reasonOf(r.state, r.about, true, locale) })), open: open.filter((o, i) => !open.slice(0, i).some((x) => x.said === o.said)) };
+}
+
+/** "Commitment" or "**Effects on commitment:**" above "- Trust: B = 0.48", and "It predicts commitment." behind it. */
+function aroundOf(all: Said[], said: Said): string[] {
+  const next = all[all.indexOf(said) + 1];
+  const goesOn = next && !/\d/.test(next.read) && /^(?:it|this)\s|^و?(?:هو|هي|هذا|هذه)\s/.test(next.read) ? [next.read] : [];
+  const above = [...new Set(all.map((s) => s.line))].filter((l) => l < said.line).reverse().map((l) => all.filter((s) => s.line === l));
+  const label = above.find(([first]) => !/^\s*(?:[-•*–]|\d+[.)])\s/.test(first.text));
+  return [...goesOn, ...(label?.length === 1 && !/\d|[.!?؟]$/.test(label[0].read) ? [label[0].read] : [])];
 }
 
 /* The line of a table that a number stands in */
@@ -64,8 +73,12 @@ interface Cell {
   ways: Set<string>[];
   /** What these act on, which a text may leave out. */
   target: Set<string>;
-  /** The same, or what a whole model explains. */
+  /** The same, or what a whole model explains, or the end of a way through another column. */
   aim: Set<string>;
+  /** What other lines of the result act on, without the columns that act on the same as this one. */
+  rivals: Set<string>;
+  /** What the same names act on in other lines. */
+  others: Set<string>;
   /** Names that may stand beside it and change nothing. */
   neutral: Set<string>;
   /** What the whole analysis is about, which a text need not say again. */
@@ -85,6 +98,7 @@ const isOfChecks = (read: string) => ASSUMPTION.test(read) || /varianc|spheric|a
 const isOfModel = (table: string) => table === "model_fit" || table.endsWith("_r2");
 const isP = (key: string) => /^p(?:_|$)/.test(key);
 const isWithin = (some: Iterable<string>, all: ReadonlySet<string>) => [...some].every((x) => all.has(x));
+const isAny = (some: ReadonlySet<string>, of: ReadonlySet<string>) => [...some].some((x) => of.has(x));
 const isSame = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && isWithin(a, b);
 const without = (some: ReadonlySet<string>, others: ReadonlySet<string>) => new Set([...some].filter((x) => !others.has(x)));
 
@@ -112,13 +126,23 @@ function cellsOf(item: AnalysisItem, { id }: Names): Cell[] {
     });
   });
   const apart = lines.filter((l) => l.isTest && l.row.label.names.length > 0).flatMap((l) => l.ways);
+  const keyOf = (names: Set<string>) => [...names].sort().join("|");
+  /** What the same names act on in all lines, and which names act on the same. */
+  const [aimsOf, actorsOf] = [new Map<string, Set<string>>(), new Map<string, Set<string>>()];
+  for (const { ways, target } of lines) {
+    aimsOf.set(keyOf(ways[0]), new Set([...(aimsOf.get(keyOf(ways[0])) ?? []), ...target]));
+    actorsOf.set(keyOf(target), new Set([...(actorsOf.get(keyOf(target)) ?? []), ...ways.flatMap((w) => [...w])]));
+  }
+  const targets = new Set(lines.flatMap((l) => [...l.target]));
+  const rivalsOf = new Map([...actorsOf].map(([key, actors]) => [key, without(targets, actors)]));
   return lines.flatMap(({ t, row, ways, target, ...rest }) =>
     row.cells.flatMap((value, c): Cell[] => {
       if (typeof value !== "number") return [];
       const { key, names } = t.columns[c];
       const all = key === "w_value" ? [ids([r.model?.moderator])] : ways.map((w) => new Set([...w, ...names.map(id)]));
+      const rivals = rivalsOf.get(keyOf(target))!;
       const onto = all.some((w) => isWithin(target, w)) ? new Set<string>() : target;
-      return [{ ...rest, value, ofP: isP(key), isEnd: /_(?:low|high)$/.test(key), outer: rest.kind === "indirect" ? ids([row.label.names[0], row.label.names.at(-1)]) : new Set(), ways: all, target: onto, aim: isOfModel(t.id) ? ways[0] : onto, neutral: new Set([...ids([r.group, r.second, all[0].size > 1 ? r.model?.moderator : null]), ...levels]), known: ids([r.outcome, r.model?.focal, ...(rest.kind === "indirect" && r.model?.mediators?.length === 1 ? r.model.mediators : [])]), apart }];
+      return [{ ...rest, value, ofP: isP(key), isEnd: /_(?:low|high)$/.test(key), outer: rest.kind === "indirect" ? ids([row.label.names[0], row.label.names.at(-1)]) : new Set(), ways: all, target: onto, aim: isOfModel(t.id) ? ways[0] : rest.kind === "indirect" ? ids([row.label.names.at(-1)]) : onto, rivals, others: aimsOf.get(keyOf(ways[0]))!, neutral: new Set([...ids([r.group, r.second, all[0].size > 1 ? r.model?.moderator : null]), ...levels]), known: ids([r.outcome, r.model?.focal, ...(rest.kind === "indirect" && r.model?.mediators?.length === 1 ? r.model.mediators : [])]), apart }];
     }),
   );
 }
@@ -167,17 +191,23 @@ interface Beside {
   kinds: Place["kind"][];
   /** What stands beside the number itself, or beside the one that it goes on from. */
   beside: Near;
+  /** Names of the sentence that no number is told of. */
+  idle: Set<string>;
+  /** What a label or the next sentence names as acted upon. */
+  labelled: Set<string>;
 }
 /** Whether the number of this cell can be said of these names. */
 /** "… who did not differ from each other": a pair without the group that the sentence began with. */
 const EACH_OTHER = /\b(?:each other|one another|(?:these|those|the (?:other|latter|former|last|first|remaining)) two|two others)\b|بعضهما|بينهما|الاخيرتين|الاخيرين|الاخريين|الاخرين/;
-function isSaidOf(cell: Cell, { near, all, read, kinds, beside }: Beside): boolean {
+function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled }: Beside): boolean {
   if (cell.kind === "check" && !isOfChecks(read)) return false;
   if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
   if (kinds.length === 0 && cell.kind === "indirect" && !ROUTES.test(read)) return false;
   // "Commitment had an effect on trust" is not the effect of trust on commitment, and "trust (B = 0.48) predicted workload" is another one.
-  const isAny = (names: Set<string>, of: Set<string>) => [...names].some((n) => of.has(n));
   if (isAny(beside.by, cell.target) || isAny(beside.through, cell.outer) || (cell.aim.size > 0 && beside.goal.size > 0 && !isAny(beside.goal, cell.aim))) return false;
+  if (cell.ways[0].size > 0 && cell.ways.every((w) => isWithin(w, beside.excluded))) return false;
+  // "Leadership (B = 0.18) shows that performance can be predicted", with the effect on another outcome.
+  if (cell.aim.size > 0 && !isAny(idle, cell.aim) && (isAny(labelled, cell.others) || (!isAny(all, cell.aim) && isAny(idle, cell.rivals)))) return false;
   const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
   if (!told) return !cell.isOneOfMany;
   const own = without(told, cell.target);
@@ -216,12 +246,15 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const words = readNames(read, all, names);
     return { equations, bare, all, words, ids: new Set(words.mentions.filter((m) => m.strength !== "loose").map((m) => m.id)) };
   });
-  return ({ read }, above, open, isWrong) => {
+  return (said, above, open, isWrong) => {
+    const { read } = said;
     const { equations, bare, all, words, ids } = readAll(read);
     const doubted = new Set<Read>(equations.filter((e) => open.includes(e.text)));
     const asked: Read[] = isWrong ? [...doubted] : all.filter((e) => doubted.has(e) || bare.includes(e));
     if (asked.length === 0) return [];
     const groups = lists(groupsIn(read, all, words), (e, n) => cellsWith(e).some((c) => c.target.has(n) || (c.ways[0].size > 1 && c.ways[0].has(n))), (e, n) => cellsWith(e).some((c) => c.ways.some((w) => w.has(n))));
+    const namesOf = (text: string) => readAll(text).words;
+    const [idle, labelled] = [idleIn(said, words, groups, namesOf), labelledIn(said, namesOf)];
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), read: s.read }));
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
@@ -245,7 +278,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
         const near = [...groups.slice(0, at + 1).reverse().map((g) => g.near.names), ids, ...earlier.map((s) => s.ids)].filter((n) => n.size > 0);
         // "The VIF was 1.04 for both trust and workload."
         if (near.length > 0 && near[0].size > 1 && [...near[0]].every((n) => mine.some((c) => c.ways.some((w) => w.size === 1 && w.has(n))))) return false;
-        return !mine.some((c) => isSaidOf(c, { near, all: new Set([...ids, ...earlier.flatMap((s) => [...s.ids])]), read: topic, kinds: [REST.exec(read.slice(e.to))?.[0] ?? "", groups[at].before, topic].map(kindsIn).find((k) => k.length > 0) ?? [], beside }));
+        return !mine.some((c) => isSaidOf(c, { near, all: new Set([...ids, ...earlier.flatMap((s) => [...s.ids])]), read: topic, kinds: [REST.exec(read.slice(e.to))?.[0] ?? "", groups[at].before, topic].map(kindsIn).find((k) => k.length > 0) ?? [], beside, idle, labelled }));
       })
       .map((e) => {
         const owners = new Map(cellsWith(e).filter((c) => c.ways[0].size > 0).map((c) => [[...c.ways[0]].sort().join("|"), c]));

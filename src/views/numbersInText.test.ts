@@ -192,6 +192,11 @@ describe("groups with ordinary names", () => {
   it("takes the class of the next average for no aim of the first", () => {
     expect(say("anova", CLASSES, "The mean recall score was 3.24 in class A, 3.32 in class B and 3.82 in class C.")).toEqual({ fits: 1, states: [] });
   });
+  it("takes a group without something for no aside", () => {
+    expect(say("anova", { First: "Without support" }, "Without support, the mean was lowest, M = 3.24.")).toEqual({ fits: 1, states: [] });
+    const TRAINED = { First: "No training", Second: "Short training", Third: "Long training", "Study year": "Training", "Mean satisfaction": "Skill" };
+    expect(say("anova", TRAINED, "The group with long training, the group with short training and the group without training had means of 3.24, 3.32 and 3.82, respectively.").states).toEqual(["differs", "unknown"]);
+  });
   it("does not take the letter of a statistic for a name", () => {
     expect(say("regression", INTAKE, "The B for vitamin C intake was large, B = 0.476.")).toEqual({ fits: 1, states: [] });
     expect(say("regression", INTAKE, "Vitamin C intake at 37 °C had an effect, B = 0.476.")).toEqual({ fits: 1, states: [] });

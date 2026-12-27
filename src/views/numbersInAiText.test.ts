@@ -89,9 +89,50 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust (B = 0.475) predicted workload and commitment."],
     ["mediation", "Trust came first (B = 0.182), and in the next model workload (B = 0.137) predicted commitment."],
     ["mediation", "كان معامل الثقة (ب = 0.475) وعبء العمل معروفا."],
+    ["mediation", "Trust (B = 0.475, p < .001) mattered more than workload."],
+    ["mediation", "Trust had the larger effect (B = 0.475). Workload was not significant."],
+    ["mediation", "Trust was significant (B = 0.475), unlike workload."],
+    ["mediation", "### Workload\n\nTrust was significant (B = 0.182)."],
+    ["mediation", "Trust was significant (B = 0.182). It predicts workload."],
+    ["mediation", "- Trust: B = 0.475\n- Workload: B = 0.137"],
+    ["mediation", "Workload\nTrust: B = 0.182, p = .027"],
+    ["mediation", "### Effects on commitment\n\n- **Trust**: B = 0.475, p < .001"],
+    ["mediation", "كانت الثقة دالة (ب = 0.475)، بخلاف عبء العمل."],
+    ["mediation", "Trust (B = 0.182) came first; workload then predicted commitment."],
+    ["mediation", "Trust was significant (B = 0.182); workload predicted commitment."],
+    ["mediation", "There was a difference between trust (B = 0.475) and workload (B = 0.137)."],
+    ["mediation", "Trust had a small coefficient (B = 0.182) compared with that for commitment."],
+    ["mediation", "Trust predicted commitment.\n\nTrust also had a smaller coefficient, B = 0.182."],
+    ["mediation", "Trust was significant (B = 0.182). It also had an effect on commitment (B = 0.475)."],
+    ["mediation", "Trust was significant (B = 0.182). The effect on commitment was tested next."],
+    ["mediation", "Commitment\n- Trust: B = 0.475\n- Workload: B = 0.137\n\nWorkload\n- Trust: B = 0.182"],
+    ["mediation", "Commitment\n- Workload: B = 0.137\n- Trust on workload: B = 0.182"],
+    ["mediation", "### Workload as mediator\n\nThe direct effect of trust was B = 0.475."],
+    ["manova", "Trust did not differ by study year, F(2, 117) = 0.97, but the last outcome did, F(2, 117) = 5.89."],
+    ["manova", "Study year had an effect on one measure, F(2, 117) = 5.89, not on trust."],
+    ["moderation", "Workload did not change the effect of trust (B = -0.011, p = .915)."],
     ["mediation", "The direct effect of trust on commitment was 0.475 (p < .001), and the indirect effect through workload was 0.025, 95% CI [-0.005, 0.073]."],
   ])("may be said of several names, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);
+  });
+  it.each([
+    ["mediation", "Trust was significant (B = 0.182, p = .027). It predicts commitment."],
+    ["mediation", "Commitment (outcome)\n1. Trust: B = 0.182"],
+    ["mediation", "Trust was significant (B = 0.475). It predicts workload."],
+    ["mediation", "Trust was significant (B = 0.475). This means that workload can be predicted from it."],
+    ["mediation", "Commitment\n- Workload: B = 0.137\n- Trust: B = 0.182"],
+    ["mediation", "كانت الثقة دالة (ب = 0.182). وهي تتنبأ بالالتزام."],
+    ["mediation", "الالتزام\n- عبء العمل: ب = 0.137\n- الثقة: ب = 0.182"],
+    ["mediation", "Workload\nTrust: B = 0.475, p < .001"],
+    ["mediation", "### Effects on commitment\n\n- **Trust**: B = 0.182, p = .027"],
+    ["mediation", "### التأثير في الالتزام\n\n- الثقة: ب = 0.182"],
+    ["mediation", "Trust: B = 0.182. This means that commitment can be predicted from it."],
+  ])("is not that of the outcome which stands beside it, in %s: %s", (ids, text) => {
+    expect(readIn(ids, text).open.length).toBeGreaterThan(0);
+  });
+  it("is told with its p where another outcome is named", () => {
+    expect(readIn("mediation", "In the model for workload, trust was significant (B = 0.475, p < .001).").open).toEqual(["B = 0.475", "p < .001"]);
+    expect(readIn("mediation", "Trust (B = 0.475, p < .001) was a strong predictor of workload.").open).toEqual(["B = 0.475", "p < .001"]);
   });
   it("is not the one that is called B", () => {
     const names = { "Mean ease": "Version A rating", "Mean interaction": "Version B rating", "Mean satisfaction": "Intention to buy" };

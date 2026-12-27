@@ -21,6 +21,8 @@ export interface Said {
   under: number;
   /** The place of its paragraph among the lines of the file. */
   line: number;
+  /** In a text of the assistant: the short line above a list, and "It predicts trust." behind the number. */
+  around?: string[];
 }
 
 /** One spelling for the letters that Arabic writers use for one another, no vowel signs, small Latin letters. */
