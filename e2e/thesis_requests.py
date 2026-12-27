@@ -22,7 +22,7 @@ from comments_studies import DIALOGS
 from dark_theme import FAINT
 from data_analysis import ROOT, SHOTS, wait
 
-BRIDGE, UI = 14721, 14722
+BRIDGE, UI = 14933, 14934
 YEARS = "سنوات الخبرة"
 REQUEST = "استبعد من خبرتهم أقل من سنة، وأضف الفروق في المناخ المدرسي حسب المؤهل، وكبّر خط الجداول"
 COMMENT = "احذف فقرة ترك العمل من محور الرضا الوظيفي"

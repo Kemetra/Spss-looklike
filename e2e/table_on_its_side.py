@@ -21,7 +21,7 @@ from data_analysis import ROOT, wait
 from old_spss import welch
 from two_languages import WINDOW
 
-BRIDGE, UI = 14791, 14792
+BRIDGE, UI = 14923, 14924
 ITEMS = ["أشعر بالرضا عن عملي", "أحصل على راتب مناسب", "زملائي يتعاونون معي", "مديري يقدر جهدي"]
 ENGLISH = ["I like my work", "My pay is fair", "My colleagues help me", "My manager values me"]
 

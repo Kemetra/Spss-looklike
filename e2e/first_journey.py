@@ -17,7 +17,7 @@ import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14591, 14592
+BRIDGE, UI = 14903, 14904
 
 
 def main():
