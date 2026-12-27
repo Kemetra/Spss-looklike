@@ -247,6 +247,14 @@ describe("the table of definitions", () => {
       expect(text).toContain("Female");
     }
   });
+  it("calls codes such as 007 what they are, without telling one of them", () => {
+    const answers = Array.from({ length: 30 }, (_, i) => ({ value: i + 1, text: `00${i + 1}`, count: 1 }));
+    const codes = (more: object) => ({ columns: [column("V1", "Code", { kind: "text", codes: "007", answers, ...more })] }) as unknown as DatasetSummary;
+    const said = (more: object) => textsOf(buildDefinitions(codes(more), NO_PREPARATION, "en")).join("|");
+    expect(said({ valid: 30, distinct: 30 })).toContain("A number that differs from person to person");
+    expect(said({ valid: 90, distinct: 30 })).toContain("A code");
+    expect(said({ valid: 30, distinct: 30 }) + said({ valid: 90, distinct: 30 })).not.toContain("007");
+  });
   it("leaves no cell empty where the name in the file says what was asked", () => {
     const mixed = { columns: [data.columns[2], column("V5", "Study year", { distinct: 3, low: 1, high: 3 })] } as unknown as DatasetSummary;
     for (const [locale, rows] of [["en", [["Age", "[Meaning]"], ["The same as the meaning", "Study year"]]], ["ar", [["Age", "[المعنى]"], ["المعنى نفسه", "Study year"]]]] as const) {

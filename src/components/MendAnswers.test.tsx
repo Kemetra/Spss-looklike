@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { DataColumn } from "../types/dataAnalysis";
-import { StrayWords } from "./MendAnswers";
+import { Codes, Mended, StrayWords } from "./MendAnswers";
 
 afterEach(cleanup);
 
@@ -41,4 +41,29 @@ it("asks first about the words that came with new answers, and keeps the numbers
   fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "50" } });
   fireEvent.click(screen.getByRole("button"));
   expect(onMend).toHaveBeenLastCalledWith({ type: "numbers", column: "V1", answers: [{ text: "fifty", value: 50 }, { text: "thirty", value: 30 }, { text: "none", value: null }] });
+});
+
+it("lets a column of codes become numbers, says so, and takes it back", () => {
+  localStorage.setItem("thesis-studio-locale", "en");
+  const column = { key: "V2", name: "mark", codes: "007" } as DataColumn;
+  const onUndo = vi.fn();
+  render(
+    <I18nProvider>
+      <Codes columns={[column]} busy={false} onMend={onMend} />
+    </I18nProvider>,
+  );
+  expect(document.body.textContent).toContain("007");
+  fireEvent.click(screen.getByRole("button", { name: "Use “mark” as numbers" }));
+  const mend = { type: "numbers" as const, column: "V2", answers: [] };
+  expect(onMend).toHaveBeenLastCalledWith(mend);
+  cleanup();
+  render(
+    <I18nProvider>
+      <Mended mends={[mend]} kept={() => false} nameOf={() => "mark"} busy={false} onUndo={onUndo} />
+    </I18nProvider>,
+  );
+  expect(document.querySelector("li")!.textContent).toContain("mark: Its codes became numbers.");
+  fireEvent.click(screen.getByRole("button"));
+  expect(onUndo).toHaveBeenCalledWith(mend);
+  localStorage.removeItem("thesis-studio-locale");
 });

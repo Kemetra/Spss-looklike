@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
+import { isolated } from "../i18n/direction";
 import { fileNowText } from "../i18n/fileNow";
 import { mendsText, quoted, readBeside, shortList } from "../i18n/mends";
 import type { DataCheck, DataColumn, Mend } from "../types/dataAnalysis";
@@ -103,6 +104,29 @@ export const StrayWords: React.FC<{
   );
 };
 
+/** Columns of codes such as 007, which stay words. A mark of 05 or a long amount can be among them, so each has a way to become numbers. */
+export const Codes: React.FC<{ columns: DataColumn[]; busy: boolean; onMend: (mend: Mend) => void }> = ({ columns, busy, onMend }) => {
+  const { locale } = useI18n();
+  const t = mendsText[locale];
+  if (columns.length === 0) return null;
+  return (
+    <div>
+      <h3>{t.codesTitle}</h3>
+      <p className="sheet-meta">{t.codesHint}</p>
+      <ul className="qn-list">
+        {columns.map((c) => (
+          <li key={c.key}>
+            <span>{t.codes(isolated(c.name, locale), isolated(c.codes ?? "", locale))}</span>
+            <button type="button" className="btn btn-sm" disabled={busy} aria-label={t.useColumn(c.name)} onClick={() => onMend({ type: "numbers", column: c.key, answers: [] })}>
+              {t.use}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 /** One answer that was written in several ways: the person chooses the one that stays. */
 export const SameWords: React.FC<{ name: string; found: DataCheck["spellings"][number]; busy: boolean; onMend: (mend: Mend) => void }> = ({ name, found: { column, texts, counts }, busy, onMend }) => {
   const { locale } = useI18n();
@@ -135,6 +159,7 @@ export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; na
   const list = (texts: string[]) => shortList(texts, locale);
   const said = (m: Mend) => {
     if (m.type === "same") return t.became(list(m.texts.filter((x) => x !== m.to).map((x) => quoted(x, locale))), quoted(m.to, locale));
+    if (m.answers.length === 0) return t.fromCodes;
     const numbers = m.answers.filter((a) => a.value !== null);
     const given = numbers.map((a) => `${quoted(a.text, locale)} = \u2066${a.value}\u2069`);
     const none = m.answers.filter((a) => a.value === null).map((a) => quoted(a.text, locale));

@@ -297,7 +297,7 @@ fn refused(ending: &str, bytes: &[u8], sheet: Option<&str>) -> (String, String) 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(format!("answers.{ending}"));
     std::fs::write(&path, bytes).unwrap();
-    let new = serde_json::from_value(json!({ "propose": true })).unwrap();
+    let new = serde_json::from_value(json!({ "propose": true, "asWritten": true })).unwrap();
     let looked = look_at_table_file(&path, sheet, None, Some(new)).map(|(data, _)| data);
     let [first, again] = [looked, load_table_file(&path, sheet, None, None)].map(|r| match r {
         Err(CoreError::Data { code, detail }) => (code, detail),

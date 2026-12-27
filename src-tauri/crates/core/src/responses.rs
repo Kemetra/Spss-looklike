@@ -2,7 +2,7 @@
 //! responses, and what is new goes to its end. The answers are only ever in the person's own files.
 //! The rules are in `docs/plans/2026-12-25-responses.md`.
 
-use crate::dataset::{cell_text_with_time, extension, file_name, read_cells, read_limited, Cells};
+use crate::dataset::{extension, file_name, read_cells, read_limited, Cells, Times};
 use crate::error::{CoreError, CoreResult};
 use crate::security::sha256_bytes;
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
@@ -189,7 +189,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         None,
         false,
         false,
-        cell_text_with_time,
+        Times::WithTime,
     )?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.
     for (_, row) in &mut grid {

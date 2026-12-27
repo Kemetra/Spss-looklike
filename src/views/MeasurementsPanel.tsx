@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleX, FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
+import { ChangesNote } from "../components/FileNotes";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainMeasuring, measurementsText, type MeasurementsText } from "../i18n/measurements";
@@ -207,6 +208,7 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
                   <X size={14} aria-hidden="true" />
                 </button>
               )}
+              <ChangesNote quiet changes={facts?.[i].changes} />
             </li>
           ))}
         </ol>
