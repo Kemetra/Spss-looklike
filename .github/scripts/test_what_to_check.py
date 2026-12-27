@@ -105,7 +105,7 @@ class Repository(unittest.TestCase):
             self.assertRegex(text, r"\n  pull_request:\n(  #.*\n)*  schedule:\n", file)
             for job in jobs - {"choose"}:
                 block = re.search(rf"^  {job}:\n((?:    .*\n|\n)+)", text, re.M)[1]
-                self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or "needs: build\n" in block, job)
+                self.assertTrue(f"needs.choose.outputs.{JOBS[job]} " in block or re.search(r"^    needs: (build|\[build, older\])\n", block, re.M), job)
             seen |= jobs - {"choose"}
         self.assertEqual(seen, set(JOBS))
 
