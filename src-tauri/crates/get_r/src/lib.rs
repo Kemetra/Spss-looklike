@@ -218,7 +218,10 @@ fn system_proxy() -> Option<String> {
 /// The address out of `host:80`, `http://host:80` or `http=host:80;https=host:80`. Another kind, such as SOCKS, is left out.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn proxy_in(setting: &str) -> Option<String> {
-    let parts: Vec<&str> = setting.split([';', ' ']).map(str::trim).collect();
+    let parts: Vec<&str> = setting
+        .split([';', ' '])
+        .filter(|part| !part.is_empty())
+        .collect();
     let of = |kind: &str| parts.iter().find_map(|part| part.strip_prefix(kind));
     let plain = parts.iter().copied().find(|part| !part.contains('='));
     let address = of("https=").or(plain).or(of("http="))?;
@@ -540,7 +543,7 @@ mod tests {
                 Some("http://proxy.uni.edu:8080"),
             ),
             ("http=a:80;https=b:81", Some("http://b:81")),
-            ("http=a:80", Some("http://a:80")),
+            ("http=a:80; socks=b:1;", Some("http://a:80")),
             ("socks=127.0.0.1:1080", None),
             ("socks5://127.0.0.1:1080", None),
             ("", None),
