@@ -43,7 +43,7 @@ LOOSER = {
     ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
     ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
     ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
-    ("prof", "profile_[!f]*"): (1e-4, 1e-4, "the search moves slowly where groups overlap, and the app stops when the fit rises by less than a billionth"),
+    ("prof", "profile_[!f]*"): (1e-4, 1e-4, "the search moves slowly where groups overlap, and the two sides stop at different digits"),
     ("prof", "profile_fit/*/entropy"): (1e-4, 1e-4, "the same search: how sure the groups are hangs on every person"),
     ("lca", "profile_[!f]*"): (1e-4, 1e-4, "the same search, for questions with a few answers"),
 }
@@ -79,11 +79,7 @@ CONVENTIONS = {
 # it is taken out of this list.
 ANY = math.inf
 OPEN = {
-    ("prof", "13"): (ANY, "The app finishes the 12 most promising of 60 starts and misses a split with a higher likelihood: one of its groups has 2 people. No groups fit best in this file."),
-    ("prof", "15"): (ANY, "The same for three groups, one of them with 1 person. No groups fit best in this file."),
-    ("prof", "20"): (ANY, "The same for three groups, one of them with 2 people. No groups fit best in this file."),
-    ("prof", "26"): (5e-4, "The app stops when the fit rises by less than a billionth. In this file the groups overlap and the fourth digit still moves then: 14.315% instead of 14.321%."),
-    ("lca", "31"): (ANY, "The same as in file 13 for two groups of answers among 51 people. No groups fit best in this file."),
+    ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. No groups fit best in this file."),
 }
 
 
