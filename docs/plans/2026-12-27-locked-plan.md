@@ -1,0 +1,65 @@
+# The plan stays as it was approved
+
+Before this, an approved plan was a note in the list: free text that anyone could change later, and no result said whether
+it had been planned. Now every approved plan is locked, and each result is compared with it.
+
+## What is kept
+
+A plan is locked at the moment of the approval, before its first analysis runs. This holds for the thesis map, a request in
+the person's own words, a proposal of Claude, and a change that is asked for later. What is kept (`src/views/planRecord.ts`):
+
+- the hypotheses, each analysis with all its choices, the columns, and how the answers were prepared;
+- which file it was: the fingerprint of the file and of its answers, and the number of rows. No name or place of a file,
+  and no row;
+- the time, who proposed it (the app, or an assistant with its service and model), and how many tests of the same answers
+  were in the list already;
+- the SHA-256 of exactly this text. The page works it out again each time it shows the plan, and says so when the text is
+  not the one that was locked.
+
+The saved thesis (`.tsout`) gets one more part, `plans`. An older version of the app keeps this part without reading it.
+The draft of an assistant gets `draftBy`: the service, the model and the time.
+
+## What a result says
+
+| Beside the result | When |
+| --- | --- |
+| As planned | Nothing differs from the plan |
+| In a later plan | The plan was approved when tests of the same answers were in the list already |
+| Not as planned | The plan has this analysis, and something differs. Each difference is named: a setting with both values, a column, the preparation, people left out, one group alone, other answers |
+| Exploratory | No plan has it. **It still runs, and nothing asks twice** |
+| Before the plan | It ran before the first plan was approved |
+| Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
+
+This is worked out each time and never saved, so it cannot disagree with the plan. What describes or checks the data
+(means, reliability, factor analysis and the like) gets no such line. A thesis without any plan gets none either.
+
+The same is said on the page of the plan (**Output → More → Analysis plan**), where a number of the chapter came from, in
+the results chapter, and in the evidence pack, which also holds the exact text of each plan (`plans/01.json`). A pack without
+answers leaves out a text that names what people answered, keeps its fingerprint, and says so.
+
+## Results of older calculation rules
+
+`src/views/engineRules.ts` says which analyses each change of the rules could reach. A result of older rules whose numbers
+can differ now says so and offers to calculate it again. The others only name the rules, in a quiet line. A test holds the
+number of the rules equal to `ENGINE` in Rust.
+
+## What this does not prove
+
+- **The time comes from the clock of the computer.** Whoever can change the file can write another plan with a fingerprint
+  that fits. The fingerprint proves something only when it was sent to somebody on that day, and the page and the pack say this.
+- What a person ran outside the app, or deleted before the plan, is not known.
+- The Word and Excel files of single results do not carry the line. The chapter and the evidence pack do.
+- When two analyses of a plan are alike, a changed result stands with the one that it is nearest to.
+
+## Checks
+
+`planRecord.test.ts` (comparison), `planRecordPage.test.tsx` (page, both languages), `chapterPlan.test.ts`,
+`evidencePack.test.ts`, `engineRules.test.ts`, `useOutputs.test.ts` (saved and opened again), `thesisMapPage.test.tsx` (locked
+before the first run, also when that run fails), `olderFiles.test.ts` (files that older versions saved), and
+`e2e/locked_plan.py` in the whole app.
+
+## Not built
+
+- Locking a plan without running it.
+- Going on with a plan after a restart (B2 of the ledger). The locked text has every choice that this needs.
+- The plan among what an assistant is told about the results.
