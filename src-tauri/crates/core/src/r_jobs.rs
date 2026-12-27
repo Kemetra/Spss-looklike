@@ -2,10 +2,10 @@
 //! process, one at a time, for as long as they need. Menu analyses are in `analysis_run` and
 //! share nothing with these but the code that starts R.
 
-use crate::analysis_run::{WorkDir, SCRIPT_PREFIX};
+use crate::analysis_run::{wait_for_r, WorkDir, SCRIPT_PREFIX};
 use crate::dataset::{extension, ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
+use crate::runner::spawn_rscript_with;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -447,34 +447,18 @@ pub(crate) fn run_r(
                 }
             }
         })?;
-    let mut ending = None;
-    let mut asked_at = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(ending.unwrap_or(Ending::Exited {
-                success: status.success(),
-            }));
+    let (status, ending) = wait_for_r(&mut child, start, || {
+        let too_long = job.limit.is_some_and(|l| job.started.elapsed() > l);
+        if too_long || job.stop.load(Ordering::Relaxed) {
+            Some(Ending::Stopped)
+        } else {
+            let endless = fs::metadata(&log).is_ok_and(|m| m.len() > MAX_LOG_BYTES);
+            endless.then_some(Ending::TooMuchOutput)
         }
-        if ending.is_none() {
-            let too_long = job.limit.is_some_and(|l| job.started.elapsed() > l);
-            if too_long || job.stop.load(Ordering::Relaxed) {
-                ending = Some(Ending::Stopped);
-            } else if fs::metadata(&log).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
-                ending = Some(Ending::TooMuchOutput);
-            }
-            if ending.is_some() {
-                asked_at = Instant::now();
-                let ended = start
-                    .is_some_and(|s| terminate_verified_process_group(child.id(), s, None).is_ok());
-                if !ended {
-                    let _ = child.kill();
-                }
-            }
-        } else if asked_at.elapsed() > Duration::from_secs(3) {
-            let _ = child.kill();
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    }
+    })?;
+    Ok(ending.unwrap_or(Ending::Exited {
+        success: status.success(),
+    }))
 }
 
 fn write_data(data: &Dataset, dir: &Path) -> CoreResult<()> {

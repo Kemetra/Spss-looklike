@@ -221,10 +221,12 @@ export const api = {
   /** What the app keeps for the person, apart from any data file. */
   savePlan: (kind: SavedPlan, plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
   loadPlan: (kind: SavedPlan) => callBackend<unknown>("load_plan", { kind }),
-  planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
-  rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
-  runDataAnalysis: (request: DataAnalysisRequest) =>
-    callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  // `run` is a name of its own for a calculation, or for several in a row, that stopAnalysis can end.
+  planSampleSize: (plan: SamplePlan, run?: string) => callBackend<PlanResult>("plan_sample_size", { plan, run }),
+  rehearseStudy: (plan: RehearsalPlan, run?: string) => callBackend<PlanResult>("rehearse_study", { plan, run }),
+  runDataAnalysis: (request: DataAnalysisRequest, run?: string) => callBackend<DataAnalysisResult>("run_data_analysis", { request, run }),
+  /** Ends the calculation with everything it started. It then fails with the code "stopped", also when it has not begun yet. */
+  stopAnalysis: (run: string) => callBackend<null>("stop_analysis", { run }),
   /** How many people the analysis would have in each group of this column. Nothing is calculated. */
   groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */
@@ -233,7 +235,7 @@ export const api = {
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
   saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
-  analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
+  analysePublished: (request: PublishedRequest, run?: string) => callBackend<DataAnalysisResult>("analyse_published", { request, run }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   /** Called through saveDeck, which adds the drawings. */

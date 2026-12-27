@@ -1,4 +1,5 @@
 use crate::adapters::{AdapterRegistry, StudyAdapter};
+use crate::analysis_run::{remove_stale_run_folders, Stops};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
@@ -86,6 +87,8 @@ pub struct AppService {
     repeated: Mutex<Option<Arc<Dataset>>>,
     /// The person's own scripts and the libraries they need.
     r_jobs: RJobs,
+    /// The analyses and plans that the person stopped.
+    stops: Stops,
     /// Holds one folder of R libraries for each R version.
     library_root: PathBuf,
     library_source: String,
@@ -178,13 +181,14 @@ impl AppService {
             dataset: Mutex::new(None),
             repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
+            stops: Stops::default(),
             library_root: db_path.with_file_name("r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
             seen: Mutex::default(),
         };
         svc.recover_all_orphaned_runs()?;
-        crate::analysis_run::remove_stale_run_folders();
+        remove_stale_run_folders();
         Ok(svc)
     }
 
@@ -211,6 +215,7 @@ impl AppService {
             dataset: Mutex::new(None),
             repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
+            stops: Stops::default(),
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
@@ -642,6 +647,20 @@ impl AppService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .load_state(kind.key())
+    }
+
+    /// Calculates something that `stop_analysis` can end by the name the page gave it.
+    pub fn stoppable<T>(
+        &self,
+        run: Option<&str>,
+        work: impl FnOnce(&Self) -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        self.stops.during(run, || work(self))
+    }
+
+    /// Ends a calculation with everything it started. Nothing of it is kept.
+    pub fn stop_analysis(&self, run: &str) {
+        self.stops.ask(run);
     }
 
     pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {

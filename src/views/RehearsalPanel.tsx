@@ -8,6 +8,7 @@ import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, followsFrom, newAxis, read
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
 import { NameOption } from "../components/Mixed";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial<T>): T[] => list.map((x) => (x.id === id ? { ...x, ...patch } : x));
 
@@ -15,7 +16,7 @@ const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial
 export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].rehearsal;
-  const { study, setStudy, rehearsed, rehearse, busy, failed, library } = planning;
+  const { study, setStudy, rehearsed, rehearse, busy, stop, stopped, failed, library } = planning;
   const [tried, setTried] = useState(false);
   const report = useMemo(() => (rehearsed ? rehearsalReport(rehearsed.study, rehearsed.tested, rehearsed.result, locale) : null), [rehearsed, locale]);
   // The result opens below the form, so it comes into view; an old one does not when the tab opens again.
@@ -323,6 +324,8 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
             {busy === "rehearsal" ? t.running : rehearsed && !stale ? t.again : t.run}
           </button>
         </div>
+        {busy === "rehearsal" && <StopCalculation onStop={stop} />}
+        {stopped === "rehearsal" && <StoppedNote />}
       </section>
 
       {report && (

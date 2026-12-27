@@ -1,10 +1,15 @@
-//! Runs one of the app's own R scripts in a folder of its own and reads what it leaves there.
+//! Runs one of the app's own R scripts in a folder of its own and reads what it leaves there, or
+//! stops it with everything it started.
 
 use crate::data_analysis::{PARTS, SCRIPT};
 use crate::error::{CoreError, CoreResult};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Child, ExitStatus};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
@@ -14,6 +19,106 @@ pub(crate) const SEM_TIME_LIMIT: Duration = Duration::from_secs(300);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
 pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
 const SCRIPT_LEFTOVER_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long R has to end by itself after it was asked to.
+const GRACE: Duration = Duration::from_secs(3);
+/// A stop is only of use while its run goes on, so the oldest ones are forgotten.
+const MOST_STOPS: usize = 64;
+
+/// The runs that the person stopped, by the name the page gave them. One name can stand for several
+/// runs in a row, and a stop can arrive before its run begins, so a name stays stopped.
+#[derive(Clone, Default)]
+pub(crate) struct Stops(Arc<Mutex<VecDeque<String>>>);
+
+thread_local! {
+    /// The run that this thread works on, and where its stop is written.
+    static CURRENT: RefCell<Option<(Stops, String)>> = const { RefCell::new(None) };
+}
+
+/// Forgets the run of this thread when it is over, however it ended.
+struct Forget;
+
+impl Drop for Forget {
+    fn drop(&mut self) {
+        CURRENT.set(None);
+    }
+}
+
+impl Stops {
+    pub(crate) fn ask(&self, run: &str) {
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if all.iter().any(|r| r == run) {
+            return;
+        }
+        if all.len() == MOST_STOPS {
+            all.pop_front();
+        }
+        all.push_back(run.to_string());
+    }
+
+    fn has(&self, run: &str) -> bool {
+        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.iter().any(|r| r == run)
+    }
+
+    /// Does the work so that `ask` with the same name ends it. Whatever a stopped run still gave is dropped.
+    pub(crate) fn during<T>(
+        &self,
+        run: Option<&str>,
+        work: impl FnOnce() -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        let Some(run) = run else { return work() };
+        CURRENT.set(Some((self.clone(), run.to_string())));
+        let _forget = Forget;
+        let done = work();
+        if self.has(run) {
+            return Err(stopped());
+        }
+        done
+    }
+}
+
+fn stopped() -> CoreError {
+    CoreError::data("stopped", "")
+}
+
+/// Whether the person stopped the run that this thread works on.
+fn is_stopped() -> bool {
+    CURRENT.with_borrow(|now| now.as_ref().is_some_and(|(stops, run)| stops.has(run)))
+}
+
+/// Waits for R. Once `why` gives a reason to end it, R is ended with everything it started, and the
+/// reason comes back with its status.
+pub(crate) fn wait_for_r<T>(
+    child: &mut Child,
+    start: Option<u64>,
+    mut why: impl FnMut() -> Option<T>,
+) -> CoreResult<(ExitStatus, Option<T>)> {
+    let mut asked: Option<(T, Instant)> = None;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((status, asked.map(|(reason, _)| reason)));
+        }
+        match &asked {
+            None => {
+                if let Some(reason) = why() {
+                    asked = Some((reason, Instant::now()));
+                    let ended = start.is_some_and(|s| {
+                        terminate_verified_process_group(child.id(), s, None).is_ok()
+                    });
+                    if !ended {
+                        let _ = child.kill();
+                    }
+                }
+            }
+            Some((_, since)) if since.elapsed() > GRACE => {
+                let _ = child.kill();
+            }
+            Some(_) => {}
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
 
 /// A folder for the files R needs, deleted when it goes out of scope.
 pub(crate) struct WorkDir(pub(crate) PathBuf);
@@ -34,7 +139,13 @@ impl WorkDir {
 
 impl Drop for WorkDir {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        // On Windows a process that was ended a moment ago can still hold a file of the folder.
+        for _ in 0..20 {
+            if fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
@@ -122,6 +233,9 @@ pub(crate) fn run_for_file(
     limit: Duration,
     output: &str,
 ) -> CoreResult<PathBuf> {
+    if is_stopped() {
+        return Err(stopped());
+    }
     let dir = &work.0;
     // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
     let script = Path::new(script);
@@ -138,22 +252,16 @@ pub(crate) fn run_for_file(
             .env_remove("R_LIBS_SITE");
     })?;
     let deadline = Instant::now() + limit;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
+    let (status, ended) = wait_for_r(&mut child, start, || {
+        if is_stopped() {
+            Some(stopped())
+        } else {
+            (Instant::now() > deadline).then(|| CoreError::data("r_timeout", ""))
         }
-        if Instant::now() > deadline {
-            let stopped = start.ok_or(()).and_then(|s| {
-                terminate_verified_process_group(child.id(), s, None).map_err(|_| ())
-            });
-            if stopped.is_err() {
-                let _ = child.kill();
-            }
-            let _ = child.wait();
-            return Err(CoreError::data("r_timeout", ""));
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    };
+    })?;
+    if let Some(reason) = ended {
+        return Err(reason);
+    }
     let result = dir.join(output);
     if !status.success() || !result.is_file() {
         let log = fs::read(&log).unwrap_or_default();
