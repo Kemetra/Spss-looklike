@@ -44,6 +44,7 @@ describe("an error that has no code of its own", () => {
 
   it("says what to do about a file, whatever language Windows speaks", () => {
     expect(coreError("I/O error: الوصول مرفوض. (os error 5)", "ar")).toContain("اختر مجلدًا آخر");
+    expect(coreError("I/O error: Access is denied. (os error 5)", "en")).toContain("open in another program");
     expect(coreError("I/O error: The process cannot access the file. (os error 32)", "en")).toContain("open in another program");
   });
 

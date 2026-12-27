@@ -7,7 +7,11 @@ type Said = Words | ((detail: string) => Words);
 const FILE_TROUBLE: Record<string, Words> = {
   "2": ["A file or a folder that is needed is no longer in its place.", "ملف أو مجلد نحتاج إليه لم يعد في مكانه."],
   "3": ["A file or a folder that is needed is no longer in its place.", "ملف أو مجلد نحتاج إليه لم يعد في مكانه."],
-  "5": ["Windows did not allow it. Choose another folder, such as Documents.", "لم يسمح ويندوز بذلك. اختر مجلدًا آخر، مثل «المستندات»."],
+  // Also what Windows says when a new file cannot take the place of one that is open.
+  "5": [
+    "Windows did not allow it. If the file is open in another program, close it there. If not, choose another folder, such as Documents.",
+    "لم يسمح ويندوز بذلك. إذا كان الملف مفتوحًا في برنامج آخر فأغلقه هناك. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
+  ],
   "13": ["The computer did not allow it. Choose another folder, such as Documents.", "لم يسمح الجهاز بذلك. اختر مجلدًا آخر، مثل «المستندات»."],
   "32": ["The file is open in another program. Close it there, then try again.", "الملف مفتوح في برنامج آخر. أغلقه هناك، ثم حاول مرة أخرى."],
   "33": ["The file is open in another program. Close it there, then try again.", "الملف مفتوح في برنامج آخر. أغلقه هناك، ثم حاول مرة أخرى."],
