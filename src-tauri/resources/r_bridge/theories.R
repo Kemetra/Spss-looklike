@@ -210,7 +210,7 @@ theory_factors <- function(data) {
   se <- sqrt(diag(V))
   for (i in inside) {
     put("theory_factors", colnames(X)[[i]], beta = b[[i]], se = se[[i]],
-      ci_low = b[[i]] - qnorm(0.975) * se[[i]], ci_high = b[[i]] + qnorm(0.975) * se[[i]])
+      ci_low = b[[i]] - qnorm(ENDS[[2L]]) * se[[i]], ci_high = b[[i]] + qnorm(ENDS[[2L]]) * se[[i]])
   }
   warn_about_overlap(X)
   warn_about_sample(fit)

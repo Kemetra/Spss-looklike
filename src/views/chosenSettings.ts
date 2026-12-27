@@ -11,7 +11,6 @@ export function chanceIn({ tables }: Pick<DataAnalysisResult, "tables">, id: "pl
   return row?.cells[t!.columns.findIndex((c) => c.key === "p")] ?? null;
 }
 
-export const LEVELS = [90, 95, 99] as const;
 export const DEFAULT_SEED = 20251225;
 /** R takes no larger start for its random numbers. */
 const LAST_SEED = 2 ** 31 - 1;
@@ -36,12 +35,18 @@ export const isClear = (result: Settled, low: number, high: number, p: number | 
 /** What stands in quotes is a name or a reason that the person wrote, so it stays as it is. */
 const QUOTED = /(“[^”]*”|«[^»]*»)/;
 const ENGLISH = /95%(?= (?:confidence |bias-corrected )?(?:intervals?|CI)\b)/g;
-const ARABIC = /((?:فترة|فترات) (?:الثقة|ثقتها)(?: المصححة)? \u200e?)95%/g;
+const ARABIC = /((?:فترة|فترات) (?:الثقة|ثقتها|ثقة)(?: المصححة)? \u200e?)95%/g;
 
-/** The sentences of the app name intervals of 95%. This puts the level of the result in its place. */
+/** The sentences of the app name intervals of 95% and tests to both sides. This puts what the result has in their place. */
 export function sayLevel(text: string, result: Settled): string {
   const percent = `${intervalPercent(result)}%`;
-  return percent === "95%" ? text : text.split(QUOTED).map((s, i) => (i % 2 === 1 ? s : s.replace(ENGLISH, percent).replace(ARABIC, `$1${percent}`))).join("");
+  if (percent === "95%") return text;
+  // The heading of SPSS names the sides.
+  const said = (s: string) => {
+    const level = s.replace(ENGLISH, percent).replace(ARABIC, `$1${percent}`);
+    return result.details?.oneSided ? level.replace(/\b2-tailed\b/g, "1-tailed") : level;
+  };
+  return text.split(QUOTED).map((s, i) => (i % 2 === 1 ? s : said(s))).join("");
 }
 
 /** The same for every text of a report, wherever it stands. */
@@ -62,6 +67,6 @@ export const schemeOf = ({ details }: Settled): Pair => (details?.factorScheme ?
 export const seedWord = ({ details }: Settled): Pair => (details?.seed === undefined ? ["Fixed", "ثابتة"] : ["Fixed, chosen", "ثابتة، باختيارك"]);
 
 export const ONE_SIDED: Pair = [
-  "The tests of the bootstrap look at one side only, so each p is half of the usual one. This is right only when the direction was stated in the hypothesis before the data were seen.",
-  "اختبارات إعادة المعاينة من طرف واحد، لذلك فكل قيمة احتمالية نصف القيمة المعتادة. وهذا صحيح فقط إذا كان اتجاه العلاقة مذكورًا في الفرضية قبل رؤية البيانات.",
+  "The main tests look at one side only, so each p is half of the usual one. This is right only when the direction was stated in the hypothesis before the data were seen.",
+  "الاختبارات الأساسية من طرف واحد، لذلك فكل قيمة احتمالية نصف القيمة المعتادة. وهذا صحيح فقط إذا كان اتجاه العلاقة مذكورًا في الفرضية قبل رؤية البيانات.",
 ];

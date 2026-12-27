@@ -282,7 +282,7 @@ fairness <- function(data) {
       error <- se[[at[[r]]]] * head[[j]]
       cells <- list(diff = b, se = error, z = b / error, p = ps[[r]])
       if (nrow(rows) > 1L) cells$p_holm <- holm[[r]]
-      cells <- c(cells, list(ci_low = b - qnorm(0.975) * error, ci_high = b + qnorm(0.975) * error, d = if (pooled[[j]] > 0) fit$t[[at[[r]]]] / pooled[[j]] else NA_real_))
+      cells <- c(cells, list(ci_low = b - qnorm(ENDS[[2L]]) * error, ci_high = b + qnorm(ENDS[[2L]]) * error, d = if (pooled[[j]] > 0) fit$t[[at[[r]]]] / pooled[[j]] else NA_real_))
       do.call(put, c(list(paste0("fair_means:", refs[[rows$g[[r]]]]), m$lv[[j]]), cells))
     }
     note("reference_group", refs[[1L]])

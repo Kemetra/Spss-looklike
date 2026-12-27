@@ -16,7 +16,7 @@ survival_steps <- function(time, happened) {
   spread <- cumsum(ifelse(events > 0, events / (risk * (risk - events)), 0))
   se <- sqrt(spread) / abs(log(share))
   known <- share > 0 & share < 1
-  half <- qnorm(0.975) * se
+  half <- qnorm(ENDS[[2L]]) * se
   low <- ifelse(known, share^exp(half), NA_real_)
   high <- ifelse(known, share^exp(-half), NA_real_)
   data.frame(at, events, risk, share, low, high)

@@ -5,6 +5,8 @@ import type { AnalysisReport } from "./types/dataAnalysis";
 export const LOOK_STYLES = ["app", "spss", "apa", "thesis"] as const;
 export type LookStyle = (typeof LOOK_STYLES)[number];
 
+/** How sure the intervals of an analysis can be, in percent. */
+export const LEVELS = [90, 95, 99] as const;
 export const LEVEL_WORDS = ["", "3", "5", "7", "none"] as const;
 
 /** How the results of one thesis look, and what its analyses begin with. Each thesis has its own, and a new one begins with a copy of what the person chose for new ones. */
@@ -25,9 +27,11 @@ export interface Look {
   /** Filled in where a new analysis asks for them. A result that is there does not change. */
   levels: (typeof LEVEL_WORDS)[number];
   manySamples: boolean;
+  /** The level of the intervals, in the analyses that let a person change it. */
+  level: (typeof LEVELS)[number];
 }
 
-export const DEFAULT_LOOK: Look = { style: "app", font: "Times New Roman", textSize: 14, tableSize: 12, firstTable: 1, digits: 3, zero: false, stars: false, levels: "", manySamples: false };
+export const DEFAULT_LOOK: Look = { style: "app", font: "Times New Roman", textSize: 14, tableSize: 12, firstTable: 1, digits: 3, zero: false, stars: false, levels: "", manySamples: false, level: 95 };
 export const SIZES = { min: 8, max: 24 };
 /** Excel refuses a longer name. */
 export const FONT_LETTERS = 31;
@@ -42,14 +46,14 @@ export interface KeptLook {
   firstTable: number;
   setup: { name: string } & Pick<Look, "font" | "textSize" | "tableSize">;
   numbers: Pick<Look, "digits" | "zero" | "stars">;
-  analyses: Pick<Look, "levels" | "manySamples">;
+  analyses: Pick<Look, "levels" | "manySamples" | "level">;
 }
-export const keptLook = ({ style, firstTable, font, textSize, tableSize, digits, zero, stars, levels, manySamples }: Look): KeptLook => ({
+export const keptLook = ({ style, firstTable, font, textSize, tableSize, digits, zero, stars, levels, manySamples, level }: Look): KeptLook => ({
   style,
   firstTable,
   setup: { name: "", font, textSize, tableSize },
   numbers: { digits, zero, stars },
-  analyses: { levels, manySamples },
+  analyses: { levels, manySamples, level },
 });
 
 /** A look that was kept, with the default in place of everything that cannot be used. */
@@ -59,7 +63,7 @@ export function readLook(value: unknown): Look {
   const old = Array.isArray(kept.setups) ? kept.setups[whole(kept.chosen, 0, kept.setups.length - 1, 0)] : null;
   const { font, textSize, tableSize } = fields(kept.setup ?? old);
   const { digits, zero, stars } = fields(kept.numbers);
-  const { levels, manySamples } = fields(kept.analyses);
+  const { levels, manySamples, level } = fields(kept.analyses);
   const d = DEFAULT_LOOK;
   return {
     style: LOOK_STYLES.find((s) => s === kept.style) ?? d.style,
@@ -72,6 +76,7 @@ export function readLook(value: unknown): Look {
     stars: stars === true,
     levels: LEVEL_WORDS.find((l) => l === levels) ?? d.levels,
     manySamples: manySamples === true,
+    level: LEVELS.find((l) => l === level) ?? d.level,
   };
 }
 
@@ -156,8 +161,8 @@ export const getLook = ofThesis.get;
 export const useLook = ofThesis.use;
 /** What a new analysis of the open thesis begins with. */
 export const analysisStart = () => {
-  const { levels, manySamples } = getLook();
-  return { levels, manySamples };
+  const { levels, manySamples, level } = getLook();
+  return { levels, manySamples, level };
 };
 /** What a new thesis begins with. */
 export const getNewLook = ofNew.get;
@@ -208,7 +213,7 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 
 /** Keeps "p < .001" and "t(111.71) = -0.213" on one line: cut in two in Arabic text, they read as if the sign were turned round. */
 export const keepTogether = (text: string) =>
-  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/95% CI /g, "95%\u00a0CI\u00a0");
+  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/(\d\d)% CI /g, "$1%\u00a0CI\u00a0");
 
 /** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. */
 export const setText = (text: string) =>

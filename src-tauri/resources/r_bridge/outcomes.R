@@ -50,7 +50,7 @@ one_comparison <- function(v, y, g, by, levels) {
   if (k == 2L) {
     first <- y[as.integer(g) == 1L]
     second <- y[as.integer(g) == 2L]
-    tt <- t.test(first, second)
+    tt <- t.test(first, second, conf.level = LEVEL)
     pooled <- sqrt(sum((n - 1) * s^2) / (sum(n) - 2))
     ci <- cohen_d_ci(t.test(first, second, var.equal = TRUE)$statistic[[1L]], n)
     return(list(v, diff = m[[1L]] - m[[2L]], ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]], t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
@@ -66,7 +66,7 @@ one_comparison <- function(v, y, g, by, levels) {
 one_relationship <- function(v, y, x) {
   n <- length(y)
   if (n < 4L || is_constant(y) || is_constant(x)) return(NULL)
-  ct <- cor.test(x, y)
+  ct <- cor.test(x, y, conf.level = LEVEL)
   r <- max(-1, min(1, ct$estimate[[1L]]))
   perfect <- 1 - abs(r) < 1e-12
   ends <- if (perfect) c(NA_real_, NA_real_) else as.numeric(ct$conf.int)

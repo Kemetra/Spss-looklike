@@ -47,6 +47,8 @@ import { isStopped, useStopper } from "./stopping";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
+/** What was chosen for one question, so another analysis begins without it. */
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
@@ -220,6 +222,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const next = { ...choices };
     if (choices.levels === begun.current.levels) next.levels = start.levels;
     if (choices.manySamples === begun.current.manySamples) next.manySamples = start.manySamples;
+    if (choices.level === begun.current.level) next.level = start.level;
     const same = patch.kind === choices.kind;
     const another = patch.kind !== undefined && (!same || JSON.stringify(readDetails(next)) !== JSON.stringify(readDetails(choices)));
     if (another) {
@@ -229,7 +232,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (patch.kind) setPicking(false);
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples } : start)), ...patch }));
+    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples, level: next.level } : { ...OF_ONE_QUESTION, ...start })), ...patch }));
     setAiDraft(null);
     setError(null);
     setStopped(null);
@@ -405,7 +408,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setData(opened);
     setSource(from);
     setChoices(next);
-    begun.current = { levels: next.levels, manySamples: next.manySamples };
+    begun.current = { levels: next.levels, manySamples: next.manySamples, level: next.level };
     setPreparation(prepared);
     setLostSteps([]);
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
@@ -858,7 +861,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setLook(null);
     setMeasuring(null);
     setChoices(NO_CHOICES);
-    begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples };
+    begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples, level: NO_CHOICES.level };
     setPreparation(NO_PREPARATION);
     setLostSteps([]);
     setPicking(true);

@@ -70,12 +70,13 @@ function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; re
     case "dots":
       return { title: figure.title ?? "", reading: own };
     case "forest": {
+      const interval = figure.percent === "mixed" ? L("its interval, of 95% unless its name says another level", "فترة ثقته، ومستواها 95% إلا إذا ذكر الاسم مستوى آخر") : L(`its ${figure.percent ?? 95}% interval`, `فترة الثقة ${figure.percent ?? 95}%`);
       if (figure.none === null && figure.title) return { title: figure.title, reading: own };
       if (figure.none === null)
         return {
           title: L(`${figure.x} in each group`, `${figure.x} في كل مجموعة`),
           reading: [
-            L("The circle is the average, and the line around it is its 95% interval. A shorter line is a more precise average.", "الدائرة هي المتوسط، والخط حولها هو فترة الثقة 95%. وكلما كان الخط أقصر كان المتوسط أدق."),
+            L(`The circle is the average, and the line around it is ${interval}. A shorter line is a more precise average.`, `الدائرة هي المتوسط، والخط حولها هو ${interval}. وكلما كان الخط أقصر كان المتوسط أدق.`),
             L("Lines that overlap do not prove that there is no difference. The test in the table decides.", "تداخل الخطوط لا يثبت أنه لا يوجد فرق، والحكم للاختبار الموجود في الجدول."),
           ],
         };
@@ -85,7 +86,7 @@ function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; re
       return {
         title: figure.x,
         reading: [
-          ...(figure.caption === figure.x ? [L("The circle is the size, and the line around it is its 95% interval.", "الدائرة هي المقدار، والخط حولها هو فترة الثقة 95%.")] : own),
+          ...(figure.caption === figure.x ? [L(`The circle is the size, and the line around it is ${interval}.`, `الدائرة هي المقدار، والخط حولها هو ${interval}.`)] : own),
           figure.guide ?? L(`The dashed line at ${figure.none} means no effect.`, `الخط المتقطع عند ${figure.none} يعني أنه لا يوجد أثر.`),
           ...marks,
         ],

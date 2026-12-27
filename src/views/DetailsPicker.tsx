@@ -2,8 +2,9 @@ import React from "react";
 import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { detailsText } from "../i18n/details";
-import { NO_CHOICES, SPSS_WAY, detailsAsked, hasDetails, isDrawn, isSeedWrong, type Choices, type ModelInUse } from "./analysisChoices";
-import { DEFAULT_SEED, LEVELS } from "./chosenSettings";
+import { LEVELS } from "../look";
+import { NO_CHOICES, SPSS_WAY, asksLevel, canFill, detailsAsked, hasDetails, isDrawn, isSeedWrong, type Choices, type ModelInUse } from "./analysisChoices";
+import { DEFAULT_SEED } from "./chosenSettings";
 
 type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Partial<Choices>) => void };
 
@@ -11,23 +12,25 @@ type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Parti
 const HIDDEN = [30, 40, 50];
 
 /** What brings the settings of a model back to those of the app. */
-const { manySamples, level, corrected, seed, oneSided, factorScheme, aroundMean, contrasts } = NO_CHOICES;
-const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, aroundMean, contrasts };
+const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts } = NO_CHOICES;
+const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts };
 
 /** Closed until someone needs it: what most people leave as it is. */
-export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
+export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, model, change, sides = false }) => {
   const { locale } = useI18n();
   const t = detailsText[locale];
   const { kind } = choices;
   const { changer, mediators } = model ?? choices;
-  const asked = detailsAsked(choices, { changer, mediators });
+  // A choice of one side that this analysis cannot use is not shown, so it does not hold the part open either.
+  const asked = detailsAsked(sides || kind === "pls" ? choices : { ...choices, oneSided: false }, { changer, mediators });
   const [open, setOpen] = React.useState(asked);
   if (!hasDetails(choices)) return null;
-  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: t.hide };
+  const both = (x: string) => [x, t.gaps].join(locale === "ar" ? "، " : ", ");
+  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: both(t.hide), regression: both(t.level) };
   return (
     <details className="an-more" open={open || asked} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        {t.more} <span className="sheet-meta">{inside[kind] ?? t.settings[kind === "pls" ? "pls" : "drawn"]}</span>
+        {asksLevel(choices) ? t.own : t.more} <span className="sheet-meta">{inside[kind] ?? (kind === "pls" ? t.settings.pls : isDrawn(choices) ? t.settings.drawn : sides ? t.settings.sides : t.level)}</span>
       </summary>
       {kind === "descriptives" && (
         <>
@@ -83,7 +86,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
           <p className="sheet-meta">{t.samplesHint}</p>
         </fieldset>
       )}
-      {(isDrawn(choices) || kind === "moderation") && (
+      {asksLevel(choices) && (
         <div className="da-field">
           <label className="field-label" htmlFor="da-level">{t.level}</label>
           <select id="da-level" className="select" value={choices.level} aria-describedby="da-level-hint" onChange={(e) => change({ level: Number(e.target.value) as Choices["level"] })}>
@@ -93,6 +96,18 @@ export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
           </select>
           <span id="da-level-hint" className="sheet-meta">{t.levelHint}</span>
         </div>
+      )}
+      {sides && (
+        <fieldset className="da-question">
+          <legend>{t.sides}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-sides" checked={choices.oneSided === v} onChange={() => change({ oneSided: v })} />
+              <span>{v ? t.oneSided : t.usual(t.twoSided)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.sidesHint}</p>
+        </fieldset>
       )}
       {isDrawn(choices) && (
         <>
@@ -107,28 +122,16 @@ export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
             <p className="sheet-meta">{t.kindHint}</p>
           </fieldset>
           {kind === "pls" && (
-            <>
-              <fieldset className="da-question">
-                <legend>{t.sides}</legend>
-                {[false, true].map((v) => (
-                  <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-sides" checked={choices.oneSided === v} onChange={() => change({ oneSided: v })} />
-                    <span>{v ? t.oneSided : t.usual(t.twoSided)}</span>
-                  </label>
-                ))}
-                <p className="sheet-meta">{t.sidesHint}</p>
-              </fieldset>
-              <fieldset className="da-question">
-                <legend>{t.scheme}</legend>
-                {[false, true].map((v) => (
-                  <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-scheme" checked={choices.factorScheme === v} onChange={() => change({ factorScheme: v })} />
-                    <span>{v ? t.factorScheme : t.usual(t.pathScheme)}</span>
-                  </label>
-                ))}
-                <p className="sheet-meta">{t.schemeHint}</p>
-              </fieldset>
-            </>
+            <fieldset className="da-question">
+              <legend>{t.scheme}</legend>
+              {[false, true].map((v) => (
+                <label key={String(v)} className="da-check">
+                  <input type="radio" name="da-scheme" checked={choices.factorScheme === v} onChange={() => change({ factorScheme: v })} />
+                  <span>{v ? t.factorScheme : t.usual(t.pathScheme)}</span>
+                </label>
+              ))}
+              <p className="sheet-meta">{t.schemeHint}</p>
+            </fieldset>
           )}
           <div className="da-field">
             <label className="field-label" htmlFor="da-seed">{t.seed}</label>
@@ -138,7 +141,19 @@ export const DetailsPicker: React.FC<Part> = ({ choices, model, change }) => {
           </div>
         </>
       )}
-      {(isDrawn(choices) || kind === "moderation") && asked && (
+      {canFill(choices) && (
+        <fieldset className="da-question">
+          <legend>{t.gaps}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-gaps" checked={choices.fillMeans === v} onChange={() => change({ fillMeans: v })} />
+              <span>{v ? t.fillMeans : t.usual(t.leaveOut)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.gapsHint}</p>
+        </fieldset>
+      )}
+      {(asksLevel(choices) || canFill(choices)) && asked && (
         <div>
           <button type="button" className="btn btn-sm" onClick={() => change(USUAL)}>{t.backToUsual}</button>
         </div>

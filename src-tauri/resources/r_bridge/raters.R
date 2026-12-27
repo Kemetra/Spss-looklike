@@ -51,7 +51,7 @@ put_kappa <- function(table_id, row, s, same) {
   # With credit for near answers, agreement by chance is no longer a share of the rows.
   same <- c(list(table_id, row, agree_percent = 100 * same), if (opts$task == "names") list(luck_percent = 100 * s$chance))
   do.call(put, c(same, kappa = s$kappa, se = if (open) s$se else NA_real_,
-    ci_low = if (open) max(-1, s$kappa - qnorm(0.975) * s$se) else NA_real_, ci_high = if (open) min(1, s$kappa + qnorm(0.975) * s$se) else NA_real_,
+    ci_low = if (open) max(-1, s$kappa - qnorm(ENDS[[2L]]) * s$se) else NA_real_, ci_high = if (open) min(1, s$kappa + qnorm(ENDS[[2L]]) * s$se) else NA_real_,
     z = s$z, p = 2 * pnorm(-abs(s$z))))
 }
 
@@ -109,7 +109,7 @@ fleiss <- function(at, refs) {
   se0 <- sqrt(2 / (n * m * (m - 1))) * sqrt(sum(other)^2 - sum(other * (1 - 2 * share))) / sum(other)
   part <- (each - chance) / (1 - chance) - 2 * (1 - kappa) * (drop(counts %*% share) / m - chance) / (1 - chance)
   se <- sqrt(sum((part - kappa)^2) / (n * (n - 1)))
-  half <- qt(0.975, n - 1) * se
+  half <- qt(ENDS[[2L]], n - 1) * se
   open <- se > 1e-9
   put("fleiss", "all_judges", agree_percent = 100 * met, luck_percent = 100 * chance, kappa = kappa, se = if (open) se else NA_real_,
     ci_low = if (open) max(-1, kappa - half) else NA_real_, ci_high = if (open) min(1, kappa + half) else NA_real_,
@@ -168,7 +168,7 @@ icc_again <- function(X) {
   note("boot_samples", samples)
   note("boot_seed", BOOT_SEED)
   if (nrow(found) < samples) note("boot_dropped", samples - nrow(found))
-  lapply(c(exact = "exact", alike = "alike"), function(v) quantile(found[, v], c(0.025, 0.975), type = 6, names = FALSE))
+  lapply(c(exact = "exact", alike = "alike"), function(v) quantile(found[, v], ENDS, type = 6, names = FALSE))
 }
 
 # Intraclass correlations with the same judges for every row (McGraw and Wong, 1996).
@@ -202,22 +202,22 @@ judge_amounts <- function(X, judges, tables = c("judge_stats", "icc", "judge_gap
   a <- k * exact / (n * (1 - exact))
   b <- 1 + k * exact * (n - 1) / (n * (1 - exact))
   v <- (a * judge + b * error)^2 / ((a * judge)^2 / (k - 1) + (b * error)^2 / df)
-  low <- suppressWarnings(qf(0.975, n - 1, v))
-  high <- suppressWarnings(qf(0.975, v, n - 1))
+  low <- suppressWarnings(qf(ENDS[[2L]], n - 1, v))
+  high <- suppressWarnings(qf(ENDS[[2L]], v, n - 1))
   rest <- k * judge + (k * n - k - n) * error
   ends <- c(n * (between - low * error) / (low * rest + n * between), n * (high * between - error) / (rest + n * high * between))
   put_icc("exact_single", exact, ends, drawn$exact)
   put_icc("exact_average", (between - error) / (between + (judge - error) / n), several(ends), several_again(drawn$exact))
 
   alike <- (between - error) / (between + (k - 1) * error)
-  fl <- f / qf(0.975, n - 1, df)
-  fu <- f * qf(0.975, df, n - 1)
+  fl <- f / qf(ENDS[[2L]], n - 1, df)
+  fu <- f * qf(ENDS[[2L]], df, n - 1)
   put_icc("alike_single", alike, c((fl - 1) / (fl + k - 1), (fu - 1) / (fu + k - 1)), drawn$alike)
   put_icc("alike_average", (between - error) / between, c(1 - 1 / fl, 1 - 1 / fu), several_again(drawn$alike))
 
   if (k == 2L) {
     d <- X[, 1L] - X[, 2L]
-    half <- qt(0.975, n - 1) * sd(d) / sqrt(n)
+    half <- qt(ENDS[[2L]], n - 1) * sd(d) / sqrt(n)
     put(tables[[3L]], paste(judges, collapse = "|"), diff = mean(d), ci_low = mean(d) - half, ci_high = mean(d) + half, sd = sd(d),
       limit_low = mean(d) - qnorm(0.975) * sd(d), limit_high = mean(d) + qnorm(0.975) * sd(d))
   }

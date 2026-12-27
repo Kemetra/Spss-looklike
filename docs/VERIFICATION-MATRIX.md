@@ -194,7 +194,9 @@ So the intervals hold: with many lost samples they are, if anything, a little to
 
 ## Do the intervals of the effect sizes hold what they promise?
 
-Every effect size of the tests has a 95% interval. For the rank tests no one formula is agreed on, so the choice was made by counting: 2,000 made-up files for each of 81 cases, most of them answers from 1 to 5 with many ties, from 10 people upwards. `scripts/compare_with_r/effect_intervals.R` repeats it (some minutes).
+In `pls`, `regression` and `find_factors` a person can choose the mean of a column in the place of its missing answers. `fill_means_tests` holds every number against a file in which those means stand already. It is never the default, the result says how many answers were filled, and it warns above 5% of a column.
+
+Every effect size of the tests has an interval, of 95% unless the person sets another level (`usual_settings_tests`, `level_everywhere_tests`). For the rank tests no one formula is agreed on, so the choice was made by counting: 2,000 made-up files for each of 81 cases, most of them answers from 1 to 5 with many ties, from 10 people upwards. `scripts/compare_with_r/effect_intervals.R` repeats it (some minutes).
 
 | Effect size | How the interval is worked out | Share of intervals that hold the truth, lowest and highest case |
 |---|---|---|

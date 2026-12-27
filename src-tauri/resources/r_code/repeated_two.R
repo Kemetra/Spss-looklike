@@ -13,11 +13,11 @@ if (n > 2 && sd(first) > 0 && sd(second) > 0) {
 }
 
 # <<اختبار ت للقياسات المرتبطة|The paired t test>>
-test <- t.test(first, second, paired = TRUE)
+test <- t.test(first, second, paired = TRUE, conf.level = LEVEL)
 change <- first - second
 result("paired_test", "<<اختبار ت للقياسات المرتبطة|Paired t test>>", data.frame(
   diff = mean(change), sd = sd(change), se = sd(change) / sqrt(n), ci_low = test$conf.int[[1]], ci_high = test$conf.int[[2]],
-  t = test$statistic, df = test$parameter, p = test$p.value, row.names = paste(names(variables), collapse = " - ")
+  t = test$statistic, df = test$parameter, p = test$p.value * SIDES / 2, row.names = paste(names(variables), collapse = " - ")
 ))
 
 # <<حجم الفرق وحدوده|Size of the difference and its interval>>
