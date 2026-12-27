@@ -45,7 +45,7 @@ export function withFoundAxes(preparation: Preparation, data: DatasetSummary, ch
   const axes: Axis[] = [...preparation.axes];
   for (const { name, items } of chosen) {
     const keys = items.map((i) => i.key);
-    const [min, max] = guessRange(data.columns.filter((c) => keys.includes(c.key)));
+    const [min, max] = guessRange(data.columns.filter((c) => keys.includes(c.key)), itemColumns(data));
     axes.push({ key: nextAxisKey(axes), name: name.trim(), items: keys, reversed: items.filter((i) => i.reversed).map((i) => i.key), min, max, minAnswered: 0.8 });
   }
   return { ...preparation, axes, words };

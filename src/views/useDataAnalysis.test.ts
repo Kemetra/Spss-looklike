@@ -732,7 +732,7 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
   vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
   await act(() => s.current.lookAt("/f.csv"));
-  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: 1, propose: true } });
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: 2, propose: true } });
   await act(() => s.current.openLooked());
   expect(list().all[0].work.reading).toEqual(reading);
   await act(() => s.current.lookAt("/f.csv"));
@@ -756,7 +756,7 @@ it("turns a table round as a new one, and goes back to how it was read before", 
   await use("t", before);
   // The row with the names was one of the table as it stood.
   const other = await look("u", turned, () => s.current.turnRound("/f.csv", first));
-  expect(preview.mock.lastCall![1]!.reading).toMatchObject({ turned: true, header: null, decimalComma: true, answerOrder: 1, propose: true });
+  expect(preview.mock.lastCall![1]!.reading).toMatchObject({ turned: true, header: null, decimalComma: true, answerOrder: 2, propose: true });
   await look("t", before, () => s.current.turnRound("/f.csv", other));
   expect(preview.mock.lastCall![1]!.reading).toEqual(before);
   await look("u", turned, () => s.current.turnRound("/f.csv", first));
@@ -936,7 +936,7 @@ it("remembers that the person chose the first row for the names", async () => {
   expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: null });
   // The same for a new file whose letters are read in another way.
   await act(() => s.current.lookAt("/new.csv", { encoding: "windows-1256", reading: null }));
-  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: { header: null, decimalComma: false, answerOrder: 1 } });
+  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: { header: null, decimalComma: false, answerOrder: 2 } });
 });
 
 it("begins each new analysis with the choices of the thesis, and leaves the person's own ones alone", async () => {
@@ -986,7 +986,7 @@ it("puts two measurements into one new file, where what was decided about the fi
   await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ["S1", "S2"])));
 
   expect(write).toHaveBeenCalledWith(how, "/both.xlsx", ["one", "two"]);
-  expect(open).toHaveBeenLastCalledWith("/both.xlsx", { reading: { header: null, decimalComma: false, answerOrder: 1 } });
+  expect(open).toHaveBeenLastCalledWith("/both.xlsx", { reading: { header: null, decimalComma: false, answerOrder: 2 } });
   expect([s.current.error, s.current.measuring]).toEqual([null, null]);
   const { axes } = prepare.mock.calls.at(-1)![1];
   expect(axes.map((a) => [a.key, a.name, a.items, a.reversed])).toEqual([["S1", "Score (before)", ["V2", "V3"], ["R3"]], ["S2", "Score (after)", ["V4", "V5"], ["R5"]]]);
@@ -1008,7 +1008,7 @@ it("puts two measurements into one new file, where what was decided about the fi
   expect(list().all[1].combined).toMatchObject({ sha256: "newer", read: [{ sha256: "one" }, { sha256: "three" }] });
 
   // Files that are called by their questions make one that is, too.
-  const byQuestion = { header: null, decimalComma: false, labelNames: true, answerOrder: 1 };
+  const byQuestion = { header: null, decimalComma: false, labelNames: true, answerOrder: 2 };
   await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => [])));
   expect(open).toHaveBeenLastCalledWith("/all.sav", { reading: byQuestion });
   await act(async () => void (await s.current.openEntry(made.id)));

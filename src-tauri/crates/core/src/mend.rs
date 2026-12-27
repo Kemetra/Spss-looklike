@@ -367,7 +367,7 @@ fn join_words(file: &mut Dataset, i: usize, texts: &[String], to: &str) -> CoreR
     let words: BTreeSet<String> = column.labels.values().map(now).collect();
     let words: BTreeSet<&str> = words.iter().map(String::as_str).collect();
     let mut codes = numbered(&words, way);
-    if way > 0 && in_order(&words).is_none() {
+    if way > 0 && in_order(&words, way).is_none() {
         // A name that says no place, such as "young", stands where the first of its answers stood.
         let mut placed: Vec<String> = vec![];
         for text in column.labels.values().map(now) {

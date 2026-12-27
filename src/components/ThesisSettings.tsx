@@ -28,7 +28,7 @@ export const ThesisSettings: React.FC<{ name: string | null }> = ({ name }) => {
       <LookSettings />
       <div className="choices">
         <p className="sheet-meta">{looks.begin}</p>
-        <Choice label={looks.levels} hint={looks.levelsHint} value={look.levels} options={(["", "5", "3", "none"] as const).map((value) => ({ value, label: looks.levelWords[value] }))} onChange={(levels) => changeLook({ levels })} />
+        <Choice label={looks.levels} hint={looks.levelsHint} value={look.levels} options={(["", "7", "5", "3", "none"] as const).map((value) => ({ value, label: looks.levelWords[value] }))} onChange={(levels) => changeLook({ levels })} />
         <Choice label={looks.samples} hint={looks.samplesHint} value={look.manySamples} options={[{ value: false, label: "5,000" }, { value: true, label: "10,000" }]} onChange={(manySamples) => changeLook({ manySamples })} />
       </div>
       {api.isTauri() && <FileLanguagePicker />}

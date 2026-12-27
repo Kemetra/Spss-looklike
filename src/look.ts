@@ -5,7 +5,7 @@ import type { AnalysisReport } from "./types/dataAnalysis";
 export const LOOK_STYLES = ["app", "spss", "apa", "thesis"] as const;
 export type LookStyle = (typeof LOOK_STYLES)[number];
 
-export const LEVEL_WORDS = ["", "3", "5", "none"] as const;
+export const LEVEL_WORDS = ["", "3", "5", "7", "none"] as const;
 
 /** How the results of one thesis look, and what its analyses begin with. Each thesis has its own, and a new one begins with a copy of what the person chose for new ones. */
 export interface Look {

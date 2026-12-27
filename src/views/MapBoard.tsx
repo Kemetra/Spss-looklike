@@ -60,7 +60,9 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   const { data } = map;
   const open = map.state === "open" && !axis.own;
   const all = itemColumns(data);
-  const [low, high] = guessRange(all.filter((c) => axis.items.includes(c.key)));
+  // The scores say which range they were made with, also after the rules of the guess have changed.
+  const made = data.columns.find((c) => c.key === axis.key)?.origin;
+  const [low, high] = made?.type === "score" ? [made.min, made.max] : guessRange(all.filter((c) => axis.items.includes(c.key)), all);
   // An item that was unticked stays on the list, so that it can come back.
   const [seen, setSeen] = useState(axis.items);
   // An item with 99 among its answers would give the axis a range that no scale has.
