@@ -295,6 +295,18 @@ fn choices_read_from_the_titles() {
     );
     assert_eq!(effects.rows[5].label.key, "none");
     assert_eq!(cell(&result, "offer_counts", "A1|A1=3", "chosen"), 4.0);
+    // 24 people answered: t has 23 degrees of freedom, and all levels of a part are tested by F with what is left.
+    let of = |column| cell(&result, "choice_effects", "A1|A1=2", column);
+    let wide = (of("ci_high") / of("ci_low")).ln() / 2.0 / of("se");
+    close(wide, 2.0686576, 1e-6);
+    let price = |column| cell(&result, "choice_importance", "A1", column);
+    assert_eq!((price("df1"), price("df2")), (2.0, 22.0));
+    // With 2 degrees of freedom above, the tail of F has a plain formula.
+    close(
+        price("p"),
+        (1.0 + 2.0 * price("f") / 22.0).powf(-11.0),
+        1e-9,
+    );
 
     // The same answers, written in full or with a word before the letter.
     let written = open(&choosers(["الاختيار أ", "ب: أي وصف", "لا شيء منها"]));
@@ -433,6 +445,8 @@ fn a_model_on_published_tables() {
         0.3500849 * 0.5315158,
         1e-6,
     );
+    // The studies differ, and nine of them are too few for intervals of the right width.
+    assert_eq!(note(&result, "few_studies").as_deref(), Some("9"));
     let first = &table(&result, "joint_paths").rows[0].label.names;
     assert_eq!(first, &["Ease", "Trust"]);
     assert_eq!(

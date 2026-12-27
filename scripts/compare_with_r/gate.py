@@ -30,6 +30,8 @@ SEARCHES = {
     "cfa": "lavaan searches the loadings and arrows",
     "fair": "lavaan searches the loadings of each group",
     "p[0-9]*": "metafor searches the spread between studies",
+    "efa": "both sides search the shares and the turn of the axes",
+    "tables[0-9]*": "metafor searches the spread between studies",
     "pls": "the app stops when no weight moves by a ten-millionth",
     "plsb": "the app stops when no weight moves by a ten-millionth",
     "plsg": "the app stops when no weight moves by a ten-millionth",
@@ -41,6 +43,10 @@ SEARCHES = {
 LOOSER = {
     ("the[goa]", "theory_support/*/chance"): (1e-4, 5e-5, "a percentage of the same volumes"),
     ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
+    ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
+    ("cfa", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where lavaan stopped"),
+    ("cfa", "sem_*_robust/*"): (1e-4, 1e-4, "the same search; the errors rest on every person"),
+    ("fair", "fair_*"): (1e-4, 1e-4, "the same search, in two groups at once"),
     ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
     ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
     ("prof", "profile_[!f]*"): (1e-4, 1e-4, "the search moves slowly where groups overlap, and the two sides stop at different digits"),
@@ -54,6 +60,8 @@ FREE_SIGN = {}
 CONVENTIONS = {
     ("wait", "m[12]"): "The median is the first time when half or fewer are left (SPSS); survival takes the middle when exactly half are left for a while.",
     ("ordr", "s[xg]"): "Standard errors come from the expected information (SPSS); ordinal uses the observed one.",
+    ("cfa", "sem_all_*"): "Chi-square multiplies by n - 1 and covariances divide by n (AMOS); lavaan uses the same of the two for both.",
+    ("cmap", "hidden_cause/*"): "A missing cause takes one more degree of freedom (Cinelli and Hazlett, 2020); the ends of sensemakr leave that out.",
     ("cfa", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("cfa", "*"): "Chi-square multiplies by n - 1 (AMOS); lavaan multiplies by n unless told otherwise.",
     ("efa", "h*"): "The search stops when the shares move by less than .001 (SPSS); psych goes on longer.",
@@ -72,6 +80,7 @@ CONVENTIONS = {
     ("prof", "profile_test/*/p"): "mclustBootstrapLRT() searches once and can miss the best groups, in the file and in its clouds; the reference searches 20 times.",
     ("test*", "test_*/kr20*"): "A question that everybody has right stays one of the questions; psych and SPSS take it out.",
     ("test*", "test_scale/*/ci_*"): "Follows from this reliability.",
+    ("offer", "choice_*"): "The errors come from the spread between people, so t and F with the number of people behind them (Hotelling); survival uses the normal and the chi-square curve, which say too much with few people.",
     ("rep", "mp"): "Mauchly's p follows the published formula; mauchly.test() and car put the number of times into one term where the number of differences belongs (a gap below .00001).",
 }
 

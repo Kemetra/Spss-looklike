@@ -22,13 +22,8 @@ preferences <- function(data) {
   }
   # People who answer several questions are not independent rows, so the test uses the spread between people.
   if (opts$task == "pairs") {
-    df <- k - 1L
-    n <- stages$people
-    if (n > df + 1L) {
-      size <- sum(fit$b[-k] * solve(fit$V[-k, -k, drop = FALSE], fit$b[-k]))
-      f <- size * (n - df) / (df * (n - 1))
-      put("prefer_test", "all_equal", f = f, df1 = df, df2 = n - df, p = pf(f, df, n - df, lower.tail = FALSE))
-    }
+    together <- people_test(fit$b[-k], fit$V[-k, -k, drop = FALSE], stages$people)
+    if (!is.na(together$f)) do.call(put, c(list("prefer_test", "all_equal"), together))
   }
 }
 

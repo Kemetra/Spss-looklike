@@ -8099,11 +8099,11 @@
       {
         "table": "choice_importance",
         "row": 0,
-        "col": "chi_square",
-        "expected": "20.472",
+        "col": "f",
+        "expected": "10.0875",
         "label": {
-          "en": "Its Wald test",
-          "ar": "اختبار والد له"
+          "en": "Its test (F)",
+          "ar": "اختباره (F)"
         }
       },
       {

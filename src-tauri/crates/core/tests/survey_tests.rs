@@ -148,6 +148,16 @@ fn preferences_know_the_direction_of_the_places_and_read_paired_questions_by_the
     let first_n: Vec<_> = t.rows.iter().map(|row| row.cells[1].unwrap()).collect();
     assert_eq!(first_n, [3.0, 4.0, 4.0]);
     assert_eq!(names(&result, "worths").len(), 3);
+
+    // Eight people who agree so much that the spread between them cannot carry a test of all options together.
+    // Everything else is still there.
+    let agree = open(
+        "a,b,c,d,e,f\ncar,walk,bike,walk,bike,bike\nbus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bus,walk,car,walk\n\
+         bus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bike,car,car,walk\n",
+    );
+    let result = run(&agree, json!({"analysis": "preferences", "variables": ["V1", "V2", "V3", "V4", "V5", "V6"], "more": {"task": "pairs"}}), &r).unwrap();
+    assert_eq!(names(&result, "worths").len(), 4);
+    assert!(!result.tables.iter().any(|t| t.id == "prefer_test"));
     let three = open("a,b\nx,x\ny,y\nz,x\nx,y\n");
     let answer = run(
         &three,

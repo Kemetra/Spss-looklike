@@ -64,10 +64,12 @@ choices <- function(data) {
   }
   V <- people / (people - 1) * fit$bread %*% crossprod(fit$scores) %*% fit$bread
   se <- sqrt(diag(V))
-  z <- qnorm(0.975)
+  # The errors come from the spread between people, so the people count and not their answers. With a few of them the
+  # normal and the chi-square curve would find an effect that is not there in 7 and 13 of 100 files instead of 5.
+  wide <- qt(0.975, people - 1)
   line <- function(j) {
     b <- fit$b[[j]]
-    put("choice_effects", refs[[j]], b = b, se = se[[j]], z = b / se[[j]], p = 2 * pnorm(-abs(b / se[[j]])), ratio = exp(b), ci_low = exp(b - z * se[[j]]), ci_high = exp(b + z * se[[j]]))
+    put("choice_effects", refs[[j]], b = b, se = se[[j]], t = b / se[[j]], p = 2 * pt(-abs(b / se[[j]]), people - 1), ratio = exp(b), ci_low = exp(b - wide * se[[j]]), ci_high = exp(b + wide * se[[j]]))
   }
   for (a in seq_along(parts)) {
     put("choice_effects", first[[a]], b = 0, ratio = 1)
@@ -91,9 +93,9 @@ choices <- function(data) {
   draws <- matrix(draws, length(parts))
   for (a in order(-own)) {
     at <- which(owner == a)
-    w <- drop(fit$b[at] %*% solve(V[at, at, drop = FALSE], fit$b[at]))
+    together <- people_test(fit$b[at], V[at, at, drop = FALSE], people)
     ci <- quantile(draws[a, ], c(0.025, 0.975), names = FALSE, na.rm = TRUE)
-    put("choice_importance", parts[[a]], importance = own[[a]], ci_low = ci[[1L]], ci_high = ci[[2L]], chi_square = w, df = length(at), p = pchisq(w, length(at), lower.tail = FALSE))
+    put("choice_importance", parts[[a]], importance = own[[a]], ci_low = ci[[1L]], ci_high = ci[[2L]], f = together$f, df1 = together$df1, df2 = together$df2, p = together$p)
   }
   blind <- -sum(log(tabulate(d$set)))
   best <- fit$chance >= ave(fit$chance, d$set, FUN = max) - 1e-9
