@@ -53,7 +53,7 @@ const Page = () => {
   const outputs = useOutputs();
   const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
   const map = useThesisMap(session, outputs);
-  const change = useMapChange(session, outputs);
+  const change = useMapChange(session, outputs, (items) => items);
   const [comment, setComment] = useState<string | null | undefined>();
   now = { session, outputs, map, change, comments: () => setComment(null) };
   const answer = (card: CommentCard) => {

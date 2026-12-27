@@ -74,7 +74,7 @@ function drawingOf(result: DataAnalysisResult, locale: "ar" | "en"): Slide["draw
 }
 
 /** The notes that question the result itself. Whoever sees its answer on a slide has to see them too. */
-const DOUBTS = ["file_weight", "matched_rows", "part_of_whole", "same_answers", "nearly_exact", "few_people_used", "tiny_groups"];
+const DOUBTS = ["file_weight", "rows_not_apart", "same_for_place", "places_ignored", "rows_counted", "rows_may_share", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "nearly_exact", "few_people_used", "tiny_groups"];
 
 /** Those notes in the words of the report: what it warns of with them and does not without them. */
 function doubtsOf(result: DataAnalysisResult, locale: "ar" | "en"): string[] {
@@ -132,7 +132,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const main = findings.filter((f) => f.main);
     const test = testName(result, locale);
     // One number stands in the note; several need a table.
-    const lines = findings.map((f) => [f.label, f.stat, f.clear ? L("Yes", "نعم") : L("No", "لا")]);
+    const lines = findings.map((f) => [f.label, f.stat, f.withheld ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
     const doubts = doubtsOf(result, locale);

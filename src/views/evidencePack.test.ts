@@ -206,6 +206,20 @@ describe("a pack of evidence", () => {
     expect(JSON.parse(file(files, "results/01/settings.json"))).toMatchObject({ analysis: "compare_groups", people: { used: results.welch.rowsUsed }, code: { file: "code.R", same: 12, seeds: ["20251225"] }, data_file: { sha256: results.welch.fileSha256 } });
   });
 
+  it("tells how the answers were collected, and whether the person said so before the calculation", () => {
+    const collected = (own: object | undefined, record: object | undefined) => {
+      const result = { ...results.welch, preparation: { ...results.welch.preparation, ...(record && { design: record }) } } as DataAnalysisResult;
+      const one = item("welch", { made: made(own && { design: own }), result });
+      return JSON.parse(file(packFiles(ask([one], { chapter: null })), "results/01/settings.json")).collected;
+    };
+    const pairs = { rows: "pairs", unit: "Column 5", units: 60, shared: 120 };
+    expect(collected({ rows: "pairs", unit: "V5" }, pairs)).toEqual({ rows: "pairs", by: "Column 5", said: "before the calculation" });
+    // A file of SPSS can give its questions as names.
+    expect(collected({ rows: "pairs", unit: "V5" }, { ...pairs, unit: "Which branch do you work in?" })).toMatchObject({ by: "Which branch do you work in?", said: "before the calculation" });
+    expect(collected(undefined, { ...pairs, later: true })).toMatchObject({ rows: "pairs", said: "after the calculation" });
+    expect(collected(undefined, undefined)).toBeNull();
+  });
+
   it("lists every result, and why one has no code", () => {
     const items = [item("correlation"), item("studies_means", { made: null })];
     const codes = new Map<string, CodeOf>([["correlation", { why: "changed" }], ["studies_means", { why: "published" }]]);
@@ -306,6 +320,9 @@ describe("the locked plans in a pack of evidence", () => {
     // The fingerprint is still there, so the researcher can show the text to someone who may see it.
     expect(page(files).querySelector("#p1")!.textContent).toContain(telling.fingerprint);
     expect(page(files).querySelector("#p1")!.textContent).toContain(evidencePackText.en.page.noExact);
+    // How the answers were collected names a column and nobody's answer.
+    const design = await locked([GROUPS], {}, work({}, { design: { rows: "pairs", unit: "V2" } } as object));
+    expect(packed([design], items).map((f) => f.name)).toContain("plans/01.json");
     expect(packed([telling, bare], items, { answers: true }).map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/01.json", "plans/02.json"]);
   });
 

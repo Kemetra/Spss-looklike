@@ -798,8 +798,10 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .da-next {
   margin-top: 14px;
 }
+#qn-design,
 #qn-coding,
-#qn-axes {
+#qn-axes,
+#qn-join {
   scroll-margin-top: 28px;
   outline: none;
 }

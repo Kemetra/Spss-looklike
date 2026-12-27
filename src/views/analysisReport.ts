@@ -33,6 +33,8 @@ import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout"
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
+import { rowNotes } from "./studyDesign";
+import { analysisName } from "../i18n/dataAnalysis";
 import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
 import { getLook } from "../look";
@@ -1263,6 +1265,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     ...PREDICT_NOTES,
     ...MODERATED_NOTES,
     ...FURTHER_NOTES,
+    ...rowNotes(result, analysisName),
     file_weight: (x) => [
       `SPSS saved this file with a weight, the column “${x}”: a row there can stand for more than one person. This result counts every row once, so its numbers differ from those of SPSS.`,
       `هذا الملف محفوظ من SPSS بأوزان من عمود «${x}»، أي أن الصف قد يمثل أكثر من شخص. هذه النتيجة تحسب كل صف مرة واحدة، لذلك تختلف أرقامها عن أرقام SPSS.`,
@@ -1382,12 +1385,12 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     codes.flatMap((code) => {
       const names = noteNames(code);
       if (names.length === 0) return [];
-      const text = L(NOTES[code](names.join(locale === "ar" ? "، " : ", ")));
-      if (!NO_WARNING.includes(code)) cautions.push(text);
-      return [text];
+      const texts = L(NOTES[code](names.join(locale === "ar" ? "، " : ", "))).split("\n");
+      if (!NO_WARNING.includes(code)) cautions.push(...texts);
+      return texts;
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
+  const before = ["file_weight", "rows_not_apart", "same_for_place", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
   const oneGroup = apartLimit(result, (s) => ltr(s, locale));
   if (oneGroup) {
     // The finding stays the first sentence; the title has the group.

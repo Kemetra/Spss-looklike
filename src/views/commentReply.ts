@@ -2,7 +2,7 @@ import { commentsText } from "../i18n/comments";
 import type { Chapter, ChapterChange } from "./chapter";
 import { changeInWords } from "./chapterReport";
 import type { CommentCard } from "./comments";
-import { findingsFor, findingsOf } from "./findings";
+import { findingsFor, findingsOf, saidWithNumbers } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
@@ -15,7 +15,7 @@ export function replyTo(change: ChapterChange, chapter: Chapter, items: OutputIt
   const lines = links.flatMap((id) => {
     const item = items.find((i): i is AnalysisItem => i.id === id && i.kind === "analysis");
     if (!item) return [];
-    const numbers = findingsFor(findingsOf(item.result, locale), change.request).map((f) => `${f.label}: ${f.stat}`);
+    const numbers = findingsFor(findingsOf(item.result, locale), change.request).map((f) => saidWithNumbers(f, locale));
     return [t.newResult(titleOf(item, locale), numbers.join(locale === "ar" ? "؛ " : "; "))];
   });
   return { text: [...changeInWords(change, chapter.feminine, locale), ...lines, ...(again > 0 ? [t.madeAgain(again)] : [])].join("\n"), links };

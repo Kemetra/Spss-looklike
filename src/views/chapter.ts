@@ -250,7 +250,7 @@ export function resolve(links: LinkedResult[], items: OutputItem[], text: string
 
 /** How many of the results that count speak for a hypothesis, or against a null hypothesis. */
 export interface Decision {
-  kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question";
+  kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question" | "withheld";
   good: number;
   total: number;
   /** Of several results: how many are significant in the direction opposite to the hypothesis. */
@@ -286,7 +286,11 @@ function waysOf(linked: Linked, text: string): Way[] {
   });
 }
 
-export function decide(kind: HypothesisKind, linked: Linked[], text: string): Decision {
+/** "withheld": there are results, and none of them is evidence, because their tests take rows that go together for apart. One that is evidence decides alone. */
+export function decide(kind: HypothesisKind, all: Linked[], text: string): Decision {
+  const linked = all.map((l) => ({ ...l, chosen: l.chosen.filter((f) => !f.withheld) }));
+  const [had, left] = [all, linked].map((some) => some.reduce((n, l) => n + l.chosen.length, 0));
+  if (had > 0 && left === 0) return { kind: "withheld", good: 0, total: had };
   if (kind !== "research") {
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];
@@ -330,7 +334,7 @@ export function suggest(text: string, linked: LinkedResult[], items: OutputItem[
 export function disagreements(linked: Linked[], items: OutputItem[], locale: "ar" | "en"): AnalysisItem[] {
   return items.filter((i): i is AnalysisItem => {
     if (i.kind !== "analysis" || linked.some((l) => l.item.id === i.id)) return false;
-    return linked.some(({ item, chosen }) => i.result.fileSha256 === item.result.fileSha256 && findingsOf(i.result, locale).some((f) => chosen.some((c) => c.about === f.about && c.clear !== f.clear)));
+    return linked.some(({ item, chosen }) => i.result.fileSha256 === item.result.fileSha256 && findingsOf(i.result, locale).some((f) => !f.withheld && chosen.some((c) => c.about === f.about && !c.withheld && c.clear !== f.clear)));
   });
 }
 

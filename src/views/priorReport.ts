@@ -3,6 +3,7 @@ import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
 import { formatNumber, formatP } from "./analysisReport";
 import type { Finding } from "./findings";
 import type { OutputItem } from "./outputs";
+import { studyDesignText } from "../i18n/studyDesign";
 import { AGREEING, currentComparison, foundHere, judge, mineOf, sizeOf, type Compared, type PriorBoard, type PriorEntry, type PriorStudy, type Size, type Verdict } from "./priorStudies";
 
 type Locale = "ar" | "en";
@@ -47,7 +48,8 @@ export function agreementSentence(entries: { study: PriorStudy; verdict: Verdict
   return `${join(parts, ar ? "، و" : ", and ")}.${neither}`;
 }
 
-export const clearText = (f: Finding, locale: Locale) => foundText(foundHere(f), f, locale);
+export const clearText = (f: Finding, locale: Locale) =>
+  f.withheld ? studyDesignText[locale].noEvidence : foundText(foundHere(f), f, locale);
 
 /** The board as Word receives it. Questions whose result is gone or has to be checked first are left out. */
 export function buildPrior(board: PriorBoard, items: OutputItem[], locale: Locale): AnalysisReport {
@@ -59,7 +61,8 @@ export function buildPrior(board: PriorBoard, items: OutputItem[], locale: Local
     const mine = mineOf(q, items, locale);
     if (!mine || mine.changed || q.entries.length === 0) continue;
     const { item, finding } = mine;
-    const size = sizeOf(item, finding);
+    // The size may be as it is, but its interval is too narrow for rows that go together, so nothing is compared with it.
+    const size = finding.withheld ? null : sizeOf(item, finding);
     const rows = q.entries.flatMap((entry: PriorEntry) => {
       const study = board.studies.find((s) => s.id === entry.studyId);
       return study ? [{ entry, study, verdict: judge(finding, entry.found) }] : [];
@@ -81,7 +84,7 @@ export function buildPrior(board: PriorBoard, items: OutputItem[], locale: Local
             studyName(study, locale),
             [line(study.sample), study.people.trim() && t.peopleCount(study.people.trim())].filter(Boolean).join(comma),
             line(study.tool),
-            entry.found && verdict ? foundText(entry.found, finding, locale) : t.undecided,
+            entry.found && (verdict || finding.withheld) ? foundText(entry.found, finding, locale) : t.undecided,
             verdict ? t.verdicts[verdict] : "",
             line(entry.note),
           ),

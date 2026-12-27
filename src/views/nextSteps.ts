@@ -4,6 +4,7 @@ import type { Kind } from "./catalogue";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
 import { asksForLimit } from "./sixReport";
+import { NEEDS, isWithheld } from "./studyDesign";
 
 export type StepTab = "ask" | "checkup" | "shake" | "axes" | "without";
 export type StepPage = "chapter" | "prior" | "papers";
@@ -108,6 +109,11 @@ export interface Around {
 export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }: Around): NextStep[] {
   const rule: Rule = (RULES as Partial<Record<AnalysisKind, Rule>>)[result.analysis] ?? { steps: [] };
   const main = rule.tests ? findingsOf(result, "en").filter((f) => f.main) : [];
+  // Nothing about a result that is no evidence is worth reading further. Another analysis answers the question.
+  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld))) {
+    const inside = NEEDS[result.analysis].nested && result.preparation.design?.rows === "places";
+    return [{ id: "rows", ...(inside && tabs && !done.has("nested") && { go: { kind: "nested" } }) }];
+  }
   const clear = main.some((f) => f.clear);
   const unclear = main.length > 0 && !clear;
   const fair = result.analysis === "fairness" && fairSteps(result).averages;

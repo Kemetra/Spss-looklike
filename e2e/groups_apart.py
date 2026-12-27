@@ -73,7 +73,7 @@ def main():
                 page.locator("section.sheet .btn-primary", has_text="استخدم هذا الملف" if language == "ar" else "Use this file").click()
                 shell.pick(page, "correlation")
                 for name in ("age", "calm"):
-                    page.locator(".an-form").get_by_label(name).check()
+                    page.locator(".an-form").get_by_role("checkbox", name=name, exact=True).check()
                 apart = page.locator("details", has=page.locator("summary", has_text=w["title"]))
                 apart.locator("summary").click()
                 apart.get_by_label(w["column"]).select_option(label=w["place"])

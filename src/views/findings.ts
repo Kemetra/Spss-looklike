@@ -1,3 +1,4 @@
+import { studyDesignText } from "../i18n/studyDesign";
 import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
 import { changeTable, isModeratedMediation } from "./moderatedMediation";
 import { isMust } from "./strongerReport";
@@ -9,6 +10,7 @@ import { laterRow } from "./laterReport";
 import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
+import { withheldFrom } from "./studyDesign";
 import { inOneRow } from "./testsReport";
 import { words } from "./thesisNumbers";
 
@@ -24,6 +26,8 @@ export interface Finding {
   stat: string;
   /** p < .05, or an interval that leaves out zero. */
   clear: boolean;
+  /** The rows behind it go together and its test takes them for apart, so it is no evidence, clear or not. */
+  withheld?: true;
   /** 1: together, or the first is higher. -1: the opposite. 0: the test has no direction. */
   sign: -1 | 0 | 1;
   /** What the signs -1 and 1 mean here; null when there is no direction. */
@@ -931,8 +935,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const b = cell(t, 0, "diff");
     byP(cell(t, 0, "p"), { key: "answer", names: [factor, outcome], label: L(`${quote(outcome)} when ${quote(factor)} is ${to} instead of ${from}`, `${quote(outcome)} عندما يكون ${quote(factor)} ${to} بدلًا من ${from}`), sign: signOf(b), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part(L("difference", "الفرق"), "b", b), part("t", "t", cell(t, 0, "t")));
   }
-  return sayLevelIn(out, result);
+  const isOut = withheldFrom(result);
+  return sayLevelIn(out.map((f) => (isOut(f) ? { ...f, withheld: true as const } : f)), result);
 }
+
+/** The numbers of a finding where they stand alone, such as in a reply to a comment. Numbers that are no evidence say so themselves. */
+export const saidWithNumbers = (f: Finding, locale: Locale) => `${f.label}: ${f.stat}${f.withheld ? ` (${studyDesignText[locale].noEvidence})` : ""}`;
 
 const FILLERS = new Set(["متوسط", "درجه", "درجات", "محور", "مجموع", "كلي", "كليه", "في", "من", "علي", "الي", "عن", "mean", "average", "score", "total", "scale", "of", "the", "and", "in", "to", "a"]);
 /** A word with and without the letters that Arabic joins to its start. */
