@@ -142,7 +142,7 @@ pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> 
     if replaces.is_some_and(|last| is_another(path, last)) {
         return Err(CoreError::data("output_changed", ""));
     }
-    replace(path, &bytes).map_err(|e| CoreError::data("output_save_failed", e.to_string()))
+    replace(path, &bytes).map_err(|e| CoreError::not_saved("output_save_failed", e))
 }
 
 /// Whether the file is not the one that was saved at `last`. One that is gone is no other file.

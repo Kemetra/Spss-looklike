@@ -36,6 +36,13 @@ const KINDS: readonly (readonly [start: string, said: Said])[] = [
   ["Invalid argument: ", ["The app did not understand one of the choices. Choose it again.", "لم يفهم البرنامج أحد الاختيارات. اختره مرة أخرى."]],
 ];
 
+/** Whether a calculation, a file or the work that the app keeps found no more room on the disk. Every page can meet it. */
+export const isDiskFull = (error: unknown) => errorWords(error).startsWith("data_error|disk_full|");
+const DISK_FULL: Words = [
+  "The disk is full, so this did not work. What was saved before is unchanged. Free some space, then try again. A file can also be saved in a place on another disk.",
+  "القرص ممتلئ، فلم تتم العملية. وما كان محفوظًا من قبل لم يتغير. أفرغ بعض المساحة ثم حاول مرة أخرى. ويمكنك أيضًا حفظ الملف في مكان على قرص آخر.",
+];
+
 /** The words of an error itself, without the "Error:" that a browser puts before them. */
 export const errorWords = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^(?:\w*Error: )+/, "");
 
@@ -55,6 +62,7 @@ const technical = (raw: string, locale: "ar" | "en") => (locale === "ar" ? `(ل�
 
 /** An error that nothing else explains. */
 export function unknownError(error: unknown, locale: "ar" | "en"): string {
+  if (isDiskFull(error)) return DISK_FULL[locale === "ar" ? 1 : 0];
   const said = locale === "ar" ? "حدث خطأ لم نتوقعه. حاول مرة أخرى." : "Something went wrong. Try again.";
   return coreError(error, locale) ?? `${said} ${technical(errorWords(error), locale)}`;
 }

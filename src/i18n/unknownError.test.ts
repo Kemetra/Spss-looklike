@@ -3,9 +3,13 @@ import errors from "../../src-tauri/crates/core/src/error.rs?raw";
 import { translateBackendText } from "./backend";
 import { explainCommentsError } from "./comments";
 import { explainError } from "./dataAnalysis";
+import { explainMeasuring } from "./measurements";
 import { explainOutputError } from "./outputs";
+import { explainResponsesError } from "./responses";
+import { explainScriptError } from "./scripts";
 import { explainThesisError } from "./thesis";
 import { coreError, unknownError } from "./unknownError";
+import { explainVersionError } from "./versions";
 
 const ARABIC = /^[\u0600-\u06ff]/;
 /** A sentence without its technical part, which is marked off with signs of its own. */
@@ -28,6 +32,13 @@ describe("an error that has no code of its own", () => {
       expect(said).toMatch(ARABIC);
       expect(said).toContain(`\u2066${raw}\u2069`);
       expect(withoutDetail(said)).not.toMatch(/[A-Za-z]/);
+    }
+  });
+
+  it("says on every page that the disk is full, and not that the file may be open", () => {
+    for (const explain of [explainError, explainOutputError, explainThesisError, explainCommentsError, explainResponsesError, explainMeasuring, explainVersionError, explainScriptError]) {
+      expect(explain("data_error|disk_full|", "en")).toMatch(/^The disk is full, so this did not work\./);
+      expect(explain("data_error|disk_full|", "ar")).toMatch(/^القرص ممتلئ، فلم تتم العملية\./);
     }
   });
 

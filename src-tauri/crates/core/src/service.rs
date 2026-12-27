@@ -607,7 +607,7 @@ impl AppService {
     /// The invented people and the commands for the person's own SPSS, in one file.
     pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
         crate::output_file::replace(Path::new(dest), crate::spss_trial::commands()?.as_ref())
-            .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("trial_save_failed", e))
     }
 
     pub fn open_trial_output(&self, path: &str) -> CoreResult<crate::spss_trial::TrialFile> {
@@ -823,7 +823,7 @@ impl AppService {
             }
         };
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64. A PDF is made from an SVG.
@@ -846,7 +846,7 @@ impl AppService {
         }
         .ok_or_else(|| CoreError::InvalidArgument("This is no drawing".into()))?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes the slides of a defence.
@@ -859,7 +859,7 @@ impl AppService {
         }
         let bytes = crate::export_pptx::presentation(deck).map_err(CoreError::UnsupportedFormat)?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Reads two versions of a data file and says what changed. The open file stays as it is.
