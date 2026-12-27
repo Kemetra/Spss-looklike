@@ -206,6 +206,12 @@ const ESTIMATES: Record<string, Estimates> = {
     caption: ["Each row is the slope of one of the lines.", "كل صف هو ميل خط من الخطوط."],
     again: true,
   },
+  conditional_indirect: {
+    value: "b", low: "boot_low", high: "boot_high", none: 0,
+    name: ["The indirect relationship at different values, with 95% intervals", "العلاقة غير المباشرة عند قيم مختلفة مع فترات الثقة 95%"],
+    caption: ["Whether these differ is what the test of the change says, not whether each leaves out zero.", "اختبار التغير هو الذي يبين هل تختلف هذه القيم، وليس خلو كل فترة من الصفر."],
+    again: true,
+  },
   without_one: {
     value: "b", low: "b_lowest", high: "b_highest", beside: ["p"], head: ["B [lowest, highest]", "B [الأقل، الأعلى]"], none: 0, decided: ["p"], least: 1,
     name: ["How much one person can move each coefficient", "كم يغيّر شخص واحد كل معامل"],
