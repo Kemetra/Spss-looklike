@@ -117,13 +117,26 @@ export const AppShell: React.FC<AppShellProps> = ({
   // In a narrow window the row slides, and the stage that is open is brought into sight.
   useEffect(() => {
     const nav = navRef.current;
-    const show = () => nav?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (!nav) return;
+    // What is out of sight on a side fades there. In Arabic the row slides to numbers below zero.
+    const fade = () => {
+      const gone = Math.abs(nav.scrollLeft);
+      nav.toggleAttribute("data-before", gone > 1);
+      nav.toggleAttribute("data-after", nav.scrollWidth - nav.clientWidth - gone > 1);
+    };
+    const show = () => {
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      fade();
+    };
     show();
+    nav.addEventListener("scroll", fade, { passive: true });
     // Larger letters or another window width move the stages too.
-    if (!nav || typeof ResizeObserver === "undefined") return;
-    const sizes = new ResizeObserver(show);
-    [nav, ...nav.querySelectorAll("button")].forEach((part) => sizes.observe(part));
-    return () => sizes.disconnect();
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(show);
+    [nav, ...nav.querySelectorAll("button")].forEach((part) => sizes?.observe(part));
+    return () => {
+      nav.removeEventListener("scroll", fade);
+      sizes?.disconnect();
+    };
   }, [current, locale]);
   const menuButton = (id: MenuId, Icon: typeof House, label: string, small = false, count = 0) => (
     <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={small ? label : undefined} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>
