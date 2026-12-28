@@ -131,6 +131,7 @@ fn tests_of_rows() -> Vec<Value> {
         "known_number",
         "preferences",
         "weighted",
+        "who_missing",
     ] {
         all.push(json!({ "analysis": kind, "variables": ["V3", "V4"] }));
     }

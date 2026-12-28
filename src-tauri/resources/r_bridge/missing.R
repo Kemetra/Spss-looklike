@@ -100,20 +100,25 @@ fill_once <- function(data, gaps, categories) {
   data
 }
 
-# Rubin's rules. `b` has one row for each copy; `V` is a list of covariances.
-combine <- function(b, V, df_full) {
-  m <- nrow(b)
-  mean_b <- colMeans(b)
-  within <- Reduce(`+`, V) / m
-  between <- var(b)
-  total <- within + (1 + 1 / m) * between
-  extra <- (1 + 1 / m) * diag(between)
-  lambda <- extra / diag(total)
+# Rubin's rules for each coefficient: from the variance inside the copies and the one between them.
+rubin <- function(within, between, m, df_full) {
+  extra <- (1 + 1 / m) * between
+  total <- within + extra
+  lambda <- extra / total
   from_copies <- (m - 1) / pmax(lambda, 1e-12)^2
   from_people <- (df_full + 1) / (df_full + 3) * df_full * (1 - lambda)
   df <- from_copies * from_people / (from_copies + from_people)
-  r <- extra / diag(within)
-  list(b = mean_b, V = total, within = within, between = between, df = df, df_full = df_full, m = m, lost = (r + 2 / (df + 3)) / (r + 1))
+  r <- extra / within
+  list(variance = total, df = df, lost = (r + 2 / (df + 3)) / (r + 1))
+}
+
+# The same for all of them together. `b` has one row for each copy; `V` is a list of covariances.
+combine <- function(b, V, df_full) {
+  m <- nrow(b)
+  within <- Reduce(`+`, V) / m
+  between <- var(b)
+  each <- rubin(diag(within), diag(between), m, df_full)
+  list(b = colMeans(b), V = within + (1 + 1 / m) * between, within = within, between = between, df = each$df, df_full = df_full, m = m, lost = each$lost)
 }
 
 # Whether all the named coefficients are zero, over all the copies.
@@ -256,6 +261,88 @@ missing_answers <- function(data) {
     put("missing_filled", v, mean_seen = mean(data[[v]], na.rm = TRUE), mean_filled = mean(vapply(copies, function(d) mean(d[[v]][gaps[, v]]), 0)))
   }
   if (n < 50 + 8 * length(slopes)) note("few_rows_per_predictor", 50 + 8 * length(slopes))
+  if (any(gaps[, yv])) what_if_they_differ(copies, fits, gaps[, yv], data) else note("result_complete")
+}
+
+# What if the people who left the result empty would have answered lower or higher than people like them did?
+#
+# The filled results are moved by the same amount for all of them (delta adjustment; Rubin 1987; van Buuren 2018,
+# section 9.2) and everything is combined again. The amounts are in standard deviations of the answered results. Then
+# the smallest movement that turns the verdict of a coefficient is looked for (the tipping point), up to two standard
+# deviations. For a group of a category it is looked for twice more: where only the missing people of that group differ,
+# and where only those of the group that it is compared with do. When factors have gaps too, they stay as they were filled beside the results that were not moved.
+SHIFTS <- c(lower_1 = -1, lower_half = -0.5, as_filled = 0, higher_half = 0.5, higher_1 = 1)
+FARTHEST_SHIFT <- 2
+
+# The regression is linear in the result, so moving some people moves the coefficients along a line and the sum of the
+# squared errors along a curve of the second degree. `who` marks the people who are moved.
+moved_by <- function(fits, copies, who) {
+  each <- lapply(seq_along(fits), function(i) {
+    f <- fits[[i]]
+    fit <- .lm.fit(cbind(1, f$X), as.numeric(who(copies[[i]])))
+    own <- f$y - drop(cbind(1, f$X) %*% f$b)
+    list(b = f$b, along = fit$coefficients[order(fit$pivot)], shape = diag(f$V) / (sum(own^2) / f$df), errors = c(sum(own^2), 2 * sum(own * fit$residuals), sum(fit$residuals^2)))
+  })
+  b <- do.call(rbind, lapply(each, `[[`, "b"))
+  along <- do.call(rbind, lapply(each, `[[`, "along"))
+  shape <- do.call(rbind, lapply(each, `[[`, "shape"))
+  errors <- do.call(rbind, lapply(each, `[[`, "errors"))
+  df <- fits[[1L]]$df
+  function(d) {
+    moved <- b + d * along
+    own <- rubin(colMeans(shape * drop(errors %*% c(1, d, d^2)) / df), apply(moved, 2L, var), nrow(b), df)
+    se <- sqrt(own$variance)
+    middle <- colMeans(moved)
+    list(b = middle, se = se, df = own$df, p = setNames(2 * pt(-abs(middle / se), own$df), names(middle)))
+  }
+}
+
+what_if_they_differ <- function(copies, fits, empty, data) {
+  yv <- opts$outcome
+  spread <- sd(data[[yv]], na.rm = TRUE)
+  terms <- names(fits[[1L]]$b)[-1L]
+  everyone <- moved_by(fits, copies, function(d) empty)
+  put("missing_shift", "shift", people = sum(empty), sd = spread)
+  for (s in SHIFTS) {
+    pool <- everyone(s * spread)
+    half <- setNames(qt(ENDS[[2L]], pool$df) * pool$se, names(pool$b))
+    for (term in terms) {
+      put("missing_if", paste(term, names(SHIFTS)[[match(s, SHIFTS)]], sep = "|"), shift = s * spread, b = pool$b[[term]], ci_low = pool$b[[term]] - half[[term]],
+        ci_high = pool$b[[term]] + half[[term]], p = pool$p[[term]])
+    }
+  }
+  # Clear and to which side, or not clear.
+  verdict <- function(at, term) {
+    now <- function(d) {
+      pool <- at(d * spread)
+      if (pool$p[[term]] < 0.05) sign(pool$b[[term]]) else 0
+    }
+    first <- now(0)
+    vapply(c(-1, 1), function(way) {
+      steps <- way * seq(0.05, FARTHEST_SHIFT, by = 0.05)
+      turned <- which(vapply(steps, now, 0) != first)
+      if (length(turned) == 0L) return(NA_real_)
+      from <- if (turned[[1L]] == 1L) 0 else steps[[turned[[1L]] - 1L]]
+      to <- steps[[turned[[1L]]]]
+      while (abs(to - from) > 1e-10) {
+        middle <- (from + to) / 2
+        if (now(middle) == first) from <- middle else to <- middle
+      }
+      to
+    }, 0)
+  }
+  told <- function(row, at, term) {
+    ends <- verdict(at, term)
+    put("missing_tips", row, turn_low = ends[[1L]] * spread, turn_low_sd = ends[[1L]], turn_high = ends[[2L]] * spread, turn_high_sd = ends[[2L]])
+  }
+  for (term in terms) {
+    told(term, everyone, term)
+    # For a group also where only its own missing people differ, and only those of the group that it is compared with.
+    if (!grepl("=", term, fixed = TRUE)) next
+    v <- sub("=.*", "", term)
+    alone <- list(own = term, ref = level_ref(v, min(data[[v]], na.rm = TRUE)))
+    for (side in names(alone)) told(paste(term, side, sep = "|"), moved_by(fits, copies, function(d) empty & level_ref(v, d[[v]]) == alone[[side]]), term)
+  }
 }
 
 # As code_column() in models.R, with the groups of all the copies and without a note for each copy.

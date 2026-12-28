@@ -223,6 +223,17 @@ const ESTIMATES: Record<string, Estimates> = {
     name: ["How many people made each choice", "نسبة من اختار كل اختيار"],
     caption: ["The circle is the percentage of the people, and the line around it is its 95% interval. The percentages can add up to more than 100 where a person may make several choices.", "الدائرة هي نسبة الأشخاص، والخط حولها هو فترة الثقة 95%. وقد يزيد مجموع النسب عن 100 إذا كان للشخص أن يختار أكثر من اختيار."],
   },
+  gone_gaps: {
+    value: "cohen_d", low: "effect_low", high: "effect_high", beside: ["p_holm"], none: 0, decided: ["p_holm", "p"],
+    name: ["How far the missing or late people stand from the others (Cohen's d)", "بُعد الغائبين أو المتأخرين عن غيرهم (كوهين د)"],
+    caption: both(["The circle is the difference in standard deviations, and the line around it is its 95% interval. To the right of the dashed line, the missing or late people are higher.", "الدائرة هي الفرق بالانحراف المعياري، والخط حولها هو فترة الثقة 95%. وعلى يمين الخط المتقطع يكون الغائبون أو المتأخرون أعلى."], HOLM),
+    guide: SAME,
+  },
+  asked_groups: {
+    value: "sample_percent", low: "low_percent", high: "high_percent", beside: ["known_percent"], none: null, unit: "%",
+    name: ["The groups in the sample beside the numbers that are known", "المجموعات في العينة بجانب الأرقام المعروفة"],
+    caption: ["The circle is the percentage in the sample, and the line around it is its 95% interval. The number beside it is the one that is known.", "الدائرة هي النسبة في العينة، والخط حولها هو فترة الثقة 95%. والرقم المجاور هو النسبة المعروفة."],
+  },
   weighted_shares: {
     value: "weighted_percent", low: "low_percent", high: "high_percent", beside: ["sample_percent"], none: null, unit: "%",
     name: ["The percentages with weights", "النسب بعد الأوزان"],
