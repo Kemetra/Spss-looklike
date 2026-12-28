@@ -106,6 +106,12 @@ function labelsOf(column: DataColumn): string[] {
   return [...new Set([...texts, ...inner].flatMap((t) => [t, withoutCode(t)]).map(plainText).filter(Boolean))];
 }
 
+/** The letters before the number of a question: "B" in "B3: We talk". Questions of one scale have the same ones. */
+const seriesOf = (name: string) => /^\s*(\p{L}[\p{L}_]{0,9}?)[\s_.-]*[0-9٠-٩]{1,3}\s*[:.)\-–]/u.exec(name)?.[1] ?? "";
+
+/** A second column of one name is called "name (2)" when a file is opened. */
+const withoutCopy = (name: string) => plainText(name.replace(/ \(\d+\)$/, ""));
+
 const NEGATIONS = new Set(["لا", "لم", "لن", "ليس", "ليست", "لست", "غير", "عدم", "بدون", "دون", "مش", "ما", "not", "no", "never", "don", "doesn", "isn", "without", "hardly"]);
 
 /** How alike two questions are, from 0 to 1. One that denies what the other says is another question. */
@@ -134,22 +140,37 @@ export interface ItemMatch {
 
 /** Finds the column of each item by its text. The result has the shape of `scale.axes`. */
 export function matchScale(data: DatasetSummary, preparation: Preparation, scale: Scale): ItemMatch[][] {
-  const columns = openColumns(data, preparation).map((c) => ({ key: c.key, labels: labelsOf(c) }));
+  const columns = openColumns(data, preparation).map((c) => ({ key: c.key, name: withoutCopy(c.name), series: seriesOf(c.name), labels: labelsOf(c) }));
   const pairs = scale.axes.flatMap((axis, a) =>
     axis.items.flatMap((item, i) => {
       const texts = [...new Set([plainText(item.text), plainText(withoutCode(item.text))])].filter(Boolean);
-      return columns.map((c) => ({ a, i, key: c.key, score: Math.max(0, ...c.labels.flatMap((l) => texts.map((t) => likeness(l, t)))) }));
+      return columns.map((c) => ({ a, i, key: c.key, series: c.series, score: Math.max(0, ...c.labels.flatMap((l) => texts.map((t) => likeness(l, t)))) }));
     }),
   );
   const found = scale.axes.map((axis) => axis.items.map((): ItemMatch => ({ column: "", unsure: false })));
   const taken = new Set<string>();
+  // Two scales of one file can hold the same sentence. It is taken from the columns that hold more of this scale, and
+  // then from those that hold less beside it.
+  const held = new Map<string, Set<string>>();
+  for (const p of pairs) if (p.score === 1) held.set(p.series, (held.get(p.series) ?? new Set()).add(`${p.a} ${p.i}`));
+  const own = new Set(pairs.filter((p) => p.score === 1).map((p) => p.key));
+  const beside = new Map<string, number>();
+  for (const c of columns) if (!own.has(c.key)) beside.set(c.series, (beside.get(c.series) ?? 0) + 1);
+  const fits = (series: string) => (held.get(series)?.size ?? 0) - (beside.get(series) ?? 0) / (columns.length + 1);
+  // Columns with other letters that hold the sentence too, and nothing but this scale, can be the right ones: then it is a guess.
   // The best pairs first, so that a similar question does not take the column of the exact one.
-  for (const p of pairs.filter((x) => x.score >= ALIKE).sort((x, y) => y.score - x.score)) {
+  for (const p of pairs.filter((x) => x.score >= ALIKE).sort((x, y) => y.score - x.score || fits(y.series) - fits(x.series))) {
     if (taken.has(p.key) || found[p.a][p.i].column) continue;
     taken.add(p.key);
-    found[p.a][p.i] = { column: p.key, unsure: p.score < 1 };
+    found[p.a][p.i] = { column: p.key, unsure: p.score < 1 || pairs.some((x) => x.a === p.a && x.i === p.i && x.key !== p.key && x.score === 1 && (fits(x.series) === fits(p.series) || (x.series !== p.series && !beside.has(x.series)))) };
   }
-  return found;
+  // When the own column of a sentence is not in the file, the same sentence of another scale takes its place. The columns of
+  // that scale have other letters, and hold questions that this one does not have.
+  const at = new Map(columns.map((c) => [c.key, c]));
+  const several = new Set([...taken].map((key) => at.get(key)!.series)).size > 1;
+  const isForeign = (series: string) => several && columns.some((c) => c.series === series && !taken.has(c.key));
+  const isTwin = (key: string) => columns.some((c) => c.key !== key && c.name === at.get(key)!.name);
+  return found.map((axis) => axis.map((m) => (m.column && (isForeign(at.get(m.column)!.series) || isTwin(m.column)) ? { ...m, unsure: true } : m)));
 }
 
 /** Gives the items the columns that follow one another from `first`, for files with short names. */

@@ -86,6 +86,10 @@ Opened to read, never written. Each table that is shown is equal to what PSPP re
 | The file of all responses | What each export said, as text, with codes as they stand |
 | A thesis (`.tsout`) | Never the rows of the data, only the place of the file and how it is read. What a script printed is kept as it is |
 | A study for another computer (`.tsmove`) | The thesis, and the data files that the person chose, byte by byte. Each is compared with its fingerprint when it is opened ([what is in it](plans/2026-12-27-study-on-another-computer.md)) |
+| The empty sheet for the answers of a study (`.xlsx`, `.csv`) | Only codes that the app counted, as text, and the names of the columns. Excel offers the known answers as a list. It is never written over a table that holds answers |
+| The meaning of its columns (`.json`) | Questions, answers with their numbers, scales. No answers of people and no places of files |
+
+A filled sheet is read like any other table, in the words that stand in its cells. What does not fit its study is **said** with rows and columns, and nothing is changed: missing, unknown and doubled columns, unknown answers, numbers beside words, codes that stand twice or differ only in writing, pairs that are not whole, formulas without a result and merged cells. Hidden rows count like the others, and nothing is said. A file of meanings is refused when it is damaged, newer than the app, or contradicts itself ([rules](plans/2026-12-28-answer-sheet.md)).
 
 ## Large files
 
