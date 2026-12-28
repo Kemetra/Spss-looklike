@@ -263,3 +263,54 @@
 .cs-flip {
   transform: scaleX(-1);
 }
+
+/* A method that the person added: what stands behind it, and its example with a known answer. */
+.cs-method {
+  display: block;
+}
+
+.cs-method p {
+  margin: 0;
+}
+
+.cs-method p + p {
+  margin-top: var(--sp-1);
+}
+
+.cs-doubt {
+  font-weight: 600;
+}
+
+/* Code that nobody on this computer has read yet: all of it can be seen before it may run. */
+.cs-strange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cs-strange .rs-output {
+  color: var(--text-primary);
+}
+
+.cs-own .textarea {
+  max-width: 80ch;
+}
+
+.cs-own .textarea.mono {
+  font-family: var(--font-mono);
+}
+
+.cs-expected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-bottom: var(--sp-2);
+}
+
+.cs-expected .select {
+  width: min(100%, 46ch);
+}
+
+.cs-expected .input {
+  width: 12ch;
+}

@@ -44,7 +44,7 @@ describe("a screen for any command", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save this screen" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Name of the screen" }), { target: { value: "My test" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getByText("Saved in your screens.")).toBeVisible();
+    expect(screen.getByText("Saved with this thesis and in your screens on this computer.")).toBeVisible();
     first.unmount();
 
     // Another file without one of the columns: the screen opens, and does not run.

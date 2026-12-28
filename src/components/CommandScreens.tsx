@@ -6,12 +6,17 @@ import { scriptText } from "../i18n/scripts";
 import type { CommandOption, RCommand } from "../types/commands";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { HINTS, badNumbers, buildScript, commandId, mainOptions, searchCommands, usedColumns, usesData, type ShowChoices } from "../views/commandForm";
+import { inOrder } from "../views/analysisChoices";
+import { caseLines } from "../views/methodLines";
+import { caseScript, isDescribed, runsTheSame, screenStanding, usedScreen, type CaseStanding, type SavedScreen } from "../views/ownMethod";
 import type { CommandScreen } from "../views/useCommands";
 import type { ScriptSession } from "../views/useScripts";
 import { CommandField } from "./CommandField";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Disclosure } from "./Disclosure";
+import { MethodLines } from "./MethodNote";
 import { Mixed } from "./Mixed";
+import { OwnMethodForm } from "./OwnMethodForm";
 import { RJobProgress } from "./RJobProgress";
 import { RText } from "./RText";
 import { ScriptOutput } from "./ScriptOutput";
@@ -28,15 +33,53 @@ interface Props {
 
 const SEARCH_WORDS = Object.fromEntries(COMMON_COMMANDS.map((c) => [c.id, `${c.en} ${c.ar} ${c.words ?? ""}`]));
 
+/** Something that ran with other choices or another version says less than one that agrees now. */
+const inShort = ({ state, settings, versions }: CaseStanding) => (state === "agrees" && (settings.length > 0 || versions) ? "changed" : state);
+
+/** Screens that were saved, each with what its test case says today. */
+const SavedList: React.FC<{ session: ScriptSession; title: string; screens: SavedScreen[]; onRemove: (title: string) => void; removeLabel: (title: string) => string }> = ({ session, title, screens, onRemove, removeLabel }) => {
+  const { locale } = useI18n();
+  const t = commandText[locale];
+  return (
+    <section className="stack">
+      <h2 className="da-table-title">{title}</h2>
+      <ul className="cs-list">
+        {screens.map((s) => {
+          const short = isDescribed(s.own) && inShort(screenStanding(s, session.libraries));
+          return (
+            <li key={s.title} className="cs-saved">
+              <button type="button" className="cs-command" onClick={() => session.commands.openSaved(s)}>
+                <Mixed>{s.title}</Mixed>
+                <bdi dir="ltr" className="cs-name">
+                  {commandId(s.command)}
+                </bdi>
+                {short && <span className={short === "differs" ? "cs-bad" : "sheet-meta"}>{t.own.short[short]}</span>}
+              </button>
+              <button type="button" className="btn btn-sm" aria-label={removeLabel(s.title)} onClick={() => onRemove(s.title)}>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
 /** Finds a command in the installed R libraries. */
 const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
   const { locale } = useI18n();
   const t = commandText[locale];
-  const { commands: all, load, query, setQuery, library, setLibrary, open, opening, saved, setScreen, remove } = session.commands;
+  const { commands: all, load, query, setQuery, library, setLibrary, open, opening, saved, inThesis, remove, removeFromThesis } = session.commands;
 
   useEffect(() => {
     if (all === null) load();
   }, [all, load]);
+  const { libraries: installed, loadLibraries } = session;
+  const hasRun = [...saved, ...inThesis].some((s) => s.own?.test?.ran);
+  useEffect(() => {
+    if (hasRun && installed === null) loadLibraries();
+  }, [hasRun, installed, loadLibraries]);
 
   const libraries = useMemo(() => [...new Set((all ?? []).map((c) => c.library))].sort((a, b) => a.localeCompare(b)), [all]);
   const byId = useMemo(() => new Map((all ?? []).map((c) => [commandId(c), c])), [all]);
@@ -45,31 +88,15 @@ const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
     if (query.trim()) return searchCommands(within, query, SEARCH_WORDS);
     return library ? within.slice(0, 200) : [];
   }, [all, query, library]);
+  /** The ones that the thesis does not have in the same form. */
+  const others = saved.filter((s) => !inThesis.some((x) => x.title === s.title && runsTheSame(x, s)));
   const title = (c: RCommand) => COMMON_COMMANDS.find((x) => x.id === commandId(c))?.[locale];
 
   return (
     <div className="stack">
       <p>{t.intro}</p>
-      {saved.length > 0 && (
-        <section className="stack">
-          <h2 className="da-table-title">{t.mine}</h2>
-          <ul className="cs-list">
-            {saved.map((s) => (
-              <li key={s.title} className="cs-saved">
-                <button type="button" className="cs-command" onClick={() => setScreen(s)}>
-                  <Mixed>{s.title}</Mixed>
-                  <bdi dir="ltr" className="cs-name">
-                    {commandId(s.command)}
-                  </bdi>
-                </button>
-                <button type="button" className="btn btn-sm" aria-label={t.removeNamed(s.title)} onClick={() => remove(s.title)}>
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {inThesis.length > 0 && <SavedList session={session} title={t.inThesis} screens={inThesis} onRemove={removeFromThesis} removeLabel={t.removeFromThesis} />}
+      {others.length > 0 && <SavedList session={session} title={t.mine} screens={others} onRemove={remove} removeLabel={t.removeNamed} />}
       <div className="cs-search">
         <div className="da-field grow">
           <label className="field-label" htmlFor="cs-query">
@@ -157,7 +184,7 @@ const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
 const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, data, onOpenData, onShowOutputs, scriptUnsaved, screen }) => {
   const { locale } = useI18n();
   const t = commandText[locale];
-  const { running, job, shown, commands } = session;
+  const { running, job, shown, commands, libraries, loadLibraries } = session;
   const { command, forms, formId, values, show } = screen;
   const id = commandId(command);
   const hint = HINTS[id];
@@ -166,6 +193,12 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const [savedNow, setSavedNow] = useState<boolean | null>(null);
   const [confirmMove, setConfirmMove] = useState(false);
   const output = useRef<HTMLDivElement | null>(null);
+
+  // The versions of today, to say when a library changed since the test case ran.
+  const hasRun = Boolean(screen.own?.test?.ran);
+  useEffect(() => {
+    if (hasRun && libraries === null) loadLibraries();
+  }, [hasRun, libraries, loadLibraries]);
 
   const title = COMMON_COMMANDS.find((c) => c.id === id)?.[locale];
   const columns = data?.columns ?? [];
@@ -178,6 +211,12 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const incomplete = columns.some((c) => c.missing > 0 && used.includes(c.name));
   const needsFile = !data && code !== null && usesData(values);
   const ready = code !== null && bad.length === 0 && absent.length === 0 && !needsFile && !running;
+  const { strange } = commands;
+  const own = isDescribed(screen.own) ? screen.own : null;
+  const caseCode = caseScript(screen);
+  const kept = commands.inThesis.find((s) => s.title === screen.title);
+  /** What a person wrote about a method is work that a closed screen would lose. */
+  const unsaved = own !== null && (!kept || JSON.stringify([kept.values, kept.show, kept.own], inOrder) !== JSON.stringify([values, show, own], inOrder));
   const list = (names: string[]) => names.map((n) => isolated(n, locale)).join(locale === "ar" ? "، " : ", ");
 
   const wasRunning = useRef(running);
@@ -189,7 +228,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const run = () => {
     if (!ready || !code) return;
     commands.setRanCode(code);
-    session.run(code, data?.token ?? null);
+    session.run(code, data?.token ?? null, usedScreen(screen, title ?? command.name));
   };
   const move = () => {
     if (!code) return;
@@ -223,7 +262,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   return (
     <div className="stack">
       <div>
-        <button type="button" className="btn btn-sm" onClick={() => commands.setScreen(null)}>
+        <button type="button" className="btn btn-sm" onClick={commands.close}>
           <ArrowRight size={14} aria-hidden="true" className={locale === "en" ? "cs-flip" : undefined} />
           {t.back}
         </button>
@@ -235,6 +274,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
         </bdi>
       </div>
       <p className="callout callout-warn">{t.unchecked}</p>
+      {own && <MethodLines lines={caseLines(screenStanding(screen, libraries), id, "screen", locale)} />}
       {!data && (
         <div className="row-wrap">
           <span>{t.noData}</span>
@@ -287,38 +327,77 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
       {code === null && (
         <p className="sheet-meta">{t.fillFirst(form.options[0].name === "..." ? t.extra : (optionNames[locale][form.options[0].name] ?? `\u2066${form.options[0].name}\u2069`))}</p>
       )}
-      <div className="row-wrap">
-        <button type="button" className="btn btn-primary" disabled={!ready} onClick={run}>
-          <Play size={15} aria-hidden="true" />
-          {t.run}
-        </button>
-        {naming === null ? (
-          <button type="button" className="btn" onClick={() => setNaming(title ?? command.name)}>
-            <Save size={15} aria-hidden="true" />
-            {t.save}
+      {strange ? (
+        <section className="callout callout-err cs-strange" role="alert">
+          <strong>{t.strange}</strong>
+          <p>{t.strangeText}</p>
+          {code && (
+            <pre className="rs-output" dir="ltr">
+              <RText text={code} />
+            </pre>
+          )}
+          {caseCode && (
+            <>
+              <strong>{t.strangeCase}</strong>
+              <pre className="rs-output" dir="ltr">
+                <RText text={caseCode} />
+              </pre>
+            </>
+          )}
+          <div>
+            <button type="button" className="btn" disabled={code === null} onClick={commands.allow}>
+              {t.allow}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="row-wrap">
+          <button type="button" className="btn btn-primary" disabled={!ready} onClick={run}>
+            <Play size={15} aria-hidden="true" />
+            {t.run}
           </button>
-        ) : (
-          <form
-            className="row-wrap"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSavedNow(commands.save(naming.trim()));
-              setNaming(null);
-            }}
-          >
-            <input className="input" dir="auto" autoFocus maxLength={80} aria-label={t.screenName} value={naming} onChange={(e) => setNaming(e.target.value)} />
-            <button type="submit" className="btn" disabled={!naming.trim()}>
-              {t.saveNow}
+          {naming === null ? (
+            <button type="button" className="btn" onClick={() => setNaming(screen.title ?? title ?? command.name)}>
+              <Save size={15} aria-hidden="true" />
+              {t.save}
             </button>
-            <button type="button" className="btn" onClick={() => setNaming(null)}>
-              {t.cancel}
-            </button>
-          </form>
-        )}
-        {savedNow !== null && <span role="status">{savedNow ? t.saved : t.notKept}</span>}
-      </div>
+          ) : (
+            <form
+              className="row-wrap"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setSavedNow(commands.save(naming.trim()));
+                setNaming(null);
+              }}
+            >
+              <input className="input" dir="auto" autoFocus maxLength={80} aria-label={t.screenName} value={naming} onChange={(e) => setNaming(e.target.value)} />
+              <button type="submit" className="btn" disabled={!naming.trim()}>
+                {t.saveNow}
+              </button>
+              <button type="button" className="btn" onClick={() => setNaming(null)}>
+                {t.cancel}
+              </button>
+            </form>
+          )}
+          {savedNow !== null ? <span role="status">{savedNow ? t.saved : t.notKept}</span> : unsaved && <span className="sheet-meta">{t.unsaved}</span>}
+        </div>
+      )}
 
-      {code && (
+      {!strange && (
+        <Disclosure title={t.own.title} defaultOpen={own !== null}>
+          <OwnMethodForm
+            session={session}
+            screen={screen}
+            onChange={(next) => {
+              commands.setOwn(next);
+              setSavedNow(null);
+            }}
+            onRun={() => caseCode && session.runCase(caseCode)}
+          />
+        </Disclosure>
+      )}
+
+      {code && !strange && (
         <Disclosure title={t.code}>
           <div className="stack">
             <pre className="rs-output" dir="ltr">
@@ -336,7 +415,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
 
       <div ref={output}>
         {running && <RJobProgress job={job} />}
-        {shown && !running && shown.code !== null && shown.code === commands.ranCode && (
+        {shown && !running && !shown.isCase && shown.code !== null && shown.code === commands.ranCode && (
           <ScriptOutput
             onShowOutputs={onShowOutputs}
             key={shown.jobId}
