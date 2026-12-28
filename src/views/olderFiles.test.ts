@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { buildReport } from "./analysisReport";
 import { isFromNewerVersion, readOutputs } from "./outputs";
-import { hasOldPlan, isTest, standingOf } from "./planRecord";
+import { hasOldPlan, isTest, readPlan, standingOf } from "./planRecord";
+import { progressOf } from "./planRest";
 
 const texts = import.meta.glob<string>("../../src-tauri/crates/core/tests/data/saved/*.tsout", { query: "?raw", import: "default", eager: true });
 const byName = new Map(Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), text]));
 const files = [...byName.keys()];
+/** The versions from here on keep the plans themselves. */
+const withPlans = files.filter((name) => /before-going-on/.test(name));
 /** A new copy each time: what the app reads from one must not be compared with itself. */
 const opened = (name: string) => JSON.parse(byName.get(name)!);
 
@@ -39,7 +42,7 @@ describe("a thesis that an older version saved", () => {
     expect(lost({ ...said, ...(data && { shelf: data }) }, read)).toEqual([]);
   });
 
-  it.each(files)("%s says that nobody knows when its plan was made, and nothing about a plan where there was none", (name) => {
+  it.each(files.filter((name) => !withPlans.includes(name)))("%s says that nobody knows when its plan was made, and nothing about a plan where there was none", (name) => {
     const { items, chapter, plans } = readOutputs(opened(name))!;
     expect(plans).toEqual([]);
     const old = hasOldPlan(plans, items, chapter);
@@ -49,6 +52,17 @@ describe("a thesis that an older version saved", () => {
     for (const item of tests) expect(standingOf(item, plans, old)?.state).toBe(old ? "unknown" : undefined);
     // The draft of an assistant is there without its writer.
     for (const item of items) if (item.kind === "analysis") expect(item.draftBy).toBeUndefined();
+  });
+
+  it.each(withPlans)("%s keeps its plans, says of each result whether it was planned, and offers nothing again", (name) => {
+    const { items, chapter, plans } = readOutputs(opened(name))!;
+    expect(plans).toEqual(opened(name).plans);
+    expect(plans.map((p) => readPlan(p)?.from)).toEqual(["map", "request"]);
+    expect(hasOldPlan(plans, items, chapter)).toBe(false);
+    // That version did not write down what was left of a plan, so nobody can say that something is.
+    expect(plans.map((p) => progressOf(p, items))).toEqual([null, null]);
+    const states = items.flatMap((i) => (i.kind === "analysis" && isTest(i.result) ? [standingOf(i, plans, false)?.state] : []));
+    expect(states).toContain("planned");
   });
 
   it.each(files)("%s can be read in both languages", (name) => {
