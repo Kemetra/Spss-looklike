@@ -121,7 +121,7 @@ fn cell(result: &DataAnalysisResult, id: &str, row: &str, col: &str) -> f64 {
     };
     let t = result.tables.iter().find(|t| about(t) == id);
     let t = t.unwrap_or_else(|| panic!("no table {id}"));
-    let c = t.columns.iter().position(|c| c.key == col).unwrap();
+    let c = t.columns.iter().position(|c| said(c) == col).unwrap();
     let r = t.rows.iter().find(|r| said(&r.label) == row);
     r.unwrap_or_else(|| panic!("{id} has no {row}")).cells[c].unwrap()
 }
@@ -354,6 +354,14 @@ fn each_file_that_cannot_be_calculated_is_refused_with_its_reason() {
         ),
         // An item that has nothing to do with the two others leaves nothing that the three have in common.
         ("no_solution", why(&file(&exchanged(&rows, 2, 1)), &one)),
+        // Two such items, and the axis would need a spread below nothing to go with the next one.
+        (
+            "axis_without_variance|A",
+            why(
+                &file(&exchanged(&exchanged(&rows, 2, 17), 3, 120)),
+                &model(&THREE[..2], &[[0, 1]], &[]),
+            ),
+        ),
         ("too_few_rows", why(&file(&rows[..3]), &one)),
     ] {
         assert!(
@@ -380,6 +388,12 @@ fn a_doubtful_result_says_so() {
         ["nothing_to_test|"]
     );
     assert_eq!(of(&answers(400, &LEANING), &all), [""; 0]);
+    // The same answers written so far apart that their numbers do not lean. Only their order counts.
+    let mut far = answers(300, &LEANING);
+    for v in far.iter_mut().flatten() {
+        *v = [1.0, 2.0, 3.0, 4.0, 40.0][*v as usize - 1];
+    }
+    assert_eq!(of(&far, &all), ["narrow_links|400"]);
     // An item that says the opposite.
     let mut turned = answers(300, &EVEN);
     turned.iter_mut().for_each(|row| row[4] = 6.0 - row[4]);
@@ -416,27 +430,53 @@ fn a_first_item_that_hardly_belongs_to_its_axis_changes_nothing() {
     if !has_r() {
         return;
     }
-    let paths = [[0, 1], [1, 2]];
     // The loading of the first item is about a thousandth, and everything that is not standardised is in its unit.
-    for (by, against) in [(28, true), (205, true), (222, false)] {
-        let data = file(&exchanged(&answers(300, &EVEN), 1, by));
-        let [first, last] = [[1, 2, 3], [2, 3, 1]]
-            .map(|a| ordered(&data, &model(&[&a, &[4, 5, 6], &[7, 8, 9]], &paths, &[])).unwrap());
-        for (table, row, value) in [
-            ("sem_loadings:A", "i1", "beta"),
-            ("sem_loadings:A", "i2", "beta"),
-            ("sem_paths", "A|B", "beta"),
-            ("sem_indirect", "A|B|C", "beta"),
-        ] {
-            for col in [value, "std_se", "ci_low", "ci_high"] {
+    // `against`: the solution says that the item goes against the two others, so the next one gives the unit and the
+    // axis keeps its direction. With 400 people only the model of the measures alone says so.
+    let weak = |people, by| exchanged(&answers(people, &EVEN), 1, by);
+    // Everybody twice, with opposite answers to the first item: it has nothing to do with the others at all.
+    let once = answers(300, &EVEN);
+    let mut nothing = once.clone();
+    nothing.iter_mut().for_each(|row| row[0] = 6.0 - row[0]);
+    nothing.extend(once);
+    for (name, rows, against) in [
+        ("28", weak(300, 28), true),
+        ("222", weak(300, 222), false),
+        ("24", weak(400, 24), false),
+        ("nothing", nothing, true),
+    ] {
+        let data = file(&rows);
+        let [first, last] = [[1, 2, 3], [2, 3, 1]].map(|a| {
+            let axes: [&[usize]; 3] = [&a, THREE[1], THREE[2]];
+            ordered(&data, &model(&axes, &[[0, 1], [1, 2]], &[])).unwrap()
+        });
+        let same = |table: &str, row: &str, cols: &[&str]| {
+            for col in cols {
                 let [a, b] = [&first, &last].map(|r| cell(r, table, row, col));
-                assert!((a - b).abs() < 1e-6, "{by} {table} {row} {col}: {a} {b}");
+                assert!((a - b).abs() < 1e-6, "{name} {table} {row} {col}: {a} {b}");
             }
+        };
+        for (table, row) in [
+            ("sem_loadings:A", "i1"),
+            ("sem_loadings:A", "i2"),
+            ("sem_paths", "A|B"),
+            ("sem_indirect", "A|B|C"),
+        ] {
+            same(table, row, &["beta", "std_se", "ci_low", "ci_high"]);
         }
-        // The answers alone say that it goes with the two others, the solution says that it goes against them: the
-        // axis keeps their direction, and the result says which item gives the unit.
-        let changed = notes(&first).contains(&"other_first_item|A|i1|i2".to_string());
-        assert_eq!(changed, against, "{by}");
+        same("fornell_larcker", "B", &["A"]);
+        same("fornell_larcker", "C", &["A"]);
         assert!(cell(&first, "sem_paths", "A|B", "beta") > 0.0);
+        assert!(cell(&first, "fornell_larcker", "B", "A") > 0.0);
+        let changed: Vec<_> = notes(&first)
+            .into_iter()
+            .filter(|n| n.starts_with("other_first_item"))
+            .collect();
+        let expected: &[&str] = if against {
+            &["other_first_item|A|i1|i2"]
+        } else {
+            &[]
+        };
+        assert_eq!(changed, expected, "{name}");
     }
 }

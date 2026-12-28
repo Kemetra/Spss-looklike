@@ -318,7 +318,6 @@ sem_ordered <- function(data) {
   # The spread of the only item of an axis is not in the correlations, so such an axis cannot be placed.
   lonely <- m$lv[lengths(m$items) < 2L]
   if (length(lonely) > 0L) fail("axis_of_one_item", lonely[[1L]])
-  m <- sem_leading_items(m, as.matrix(data))
   u <- ordered_unknowns(m)
   free <- nrow(u)
   if (free > p * (p - 1) / 2) fail("too_many_unknowns", paste(free, p * (p - 1) / 2, sep = "/"))
@@ -326,13 +325,14 @@ sem_ordered <- function(data) {
   s <- ordered_moments(codes)
   fit <- ordered_fit(s, m)
   if (is.null(fit)) fail("no_solution")
-  # The answers can say that the first item goes with the others where the solution says the opposite, when it hardly
-  # belongs to its axis. As in sem_leading_items(), it does not turn the axis round.
+  # A first item that goes against the rest of its axis does not turn the axis round, as in sem.R. The solution decides
+  # here and not the answers, because the two can differ when an item hardly belongs to its axis. An item that has nothing
+  # to do with it gives no unit at all.
   for (l in seq_len(k)) {
     b <- m$items[[l]]
-    against <- against_the_rest(fit$M$L[match(b, keys), l])
-    if (!against[[1L]]) next
-    lead <- which(!against)[[1L]]
+    loading <- fit$M$L[match(b, keys), l]
+    lead <- which(!against_the_rest(loading) & abs(loading) > 1e-6)[[1L]]
+    if (lead == 1L) next
     note("other_first_item", paste(m$lv[[l]], b[[1L]], b[[lead]], sep = "|"))
     m$items[[l]] <- c(b[[lead]], b[-lead])
   }
@@ -367,8 +367,12 @@ sem_ordered <- function(data) {
     loose <- m
     loose$P[] <- 0
     alone <- if (nrow(ordered_unknowns(loose)) <= p * (p - 1) / 2) ordered_fit(s, loose)
-    measures <- if (!is.null(alone)) sem_standard(ordered_first(alone$M, m))
+    measures <- NULL
     if (!is.null(alone)) {
+      # Its axes point the same way as those of the model. An item that hardly belongs to its axis can change sides here.
+      measures <- sem_standard(alone$M)
+      same <- sign(colSums(measures$L * z$L))
+      measures$C <- measures$C * outer(same, same)
       by <- ordered_fit_of(alone, s)
       if (by$test$df < fits$test$df && by$test$df > 0) put("sem_measurement", "measurement", chi2 = by$test$chi, df = by$test$df, p = by$test$p,
         chi2_df = by$test$chi / by$test$df, cfi = by$cfi, tli = by$tli, rmsea = by$rmsea$rmsea, srmr = by$srmr)
