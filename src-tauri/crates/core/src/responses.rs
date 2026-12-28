@@ -373,6 +373,22 @@ fn day_first(all: &[Written]) -> Option<bool> {
     (days != months && sorted).then_some(days < months)
 }
 
+/// The moment behind each written date, in seconds; `None` when one of them is no date, or when nothing
+/// tells the day from the month. A date without a time is the start of its day.
+pub(crate) fn moments_of(texts: &[String]) -> Option<Vec<i64>> {
+    let written: Option<Vec<Written>> = (texts.iter())
+        .map(|t| {
+            read_written(t).map(|w| Written {
+                seconds: w.seconds.or(Some(0)),
+                ..w
+            })
+        })
+        .collect();
+    let written = written.filter(|w| !w.is_empty())?;
+    let order = day_first(&written);
+    written.iter().map(|w| moment(*w, order)).collect()
+}
+
 fn time_text(moment: i64) -> String {
     let time: Option<NaiveDateTime> = DateTime::from_timestamp(moment, 0).map(|t| t.naive_utc());
     time.map_or(String::new(), |t| t.format("%Y-%m-%d %H:%M:%S").to_string())

@@ -619,6 +619,31 @@ impl<'a> Writer<'a> {
             let key = &m.column;
             out += &format!("data${key}[data${key} %in% {}] <- NA\n", number(m.value));
         }
+        // The file still needs a column, so that its rows can be counted.
+        if needed.is_empty() {
+            used.insert(0);
+            out += &format!(
+                "data$row <- seq_len(nrow(data))  # {}\n",
+                self.tr("عدد الأشخاص وحده", "The number of people alone")
+            );
+        }
+        if let Some((column, at)) = crate::more::moments(self.data, self.request) {
+            let about = &self.data.summary.columns[column];
+            let last = self.data.columns[column].labels.len();
+            let seconds = (1..=last).map(|code| {
+                let of_code = at.get(&(code as f64).to_bits());
+                of_code.map_or("NA".to_string(), i64::to_string)
+            });
+            out += &format!(
+                "# {}\ndata${key} <- {}[data${key}]\n",
+                self.tr(
+                    "لحظة كل تاريخ مكتوب، بالثواني منذ 1970",
+                    "The moment of each written date, in seconds since 1970"
+                ),
+                vector(seconds),
+                key = about.key
+            );
+        }
         Ok(self.mended(used) + &out)
     }
 
