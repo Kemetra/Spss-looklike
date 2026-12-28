@@ -1,4 +1,4 @@
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { Chance, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { findingsOf, pairCounts } from "./findings";
@@ -23,7 +23,7 @@ export type About =
   | { kind: "people"; said: number; now: number[] }
   | { kind: "test"; method: MethodId; instead: string[] }
   /** `clear`: whether the test found enough evidence that they go together; null without a test of these two alone. */
-  | { kind: "cause"; names: string[]; link: Link; clear: boolean | null }
+  | { kind: "cause"; names: string[]; link: Link; clear: boolean | null; chance?: Chance; /** The result kept how it was made, so what is said of its data reaches it. */ reached: boolean }
   /** `people`: how many the result comes from; null when its rows are not people. */
   | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
@@ -178,7 +178,7 @@ const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null
   remarks: wideClaims(sentences, lines, chapter, items).map((c) => ({
     ...at(c.said),
     state: c.kind === "cause" && c.unclear ? "unknown" : "wide",
-    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link, clear: c.clear } : { kind: "everyone", people: c.people },
+    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link, clear: c.clear, ...(c.chance && { chance: c.chance }), reached: c.item.made !== null } : { kind: "everyone", people: c.people },
     itemId: c.item.id,
   })),
 });

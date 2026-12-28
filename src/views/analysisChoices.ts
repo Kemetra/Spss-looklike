@@ -1,6 +1,6 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import { LEVELS } from "../look";
-import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, ChangeKind, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, ChangeKind, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Design, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { DEFAULT_SEED, readSeed } from "./chosenSettings";
 import { codebookOf } from "./codebook";
 import { chosenWords, type ChosenWords } from "./followWords";
@@ -821,6 +821,7 @@ const isExclusion = (e: unknown) =>
     : typeof e.column === "string" && (e.type === "answer" ? typeof e.text === "string" : e.type === "range" && [e.below, e.above].every((x) => x === undefined || Number.isFinite(x))));
 
 const ROWS = ["apart", "pairs", "times", "places"];
+export const isChance = (c: unknown) => isObject(c) && typeof c.decided === "boolean" && (c.groups === null || isStrings(c.groups));
 export const isDesign = (d: unknown) => isObject(d) && ROWS.some((r) => r === d.rows) && (d.unit === null || typeof d.unit === "string");
 
 export function readPreparation(raw: unknown): Preparation {
@@ -836,10 +837,11 @@ export function readPreparation(raw: unknown): Preparation {
     (raw.design === undefined || isDesign(raw.design)) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   if (!usable) return NO_PREPARATION;
-  const { meanings, ...rest } = raw;
-  // What a column means changes no number, so one that cannot be read takes nothing else with it.
+  const { meanings, design, ...rest } = raw;
+  // What a column means changes no number, so one that cannot be read takes nothing else with it. Neither does what is said of chance.
   const read = Array.isArray(meanings) ? meanings.filter((m) => isObject(m) && [m.column, m.text, m.unit].every((x) => typeof x === "string")) : [];
-  return { ...NO_PREPARATION, ...rest, ...(read.length > 0 && { meanings: read }) } as Preparation;
+  const { chance, ...rows } = (design ?? {}) as Partial<Design>;
+  return { ...NO_PREPARATION, ...rest, ...(design !== undefined && { design: isChance(chance) ? design : rows }), ...(read.length > 0 && { meanings: read }) } as Preparation;
 }
 
 export const isShakeRecord = (x: unknown): x is ShakeRecord =>
@@ -977,6 +979,12 @@ export const keyMover = (saved: SavedSession, data: DatasetSummary) => moverBy(s
 /** Moves the preparation to a changed file. Columns that are gone drop out; an axis needs two items to stay. */
 export const movePreparation = (saved: SavedSession, data: DatasetSummary): Preparation => preparationBy(saved.preparation ?? NO_PREPARATION, keyMover(saved, data), data);
 
+function moveDesign({ rows, unit, chance }: Design, newKey: (old: string) => string): Design | undefined {
+  if (unit !== null && !newKey(unit)) return undefined;
+  const groups = chance?.groups && chance.groups.map(newKey).filter(Boolean);
+  return { rows, unit: unit && newKey(unit), ...(chance && groups?.length !== 0 && { chance: { ...chance, groups: groups ?? null } }) };
+}
+
 export function preparationBy(before: Preparation, newKey: (old: string) => string, data: DatasetSummary): Preparation {
   const all = (keys: string[]) => keys.map(newKey).filter(Boolean);
   const hasWords = (m: Mend) => {
@@ -996,7 +1004,7 @@ export function preparationBy(before: Preparation, newKey: (old: string) => stri
     axes: before.axes.map((a) => ({ ...a, items: all(a.items), reversed: all(a.reversed) })).filter((a) => a.items.length > 1),
     ...(before.meanings && { meanings: before.meanings.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column) }),
     // An answer about a column that is gone is asked again.
-    ...(before.design && { design: before.design.unit === null ? before.design : newKey(before.design.unit) ? { ...before.design, unit: newKey(before.design.unit) } : undefined }),
+    ...(before.design && { design: moveDesign(before.design, newKey) }),
     joined: before.joined && newKey(before.joined.unit) && newKey(before.joined.role) ? { ...before.joined, unit: newKey(before.joined.unit), role: newKey(before.joined.role) } : null,
   };
 }

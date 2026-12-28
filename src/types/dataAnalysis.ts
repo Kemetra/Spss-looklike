@@ -253,6 +253,19 @@ export type Rows =
 export interface Design {
   rows: Rows;
   unit: string | null;
+  /** Missing as long as nobody said it. It changes no number. */
+  chance?: Chance;
+}
+/** Whether chance decided who came into which group. */
+export interface Chance {
+  decided: boolean;
+  /** The columns with the groups that chance formed; null when no column holds them, or when chance did not decide. */
+  groups: string[] | null;
+}
+/** The same for one result, as the pages read it today. `groups` are names; `here`: what this result calls those columns, and `keys` the same by their keys in it. No file holds it. */
+export interface ChanceRecord extends Chance {
+  here: string[];
+  keys?: Record<string, string>;
 }
 /** The same beside what it means for the rows. `unit` is a name; `units`: how many it names; `shared`: rows that share theirs with another row. */
 export interface DesignRecord {
@@ -760,6 +773,7 @@ export interface DataAnalysisResult {
     mended?: MendRecord[];
     /** Missing when nobody had said it. */
     design?: DesignRecord;
+    chance?: ChanceRecord;
   };
   rowsUsed: number;
   rowsTotal: number;

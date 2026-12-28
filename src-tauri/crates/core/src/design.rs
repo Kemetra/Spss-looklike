@@ -29,6 +29,19 @@ pub struct Design {
     /// The column of the file that names what rows share. `None` when the file does not say it.
     #[serde(default)]
     pub unit: Option<String>,
+    /// Whether chance decided who came into which group. It changes no number, so the engine only keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chance: Option<Chance>,
+}
+
+/// What the person said of chance.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Chance {
+    pub decided: bool,
+    /// The columns of the file with the groups that chance formed. `None` when no column holds them, or
+    /// when chance did not decide.
+    #[serde(default)]
+    pub groups: Option<Vec<String>>,
 }
 
 /// The answer beside what it means for the rows of these data.

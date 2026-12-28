@@ -3,6 +3,7 @@ import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
+import { withChanceOf } from "./studyDesign";
 import { withoutToken } from "./planRecord";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
@@ -324,8 +325,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const misfits = (card: CommentCard): number => foundIn(card)?.dropped ?? 0;
 
   const latest = chapter?.changes?.at(-1) ?? null;
-  /** What a column means changes no number. So writing it closes no way back, and going back does not take it away. */
-  const prepared = (p: Preparation) => JSON.stringify({ ...p, meanings: undefined });
+  /** What a column means changes no number, and neither does whether chance formed the groups. So saying it closes no way back, and going back does not take it away. */
+  const prepared = (p: Preparation) => JSON.stringify({ ...p, meanings: undefined, design: withChanceOf(p.design, undefined) });
   /** The way back is open while the data are prepared as that change left them. */
   const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation);
   /** Everything as it was before the last change. The numbers that go stay with each result, among the earlier ones. */
@@ -336,8 +337,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const mine = (turn.current += 1);
     const gone = () => turn.current !== mine;
     try {
-      const { meanings } = preparation;
-      const before: Preparation = { ...latest.before, meanings };
+      const { meanings, design } = preparation;
+      const before: Preparation = { ...latest.before, meanings, design: withChanceOf(latest.before.design, design) };
       const problem = prepared(before) === prepared(latest.after) ? null : await session.prepare(before);
       if (problem !== null) return setError(problem);
       if (gone()) return;

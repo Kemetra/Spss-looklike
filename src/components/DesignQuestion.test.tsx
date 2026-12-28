@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { AnalysisKind, DatasetSummary, Design, DesignRecord } from "../types/dataAnalysis";
@@ -7,7 +7,7 @@ import { DesignFit, DesignQuestion } from "./DesignQuestion";
 
 const column = (key: string, name: string, distinct: number) => ({ key, name, kind: "text", valid: 120, missing: 0, distinct, answers: [], suspectCodes: [] });
 const file = (design?: Omit<DesignRecord, "units" | "shared">, shared = 120, patch = {}) =>
-  ({ rows: 120, fileName: "f.csv", columns: [column("V1", "Branch", 60), column("V2", "Role", 2), column("V3", "Number", 120)], joined: null, ...(design ? { design: { ...design, units: 60, shared } } : { designSign: { unit: "V1", role: "V2" } }), ...patch }) as unknown as DatasetSummary;
+  ({ rows: 120, fileName: "f.csv", columns: [column("V1", "Branch", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)], joined: null, ...(design ? { design: { ...design, units: 60, shared } } : { designSign: { unit: "V1", role: "V2" } }), ...patch }) as unknown as DatasetSummary;
 const show = (data: DatasetSummary, design?: Design, onJoin?: () => void) => {
   const save = vi.fn(async (_: Design | undefined): Promise<unknown> => null);
   render(
@@ -29,7 +29,7 @@ it("offers what the file shows, and saves only what the person says", async () =
   const list = screen.getByRole("combobox") as HTMLSelectElement;
   expect(list.value).toBe("V1");
   // A column with another value in every row names no pair.
-  expect([...list.options].map((o) => o.text)).toEqual(["Choose...", "Branch", "Role", "No column says it"]);
+  expect([...list.options].map((o) => o.text)).toEqual(["Choose...", "Branch", "Role", "Lesson", "No column says it"]);
   expect(save).not.toHaveBeenCalled();
   press("Save the answer");
   await waitFor(() => expect(save).toHaveBeenCalledWith({ rows: "pairs", unit: "V1" }));
@@ -60,6 +60,96 @@ it("shows a saved answer, changes it, and takes it back", async () => {
   expect((screen.getByRole("radio", { name: /Some rows are pairs/ }) as HTMLInputElement).checked).toBe(true);
   press("Take the answer back");
   await waitFor(() => expect(save).toHaveBeenCalledWith(undefined));
+});
+
+const CHANCE = "Did chance decide who came into which group?";
+const saveButton = () => screen.getByRole("button", { name: "Save the answer" }) as HTMLButtonElement;
+
+it("asks of chance and the groups once the rows are known, and saves without an answer to it", async () => {
+  const save = show(file());
+  expect(screen.queryByRole("radiogroup", { name: CHANCE })).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: /Every row is another person/ }));
+  const asked = within(screen.getByRole("radiogroup", { name: CHANCE }));
+  asked.getAllByRole("radio").forEach((r) => expect((r as HTMLInputElement).checked).toBe(false));
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0]).toStrictEqual({ rows: "apart", unit: null });
+});
+
+it("wants the column of the groups after a yes, and offers one more", async () => {
+  const save = show(file());
+  fireEvent.click(screen.getByRole("radio", { name: /Every row is another person/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Yes, as when lots are drawn/ }));
+  expect(saveButton().disabled).toBe(true);
+  const first = screen.getByRole("combobox", { name: "The column that names the group" }) as HTMLSelectElement;
+  // Sixty different answers are no groups that somebody formed.
+  expect([...first.options].map((o) => o.text)).toEqual(["Choose...", "Role", "Lesson", "No column says it"]);
+  fireEvent.change(first, { target: { value: "V2" } });
+  const second = screen.getByRole("combobox", { name: /^Another column/ }) as HTMLSelectElement;
+  expect([...second.options].map((o) => o.text)).toEqual(["No other", "Lesson"]);
+  fireEvent.change(second, { target: { value: "V4" } });
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ rows: "apart", unit: null, chance: { decided: true, groups: ["V2", "V4"] } }));
+  // One that is taken out leaves the other.
+  fireEvent.change(screen.getByRole("combobox", { name: "The column that names the group" }), { target: { value: "" } });
+  expect((screen.getByRole("combobox", { name: "The column that names the group" }) as HTMLSelectElement).value).toBe("V4");
+});
+
+it("takes that no column holds the groups, and that chance did not decide", async () => {
+  const save = show(file());
+  fireEvent.click(screen.getByRole("radio", { name: /Every row is another person/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Yes, as when lots are drawn/ }));
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "none" } });
+  expect(screen.getByText(/the app cannot tell these groups from others/)).toBeTruthy();
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ rows: "apart", unit: null, chance: { decided: true, groups: null } }));
+  // A column that was chosen before does not go along with a no.
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "V2" } });
+  fireEvent.click(screen.getByRole("radio", { name: /^No, or the study has no such groups/ }));
+  expect(screen.queryByRole("combobox")).toBeNull();
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ rows: "apart", unit: null, chance: { decided: false, groups: null } }));
+});
+
+it("shows what was said of chance, and keeps it when only the rows change", async () => {
+  const apart = { rows: "apart" as const, unit: null };
+  const save = show(file(apart), { ...apart, chance: { decided: true, groups: ["V2"] } });
+  expect(screen.getByText("Chance decided who came into which group of “Role” (random assignment).")).toBeTruthy();
+  press("Change the answer");
+  fireEvent.click(screen.getByRole("radio", { name: /come from places/ }));
+  fireEvent.change(screen.getByRole("combobox", { name: /The column that names the place/ }), { target: { value: "V1" } });
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ rows: "places", unit: "V1", chance: { decided: true, groups: ["V2"] } }));
+});
+
+it("says that nobody has said it yet, and knows the column where two people stand in one row", () => {
+  const apart = { rows: "apart" as const, unit: null };
+  show(file(apart), apart);
+  expect(screen.getByText("Not said yet: whether chance decided who came into which group.")).toBeTruthy();
+  cleanup();
+  const pairs = { rows: "pairs" as const, unit: "V1" };
+  const joined = { unit: "Branch", fileColumns: ["Branch", "Role", "Number", "Lesson"] };
+  show(file({ ...pairs, unit: "Branch" }, 0, { joined, columns: [column("V1", "Branch", 60), column("V4a", "Lesson (a)", 2)] }), { ...pairs, chance: { decided: true, groups: ["V4"] } });
+  expect(screen.getByText("Chance decided who came into which group of “Lesson” (random assignment).")).toBeTruthy();
+});
+
+it("can be answered while two people stand in one row, by the columns of the file", async () => {
+  const pairs = { rows: "pairs" as const, unit: "V1" };
+  const joined = { unit: "Branch", fileColumns: ["Branch", "Role", "Number", "Lesson"] };
+  const columns = [column("V1", "Branch", 60), column("V4a", "Lesson (a)", 2), column("V4b", "Lesson (b)", 2)];
+  const before = [column("V1", "Branch", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)];
+  const save = show(file({ ...pairs, unit: "Branch" }, 0, { joined: { ...joined, before }, columns }), pairs);
+  press("Say whether chance decided the groups");
+  // How the rows go together is settled until they are taken apart.
+  expect(screen.queryByRole("radio", { name: /Every row is another person/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Take the answer back" })).toBeNull();
+  expect((screen.getByRole("button", { name: "Save the answer" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: /^Yes, as when lots are drawn/ }));
+  const list = screen.getByRole("combobox") as HTMLSelectElement;
+  expect([...list.options].map((o) => o.textContent)).toEqual(["Choose...", "Role", "Lesson", "No column says it"]);
+  fireEvent.change(list, { target: { value: "V4" } });
+  press("Save the answer");
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ ...pairs, chance: { decided: true, groups: ["V4"] } }));
 });
 
 it("says when nobody shares the column that was named", () => {

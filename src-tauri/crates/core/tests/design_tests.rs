@@ -286,6 +286,29 @@ fn an_analysis_that_allows_for_the_design_or_only_counts_goes_on() {
 }
 
 #[test]
+fn what_is_said_of_chance_is_kept_and_changes_nothing() {
+    let rows = json!({ "rows": "pairs", "unit": "V1" });
+    let without = said(&branches(), rows.clone());
+    let asked = json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2" });
+    for chance in [
+        json!({ "decided": true, "groups": ["V2", "V10"] }),
+        json!({ "decided": true, "groups": null }),
+        json!({ "decided": false, "groups": null }),
+    ] {
+        let mut design = rows.clone();
+        design["chance"] = chance;
+        let data = said(&branches(), design.clone());
+        let kept = serde_json::to_value(&data.preparation).unwrap();
+        assert_eq!(kept["design"], design);
+        assert_eq!(data.summary.design, without.summary.design);
+        assert_eq!(told(&data, asked.clone()), told(&without, asked.clone()));
+    }
+    // Where nobody said it, nothing is written down.
+    let kept = serde_json::to_value(&without.preparation).unwrap();
+    assert_eq!(kept["design"], rows);
+}
+
+#[test]
 fn both_people_in_one_row_are_no_longer_two_rows() {
     let join = json!({ "unit": "V1", "role": "V2", "first": "1", "second": "2" });
     let data = decided(

@@ -46,7 +46,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | `design_${Design["rows"]}`; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | "by_chance" | `design_${Design["rows"]}`; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -300,8 +300,10 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   // How another file was collected is a new question. The answer goes along, and the person hears of it.
   const collected = work.preparation?.design;
   if (!same && collected && NEEDS[made.request.analysis].rows !== "own") {
-    const column = collected.unit === null ? "" : work.columns[Number(numberOf(collected.unit)) - 1];
+    const nameOf = (key: string) => work.columns[Number(numberOf(key)) - 1];
+    const column = collected.unit === null ? "" : nameOf(collected.unit);
     notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
+    if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
   }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};

@@ -25,6 +25,20 @@ const PLACES = [shared("Code"), shared("Gender"), ...["a1", "a2", "b1", "b2"].ma
 describe("what was decided about one measurement", () => {
   const made = (axes: Axis[], places = PLACES, patch = {}) => carry(work(axes, patch), 0, places, NAMES, inFile(places));
 
+  it("keeps what was said of the rows and of chance, also when only one measurement has the column of the groups", () => {
+    const apart = { rows: "apart", unit: null } as const;
+    const said = (groups: string[] | null, places: Place[], rows: object = apart) => made([], places, { design: { ...rows, chance: { decided: true, groups } } }).design;
+    const once = [shared("Code"), shared("Gender"), { name: "a1 (before)", from: ["a1", null], time: 0 } as Place, each("a2")[1]];
+    // "a1" is the third column of the file, and stands in the first measurement alone.
+    expect(said(["V3"], once)).toEqual({ ...apart, chance: { decided: true, groups: ["V3"] } });
+    expect(said(["V2"], PLACES)).toEqual({ ...apart, chance: { decided: true, groups: ["V2"] } });
+    expect(said(["V3"], PLACES)).toEqual({ ...apart, chance: { decided: true, groups: ["V3", "V7"] } });
+    expect(said(null, PLACES)).toEqual({ ...apart, chance: { decided: true, groups: null } });
+    expect(made([], PLACES, { design: apart }).design).toEqual(apart);
+    // Without an answer on the rows there is no place for the one on chance.
+    expect(said(["V2"], PLACES, { rows: "times", unit: "V1" })).toBeUndefined();
+  });
+
   it("holds for each of them: an axis becomes one for every measurement, called after it", () => {
     const { axes } = made([axis("S1", "A", ["V3", "V4"], ["R4"]), axis("S2", "B", ["V5", "V6"])]);
     expect(axes.map(({ key, name, items, reversed }) => [key, name, items, reversed])).toEqual([

@@ -10,7 +10,7 @@ import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
-import { KINDS, contentsOf, inOrder, isDesign, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, contentsOf, inOrder, isChance, isDesign, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { NO_FILES, type FilesNow } from "./filesNow";
 import { isScreen, joinScreens, readUsed, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { readPlans, type PlanRecord } from "./planRecord";
@@ -183,6 +183,7 @@ function isPreparationRecord(x: unknown): boolean {
     (x.mended === undefined || (Array.isArray(x.mended) && x.mended.every(isMendRecord))) &&
     (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined)) &&
     (x.design === undefined || (isDesign(x.design) && isObject(x.design) && [x.design.units, x.design.shared].every(isCount))) &&
+    (x.chance === undefined || (isChance(x.chance) && isObject(x.chance) && Array.isArray(x.chance.here) && x.chance.here.every(isText))) &&
     (x.excluded === undefined || x.excluded === null || isExcluded(x.excluded)) &&
     (x.differences === undefined || (Array.isArray(x.differences) && x.differences.every((d) => isObject(d) && isText(d.name) && typeof d.absolute === "boolean")))
   );

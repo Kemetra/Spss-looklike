@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
+import { repeatText } from "../i18n/repeat";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
 import { columnsOf, placeOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
@@ -213,8 +214,22 @@ describe("repeating one result", () => {
     expect(there.notices).toEqual([{ code: "design_pairs", detail: "age" }]);
     expect(there.made.work.preparation?.design).toEqual(pairs.design);
     expect((await again(step({}, { ...NO_PREPARATION, design: { rows: "apart", unit: null } }))).notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // That chance formed the groups opens the way to speak of effects, so that is told too. A no opens nothing.
+    const lots = (groups: string[] | null) => ({ ...NO_PREPARATION, design: { rows: "apart" as const, unit: null, chance: { decided: true, groups } } });
+    expect((await again(step({}, lots(["V1"])))).notices).toEqual([{ code: "design_apart", detail: "" }, { code: "by_chance", detail: "age" }]);
+    expect((await again(step({}, lots(null)))).notices[1]).toEqual({ code: "by_chance", detail: "" });
+    expect((await again(step({}, { ...NO_PREPARATION, design: { rows: "apart", unit: null, chance: { decided: false, groups: null } } }))).notices).toEqual([{ code: "design_apart", detail: "" }]);
     // The column that named the pairs is gone, so nobody knows anything of the rows.
     now = file(["score", "extra"], "new");
+    const ungrouped = await again(step({ chosen: ["V2", "V3"] }, lots(["V1"])));
+    expect(ungrouped.notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // Of two columns only the one that is there goes along, and only that one is told.
+    const one = await again(step({ chosen: ["V2", "V3"] }, lots(["V1", "V2", "V3"])));
+    expect(one.notices[1]).toEqual({ code: "by_chance", detail: "score\nextra" });
+    expect(one.made.work.preparation?.design?.chance?.groups).toHaveLength(2);
+    expect(repeatText.en.notices.by_chance("score\nextra")).toContain("“score”, “extra”");
+    expect(repeatText.ar.notices.by_chance("score\nextra")).toContain("«score»، «extra»");
+    expect(ungrouped.made.work.preparation?.design).toEqual({ rows: "apart", unit: null });
     const gone = await again(step({ chosen: ["V2", "V3"] }, pairs));
     expect(gone.notices).toEqual([{ code: "design_gone", detail: "age" }]);
     expect(gone.made.work.preparation?.design).toBeUndefined();

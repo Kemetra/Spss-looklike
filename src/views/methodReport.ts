@@ -11,7 +11,7 @@ import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
 import { columnsIn } from "./resultNames";
 import { scaleOf } from "./scaleName";
-import { GUESSES, sayDesign } from "./studyDesign";
+import { GUESSES, sayChance, sayDesign } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
 
 type Locale = "ar" | "en";
@@ -65,7 +65,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   const works = sameWork(chosen);
   const typed = chosen.filter((i) => i.result.analysis === "published");
 
-  const people = ({ people: n, items, preparation: { excluded, joined, design } }: SameWork) => {
+  const people = ({ people: n, items, preparation: { excluded, joined, design, chance } }: SameWork) => {
     if (items.every(overTime)) {
       const all = n + (excluded?.total ?? 0);
       say(L(`The data file held ${all} measurements over time.`, `ضم ملف البيانات قياسات عبر الزمن، وعددها ${all}.`), n < all && L(`After the exclusions below, the analyses used ${n}.`, `وبعد الاستبعاد المذكور أدناه، استخدمت التحليلات ${n} منها.`));
@@ -88,6 +88,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
     // The file only looks as if rows go together, so the sentence is left for the person to write.
     const looksSo = items.some((i) => i.result.notes.some((note) => GUESSES.includes(note.code)));
     say(collected ? collected[ar ? 1 : 0] : looksSo && L("[Whether some of these answers belong together, such as pairs or one person at two times]", "[هل توجد إجابات مرتبطة ببعضها، مثل الأزواج أو الشخص نفسه في مرتين؟]"));
+    if (chance) say(sayChance(chance)[ar ? 1 : 0]);
     if (excluded) {
       const parts = excluded.answers.map((a) => `${whoIsOut(quote(a.column), a, locale)} (${a.count})`);
       if (excluded.rows.length > 0) parts.push(L(`rows chosen one by one (${excluded.rows.length})`, `صفوف محددة بأرقامها (${excluded.rows.length})`));

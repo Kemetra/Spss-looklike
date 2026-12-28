@@ -11,6 +11,7 @@ Every pair holds the same work of a made-up person: `.tsout` is the thesis they 
 | `2026-12-27-before-going-on` | `2dd1f1c` | From before two additions. It forgets an approved plan when the app is closed: the plans are there with their text, and none of them says how far it came. And it knows no codebook: no result says what the columns meant |
 | `2026-12-28-before-own-methods` | `aea6f2f` | The last version that keeps a screen for a command of R only on the computer. The thesis holds a result that such a screen gave, and nothing in it says so |
 | `2026-12-28-before-more-kinds` | `3e2bc37` | The last version whose locked plans do not say which kinds of analysis a plan could hold. So a MANOVA beside such a plan is one that it could not hold, and not one that the person left out of it |
+| `2026-12-28-before-chance` | `5e91aa2` | The last version that does not ask whether chance decided who came into which group |
 
 Read by `saved_files_tests.rs` (the engine), `src/views/olderFiles.test.ts` (the pages) and `e2e/older_files.py` (the whole app).
 

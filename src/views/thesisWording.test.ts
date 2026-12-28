@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { reasonOf } from "../i18n/thesisWording";
 import type { Look } from "../look";
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { ChanceRecord, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { Made } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
-import { checkWording, type About, type Remark, type Wording } from "./thesisWording";
+import { checkWording, type Remark, type Wording } from "./thesisWording";
 
 /** Real results of the app on invented answers about a made-up library site, under the names of each language. */
 const NAMES = {
@@ -211,13 +212,37 @@ describe("the text of a thesis beside its results", () => {
 
   it("lets an experiment with groups by lot speak of causes, and asks where the method does not say how the groups were made", () => {
     const { items } = study("en");
-    const speaks = (method: string, sentence = "The study year leads to a difference in satisfaction with the site.") =>
+    const made: OutputItem[] = items.map((i) => (i.kind === "analysis" ? { ...i, made: { request: { analysis: i.result.analysis }, work: {}, followUp: null } as unknown as Made } : i));
+    const speaks = (method: string, sentence = "The study year leads to a difference in satisfaction with the site.", items = made) =>
       run("en", CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", sentence), { items });
     const found = (method: string) => speaks(method).remarks.map((r) => [r.state, r.about.kind, r.itemId]);
     expect(found("The students were randomly assigned to two groups.")).toEqual([]);
     expect(found("There was a control group.")).toEqual([["unknown", "cause", "f"]]);
     expect(found("")).toEqual([["wide", "cause", "f"]]);
+    // What the person said of chance counts before the method.
+    const answered = (chance: ChanceRecord, method: string) => {
+      const those = items.map((i) => (i.kind === "analysis" ? { ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } } : i));
+      const text = CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", "The study year leads to a difference in satisfaction with the site.");
+      return run("en", text, { items: those }).remarks.map((r) => [r.state, reasonOf(r.state, r.about, true, "en"), reasonOf(r.state, r.about, true, "ar")]);
+    };
+    expect(answered({ decided: true, groups: ["Study year"], here: ["Study year"] }, "")).toEqual([]);
+    const [[state, no, noAr]] = answered({ decided: false, groups: null, here: [] }, "The students were randomly assigned to two groups.");
+    expect(state).toBe("wide");
+    expect(no).toContain("You said in “Prepare the questionnaire” that chance did not decide who came into which group");
+    expect(noAr).toContain("وذكرت في «جهّز الاستبيان» أن التوزيع على المجموعات لم يكن عشوائيًا");
+    const [[, other, otherAr]] = answered({ decided: true, groups: ["Method", "Lesson"], here: [] }, "");
+    expect(other).toContain("that chance formed only the groups of “Method” and “Lesson”, so the result does not show what causes this difference.");
+    expect(otherAr).toContain("أن التوزيع العشوائي كان على مجموعات «Method» و«Lesson» فقط");
+    // Where nobody said it, the reason tells where to say it.
+    const [unsaid] = speaks("").remarks;
+    for (const [shown, place] of [["en", "say so at the top of “Prepare the questionnaire”"], ["ar", "فاذكر ذلك في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(unsaid.state, unsaid.about, true, shown)).toContain(place);
     const [asked] = speaks("There was a control group.").remarks;
+    // An answer does not reach a result that kept nothing of how it was made, so that remark sends nobody there.
+    for (const method of ["", "There was a control group."]) {
+      const [{ state: how, about }] = speaks(method, undefined, items).remarks;
+      expect(reasonOf(how, about, true, "en")).not.toContain("Prepare the questionnaire");
+    }
+    for (const [shown, place] of [["en", "Say which it was at the top of “Prepare the questionnaire”"], ["ar", "حدد أيهما كان في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toContain(place);
     for (const shown of ["ar", "en"] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toMatch(/chance decided|عشوائيًا/);
     // Where the test found no difference, there is none to explain, however the groups were made.
     const [none] = speaks("There was a control group.", "Gender leads to a difference in satisfaction with the site.").remarks;
@@ -226,7 +251,7 @@ describe("the text of a thesis beside its results", () => {
   });
 
   it("does not call two columns related when the result has no test of them alone", () => {
-    const about: About = { kind: "cause", names: ["A", "B"], link: "model", clear: null };
+    const about = { kind: "cause" as const, names: ["A", "B"], link: "model" as const, clear: null, reached: true };
     expect(reasonOf("wide", about, true, "en")).toMatch(/^The result looks at several columns together and has no test of “A” and “B” alone\. (?!.*is related to)/);
     expect(reasonOf("wide", about, true, "ar")).toMatch(/^تنظر النتيجة إلى عدة أعمدة معًا(?!.*يرتبط)/);
     expect(reasonOf("wide", { ...about, clear: true }, true, "en")).toContain("is related to");

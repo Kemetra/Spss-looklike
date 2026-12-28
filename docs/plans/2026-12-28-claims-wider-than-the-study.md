@@ -27,6 +27,7 @@ The viva room asked its general questions only ("whom do they represent?", "does
   speak of a cause. When the method says
   "experiment" without saying how people came into the groups, and the result compares groups, the remark is "Could not be checked"
   and names what is missing.
+- **The person can say it**, and then the text is not asked: see "Asking instead of reading" below.
 - When the test did not find enough evidence, the remark says so and does not advise "is related to". The same where the result has no
   test of these two columns alone, such as the shares of several factors. For one step of a model with several columns, its own p in
   the tables counts, and not that of the whole model.
@@ -170,6 +171,40 @@ when the rules were written, and 43 of the 51 were right at the first run. Besid
 before: 1 of 150 and none of 150 right sentences, 28 of 90 and 21 of 90 wide ones.
 
 Each rule was also switched off once. Those that no test noticed got a test or were taken out.
+
+## Asking instead of reading
+
+Reading random assignment from the method has two weak sides. It depends on the wording, and it cannot tell which columns the
+experiment is about, so one sentence silences the remarks about all of them. So **Prepare the questionnaire** asks, below the
+question [how the answers were collected](2026-12-27-how-answers-were-collected.md): "Did chance decide who came into which group?"
+
+| Answer | What follows in the check of the thesis and in the viva room |
+| --- | --- |
+| Yes, and these columns hold the groups (up to four) | A sentence that names one of these columns and an outcome beside a word of cause may do so, also beside a correlation. Every other sentence gets its remark, whatever the method says |
+| Yes, and no column holds them | As when the method says it: no remark about a cause, except beside a correlation alone |
+| No, or there are no such groups | Every such sentence gets its remark, also where the method or the sentence speaks of random assignment. Beside a comparison of groups the remark names the answer |
+| Nobody said it | The method is read as before. Beside a comparison of groups the remark tells where to say it |
+
+- When no saved result finds anything between the column of the groups and the outcome, "led to" still gets a remark, also after a yes. It says that
+  there is not enough evidence. Words such as "the effect of the programme" get none.
+- **Another column in the same sentence is not taken for the cause.** After a yes for the teaching, "After controlling for ease, the new teaching led to higher
+  scores" gets no remark about ease. The price is that "ease and the new teaching led to higher scores" gets none either.
+- The answer belongs to the data file. It holds at once for every result of this file that knows how it was made, also from before
+  the answer. Results of the first versions, which kept no request, are read by the method as before. So are, after a yes with named columns, those that use a column
+  which has another name today or is gone, until they are calculated again. The app cannot tell whether it is the same column.
+- It changes no number, makes no result out of date, and the engine only keeps it. It is saved as `chance` in the answer about the rows.
+  An older version of the app opens such a thesis and does not show the answer. It can get lost when the preparation is changed there.
+- It can also be given while two people stand in one row, unless they were put there before the app asked how the answers were collected.
+- The method chapter says it in a sentence, which the check itself understands. After a yes the general question of the viva room names the columns for which a
+  result finds something, and asks how the lots were drawn and who left, instead of for a milder word.
+- When an analysis is repeated on another file, a yes goes along and the app says so, with the columns that it was taken for.
+
+**Limits.** The app takes the person's word. It does not know whether chance was used well, whether people left one group more than the
+other, or whether whole classes were assigned. For classes, the answer "people inside places" gives its own warnings. A
+column that the person made outside the app from the column of the groups has to be named too. A regression and "People inside places" name a column with two answers
+only by one of them. The check knows such a column when it is named here, and not otherwise. It looks for the name that another table of
+the result gives it, or else for its name in the file, which is the short one in a file of SPSS. The assistant is told the answer only as the examiner, with the
+points of the question that it asks, and nowhere else.
 
 ### How long it takes
 

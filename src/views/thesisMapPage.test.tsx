@@ -844,6 +844,31 @@ describe("a request", () => {
     expect(now.session.preparation.excluded ?? []).toEqual([]);
   });
 
+  it("leaves the way back open when the person says whether chance formed the groups, and keeps the answer", async () => {
+    await asked(wanted);
+    const rows = { rows: "apart", unit: null } as const;
+    await act(async () => void (await now.session.prepareWith(() => ({ design: rows }))));
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    await press("See the results");
+    const back = () => screen.queryByRole("button", { name: "Go back to before this change" });
+    const design = { ...rows, chance: { decided: true, groups: ["V1"] } };
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    await act(async () => void (await now.session.prepareWith(() => ({ design }))));
+    expect(back()).toBeEnabled();
+    // How the rows go together is another matter.
+    await act(async () => void (await now.session.prepareWith(() => ({ design: { ...design, rows: "places", unit: "V1" } }))));
+    expect(back()).toBeNull();
+    await act(async () => void (await now.session.prepareWith(() => ({ design }))));
+    vi.mocked(api.prepareDataset).mockResolvedValue(data);
+    await press("Go back to before this change");
+    await waitFor(() => expect(now.change.going).toBe(false));
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+    expect(now.session.preparation.design).toEqual(design);
+  });
+
   it("changes nothing when the plan of the change cannot be locked, and does it all the second time", async () => {
     await asked(wanted);
     fireEvent.click(await screen.findByLabelText("Yes"));

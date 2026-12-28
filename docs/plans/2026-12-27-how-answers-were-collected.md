@@ -62,6 +62,20 @@ slides, the comparison with earlier studies and the check of the written thesis.
 an answer to a comment or to the committee, the sentence says that they are no evidence. No number changes, so the calculation
 rules (`ENGINE`) keep their number.
 
+## The second question: did chance decide the groups?
+
+Once the rows are answered, the same place asks: "Did chance decide who came into which group?" The person says yes or no, and after a
+yes names up to four columns that hold the groups, or says that no column does. It is a question of its own, because a random
+assignment says nothing about how the rows go together, and the other way round.
+
+- It is kept inside the same answer, as `preparation.design.chance`. Nothing in the file is taken for a sign of it, and nobody has to answer it.
+- It changes no number and no warning about the rows, and it makes no result out of date. The engine keeps it and does nothing with it.
+- It decides which sentences may speak of an effect, in the check of the written thesis and in the viva room
+  ([what follows](2026-12-28-claims-wider-than-the-study.md#asking-instead-of-reading)). The method chapter says it in a sentence.
+- When the file changes, the named columns go along. When all of them are gone, the question is open again and the answer about the rows stays.
+  The other way round it does not hold: when the column of the pairs or places is gone, both answers are asked again, because the second stands inside the first.
+- When several measurements are put together, both answers go along where every file has the column of the pairs or places. After "the same people several times" the rows are others, so both are asked again.
+
 ## Why pairs are withheld and places only warned about
 
 `scripts/design_trials.R` makes 4,000 files for each row. **Nothing is there**, so a sound test finds something in 5% of them.
@@ -116,7 +130,10 @@ How many columns an analysis takes, and its forms, came into the same list later
 - `rows_told.json`: what the engine says of each of the 54 analyses for ten answers. `design_tests.rs` holds the engine to it, and
   `readToday.test.ts` holds the reading of older results to it. The same file has the cases above for older results.
 - `repeat.test.ts`: what is said when an analysis is repeated on a file that was collected in another way.
-- `e2e/study_design.py`: the whole journey in the app, in both languages.
+- `e2e/study_design.py`: the whole journey in the app, in both languages. Its last step answers the question about chance with yes and with no, and
+  reads what the check of a made-up thesis and the viva room say then.
+- The question about chance: `design_tests.rs` (kept, and no number changes), `readToday.test.ts`, `wideClaims.test.ts`,
+  `viva.test.ts`, `repeat.test.ts`, and a thesis that the version before it saved (`2026-12-28-before-chance`).
 
 ## Not built
 

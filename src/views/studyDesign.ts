@@ -1,4 +1,4 @@
-import type { AnalysisKind, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Rows } from "../types/dataAnalysis";
+import type { AnalysisKind, Chance, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Rows } from "../types/dataAnalysis";
 import list from "../../src-tauri/resources/analyses/needs.json";
 
 /**
@@ -7,6 +7,7 @@ import list from "../../src-tauri/resources/analyses/needs.json";
  */
 
 type Pair = readonly [en: string, ar: string];
+const namesOf = (all: string[]): Pair => [all.map((n) => `“${n}”`).join(", "), all.map((n) => `«${n}»`).join("، ")];
 
 /** What an analysis needs. The engine reads the same file, so nothing of this is written twice. */
 export interface Needs {
@@ -124,6 +125,18 @@ export function sayDesign(design: DesignRecord | undefined, joined: boolean): Pa
   }
 }
 
+/** Whether chance decided who came into which group, in a sentence for a method chapter. `groups` are names. */
+export function sayChance({ decided, groups }: Chance): Pair {
+  if (!decided) return ["The study did not assign people to groups by chance, so a difference or a relationship in its data does not show by itself what causes it.", "لم يكن في الدراسة توزيع عشوائي على المجموعات، لذلك فالفرق أو العلاقة في بياناتها لا يدل وحده على السبب."];
+  if (!groups) return ["Chance decided who came into which group (random assignment).", "كان التوزيع على المجموعات عشوائيًا."];
+  const [en, ar] = namesOf(groups);
+  return [`Chance decided who came into which group of ${en} (random assignment).`, `كان التوزيع على مجموعات ${ar} عشوائيًا.`];
+}
+
+/** The answer on rows with what another one says of chance, as long as there is an answer on rows. */
+export const withChanceOf = (design: Design | undefined, other: Design | undefined): Design | undefined =>
+  design && { rows: design.rows, unit: design.unit, ...(other?.chance && { chance: other.chance }) };
+
 /** Where a question that the design rules out can be answered instead. `names`: what the page calls the analyses. */
 export function remedyFor(kind: AnalysisKind, design: Pick<DesignRecord, "rows" | "unit">, names: (kind: AnalysisKind) => Pair): Pair {
   const { paired, nested } = NEEDS[kind];
@@ -144,12 +157,12 @@ export function remedyFor(kind: AnalysisKind, design: Pick<DesignRecord, "rows" 
 }
 
 /** Whoever puts two people in one row says with it that their rows go together. That they come from schools stays true. */
-export const designOfJoined = (design: Design | undefined, unit: string): Design => (design?.rows === "places" ? design : { rows: design?.rows === "times" ? "times" : "pairs", unit });
+export const designOfJoined = (design: Design | undefined, unit: string): Design =>
+  design?.rows === "places" ? design : { rows: design?.rows === "times" ? "times" : "pairs", unit, ...(design?.chance && { chance: design.chance }) };
 
 /** What a report says of each of these notes. A new line begins a paragraph of its own: the first one can stand as the headline of a result. */
 export function rowNotes(result: DataAnalysisResult, names: (kind: AnalysisKind) => Pair): Record<string, () => Pair> {
   const design = result.preparation.design;
-  const list = (all: string[]): Pair => [all.map((n) => `“${n}”`).join(", "), all.map((n) => `«${n}»`).join("، ")];
   const unit = design?.unit ?? null;
   const rows = design?.rows ?? "apart";
   const [en, ar] = rows === "apart" ? ["", ""] : TOGETHER[rows](unit);
@@ -161,7 +174,7 @@ export function rowNotes(result: DataAnalysisResult, names: (kind: AnalysisKind)
     ],
     [NONE_OF_THESE]: () => {
       const same = placeColumns(result);
-      const [which, whichAr] = list(same);
+      const [which, whichAr] = namesOf(same);
       const several = same.length > 1;
       const by = unit ?? "";
       const count = design?.units ?? 0;

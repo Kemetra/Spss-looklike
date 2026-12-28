@@ -42,6 +42,10 @@ const en = {
       groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the app did not find that in the method.`,
     }) as Record<Link, string>,
   causeTodo: "Write “is related to”, or say that it is only possible.",
+  /** After what the person said of chance. `formed`: the groups that chance formed. */
+  causeSaid: (names: string, formed: string | null) =>
+    `The result shows a difference between groups (${names}). You said in “Prepare the questionnaire” that ${formed ? `chance formed only the groups of ${formed}` : "chance did not decide who came into which group"}, so the result does not show what causes this difference.`,
+  causeSay: "If chance did decide it, say so at the top of “Prepare the questionnaire”. If you said it there already, calculate this result again.",
   causeNotFound: (names: string) =>
     ({
       relation: `The result does not give enough evidence that ${names} go together, so it cannot show that one causes the other.`,
@@ -52,6 +56,7 @@ const en = {
   causeOfMany: (names: string) => `The result looks at several columns together and has no test of ${names} alone. Which of them changes the other is an assumption, and not something that it finds out.`,
   causeOfManyTodo: "Write what the result says about them, or say that it is only possible.",
   causeUnclear: (names: string) => `The method speaks of an experiment, but the app did not find in it that chance decided who came into which group. If it did, this sentence about ${names} can stay, and the method should say so. If not, the result does not show a cause.`,
+  causeSayWhich: "Say which it was at the top of “Prepare the questionnaire”. If you said it there already, calculate this result again.",
   everyone: (n: number | null) => `Your results come from ${n === null ? "a sample" : `${n} people`}. They speak for others only when chance drew the sample from all those the sentence names.`,
   everyoneTodo: "Write whom your sample stands for.",
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
@@ -102,6 +107,9 @@ const ar: typeof en = {
     groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، ولم نجد ذلك في المنهج.`,
   }),
   causeTodo: "اكتب «يرتبط بـ»، أو وضّح أن السبب احتمال فقط.",
+  causeSaid: (names, formed) =>
+    `النتيجة تُظهر فرقًا بين مجموعات (${names}). وذكرت في «جهّز الاستبيان» أن ${formed ? `التوزيع العشوائي كان على مجموعات ${formed} فقط` : "التوزيع على المجموعات لم يكن عشوائيًا"}، ولذلك لا تدل النتيجة على سبب هذا الفرق.`,
+  causeSay: "إذا كان التوزيع عشوائيًا، فاذكر ذلك في أول «جهّز الاستبيان». وإذا كنت قد ذكرته هناك، فأعد حساب هذه النتيجة.",
   causeNotFound: (names) => ({
     relation: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
     model: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
@@ -111,6 +119,7 @@ const ar: typeof en = {
   causeOfMany: (names) => `تنظر النتيجة إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما. أما أيهما يغيّر الآخر فهو افتراض، وليس شيئًا تكتشفه.`,
   causeOfManyTodo: "اكتب ما تقوله النتيجة عنهما، أو وضّح أن السبب احتمال فقط.",
   causeUnclear: (names) => `يتحدث المنهج عن تجربة، لكننا لم نجد فيه أن توزيع الأشخاص على المجموعات كان عشوائيًا. إذا كان كذلك فيمكن أن تبقى هذه الجملة عن ${names}، ويحسن ذكر ذلك في المنهج. وإلا فالنتيجة لا تدل على السبب.`,
+  causeSayWhich: "حدد أيهما كان في أول «جهّز الاستبيان». وإذا كنت قد حددته هناك، فأعد حساب هذه النتيجة.",
   everyone: (n) => `نتائجك مأخوذة من عينة${n === null ? "" : ` عددها ${n}`}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
   everyoneTodo: "اكتب من الذين تمثلهم عينتك.",
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
@@ -143,8 +152,11 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
   if (about.kind === "cause") {
     const names = quotedNames(about.names, locale);
     if (about.clear === false) return `${t.causeNotFound(names)[about.link]} ${t.causeNotFoundTodo}`;
-    if (state === "unknown") return t.causeUnclear(names);
-    return about.clear === null && about.link !== "groups" ? `${t.causeOfMany(names)} ${t.causeOfManyTodo}` : `${t.cause(names)[about.link]} ${t.causeTodo}`;
+    if (state === "unknown") return [t.causeUnclear(names), ...(about.reached ? [t.causeSayWhich] : [])].join(" ");
+    if (about.link !== "groups") return about.clear === null ? `${t.causeOfMany(names)} ${t.causeOfManyTodo}` : `${t.cause(names)[about.link]} ${t.causeTodo}`;
+    const { chance } = about;
+    if (chance) return `${t.causeSaid(names, chance.groups && quotedNames(chance.groups, locale))} ${t.causeTodo}`;
+    return [t.cause(names).groups, ...(about.reached ? [t.causeSay] : []), t.causeTodo].join(" ");
   }
   if (about.kind === "everyone") return `${t.everyone(about.people)} ${t.everyoneTodo}`;
   if (about.kind === "number") {

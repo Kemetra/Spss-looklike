@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analysisName } from "../i18n/dataAnalysis";
 import { documentText } from "../i18n/chapter";
 import { DEFAULT_LOOK } from "../look";
-import type { AnalysisKind, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, Chance, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, preparationBy, readChoices, readPreparation } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { analysesForAi } from "./assistantPlan";
@@ -24,10 +24,12 @@ import { groundOf } from "./planGround";
 import { buildPrior } from "./priorReport";
 import { newEntry, newQuestion, sizeOf, sizeRequest, type PriorBoard } from "./priorStudies";
 import { buildDeck } from "./slides";
-import { NEEDS, ROW_NOTES, designOfJoined, fitOf, isWithheld, rowNotes, sharedRows, withheldFrom } from "./studyDesign";
+import { NEEDS, ROW_NOTES, designOfJoined, fitOf, isWithheld, rowNotes, sayChance, sharedRows, withChanceOf, withheldFrom } from "./studyDesign";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
+import { readSentences } from "./thesisSentences";
 import { vivaQuestions } from "./viva";
+import { trialIn } from "./wideClaims";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
 const results = sample as unknown as Record<string, DataAnalysisResult>;
@@ -240,6 +242,10 @@ describe("the saved answer", () => {
     for (const design of [{ rows: "apart", unit: null }, { rows: "pairs", unit: "V1" }, { rows: "times", unit: null }, { rows: "places", unit: "V1" }]) expect(saved(design)?.design).toEqual(design);
     for (const wrong of ["pairs", { rows: "both", unit: null }, { rows: "pairs" }, { rows: "pairs", unit: 1 }, null]) expect(saved(wrong)?.design, JSON.stringify(wrong)).toBeUndefined();
     expect(readPreparation({ ...NO_PREPARATION })?.design).toBeUndefined();
+    // What is said of chance changes no number, so one that cannot be read takes nothing else with it.
+    const rows = { rows: "pairs", unit: "V1" };
+    for (const chance of [{ decided: true, groups: ["V2"] }, { decided: true, groups: null }, { decided: false, groups: null }]) expect(saved({ ...rows, chance })?.design).toEqual({ ...rows, chance });
+    for (const chance of [true, { decided: "yes", groups: null }, { decided: true }, { decided: true, groups: [2] }, null]) expect(saved({ ...rows, chance })?.design, JSON.stringify(chance)).toEqual(rows);
   });
 
   it("follows its column to another file, and is asked again where the column is gone", () => {
@@ -247,6 +253,36 @@ describe("the saved answer", () => {
     expect(preparationBy(before, (key) => (key === "V1" ? "V4" : key), data).design).toEqual({ rows: "pairs", unit: "V4" });
     expect(preparationBy(before, () => "", data).design).toBeUndefined();
     expect(preparationBy({ ...before, design: { rows: "apart", unit: null } }, () => "", data).design).toEqual({ rows: "apart", unit: null });
+    // The groups of chance follow their columns too. Without any of them, only that is asked again.
+    const formed = (groups: string[] | null, newKey: (key: string) => string) => preparationBy({ ...before, design: { rows: "apart", unit: null, chance: { decided: true, groups } } }, newKey, data).design;
+    expect(formed(["V1", "V2"], (key) => (key === "V1" ? "V4" : ""))).toEqual({ rows: "apart", unit: null, chance: { decided: true, groups: ["V4"] } });
+    expect(formed(["V1", "V2"], () => "")).toEqual({ rows: "apart", unit: null });
+    expect(formed(null, () => "")).toEqual({ rows: "apart", unit: null, chance: { decided: true, groups: null } });
+  });
+
+  it("stays when the two people are put in one row, and when a change of the thesis map is taken back", () => {
+    const chance = { decided: true, groups: ["V2"] };
+    expect(designOfJoined({ rows: "times", unit: "V3", chance }, "V1")).toEqual({ rows: "times", unit: "V1", chance });
+    expect(designOfJoined({ rows: "places", unit: "V3", chance }, "V1")).toEqual({ rows: "places", unit: "V3", chance });
+    expect(designOfJoined(undefined, "V1")).toEqual({ rows: "pairs", unit: "V1" });
+    expect(withChanceOf({ rows: "apart", unit: null }, { rows: "pairs", unit: "V1", chance })).toEqual({ rows: "apart", unit: null, chance });
+    expect(withChanceOf({ rows: "apart", unit: null, chance }, undefined)).toEqual({ rows: "apart", unit: null });
+    expect(withChanceOf(undefined, { rows: "pairs", unit: "V1", chance })).toBeUndefined();
+  });
+
+  it("says in the method whether chance formed the groups, in words that the check of the thesis understands", () => {
+    const said = (chance: Chance, locale: "ar" | "en") => plain(buildMethod([item("t", { ...results.welch, preparation: { ...results.welch.preparation, chance: { ...chance, here: [] } } })], locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
+    const read = (text: string, locale: "ar" | "en") => trialIn(readSentences([{ text: locale === "ar" ? "منهج الدراسة" : "Method", level: 1, bold: false, table: false }, { text, level: null, bold: false, table: false }]));
+    for (const locale of ["ar", "en"] as const) {
+      const n = locale === "ar" ? 1 : 0;
+      for (const groups of [null, ["Group"], ["المجموعة", "Lesson"]]) {
+        expect(said({ decided: true, groups }, locale)).toContain(sayChance({ decided: true, groups })[n]);
+        expect(read(sayChance({ decided: true, groups })[n], locale), `${groups} ${locale}`).toBe("random");
+      }
+      expect(said({ decided: false, groups: null }, locale)).toContain(sayChance({ decided: false, groups: null })[n]);
+      expect(read(sayChance({ decided: false, groups: null })[n], locale)).toBeNull();
+    }
+    expect(sayChance({ decided: true, groups: ["Group"] })[0]).toBe("Chance decided who came into which group of “Group” (random assignment).");
   });
 
   it("goes into a result that is calculated again, also when it was taken back", () => {

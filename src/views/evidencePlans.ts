@@ -34,8 +34,8 @@ export interface PackedStanding {
 
 /** The columns whose answers each part of a preparation names; null for something that no list of columns can cover. A new part has to be judged here. */
 const TELLS: { [K in keyof Required<Preparation>]: (part: NonNullable<Preparation[K]>) => string[] | null } = {
-  // It names a column and nobody's answer. A part that comes to it later has to be judged first.
-  design: (d) => (Object.keys(d).every((part) => part === "rows" || part === "unit") ? [] : null),
+  // It names columns and nobody's answer. A part that comes to it later has to be judged first.
+  design: (d) => (Object.keys(d).every((part) => ["rows", "unit", "chance"].includes(part)) ? [] : null),
   // What a column means says nothing about anybody's answer.
   meanings: () => [],
   mends: (all) => all.map((m) => m.column),
