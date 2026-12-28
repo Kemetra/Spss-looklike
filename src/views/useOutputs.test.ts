@@ -651,13 +651,23 @@ it("offers to take practice results out once the thesis has data of its own, and
   expect(o.current.practice).toEqual([]);
 });
 
-it("moves the results along when their data were found in another place", async () => {
+it("moves a file with all its data and results, whatever they were read with, and leaves the others", async () => {
   const o = await started();
+  const other = { ...work, source: { type: "file", path: "/other.csv" } } as SavedSession;
+  act(() => void o.current.changeShelf((s) => parked(parked(s, work), other), true));
   act(() => void o.current.add(answer("A"), "beside", made));
   act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
-  const from = work.source.type === "file" ? work.source.path : "";
-  act(() => o.current.moveData(from, "/new/f.csv", work.sha256));
-  expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
+  act(() => void o.current.add(answer("C"), "beside", { ...made, work: other }));
+  // The numbers from before stay with the result, and their data moved too.
+  const id = o.current.items[0].id;
+  act(() => o.current.addRepeated(id, answer("A2", { tables: [] }), { ...made, work: { ...work, sha256: "newer" } }, {}, null));
+  act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+  expect(o.current.items[0]).toMatchObject({ result: { outcome: "A2" }, earlier: [{ result: { outcome: "A" }, made: { work: { source: { path: "/new/f.csv" }, sha256: "one" } } }] });
+  const places = (works: (SavedSession | undefined)[]) => works.map((w) => w?.source.type === "file" && w.source.path);
+  expect(places(o.current.items.map((i) => (i.kind === "analysis" ? i.made?.work : undefined)))).toEqual(["/new/f.csv", "/new/f.csv", "/other.csv"]);
+  expect(places(o.current.shelf.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
+  // The file for another computer holds the same.
+  expect(places(o.current.asFile().data!.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
 });
 
 it("gives results the place of a newer file, with the numbers and contents that they had", async () => {
@@ -735,7 +745,7 @@ describe("screens for commands of R in the saved work", () => {
     expect(o.current.unsaved).toBe(true);
     await act(() => o.current.saveTo("/x.tsout", null));
     expect(o.current.unsaved).toBe(false);
-    expect(written().screens).toEqual([screen]);
+    expect([written().screens, o.current.asFile().screens]).toEqual([[screen], [screen]]);
     // Without a result, the file still has something to open.
     readFile.mockResolvedValue({ ...written(), screens: [screen, later] });
     const other = await started();
@@ -790,6 +800,17 @@ describe("screens for commands of R in the saved work", () => {
 describe("a locked plan in the saved work", () => {
   const toLock = { from: "request" as const, by: { service: "claude" as const, model: "claude-opus-5-6", at: "2026-12-27T10:00:00Z" }, request: "Compare them", hypotheses: [], analyses: [{ hypotheses: [], request: withoutToken(made.request) }], work };
   const lockOne = async (o: Awaited<ReturnType<typeof started>>) => act(() => o.current.lockPlan(toLock, (print) => `The plan ${print}`, "Plan"));
+
+  it("goes on with its data where they are now", async () => {
+    const o = await started();
+    await act(() => o.current.lockPlan({ ...toLock, toRun: { choices: [NO_CHOICES], inChapter: false } }, (print) => print, "Plan"));
+    const [{ text }] = o.current.plans;
+    act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+    expect(o.current.plans).toMatchObject([{ text, rest: { work: { source: { path: "/new/f.csv" } } } }]);
+    const { plans } = o.current;
+    act(() => o.current.movePlace("/other.csv", "/new/other.csv"));
+    expect(o.current.plans).toBe(plans);
+  });
 
   it("goes with the file and with the copy on this computer, letter by letter", async () => {
     const o = await started();

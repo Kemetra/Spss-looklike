@@ -5,7 +5,7 @@ import { getLook, keptLook, onLookChosen, takeLook } from "../look";
 import { rememberThesis, samePlace } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
-import { NO_SHELF, hasNewWork, isGlance, openEntry, type DataEntry, type DataShelf } from "./dataShelf";
+import { NO_SHELF, hasNewWork, isGlance, openEntry, withPlace, type DataEntry, type DataShelf } from "./dataShelf";
 import { NO_PREPARATION, inOrder, isObject, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
@@ -17,7 +17,7 @@ import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import { NOTHING_UNREAD, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
-import { asApproved, asFinished, asStopped, progressOf, restFor, withNames, withPlaces, withPlanned, withResult } from "./planRest";
+import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
 
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], screens: [], unread: NOTHING_UNREAD };
 
@@ -321,16 +321,6 @@ export function useOutputs() {
     [practiceKept, list.shelf.all.length, list.items],
   );
 
-  /** The same data are in another place now, and everything that was made from them goes with them. */
-  const moveData = useCallback(
-    (from: string, to: string, sha256: string) => {
-      const isThere = (m: Made | null) => m?.work.source.type === "file" && samePlace(m.work.source.path, from) && m.work.sha256 === sha256;
-      if (!now.current.items.some((i) => i.kind === "analysis" && isThere(i.made))) return;
-      edit((all) => all.map((i) => (i.kind === "analysis" && i.made && isThere(i.made) ? { ...i, made: { ...i.made, work: { ...i.made.work, source: { type: "file", path: to } } } } : i)));
-    },
-    [edit],
-  );
-
   /** A newer file took the place of the one behind some results. They keep their numbers until they are calculated again. */
   const moveWork = useCallback(
     (move: (work: SavedSession) => SavedSession) => {
@@ -339,6 +329,17 @@ export function useOutputs() {
     },
     [edit],
   );
+
+  /** A data file is in another place, and so is everything that was read from it. */
+  const movePlace = (from: string, to: string) => {
+    changeShelf((s) => withPlace(s, from, to));
+    const plans = now.current.plans.map((p) => withDataAt(p, from, to));
+    if (plans.some((p, i) => p !== now.current.plans[i])) put({ ...now.current, plans, unsaved: true });
+    const isThere = (m: Made | null) => m?.work.source.type === "file" && samePlace(m.work.source.path, from);
+    const moved = (m: Made | null) => (m && isThere(m) ? { ...m, work: { ...m.work, source: { type: "file" as const, path: to } } } : m);
+    const isMoved = (i: OutputItem) => i.kind === "analysis" && (isThere(i.made) || i.earlier?.some((e) => isThere(e.made)));
+    if (now.current.items.some(isMoved)) edit((all) => all.map((i) => (i.kind === "analysis" && isMoved(i) ? { ...i, made: moved(i.made), ...(i.earlier && { earlier: i.earlier.map((e) => ({ ...e, made: moved(e.made) })) }) } : i)));
+  };
 
   /** Which data are open, and what waits in the others. Opening another one is no change of the thesis. Preparing it is. */
   const changeShelf = useCallback(
@@ -415,23 +416,29 @@ export function useOutputs() {
     return turn;
   };
 
+  /** The thesis as a file of this moment. `work` is the open data file, and `workId` its entry; without one, the file keeps the one it came with. */
+  const asFile = (work: SavedSession | null, workId: string | null) => {
+    const saved = now.current;
+    const { items, chapter, viva, papers, comments, prior, words, plans, screens } = saved;
+    const { all } = saved.shelf;
+    // Its preparation may have gone on since the last saving, before another file was opened.
+    const kept = work ?? all.find((e) => e.id === saved.workId)?.work ?? saved.work;
+    const keptId = work ? workId : saved.workId;
+    const data = all.length > 0 ? { data: { open: keptId, all } } : {};
+    const look = getLook();
+    const savedAt = new Date().toISOString();
+    const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, ...(plans.length > 0 && { plans }), ...(screens.length > 0 && { screens }), look: keptLook(look) }, saved.unread);
+    return { saved, doc, kept, keptId, look, savedAt };
+  };
+
   /**
-   * `work` is the open data file, and `workId` its entry; without one, the file keeps the one it came with.
+   * `work` and `workId` are those of `asFile`.
    * A file that was saved elsewhere since it was opened here is replaced only when the person has "chosen" its place just now.
    * "same": nothing changed here, so the newer file simply stays.
    */
   const saveTo = (path: string, work: SavedSession | null, workId: string | null = null, how: "chosen" | "changed" | "same" = "changed") =>
     working(() => inTurn(async () => {
-      const saved = now.current;
-      const { items, chapter, viva, papers, comments, prior, words, plans, screens } = saved;
-      const { all } = saved.shelf;
-      // Its preparation may have gone on since the last saving, before another file was opened.
-      const kept = work ?? all.find((e) => e.id === saved.workId)?.work ?? saved.work;
-      const keptId = work ? workId : saved.workId;
-      const data = all.length > 0 ? { data: { open: keptId, all } } : {};
-      const look = getLook();
-      const savedAt = new Date().toISOString();
-      const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, ...(plans.length > 0 && { plans }), ...(screens.length > 0 && { screens }), look: keptLook(look) }, saved.unread);
+      const { saved, doc, kept, keptId, look, savedAt } = asFile(work, workId);
       try {
         await api.saveOutputFile(path, doc, how !== "chosen" && path === saved.path ? saved.savedAt : null);
       } catch (e) {
@@ -524,6 +531,8 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
+    /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
+    which: () => thesis.current,
   };
 }

@@ -291,7 +291,8 @@ function isSpssPart(x: unknown): boolean {
 }
 const isSpss = (x: unknown) => isObject(x) && isText(x.fileName) && isText(x.version) && Array.isArray(x.parts) && x.parts.every(isSpssPart);
 
-function isItem(x: unknown): x is OutputItem {
+/** Whether this version can show an entry. A file keeps the others as they came. */
+export function isItem(x: unknown): x is OutputItem {
   if (!isObject(x) || !isText(x.id) || !isTextOrNull(x.title) || !isText(x.addedAt)) return false;
   if (x.kind === "script") return isTextOrNull(x.code) && isScript(x.result);
   if (x.kind === "spss") return isSpss(x.output);
