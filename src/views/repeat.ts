@@ -142,11 +142,14 @@ const pairs = (text: string) => {
   return new Set(Array.from({ length: Math.max(joined.length - 1, 0) }, (_, i) => joined.slice(i, i + 2)));
 };
 
+const readName = (name: string) => ({ name, joined: words(name).join(" "), pairs: pairs(name) });
+
 /** How alike two names are, from 0 to 1: the share of neighbouring letters that both have. */
-function likeness(a: string, b: string): number {
-  if (words(a).join(" ") === words(b).join(" ")) return 1;
-  const [x, y] = [pairs(a), pairs(b)];
-  const both = [...x].filter((p) => y.has(p)).length;
+function likeness(a: ReturnType<typeof readName>, b: ReturnType<typeof readName>): number {
+  if (a.joined === b.joined) return 1;
+  const [x, y] = [a.pairs, b.pairs];
+  let both = 0;
+  for (const p of x) if (y.has(p)) both += 1;
   return x.size + y.size === 0 ? 0 : (2 * both) / (x.size + y.size);
 }
 
@@ -154,10 +157,11 @@ const LIKE_ENOUGH = 0.6;
 
 /** For each column that is gone, the free column with the most similar name; "" when none is similar. */
 export function suggestRenames(gone: string[], free: string[]): Renames {
-  const ranked = gone.flatMap((from) => free.map((to) => ({ from, to, like: likeness(from, to) })));
+  const others = free.map(readName);
+  const ranked = gone.map(readName).flatMap((from) => others.map((to) => ({ from: from.name, to: to.name, like: likeness(from, to) })).filter((r) => r.like >= LIKE_ENOUGH));
   const found: Renames = Object.fromEntries(gone.map((g) => [g, ""]));
-  for (const { from, to, like } of ranked.sort((a, b) => b.like - a.like)) {
-    if (like >= LIKE_ENOUGH && !found[from] && !Object.values(found).includes(to)) found[from] = to;
+  for (const { from, to } of ranked.sort((a, b) => b.like - a.like)) {
+    if (!found[from] && !Object.values(found).includes(to)) found[from] = to;
   }
   return found;
 }

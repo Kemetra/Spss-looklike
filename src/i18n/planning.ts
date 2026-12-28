@@ -8,7 +8,7 @@ const en = {
   title: "Before you collect",
   subtitle: "Prepare your scales, find out how many people you need, rehearse the study before anyone answers, then follow the responses as they come.",
   tabsLabel: "Steps before collecting answers",
-  tabs: { scales: "Scale library", sample: "How many people?", rehearsal: "Rehearse the study", choices: "Choice questions", responses: "Follow the responses" },
+  tabs: { scales: "Scale library", sample: "How many people?", sheet: "Sheet for the answers", rehearsal: "Rehearse the study", choices: "Choice questions", responses: "Follow the responses" },
   scales: {
     hint: "Write a scale once: its items, its axes and the items worded in reverse. In any study that uses it, the app finds its items in your file and prepares them.",
     none: "The library is empty. Add your first scale here, or make axes in “Prepare the questionnaire” and save them from there.",
@@ -393,7 +393,7 @@ const ar: typeof en = {
   title: "قبل التوزيع",
   subtitle: "جهّز مقاييسك، واعرف كم شخصًا تحتاج، وجرّب الدراسة قبل أن يجيب أحد، ثم تابع الردود وهي تصل.",
   tabsLabel: "خطوات قبل جمع الإجابات",
-  tabs: { scales: "مكتبة المقاييس", sample: "كم شخصًا أحتاج؟", rehearsal: "بروفة الدراسة", choices: "أسئلة الاختيار", responses: "متابعة الردود" },
+  tabs: { scales: "مكتبة المقاييس", sample: "كم شخصًا أحتاج؟", sheet: "ورقة الإجابات", rehearsal: "بروفة الدراسة", choices: "أسئلة الاختيار", responses: "متابعة الردود" },
   scales: {
     hint: "اكتب المقياس مرة واحدة: فقراته ومحاوره والفقرات العكسية. وفي أي دراسة تستخدمه، يجد البرنامج فقراته في ملفك ويجهّزها.",
     none: "المكتبة فارغة. أضف أول مقياس من هنا، أو كوّن المحاور في «جهّز الاستبيان» واحفظها من هناك.",
