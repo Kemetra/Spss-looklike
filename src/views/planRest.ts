@@ -205,8 +205,10 @@ export function wordsNow(chapter: Chapter, of: Progress): (string[] | null)[] {
 export function withPlanned(chapter: Chapter, items: OutputItem[], of: Pick<Progress, "plan" | "rest">, place: number, itemId: string, isSame = false): Chapter {
   const { plan } = of;
   const isMap = plan.from === "map";
+  // Both hold analyses that only describe the study. Of an assistant's plan nobody knows where such a result belongs.
+  const describes = isMap || plan.template !== undefined;
   const { hypotheses: about, request } = plan.analyses[place];
-  if (isMap && about.length === 0) return withDescription(chapter, itemId, items);
+  if (describes && about.length === 0) return withDescription(chapter, itemId, items);
   const places = about.map((n) => placesNow(chapter, of, n));
   const itemOf = (id: string) => items.find((i) => i.id === id);
   return {

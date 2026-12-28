@@ -1,0 +1,263 @@
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { I18nProvider } from "../i18n";
+import { sayProposer } from "../i18n/planRecord";
+import { studyTemplateText } from "../i18n/studyTemplate";
+import type { DataAnalysisRequest, DataAnalysisResult } from "../types/dataAnalysis";
+import { assistantText } from "../i18n/assistant";
+import { PairsTemplate } from "./PairsTemplate";
+import { PlanCard } from "./PlanPanel";
+import { readPlan, standingOf } from "./planRecord";
+import { workFor, type PlanRest } from "./planRest";
+import { pairMeasures, pairsPlan, startAnswers } from "./studyTemplate";
+import { pairs, people } from "./testData/pairs";
+import sample from "./testData/sampleResults.json";
+import { useDataAnalysis } from "./useDataAnalysis";
+import { useOutputs } from "./useOutputs";
+import { usePlan, wordsOpen } from "./usePlan";
+
+/** Real results of the app's own sample questionnaire, which holds invented answers. */
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+let kept: Record<string, unknown> | null = null;
+/** The analysis with this number, counted from 1 over all starts, gets no answer from R before the app is closed. */
+let hangs = 0;
+const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
+
+function useApp() {
+  const outputs = useOutputs();
+  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, onShelf: outputs.changeShelf });
+  return { outputs, session, plan: usePlan(session, outputs) };
+}
+type App = { current: ReturnType<typeof useApp> };
+const settle = async () => {
+  for (let i = 0; i < 3; i += 1) await act(() => vi.advanceTimersByTimeAsync(1000));
+};
+let close = () => {};
+async function start(): Promise<App> {
+  const { result, unmount } = renderHook(useApp);
+  close = unmount;
+  await settle();
+  return result;
+}
+/** The ready plan for climate and trust, not approved yet. */
+async function offered(locale: "ar" | "en" = "en"): Promise<App> {
+  const a = await start();
+  await act(async () => void (await a.current.session.openAt("/branches.csv")));
+  const plan = pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "same" }, locale)!;
+  act(() => a.current.plan.offer("pairs", plan, "Read it first"));
+  return a;
+}
+const NOTE = { record: (fingerprint: string) => `THE PLAN ${fingerprint}`, title: "Plan" };
+const card = (a: App, locale: "ar" | "en" = "en") => (
+  <I18nProvider initialLocale={locale}>
+    <PlanCard session={a.current.plan} data={pairs} items={a.current.outputs.items} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />
+  </I18nProvider>
+);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  kept = null;
+  hangs = 0;
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
+  vi.spyOn(api, "runDataAnalysis")
+    .mockReset()
+    .mockImplementation(async (r: DataAnalysisRequest) => {
+      const result = { ...(results[r.analysis] ?? { ...results.correlation, analysis: r.analysis, tables: [] }), fileName: pairs.fileName, sheet: null, fileSha256: pairs.sha256, rowsTotal: pairs.rows, ranAt: new Date().toISOString() } as DataAnalysisResult;
+      return vi.mocked(api.runDataAnalysis).mock.calls.length === hangs ? new Promise(() => {}) : result;
+    });
+  vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
+  vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
+  vi.spyOn(api, "loadOutputsDraft").mockImplementation(async () => kept);
+  vi.spyOn(api, "saveOutputsDraft").mockImplementation(async (draft) => void (kept = JSON.parse(JSON.stringify(draft))));
+  vi.spyOn(api, "previewDataset").mockImplementation(async () => ({ ...pairs, noticed: { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 } }));
+  vi.spyOn(api, "openPreviewedDataset").mockImplementation(async () => pairs);
+  vi.spyOn(api, "openDataset").mockImplementation(async () => pairs);
+  vi.spyOn(api, "stopAnalysis").mockResolvedValue(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("a ready plan", () => {
+  it("runs nothing before it is approved, and is locked with where it came from", async () => {
+    const a = await offered();
+    await settle();
+    expect(ran()).toEqual([]);
+    expect(a.current.outputs.plans).toEqual([]);
+    expect(a.current.outputs.chapter).toBeNull();
+    act(() => a.current.plan.reword(1, "  Do the two of a branch see its climate alike?  "));
+    // Someone's own hypothesis gets a decision, like every other.
+    act(() => a.current.plan.reword(3, "Managers report more trust than deputies"));
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    const [record] = a.current.outputs.plans;
+    const plan = readPlan(record)!;
+    expect(plan).toMatchObject({ from: "hypotheses", by: null, template: "pairs", seen: 0 });
+    expect(plan.hypotheses.map((h) => [h.text, h.kind])).toEqual([
+      ["How closely do “manager” and “deputy” agree about “climate”?", "question"],
+      ["Do the two of a branch see its climate alike?", "question"],
+      ["How closely do “manager” and “deputy” agree about “trust”?", "question"],
+      ["Managers report more trust than deputies", "research"],
+      ["What goes together, for each person and between “manager” and “deputy”?", "question"],
+    ]);
+    expect(plan.analyses.map((x) => [x.request.analysis, x.hypotheses.join()])).toEqual([["descriptives", ""], ["item_table", ""], ["reliability", ""], ["reliability", ""], ["reliability", ""], ["reliability", ""], ["raters", "0"], ["repeated", "1"], ["raters", "2"], ["repeated", "3"], ["correlation", "4"]]);
+    expect(sayProposer(plan, "en")).toContain("come from a ready plan of the app");
+    expect(sayProposer(plan, "ar")).toContain("من خطة جاهزة في البرنامج");
+    // What describes the study stands before the questions, and each result at its question.
+    const { chapter, items } = a.current.outputs;
+    const kinds = (ids: string[]) => ids.map((id) => items.find((i) => i.id === id)).map((i) => (i?.kind === "analysis" ? i.made!.request.analysis : null));
+    expect(kinds(chapter!.before.map((l) => l.itemId))).toEqual(["descriptives", "item_table", "reliability", "reliability", "reliability", "reliability"]);
+    expect(chapter!.hypotheses.map((h) => kinds(h.results.map((l) => l.itemId)))).toEqual([["raters"], ["repeated"], ["raters"], ["repeated"], ["correlation"]]);
+    const test = items.find((i) => i.kind === "analysis" && i.made!.request.analysis === "repeated")!;
+    expect(test.kind === "analysis" && standingOf(test, a.current.outputs.plans, false)?.state).toBe("planned");
+    expect(a.current.plan.plan?.state).toBe("finished");
+    // It is not a plan that can be written anew once it was locked.
+    act(() => a.current.plan.reword(0, "Other words"));
+    expect(a.current.plan.plan!.hypotheses[0].text).toMatch(/^How closely/);
+  });
+
+  it("does not run while a question has no words, or the words of another", async () => {
+    const a = await offered();
+    const approve = async () => {
+      act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+      await settle();
+    };
+    act(() => a.current.plan.reword(0, "   "));
+    expect(wordsOpen(a.current.plan.plan!)).toBe("empty");
+    await approve();
+    const same = a.current.plan.plan!.hypotheses[1].text;
+    act(() => a.current.plan.reword(0, ` ${same} `));
+    expect(wordsOpen(a.current.plan.plan!)).toBe("same");
+    await approve();
+    expect(ran()).toEqual([]);
+    // Taken out, its words do not matter.
+    const at = a.current.plan.plan!.steps.findIndex((s) => s.hypothesis === 1);
+    act(() => a.current.plan.editStep(at, { wanted: false }));
+    expect(wordsOpen(a.current.plan.plan!)).toBeNull();
+  });
+
+  it("forgets a question whose analysis was taken out, because nobody asked it", async () => {
+    const a = await offered();
+    const { steps } = a.current.plan.plan!;
+    for (const [i, s] of steps.entries()) if (s.hypothesis !== 2 && s.hypothesis !== 5) act(() => a.current.plan.editStep(i, { wanted: false }));
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    const plan = readPlan(a.current.outputs.plans[0])!;
+    expect(plan.hypotheses).toHaveLength(2);
+    expect(plan.analyses.map((x) => [x.request.analysis, x.hypotheses.join()])).toEqual([["repeated", "0"], ["correlation", "1"]]);
+    expect(a.current.outputs.chapter!.hypotheses.map((h) => [h.text, h.results.length])).toEqual(plan.hypotheses.map((h) => [h.text, 1]));
+  });
+
+  it("goes on after the app was closed in the middle of it, and stays a ready plan", async () => {
+    hangs = 4;
+    const a = await offered();
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    close();
+    const b = await start();
+    const { record, rest } = b.current.plan.unfinished!;
+    await act(async () => void (await b.current.session.openWork(workFor(rest as PlanRest, b.current.session.offer), rest.entry)));
+    await settle();
+    expect(b.current.plan.plan).toMatchObject({ id: record.id, state: "left", template: "pairs" });
+    act(() => void b.current.plan.goOn(NOTE));
+    await settle();
+    expect(b.current.outputs.plans).toHaveLength(1);
+    expect(b.current.outputs.chapter!.before).toHaveLength(6);
+    expect(b.current.outputs.chapter!.hypotheses.map((h) => h.results.length)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("of an assistant has no place for a description in the chapter, as before", async () => {
+    const a = await start();
+    await act(async () => void (await a.current.session.openAt("/branches.csv")));
+    const step = { outcome: null, group: null, reason: "" };
+    act(() => void a.current.plan.propose({ from: "hypotheses", by: null, request: "", hypotheses: [{ text: "Climate goes with trust", kind: "research" }], dropped: 0, note: "", steps: [{ ...step, hypothesis: 0, analysis: "descriptives", variables: ["V8a"] }, { ...step, hypothesis: 1, analysis: "correlation", variables: ["S1a", "S2a"] }] }));
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    expect(readPlan(a.current.outputs.plans[0])).not.toHaveProperty("template");
+    expect(a.current.outputs.chapter!.before).toEqual([]);
+  });
+});
+
+describe("the card of a ready plan", () => {
+  it.each(["en", "ar"] as const)("lets every question be written anew, and says that it does not know the study (%s)", async (locale) => {
+    const a = await offered(locale);
+    const t = studyTemplateText[locale];
+    const { rerender } = render(card(a, locale));
+    expect(screen.getByRole("heading", { name: t.card })).toBeInTheDocument();
+    expect(screen.getAllByText(t.describes)).toHaveLength(6);
+    const button = () => screen.getByRole("button", { name: new RegExp(assistantText[locale].plan.approve(11).replace(/[()]/g, "\\$&")) });
+    expect(button()).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(t.words(1)), { target: { value: "" } });
+    rerender(card(a, locale));
+    expect(button()).toBeDisabled();
+    expect(screen.getByText(t.wordsEmpty)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(t.words(1)), { target: { value: "My own\nquestion?" } });
+    rerender(card(a, locale));
+    expect(screen.getByLabelText(t.words(1))).toHaveValue("My own question?");
+    fireEvent.click(button());
+    await settle();
+    const note = a.current.outputs.items.find((i) => i.kind === "text")!;
+    const text = note.kind === "text" ? note.text : "";
+    expect(text).toContain(t.record);
+    expect(text).not.toContain(assistantText[locale].plan.recordAi);
+    // The description has no number, and does not count as a question.
+    expect(text).toContain(`\n${t.before}\n`);
+    expect(text).toContain("\n1. My own question?\n");
+    expect(text).toMatch(/\n5\. /);
+    expect(text).not.toMatch(/\n6\. /);
+  });
+});
+
+describe("the form of the ready plan", () => {
+  const show = (data: typeof pairs, design: Parameters<typeof PairsTemplate>[0]["design"], locale: "ar" | "en" = "en") => {
+    const on = { offer: vi.fn(), join: vi.fn() };
+    render(
+      <I18nProvider initialLocale={locale}>
+        <PairsTemplate data={data} design={design} have={() => []} busy={false} onOffer={on.offer} onJoin={on.join} />
+      </I18nProvider>,
+    );
+    return on;
+  };
+
+  it.each(["en", "ar"] as const)("asks what only the person knows before it proposes anything (%s)", (locale) => {
+    const t = studyTemplateText[locale];
+    const on = show(pairs, { rows: "pairs", unit: "V1" }, locale);
+    const make = screen.getByRole("button", { name: t.make });
+    expect(make).toBeDisabled();
+    expect(make).toHaveAccessibleDescription(t.open.about);
+    expect(within(screen.getByRole("group", { name: t.aboutWhat })).queryAllByRole("radio", { checked: true })).toEqual([]);
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${t.kinds.mixed[0]}`) }));
+    expect(make).toHaveAccessibleDescription(t.open.same);
+    fireEvent.click(within(screen.getByRole("group", { name: t.same })).getByRole("checkbox", { name: "climate" }));
+    expect(make).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(t.outcome), { target: { value: "S2a" } });
+    expect(within(screen.getByRole("group", { name: t.by })).getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(make);
+    expect(on.offer).toHaveBeenCalledTimes(1);
+    const [name, plan, caution] = on.offer.mock.calls[0];
+    expect([name, caution]).toEqual(["pairs", t.caution]);
+    expect(plan.hypotheses).toHaveLength(6);
+  });
+
+  it("says what is missing instead of a plan", () => {
+    const t = studyTemplateText.en;
+    const on = show(people, { rows: "pairs", unit: "V1" });
+    expect(screen.getByText(t.state.apart)).toBeInTheDocument();
+    expect(screen.getByText(t.roles)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: t.toJoin }));
+    expect(on.join).toHaveBeenCalled();
+    cleanup();
+    show(people, { rows: "pairs", unit: null });
+    expect(screen.getByText(t.state.nameless)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    show(pairs, { rows: "places", unit: "V1" });
+    expect(screen.getByText(t.places)).toBeInTheDocument();
+    cleanup();
+    show(people, { rows: "apart", unit: null });
+    expect(screen.queryByText(t.title)).toBeNull();
+  });
+});

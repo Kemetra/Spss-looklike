@@ -489,7 +489,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
     return (
       <div className="stack qn">
         <ErrorText error={error} />
-        <section className="sheet stack" aria-label={t.title}>
+        <section id="qn-join" tabIndex={-1} className="sheet stack" aria-label={t.title}>
           <h2 className="sheet-title">{t.done(units, unit)}</h2>
           {leftOutTotal > 0 && (
             <div>

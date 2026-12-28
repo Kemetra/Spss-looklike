@@ -34,7 +34,7 @@ const movedData = (a: Made | null, b: Made | null) => {
 };
 
 /** What an approval says about a plan. The rest is known by the list, or by the data that `work` describes. */
-export type PlanToLock = Pick<LockedPlan, "from" | "by" | "request" | "hypotheses" | "analyses"> & {
+export type PlanToLock = Pick<LockedPlan, "from" | "by" | "template" | "request" | "hypotheses" | "analyses"> & {
   work: SavedSession;
   /** The proposal that was approved: the plan keeps its name. */
   id?: string;
