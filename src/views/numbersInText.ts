@@ -696,13 +696,15 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
 }
 /** A sentence about one name, "•", that has nothing but these words. With any other word in it, its meaning can turn: "workload was not significant" and "workload was not significantly explained". */
 const only = (...sentences: string[]) => new RegExp(`^ (?:however, )?(?:${sentences.join("|")})[.?]? ?$`, "u");
-const STATS = "(?: \\([^()]*\\))?";
+const STAT = "(?:(?:b|β|t|p|se|ب) [=<>] [-\\d.]+|95% ci \\[[-\\d., ]+\\])";
+/** Its numbers in brackets. A word in there can turn the meaning, too: "workload (the second outcome) was significant". */
+const STATS = `(?: \\(${STAT}(?:, ${STAT})*\\))?`;
 /** It makes the name the next outcome. */
 const NEXT_TOPIC = only(
   "we (?:then |now )?(?:turn(?:ed)?|moved|come) (?:on )?to •(?: now)?",
-  "(?:the|an?) (?:\\p{L}+ )?(?:analysis|model|regression) was (?:run|fitted) for •",
+  "(?:the same|a|a separate) (?:analysis|model|regression) was (?:run|fitted) for •",
   "• (?:was|is) the (?:second|next|other) outcome",
-  "• was (?:\\p{L}+ly )?(?:explained|predicted|affected)(?: as well)?",
+  "• was (?:weakly |partly )?(?:explained|predicted|affected)(?: as well)?",
   "• (?:had|has) (?:a model of its own|its own model|only one predictor|the same predictor|no strong predictors)",
   "• had an r2 of [\\d.]+(?: only)?",
   "وننتقل (?:الان )?الي •",
@@ -711,7 +713,7 @@ const NEXT_TOPIC = only(
 );
 /** It only tells how a predictor did. */
 const REPORTS = only(
-  `(?:the |no )(?:coefficient|effect|slope|role|contribution) (?:of|for) •${STATS} was (?:found|(?:not |\\p{L}+ly )*(?:significant|small|weak))${STATS}`,
+  `(?:the |no )(?:(?:coefficient|effect|slope|role|contribution) of|coefficient for) •${STATS} was (?:found|(?:not |\\p{L}+ly )*(?:significant|small|weak))${STATS}`,
   "• (?:had|reached) [bβ] = [-\\d.]+(?:, p [=<>] [\\d.]+)?",
   `•${STATS} (?:was|is) (?:not |\\p{L}+ly )*(?:(?:non-|in)?significant|negligible|unimportant|less important|(?:no|an?|the) (?:\\p{L}+ )?predictor)${STATS}`,
   `•${STATS} did not (?:contribute|matter|predict it|reach (?:statistical )?significance)${STATS}`,
