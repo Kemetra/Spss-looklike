@@ -200,6 +200,11 @@ describe("its result", () => {
         <ModelExplorer view={view} name="m" />
       </I18nProvider>,
     );
+    // However strong they are, the arrows to its axes are thinner than that of the hypothesis, and the key says why.
+    const widths = [...document.querySelectorAll(".xp-line path:not(.xp-reach)")].map((p) => Number(p.getAttribute("stroke-width")));
+    expect(widths[0]).toBeGreaterThan(3);
+    expect(widths.slice(1)).toEqual([1.2, 1.2, 1.2]);
+    expect(screen.getByText("An axis and one that it is made of. This is no hypothesis.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Speed" }));
     expect(screen.getByText("The axis that it is in")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Quality, R²|^Quality$/ }));

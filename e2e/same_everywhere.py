@@ -47,7 +47,8 @@ SAVE = """async ([items, dests, locale, preset]) => {
 }"""
 # Tables that are put together from several results: the comparison of the example with two other columns, in each of the three arrangements,
 # and two versions of a model with their drawings: of the example, where the second has an item and an arrow less, and of one with an axis that is
-# made of axes, where the second has other axes in it. That model goes into the files by itself too.
+# made of axes, where the second has other axes in it. In PLS-SEM these make it up, and are compared with the same ones as its sides too.
+# Both models with such an axis go into the files by themselves as well.
 JOINED = """async (items) => {
   const [{ reopen }, { api }, { firstPick, resultOf, sourceOf }, { sourcesOfTable }, { offered }, { buildReport }] = await Promise.all(
     ['views/repeat.ts', 'api/client.ts', 'views/joinedFit.ts', 'views/joinedReport.ts', 'views/joinedTable.ts', 'views/analysisReport.ts'].map((m) => import('/src/' + m)));
@@ -66,14 +67,19 @@ JOINED = """async (items) => {
   const less = { ...structure, constructs: structure.constructs.map((c, i) => (i ? c : { ...c, items: c.items.slice(1) })), paths: structure.paths.slice(1) };
   const again = async (id, patch) => ({ ...model, id, title: null, made: null, result: await api.runDataAnalysis({ ...model.made.request, token: data.token, ...patch }) });
   const [first, second, third] = structure.constructs;
-  const made = (parts) => ({ constructs: [first, second, third, { ...first, name: 'Quality', items: [], parts }, { ...first, name: 'Clear', items: third.items.slice(2) }].map((c, i) => (i === 2 ? { ...c, items: c.items.slice(0, 2) } : c)), paths: [[3, 4]], errors: [] });
+  const made = (parts, formative = false) => ({ constructs: [first, second, third, { ...first, name: 'Quality', items: [], parts, formative }, { ...first, name: 'Clear', items: third.items.slice(2) }].map((c, i) => (i === 2 ? { ...c, items: c.items.slice(0, 2) } : c)), paths: [[3, 4], ...(formative && !parts.includes(2) ? [[2, 4]] : [])], errors: [] });
   const whole = [await again('made-1', { analysis: 'sem', structure: made([0, 1, 2]) }), await again('made-2', { analysis: 'sem', structure: made([0, 1]) })];
   const pair = (of) => { const kept = of.map(sourceOf); return [kept, firstPick(sourcesOfTable({ sources: kept, digits: null }, 'en', buildReport))]; };
   const [versions, drawn] = pair([model, await again('version', { structure: less })]);
   const [holding, usualOf] = pair(whole);
-  const loadings = { layout: 'beside', table: 'sem_parts', columns: ['beta', 'boot_low', 'boot_high'], rows: offered(sourcesOfTable({ sources: holding, digits: null }, 'en', buildReport), { layout: 'beside', table: 'sem_parts' }).rows.map((r) => r.key) };
-  const tables = [[usual, null], [as('under', 'group_stats'), 2], [as('beside', 'group_stats'), 3], [drawn, null, versions], [usualOf, 2, holding], [loadings, 3, holding]];
-  return [whole[0], ...tables.map(([picked, digits, of], n) => {
+  const staged = [await again('made-3', { analysis: 'pls', structure: made([0, 1, 2], true) }), await again('made-4', { analysis: 'pls', structure: made([0, 1], true) })];
+  const [makes] = pair(staged);
+  const [ways, usualWays] = pair([staged[0], await again('made-5', { analysis: 'pls', structure: made([0, 1, 2]) })]);
+  const parts = (of, table, columns) => ({ layout: 'beside', table, columns, rows: offered(sourcesOfTable({ sources: of, digits: null }, 'en', buildReport), { layout: 'beside', table }).rows.map((r) => r.key) });
+  const loadings = parts(holding, 'sem_parts', ['beta', 'boot_low', 'boot_high']);
+  const tables = [[usual, null], [as('under', 'group_stats'), 2], [as('beside', 'group_stats'), 3], [drawn, null, versions], [usualOf, 2, holding], [loadings, 3, holding],
+    [parts(makes, 'pls_weights', ['weight_b', 'boot_low', 'boot_high']), 2, makes], [usualWays, null, ways]];
+  return [whole[0], staged[0], ...tables.map(([picked, digits, of], n) => {
     const joined = { sources: of ?? sources, picked, digits, title: n ? 'Table ' + n : '', note: 'A note of the researcher. 7 classes.' };
     return { ...step, id: 'joined-' + n, title: null, made: null, result: resultOf(joined) };
   })];
@@ -240,7 +246,7 @@ def main():
             items = [i for i in page.evaluate("async () => (await window.__TAURI_INTERNALS__.invoke('load_outputs_draft', {})).items") if i["kind"] == "analysis"]
             assert len(items) == len(questions), (len(items), len(questions))
             wrong, cells = {}, 0
-            alone, *together = page.evaluate(JOINED, items)
+            by_factors, by_scores, *together = page.evaluate(JOINED, items)
             assert len(together[0]["result"]["joined"]["sources"]) == 3, together[0]["result"]["joined"]["sources"]
             for lang in ("ar", "en"):
                 found = page.evaluate(AGAIN, [together, lang])
@@ -250,8 +256,8 @@ def main():
             for figures, rows, _ in drawn:
                 assert figures == ["structure", "structure"] and any("†" in name for name in rows), (figures, rows)
             # Three thin arrows in each drawing, one of them dotted where only the other version has it.
-            assert [thin for *_, thin in drawn] == [0, 6, 6], drawn
-            items += [alone, *together]
+            assert [thin for *_, thin in drawn] == [0, 6, 6, 6, 6], drawn
+            items += [by_factors, by_scores, *together]
             for lang in ("ar", "en"):
                 for preset in PRESETS:
                     dests = {k: str(work / f"{lang}-{preset}.{k}") for k in KINDS}
