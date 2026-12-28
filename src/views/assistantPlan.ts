@@ -77,13 +77,25 @@ function limitOf(data: DatasetSummary, kind: AnalysisKind): string {
   const fit = fitOf(data, data.design ?? undefined, { kind });
   const by = data.design?.unit ? ` by the column “${data.design.unit}”` : "";
   if (fit === "unfit") return ` NOT SUITED TO THIS FILE: rows go together${by} (${data.design!.rows === "times" ? "the same people at several times" : "pairs"}), and its tests need rows that have nothing to do with each other. Its result will not count for or against a hypothesis.`;
-  const instead = NEEDS[kind].nested && hasPlaces(data) ? " The analysis “nested” answers the same question and allows for it." : "";
+  const instead = !NEEDS[kind].nested || !hasPlaces(data) ? "" : kind === "compare_groups" || kind === "regression" ? " The analysis “nested” answers the same question and allows for it." : " The analysis “nested” allows for it, but it is about one result and its factors, so it does not take the place of this one.";
   if (fit === "places") return ` LIMIT IN THIS FILE: people come from places${by}, and its tests do not allow for people of one place being alike.${instead}`;
   return "";
 }
 
-/** Whether a column can say where each person belongs, and nobody said that the rows go together in another way. */
-const hasPlaces = (data: DatasetSummary) => (!data.design || data.design.rows === "places") && placeOptions(data.columns, "").length > 0;
+/** The calculation refuses fewer places than this. */
+const LEAST_PLACES = 5;
+/** More answers than a scale has. */
+const MORE_THAN_A_SCALE = 8;
+/**
+ * The columns that a step may take for the place of each person. Where nobody said that people come from places, only names of
+ * more things than a scale has answers: a sex or an opinion is no place, however many people share it.
+ */
+function placesIn(data: DatasetSummary): string[] {
+  const rows = data.design?.rows;
+  if (rows && rows !== "places") return [];
+  return placeOptions(data.columns, "").filter((c) => (rows ? c.distinct >= LEAST_PLACES : c.distinct >= MORE_THAN_A_SCALE && (c.kind === "text" || c.labelled))).map((c) => c.key);
+}
+const hasPlaces = (data: DatasetSummary) => placesIn(data).length > 0;
 
 /** The analyses that make sense for this file, with the names that the app gives them. */
 export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>
@@ -103,6 +115,7 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   const outcome = needsOutcome ? (step.outcome ?? "") : "";
   const group = needsGroup ? (step.group ?? "") : "";
   if ((needsOutcome && !outcome) || (needsGroup && !group) || variables.length < minVariables || variables.length > maxVariables) return null;
+  if (kind === "nested" && !placesIn(data).includes(group)) return null;
   const start = { ...NO_CHOICES, ...analysisStart() };
   const choices: Choices =
     kind === "mediation"

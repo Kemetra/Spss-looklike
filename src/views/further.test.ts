@@ -82,8 +82,10 @@ describe("the sentences", () => {
     const keys = (text: string) => findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
     expect(keys("There is a relationship between hours and score")).toEqual(["factor:V2"]);
     expect(keys("The score differs by class")).toEqual(["places"]);
-    // Words that name no column: that places differ would confirm what nobody asked.
-    expect(keys("Work matters")).toEqual(["factor:V2"]);
+    // Words that name no column. That places differ would confirm a relationship that nobody asked about.
+    for (const said of ["Work affects results", "توجد علاقة بين العمل والنتائج", "يؤثر العمل في النتائج"]) expect(keys(said), said).toEqual(["factor:V2"]);
+    // A difference is one between the places, whatever the column of the places is called.
+    for (const said of ["The places differ in achievement", "Achievement differs between schools", "توجد فروق في التحصيل بين المدارس", "تختلف المدارس في التحصيل"]) expect(keys(said), said).toEqual(["places"]);
   });
 
   it("keep the two sides of a factor apart", () => {

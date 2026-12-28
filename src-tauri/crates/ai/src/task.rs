@@ -1319,8 +1319,9 @@ fn read_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, AiError> {
 
 #[derive(Deserialize)]
 struct RawPlan {
+    /// Whatever stands here, the steps still count.
     #[serde(default)]
-    by_hand: Vec<String>,
+    by_hand: serde_json::Value,
     steps: Vec<RawStep>,
     #[serde(default)]
     note: String,
@@ -1351,8 +1352,13 @@ fn read_plan(
     let raw: RawPlan = read_json(text)?;
     // A small model writes the name as often as the id, and only what was sent counts.
     let mut opened: Vec<String> = Vec::new();
-    for said in &raw.by_hand {
-        let said = said.trim();
+    let listed = match &raw.by_hand {
+        serde_json::Value::Array(all) => all.as_slice(),
+        one => std::slice::from_ref(one),
+    };
+    for said in listed {
+        let said = said.as_str().or_else(|| said["id"].as_str());
+        let said = said.unwrap_or_default().trim();
         let other = by_hand.iter().find(|o| o.id == said || o.name == said);
         if let Some(other) = other.filter(|o| !opened.contains(&o.id)) {
             opened.push(other.id.clone());

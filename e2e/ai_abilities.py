@@ -249,7 +249,7 @@ def main():
             for role in plan.locator("[role=group] input[type=radio]").all()[:1]:
                 role.check()
             # Two methods that the app lacks. Only one of them has an analysis for the same question.
-            lacking = plan.get_by_role("note", name="ما ذكرته بالاسم")
+            lacking = plan.get_by_role("note", name="طرق ذُكرت بالاسم")
             expect(lacking.get_by_role("listitem")).to_have_count(2)
             expect(lacking.get_by_role("button")).to_have_count(1)
             shot("7-claude-plan", plan)

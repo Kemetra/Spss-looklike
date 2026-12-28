@@ -22,6 +22,11 @@ that several analyses share counts for each of them.
 Nine of them stood in four places: the engine, the form, the plan of the assistant and the sentence that says what is still to do.
 18 more limits stood in the engine alone; they moved into the list too, so that the assistant and the page can know them.
 `register_tests.rs` goes through the analyses and holds the engine to the list: one column too few and one too many are refused.
+It tries this with the first and the second list of columns. The other parts (mediators, control variables, axes, steps) are read from the
+same list and are not tried one by one there.
+
+Requests that no page can make are treated a little differently from before: counting and weighing with two columns in the second list
+are refused, people inside places ignores a second list that it does not use, and some requests with several faults name another one first.
 
 **Still said twice:** how many groups or different answers one column may have (such as 20 groups in a comparison, or 6 in a check of
 fairness), in the page and in the R script; and the four kinds of raters. These are rules about what is inside a column.
@@ -29,7 +34,7 @@ Where the two differ, the page is the narrower one: it offers columns with up to
 
 ## Three more kinds in a plan
 
-A plan held 15 of the 54 analyses. It holds 18 now:
+A plan held 15 of the 50 analyses that a person can pick. It holds 18 now:
 
 | Kind | Why this one |
 | --- | --- |
@@ -38,11 +43,14 @@ A plan held 15 of the 54 analyses. It holds 18 now:
 | People inside places | Where people come from schools or companies, the app already said that the usual test does not suit. Now the plan can hold the one that does |
 
 - People inside places is offered to the assistant only when a column of the file can name places, and when nobody said that the
-  rows go together in another way. A step without a factor is dropped, because then it asks nothing.
+  rows go together in another way. Where the person said that people come from places, that is a column with five different answers or more,
+  because the calculation refuses fewer places. Otherwise it is a column of names with eight or more: a sex or an opinion on a scale
+  is no place. A step that takes another column for the place is dropped, and so is one without a factor, because then it asks nothing.
 - A step with more columns than its analysis takes is dropped before the person sees it, by the same list as above.
 - A hypothesis about a factor is answered by the factor and not by the differences between the places. That the places differ would have
-  confirmed a hypothesis about something else. A direction in its words is held to the sign, as with a regression.
-- The other 36 need parts that a step cannot name, such as axes with arrows, weights or a map. The assistant gets the list of
+  confirmed a hypothesis about something else. Where its words name no column, the factors answer only when they speak of a relationship or
+  an effect: "Achievement differs between schools" is about the places. A direction in its words is held to the sign, as with a regression.
+- The other 32 need parts that a step cannot name, such as axes with arrows, weights or a map. The assistant gets the list of
   their names and must say that the person opens them, not that the app lacks them.
 
 **Older plans.** Beside a result, "Not in the plan" means that a plan could not hold this kind of analysis, and "Exploratory" that it could
@@ -73,6 +81,12 @@ canonical correlation. Each has a neighbour in the app that answers another ques
   They are not, so its intervals would be too narrow.
 - **Quantile regression.** The regressions of the app are about the average result, and this one is about the low and the high ones.
 
+The offer opens the form and chooses nothing about the people. Whether the same people were measured twice is asked there.
+
+**A choice in the form is no missing method.** Spearman, Mann-Whitney, Kruskal-Wallis, Wilcoxon, Friedman and the analysis of covariance are in
+the app, but a step of a plan always takes the usual form of its analysis. Whoever asks for one of them reads that, with a button that
+opens the form with this choice made.
+
 A test holds these offers to what the app itself takes for the same method when it compares a research plan with the results. An
 offer that this comparison would call missing stops the tests.
 
@@ -89,10 +103,22 @@ The button opens an empty form. Nothing is chosen for the person and nothing run
 The instructions of the assistant say the same: a method that is not in its list goes into the note as one that no step can hold, and another
 analysis is planned only when it answers the same question, with that said in its aim.
 
+## When a name is a method
+
+Many names are also something else: Cochran's formula for the size of a sample, a book of Duncan, a decision tree as a way of teaching,
+omega-3. So in a sentence a name counts only beside a word that makes it a method, such as "test" or "model". An independent reviewer
+found the sentences that an earlier version took wrongly; they are in `plannedMethods.test.ts`. In the search of all analyses the name alone is
+enough, because whoever types only "Duncan" there looks for the method.
+
+What a request refuses is not answered: "without LSD", "do not use Duncan's test", "بدون اختبار دنكان". "If LSD is not there, use Dunnett"
+asks for both, and "the groups do not differ" is a hypothesis and no refusal.
+
 ## Limits
 
 - The names are a closed list of words. A method that is written in a way that the list does not know, or one that it lacks,
   gets no answer from the page. Then only the assistant can say it, and the search says that no analysis has this name.
+- The words that must stand beside a name are a closed list too. "Compare them with Duncan" gets no answer from the page, and an unusual
+  sentence can still be taken for a method.
 - "الانحدار الكمي" is left out on purpose: some write it for quantile regression, and it also just means a quantitative one.
 - No real AI service was asked. The tests use a pretend one, so how well a real model picks between the 18 kinds is not known.
 - The list of absent methods must follow the app: whoever builds one of them takes it out of the list.

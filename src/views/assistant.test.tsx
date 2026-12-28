@@ -81,7 +81,7 @@ describe("a proposed step", () => {
   });
 
   it("can hold a MANOVA, people in places, and groups before and after, with as many columns as the calculation takes", () => {
-    const places = column("V5", "School", { kind: "text", distinct: 5, categorical: true });
+    const places = column("V5", "School", { kind: "text", distinct: 9, categorical: true });
     const many = Array.from({ length: 12 }, (_, i) => column(`M${i}`, `Mark ${i}`));
     const file: DatasetSummary = { ...data, columns: [...data.columns, places, ...many] };
     const keys = (n: number) => many.slice(0, n).map((c) => c.key);
@@ -97,11 +97,19 @@ describe("a proposed step", () => {
 
   it("is offered people in places only where a column can say the place", () => {
     const kinds = (d: DatasetSummary) => analysesForAi(d, dataAnalysisText.en.kinds).map((a) => a.id);
-    const places = { ...data, columns: [...data.columns, column("V5", "School", { kind: "text", distinct: 5, categorical: true })] };
+    const school = (distinct: number, more: Partial<DataColumn> = {}) => ({ ...data, columns: [...data.columns, column("V5", "School", { kind: "text", distinct, categorical: true, ...more })] });
+    const places = school(9);
     expect(kinds(data)).toEqual(expect.arrayContaining(["manova", "mixed_design"]));
     expect(kinds(places)).toContain("nested");
     expect(kinds({ ...data, columns: [column("V2", "Score", { distinct: 40 }), column("V3", "Age", { distinct: 39 })] })).not.toContain("nested");
     expect(kinds({ ...places, design: { rows: "times", unit: "V5", units: 5, shared: 40 } })).not.toContain("nested");
+    // Five opinions are no places, and neither are numbers without names, unless the person said that people come from places.
+    for (const [file, offered] of [[school(5), false], [school(9, { kind: "numeric" }), false], [school(9, { kind: "numeric", labelled: true }), true]] as const) expect(kinds(file).includes("nested")).toBe(offered);
+    for (const [distinct, offered] of [[4, false], [5, true]] as const) {
+      const said = { ...school(distinct, { kind: "numeric" }), design: { rows: "places" as const, unit: "V5", units: distinct, shared: 40 } };
+      expect(kinds(said).includes("nested"), `${distinct}`).toBe(offered);
+      expect(stepChoices(said, step("nested", "V2", "V5", ["V3"])) !== null, `${distinct}`).toBe(offered);
+    }
     const [manova] = analysesForAi(data, dataAnalysisText.en.kinds).filter((a) => a.id === "manova");
     expect(manova).toMatchObject({ needsOutcome: false, needsGroup: true, minVariables: 2, maxVariables: 10 });
   });
@@ -199,9 +207,9 @@ describe("a plan", () => {
     const a = await app();
     const onOther = vi.fn();
     const steps = [step("compare_groups", "V2", "V1", [])];
-    act(() => void a.current.plan.propose({ ...proposal(steps), request: "Compare them with Duncan, then quantile regression", byHand: ["clusters"] }));
+    act(() => void a.current.plan.propose({ ...proposal(steps), request: "Compare them with Duncan's test, then quantile regression", byHand: ["clusters"] }));
     render(<PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onOther={onOther} onShowResult={() => {}} />);
-    const said = within(screen.getByRole("note", { name: "What you named" })).getAllByRole("listitem");
+    const said = within(screen.getByRole("note", { name: "Methods that were named" })).getAllByRole("listitem");
     expect(said.map((li) => li.querySelector("strong")!.textContent)).toEqual(["LSD, Duncan or Newman-Keuls comparisons", "Quantile regression", dataAnalysisText.en.kinds.clusters[0]]);
     // The plan compares the groups already, and nothing here asks the same as the second one.
     expect(said.map((li) => within(li).queryAllByRole("button").length)).toEqual([0, 0, 1]);
@@ -216,7 +224,7 @@ describe("a plan", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Rank the suppliers with AHP" } });
     fireEvent.click(screen.getByText("Continue"));
     await send();
-    const [weighing, pls] = within(await screen.findByRole("note", { name: "What you named" })).getAllByRole("listitem");
+    const [weighing, pls] = within(await screen.findByRole("note", { name: "Methods that were named" })).getAllByRole("listitem");
     expect(weighing).toHaveTextContent("The app has no such calculation.");
     fireEvent.click(within(pls).getByRole("button"));
     expect(onOpen).toHaveBeenCalledWith({ kind: "pls" });

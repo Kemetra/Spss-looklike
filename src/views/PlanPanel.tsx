@@ -16,7 +16,7 @@ import { asksLevel, readChoices, type Choices } from "./analysisChoices";
 import { analysesForAi, byHandForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
-import { notHereIn, type Opened } from "./notHere";
+import { isOpened, notHereIn, type Opened } from "./notHere";
 import { groundOf } from "./planGround";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import { asksAgain, isAnother, isFor, isLeft, type Plan, type PlanSession, type PlanStep, type Proposal } from "./usePlan";
@@ -200,7 +200,7 @@ export const PlanCard: React.FC<{
   const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
 
   // The plan can hold the analysis that answers the same question already. Then only the reason stays.
-  const named = open ? notHereIn([plan.request, ...plan.hypotheses.map((h) => h.text)].join("\n"), locale, plan.byHand).map((n) => (plan.steps.some((s) => s.choices.kind === n.open?.kind) ? { ...n, open: null } : n)) : [];
+  const named = open ? notHereIn([plan.request, ...plan.hypotheses.map((h) => h.text)].join("\n"), locale, plan.byHand).map((n) => (n.open && plan.steps.some((s) => isOpened(n.open!, s.choices)) ? { ...n, open: null } : n)) : [];
 
   /** Questions about a column stand once, below the steps, for all steps that use it. */
   const forms = wanted.map((s) => readChoices(data, s.choices));

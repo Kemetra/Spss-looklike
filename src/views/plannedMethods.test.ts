@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, type Choices } from "./analysisChoices";
-import { compareMethods, extrasOf, keysOfChoices, keysOfResult, methodsIn, readNamed, type MethodId } from "./plannedMethods";
+import { askedFor, compareMethods, extrasOf, keysOfChoices, keysOfResult, methodsIn, readNamed, type MethodId } from "./plannedMethods";
 import type { PlanSection } from "./planText";
 import sample from "./testData/sampleResults.json";
 
@@ -92,6 +92,9 @@ describe("the methods that a plan names", () => {
     ["The chi-square test of independence", ["chi_square"]],
     ["Multiple linear regression, with the VIF of each factor", ["multiple", "vif"]],
     ["Stepwise multiple regression", ["stepwise"]],
+    ["Multiple regression with stepwise selection", ["stepwise"]],
+    ["The model is estimated using AMOS", ["sem"]],
+    ["يُختبر النموذج باستخدام برنامج AMOS 26", ["sem"]],
     ["Hierarchical multiple regression", ["blocks"]],
     ["Binary logistic regression", ["logistic"]],
     ["A mediation analysis with bootstrap intervals", ["mediation"]],
@@ -102,6 +105,7 @@ describe("the methods that a plan names", () => {
     ["Cochran's Q test", ["cochran"]],
     ["اختبار أقل فرق معنوي (LSD) للمقارنات البعدية", ["loose_pairs"]],
     ["اختبار دنكان للمقارنات المتعددة", ["loose_pairs"]],
+    ["المقارنات البعدية باختباري شيفيه ودنكن", ["loose_pairs"]],
     ["Duncan's multiple range test", ["loose_pairs"]],
     ["The Student-Newman-Keuls test (SNK)", ["loose_pairs"]],
     ["اختبار دانيت للمقارنة مع المجموعة الضابطة", ["dunnett"]],
@@ -113,6 +117,8 @@ describe("the methods that a plan names", () => {
     ["المطابقة بدرجات الميل", ["matching"]],
     ["Propensity score matching", ["matching"]],
     ["نموذج راش لتدريج الفقرات", ["item_response"]],
+    ["نظرية الاستجابة للفقرة", ["item_response"]],
+    ["نظرية الاستجابة للمفردة", ["item_response"]],
     ["Item response theory (IRT)", ["item_response"]],
     ["نموذج بروبيت", ["probit"]],
     ["A probit model", ["probit"]],
@@ -124,7 +130,9 @@ describe("the methods that a plan names", () => {
     ["Panel data regression with the Hausman test", ["panel"]],
     ["المتغيرات الأداتية", ["instruments"]],
     ["Two-stage least squares (2SLS)", ["instruments"]],
-    ["الشبكات العصبية وأشجار القرار", ["learning"]],
+    ["الشبكات العصبية الاصطناعية وأشجار القرار", ["learning"]],
+    ["خوارزمية شجرة القرار", ["learning"]],
+    ["The decision tree algorithm and logistic regression", ["logistic", "learning"]],
     ["A random forest and a neural network", ["learning"]],
     ["عملية التحليل الهرمي", ["weighing"]],
     ["The analytic hierarchy process (AHP) and TOPSIS", ["weighing"]],
@@ -202,8 +210,20 @@ describe("the methods that a plan names", () => {
     expect(ids("Cronbach's alpha of .70 or more is accepted.")).toEqual(["alpha"]);
   });
 
-  it("are not mistaken for words that only look alike", () => {
-    for (const text of ["The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model", "The LSD that the patients took as a drug", "The difference in the averages of the two groups", "قائمة الأدوات والمتغيرات", "The panel of experts judged the items", "نموذج راشد للقيادة"]) expect(ids(text)).toEqual([]);
+  const alike = [
+    "The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model", "The LSD that the patients took as a drug", "The difference in the averages of the two groups", "قائمة الأدوات والمتغيرات", "The panel of experts judged the items", "نموذج راشد للقيادة",
+    // His formula for the size of a sample, his other test, and his name.
+    "حُدد حجم العينة وفق معادلة كوكران", "حُسب حجم العينة باختبار كوكران Q ومعادلته", "The sample size follows Cochran's formula", "Trust is measured as in Duncan (2001)", "Duncan's socioeconomic index", "Cite Duncan (1955)", "اذكر مرجع دنكان", "Dunnett (1955) and others", "Dunnett's T3 for groups that differ in spread", "دانت له السوق", "The scale follows Rasch (1960)",
+    // A tendency towards something.
+    "توجد علاقة بين درجة الميل نحو المخاطرة والتحصيل", "درجة النزعة الاستهلاكية", "درجات النزعة إلى الكمالية", "درجة ميل الطلاب نحو مهنة التدريس", "Risk propensity scores go with age",
+    // Ways of teaching, subjects of study and the brain.
+    "Teaching with decision trees raises critical thinking", "استراتيجية شجرة القرار", "وحدة عن الشبكات العصبية في مقرر الأحياء", "Neural networks in the brain", "اتجاهات المعلمين نحو تعلم الآلة", "التعلم العميق لدى الطلاب",
+    "التكامل المشترك بين الأسرة والمدرسة", "نوع الارتباط القانوني بالمؤسسة", "Infrared thermography (IRT)", "تعليمات الاستجابة للفقرات", "تغليف بيانات المنتج", "الفروق في الفروق الفردية", "Is there a difference in difference scores", "طريقة التحليل الهرمي للانحدار",
+    "Does omega-3 help memory", "أثر أوميغا 3 في الذاكرة", "تحليل المسار الوظيفي للمعلمين", "The pupils of a school called Amos", "A stepwise approach to collect the data", "The body mass index of Granger",
+  ];
+  it.each(alike)("are not mistaken for words that only look alike: %s", (text) => {
+    expect(ids(text).filter((id) => id !== "blocks")).toEqual([]);
+    expect(askedFor(text).filter((id) => id !== "blocks")).toEqual([]);
   });
 });
 

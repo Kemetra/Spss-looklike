@@ -8,7 +8,7 @@ import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES } from "./analysisChoices";
 import { BY_HAND } from "./assistantPlan";
 import { CataloguePanel } from "./CataloguePanel";
-import { absentFrom, notHereIn, OPENED_FOR, SAME_QUESTION } from "./notHere";
+import { absentFrom, CHOSEN_IN, isOpened, notHereIn, OPENED_FOR, SAME_QUESTION, type Opened } from "./notHere";
 import { askedFor, compareMethods, isAbsent, keysOfChoices, METHOD_IDS, type MethodId, type Named } from "./plannedMethods";
 import { tasksOf } from "./register";
 
@@ -36,12 +36,51 @@ describe("a method that the app lacks", () => {
     }
   });
 
-  it("is found in what somebody asks for, also beside a no", () => {
+  it("chooses nothing about the people for the person", () => {
+    for (const open of [...Object.values(SAME_QUESTION), ...Object.values(CHOSEN_IN)]) expect(Object.keys(open.set ?? {}).filter((name) => !["ranks", "second", "method"].includes(name))).toEqual([]);
+  });
+
+  it("is found in what somebody asks for", () => {
     for (const said of ["اختبار دنكن", "اختبار دنكان", "Duncan's test"]) expect(askedFor(said), said).toEqual(["loose_pairs"]);
     expect(askedFor("أريد مقارنات LSD بعد تحليل التباين الأحادي")).toEqual(["anova", "loose_pairs"]);
     expect(askedFor("If LSD is not there, use Dunnett.")).toEqual(["loose_pairs", "dunnett"]);
     expect(askedFor("Is there a difference between men and women?\nDoes stress go with age?")).toEqual([]);
     expect(absentFrom("Compare the groups with a t-test, then a random forest", "en").map((n) => n.id)).toEqual(["learning"]);
+  });
+
+  it("is not answered where somebody does not want it", () => {
+    for (const said of ["Do not use Duncan's test", "Compare the groups without LSD", "Use Scheffe instead of the Duncan test", "Remove the random forest", "قارن المجموعات بدون اختبار دنكان", "لا تستخدم اختبار دنكان", "استبدل اختبار دنكان بغيره", "احذف الغابة العشوائية"])
+      expect(absentFrom(said, "en"), said).toEqual([]);
+    // The refusal ends where the request turns to something else.
+    for (const said of ["Do not use LSD, use Dunnett", "Not LSD but Dunnett", "لا تستخدم LSD، واستخدم اختبار دانيت", "لا أريد LSD بل اختبار دانيت", "لا تستخدم LSD واستخدم اختبار دانيت", "The groups do not differ (Dunnett's test)", "لا توجد فروق بين المجموعات في اختبار دانيت"]) expect(absentFrom(said, "en").map((n) => n.id), said).toEqual(["dunnett"]);
+  });
+
+  it("is found by its name alone in a search, and there only", () => {
+    for (const [typed, id] of [["دنكان", "loose_pairs"], ["Duncan", "loose_pairs"], ["كوكران", "cochran"], ["دانيت", "dunnett"], ["راش", "item_response"], ["IRT", "item_response"], ["تعلم الآلة", "learning"], ["شجرة القرار", "learning"], ["stepwise", "stepwise"], ["propensity", "matching"], ["جرانجر", "long_series"], ["هوسمان", "panel"]]) {
+      expect(absentFrom(typed, "en", true).map((n) => n.id), typed).toEqual([id]);
+      expect(absentFrom(typed, "en"), typed).toEqual([]);
+    }
+  });
+});
+
+describe("a method that is a choice in a form", () => {
+  it("leads to the form with that choice made, and is that method there", () => {
+    for (const [id, open] of Object.entries(CHOSEN_IN) as [MethodId, Opened][]) {
+      const chosen = id === "ancova" || id === "wilcoxon" ? ["A", "B"] : ["A", "B", "C"];
+      const groups = { ...data, columns: [{ ...group, distinct: id === "mann_whitney" ? 2 : 3 }] };
+      const filled = { ...NO_CHOICES, group: "G", chosen, covariates: ["C"], ...open.set, kind: open.kind };
+      expect(state(id, keysOfChoices(filled, groups)), id).toBe("there");
+      expect(isOpened(open, filled), id).toBe(true);
+    }
+  });
+
+  it("is not taken for the usual form of the same analysis", () => {
+    const [spearman, ...rest] = notHereIn("Relate them with Spearman", "en");
+    expect(rest).toEqual([]);
+    expect(spearman.why).toMatch(/^The app has it/);
+    expect(isOpened(spearman.open!, { ...NO_CHOICES, kind: "correlation" })).toBe(false);
+    expect(isOpened(spearman.open!, { ...NO_CHOICES, kind: "correlation", method: "spearman" })).toBe(true);
+    expect(isOpened(spearman.open!, { ...NO_CHOICES, kind: "regression", method: "spearman" })).toBe(false);
   });
 });
 
@@ -69,12 +108,12 @@ describe("the page", () => {
 
   it("says why, and opens what answers the same question", () => {
     const onOpen = vi.fn();
-    show(<NotHereList list={notHereIn("Use Duncan and quantile regression", "en")} onOpen={onOpen} />);
+    show(<NotHereList list={notHereIn("Use Duncan's test and quantile regression", "en")} onOpen={onOpen} />);
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(within(items[1]).queryByRole("button")).toBeNull();
     fireEvent.click(within(items[0]).getByRole("button", { name: /^Open “/ }));
-    expect(onOpen).toHaveBeenCalledWith({ kind: "compare_groups", set: { paired: false } });
+    expect(onOpen).toHaveBeenCalledWith({ kind: "compare_groups" });
   });
 
   it("answers a search for such a method, instead of sending the person to look for another word", () => {

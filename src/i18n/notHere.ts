@@ -12,16 +12,16 @@ const WHY: Record<AbsentId, Pair> = {
     "هو في البرنامج باسم آخر. اكتب «نعم» 1 و«لا» 0، فيعطيك اختبار فريدمان لنفس الأشخاص الرقم نفسه.",
   ],
   loose_pairs: [
-    "The app leaves these out, because with several groups they call more false differences significant than the level that you set. The comparison of groups answers the same question: it compares every pair and keeps to that level.",
-    "لا يقدمها البرنامج، لأنها مع تعدد المجموعات تُظهر فروقًا زائفة أكثر مما يسمح به مستوى الدلالة الذي حددته. والمقارنة بين المجموعات تجيب عن السؤال نفسه: تقارن كل زوج من المجموعات وتلتزم بهذا المستوى.",
+    "The app leaves these out, because with more than three groups they call more false differences significant than the level that you set. The comparison of groups answers the same question: it compares every pair and keeps to that level.",
+    "لا يقدمها البرنامج، لأنها مع أكثر من ثلاث مجموعات تُظهر فروقًا زائفة أكثر مما يسمح به مستوى الدلالة الذي حددته. والمقارنة بين المجموعات تجيب عن السؤال نفسه: تقارن كل زوج من المجموعات وتلتزم بهذا المستوى.",
   ],
   dunnett: [
     "The app does not compare with a control group alone. The comparison of groups has the same differences among all its pairs. It is a little stricter, because it allows for all of them.",
     "لا يقارن البرنامج بالمجموعة الضابطة وحدها. والمقارنة بين المجموعات تعطي الفروق نفسها ضمن كل الأزواج، وهي أشد قليلًا لأنها تحسب حساب الأزواج كلها.",
   ],
   anova_three: [
-    "The app compares by two columns at most, and no analysis here shows what three columns do together. Three columns also divide the people into many small groups.",
-    "يقارن البرنامج بعمودين على الأكثر، ولا يوجد هنا تحليل يبين أثر ثلاثة أعمدة معًا. كما أن ثلاثة أعمدة تقسم الأشخاص إلى مجموعات صغيرة كثيرة.",
+    "The app compares by two columns at most, and no test here shows whether what one column does to an average depends on two others. Three columns also divide the people into many small groups.",
+    "يقارن البرنامج بعمودين على الأكثر، ولا يوجد هنا اختبار يبين هل يتوقف أثر عمود في المتوسط على عمودين آخرين. كما أن ثلاثة أعمدة تقسم الأشخاص إلى مجموعات صغيرة كثيرة.",
   ],
   before_after: [
     "The app has it under another name, when the same people were measured before and after. It asks whether one group changed more than the other.",
@@ -80,15 +80,17 @@ export const whyAbsent = (id: AbsentId, locale: "ar" | "en") => WHY[id][locale =
 
 const en = {
   /** Over the list, in a plan and beside a search. */
-  title: "What you named",
+  title: "Methods that were named",
   byHand: "The app has it, but a plan of the assistant cannot hold it. Open it and choose its parts yourself.",
+  inForm: "The app has it, but a step of a plan always takes the usual form of its analysis. Open it and make this choice there.",
   open: (name: string) => `Open “${name}”`,
   /** Where there is no button. */
   at: (name: string) => `It is on the page “Analysis”: “${name}”.`,
 };
 const ar: typeof en = {
-  title: "ما ذكرته بالاسم",
-  byHand: "هذا التحليل في البرنامج، لكن خطة المساعد لا تتسع له. افتحه واختر أجزاءه بنفسك.",
+  title: "طرق ذُكرت بالاسم",
+  byHand: "هذا التحليل في البرنامج، لكن لا يمكن أن تضمه خطة المساعد. افتحه واختر أجزاءه بنفسك.",
+  inForm: "هذا في البرنامج، لكن خطوة الخطة تأخذ دائمًا الصيغة المعتادة من تحليلها. افتح التحليل واختر هذا بنفسك.",
   open: (name) => `افتح «${name}»`,
   at: (name) => `تجده في صفحة «التحليل»: «${name}».`,
 };

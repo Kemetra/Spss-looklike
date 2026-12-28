@@ -303,6 +303,22 @@ fn what_only_the_person_can_open_is_never_called_missing() {
         panic!("no plan");
     };
     assert!(by_hand.is_empty());
+    // One that says it in another form does not lose the plan.
+    let mut asked = base("plan");
+    asked["by_hand"] = json!([{"id": "pls", "name": "Path model (PLS-SEM)"}]);
+    for (said, read) in [
+        (json!(null), vec![]),
+        (json!("pls"), vec!["pls"]),
+        (json!([{"id": "pls", "name": "x"}, 3, null]), vec!["pls"]),
+        (json!({"id": "pls"}), vec!["pls"]),
+        (json!(7), vec![]),
+    ] {
+        let answer = json!({"by_hand": said, "note": "", "steps": []});
+        let Reply::Plan { by_hand, .. } = told(&task(asked.clone()), answer.clone()) else {
+            panic!("no plan");
+        };
+        assert_eq!(by_hand, read, "{answer}");
+    }
 }
 
 #[test]

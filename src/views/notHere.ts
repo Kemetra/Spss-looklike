@@ -4,7 +4,7 @@ import { methodName } from "../i18n/plannedMethods";
 import type { AnalysisKind } from "../types/dataAnalysis";
 import type { Choices, KINDS } from "./analysisChoices";
 import { BY_HAND } from "./assistantPlan";
-import { askedFor, isAbsent, type AbsentId, type MethodId } from "./plannedMethods";
+import { askedFor, isAbsent, searchedFor, type AbsentId, type MethodId } from "./plannedMethods";
 
 /** What somebody asks for by its name, where the app has no such analysis, or has one that no plan can hold. Nothing is sent for this. */
 
@@ -21,8 +21,8 @@ export interface Opened {
  */
 export const SAME_QUESTION: Partial<Record<AbsentId, Opened>> = {
   cochran: { kind: "repeated", set: { ranks: true } },
-  loose_pairs: { kind: "compare_groups", set: { paired: false } },
-  dunnett: { kind: "compare_groups", set: { paired: false, ranks: false } },
+  loose_pairs: { kind: "compare_groups" },
+  dunnett: { kind: "compare_groups", set: { ranks: false } },
   before_after: { kind: "mixed_design" },
   matching: { kind: "factorial", set: { second: "" } },
   item_response: { kind: "test_items" },
@@ -43,6 +43,16 @@ export const OPENED_FOR: Partial<Record<MethodId, Kind>> = {
   missing: "who_missing",
 };
 
+/** Methods that are a choice in the form of an analysis. A step of a plan always takes the usual one. */
+export const CHOSEN_IN: Partial<Record<MethodId, Opened>> = {
+  spearman: { kind: "correlation", set: { method: "spearman" } },
+  mann_whitney: { kind: "compare_groups", set: { ranks: true } },
+  kruskal: { kind: "compare_groups", set: { ranks: true } },
+  wilcoxon: { kind: "repeated", set: { ranks: true } },
+  friedman: { kind: "repeated", set: { ranks: true } },
+  ancova: { kind: "factorial", set: { second: "" } },
+};
+
 export interface NotHere {
   id: string;
   /** The name of the method, or of the analysis. */
@@ -57,8 +67,11 @@ export function absentIn(id: AbsentId, locale: "ar" | "en"): NotHere {
   return { id, name: methodName(id, locale), why: whyAbsent(id, locale), open: SAME_QUESTION[id] ?? null };
 }
 
-/** Only the methods that the app lacks, for words that ask for no plan: a search, or a comment of a supervisor. */
-export const absentFrom = (text: string, locale: "ar" | "en"): NotHere[] => askedFor(text).filter(isAbsent).map((id) => absentIn(id, locale));
+/** Only the methods that the app lacks, for words that ask for no plan: a comment of a supervisor, or (`isSearch`) a search. */
+export const absentFrom = (text: string, locale: "ar" | "en", isSearch = false): NotHere[] => (isSearch ? searchedFor : askedFor)(text).filter(isAbsent).map((id) => absentIn(id, locale));
+
+/** Whether a filled form is what would be opened, with the choices that make it that method. */
+export const isOpened = ({ kind, set = {} }: Opened, choices: Choices) => choices.kind === kind && Object.entries(set).every(([name, value]) => choices[name as keyof Choices] === value);
 
 /** The same in one paragraph, where nothing can be opened. */
 export function sayAbsent(id: AbsentId, locale: "ar" | "en"): string {
@@ -72,6 +85,7 @@ export function notHereIn(text: string, locale: "ar" | "en", byHand: readonly st
   const opened = new Set<AnalysisKind>([...asked.flatMap((id) => OPENED_FOR[id] ?? []), ...byHand.filter((k): k is Kind => BY_HAND.some((b) => b === k))]);
   return [
     ...asked.filter(isAbsent).map((id) => absentIn(id, locale)),
+    ...asked.flatMap((id) => (CHOSEN_IN[id] ? [{ id, name: methodName(id, locale), why: notHereText[locale].inForm, open: CHOSEN_IN[id] }] : [])),
     ...BY_HAND.filter((k) => opened.has(k)).map((kind) => ({ id: kind, name: dataAnalysisText[locale].kinds[kind][0], why: notHereText[locale].byHand, open: { kind } })),
   ];
 }

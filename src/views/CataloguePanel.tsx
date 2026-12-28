@@ -76,7 +76,7 @@ export const CataloguePanel: React.FC<{
   const found = search(typed);
   const searching = typed.trim() !== "";
   /** Methods of these names that the app lacks. */
-  const absent = searching ? absentFrom(typed, locale) : [];
+  const absent = searching ? absentFrom(typed, locale, true) : [];
   const order = searching ? found : COLUMNS.flat().flatMap(kindsOf);
   /** One stop for the Tab key. The arrows go from name to name. */
   const stop = shown && order.includes(shown) ? shown : order[0];

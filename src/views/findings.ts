@@ -1020,10 +1020,13 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   // That a route changes does not answer whether there is a route.
   const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
   const main = all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
-  // That places differ is no answer about a factor, when the words name neither.
-  const factors = main.some((f) => f.key === "places") ? all.filter((f) => f.key.startsWith("factor:")) : [];
+  // That places differ is no answer to a relationship, when the words name neither. "Achievement differs between schools" is about the places.
+  const factors = main.some((f) => f.key === "places") && RELATES.test(rest) && !DIFFERS.test(rest) ? all.filter((f) => f.key.startsWith("factor:")) : [];
   return factors.length > 0 ? factors : main;
 }
+
+const RELATES = /علاق|ارتباط|رتبط|(?<!\p{L})(?:ال|لل|و|ب)*[أا]ثر|ت[أا]ثير|ؤثر|تنب[أؤ]|\b(?:relat|associat|correlat|effect|affect|predict|influenc|impact|depend|rais|lower|improv|increas|reduc)/iu;
+const DIFFERS = /فروق|فرق|اختلاف|ختلف|تباين|تفاوت|\bdiffer|\bvar(?:y|ies)\b/iu;
 
 /** Marks that Arabic writes above and below its letters. */
 const VOWELS = /[\u064b-\u0652\u0640]/g;
