@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
 import { bootstrapOf, intervalDecides } from "./chosenSettings";
 import { leftOutSamples } from "./lostSamples";
+import { ORDERED_SRMR, isOrdered, orderedFit, orderedLimits, orderedMethod } from "./orderedAnswers";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
@@ -34,11 +35,13 @@ export const SEM_TABLES: Record<string, Pair> = {
 export const SEM_WORDS: Record<string, Pair> = {
   chi2_df: ["Chi-square / df", "مربع كاي ÷ درجات الحرية"],
   unknowns: ["Numbers estimated", "عدد القيم المقدَّرة"],
+  measurement: ["Measurement model", "نموذج القياس"],
   cfi: ["CFI", "CFI"],
   tli: ["TLI", "TLI"],
   rmsea: ["RMSEA", "RMSEA"],
   pclose: ["PCLOSE", "PCLOSE"],
   srmr: ["SRMR", "SRMR"],
+  usrmr: ["SRMR (unbiased)", "SRMR غير المتحيز"],
   gfi: ["GFI", "GFI"],
   agfi: ["AGFI", "AGFI"],
   nfi: ["NFI", "NFI"],
@@ -62,6 +65,11 @@ const HEADINGS: Record<string, Pair> = {
   change: ["Expected value (Par Change)", "القيمة المتوقعة (Par Change)"],
   boot_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
   boot_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+  // Of answers taken as an order: the interval comes from the formula.
+  std_se: ["S.E. of the standardised value", "الخطأ المعياري للقيمة المعيارية"],
+  ci_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
+  ci_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+  rho_sum: ["Reliability of the sum", "ثبات مجموع الفقرات"],
 };
 const RMSEA_CI: Record<string, Pair> = {
   ci_low: ["90% CI, Lower", "فترة الثقة 90%: من"],
@@ -122,6 +130,12 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
       `لا تعتمد على هذه النتيجة بعد: ${a} و${b} خرجا مرتبطين ارتباطًا كاملًا، فقد يكونان محورًا واحدًا.`,
     );
   }
+  if (note("axes_impossible_together")) {
+    say(
+      "Do not rely on this solution yet: the relationships between the axes came out so that they cannot all be true at once. It often comes from a small sample, or from axes that say nearly the same.",
+      "لا تعتمد على هذه النتيجة بعد: ارتباطات المحاور خرجت بحيث لا يمكن أن تكون كلها صحيحة معًا. السبب في العادة عينة صغيرة، أو محاور تقول الشيء نفسه تقريبًا.",
+    );
+  }
 
   const test = find("sem_test");
   const [chi, df, p] = ["chi2", "df", "p"].map((c) => at(test, 0, c));
@@ -141,7 +155,47 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   };
   const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, value(k))}`)).join(locale === "ar" ? "، " : ", ");
   const outside = GUIDES.filter((k) => !passes(FAIR, k));
-  if (GUIDES.every((k) => passes(GOOD, k))) {
+  if (isOrdered(result)) {
+    const limit = ltr(ORDERED_SRMR.toFixed(2));
+    const found = orderedFit(result);
+    if (found) {
+      // “0.080, above 0.08” would look wrong.
+      const shown = (v: number | null) => ltr(v !== null && v > ORDERED_SRMR && Number(v.toFixed(3)) <= ORDERED_SRMR ? v.toFixed(4) : format("srmr", v));
+      const [size, high, plain] = [found.size, found.high, found.plain].map(shown);
+      const unsure =
+        found.high === null
+          ? [" It has no dependable interval here, because the model has few degrees of freedom. So a poorer fit is not ruled out.", " ولا توجد له هنا فترة ثقة يُعتمد عليها، لأن درجات الحرية في هذا النموذج قليلة. لذلك لا يمكن استبعاد مطابقة أضعف."]
+          : found.high > ORDERED_SRMR
+            ? [` Its 90% interval goes up to ${high}, so a poorer fit is not ruled out.`, ` وتصل فترة ثقته 90% إلى ${high}، فلا يمكن استبعاد مطابقة أضعف.`]
+            : ["", ""];
+      const isLifted = found.plain !== null && found.plain > ORDERED_SRMR;
+      const text = {
+        fits: [
+          `The model fits the data by the usual guide for SRMR, at most ${limit}: the unbiased SRMR is ${size}.${unsure[0]}`,
+          `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: قيمة ${ltr("SRMR")} غير المتحيز ${size}.${unsure[1]}`,
+        ],
+        open: [
+          `Whether the model fits stays open. The unbiased SRMR is ${size}, above the usual guide of at most ${limit}, but the exact test finds no clear difference between the model and the data. A larger sample would say more.`,
+          `لا يمكن الحكم على مطابقة النموذج من هذه البيانات. قيمة ${ltr("SRMR")} غير المتحيز ${size}، وهي أعلى من الحد المعتاد ${limit}، لكن الاختبار الدقيق لم يجد فرقًا واضحًا بين النموذج والبيانات. وعينة أكبر توضح أكثر.`,
+        ],
+        not: [
+          `The model does not fit well enough. The unbiased SRMR is ${size}, above the usual guide of at most ${limit}. Read the relationships with care until the model fits.`,
+          `النموذج لا يطابق البيانات بقدر كافٍ. قيمة ${ltr("SRMR")} غير المتحيز ${size}، وهي أعلى من الحد المعتاد ${limit}. اقرأ العلاقات بحذر حتى تتحسن المطابقة.`,
+        ],
+      }[found.verdict];
+      say(text[0], text[1]);
+      if (isLifted && found.verdict !== "not") {
+        say(
+          `SRMR as it is usually counted is ${plain}. With few answers or few people, chance alone lifts it, and the unbiased one leaves that part out.`,
+          `قيمة ${ltr("SRMR")} بالحساب المعتاد ${plain}. ومع قلة الإجابات أو قلة الأشخاص ترفعها الصدفة وحدها، والمؤشر غير المتحيز يستبعد هذا الجزء.`,
+        );
+      }
+    }
+    say(
+      `${list(["cfi", "tli", "rmsea"])}: these stand here without a verdict, because their usual limits do not carry over to answers taken as an order.`,
+      `${list(["cfi", "tli", "rmsea"])}: تُعرض هذه المؤشرات هنا بدون حكم، لأن حدودها المعتادة لا تنتقل إلى الإجابات المأخوذة كترتيب.`,
+    );
+  } else if (GUIDES.every((k) => passes(GOOD, k))) {
     say(`The model fits the data well by the usual guides: ${list(GUIDES)}.`, `النموذج يطابق البيانات جيدًا حسب الحدود الإرشادية المعتادة: ${list(GUIDES)}.`);
   } else if (outside.length === 0) {
     say(
@@ -164,6 +218,13 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     say(
       `The exact test ${pScaled < 0.05 ? "finds a" : "found no clear"} difference between the model and the data (${both}, ${pText(pScaled)}). This is the scaled test, because the answers are far from a normal distribution; the usual one gives ${text}, ${pText(p)}.${pScaled < 0.05 ? " With a large sample even small differences are found, so read it with the measures above." : ""}`,
       `الاختبار الدقيق ${pScaled < 0.05 ? "وجد فرقًا" : "لم يجد فرقًا واضحًا"} بين النموذج والبيانات (${both}، ${pText(pScaled)}). هذا هو الاختبار المصحح (scaled)، لأن الإجابات بعيدة عن التوزيع الطبيعي، والاختبار المعتاد يعطي ${text}، ${pText(p)}.${pScaled < 0.05 ? " ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة." : ""}`,
+    );
+  } else if (p < 0.05 && isOrdered(result)) {
+    // The limit of SRMR lets a model with one wrong item pass, and only this test can find it.
+    const isSmall = orderedFit(result)?.verdict === "fits";
+    say(
+      `The exact test finds a difference between the model and the data (${text}, ${pText(p)}). So something in the model does not match them${isSmall ? ", even though SRMR calls the difference small" : ""}. In a very large sample this test finds trifles as well.`,
+      `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}). فهناك جزء من النموذج لا يطابقها${isSmall ? "، مع أن الفرق صغير حسب " + ltr("SRMR") : ""}. ومع العينات الكبيرة جدًا يجد هذا الاختبار حتى الفروق البسيطة.`,
     );
   } else if (p < 0.05) {
     say(
@@ -194,6 +255,7 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
 
 /** What limits the numbers. It stands beside the tables also where the sentences are left out. */
 export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
+  if (isOrdered(result)) return orderedLimits(result).map((p) => p[locale === "ar" ? 1 : 0]);
   const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
   const out: string[] = [];
   const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
@@ -223,12 +285,17 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
 export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
   const note = (code: string) => result.notes.find((n) => n.code === code)?.detail.key;
   const [samples, seed] = ["boot_samples", "boot_seed"].map(note);
+  const ratio: Pair = ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."];
+  if (isOrdered(result)) {
+    const [method, ...rest] = orderedMethod(result, ltr);
+    return [method, ratio, ...rest].map((p) => p[locale === "ar" ? 1 : 0]);
+  }
   const pairs: (Pair | false | undefined)[] = [
     [
       "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",
       `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
     ],
-    ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."],
+    ratio,
     Boolean(samples) && [
       `95% intervals of the standardised values: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,

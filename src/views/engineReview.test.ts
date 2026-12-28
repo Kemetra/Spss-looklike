@@ -126,6 +126,9 @@ describe("a covariance model with an arrow left out", () => {
     expect(results.sem_left_out.tables.map((t) => t.id)).toContain("sem_measurement");
     expect(all(results.sem_left_out)).toContain("These come from the measurement model, the same axes and items without the arrows");
     expect(all(results.sem)).not.toContain("These come from the measurement model");
+    // The row has a name in both languages, and not the word of the code.
+    const row = (locale: "ar" | "en") => buildReport(results.sem_left_out, locale).tables.find((t) => t.of?.id === "sem_measurement")!.rows[0][0];
+    expect([row("en"), row("ar")]).toEqual(["Measurement model", "نموذج القياس"]);
   });
 });
 

@@ -14,6 +14,9 @@ more_prediction <- function() {
   away <- function(out) { r <- lm(f, d[!out, ]); if (anyNA(coef(r)) || !all(d$g3[out] %in% d$g3[!out])) NULL else list(e = d$y[out] - predict(r, d[out, ]), a = d$y[out] - mean(d$y[!out])) }
   one <- lapply(seq_len(n), function(i) away(seq_len(n) == i)); e <- vapply(one, `[[`, 0, "e"); a <- vapply(one, `[[`, 0, "a"); score("new_people", e, a); score("average_only", a, a)
   half <- vapply(seq_len(n), function(i) { p <- predict(lm(f, d[-i, ]), d[i, ], interval = "prediction"); (p[3] - p[2]) / 2 }, 0); put("predict", "prediction_range", "one_person", half_width = mean(half), inside = 100 * mean(abs(e) <= half))
+  # Up to ten groups by the guess of the whole regression; people with the same guess stay together, and a rest below half a group joins the last one.
+  guess <- signif(fitted(m), 12); size <- n / min(10, n %/% 10); part <- integer(n); k <- 1; for (g in sort(unique(guess))) { part[guess == g] <- k; if (sum(part == k) >= size - .5) k <- k + 1 }; if (k > 1 && sum(part == k) < size / 2) part[part == k] <- k - 1
+  for (k in unique(sort(part))) { y <- d$y[part == k]; put("predict", "prediction_groups", paste0("group", k), n = length(y), predicted = mean(y - e[part == k]), actual = mean(y), setNames(if (length(y) < 10) c(NA, NA) else quantile(y, c(.1, .9), type = 6), c("low80", "high80"))) }
   set.seed(20251225); rounds <- list()
   while (length(rounds) < 20) { part <- sample(rep_len(1:10, n)); each <- lapply(1:10, function(k) away(part == k)); if (any(vapply(each, is.null, NA))) next; e <- unlist(lapply(each, `[[`, "e")); a <- unlist(lapply(each, `[[`, "a")); rounds[[length(rounds) + 1]] <- c(1 - sum(e^2) / sum(a^2), mean(abs(e)), sqrt(mean(e^2))) }
   r <- colMeans(do.call(rbind, rounds)); put("predict", "prediction", "new_tenths", r2 = r[1], mae = r[2], rmse = r[3])
@@ -22,31 +25,40 @@ more_prediction <- function() {
 # Which people a rule leaves out, and each way with the package that has it.
 beyond <- function(x, times) { q <- quantile(x, c(.25, .75), type = 6); x < q[1] - times * diff(q) | x > q[2] + times * diff(q) }
 rules_that_count <- function(rules) rules[!duplicated(lapply(rules, unname))]
+# Does a way say the same as the first one: clear on the same side, or not clear either? And how many of each kind do.
+same_as_first <- function(case, all, sets = NULL) {
+  clear <- all$p < .05; same <- if (clear[1]) clear & all$side == all$side[1] else !clear; for (i in seq_len(nrow(all))) put(case, "shake", all$row[i], same = as.numeric(same[i]))
+  count <- function(row, these) put(case, "shake_choices", row, ways = length(these), same_result = length(which(these)), other_result = length(which(!these)), not_calculated = sum(is.na(these)))
+  count("all_ways", same); for (by in c("how", "rule", if (!is.null(sets)) "set")) { x <- all[[by]]; if (length(unique(x)) > 1) for (l in unique(x)) count(if (by == "set") sets[[l]] else l, same[x == l]) }
+}
 
 more_shake <- list(shk = function() {
   d <- cc("y", "x1", "x2", "g3"); m <- lm(y ~ x1 + x2 + g3, d); far <- rstudent(m); pull <- cooks.distance(m)
   rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_residual = abs(far) <= 3, no_pull = pull <= 4 / nrow(d)))
-  for (set in c("", "without|x2")) for (rule in names(rules)) {
+  all <- NULL; for (set in c("", "without|x2")) for (rule in names(rules)) {
     # HC3 has no answer when someone alone has a group; the app then leaves the whole way out. So it does
     # when nobody stays of the group that the others are compared with.
     r <- lm(if (set == "") y ~ x1 + x2 + g3 else y ~ x1 + g3, droplevels(d[rules[[rule]], ]))
-    lost <- anyNA(coef(r)) || !levels(d$g3)[1] %in% d$g3[rules[[rule]]]; for (how in c("usual", "hc3")) { V <- if (how == "usual") vcov(r) else sandwich::vcovHC(r, type = "HC3"); w <- lmtest::coeftest(r, vcov. = V)["x1", ]; h <- if (lost) NA else qt(.975, r$df.residual) * w[[2]]; put("shk", "shake", paste(c(how, rule, if (nzchar(set)) set), collapse = "|"), estimate = if (is.finite(h)) w[[1]] else NA, ci_low = w[[1]] - h, ci_high = w[[1]] + h, p = if (lost) NA else w[[4]], n = nobs(r)) }
+    lost <- anyNA(coef(r)) || !levels(d$g3)[1] %in% d$g3[rules[[rule]]]; for (how in c("usual", "hc3")) { V <- if (how == "usual") vcov(r) else sandwich::vcovHC(r, type = "HC3"); w <- lmtest::coeftest(r, vcov. = V)["x1", ]; h <- if (lost) NA else qt(.975, r$df.residual) * w[[2]]; put("shk", "shake", paste(c(how, rule, if (nzchar(set)) set), collapse = "|"), estimate = if (is.finite(h)) w[[1]] else NA, ci_low = w[[1]] - h, ci_high = w[[1]] + h, p = if (lost) NA else w[[4]], n = nobs(r)); all <- rbind(all, data.frame(row = paste(c(how, rule, if (nzchar(set)) set), collapse = "|"), how, rule, set = if (nzchar(set)) set else "all_factors", p = if (is.finite(h)) w[[4]] else NA, side = sign(w[[1]]))) }
   }
+  same_as_first("shk", all, c(all_factors = "all_factors", "without|x2" = "without|x2"))
 }, shg = function() {
   d <- cc("y", "g2"); rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_extreme = !as.logical(ave(d$y, d$g2, FUN = function(x) beyond(x, 3))), no_far = !as.logical(ave(d$y, d$g2, FUN = function(x) beyond(x, 1.5)))))
-  for (rule in names(rules)) {
-    k <- d[rules[[rule]], ]
-    for (how in c("welch", "equal")) { w <- t.test(y ~ g2, k, var.equal = how == "equal"); put("shg", "shake", paste(how, rule, sep = "|"), estimate = -diff(w$estimate)[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, n = nrow(k)) }
+  all <- NULL; for (rule in names(rules)) {
+    k <- d[rules[[rule]], ]; say <- function(how, p, side) all <<- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side))
+    for (how in c("welch", "equal")) { w <- t.test(y ~ g2, k, var.equal = how == "equal"); put("shg", "shake", paste(how, rule, sep = "|"), estimate = -diff(w$estimate)[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, n = nrow(k)); say(how, w$p.value, sign(w$statistic[[1]])) }
     # Hodges and Lehmann by hand: the middle of all differences, and the ones that the rank test still allows.
     a <- k$y[k$g2 == "aa"]; b <- k$y[k$g2 == "bb"]; gaps <- sort(round(outer(a, b, "-"), 9)); N <- nrow(k); ties <- table(k$y); spread <- length(a) * length(b) / 12 * (N + 1 - sum(ties^3 - ties) / (N * (N - 1))); at <- max(1, floor(length(gaps) / 2 - qnorm(.975) * sqrt(spread)))
     p <- if (N <= 50) coin::pvalue(coin::wilcox_test(y ~ g2, k, distribution = "exact")) else wilcox.test(y ~ g2, k, exact = FALSE, correct = FALSE)$p.value
-    put("shg", "shake", paste("ranks", rule, sep = "|"), estimate = median(gaps), ci_low = gaps[at], ci_high = rev(gaps)[at], p = p, n = N)
+    put("shg", "shake", paste("ranks", rule, sep = "|"), estimate = median(gaps), ci_low = gaps[at], ci_high = rev(gaps)[at], p = p, n = N); say("ranks", p, sign(mean(sign(gaps))))
   }
+  same_as_first("shg", all)
 }, shc = function() {
   d <- cc("y", "x1"); rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_extreme = !(beyond(d$y, 3) | beyond(d$x1, 3)), no_far = !(beyond(d$y, 1.5) | beyond(d$x1, 1.5))))
-  for (rule in names(rules)) { k <- d[rules[[rule]], ]; n <- nrow(k); for (how in c("kendall", "pearson", "spearman")) {
+  all <- NULL; for (rule in names(rules)) { k <- d[rules[[rule]], ]; n <- nrow(k); for (how in c("kendall", "pearson", "spearman")) {
     w <- cor.test(k$y, k$x1, method = how, exact = FALSE); r <- w$estimate[[1]]; p <- if (how == "spearman") cor.test(rank(k$y), rank(k$x1))$p.value else w$p.value
-    e <- switch(how, pearson = 1 / sqrt(n - 3), spearman = sqrt((1 + r^2 / 2) / (n - 3)), kendall = sqrt(.437 / (n - 4))); put("shc", "shake", paste(how, rule, sep = "|"), estimate = r, ci_low = tanh(atanh(r) - qnorm(.975) * e), ci_high = tanh(atanh(r) + qnorm(.975) * e), p = p, n = n) } }
+    e <- switch(how, pearson = 1 / sqrt(n - 3), spearman = sqrt((1 + r^2 / 2) / (n - 3)), kendall = sqrt(.437 / (n - 4))); put("shc", "shake", paste(how, rule, sep = "|"), estimate = r, ci_low = tanh(atanh(r) - qnorm(.975) * e), ci_high = tanh(atanh(r) + qnorm(.975) * e), p = p, n = n); all <- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side = sign(r))) } }
+  same_as_first("shc", all)
 })
 
 # By hand: a regression for every place where the line may bend.
@@ -59,7 +71,8 @@ more_turning <- function() {
   put("turn", "turning_point", "x1", value = at, ci_low = min(close), ci_high = max(close), f = f, p = (sum(stat(null, best) >= f * (1 - 1e-9)) + 1) / 2001)
   slope <- function(row, b, se, df, n) put("turn", "turning_slopes", row, n = n, b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = b - qt(.975, df) * se, ci_high = b + qt(.975, df) * se)
   a <- coef(summary(straight))["x1", ]; slope("whole_line", a[[1]], a[[2]], n - 3, n)
-  bent <- lm(y ~ x1 + pmax(x1 - at, 0) + x2, d); b <- coef(bent); J <- model.matrix(~ x1 + pmax(x1 - at, 0) + I(-b[3] * (x1 > at)) + x2, d)
+  bent <- lm(y ~ x1 + pmax(x1 - at, 0) + x2, d); b <- coef(bent); ends <- c(min(x), at, max(x)); y <- predict(bent, data.frame(x1 = ends, x2 = mean(d$x2))); for (i in 1:2) put("turn", "lines", c("before_turn", "after_turn")[i], x_low = ends[i], y_low = y[[i]], x_high = ends[i + 1], y_high = y[[i + 1]])
+  J <- model.matrix(~ x1 + pmax(x1 - at, 0) + I(-b[3] * (x1 > at)) + x2, d)
   if (qr(J)$rank == 5) { V <- solve(crossprod(J)) * deviance(bent) / df; slope("before_turn", b[[2]], sqrt(V[2, 2]), df, sum(x <= at)); slope("after_turn", b[[2]] + b[[3]], sqrt(sum(V[2:3, 2:3])), df, sum(x > at)) }
   put("turn", "turning_fit", "straight", r2 = summary(straight)$r.squared); put("turn", "turning_fit", "bent", r2 = summary(bent)$r.squared)
 }
@@ -94,10 +107,16 @@ more_must <- function() {
   for (v in c("x1", "i1")) {
     x <- d[[v]]; own <- steps[[v]] <- area(x, y); chance <- vapply(seq_len(shuffles), function(i) quick_area(sort(x), y[sample.int(length(y))], y), c(0, 0)); share <- function(i, own) (1 + sum(chance[i, ] >= own - 1e-9)) / (shuffles + 1); ps[v] <- share(1, own$steps)
     gone <- vapply(seq_along(own$x), function(i) { o <- which(x == own$x[i] & y == own$y[i]); if (length(o) == 1 && diff(range(x[-o])) > 0 && diff(range(y[-o])) > 0) area(x[-o], y[-o])$steps else NA }, 0)
-    put("must", "must_effects", v, steps_d = own$steps, line_d = own$line, p = ps[[v]], line_p = share(2, own$line), without_one = if (all(is.na(gone))) own$steps else gone[which.max(abs(gone - own$steps))])
+    put("must", "must_effects", v, steps_d = own$steps, line_d = own$line, p = ps[[v]], line_p = share(2, own$line), above_line = if (length(own$x) > 1) sum(resid(lm(own$y ~ own$x)) > 1e-9 * diff(range(y))) else NA, without_one = if (all(is.na(gone))) own$steps else gone[which.max(abs(gone - own$steps))])
   }
   for (v in names(ps)) put("must", "must_effects", v, p_holm = p.adjust(ps, "holm")[[v]])
-  for (i in 0:10) { w <- min(y) + i / 10 * diff(range(y)); for (v in names(ps)) { s <- steps[[v]]; j <- which(s$y >= w - 1e-9)[1]; if (j > 1) put("must", "must_levels", paste0("level", 10 * i), setNames(s$x[j], v)) } }
+  for (v in names(ps)) {
+    x <- d[[v]]; s <- steps[[v]]; for (i in seq_along(s$x)) put("must", paste0("must_steps@", v), paste0("step", i), x = s$x[i], y_value = s$y[i]); if (length(s$x) > 1) put("must", paste0("must_line@", v), "line", setNames(coef(lm(s$y ~ s$x)), c("intercept", "slope"))); put("must", paste0("must_edges@", v), "edges", x_min = min(x), x_max = max(x), y_min = min(y), y_max = max(y))
+    # Twelve cells across and ten up. A cell stands where the person nearest its middle does, and its place is told in shares of the picture.
+    a <- (x - min(x)) / diff(range(x)); u <- (y - min(y)) / diff(range(y)); in_part <- function(z, k) pmin(floor(k * (z - min(z)) / diff(range(z))), k - 1); across <- in_part(x, 12); up <- in_part(y, 10); i <- 0
+    for (here in split(seq_along(x), list(up, across), drop = TRUE)) { i <- i + 1; middle <- c(min(x), min(y)) + (c(across[here[1]], up[here[1]]) + .5) / c(12, 10) * c(diff(range(x)), diff(range(y))); one <- here[which.min(((x[here] - middle[1]) / diff(range(x)))^2 + ((y[here] - middle[2]) / diff(range(y)))^2)]; put("must", paste0("must_cells@", v), paste0("cell", i), x = x[one], y_value = y[one], n = length(here)) }
+  }
+  for (i in 0:10) { w <- min(y) + i / 10 * diff(range(y)); put("must", "must_levels", paste0("level", 10 * i), y_value = w); for (v in names(ps)) { s <- steps[[v]]; j <- which(s$y >= w - 1e-9)[1]; if (j > 1) put("must", "must_levels", paste0("level", 10 * i), setNames(s$x[j], v)) } }
 }
 # The same two areas for a shuffled result, for people in the order of their factor.
 quick_area <- function(x, y, all) {

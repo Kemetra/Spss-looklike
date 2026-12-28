@@ -83,8 +83,10 @@ describe("findings", () => {
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
       // Correlations between the axes stand in a table and a drawing, without a sentence for each.
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
-      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table.
-      if (r.analysis === "sem") {
+      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table. Answers taken as an
+      // order have a p for everything, and so the page gives that one.
+      if (name === "cfa_ordered") continue;
+      if (r.analysis === "sem" && !r.details?.ordered) {
         const paths = r.tables.find((t) => t.id === "sem_paths")!;
         const [b, low, high] = ["beta", "boot_low", "boot_high"].map((k) => paths.columns.findIndex((c) => c.key === k));
         const clear = paths.rows.filter(({ cells }) => cells[low]! * cells[high]! > 0);

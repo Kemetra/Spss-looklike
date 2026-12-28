@@ -41,9 +41,9 @@ gaps_fair <- function() {
 gaps_efa <- function() {
   d <- cc(I); R <- cor(d); if (KMO(R)$MSA < .5) return(invisible()); how <- c("varimax", "promax", "oblimin", "none")[s %% 4 + 1]
   h <- 1 - 1 / diag(solve(R)); for (i in 1:250) { Q <- R; diag(Q) <- h; e <- eigen(Q); L <- e$vectors[, 1:2] %*% diag(sqrt(pmax(e$values[1:2], 0))); now <- rowSums(L^2); far <- max(abs(now - h)); h <- now; if (far < .001) break }
-  Phi <- diag(2); P <- if (how == "none") L else if (how == "oblimin") { o <- GPArotation::oblimin(L, normalize = TRUE, eps = 1e-10, maxit = 100000); Phi <- o$Phi; unclass(o$loadings) } else { V <- unclass(varimax(L, normalize = TRUE, eps = 1e-15)$loadings); if (how == "varimax") V else { S <- V / sqrt(rowSums(V^2)); Q <- S * abs(S)^3; U <- solve(crossprod(V), crossprod(V, Q)); U <- U %*% diag(1 / sqrt(colSums(U^2))); Z <- solve(crossprod(U)); Phi <- Z / sqrt(tcrossprod(diag(Z))); V %*% U %*% diag(sqrt(diag(Z))) } }
-  turn <- ifelse(colSums(P) < 0, -1, 1); P <- P %*% diag(turn); Phi <- Phi * tcrossprod(turn); o <- order(-colSums((P %*% Phi)^2)); P <- P[, o]
-  near <- if (how == "oblimin") .01 else NA
+  Phi <- diag(2); P <- if (how == "none") L else if (how == "oblimin") { o <- GPArotation::oblimin(L, normalize = TRUE, eps = 1e-7, maxit = 100000); Phi <- o$Phi; unclass(o$loadings) } else { V <- unclass(varimax(L, normalize = TRUE, eps = 1e-15)$loadings); if (how == "varimax") V else { S <- V / sqrt(rowSums(V^2)); Q <- S * abs(S)^3; U <- solve(crossprod(V), crossprod(V, Q)); U <- U %*% diag(1 / sqrt(colSums(U^2))); Z <- solve(crossprod(U)); Phi <- Z / sqrt(tcrossprod(diag(Z))); V %*% U %*% diag(sqrt(diag(Z))) } }
+  turn <- ifelse(colSums(P) < 0, -1, 1); P <- P %*% diag(turn); Phi <- Phi * tcrossprod(turn); own <- colSums((P %*% Phi)^2); o <- order(-own); P <- P[, o]
+  near <- if (how == "oblimin") .01 else NA; if (how != "none") add("efa", paste0("factor_variance/factor", 1:2, "/rotated"), own[o], within = near); if (how == "varimax") add("efa", paste0("factor_variance/factor", 1:2, "/rotated_percent"), 100 * own[o] / 6)
   for (i in 1:6) add("efa", paste0("factor_loadings/", I[i], "/factor", 1:2), P[i, ], within = near); if (how %in% c("promax", "oblimin")) add("efa", "factor_correlations/factor1/factor2", Phi[1, 2], within = near)
 }
 
@@ -55,7 +55,6 @@ gaps_miss <- function() {
   k <- 400; q <- mice::mice(d, m = k, method = "norm", maxit = 10, seed = 1, printFlag = FALSE); a <- summary(mice::pool(with(q, lm(y ~ x1 + x2))), conf.int = TRUE); w <- mice::pool(with(q, lm(y ~ x1 + x2)))$pooled
   for (i in 1:3) { r <- c("constant", "x1", "x2")[i]; add("miss", paste("missing_coefficients", r, "b", sep = "/"), a$estimate[i], within = 4 * sqrt(w$b[i] * (1 / 200 + 1 / k))); add("miss", paste("missing_coefficients", r, "se", sep = "/"), a$std.error[i], within = 2 * w$lambda[i] * sqrt(2 / 199 + 2 / (k - 1)) * a$std.error[i]) }
   for (j in v[colSums(is.na(d)) > 0]) { f <- q$imp[[j]]; z <- vapply(f, mean, 0); add("miss", paste("missing_filled", j, "mean_filled", sep = "/"), mean(z), within = 4 * sd(z) * sqrt(1 / 200 + 1 / k)) }
-  moved_answers("miss", q, d, ~ x1 + x2, c(x1 = "x1", x2 = "x2"))
 }
 
 gaps <- list(efa = gaps_efa, mixd = gaps_mixd, miss = gaps_miss, fair = gaps_fair)

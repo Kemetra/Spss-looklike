@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mediation and moderation on the sample questionnaire: choices, drawing, words, saved work, both languages.
+"""Mediation, moderation and models of axes on the sample questionnaire: choices, drawing, words, saved work, both languages.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
@@ -192,7 +192,31 @@ def main():
             result.screenshot(path=SHOTS / "9-sem-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
 
-            # 6. The choices come back after a restart.
+            # 6. The same model with its answers taken as an order: nothing is drawn again, and only the unbiased SRMR has a limit.
+            settings = page.locator(".an-more", has_text="الإجابات كأرقام أو كترتيب")
+            settings.locator("summary").click()
+            expect(settings.locator("input[name=da-samples]")).to_have_count(2)
+            settings.locator("input[name=da-answers]").last.check()
+            expect(settings.locator("input[name=da-samples]")).to_have_count(0)
+            settled(60_000)
+            settings.screenshot(path=SHOTS / "10-ordered-settings.png")
+            for text in ("تُعرض هذه المؤشرات هنا بدون حكم", "ولا تنتقل إلى الإجابات المأخوذة كترتيب", "auto.cov.lv.x = TRUE, auto.cov.y = FALSE", "ثبات مجموع الفقرات"):
+                expect(result).to_contain_text(text)
+            fit = result.locator("h3", has_text="مؤشرات جودة المطابقة").locator("..").locator("tbody tr")
+            assert [("▾" in t or "▴" in t, "is-good" in t) for t in fit.all_inner_texts()[:5]] == [(False, False)] * 5
+            expect(fit).to_have_count(6)
+            expect(fit.nth(5)).to_contain_text("غير المتحيز")
+            page.set_viewport_size({"width": 1280, "height": 5200})
+            result.screenshot(path=SHOTS / "10-ordered-result.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            shell.answer(page)
+            result.locator(".xp-line").first.focus()
+            page.keyboard.press("Enter")
+            expect(result.locator(".xp-inspector")).to_contain_text("حسب القيمة الاحتمالية")
+            shot("10-ordered-drawing")
+            shell.tables(page)
+
+            # 7. The choices come back after a restart.
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
@@ -200,12 +224,13 @@ def main():
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
-            # 7. English, and a small window.
+            # 8. English, and a small window.
             page.locator("[data-language-switch]").click()
             result = page.locator("section[aria-label='Result']")
             page.set_viewport_size({"width": 1024, "height": 680})
             page.get_by_role("heading", name="Discriminant validity: HTMT", exact=True).wait_for()
             page.get_by_role("heading", name="Discriminant validity: HTMT2", exact=True).wait_for()
+            expect(result).to_contain_text("do not carry over to answers taken as an order")
             assert not overflow()
             shot("10-english-small")
             shell.example(page, "Is ease related to satisfaction through interaction?")

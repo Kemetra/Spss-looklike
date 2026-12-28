@@ -533,6 +533,8 @@ export interface Details {
   factorScheme?: boolean;
   /** PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers. */
   fillMeans?: boolean;
+  /** The covariance model: the answers are an order (WLSMV), not numbers with equal steps. No samples are drawn then. */
+  ordered?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */

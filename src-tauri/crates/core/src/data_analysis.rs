@@ -946,7 +946,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 9;
+pub const ENGINE: u32 = 10;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2657,7 +2657,12 @@ pub fn run_analysis(
             "_error" => {
                 let names = more::part_names(data, req, &value)
                     .unwrap_or_else(|| resolve(data, constructs, &value).names);
-                let detail = names.join(" - ");
+                // A reason can carry numbers and no name, such as 4/3: four asked, three available.
+                let numbers = value.split('/').all(|n| n.parse::<f64>().is_ok());
+                let detail = match names.is_empty() && numbers {
+                    true => value,
+                    false => names.join(" - "),
+                };
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {

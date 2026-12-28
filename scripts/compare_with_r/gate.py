@@ -4,7 +4,7 @@ Silence is never agreement. `expected.json` says for every made-up file what has
 which kind, which analyses refuse and why, and where neither side has a number. Anything else is a failure: a file
 or an analysis that was not run, a number that one side or both sides lack, a reference value that nobody gave a
 place, another file than the one that was asked for, a sign the wrong way round, and every difference that is
-larger than the kind of number allows. Only OPEN names differences that are known and wait for a decision, and says so each time.
+larger than the kind of number allows. Only OPEN names differences that are known and stay, and says so each time.
 """
 import csv, fnmatch, hashlib, json, math, re
 from collections import Counter, defaultdict
@@ -19,7 +19,7 @@ COLUMNS = HERE / "columns.json"
 HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
-# In these analyses each column that is not compared needs a reason here, a stored value or not.
+# Each column that nothing holds needs a reason below. In these analyses a column with a stored value needs one too.
 COMPLETE = ("sem", "sem ordered", "pls", "fairness", "who_missing")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
@@ -38,7 +38,8 @@ SEARCHES = {
     "logit": "glm() stops searching earlier than the app",
     "cnt": "glm.nb() searches the spread and the slopes in turn",
     "nested": "lmer() searches the spread between places",
-    "grow": "lmer() searches the spreads of the lines",
+    "nes3": "lmer() searches the spread between places",
+    "gro[w23]": "lmer() searches the spreads of the lines",
     "ordr": "clm() searches the thresholds and slopes",
     "nom": "multinom() searches with a general method",
     "wait": "coxph() stops searching earlier than the app",
@@ -64,6 +65,9 @@ SEARCHES = {
 LOOSER = {
     ("the[goa]", "theory_support/*/chance"): (1e-4, 5e-5, "a percentage of the same volumes"),
     ("the[goa]", "theory_support/*"): (1e-5, 5e-5, "the app adds up 100,000 fixed points where mvtnorm has a formula"),
+    ("the[goa]", "theory_prior/*/first"): (1e-5, 5e-5, "the same volumes under a wider prior"),
+    ("the[goa]", "theory_prior/*"): (1e-4, 5e-5, "a percentage of the same volumes"),
+    ("the[goa]", "theory_ratio/*"): (1e-5, 5e-5, "one of the same volumes over the other"),
     ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
     ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
     ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same slopes; only file 29 needs it, where this arrow does nearly what the others do and lavaan has no number of its own"),
@@ -112,16 +116,14 @@ CONVENTIONS = {
     ("rep", "mp"): "Mauchly's p follows the published formula; mauchly.test() and car put the number of times into one term where the number of differences belongs (a gap below .00001).",
 }
 
-# Differences that are found, understood and not repaired: they wait for a decision. They are counted by themselves,
-# never as agreement. A number can say how large they may be, and patterns after the reason name the only numbers it is
-# about. When one of them is gone the comparison fails until it is taken out of this list.
+# Differences that are found and understood, and that stay: the reason ends with the decision. They are counted by
+# themselves, never as agreement. A number can say how large they may be, and patterns after the reason name the only
+# numbers it is about. When one of them is gone the comparison fails until it is taken out of this list.
 ANY = math.inf
 MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
-    ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. No groups fit best in this file."),
-    ("cfa", "1"): (ANY, "28 people answer six questions. The search for the model with only its measures comes closer so slowly that the app gives up after 300 rounds and leaves the table out; lavaan reaches the solution.", *MEASURES),
-    ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21.", *MEASURES),
-    ("cfaw", "16"): (.5, "55 people and a model with 25 unknowns. With only its measures it has several low points; the app and a single search of lavaan end in the same one, where chi-square is .07 above the lowest known. The correlations of the axes hang on that: A and B go together by .57 and not by .82.", *MEASURES),
+    ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. It stays: no groups fit best in this file, and the app says so."),
+    ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: the lowest is no answer either, with a negative variance and three correlations above 1, and the page says that a variance is negative, that B and C are not apart and that the people are few.", *MEASURES),
 }
 
 
@@ -360,6 +362,9 @@ class Comparison:
         kept = stored(checks, self.places)
         for analysis in sorted(set(self.shown) | set(listed)):
             names, shown = listed.get(analysis, {}), {k for k, n in self.shown[analysis].items() if n}
+            if "whole" in runs:
+                for name in sorted({n for how in ("stored", "nowhere") for n in names.get(how, ())} - shown):
+                    self.wrong("columns.json names a column that no table shows any more", case=analysis, key=name)
             for name in sorted(shown | {n for run in runs for n in names.get(run, ())}):
                 now, held = self.how(analysis, name), next((h for h in HELD if name in names.get(h, ())), None)
                 if held is None and not now:
@@ -370,7 +375,7 @@ class Comparison:
                     self.wrong("columns.json is out of date", case=analysis, key=name)
                 elif "whole" in runs and not now and (held == "stored") != (name in kept[analysis]):
                     self.wrong("columns.json is wrong about a stored value", case=analysis, key=name)
-                if held in ("stored", "nowhere") and analysis in COMPLETE and not look_up(REASONS, analysis, name):
+                if (held == "nowhere" or held == "stored" and analysis in COMPLETE) and not look_up(REASONS, analysis, name):
                     self.wrong("a column without a second source, and nobody says why", case=analysis, key=name)
 
     def versions(self):
@@ -414,20 +419,6 @@ def columns_of(found, checks):
         for name in sorted(k for k, n in shown.items() if n):
             out[analysis][found.how(analysis, name) or ("stored" if name in held[analysis] else "nowhere")].append(name)
     return out
-
-
-def gap_table(listed):
-    """The list in docs/VERIFICATION-MATRIX.md of what nothing holds: for each table its columns, or that these are all."""
-    lines = ["| Analysis | Columns | Which |", "|---|---|---|"]
-    for analysis, held in sorted(listed.items()):
-        by_table, everything = defaultdict(list), Counter(name.split("/")[0] for names in held.values() for name in names)
-        for name in held["nowhere"]:
-            table, _, column = name.partition("/")
-            by_table[table].append(column.removeprefix("*/"))
-        which = "; ".join(f"`{t}`: " + ("all" if len(c) == everything[t] else ", ".join(f"`{x}`" for x in c)) for t, c in by_table.items())
-        if which:
-            lines.append(f"| `{analysis}` | {len(held['nowhere'])} of {sum(everything.values())} | {which} |".replace("|*", "\\|*"))
-    return lines
 
 
 def reason_table():
@@ -474,7 +465,7 @@ def compare(work, place, expected, files=None, cases=None, columns=None, quick=N
         "the_package_stopped_as_expected": {c: dict(k) for c, k in sorted(found.stopped.items())},
         "no_number_on_both_sides_as_expected": {c: n for c, n in sorted(found.nowhere.items()) if n},
         "follows_another_rule_on_purpose": {c: {"numbers": n, "why": rules_of(c)} for c, n in sorted(found.conventions.items())},
-        "differences_that_wait_for_a_decision": {f"{c} {f}": {"numbers": n, "why": OPEN[c, f][1]} for (c, f), n in sorted(found.open.items())},
+        "differences_that_stay": {f"{c} {f}": {"numbers": n, "why": OPEN[c, f][1]} for (c, f), n in sorted(found.open.items())},
         "furthest_apart": {f"{c} {k}": {"relative": g[0], "key": g[1], "file": g[2]} for (c, k), g in sorted(found.furthest.items())},
         "shown_but_not_compared": {a: names for a, names in left.items() if names},
         "shown_and_compared_only_by_the_whole_run": {a: names for a, k in left.items() if (names := sorted(set(k) & set((columns or {}).get(a, {}).get("whole", ()))))} if "whole" not in runs else {},
@@ -537,8 +528,8 @@ def tell(found):
     print("No number on both sides, as expected:", found["no_number_on_both_sides_as_expected"])
     for case, rule in found["follows_another_rule_on_purpose"].items():
         print("Another rule on purpose:", case, rule["numbers"], "numbers.", *rule["why"])
-    for where, left in found["differences_that_wait_for_a_decision"].items():
-        print("DIFFERENT, waits for a decision:", where, left["numbers"], "numbers.", left["why"])
+    for where, left in found["differences_that_stay"].items():
+        print("DIFFERENT, and it stays:", where, left["numbers"], "numbers.", left["why"])
     late = {a: len(names) for a, names in found["shown_and_compared_only_by_the_whole_run"].items()}
     if late:
         print("Columns that columns.json calls compared by the whole run, which this run cannot tell (named in summary.json):", late)

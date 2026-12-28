@@ -1088,7 +1088,7 @@ if (mode == "profiles") for (part in c("share.R", "profiles.R")) source(part, en
 if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("share.R", "pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
-if (mode == "sem") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
+if (mode == "sem") for (part in c("share.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
 if (mode == "sem_ordered") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")
 if (mode == "method_bias") for (part in c("factors.R", "method_bias.R")) source(part, encoding = "UTF-8")

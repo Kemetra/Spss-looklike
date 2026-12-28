@@ -49,7 +49,7 @@ import { isStopped, useStopper } from "./stopping";
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
 /** What was chosen for one question, so another analysis begins without it. */
-const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans };
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
@@ -91,7 +91,7 @@ export interface ResultSink {
   /** The same data were found in another place, so what was made from them belongs to it there. */
   onMoved?: (from: string, to: string, sha256: string) => void;
   /** A newer file took the place of an older one. `move` gives what was made from the older one its new place. */
-  onNewer?: (move: (work: SavedSession) => SavedSession) => void;
+  onNewer?: (move: (work: SavedSession) => SavedSession, to: string) => void;
   /** Another table of the same file was opened after this entry. */
   onLeft?: (id: string) => void;
 }
@@ -149,7 +149,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
-  const { begin, stop } = useStopper();
+  const { begin, stop, progress } = useStopper();
   /** What the person stopped last, until something else is asked for. */
   const [stopped, setStopped] = useState<typeof busy>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
@@ -202,7 +202,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const dataName = nameNow();
   const named = (result: DataAnalysisResult): DataAnalysisResult => (nameNow() ? { ...result, dataName: nameNow() } : result);
   /** The place of data that the person did not choose on this computer, and that would mean a sign-in to another one. */
-  const farPlace = (saved: SavedSession | null | undefined) => (saved?.source.type === "file" && isFar(saved.source) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
+  const farPlace = (saved: SavedSession | null | undefined, thesis = sink.current?.thesis) => (saved?.source.type === "file" && isFar(saved.source, thesis) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
 
   /** What is open goes to its place in the list before something else is opened, so nothing done in it is lost. */
   const park = () => {
@@ -513,7 +513,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (!now) return;
       const move = movedTo(entry.work, now, summary.sheets);
       shelf((s) => ({ ...s, all: s.all.map((e) => (move(e.work) === e.work ? e : { ...e, work: { ...move(e.work), fileName: now.fileName } })) }));
-      sink.current?.onNewer?.(move);
+      sink.current?.onNewer?.(move, path);
     }, true);
 
   /** Opens a file at once. One with several sheets, or with something that only the person can decide, waits to be looked at first. */
@@ -585,7 +585,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (known) {
         await resume({ ...known.work, source, showResult: false }, { path: dest, into: known });
         const work = openOf(shelf())?.work;
-        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []));
+        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []), dest);
       } else {
         // The questions of SPSS files stand in the new one too, each with the name of its measurement.
         const labelNames = how.times.some((t) => t.reading?.labelNames);
@@ -811,11 +811,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
   };
 
-  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
-  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false) => {
+  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. `thesis`: the file that was opened a moment ago. */
+  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false, thesis?: string) => {
     wait(saved, id);
     // The page shows the place, and the person decides.
-    if (farPlace(saved)) return false;
+    if (farPlace(saved, thesis)) return false;
     return opening(() => resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) }), stay);
   };
 
@@ -938,7 +938,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     data,
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
-    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.sha256 ? before.keys : [], error, setError, busy, setBusy, stop, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
+    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.sha256 ? before.keys : [], error, setError, busy, setBusy, stop, progress, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,

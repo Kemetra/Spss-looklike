@@ -28,6 +28,7 @@ use thesis_studio_core::responses::{Added, Addition, Followed, Look as Responses
 use thesis_studio_core::spss_file::SpssSaved;
 use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
 use thesis_studio_core::spv_file::SpssOutput;
+use thesis_studio_core::study_pack::{self, DataFile, Found, Sought, Unpacked};
 use thesis_studio_core::table_file::{DatasetLook, Reading};
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
@@ -770,6 +771,12 @@ fn stop_analysis(state: State<'_, AppState>, run: String) {
     state.service.stop_analysis(&run);
 }
 
+/// Not `async` either, for the same reason.
+#[tauri::command]
+fn analysis_progress(state: State<'_, AppState>, run: String) -> Option<(u32, u32)> {
+    state.service.analysis_progress(&run)
+}
+
 // The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
 #[tauri::command(async)]
 fn start_script(
@@ -885,6 +892,41 @@ fn save_evidence_pack(
     locale: String,
 ) -> Result<(), String> {
     evidence_pack::save(std::path::Path::new(&dest_path), &files, &locale).map_err(Into::into)
+}
+
+/// Where the data files of a thesis are: in their places, or in the folder `beside`.
+#[tauri::command(async)]
+fn find_study_files(
+    state: State<'_, AppState>,
+    files: Vec<Sought>,
+    beside: Option<String>,
+) -> Vec<Found> {
+    let beside = beside.as_deref().map(std::path::Path::new);
+    state.service.find_study_files(&files, beside)
+}
+
+/// The whole study in one file, for another computer.
+#[tauri::command(async)]
+fn save_study_pack(
+    writing: State<'_, closing::Writing>,
+    dest_path: String,
+    name: String,
+    doc: serde_json::Value,
+    files: Vec<DataFile>,
+    about: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let dest = std::path::Path::new(&dest_path);
+    writing.during(|| study_pack::save(dest, &name, doc, &files, about).map_err(Into::into))
+}
+
+#[tauri::command(async)]
+fn open_study_pack(
+    writing: State<'_, closing::Writing>,
+    path: String,
+    into: String,
+) -> Result<Unpacked, String> {
+    use std::path::Path;
+    writing.during(|| study_pack::open(Path::new(&path), Path::new(&into)).map_err(Into::into))
 }
 
 #[tauri::command(async)]
@@ -1095,6 +1137,7 @@ pub fn run() {
             app.manage(Assistant::default());
             app.manage(Link::new(&app_data));
             app.manage(closing::Closing::default());
+            app.manage(closing::Writing::default());
             app.manage(getting_r::GettingR::default());
             Ok(())
         })
@@ -1177,6 +1220,7 @@ pub fn run() {
             groups_apart,
             analyse_published,
             stop_analysis,
+            analysis_progress,
             start_script,
             start_library_job,
             get_r_job,
@@ -1191,6 +1235,9 @@ pub fn run() {
             r_code,
             save_r_code,
             save_evidence_pack,
+            find_study_files,
+            save_study_pack,
+            open_study_pack,
             export_reports,
             export_slides,
             compare_versions,

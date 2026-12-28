@@ -380,6 +380,9 @@ const en = {
     too_many_released: "Each axis needs at least two items that are the same in the groups:",
     overlapping_in_group: "In this group some items repeat each other completely, or there are too few people for them:",
     not_identified: "This model has more than one answer, so none can be chosen. Give each axis at least three items, or join the axes that have two to other axes.",
+    not_ordered_answers: "This item has more than ten different answers, so its answers cannot be taken as an order. Take them as numbers in the settings of this analysis:",
+    axis_of_one_item: "This axis has one item only. When the answers are taken as an order, every axis needs at least two. Add an item, or take the answers as numbers in the settings of this analysis:",
+    no_correlation: "The answers to these two items go together completely, or a rare answer to one of them comes only with one answer to the other. Then the link behind them cannot be found. Leave one of the two out, or take the answers as numbers in the settings of this analysis:",
     axis_without_variance: "The items of this axis do not go together, so the axis came out without a variance of its own and nothing can be said about it. Look at the reliability of its items first:",
     no_interaction: "The effect of the moderator cannot be separated from the columns or axes themselves in these data. This happens when hardly anyone, or no one, has one of the combinations of the two, for example when both are single yes or no questions, or when one group is very small. Choose another moderator, or test it in a file where every combination has people.",
     no_solution: "The calculation did not settle on an answer for this model. Look for items that repeat each other and for axes whose items hardly go together, or try a simpler model.",
@@ -491,7 +494,7 @@ const en = {
     nothing_known_of_gone: "Nothing here is known of both sides, so they cannot be compared. Choose columns that the missing people answered too, such as those of the first time.",
     wrong_steps: "Give every factor a step. Use two to five steps, without a gap between them.",
     wrong_number: "Write the known number. A percentage lies between 0 and 100.",
-    wrong_day: "There is no such day. Choose another one:",
+    wrong_day: "Late answers cannot begin at this value. Choose another one:",
     choose_ticks: "Choose the answers that mean “chosen”.",
     no_choices: "Nobody chose anything in these columns.",
     no_separator: "No cell of this column holds more than one choice. The choices need a comma, a semicolon or a line between them:",
@@ -931,6 +934,9 @@ const ar: typeof en = {
     too_many_released: "يحتاج كل محور إلى فقرتين على الأقل متساويتين بين المجموعات:",
     overlapping_in_group: "في هذه المجموعة فقرات تكرر بعضها تمامًا، أو عدد الأشخاص لا يكفي لها:",
     not_identified: "لهذا النموذج أكثر من حل، فلا يمكن اختيار واحد منها. اجعل لكل محور ثلاث فقرات على الأقل، أو اربط المحور الذي له فقرتان بمحاور أخرى.",
+    not_ordered_answers: "لهذه الفقرة أكثر من عشر إجابات مختلفة، فلا يمكن أخذ إجاباتها كترتيب. اختر أخذها كأرقام من إعدادات هذا التحليل:",
+    axis_of_one_item: "لهذا المحور فقرة واحدة فقط. وعند أخذ الإجابات كترتيب يحتاج كل محور إلى فقرتين على الأقل. أضف فقرة، أو اختر أخذ الإجابات كأرقام من إعدادات هذا التحليل:",
+    no_correlation: "إجابات هاتين الفقرتين تسير معًا تمامًا، أو توجد إجابة نادرة في إحداهما لا تأتي إلا مع إجابة واحدة في الأخرى، فلا يمكن حساب الارتباط الذي وراءهما. احذف إحداهما، أو اختر أخذ الإجابات كأرقام من إعدادات هذا التحليل:",
     axis_without_variance: "فقرات هذا المحور لا تسير معًا، فلم يظهر للمحور تباين خاص به ولا يمكن قول شيء عنه. راجع ثبات فقراته أولًا:",
     no_interaction: "لا يمكن في هذه البيانات فصل أثر المتغير المعدِّل عن أثر الأعمدة أو المحاور نفسها. يحدث هذا عندما لا يوجد أحد تقريبًا في إحدى التوليفات بينهما، مثل سؤالين إجابتهما نعم أو لا، أو إذا كانت إحدى المجموعات صغيرة جدًا. اختر متغيرًا معدِّلًا آخر، أو استخدم ملفًا فيه أشخاص في كل توليفة.",
     no_solution: "لم يصل الحساب إلى نتيجة ثابتة لهذا النموذج. ابحث عن فقرات تكرر بعضها وعن محاور فقراتها لا تسير معًا، أو جرّب نموذجًا أبسط.",
@@ -980,7 +986,7 @@ const ar: typeof en = {
     nothing_known_of_gone: "لا يوجد هنا شيء معروف عن الطرفين معًا، فلا يمكن المقارنة. اختر أعمدة أجاب عنها الغائبون أيضًا، مثل أعمدة المرة الأولى.",
     wrong_steps: "حدد خطوة لكل عامل. استخدم من خطوتين إلى خمس خطوات، بدون خطوة فارغة بينها.",
     wrong_number: "اكتب الرقم المعروف. النسبة المئوية تكون بين 0 و100.",
-    wrong_day: "لا يوجد يوم بهذا التاريخ. اختر يومًا آخر:",
+    wrong_day: "لا يمكن أن يبدأ التأخر من هذه القيمة. اختر قيمة أخرى:",
     choose_ticks: "اختر الإجابات التي تعني أن الشخص اختار.",
     no_choices: "لم يختر أحد شيئًا في هذه الأعمدة.",
     no_separator: "لا توجد خلية في هذا العمود فيها أكثر من اختيار. يجب أن تفصل بين الاختيارات فاصلة أو فاصلة منقوطة أو سطر جديد:",
@@ -1025,7 +1031,8 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const [marker, code, ...detail] = raw.split("|");
   const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code] ?? spssFileError(code, locale);
   if (marker !== "data_error" || !text) return unknownError(error, locale);
-  const rest = detail.join("|").trim();
+  // With spaces around the stroke, “4 / 3” is read from the right in Arabic, as the two words before it are.
+  const rest = detail.join("|").trim().replace(/^(\d+)\/(\d+)$/, "$1 / $2");
   // Technical details help only when there is no better explanation.
   return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small" || code === "truths_too_strong")
     ? `${text} ${rest}`

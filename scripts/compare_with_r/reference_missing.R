@@ -79,42 +79,49 @@ beside_known <- function(case, known, counted) {
 # The same numbers as in compare.py.
 known_of <- function(v, first, step, nobody) { l <- levels(D[[v]]); k <- setNames(first + step * (seq_along(l) - 1), l); if (s %% 2 == 1) c(k, nobody = nobody) else k }
 
-# A result with filled answers (mice), where every filled result is moved by the same amount and every regression is worked
-# out again before mice combines them. The app moves the finished regressions instead (moved_answers.R sets the two beside
-# each other on the same copies). What chance does to the two sides is taken from the spread between the copies: 200 in the
-# app, `m` here. `terms` holds the column of each slope by the name that the app gives the slope, which is the group where the
-# column has groups.
-moved_answers <- function(case, q, d, model, terms, m = q$m) {
+# The filled copies of the app, written out again with its draws: ten rounds, each gap from all the other columns, an amount
+# by a regression with drawn slopes and a group of two by a logistic one. Both have a small ridge, so that they always end.
+filled_again <- function(d) {
+  gap <- is.na(d); n <- nrow(d); todo <- names(d)[order(colSums(gap))]; todo <- todo[colSums(gap)[todo] > 0]; same_draws(20251225)
+  one <- function(x) { x <- as.numeric(x); (x - mean(x)) / sqrt(mean((x - mean(x))^2)) }; near <- function(H, b) b + solve(chol(H), rnorm(length(b)))
+  amount <- function(y, X, g) { seen <- X[!g, ]; H <- crossprod(seen) + diag(1e-6 * sum(!g), ncol(X)); b <- solve(H, crossprod(seen, y[!g])); size <- sqrt(sum((y[!g] - seen %*% b)^2) / rchisq(1, sum(!g) - ncol(X))); X[g, ] %*% near(H / size^2, b) + rnorm(sum(g)) * size }
+  group <- function(y, X, g) {
+    seen <- X[!g, ]; is <- y[!g] == levels(y)[2]; ridge <- c(1e-4, rep(1 / 6.25, ncol(X) - 1)); b <- numeric(ncol(X))
+    repeat { e <- drop(plogis(seen %*% b)); H <- crossprod(seen, seen * e * (1 - e)) + diag(ridge); step <- drop(solve(H, crossprod(seen, is - e) - ridge * b)); b <- b + step / max(1, abs(step) / 2); if (max(abs(step)) < 1e-10) break }
+    chance <- plogis(X[g, ] %*% near(H, b)); factor(levels(y)[1 + (runif(sum(g)) > 1 - chance)], levels(y))
+  }
+  lapply(1:max(200, ceiling(100 * mean(rowSums(gap) > 0))), function(i) {
+    f <- d; for (j in todo) f[gap[, j], j] <- d[!gap[, j], j][sample.int(sum(!gap[, j]), sum(gap[, j]), TRUE)]
+    for (round in 1:10) for (j in todo) { g <- gap[, j]; f[g, j] <- (if (is.factor(d[[j]])) group else amount)(f[[j]], cbind(1, vapply(f[setdiff(names(d), j)], one, numeric(n))), g) }
+    f
+  })
+}
+
+# What would change if the missing results were lower or higher? In each filled copy they are moved by the same amount, every
+# regression is worked out again and mice combines them. The app moves the finished regressions instead. `terms` holds the
+# column of each slope by the name that the app gives the slope, which is the group where the column has groups.
+moved_answers <- function(case, d, copies, model, terms) {
   gap <- is.na(d$y); if (!any(gap)) return(invisible()); size <- sd(d$y, na.rm = TRUE); k <- length(terms); put(case, "missing_shift", "shift", people = sum(gap), sd = size)
-  all <- lapply(1:m, function(i) { x <- mice::complete(q, i); list(X = model.matrix(model, x), y = x$y, d = x) }); everyone <- function(x) gap
+  all <- lapply(copies, function(x) list(X = model.matrix(model, x), y = x$y, d = x)); everyone <- function(x) gap
   at <- function(by, who = everyone) {
     each <- vapply(all, function(x) { f <- lm.fit(x$X, x$y + by * size * who(x$d)); c(f$coefficients[-1], sum(f$residuals^2) / f$df.residual * diag(chol2inv(f$qr$qr[1:(k + 1), 1:(k + 1)]))[-1]) }, numeric(2 * k))
-    do.call(rbind, lapply(1:k, function(i) { a <- mice::pool.scalar(each[i, ], each[i + k, ], n = nrow(d), k = k + 1); se <- sqrt(a$t); t <- a$qbar / se; near_b <- 4 * sqrt(a$b * (1 / 200 + 1 / m)); near_se <- 2 * (1 + 1 / m) * a$b / a$t * sqrt(2 / 199 + 2 / (m - 1)) * se
-      data.frame(b = a$qbar, df = a$df, half = qt(.975, a$df) * se, t = t, near_b = near_b, near_half = qt(.975, a$df) * near_se, near_t = near_b / se + abs(t) * near_se / se) }))
+    do.call(rbind, lapply(1:k, function(i) { a <- mice::pool.scalar(each[i, ], each[i + k, ], n = nrow(d), k = k + 1); half <- qt(.975, a$df) * sqrt(a$t); data.frame(b = a$qbar, half = half, p = 2 * pt(-abs(a$qbar) / sqrt(a$t), a$df)) }))
   }
-  chance <- function(t, df) 2 * pt(-abs(t), df); amounts <- c(lower_1 = -1, lower_half = -.5, as_filled = 0, higher_half = .5, higher_1 = 1)
-  for (name in names(amounts)) { a <- at(amounts[[name]]); for (i in 1:k) { key <- paste0("missing_if/", names(terms)[i], "|", name, "/"); one <- a[i, ]; p <- chance(one$t, one$df); far <- chance(pmax(0, abs(one$t) + c(-1, 1) * one$near_t), one$df)
-    add(case, paste0(key, "shift"), amounts[[name]] * size); add(case, paste0(key, "b"), one$b, within = one$near_b); add(case, paste0(key, "p"), p, within = max(abs(far - p)))
-    add(case, paste0(key, c("ci_low", "ci_high")), one$b + c(-1, 1) * one$half, within = one$near_b + one$near_half) } }
-  # The verdict turns where t crosses its limit. The two sides have to meet between the last amount where it surely has not
-  # turned and the first one where it surely has. Without a sure place within two standard deviations nothing is said.
-  steps <- seq(-2, 2, by = .1); start <- which(steps == 0)
-  turns <- function(i, who, whose) {
-    each <- lapply(steps, at, who); over <- function(a) abs(a$t[i]) - qt(.975, a$df[i]); far <- vapply(each, over, 0); near <- vapply(each, function(a) a$near_t[i], 0); same <- sign(far) == sign(far[start]); if (abs(far[start]) <= near[start]) return()
-    for (way in c("low", "high")) {
-      side <- if (way == "low") start:1 else start:length(steps); first <- which(!same[side] & abs(far[side]) > near[side])[1]; if (is.na(first)) next
-      doubt <- which(!same[side] | abs(far[side]) <= near[side])[1]; ends <- steps[side[c(doubt - 1, first)]]; turned <- which(!same[side])[1]
-      place <- uniroot(function(by) over(at(by, who)), sort(steps[side[c(turned - 1, turned)]]), tol = 1e-6)$root
-      put_near <- function(last, unit) add(case, paste0("missing_tips/", names(terms)[i], whose, "/turn_", way, last), place * unit, within = max(abs(ends - place)) * unit); put_near("", size); put_near("_sd", 1)
-    }
+  amounts <- c(lower_1 = -1, lower_half = -.5, as_filled = 0, higher_half = .5, higher_1 = 1)
+  for (name in names(amounts)) { a <- at(amounts[[name]]); for (i in 1:k) put(case, "missing_if", paste0(names(terms)[i], "|", name), shift = amounts[[name]] * size, b = a$b[i], ci_low = a$b[i] - a$half[i], ci_high = a$b[i] + a$half[i], p = a$p[i]) }
+  # The first step of a twentieth of a standard deviation after which the verdict is another one, and the place inside it.
+  turns <- function(i, who, whose) for (way in c("low", "high")) {
+    over <- function(by) { a <- at(by, who)[i, ]; abs(a$b) - a$half }; verdict <- function(by) { a <- at(by, who)[i, ]; if (abs(a$b) > a$half) sign(a$b) else 0 }
+    first <- verdict(0); steps <- (0:40) / 20 * if (way == "low") -1 else 1; turned <- 2; while (turned <= 41 && verdict(steps[turned]) == first) turned <- turned + 1; if (turned > 41) next
+    place <- uniroot(over, sort(steps[turned - 1:0]), tol = 1e-10)$root; put(case, "missing_tips", paste0(names(terms)[i], whose), setNames(place * c(size, 1), paste0("turn_", way, c("", "_sd"))))
   }
   # For a group also where only its own missing people differ, and only those of the group that it is compared with.
   for (i in 1:k) { turns(i, everyone, ""); if (is.factor(d[[terms[i]]])) { turns(i, function(x) gap & x[[terms[i]]] == names(terms)[i], "|own"); turns(i, function(x) gap & x[[terms[i]]] == levels(d[[terms[i]]])[1], "|ref") } }
 }
-# The same regression with a group among the reasons. The groups are filled by logistic regression.
+# The same regression with a group among the reasons.
 grouped_answers <- function() {
   v <- c("y", "x1", "g2", "x2"); d <- D[v]; d <- droplevels(d[rowSums(!is.na(d)) > 0, ]); if (!anyNA(d)) return(invisible())
-  q <- mice::mice(d, m = 200, method = c(y = "norm", x1 = "norm", g2 = "logreg", x2 = "norm"), maxit = 10, seed = 2, printFlag = FALSE); moved_answers("missg", q, d, ~ x1 + g2, c(x1 = "x1", bb = "g2"))
+  moved_answers("missg", d, filled_again(d), ~ x1 + g2, c(x1 = "x1", bb = "g2"))
 }
 
 absent <- list(

@@ -48,6 +48,8 @@ interface Wanted {
   beside?: [name: string, column: string, row?: string][];
   /** Another table that takes its place where the report has it. */
   unless?: string;
+  /** The same for another row of its own table. */
+  unlessRow?: string;
 }
 
 const R2: Pair = ["Variance explained", "التباين المفسَّر"];
@@ -55,7 +57,9 @@ const FIT: Wanted[] = [
   { table: "sem_fit", column: "value", row: "cfi", name: ["Comparative fit", "المطابقة المقارنة"], term: "CFI" },
   { table: "sem_fit", column: "value", row: "tli", name: ["Tucker-Lewis index", "مؤشر تاكر لويس"], term: "TLI" },
   { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
-  { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
+  // Only for answers taken as an order, where it is the one that is judged.
+  { table: "sem_fit", column: "value", row: "usrmr", name: ["Average misfit, unbiased", "متوسط البواقي غير المتحيز"], term: "SRMR", range: ["ci_low", "ci_high"], level: 90 },
+  { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR", unlessRow: "usrmr" },
 ];
 /** The size of the effect. A report has one of these tables, by the test that it belongs to. */
 const D = ["effect_size", "anova_effect_size", "test_effect_size"].map((table): Wanted => ({ table, column: "value", name: ["Size of the effect", "حجم الأثر"], terms: SIZES, range: ["ci_low", "ci_high"] }));
@@ -144,7 +148,7 @@ const equals = (name: string, value: string) => (/^[<>]/.test(value) ? `${name} 
 function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): KeyNumber[] {
   const cell = (column: string, row = w.row) => cellOf(report, w.table, column, row);
   const value = cell(w.column);
-  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless)) return [];
+  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless) || (w.unlessRow && cell(w.column, w.unlessRow) !== null)) return [];
   const [low, high] = w.range?.map((c) => cell(c)) ?? [null, null];
   const parts: string[] = [];
   for (const [name, column, row] of w.beside ?? []) {

@@ -68,9 +68,10 @@ The verdict stays with the filled result. The moved ones are no findings of thei
   Hernán and Robins (*Causal Inference: What If*, program 12.7) print the shares and averages of those people and of the
   others. All 14 printed numbers come out. This check is in the app, under the checks with published numbers.
 - **Other packages.** `reference_missing.R` works out every number with `effectsize`, `vcd`, `mice` and the tests of
-  `stats` on 40 made-up files: no difference. Filled results hang on chance, so they may be apart by what the spread
-  between the copies allows.
-- **The moved results** are also set beside regressions that were worked out again in the same copies
+  `stats` on 40 made-up files: no difference. The gaps are filled again with the same draws, written out once more, so the
+  moved results and the places where a conclusion turns have to be equal too. This finds slips and no wrong choice in the
+  recipe itself: for amounts `mice` stands beside it with its own draws. For groups that was tried once and is not repeated.
+- **The moved results with three groups** are set beside regressions that were worked out again in the same copies
   (`moved_answers.R`): equal to 15 digits, and p is .05 at each turning point.
 - `who_missing_tests.rs`, `whoMissing.test.ts` and `e2e/who_missing.py` go through all four questions, and through the
   refusals: half a person, more answers than people who were asked, shares that do not add up to 100.

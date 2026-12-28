@@ -252,6 +252,13 @@ describe("the page of a model fitted to covariances", () => {
     expect(found("Total effects, standardised").rows[0]).toEqual(["A", "", "0.500"]);
   });
 
+  it("names the search that found the solution", () => {
+    const search = (r: DataAnalysisResult) => buildReport(r, "en", true).printout!.tables.find((t) => t.title === "Settings of the calculation")!.rows.filter(([name]) => name === "Search" || name === "Rounds needed");
+    expect(search(sem)).toEqual([["Search", "Fisher scoring"], ["Rounds needed", "7"]]);
+    const slowly = table("sem_settings", null, ["value"], [row("most_rounds", [], [1000]), row("rounds", [], [47]), row("slowly", [], [1])]);
+    expect(search({ ...sem, printout: sem.printout!.map((t) => (t.id === "sem_settings" ? slowly : t)) } as DataAnalysisResult)).toEqual([["Search", "Quasi-Newton"], ["Rounds needed", "47"]]);
+  });
+
   it("marks the fit of this model, and not that of the model it is compared with", () => {
     const fit = found("Fit of the model: all measures");
     const at = (name: string) => fit.marks![fit.rows.findIndex((r) => r[0] === name)];

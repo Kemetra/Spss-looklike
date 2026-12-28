@@ -8,7 +8,7 @@ const onFindData = vi.fn();
 const theses = { notice: { lines: [() => "Mine is open now."], dataMissing: true }, setNotice, answer: vi.fn(), can: true, saving: false, asking: false, elsewhere: false } as unknown as Parameters<typeof ThesisNotices>[0]["theses"];
 const page = (missingFile: string | null, busy = false) => (
   <I18nProvider initialLocale="en">
-    <ThesisNotices theses={theses} error={null} missingFile={missingFile} busy={busy} onFindData={onFindData} />
+    <ThesisNotices theses={theses} error={null} missingFile={missingFile} busy={busy} onFindData={onFindData} onCheck={vi.fn()} />
   </I18nProvider>
 );
 const button = () => screen.queryByRole("button", { name: "Show where it is" });

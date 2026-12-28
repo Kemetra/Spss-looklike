@@ -324,7 +324,7 @@ what_if_they_differ <- function(copies, fits, empty, data) {
       if (length(turned) == 0L) return(NA_real_)
       from <- if (turned[[1L]] == 1L) 0 else steps[[turned[[1L]] - 1L]]
       to <- steps[[turned[[1L]]]]
-      while (abs(to - from) > 1e-6) {
+      while (abs(to - from) > 1e-10) {
         middle <- (from + to) / 2
         if (now(middle) == first) from <- middle else to <- middle
       }

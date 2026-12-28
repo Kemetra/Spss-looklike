@@ -204,6 +204,10 @@ fn the_numbers_are_those_of_lavaan() {
         ("sem_fit", "rmsea", "value", 0.023_335_1),
         ("sem_fit", "rmsea", "ci_high", 0.058_122_4),
         ("sem_fit", "srmr", "value", 0.034_268_5),
+        // "usrmr" of lavResiduals(), which lets the interval begin below zero.
+        ("sem_fit", "usrmr", "value", 0.013_184_0),
+        ("sem_fit", "usrmr", "ci_low", 0.0),
+        ("sem_fit", "usrmr", "ci_high", 0.030_660_5),
         ("sem_r2", "B", "r2", 0.250_936_6),
         ("sem_r2", "C", "r2", 0.286_718_6),
     ] {
@@ -220,6 +224,29 @@ fn the_numbers_are_those_of_lavaan() {
         let app = cell(&measures, "sem_quality", axis, "rho_sum");
         assert!((app - semtools).abs() < 1e-5, "{axis}: {app} {semtools}");
     }
+}
+
+/// One axis of four items has two degrees of freedom. The interval of the unbiased SRMR rests on an approximation that breaks
+/// down there: for some files it would end far above 1, and for others it would have hardly any width.
+#[test]
+fn a_very_small_model_gets_no_interval_that_means_nothing() {
+    if !has_r() {
+        return;
+    }
+    let mut left_out = 0;
+    for people in [150, 200, 250, 300, 350, 400] {
+        let data = file(&answers(people, &EVEN));
+        let small = ordered(&data, &model(&[&[1, 2, 3, 4]], &[], &[])).unwrap();
+        let fit = small.tables.iter().find(|t| t.id == "sem_fit").unwrap();
+        let row = fit.rows.iter().find(|r| r.label.key == "usrmr").unwrap();
+        assert!(row.cells[0].unwrap() < 0.2);
+        assert_eq!(row.cells[1].is_some(), row.cells[2].is_some());
+        match row.cells[2] {
+            Some(high) => assert!((0.01..0.3).contains(&high), "{people}: {high}"),
+            None => left_out += 1,
+        }
+    }
+    assert!(left_out > 0);
 }
 
 #[test]
@@ -345,7 +372,7 @@ fn each_file_that_cannot_be_calculated_is_refused_with_its_reason() {
             why(&usual, &model(&[&[1, 2, 3], &[4]], &[], &[])),
         ),
         (
-            "too_many_unknowns",
+            "too_many_unknowns|4/3",
             why(&usual, &model(&THREE[..1], &[], &[[1, 2]])),
         ),
         (
@@ -434,8 +461,9 @@ fn a_first_item_that_hardly_belongs_to_its_axis_changes_nothing() {
     // `against`: the solution says that the item goes against the two others, so the next one gives the unit and the
     // axis keeps its direction. With 400 people only the model of the measures alone says so.
     let weak = |people, by| exchanged(&answers(people, &EVEN), 1, by);
-    // Everybody twice, with opposite answers to the first item: it has nothing to do with the others at all.
-    let once = answers(300, &EVEN);
+    // Everybody twice, with opposite answers to the first item: it has nothing to do with the others at all. With 260
+    // people rounding leaves its loading a little above nothing.
+    let once = answers(260, &EVEN);
     let mut nothing = once.clone();
     nothing.iter_mut().for_each(|row| row[0] = 6.0 - row[0]);
     nothing.extend(once);
@@ -478,5 +506,75 @@ fn a_first_item_that_hardly_belongs_to_its_axis_changes_nothing() {
             &[]
         };
         assert_eq!(changed, expected, "{name}");
+    }
+}
+
+#[test]
+fn an_axis_of_two_items_is_solved_in_either_order() {
+    if !has_r() {
+        return;
+    }
+    // Neither of two items goes better with the other. From the weaker one, i2, the search finds nothing here.
+    let data = file(&answers(260, &EVEN));
+    for pair in [[2, 7], [7, 2]] {
+        let axes: [&[usize]; 2] = [&pair, THREE[1]];
+        let result = ordered(&data, &model(&axes, &[[0, 1]], &[])).unwrap();
+        // As above, of lavaan 0.7-4.
+        for (table, row, values) in [
+            (
+                "sem_loadings:A",
+                "i2",
+                [0.341_817_6, 0.085_863_1, 0.173_529_0, 0.510_106_2],
+            ),
+            (
+                "sem_loadings:A",
+                "i7",
+                [0.500_875_6, 0.107_943_4, 0.289_310_5, 0.712_440_8],
+            ),
+            (
+                "sem_paths",
+                "A|B",
+                [0.790_442_4, 0.152_889_5, 0.490_784_5, 1.090_100_4],
+            ),
+        ] {
+            for (col, lavaan) in ["beta", "std_se", "ci_low", "ci_high"]
+                .into_iter()
+                .zip(values)
+            {
+                let app = cell(&result, table, row, col);
+                assert!(
+                    (app - lavaan).abs() < 2e-5,
+                    "{pair:?} {table} {row} {col}: {app} {lavaan}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_turned_item_does_not_turn_its_axis() {
+    if !has_r() {
+        return;
+    }
+    let axes = model(&THREE, &[[0, 1], [1, 2]], &[]);
+    let rows = answers(300, &EVEN);
+    let usual = ordered(&file(&rows), &axes).unwrap();
+    // Each item of A in its turn, so that the strongest one, which gives the unit behind the scenes, is among them.
+    for item in 1..=3 {
+        let mut turned = rows.clone();
+        turned
+            .iter_mut()
+            .for_each(|row| row[item - 1] = 6.0 - row[item - 1]);
+        let result = ordered(&file(&turned), &axes).unwrap();
+        for (table, row, col) in [
+            ("sem_paths", "A|B", "beta"),
+            ("sem_indirect", "A|B|C", "ci_low"),
+            ("fornell_larcker", "B", "A"),
+            ("fornell_larcker", "C", "A"),
+        ] {
+            let [a, b] = [&usual, &result].map(|r| cell(r, table, row, col));
+            assert!((a - b).abs() < 1e-6, "i{item} {table} {row}: {a} {b}");
+        }
+        assert!(notes(&result).contains(&format!("negative_loading|i{item}")));
     }
 }

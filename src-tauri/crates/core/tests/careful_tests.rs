@@ -431,6 +431,91 @@ fn a_model_of_axes_says_that_it_takes_answers_for_numbers() {
     assert_eq!(notes(&fair, "matched_rows"), ["V1"]);
 }
 
+/// Numbers around zero that are the same on every machine.
+fn normal_from(seed: u32) -> impl FnMut() -> f64 {
+    let mut state = seed;
+    move || {
+        let twelve = (0..12).map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(state >> 8) / f64::from(1_u32 << 24)
+        });
+        twelve.sum::<f64>() - 6.0
+    }
+}
+
+/// Two items for an axis, and none of them strong: the steps of the usual search do not come to rest here.
+#[test]
+fn a_weak_model_gets_its_answer_from_the_slower_search() {
+    if !has_r() {
+        return;
+    }
+    let mut normal = normal_from(17);
+    let rows: Vec<Vec<f64>> = (0..200)
+        .map(|_| {
+            let shared = normal();
+            let mut row = Vec::new();
+            for items in [2, 2, 3] {
+                let axis = 0.65 * shared + 0.76 * normal();
+                for _ in 0..items {
+                    row.push(((3.0 + 0.5 * axis + 0.87 * normal()) * 100.0).round() / 100.0);
+                }
+            }
+            row
+        })
+        .collect();
+    let data = csv(&["a", "b", "c", "d", "e", "f", "g"], rows.into_iter());
+    let model = json!({ "constructs": [{ "name": "A", "items": ["V1", "V2"] }, { "name": "B", "items": ["V3", "V4"] },
+        { "name": "C", "items": ["V5", "V6", "V7"] }], "paths": [] });
+    let result = run(&data, json!({ "analysis": "sem", "structure": model }));
+    // lavaan finds the same from five different starts and searches.
+    let near = |found: Option<f64>, wanted: f64, by: f64| {
+        assert!((found.unwrap() - wanted).abs() < by, "{found:?} {wanted}");
+    };
+    near(cell(&result, "sem_test", "model", "chi2"), 10.01416, 1e-5);
+    near(cell(&result, "sem_loadings", "V1", "beta"), 0.698, 1e-3);
+    near(cell(&result, "sem_loadings", "V2", "beta"), 0.291, 1e-3);
+    // The printout tells which search it was, and shows no rounds of the one that found nothing.
+    let printed = |id: &str| result.printout.iter().find(|t| t.id == id);
+    let settings = printed("sem_settings").unwrap();
+    assert!(settings.rows.iter().any(|row| row.label.key == "slowly"));
+    assert!(printed("sem_rounds").is_none());
+}
+
+/// One arrow between two axes says the same as letting them go together. So the table that asks whether the axes are
+/// apart has to show the arrow itself, also where the search from the first guess finds nothing for it.
+#[test]
+fn the_measures_alone_never_fit_worse_than_the_model() {
+    if !has_r() {
+        return;
+    }
+    let mut normal = normal_from(665);
+    let rows: Vec<Vec<f64>> = (0..30)
+        .map(|_| {
+            let shared = normal();
+            let axes = [
+                0.9 * shared + 0.44 * normal(),
+                0.9 * shared + 0.44 * normal(),
+            ];
+            let mut row = Vec::new();
+            for axis in axes {
+                for _ in 0..3 {
+                    row.push(((3.0 + 0.5 * axis + 0.87 * normal()) * 100.0).round() / 100.0);
+                }
+            }
+            row
+        })
+        .collect();
+    let data = csv(&["a", "b", "c", "d", "e", "f"], rows.into_iter());
+    let model = json!({ "constructs": [{ "name": "A", "items": ["V1", "V2", "V3"] }, { "name": "B", "items": ["V4", "V5", "V6"] }], "paths": [[0, 1]] });
+    let result = run(&data, json!({ "analysis": "sem", "structure": model }));
+    let arrow = cell(&result, "sem_paths", "L1|L2", "beta").unwrap();
+    let together = cell(&result, "fornell_larcker", "L2", "L1").expect("the table is there");
+    assert!(
+        (arrow - 0.446).abs() < 1e-3 && (arrow - together).abs() < 1e-6,
+        "{arrow} {together}"
+    );
+}
+
 #[test]
 fn a_question_that_was_copied_is_named() {
     if !has_r() {
