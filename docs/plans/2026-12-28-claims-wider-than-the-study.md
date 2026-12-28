@@ -23,7 +23,8 @@ The viva room asked its general questions only ("whom do they represent?", "does
 - While the thesis file is open, the viva room asks about such a sentence. It quotes it and shows the numbers of the result behind
   it: one question for each finding that sentences about a cause go beyond, and one for everybody. Without the file, it does so for
   what the person wrote below the results of the chapter.
-- When the text says that chance decided who came into which group, the sentence may speak of a cause. When the method says
+- When the abstract, the method or the results say that chance decided who came into which group, or the sentence itself does, it may
+  speak of a cause. When the method says
   "experiment" without saying how people came into the groups, and the result compares groups, the remark is "Could not be checked"
   and names what is missing.
 - When the test did not find enough evidence, the remark says so and does not advise "is related to". The same where the result has no
@@ -37,7 +38,7 @@ The viva room asked its general questions only ("whom do they represent?", "does
 
 1. **A cause beside a relationship.** As before: words of cause or of effect about two columns that only a correlation covers. Only a
    sentence that takes this very claim back ("it would be wrong to say that ...", "neither ... nor ... affects") no longer gets a
-   remark. Everything else that the version before marked is still marked, also where it was wrong to.
+   remark. Everything else that the version before marked is still marked in all sentences that we tried, also where it was wrong to.
 2. **A cause beside a model or a comparison.** Only the plain words of cause: causes, caused, leads to, led to, results in more,
    brings about, *because of, due to, thanks to, as a result of, responsible for, the reason for*; يسبب، سبب في، يؤدي إلى،
    *يقود إلى، يعود إلى، يرجع إلى، ينتج عن، ناتج عن، نتيجة لـ، بسبب، بفضل*. One of the two columns stands before the word and the
@@ -60,9 +61,9 @@ The words in italics came later, see "What changed after the first trial".
 - it repeats a hypothesis of the chapter in the same words, or names it ("H1", "the hypothesis");
 - it speaks of the people who took part, of the sample or of the population of the study, or of one place such as "this
   university";
-- the text says that people of this study were assigned to the groups at random, by lot, with a coin or a card. Then no sentence
-  about a cause gets a remark, except about two columns that only a correlation covers. The app does not know which columns the
-  experiment is about. A sentence that wishes for random assignment, denies it, explains it, tells of another study, or speaks of
+- the abstract, the method, the results or the sentence itself say that people of this study were assigned to the groups at random, by
+  lot, with a coin or a card. Then no sentence about a cause gets a remark, except about two columns that only a correlation covers.
+  The app does not know which columns the experiment is about. A sentence that wishes for random assignment, denies it, explains it, tells of another study, or speaks of
   questionnaires, residuals, a split of the data or a random sample does not count;
 - a map of causes, a recipe analysis or a must-have analysis covers the two columns, because there the person or the method speaks of
   causes;
@@ -91,8 +92,10 @@ The words in italics came later, see "What changed after the first trial".
   semicolon, a colon, a comma with "and", "but" or "which", and in Arabic at a comma with "و".
 - Right sentences of these kinds can still get a remark: what the people who were asked or another author said, when it is told in words
   that the list does not know; a possible explanation in such words; a step of the work ("because of the skewed distribution");
-  "all" people of a place or a list that the app does not take for the study's own.
-- Random assignment in words that the list does not know. Then the remark says that the app did not find it in the text.
+  "all" people of a place or a list that the app does not take for the study's own; and a column whose name is also an ordinary word
+  ("the second test led to the same result for ease").
+- Random assignment in words that the list does not know, or told only in the discussion. Then the remark says that the app did not
+  find it in the method.
 - Texts of the assistant, comments of the supervisor and text outside the parts above.
 
 ### How many false alarms are acceptable
@@ -141,7 +144,7 @@ understand every way of writing.
 
 ### What the review found
 
-Somebody who had not written the rules read them and then wrote sentences against them, twice.
+Somebody who had not written the rules read them and then wrote sentences against them, three times.
 
 - **First look.** In 139 ordinary right sentences about 30 kinds of result, 3 got a remark, one of which the version before gives too.
   But 10 of 16 long Arabic sentences with several clauses did, and 17 of 18 methods that describe random assignment in other words
@@ -152,11 +155,15 @@ Somebody who had not written the rules read them and then wrote sentences agains
   remarks of the version before were lost, because the words that take a claim back counted anywhere in the sentence. And two texts
   spoke of a relationship that the test had not found.
 
-These four are repaired. Whether chance decided the groups is now read from a statement about people of this study: 198 sentences were
-tried, 95 that say so and 103 that do not, and all are read rightly. Of these, 51 were new when the rules were already written, and 43
-of the 51 were right at the first run. Beside a correlation, all of the 39 remarks that the version before gave on 269 sentences are
-still given, except on 9 sentences that take the claim back. The two sets above give the same numbers as before: 1 of 150 and none of
-150 right sentences, 28 of 90 and 21 of 90 wide ones.
+- **Third look.** Of the same 142 right sentences, 140 were quiet. Three things were left: "وزع الباحث الاستبانة عشوائيًا" (handing out a
+  questionnaire) was taken for random assignment; a change of everybody was taken for a difference between the groups; and general
+  sentences about experiments in the discussion still silenced the remarks.
+
+All of these are repaired. Whether chance decided the groups is now read from a statement about people of this study, and only where the
+study says what it did. We tried 232 sentences, 105 that say so and 127 that do not, and all are read rightly now; 51 of them were new
+when the rules were written, and 43 of the 51 were right at the first run. Beside a correlation, the version before gives 44 remarks on
+274 sentences. They are all still given, except on 9 sentences that take the claim back. The two sets above give the same numbers as
+before: 1 of 150 and none of 150 right sentences, 28 of 90 and 21 of 90 wide ones.
 
 Each rule was also switched off once. Those that no test noticed got a test or were taken out.
 

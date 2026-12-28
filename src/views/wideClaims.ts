@@ -130,7 +130,8 @@ function pairsOf(item: AnalysisItem, findings: Finding[]): Pair[] {
     return usual === "groups" ? "model" : usual;
   };
   return findings.flatMap(({ key, names, clear, withheld }) => {
-    if (r.analysis === "mixed_design" && !key.startsWith("effect:")) return [];
+    // That everybody changed says nothing about the groups.
+    if (r.analysis === "mixed_design" && (!key.startsWith("effect:") || key === "effect:times")) return [];
     const columns = [...new Set((ROUTE.test(key) ? names.slice(0, key.split("|").length) : names).flatMap(column))];
     const all = columns.flatMap((a, i) => columns.slice(i + 1).map((b) => [a, b]));
     // The columns of a route follow one another. Elsewhere the others are joined to the outcome, or to the column of the groups.
@@ -172,13 +173,13 @@ const NOT_CLAIMED = /(?<!\p{L})[وف]?(?:لا|لم|ليس|ليست|لن|قد|ر�
 const HAS_BEEN = /(?<!\p{L})[وف]?قد(?= [^يت\s])/gu;
 /** The claim itself is taken back: "It would be wrong to say that ease causes satisfaction". What stands before the word of cause. */
 const TAKEN_BACK = any(
-  "\\b(?:wrong|incorrect|mistaken|a mistake|premature|misleading|too far) to (?:say|claim|state|conclude|infer|assume|believe|think|argue|write)\\b[^.;:,]{0,80}$|\\bneither [^.;:,]{0,80}$",
-  "(?:خطا|غير (?:ال)?صحيح) (?:ان نقول |(?:ال)?(?:قول|ادعاء|زعم|استنتاج|اعتقاد) )?ب?ان [^.؛،]{0,80}$|(?<!\\p{L}|حتي )لو [^.؛،]{0,80}$",
+  "\\b(?:wrong|incorrect|mistaken|a mistake|premature|misleading|too far) to (?:say|claim|state|conclude|infer|assume|believe|think|argue|write)\\b(?!.*\\b(?:when|while|because|since|although)\\b)[^.;:,]{0,80}$|\\bneither [^.;:,]{0,80}$",
+  "(?:خطا|غير (?:ال)?صحيح) (?:ان نقول |(?:ال)?(?:قول|ادعاء|زعم|استنتاج|اعتقاد) )?ب?ان (?!.*(?:تجاهل|نسي|همل|نكر))[^.؛،]{0,80}$|(?<!\\p{L}|حتي )لو [^.؛،]{0,80}$",
 );
 /** The same for a sentence that begins with it and ends by taking it back: "To claim that ... goes beyond these data". */
 const TAKEN_BACK_LATER = any(
-  "^(?:to (?:say|claim|conclude|state)|saying|claiming|(?:any|the|a) claim) that\\b.*\\b(?:beyond|too far|wrong|incorrect|premature|(?:would|will) (?:need|require|take)|needs|requires)\\b",
-  "^[وف]?(?:ان )?(?:ال)?(?:قول|ادعاء|زعم|استنتاج|اثبات) ب?ان .*(?<!\\p{L})(?:[يت]تجاوز|[يت]حتاج|[يت]تطلب|[يت]ستلزم|خطا|غير)(?!\\p{L})",
+  "^(?:to (?:say|claim|conclude|state)|saying|claiming|(?:any|the|a) claim) that\\b[^.;,]*\\b(?:beyond|too far|wrong|incorrect|premature|(?:would|will) (?:need|require|take)|needs|requires)\\b",
+  "^[وف]?(?:ان )?(?:ال)?(?:قول|ادعاء|زعم|استنتاج|اثبات) ب?ان [^.؛،]*(?<!\\p{L})(?:[يت]تجاوز|[يت]حتاج|[يت]تطلب|[يت]ستلزم|خطا|غير)(?!\\p{L})",
 );
 /** Beside a model or groups, any word of denial or doubt is enough. */
 const DENIED = any(
@@ -340,12 +341,12 @@ const PERSON_AR = Object.values(KINDS).slice(0, 10).map(([, ar]) => ar).join("|"
 /** To put people into groups, and what stands right before or behind it when chance did it. "قسم" is also a department. */
 const PUT = new RegExp(
   "\\b(?:assigned|allocated|allotted|divided|split|placed|distributed|sorted|put|separated|formed|created|made|grouped|determined|decided|randomi[sz]ed)\\b" +
-    "|(?<!\\p{L})(?:[وفبل]?ت?(?:وزع|عين(?!ه|ات|تين)|خصص|حدد)\\p{L}{0,4}|(?<!(?:كل|في|من|الي|اي) )[وف]?ت?قسم(?:ت|وا|نا|هم|ناهم)?|[وفبل]?(?:ال|لل)?(?:توزيع|تقسيم|تعيين|تخصيص)(?:هم|هن|ها|نا)?)(?!\\p{L})",
+    "|(?<!\\p{L})(?:[وفبل]?ت?(?:وزع|عين(?!ه|ات|تين)|خصص|حدد)\\p{L}{0,4}|(?<!(?:كل|في|من|الي|اي) )[وف]?ت?قسم(?:ت|وا|نا|هم|ناهم)?|[وفبل]?(?:ال|لل)?(?:توزيع|تقسيم|تعيين|تخصيص|تحديد)(?:هم|هن|ها|نا)?)(?!\\p{L})",
   "gu",
 );
 const LOT_BEFORE = /\brandomly(?: and \p{L}+ly)?(?: then| re-?)? $|^(?:using|with|by|through) [^.;,]{0,40}\b(?:random|lottery|lots|coins?|dice)\b[^.;,]{0,30}, [^.;,]*$|(?<!\p{L})(?:عشوائي(?:ا|ه)?|(?:ال)?قرعه) (?:في |تم |جري )?$/u;
 const LOT_BEHIND = any(
-  "\\b(?:at random|randomly|by (?:lots?|chance|(?:a |the )?lottery|(?:a )?(?:coins?|dice|draw)|the toss|drawing|tossing|flipping|random)|(?:using|with|through|by means of) (?:a |an |the )?(?:lottery|coins?|dice|cards|draw|random (?!sampl|select)\\p{L}+|computer[\\p{L}-]* \\p{L}+)|in (?:a )?random (?:way|manner|fashion))\\b",
+  "\\b(?:at random|randomly|by (?:lots?|chance|(?:a |the )?lottery|(?:a )?(?:coins?|dice|draw)|the toss|drawing|tossing|flipping|(?:simple )?random)|(?:using|with|through|by means of) (?:a |an |the )?(?:tables? of |lists? of )?(?:lottery|coins?|dice|cards|draw|random (?!sampl|select)\\p{L}+|computer[\\p{L}-]* \\p{L}+)|in (?:a )?random (?:way|manner|fashion))\\b",
   // "عينة عشوائية" is a sample.
   "عشوائيا|(?<!(?:عين[هت]|مجموعه) (?:(?!ب|عن)\\p{L}+ )?(?:ال)?)عشوائي(?!ا)\\p{L}*|(?<!\\p{L})(?:ب|عبر )?(?:ال)?قرعه",
 );
@@ -365,7 +366,7 @@ const LOT_NAMED = any(
   "\\b(?:assignment|allocation|division)\\b[^.;,]{0,50}\\b(?:was|were) (?:\\p{L}+ )?(?:random(?:ly|i[sz]ed)?|at random|by (?:lot|chance))\\b",
   `\\b(?:${NAMED})\\b[^.;,]{0,60}\\b(?:(?:was|were|has been) (?:\\p{L}+ )?(?:used|done|made|carried out|applied|performed|conducted|employed|achieved|implemented)|ensured|guaranteed|made sure)\\b`,
   `\\b(?:we|this study|this research|this experiment|the study|the experiment|the researchers?|the authors?|design|trial|(?:this|it) was an?)\\b[^.;,]{0,60}\\b(?:used|uses|applied|employed|made|did|relied on|had|has|with|by|through|included)\\b[^.;,]{0,30}\\b(?:${NAMED})\\b`,
-  `\\b(?:thanks to|because of|due to|after|given|by|through) (?:the )?(?:${NAMED})\\b`,
+  `\\b(?:thanks to|because of|due to|after|given|by|through) (?:the )?(?:simple |block |stratified )?(?:${NAMED})\\b`,
   "\\b(?:this|our|the present|the current|we|was conducted|was carried out|was used|is|was an?)\\b[^.;,]{0,40}\\brandomi[sz]ed (?:controlled )?(?:trial|experiment|study|design)\\b|\\brandomi[sz]ed (?:controlled )?(?:trial|experiment|study|design) (?:was|with)\\b",
   `(?:استخدم|استخدام|اعتمد|اعتماد|اتبع|طبق|تم|جري|لجا|من خلال|عن طريق|بواسطه|بفضل|نظرا|بعد|حرص|راعي|ضمن|اسهم|ساعد)\\p{L}*[^.؛،]{0,40}?(?<!\\p{L})${NAMED_AR}`,
   `(?<!\\p{L})${NAMED_AR} (?:ل|لل|علي )?(?:ال)?(?:${PERSON_AR}|عين[هت]|افراد|مشارك|مجموع)`,
@@ -373,14 +374,16 @@ const LOT_NAMED = any(
 );
 /** People, or the groups they make. */
 const PEOPLE = any(`\\b(?:${PERSON}|participants?|respondents?|subjects|volunteers?|samples?|groups?|class(?:es)?|sections?|schools?|half|they|them|everyone|each)\\b`, `(?<!\\p{L})[وفبل]?(?:ال|ل)?(?:${PERSON_AR}|مدرسه|مدارس|عين[هت]|مشارك\\p{L}*|مبحوث\\p{L}*|مجموع\\p{L}*|شعب\\p{L}*|فصل\\p{L}*|فصول|صفوف|صفين)(?!\\p{L})`);
-const GROUPS = any("\\b(?:groups?|conditions?|classes|(?:a|one|either) class|methods?|training|teaching|treatments?|control|arms?|courses?)\\b", "مجموعتين|مجموعتان|المجموعتي|مجموعات|مجموعه تجريبي|مجموعه ضابط|شعبتين|شعبتان|شعب|فصلين|صفين|تجريبي|ضابطه|احداهما");
+const GROUPS = any("\\b(?:groups?|conditions?|classes|(?:a|one|either) class|methods?|training|teaching|treatments?|control|arms?|courses?)\\b", "مجموعتين|مجموعتان|مجموعتي|مجموعات|مجموعه تجريبي|مجموعه ضابط|شعبتين|شعبتان|شعب|فصلين|صفين|تجريبي|ضابطه|احداهما|(?:طريقت|برنامج|معالجت|حالت|ظرف)ين?(?!\\p{L})");
 /** What can be handed out or split by chance and is nobody: papers, numbers, a half of the answers for a second analysis. */
 const PAPERS = "questionnaires?|surveys?|instruments?|tools?|forms?|items?|questions?|tasks?|texts?|versions?|residuals?|errors?|values?|answers?|data|points?|scores?|folds?";
 const NOBODY = any(
   `\\b(?:${PAPERS})(?: (?!and\\b|who\\b)\\p{L}+){0,4}? (?:was|were|is|are|been)(?: \\p{L}+){0,2} $`,
   "(?<!\\p{L})(?:ال)?(?:استبان\\p{L}*|استمار\\p{L}*|بواقي|بيانات|اخطاء|قيم) (?:تم |جري )?$",
 );
-const NOBODY_BEHIND = any(`^ (?:(?:the|these|our|all|\\d+) ){0,2}(?:\\p{L}+ )?(?:${PAPERS})\\b`, "^ (?:(?:هذه|كل|جميع|\\d+) )?(?:ال|لل)?(?:استبان|استمار|ادا[هت]|ادوات|مقياس|مقاييس|اسئله|فقرات|بيانات|قيم|بواقي|اخطاء|اوراق|نسخ|نماذج|درجات)");
+const NOBODY_BEHIND = any(`^ (?:(?:the|these|our|all|\\d+) ){0,2}(?:\\p{L}+ )?(?:${PAPERS})\\b`, "^(?: (?:(?:ال)?باحث\\p{L}*|فريق (?:ال)?بحث|هذه|كل|جميع|نسخ|رابط|\\d+)){0,3} (?:ال|لل)?(?:استبان|استمار|ادا[هت]|ادوات|مقياس|مقاييس|اسئله|فقرات|بيانات|قيم|بواقي|اخطاء|اوراق|نسخ|نماذج|درجات)");
+/** "حددت العينة" and "تحديد حجم العينة" are about the sample. */
+const SETS_SAMPLE = /^(?: (?:ال)?باحث\p{L}*)?(?: (?:حجم|افراد|عدد))? (?:ال)?عين[هت]/u;
 const SPLIT_DATA = any("\\b(?:training|test|validation|calibration) (?:sets?|samples?|parts?|data)\\b|\\bhalves\\b|\\bfactor anal\\p{L}+|\\bcross-?validat\\p{L}+|\\bfolds?\\b|\\bsubsamples?\\b", "تحليل عاملي|التحليل العاملي|نصفين");
 const SELECTED = any("\\b(?:sampl|select|chos|drawn)\\p{L}*", "(?<!\\p{L})(?:و|ف|ثم )?(?:تم )?(?:اختي|سحب|انتق)\\p{L}*");
 /** Denied, wished for or only thought of, right before it: "Students could not be randomly assigned". */
@@ -391,8 +394,8 @@ const ONLY_THOUGHT = any(
 );
 /** Beside the name of it, these count in the whole clause: "Experiments with random assignment are needed". */
 const NOT_THERE = any(
-  "\\b(?:not|no|never|without|cannot|impossible|unable|need(?:s|ed)?|requir\\p{L}*|lack\\p{L}*|absence|absent|missing|only|instead of|rather than|quasi|difficult|if|unless|whether|should|would|could|might|may|future|later|recommend\\p{L}*|ideal(?:ly)?|studies|experiments|trials)\\b|n't\\b",
-  word("لا|لم|لن|ليس|ليست|غير|عدم|دون|بدون|تعذر|[يت]تعذر|صعوبه|صعب|(?:ال)?غياب|نقص|[يت]فتقر|افتقار|[يت]حتاج|[يت]تطلب|[يت]لزم|[يت]ستلزم|ينبغي|يجب|[ينت]وصي|(?:ال)?مستقبلي?\\p{L}*|لو|اذا|الا|شبه|بدلا?|(?:ال)?(?:بواقي|قيم|بيانات|اخطاء|استبان\\p{L}*|فقرات|درجات)|لل(?:بواقي|قيم|بيانات|اخطاء|استبان\\p{L}*|فقرات|درجات)", "وفبل"),
+  "\\b(?:not|no|never|without|cannot|impossible|unable|need(?:s|ed)?|requir\\p{L}*|lack\\p{L}*|absence|absent|missing|only|instead of|rather than|quasi|difficult|if|unless|whether|should|would|could|might|may|future|later|recommend\\p{L}*|ideal(?:ly)?|studies|experiments|trials|usually|gives?|causality|evidence|(?:is|are) the)\\b|n't\\b",
+  word("لا|لم|لن|ليس|ليست|غير|عدم|دون|بدون|[يت]عد (?:ال)?(?:توزيع|تعيين|تقسيم|تخصيص)|اساس|شرط|(?:ال)?تجارب|مزايا|تعذر|[يت]تعذر|صعوبه|صعب|(?:ال)?غياب|نقص|[يت]فتقر|افتقار|[يت]حتاج|[يت]تطلب|[يت]لزم|[يت]ستلزم|ينبغي|يجب|[ينت]وصي|(?:ال)?مستقبلي?\\p{L}*|لو|اذا|الا|شبه|بدلا?|(?:ال)?(?:بواقي|قيم|بيانات|اخطاء|استبان\\p{L}*|فقرات|درجات)|لل(?:بواقي|قيم|بيانات|اخطاء|استبان\\p{L}*|فقرات|درجات)", "وفبل"),
 );
 /** Another study: "In an earlier experiment", "Smith (2019) assigned". */
 const OF_OTHERS = any(
@@ -400,7 +403,7 @@ const OF_OTHERS = any(
   "(?:دراس(?:ه|ات)|تجربه|تجارب|بحوث|ابحاث) (?:ال)?(?:سابقه|اخري|استطلاعيه)|(?<!\\p{L})في (?:دراسته|دراستها|دراستهم|بحثه|بحثها)(?!\\p{L})",
 );
 /** How it is done in general: "In a true experiment, people are randomly assigned". */
-const IN_GENERAL = /\bin (?:an?|true|real)(?: (?:true|real|ideal|good))? experiments?\b.*\b(?:are|is) (?:\p{L}+ly )?$|(?<!\p{L})في (?:ال)?(?:تجربه|تجارب) (?:ال)?حقيقيه/u;
+const IN_GENERAL = /\bin (?:an? |true |real )?(?:(?:true|real|ideal|good) )?experiments?\b.*\b(?:are|is) (?:\p{L}+ly )?$|(?<!\p{L})(?:مزايا|شروط|اساس) [^.؛]*$|(?<!\p{L})[يت]عد $|(?<!\p{L})في (?:ال)?(?:تجربه|تجارب) (?:ال)?حقيقيه/u;
 const NAME_AND_YEAR = /(?<!(?:year|term|semester|عام|العام|سنه|الدراسي|الجامعي) )(?<=\p{L}\.? ?)\((?:19|20)\d\d[a-z]?\)/u;
 const AS_OTHERS_DID = /\b(?:following|according to|based on|as in|as suggested by)\b|(?<!\p{L})(?:وفقا|تبعا|استنادا|كما|حسب)(?!\p{L})/u;
 const AN_EXPERIMENT = any("(?<!\\bpilot )\\bexperiment(?:al|s)?\\b|\\b(?:control|treatment|intervention) groups?\\b", word("(?:ال)?تجريبي(?:ه|تين)?|(?:ال)?ضابطه", "وفبل"));
@@ -423,7 +426,7 @@ function assignedByLot(said: Said): boolean {
     const before = read.slice(0, m.index);
     const behind = read.slice(m.index + m[0].length).split(/[.;؛]/)[0].slice(0, 120);
     // "Chosen at random and divided by age": there the word belongs to the choice.
-    const atOnce = (LOT_BEFORE.test(before) && !/^[وف](?!زع)/.test(m[0])) || (m[0].startsWith("random") && /^ (?:in|into|to) /.test(behind));
+    const atOnce = (LOT_BEFORE.test(before) && !/^[وف](?!زع)/.test(m[0])) || (m[0].startsWith("random") && /^(?: \d+:\d+)? (?:in|into|to) /.test(behind));
     if (!atOnce) {
       const between = behind.slice(0, LOT_BEHIND.exec(behind)?.index ?? behind.length);
       // "Divided by their class, and then 20 were selected at random" is about a sample.
@@ -432,17 +435,18 @@ function assignedByLot(said: Said): boolean {
     }
     // Of "students who filled in the questionnaire", the students are meant.
     const subject = before.replace(/\bwho (?:\p{L}+ ){1,8}?(?=(?:was|were|had) )/gu, "");
-    if (!NOBODY.test(subject) && !NOBODY_BEHIND.test(behind) && !denied(m.index) && (GROUPS.test(read) || /assigned|allocated|^random|[\u0600-\u06ff]/.test(m[0]))) return true;
+    if (!NOBODY.test(subject) && !NOBODY_BEHIND.test(behind) && !(/حد/.test(m[0]) && SETS_SAMPLE.test(behind)) && !denied(m.index) && (GROUPS.test(read) || /assigned|allocated|^random/.test(m[0]))) return true;
   }
   const decided = LOT_DECIDED.exec(read);
   if (decided && GROUPS.test(read) && !denied(decided.index)) return true;
   return read.split(/[;؛:,،]| (?:who|which|that) /).some((clause) => LOT_NAMED.test(clause) && !NOT_THERE.test(clause));
 }
 
-/** What the text says: that chance decided the groups, that there was an experiment without saying how, or neither. */
+/** What the abstract, the method and the results say: that chance decided the groups, that there was an experiment without saying how, or neither. */
 export function trialIn(sentences: Said[]): "random" | "unclear" | null {
-  if (sentences.some((s) => s.role !== "elsewhere" && s.read.length <= LONGEST && assignedByLot(s))) return "random";
-  const method = sentences.filter((s) => ["abstract", "method", "results"].includes(s.role) && !isCited(s.read) && !PLANNED.test(s.read));
+  const own = sentences.filter((s) => ["abstract", "method", "results"].includes(s.role));
+  if (own.some((s) => s.read.length <= LONGEST && assignedByLot(s))) return "random";
+  const method = own.filter((s) => !isCited(s.read) && !PLANNED.test(s.read));
   if (method.some((s) => NOT_BY_LOT.test(s.read) && (AN_EXPERIMENT.test(s.read) || (BY_LOT.test(s.read) && GROUPS.test(s.read))))) return null;
   return method.some((s) => AN_EXPERIMENT.test(s.read)) ? "unclear" : null;
 }
@@ -631,7 +635,8 @@ export function wideClaims(sentences: Said[], lines: PlanLine[], chapter: Chapte
     const causes = causesIn(text);
     if (causes.length === 0 || [NOT_CLAIMED, DENIED, OF_THE_MODEL, OF_THE_CALCULATION].some((words) => words.test(text.replace(HAS_BEEN, " ")))) return null;
     const ofGroups = !DIFFERENCE_DUE.test(text);
-    for (const pair of trial === "random" ? only : [...ranked, ...only]) {
+    // "Because they were randomly assigned, the new teaching led to higher scores" says it in the claim itself.
+    for (const pair of trial === "random" || assignedByLot(said) ? only : [...ranked, ...only]) {
       const cause = pair.link === "groups" && !ofGroups ? undefined : causes.find((c) => joins(c, pair.names, namedIn));
       if (cause) return claim(pair, cause.at / text.length, trial === "unclear" && pair.link === "groups" && pair.clear !== false);
     }

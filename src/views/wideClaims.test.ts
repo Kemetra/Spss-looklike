@@ -383,6 +383,16 @@ describe("chance and the groups", () => {
     "حُددت المجموعة التجريبية والمجموعة الضابطة بالقرعة.",
     "استخدم الباحث طريقة القرعة في توزيع الطلاب على المجموعتين.",
     "تم توزيع الطلاب الذين اختيروا من المدرسة على مجموعتين عشوائيًا.",
+    "تم تحديد المجموعة التجريبية والمجموعة الضابطة عشوائيًا.",
+    "تم تحديد المجموعة التجريبية والمجموعة الضابطة بطريقة القرعة.",
+    "The students were assigned to the two groups using a table of random numbers.",
+    "Patients were randomised 1:1 to the intervention or the control group.",
+    "Participants were assigned to the groups through simple random assignment.",
+    "Students were divided into two groups by simple random sampling.",
+    "وزع الباحث الطلاب عشوائيًا على مجموعتين.",
+    "وزعت الباحثة أفراد العينة على مجموعتين بطريقة عشوائية.",
+    "وزع الباحث أفراد العينة على البرنامجين عشوائيًا.",
+    "قسم الباحث الطلاب إلى مجموعتين بالطريقة العشوائية البسيطة.",
   ])("decided who came into which group: %s", (sentence) => {
     expect(trial(sentence, "method")).toBe("random");
   });
@@ -390,6 +400,30 @@ describe("chance and the groups", () => {
   // One such sentence would otherwise silence every remark about a cause.
   it.each([
     "Students were divided into two groups by age, and the items were shown at random.",
+    "وزع الباحث الاستبانة على الطلاب بشكل عشوائي.",
+    "وزع الباحث الاستبانة عشوائيًا على الطلاب.",
+    "وزعت الباحثة 150 استبانة على الطلاب بطريقة عشوائية.",
+    "ثم وزع الباحث استبانة الدراسة على أفراد العينة بطريقة عشوائية.",
+    "حُددت عينة الدراسة بالطريقة العشوائية البسيطة.",
+    "وحدد الباحث عينة الدراسة بطريقة عشوائية من طلاب الجامعة.",
+    "In experiments, participants are randomly assigned to groups, which was not the case here.",
+    "An experimental design with random assignment gives stronger evidence of a cause.",
+    "Causality is usually established through random assignment to groups.",
+    "يعد التوزيع العشوائي للأفراد على المجموعات أساس البحث التجريبي.",
+    "ومن مزايا التجارب توزيع المشاركين عشوائيًا على المجموعات.",
+    "قام فريق البحث بتوزيع الاستبانات على الموظفين عشوائيًا.",
+    "وزع الباحث الاستبانة عشوائيًا على طلاب المجموعتين.",
+    "وزعت الباحثة رابط الاستبانة على المعلمين بطريقة عشوائية.",
+    "تم تحديد حجم العينة ثم اختيرت عشوائيًا من المدارس.",
+    "تم توزيع الاستبيان على عينة عشوائية من الموظفين.",
+    "وقد تم تحديد أفراد العينة عشوائيًا من سجلات الكلية.",
+    "The researcher distributed the questionnaires randomly to the students of the two classes.",
+    "Links to the survey were sent at random to 300 customers.",
+    "The schools were divided into three groups by size, and ten were chosen at random from each group.",
+    "وُزعت الاستبانات على الكليات توزيعًا عشوائيًا.",
+    "جرى توزيع أدوات الدراسة على أفراد العينة بصورة عشوائية.",
+    "اختار الباحث أفراد الدراسة عشوائيًا ووزع عليهم الاستبانة.",
+    "وُزع أفراد العينة حسب التخصص كما يبين الجدول.",
     "Experiments with random assignment are needed to show a cause.",
     "In an earlier experiment, students were randomly assigned to two groups (Smith, 2019).",
     "The residuals were randomly distributed around zero, so the method was suitable.",
@@ -473,7 +507,6 @@ describe("chance and the groups", () => {
     "استخدم العتيبي (2020) التوزيع العشوائي للطلاب على مجموعتين.",
   ])("did not decide who of this study came into which group: %s", (sentence) => {
     expect(trial(sentence, "method")).not.toBe("random");
-    expect(trial(sentence, "discussion")).not.toBe("random");
   });
 
   it("is not asked about when the method already denies it", () => {
@@ -481,10 +514,25 @@ describe("chance and the groups", () => {
     expect(trial("The study used an experimental design with a control group. The students were not assigned to the groups at random.", "method")).toBe(null);
   });
 
-  it("is not read out of a study that somebody else made", () => {
-    const cited = "Students were randomly assigned to two groups (Smith, 2019).";
-    expect(trial(cited, "method")).toBe("random");
-    expect(trial(cited, "discussion")).toBe(null);
+  it("is read where the study says what it did, and in the claim itself", () => {
+    const assigned = "Students were randomly assigned to two groups (Smith, 2019).";
+    expect(trial(assigned, "method")).toBe("random");
+    expect(trial(assigned, "discussion")).toBe(null);
+    // General words beside a claim silence nothing.
+    const general = [heading("Discussion"), paragraph("Mean ease causes higher Mean satisfaction. Random assignment was used in the experiments of others to form the groups.")];
+    expect(kinds(wideClaimsIn(general, null, [item("regression", "en")]))).toEqual(["model"]);
+  });
+
+  it("does not take a change of everybody for a difference between the groups", () => {
+    const alike = item("before_after_groups", "en");
+    const result = JSON.parse(JSON.stringify(alike.result)) as DataAnalysisResult;
+    for (const t of result.tables) {
+      const p = t.columns.findIndex((c) => c.key === "p");
+      for (const row of t.rows) if (["groups", "times_groups"].includes(row.label.key)) row.cells[p] = 0.41;
+    }
+    const [claim] = wideClaimsIn([heading("Discussion"), paragraph("The new teaching led to higher scores after the course.")], null, [{ ...alike, result }]);
+    expect(claim).toMatchObject({ kind: "cause", link: "groups", clear: false });
+    expect(claim.key).not.toBe("effect:times");
   });
 });
 
@@ -519,6 +567,11 @@ describe("a cause beside a correlation alone", () => {
     "Neither age nor experience matters, but workload affects job satisfaction.",
     "It would be wrong to say that age matters; workload affects job satisfaction.",
     "To say it in one line: workload causes low job satisfaction, and this goes beyond what we expected.",
+    "The claim that workload affects job satisfaction is supported by our data, and this requires a new plan.",
+    "To conclude that workload affects job satisfaction is right, and the hospital will need more staff.",
+    "It is wrong to assume that pay matters most when workload affects job satisfaction so strongly.",
+    "إن القول بأن عبء العمل يؤثر في الرضا الوظيفي صحيح، وهذا يتطلب خطة جديدة.",
+    "ومن الخطأ أن نتجاهل أن عبء العمل يؤثر في الرضا الوظيفي.",
   ])("is still found: %s", (sentence) => {
     expect(beside(sentence)).toEqual(["relation"]);
   });

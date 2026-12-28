@@ -39,7 +39,7 @@ const en = {
     ({
       relation: `The result shows only a relationship between ${names}. It does not show that one causes the other.`,
       model: `The result shows how ${names} go together. Which of them changes the other is an assumption of the model, and not something that it finds out.`,
-      groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the app did not find that in the text.`,
+      groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the app did not find that in the method.`,
     }) as Record<Link, string>,
   causeTodo: "Write “is related to”, or say that it is only possible.",
   causeNotFound: (names: string) =>
@@ -99,7 +99,7 @@ const ar: typeof en = {
   cause: (names) => ({
     relation: `النتيجة تُظهر علاقة فقط بين ${names}، ولا تُظهر أن أحدهما سبب للآخر.`,
     model: `النتيجة تُظهر أن ${names} يتغيران معًا. أما أيهما يغيّر الآخر فهو افتراض في النموذج، وليس شيئًا يكتشفه.`,
-    groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، ولم نجد ذلك في النص.`,
+    groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، ولم نجد ذلك في المنهج.`,
   }),
   causeTodo: "اكتب «يرتبط بـ»، أو وضّح أن السبب احتمال فقط.",
   causeNotFound: (names) => ({
