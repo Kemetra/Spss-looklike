@@ -3,7 +3,6 @@ import type { Chapter } from "./chapter";
 import { findingsOf, mentioned, mentions, type Finding } from "./findings";
 import { levelsOf, placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { numberOf } from "./repeat";
 import { NEEDS } from "./studyDesign";
 import { isCited, readSentences, spelled, type Said } from "./thesisSentences";
 import { hypothesisOf, numberingOf } from "./thesisVerdicts";
@@ -117,12 +116,11 @@ function clearInTables(item: AnalysisItem, pair: string[]): boolean | null {
 
 /**
  * The columns that chance filled and that a finding names only by an answer: in a regression, "Usual" for the way of teaching.
- * The result does not keep the name of such a column, but its request does.
+ * The key of the finding still says which column it is.
  */
-function formedIn({ made, result }: AnalysisItem, key: string): string[] {
-  const here = result.preparation.chance?.here ?? [];
-  const names = made && here.length > 0 ? [...key.matchAll(/(?<![^:|])([A-Z]\d+)=/g)].map(([, column]) => made.work.columns[Number(numberOf(column)) - 1]) : [];
-  return names.filter((n) => here.includes(n));
+function formedIn({ result }: AnalysisItem, key: string): string[] {
+  const { keys = {} } = result.preparation.chance ?? {};
+  return key.split(/[:|]/).flatMap((part) => keys[part.split("=")[0]] ?? []);
 }
 
 function pairsOf(item: AnalysisItem, findings: Finding[]): Pair[] {

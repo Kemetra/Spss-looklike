@@ -23,7 +23,11 @@ const text = (work: SavedSession) => {
 function calledIn({ outcome, group, second, model, structure, tables }: DataAnalysisResult, { request }: Made): Map<string, string> {
   const names = new Map<string, string>();
   const put = (key?: string | null, name?: string | null) => void (key && name && names.set(key, name));
-  for (const { label } of tables.flatMap((t) => t.rows)) if (label.names.length === 1) put(label.key, label.names[0]);
+  for (const { label } of tables.flatMap((t) => t.rows)) {
+    // "step2|V5|V5=2" has the names of the column and of its answer.
+    const parts = label.key.split("|").filter((part) => /^[A-Z]\d/.test(part));
+    if (parts.length === label.names.length) parts.forEach((part, i) => put(part, label.names[i]));
+  }
   request.structure?.constructs.forEach((c, i) => c.items.forEach((key, j) => put(key, structure?.constructs[i]?.items[j])));
   request.model?.mediators.forEach((key, i) => put(key, model?.mediators[i]));
   put(request.model?.focal, model?.focal);
@@ -52,8 +56,9 @@ function chanceIn(result: DataAnalysisResult, made: Made, now: SavedSession): Ch
   if (groups && asked.some((key) => nameOf(made.work, key) && !now.columns.includes(nameOf(made.work, key)))) return null;
   const called = calledIn(result, made);
   const isOne = (key: string) => groups?.includes(nameOf(made.work, key)) ?? false;
+  const keys = Object.fromEntries(asked.filter(isOne).map((key) => [key, called.get(key) ?? nameOf(made.work, key)]));
   const constructs = made.request.structure?.constructs.filter((c) => c.items.every(isOne)).map((c) => c.name) ?? [];
-  return { decided: chance.decided, groups, here: [...new Set([...asked.filter(isOne).map((key) => called.get(key) ?? nameOf(made.work, key)), ...constructs])] };
+  return { decided: chance.decided, groups, here: [...new Set([...Object.values(keys), ...constructs])], keys };
 }
 
 /**

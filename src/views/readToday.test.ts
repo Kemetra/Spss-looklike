@@ -114,12 +114,12 @@ describe("a result from before the person said how the answers were collected", 
     const lots: Chance = { decided: true, groups: ["V1"] };
     const said = (s: Step) => s.result.preparation.chance;
     expect(said(by())).toBeUndefined();
-    expect(said(by({ decided: false, groups: null }))).toEqual({ decided: false, groups: null, here: [] });
-    expect(said(by({ decided: true, groups: null }))).toEqual({ decided: true, groups: null, here: [] });
-    expect(said(by(lots))).toEqual({ decided: true, groups: ["Gender"], here: ["Gender"] });
+    expect(said(by({ decided: false, groups: null }))).toEqual({ decided: false, groups: null, here: [], keys: {} });
+    expect(said(by({ decided: true, groups: null }))).toEqual({ decided: true, groups: null, here: [], keys: {} });
+    expect(said(by(lots))).toEqual({ decided: true, groups: ["Gender"], here: ["Gender"], keys: { V1: "Gender" } });
     // The answer names columns of the file, and a result can use another form of one, or none of them.
     expect(said(by(lots, undefined, { group: "C1" }))?.here).toEqual(["Gender"]);
-    expect(said(by(lots, undefined, { group: "V2" }))).toEqual({ decided: true, groups: ["Gender"], here: [] });
+    expect(said(by(lots, undefined, { group: "V2" }))).toMatchObject({ decided: true, groups: ["Gender"], here: [] });
     // The numbers and the notes are those of the engine, also where the rows were said before.
     const before = welch(work(PAIRS), ["rows_not_apart"]);
     const read = readToday(before, work({ ...PAIRS, chance: lots }, ALL));
@@ -143,11 +143,26 @@ describe("a result from before the person said how the answers were collected", 
     expect(lots({ decided: true, groups: ["V1"] }, ["Branch", "Satisfaction"])).toBeUndefined();
     expect(lots(both, ["Gender", "Branch", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
     // A column that came to the file later is not one of this result.
-    expect(lots({ decided: true, groups: ["V4"] }, ["Gender", "Branch", "Satisfaction", "Course"])).toEqual({ decided: true, groups: ["Course"], here: [] });
+    expect(lots({ decided: true, groups: ["V4"] }, ["Gender", "Branch", "Satisfaction", "Course"])).toMatchObject({ decided: true, groups: ["Course"], here: [] });
     // A column that this result does not use can go, and without names there is nothing to compare.
     expect(lots(first, ["Gender", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
-    expect(lots({ decided: true, groups: null }, ["Sex", "Satisfaction"])).toEqual({ decided: true, groups: null, here: [] });
+    expect(lots({ decided: true, groups: null }, ["Sex", "Satisfaction"])).toMatchObject({ decided: true, groups: null, here: [] });
     expect(lots({ decided: false, groups: null }, ["Sex", "Satisfaction"])).toMatchObject({ decided: false });
+  });
+
+  it("takes the name of the column from a row that names its answer too, also with two people in one row", () => {
+    const lots: Design = { rows: "pairs", unit: "V2", chance: { decided: true, groups: ["V1"] } };
+    const table = (key: string, ...names: string[]) => ({ ...results.welch.tables[0], rows: [{ label: { key, names }, cells: [] }] });
+    const said = (group: string, ...tables: ReturnType<typeof table>[]) => {
+      const one = step("logistic", { variables: [group] });
+      return readToday({ ...one, result: { ...one.result, tables } } as Step, work(lots, ALL)).result.preparation.chance;
+    };
+    expect(said("V1a", table("V1a|V1a=2", "Gender (first)", "man"))).toMatchObject({ here: ["Gender (first)"], keys: { V1a: "Gender (first)" } });
+    expect(said("V1", table("step2|V1|V1=2", "Are you a man or a woman?", "man"))).toMatchObject({ here: ["Are you a man or a woman?"] });
+    // One name for two columns together is the name of neither.
+    expect(said("V1", table("V1|V3", "Both together"))).toMatchObject({ here: ["Gender"] });
+    // Where the result has only the answer, the column goes by its name in the file.
+    expect(said("V1a", table("V1a=2", "man"))).toMatchObject({ here: ["Gender"], keys: { V1a: "Gender" } });
   });
 
   it("is not taken from a damaged file", () => {
@@ -168,7 +183,7 @@ describe("a result from before the person said how the answers were collected", 
     const now = work({ rows: "apart", unit: null, chance: { decided: true, groups: ["V2"] } }, undefined, { columns: ["Branch", "Gender", "Satisfaction"] });
     const old = welch();
     const read = readToday({ ...old, result: { ...old.result, group: "Are you a man or a woman?" } } as Step, now);
-    expect(read.result.preparation.chance).toEqual({ decided: true, groups: ["Gender"], here: ["Are you a man or a woman?"] });
+    expect(read.result.preparation.chance).toEqual({ decided: true, groups: ["Gender"], here: ["Are you a man or a woman?"], keys: { V1: "Are you a man or a woman?" } });
   });
 
   it("knows a column whose question is its name in the result, as in a file of SPSS", () => {

@@ -202,7 +202,8 @@ question [how the answers were collected](2026-12-27-how-answers-were-collected.
 **Limits.** The app takes the person's word. It does not know whether chance was used well, whether people left one group more than the
 other, or whether whole classes were assigned. For classes, the answer "people inside places" gives its own warnings. A
 column that the person made outside the app from the column of the groups has to be named too. A regression and "People inside places" name a column with two answers
-only by one of them. The check knows such a column when it is named here, by its short name in a file of SPSS, and not otherwise. The assistant is told the answer only as the examiner, with the
+only by one of them. The check knows such a column when it is named here, and not otherwise. It looks for the name that another table of
+the result gives it, or else for its name in the file, which is the short one in a file of SPSS. The assistant is told the answer only as the examiner, with the
 points of the question that it asks, and nowhere else.
 
 ### How long it takes
