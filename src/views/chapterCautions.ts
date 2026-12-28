@@ -5,6 +5,7 @@ import { getLook, type Look } from "../look";
 import { decide, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
 import { testName, type Finding } from "./findings";
 import { buildReport } from "./analysisReport";
+import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { isCorrected, plannedInstead } from "./plannedMethods";
 
@@ -70,7 +71,8 @@ const WEAKENING = [
   ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "theory_small_groups"],
   ...["few_rows_per_predictor", "few_people", "few_in_answer", "few_events", "few_people_for_model", "small_model_group", "small_fair_group", "small_for_turn", "short_side", "few_studies"],
   ...["high_vif", "far_value", "many_left_out", "many_filled", "file_weight", "negative_variance", "constructs_not_apart", "axes_impossible_together", "loading_unknown", "narrow_links", "negative_loading", "no_brant", "no_intervals"],
-  ...["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart", "uneven_groups", "far_people"],
+  ...MODEL_DOUBTS,
+  ...["bent_pair", "groups_apart", "uneven_groups", "far_people"],
 ];
 
 /** Tables that test what an analysis takes for granted. What a report warns of because of them limits its answer. */
