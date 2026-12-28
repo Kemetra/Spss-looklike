@@ -19,7 +19,7 @@ const continueWith = vi.fn(async () => true);
 const pickPlace = vi.spyOn(client, "pickSaveFileDialog");
 
 function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession | null; offer?: SavedSession | null }) {
-  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), ...outputs } as unknown as Outputs;
+  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, screens: [], path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), ...outputs } as unknown as Outputs;
   const now = analysis.snapshot ?? null;
   const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), park: () => (now ? parked(o.shelf, now) : o.shelf), continueWith } as unknown as Analysis;
   return renderHook(() => useTheses({ outputs: o, analysis: a, blocked: false, onSwitched: () => {} }), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> }).result;
@@ -38,6 +38,14 @@ it("saves the work that still waits on the start page with the results", async (
   await act(() => t.current.saveElsewhere());
   expect(pickPlace.mock.lastCall?.[1]).toBe("/a.tsout");
   expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer, null, "chosen");
+});
+
+it("asks before a thesis goes that holds only a screen for a command of R", async () => {
+  const t = theses({ screens: [{ title: "Mine" }] as never }, {});
+  expect(t.current.hasWork).toBe(true);
+  await act(() => t.current.open("/b.tsout"));
+  expect([t.current.asking, openFrom.mock.calls.length]).toEqual([true, 0]);
+  expect(theses({}, {}).current.hasWork).toBe(false);
 });
 
 it("counts the preparation and the choices as changes, and looking at the same work as none", () => {
