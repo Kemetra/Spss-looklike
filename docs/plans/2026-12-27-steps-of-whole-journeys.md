@@ -89,9 +89,10 @@ First what can mislead, then what costs steps. All were seen in both languages, 
   begins and ends, when a 99 stands among them, or when the name is a whole question.
 - **7.** Where two people or two times stand in one row, the comparison offers the two halves of each axis: one press for two ticks.
 - **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
-- **9.** The notice names the missing file, and "Show where it is" opens the file window. Not repaired: whoever chooses another
-  file gets a warning, but that file has then taken the place of the missing one in the list of data files. "wrong" has one
-  data file and always chooses the right one, so it cannot show this. Whoever closes it stays where they were, with the notice.
+- **9.** The notice names the missing file, and "Show where it is" opens the file window. Whoever closes the window stays
+  where they were, with the notice. Not repaired: whoever chooses another file gets a warning, but that file has then taken
+  the place of the missing one in the list of data files. "wrong" has one data file and always chooses the right one, so it
+  cannot show this.
 - **10.** The box lies above the notices.
 
 | | Repair | What happens now | Where | How to see that it worked |
