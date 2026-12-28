@@ -198,7 +198,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const dataName = nameNow();
   const named = (result: DataAnalysisResult): DataAnalysisResult => (nameNow() ? { ...result, dataName: nameNow() } : result);
   /** The place of data that the person did not choose on this computer, and that would mean a sign-in to another one. */
-  const farPlace = (saved: SavedSession | null | undefined) => (saved?.source.type === "file" && isFar(saved.source) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
+  const farPlace = (saved: SavedSession | null | undefined, thesis = sink.current?.thesis) => (saved?.source.type === "file" && isFar(saved.source, thesis) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
 
   /** What is open goes to its place in the list before something else is opened, so nothing done in it is lost. */
   const park = () => {
@@ -779,11 +779,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
   };
 
-  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
-  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false) => {
+  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. `thesis`: the file that was opened a moment ago. */
+  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false, thesis?: string) => {
     wait(saved, id);
     // The page shows the place, and the person decides.
-    if (farPlace(saved)) return false;
+    if (farPlace(saved, thesis)) return false;
     return opening(() => resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) }), stay);
   };
 

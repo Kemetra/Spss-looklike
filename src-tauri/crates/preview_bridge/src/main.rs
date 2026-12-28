@@ -432,8 +432,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
                     .map_err(|e| e.to_string())?;
             let beside = args.get("beside").and_then(Value::as_str).map(Path::new);
-            serde_json::to_value(thesis_studio_core::study_pack::find(&files, beside))
-                .map_err(|e| e.to_string())
+            serde_json::to_value(svc.find_study_files(&files, beside)).map_err(|e| e.to_string())
         }
         "save_study_pack" => {
             let given = |name: &str| args.get(name).cloned().ok_or(format!("Missing {name}"));

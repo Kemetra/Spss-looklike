@@ -10,10 +10,12 @@
 //! nothing behind.
 
 use crate::data_analysis::ENGINE;
-use crate::dataset::{extension, MAX_FILE_BYTES};
+use crate::dataset::{extension, Dataset, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
+use crate::file_now::{Seen, TableThen};
 use crate::output_file::{self, replace_with, spare_data};
-use crate::security::{sha256_bytes, sha256_file};
+use crate::security::sha256_bytes;
+use crate::versions::FileVersion;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -51,11 +53,18 @@ const MAX_PACK: u64 = MAX_TOTAL + MAX_LIST + MAX_REGISTER;
 
 // ---- Where the data files are ----
 
-/// A data file that a thesis leans on. `known`: the contents that it was read with.
+/// Files of one name with different numbers that are looked into, in one folder.
+const MAX_ALIKE: usize = 20;
+
+/// A data file that a thesis leans on. `known`: the contents that it was read with. `tables`: the same as
+/// tables, for a file that was only saved again.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Sought {
+    /// A name without a folder for one that stayed behind when the study was moved.
     pub path: String,
     pub known: Vec<String>,
+    #[serde(default)]
+    pub tables: Vec<TableThen>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,6 +75,8 @@ pub enum State {
     Changed,
     /// Not in its place, but the very same file lies in the folder that was looked in.
     Beside,
+    /// Not in its place, and a file in that folder has its name and contents that the thesis does not know.
+    Other,
     Gone,
 }
 
@@ -79,37 +90,85 @@ pub struct Found {
 
 /// Looks for the data files of a thesis: each in its place, and else in the folder `beside`, by its name
 /// and its contents.
-pub fn find(files: &[Sought], beside: Option<&Path>) -> Vec<Found> {
-    let read = |path: &Path| sha256_file(path, MAX_FILE_BYTES).ok();
-    let found = |state, path: &Path, (sha256, size): (String, u64)| Found {
-        state,
-        path: Some(path.to_string_lossy().into_owned()),
-        sha256: Some(sha256),
-        size: Some(size),
+pub fn find(
+    seen: &mut Seen,
+    files: &[Sought],
+    beside: Option<&Path>,
+    read: impl Fn(&FileVersion) -> CoreResult<Dataset>,
+) -> Vec<Found> {
+    let mut look_at = |path: PathBuf, sought: &Sought| {
+        let size = fs::metadata(&path).ok()?.len();
+        let (sha256, same) = seen.compare(&path, &sought.known, &sought.tables, &read)?;
+        let found = move |state| Found {
+            state,
+            path: Some(path.to_string_lossy().into_owned()),
+            sha256: Some(sha256),
+            size: Some(size),
+        };
+        Some((same, found))
     };
-    let look = |Sought { path, known }: &Sought| {
-        let own = Path::new(path);
-        // A bare name would be looked for in whatever folder the app was started from.
-        if let Some(now) = own.is_absolute().then(|| read(own)).flatten() {
-            let state = match known.contains(&now.0) {
-                true => State::Here,
-                false => State::Changed,
-            };
-            return found(state, own, now);
-        }
-        let near = beside.map(|folder| folder.join(bare(path)));
-        let near = near.and_then(|p| read(&p).filter(|now| known.contains(&now.0)).zip(Some(p)));
-        match near {
-            Some((now, path)) => found(State::Beside, &path, now),
-            None => Found {
-                state: State::Gone,
-                path: None,
-                sha256: None,
-                size: None,
-            },
-        }
+    let gone = Found {
+        state: State::Gone,
+        path: None,
+        sha256: None,
+        size: None,
     };
-    files.iter().map(look).collect()
+    let look = |sought: &Sought| {
+        if let Some((same, found)) = look_at(PathBuf::from(&sought.path), sought) {
+            return found(if same { State::Here } else { State::Changed });
+        }
+        let name = bare(&sought.path);
+        let mut other = None;
+        for path in beside.map_or(vec![], |folder| named_like(folder, name)) {
+            let is_own_name = path.ends_with(name);
+            match look_at(path, sought) {
+                Some((true, found)) => return found(State::Beside),
+                Some((false, found)) if is_own_name => other = Some(found(State::Other)),
+                _ => {}
+            }
+        }
+        other.unwrap_or_else(|| gone.clone())
+    };
+    let mut found: Vec<Found> = files.iter().map(look).collect();
+    // One that is another file of the thesis is no riddle.
+    let known: HashSet<String> = (found.iter())
+        .filter(|f| f.state != State::Other)
+        .filter_map(|f| f.sha256.clone())
+        .collect();
+    for f in &mut found {
+        if f.state == State::Other && f.sha256.as_ref().is_some_and(|sha| known.contains(sha)) {
+            *f = gone.clone();
+        }
+    }
+    found
+}
+
+/// The place of `name` in a folder, and then the files there that differ from it by a number only: two files
+/// of one name get "answers.csv" and "answers (2).csv" on the way, and nobody can know which was which.
+fn named_like(folder: &Path, name: &str) -> Vec<PathBuf> {
+    let own = folder.join(name);
+    let like = unnumbered(name);
+    let mut others: Vec<PathBuf> = (fs::read_dir(folder).into_iter().flatten().flatten())
+        .filter(|entry| unnumbered(&entry.file_name().to_string_lossy()) == like)
+        .map(|entry| entry.path())
+        .filter(|path| *path != own)
+        .collect();
+    others.sort();
+    others.truncate(MAX_ALIKE);
+    others.insert(0, own);
+    others
+}
+
+/// "answers (2).csv" without its number.
+fn unnumbered(name: &str) -> String {
+    let name = name.to_lowercase();
+    let (stem, ending) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let numbered = stem.strip_suffix(')').and_then(|s| s.rsplit_once('('));
+    let plain = match numbered {
+        Some((plain, n)) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => plain,
+        _ => stem,
+    };
+    format!("{}.{ending}", plain.trim_end())
 }
 
 /// The last part of a path, which can come from another system.
@@ -484,11 +543,13 @@ pub fn open(path: &Path, into: &Path) -> CoreResult<Unpacked> {
             take(&mut archive, name, sha256, *size, &mut out)?;
             out.sync_all().map_err(not_written)?;
         }
-        // The thesis comes last, so that a folder with a thesis in it is a whole one.
+        // One that stayed behind keeps only its name. It never stood in this folder, so what the person puts
+        // there under that name is not the same file with new answers. `find` looks into it.
         move_places(&mut doc, &|path| {
-            let is_listed = list.data.iter().any(|d| d.file == path);
-            is_listed.then(|| folder.join(path).to_string_lossy().into_owned())
+            let came = coming.iter().any(|(name, ..)| *name == path);
+            came.then(|| folder.join(path).to_string_lossy().into_owned())
         });
+        // The thesis comes last, so that a folder with a thesis in it is a whole one.
         let thesis = folder.join(file);
         output_file::save(&thesis, &doc, None)?;
         Ok(Unpacked {

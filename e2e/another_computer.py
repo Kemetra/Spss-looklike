@@ -52,6 +52,19 @@ def places(app):
     return [e["work"]["source"]["path"] for e in app.ask("load_outputs_draft")["shelf"]["all"]]
 
 
+def drops(page, file):
+    page.evaluate("(paths) => window.dropped('drop', paths)", [str(file)])
+
+
+SLOWLY = """() => {
+  const { invoke } = window.__TAURI_INTERNALS__;
+  window.__TAURI_INTERNALS__.invoke = async (command, ...more) => {
+    if (command === "open_study_pack") await new Promise((done) => setTimeout(done, 2000));
+    return invoke(command, ...more);
+  };
+}"""
+
+
 def opens(app, file, folder=None):
     app.pick(open=file, **({"folder": folder} if folder else {}))
     shell.file_menu(app.page, "open")
@@ -170,14 +183,27 @@ def main():
                 if left:
                     following.click()
 
-            # 6. The same file once more goes into a folder of its own, and the first one stays.
+            # 6. The same file once more goes into a folder of its own, and the first one stays, with what was still being typed.
             shell.file_menu(page, "save")
             expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
             # Going to another thesis writes the open one once more, with a new time.
             work_in = lambda file: {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k != "savedAt"}
             kept = work_in(there / "رسالتي/رسالتي.tsout")
-            opens(app, full, there)
+            shell.go(page, "outputs")
+            app.entries.first.click()
+            typed = kept["items"][0]["title"] = "عنوان لم يُغادَر مكانه"
+            page.locator(".out-title").fill(typed)
+            page.evaluate(SLOWLY)
+            app.pick(folder=there)
+            drops(page, full)
+            waiting = page.get_by_role("dialog", name="يفحص البرنامج كل ما في ملف الدراسة...")
+            expect(waiting).to_be_visible()
+            page.keyboard.press("Escape")
+            page.keyboard.press("Control+k")
+            assert waiting.evaluate("(dialog) => dialog.contains(document.activeElement)")
+            fits(page, "9-waiting")
             expect(notice).to_contain_text("رسالتي (2)")
+            expect(waiting).to_have_count(0)
             assert not (gone := older_files.lost(kept, work_in(there / "رسالتي/رسالتي.tsout"))), gone
 
             # 7. A file that was cut off or changed on the way gives nothing, and the open thesis stays.
@@ -203,7 +229,7 @@ def main():
             notice = page.locator(".thesis-notice")
             expect(notice).to_contain_text("ليس في مكانه")
             text = said(page)
-            assert all(f"«{name}»" in text for name in ("answers.csv", "answers (2).csv", "تجربة أولى.csv")), text
+            assert "«answers.csv» (الأشخاص: 40)، «answers (2).csv» (الأشخاص: 36)، «تجربة أولى.csv»." in text, text
             assert "إصدار R" not in text
             expect(button(page, "أعد الحساب وقارن")).to_have_count(0)
             fits(page, "7-missing")
@@ -219,6 +245,20 @@ def main():
             expect(notice).to_contain_text("answers (2).csv")
             page.wait_for_timeout(1500)
             assert set(places(app)) == {str(f) for f in later.iterdir()}, places(app)
+            # Put beside the thesis under each other's names, the files are told apart by what is in them. One with other answers is not taken.
+            opens(app, light, place)
+            expect(notice).to_contain_text("ليس في مكانه")
+            beside = place / "رسالتي (2)"
+            shutil.copy(later / "answers.csv", beside / "answers (2).csv")
+            shutil.copy(later / "answers (2).csv", beside / "answers.csv")
+            (beside / "تجربة أولى.csv").write_text(answers(30, 1), encoding="utf-8")
+            opens(app, beside / "رسالتي.tsout")
+            expect(notice).to_contain_text("وجد البرنامج")
+            text = said(page)
+            assert "ليس في مكانه: «تجربة أولى.csv»." in text and "محتواه مختلف، فلم يستخدمه البرنامج: «تجربة أولى.csv»" in text, text
+            fits(page, "10-other-contents")
+            page.wait_for_timeout(1500)
+            assert places(app) == [str(beside / "answers (2).csv"), str(beside / "answers.csv"), "تجربة أولى.csv"], places(app)
             app.close()
 
             # 9. An older copy of a file is not taken for it, although numbers from before came from that copy.
@@ -235,7 +275,7 @@ def main():
             page = app.page
             opens(app, older / "رسالتي.tsout")
             expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
-            assert "ليس في مكانه: «answers.csv»، «answers.csv»، «تجربة أولى.csv»" in said(page), said(page)
+            assert "ليس في مكانه: «answers.csv» (الأشخاص: 40)، «answers.csv» (الأشخاص: 36)، «تجربة أولى.csv»" in said(page), said(page)
             page.wait_for_timeout(1500)
             assert places(app) == [str(first), str(second), str(third)], places(app)
 
@@ -258,7 +298,12 @@ def main():
             shell.file_menu(page, "move")
             expect(page.get_by_role("dialog")).to_contain_text("It is not in its place, so it cannot go along")
             page.get_by_role("dialog").get_by_label("All of them").check()
+            # The list belongs to the open thesis, so no other one is opened under it.
+            here = places(app)
+            drops(page, older / "رسالتي.tsout")
             fits(page, "8-english")
+            expect(page.get_by_role("dialog")).to_be_visible()
+            assert places(app) == here, places(app)
             page.keyboard.press("Escape")
             app.close()
         print("Another computer: all checks passed. Pictures:", SHOTS)

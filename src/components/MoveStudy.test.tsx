@@ -37,8 +37,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const open = async (doc: OutputFile, name: string | null = "Mine", locale: "ar" | "en" = "en") => {
-  render(<I18nProvider initialLocale={locale}><MoveStudy study={doc} name={name} first="/a/Mine.tsmove" onClose={onClose} onDone={onDone} /></I18nProvider>);
+const open = async (doc: OutputFile, thesis: string | null = "/a/Mine.tsout", locale: "ar" | "en" = "en") => {
+  render(<I18nProvider initialLocale={locale}><MoveStudy study={doc} thesis={thesis} first="/a/Mine.tsmove" onClose={onClose} onDone={onDone} /></I18nProvider>);
   await act(async () => {});
 };
 const box = (name: string | RegExp) => screen.getByRole<HTMLInputElement>("checkbox", { name });
@@ -94,6 +94,18 @@ describe("taking a study to another computer", () => {
     state[far] = seen("here", "far");
     await press(make());
     expect([save.mock.lastCall?.[3].map((f) => f.sha256), screen.queryByRole("alert")]).toEqual([[null, "far"], null]);
+  });
+
+  it("knows the server that the thesis itself was opened from", async () => {
+    await open(study("\\\\server\\share\\a.csv", "\\\\other\\share\\b.csv"), "\\\\server\\share\\Mine.tsout");
+    expect(find.mock.calls.flatMap(([files]) => files.map((f) => f.path))).toEqual(["\\\\server\\share\\a.csv"]);
+  });
+
+  it("does not name the place that a file left for a new one", async () => {
+    const made = (path: string) => ({ id: path, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: { work: work(path), request: {}, followUp: null }, result: { analysis: "correlation", method: "pearson", outcome: null, group: null, notes: [], rowsUsed: 9, rowsTotal: 9, fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0", ranAt: "x", tables: [], missingCodes: [], completeRows: false } });
+    for (const p of ["/old/one.csv", "/old/lost.csv"]) state[p] = seen("gone", null);
+    await open({ ...study("/new/one.csv"), items: [made("/new/one.csv"), made("/old/one.csv"), made("/old/lost.csv")] } as unknown as OutputFile);
+    expect(screen.getAllByRole("checkbox").map((b) => b.closest("label")!.textContent?.match(/\w+\.csv/)?.[0])).toEqual(["one.csv", "lost.csv"]);
   });
 
   it("tells two files with one name apart by their folders", async () => {

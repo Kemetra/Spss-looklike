@@ -650,15 +650,6 @@ it("offers to take practice results out once the thesis has data of its own, and
   expect(o.current.practice).toEqual([]);
 });
 
-it("moves the results along when their data were found in another place", async () => {
-  const o = await started();
-  act(() => void o.current.add(answer("A"), "beside", made));
-  act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
-  const from = work.source.type === "file" ? work.source.path : "";
-  act(() => o.current.moveData(from, "/new/f.csv", work.sha256));
-  expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
-});
-
 it("moves a file with all its data and results, whatever they were read with, and leaves the others", async () => {
   const o = await started();
   const other = { ...work, source: { type: "file", path: "/other.csv" } } as SavedSession;

@@ -1,3 +1,4 @@
+import type { MissingFile } from "../views/studyMove";
 import { quoted } from "./mends";
 import { outputsText } from "./outputs";
 import { unknownError } from "./unknownError";
@@ -18,6 +19,7 @@ const en = {
   noFiles: "This study has no data file.",
   looking: "Looking for the data files...",
   opening: "Checking everything in the study file...",
+  openingWait: "Then the app puts it in the new folder and opens it. With large data files this takes a while.",
   all: "All of them",
   people: (n: number) => `People: ${n}`,
   folder: (name: string) => `in the folder ${list([name])}`,
@@ -41,7 +43,8 @@ const en = {
   arrived: (name: string, folder: string) => `${list([name])} arrived whole. It is in a new folder: ${place(folder)}`,
   beside: (names: string[]) => `Found beside the thesis: ${list(names)}.`,
   there: (names: string[]) => `Also found in the same folder: ${list(names)}.`,
-  missing: (names: string[]) => `Not in their place: ${list(names)}. Their results are here. To calculate with one of them, put it beside the thesis, or open it from “My data” and show where it is.`,
+  missing: (files: MissingFile[]) => `Not in their place: ${files.map(({ name, people }) => quoted(name, "en") + (people === null ? "" : ` (${people} people)`)).join(", ")}. Their results are here. To calculate with one of them, put it beside the thesis, or open it from “My data” and show where it is.`,
+  other: (names: string[]) => `Beside the thesis there is a file with this name but other contents, so the app did not take it: ${list(names)}. If it holds newer answers, open it from “My data”.`,
   otherR: (there: string, here: string) => `The results were calculated with R ${there}, and this computer has R ${here}. The numbers in the thesis are the same as before. Calculate them again to see whether they come out the same here.`,
   sameR: (here: string) => `This computer has the same R, ${here}. Calculate the results again to be sure that they come out the same here.`,
   noR: "R does not work on this computer yet, so the results can be read but not calculated.",
@@ -72,6 +75,7 @@ const ar: typeof en = {
   noFiles: "ليس في هذه الدراسة ملف بيانات.",
   looking: "يبحث البرنامج عن ملفات البيانات...",
   opening: "يفحص البرنامج كل ما في ملف الدراسة...",
+  openingWait: "بعدها يضعه في المجلد الجديد ويفتحه. يأخذ ذلك وقتًا إذا كانت ملفات البيانات كبيرة.",
   all: "كلها",
   people: (n) => `الأشخاص: ${n}`,
   folder: (name) => `في مجلد ${listAr([name])}`,
@@ -95,7 +99,8 @@ const ar: typeof en = {
   arrived: (name, folder) => `وصلت ${listAr([name])} كاملة، وهي في مجلد جديد: ${place(folder)}`,
   beside: (names) => `وجد البرنامج بجانب الرسالة: ${listAr(names)}.`,
   there: (names) => `وجد البرنامج في نفس المجلد أيضًا: ${listAr(names)}.`,
-  missing: (names) => `ليس في مكانه: ${listAr(names)}. النتائج موجودة هنا. ولتحسب من أحد هذه الملفات، ضعه بجانب الرسالة، أو افتحه من «بياناتي» وحدد مكانه.`,
+  missing: (files) => `ليس في مكانه: ${files.map(({ name, people }) => quoted(name, "ar") + (people === null ? "" : ` (الأشخاص: ${people})`)).join("، ")}. النتائج موجودة هنا. ولتحسب من أحد هذه الملفات، ضعه بجانب الرسالة، أو افتحه من «بياناتي» وحدد مكانه.`,
+  other: (names) => `بجانب الرسالة ملف بهذا الاسم لكن محتواه مختلف، فلم يستخدمه البرنامج: ${listAr(names)}. إن كانت فيه إجابات أحدث، فافتحه من «بياناتي».`,
   otherR: (there, here) => `حُسبت النتائج ببرنامج R ${there}، وعلى هذا الجهاز R ${here}. الأرقام في الرسالة كما كانت. أعد حسابها لترى هل تخرج نفسها هنا.`,
   sameR: (here) => `على هذا الجهاز نفس إصدار R، وهو ${here}. أعد حساب النتائج لتتأكد أنها تخرج نفسها هنا.`,
   noR: "برنامج R لا يعمل على هذا الجهاز بعد، فالنتائج تُقرأ ولا تُحسب.",

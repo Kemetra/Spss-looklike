@@ -6,9 +6,23 @@ use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use thesis_studio_core::security::sha256_bytes;
-use thesis_studio_core::study_pack::{find, open, save, DataFile, Sought, State, LIST};
+use thesis_studio_core::service::AppService;
+use thesis_studio_core::study_pack::{open, save, DataFile, Found, Sought, State, LIST};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
+
+fn find(files: &[Sought], beside: Option<&Path>) -> Vec<Found> {
+    let service = AppService::open_in_memory(None).unwrap();
+    service.find_study_files(files, beside)
+}
+
+fn sought(path: impl Into<String>, sha: &str) -> Sought {
+    Sought {
+        path: path.into(),
+        known: vec![sha.to_string()],
+        tables: vec![],
+    }
+}
 
 /// A made-up study on a computer of its own: two data files with one name in two folders, and a third one.
 struct Study {
@@ -205,16 +219,13 @@ fn nothing_goes_along_unasked_and_the_list_says_so() {
     assert_eq!(list["data"][1]["sha256"], Value::Null);
     assert_eq!(list["data"][1]["entries"][0], "second/answers.csv");
 
-    // There the thesis names the place beside it, where a file that comes later is found.
+    // There the thesis knows only the name. No file of that folder is the one that changed in its place.
     let there = TempDir::new().unwrap();
     let arrived = open(&pack, there.path()).unwrap();
     assert_eq!(arrived.files, 0);
     let doc: Value = serde_json::from_slice(&fs::read(&arrived.thesis).unwrap()).unwrap();
-    let place = doc["items"][0]["made"]["work"]["source"]["path"].as_str();
-    assert_eq!(
-        Path::new(place.unwrap()),
-        Path::new(&arrived.folder).join("answers (2).csv")
-    );
+    let place = &doc["items"][0]["made"]["work"]["source"]["path"];
+    assert_eq!(place, "answers (2).csv");
 }
 
 #[test]
@@ -463,31 +474,32 @@ fn the_folder_that_was_chosen_can_be_out_of_reach() {
     assert_eq!(code(e), "study_unpack_failed");
 }
 
+fn states(files: &[Sought], beside: Option<&Path>) -> Vec<State> {
+    let all = find(files, beside).into_iter();
+    all.map(|f| f.state).collect()
+}
+
 #[test]
 fn each_data_file_is_looked_for_in_its_place_and_then_beside_the_thesis() {
+    use State::*;
     let study = Study::new();
-    let sought = |path: &str, sha: &str| Sought {
-        path: study.text(path),
-        known: vec![sha.to_string()],
-    };
+    let sought_in = |path: &str, sha: &str| sought(study.text(path), sha);
     let (first, second) = (
         study.sha("first/answers.csv"),
         study.sha("second/answers.csv"),
     );
-    let states = |files: &[Sought], beside: Option<&Path>| {
-        let all = find(files, beside).into_iter();
-        all.map(|f| f.state).collect::<Vec<_>>()
-    };
     let there = study.at("there");
     fs::create_dir(&there).unwrap();
     let files = [
-        sought("first/answers.csv", &first),
-        sought("second/answers.csv", &first),
-        sought("third/answers.csv", &second),
+        sought_in("first/answers.csv", &first),
+        sought_in("second/answers.csv", &first),
+        sought_in("third/answers.csv", &second),
     ];
-    use State::*;
     assert_eq!(states(&files, Some(&there)), [Here, Changed, Gone]);
-    // Another file under the same name is not taken for it.
+    // Another file under the same name is not taken for it, and the page can say that it is another one.
+    fs::write(there.join("answers.csv"), "score,sex\n9,m\n").unwrap();
+    assert_eq!(states(&files, Some(&there)), [Here, Changed, Other]);
+    // A copy of a file that the thesis has already is no answer to where this one is.
     fs::copy(study.at("first/answers.csv"), there.join("answers.csv")).unwrap();
     assert_eq!(states(&files, Some(&there)), [Here, Changed, Gone]);
     fs::copy(study.at("second/answers.csv"), there.join("answers.csv")).unwrap();
@@ -499,21 +511,92 @@ fn each_data_file_is_looked_for_in_its_place_and_then_beside_the_thesis() {
     );
     assert_eq!(states(&files, None), [Here, Changed, Gone]);
     // From another system, and as the pack itself writes them.
-    let foreign = |path: &str| Sought {
-        path: path.into(),
-        known: vec![second.clone()],
-    };
     let files = [
-        foreign("C:\\Users\\Someone\\answers.csv"),
-        foreign("answers.csv"),
-        foreign("..\\.."),
-        foreign(""),
+        sought("C:\\Users\\Someone\\answers.csv", &second),
+        sought("answers.csv", &second),
+        sought("..\\..", &second),
+        sought("", &second),
     ];
     assert_eq!(states(&files, Some(&there)), [Beside, Beside, Gone, Gone]);
     // A bare name is nothing in the folder that the app was started from.
-    let own = Sought {
-        path: "Cargo.toml".into(),
-        known: vec![sha256_bytes(&fs::read("Cargo.toml").unwrap())],
-    };
+    let own = sought(
+        "Cargo.toml",
+        &sha256_bytes(&fs::read("Cargo.toml").unwrap()),
+    );
     assert_eq!(states(&[own], Some(&there)), [Gone]);
+    let service = AppService::open_in_memory(None).unwrap();
+    let error = service.open_dataset("tests/data/files/README.md", None, None, None);
+    assert_eq!(code(error.unwrap_err()), "file_not_found");
+}
+
+#[test]
+fn two_files_of_one_name_are_told_apart_by_what_is_in_them() {
+    use State::*;
+    let study = Study::new();
+    let pack = study.pack(&study.all(false));
+    let there = TempDir::new().unwrap();
+    let folder = open(&pack, there.path()).unwrap().folder;
+    let folder = Path::new(&folder);
+    let (first, second) = (
+        study.sha("first/answers.csv"),
+        study.sha("second/answers.csv"),
+    );
+    let files = [
+        sought("answers.csv", &first),
+        sought("answers (2).csv", &second),
+    ];
+    let place = |found: &Found| {
+        let path = found.path.as_deref().map(Path::new);
+        path.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+    };
+    // The person cannot know which one was the second, and puts them there the other way round.
+    let put = |from: &str, to: &str| fs::copy(study.at(from), folder.join(to)).unwrap();
+    put("first/answers.csv", "answers (2).csv");
+    put("second/answers.csv", "answers.csv");
+    let found = find(&files, Some(folder));
+    assert_eq!((found[0].state, found[1].state), (Beside, Beside));
+    assert_eq!(place(&found[0]).unwrap(), "answers (2).csv");
+    assert_eq!(place(&found[1]).unwrap(), "answers.csv");
+    // Only one of them came, under the name that it always had.
+    fs::remove_file(folder.join("answers (2).csv")).unwrap();
+    assert_eq!(states(&files, Some(folder)), [Gone, Beside]);
+    assert_eq!(states(&files[..1], Some(folder)), [Other]);
+    // Another number is looked into as well, another name is not.
+    fs::remove_file(folder.join("answers.csv")).unwrap();
+    put("first/answers.csv", "Answers(11).CSV");
+    put("second/answers.csv", "answers (new).csv");
+    assert_eq!(states(&files, Some(folder)), [Beside, Gone]);
+}
+
+#[test]
+fn a_file_that_was_only_saved_again_is_still_the_same() {
+    use State::*;
+    let study = Study::new();
+    let service = AppService::open_in_memory(None).unwrap();
+    let path = study.text("first/answers.csv");
+    let read = service.open_dataset(&path, None, None, None).unwrap();
+    let then: Value = json!({ "path": path, "known": [read.sha256], "tables": [{ "sheet": null, "encoding": null, "contents": read.contents }] });
+    let known: Sought = serde_json::from_value(then.clone()).unwrap();
+    let there = study.at("there");
+    fs::create_dir(&there).unwrap();
+    let again = "score,sex,\r\n1,f,\r\n2,m\r\n";
+    fs::write(&path, again).unwrap();
+    assert_eq!(states(std::slice::from_ref(&known), None), [Here]);
+    // What goes into the pack is the file as it is now.
+    let now = find(std::slice::from_ref(&known), None);
+    assert_eq!(
+        now[0].sha256.as_deref(),
+        Some(&*sha256_bytes(again.as_bytes()))
+    );
+    fs::rename(&path, there.join("answers.csv")).unwrap();
+    assert_eq!(states(std::slice::from_ref(&known), Some(&there)), [Beside]);
+    // One of two tables that were read from it is another one now.
+    let mut two = then;
+    let other = json!({ "sheet": null, "encoding": null, "contents": "another" });
+    two["tables"].as_array_mut().unwrap().push(other);
+    let two: Sought = serde_json::from_value(two).unwrap();
+    assert_eq!(states(&[two], Some(&there)), [Other]);
+    // Older work knows the bytes only.
+    let old = sought(path, &read.sha256);
+    assert_eq!(states(&[old], Some(&there)), [Other]);
 }

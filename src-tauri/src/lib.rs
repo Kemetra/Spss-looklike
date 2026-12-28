@@ -890,13 +890,19 @@ fn save_evidence_pack(
 
 /// Where the data files of a thesis are: in their places, or in the folder `beside`.
 #[tauri::command(async)]
-fn find_study_files(files: Vec<Sought>, beside: Option<String>) -> Vec<Found> {
-    study_pack::find(&files, beside.as_deref().map(std::path::Path::new))
+fn find_study_files(
+    state: State<'_, AppState>,
+    files: Vec<Sought>,
+    beside: Option<String>,
+) -> Vec<Found> {
+    let beside = beside.as_deref().map(std::path::Path::new);
+    state.service.find_study_files(&files, beside)
 }
 
 /// The whole study in one file, for another computer.
 #[tauri::command(async)]
 fn save_study_pack(
+    writing: State<'_, closing::Writing>,
     dest_path: String,
     name: String,
     doc: serde_json::Value,
@@ -904,13 +910,17 @@ fn save_study_pack(
     about: serde_json::Map<String, serde_json::Value>,
 ) -> Result<(), String> {
     let dest = std::path::Path::new(&dest_path);
-    study_pack::save(dest, &name, doc, &files, about).map_err(Into::into)
+    writing.during(|| study_pack::save(dest, &name, doc, &files, about).map_err(Into::into))
 }
 
 #[tauri::command(async)]
-fn open_study_pack(path: String, into: String) -> Result<Unpacked, String> {
+fn open_study_pack(
+    writing: State<'_, closing::Writing>,
+    path: String,
+    into: String,
+) -> Result<Unpacked, String> {
     use std::path::Path;
-    study_pack::open(Path::new(&path), Path::new(&into)).map_err(Into::into)
+    writing.during(|| study_pack::open(Path::new(&path), Path::new(&into)).map_err(Into::into))
 }
 
 #[tauri::command(async)]
@@ -1121,6 +1131,7 @@ pub fn run() {
             app.manage(Assistant::default());
             app.manage(Link::new(&app_data));
             app.manage(closing::Closing::default());
+            app.manage(closing::Writing::default());
             app.manage(getting_r::GettingR::default());
             Ok(())
         })

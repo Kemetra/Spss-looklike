@@ -152,6 +152,7 @@ const seen = (state: FoundFile["state"], path: string | null = null): FoundFile 
 /** One result from each place, calculated with `r` and the rules of `engine`. */
 const results = (paths: string[], r = "4.3.3", engine = ENGINE) =>
   paths.map((path, i) => ({ id: `r${i}`, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { ...RESULT, rVersion: r, engine }, made: { work: from(path), request: {}, followUp: null } })) as unknown as OutputFile["items"];
+const gone = (...names: string[]) => names.map((name) => ({ name, people: null, other: false }));
 const said = (of: ReturnType<typeof theses>) => of.current.notice?.lines.map((line) => line(thesesText.en, "en"));
 
 describe("the data files of a thesis that was opened", () => {
@@ -160,9 +161,9 @@ describe("the data files of a thesis that was opened", () => {
     find.mockResolvedValue([seen("beside", "E:\\study\\a.csv"), seen("gone"), seen("gone")]);
     const o = theses({}, {});
     await act(() => o.current.open("E:\\study\\mine.tsout"));
-    expect(find.mock.lastCall).toEqual([["a", "b", "c"].map((n) => ({ path: `C:\\old\\${n}.csv`, known: [`C:\\old\\${n}.csv`] })), "E:\\study\\"]);
+    expect(find.mock.lastCall).toEqual([["a", "b", "c"].map((n) => ({ path: `C:\\old\\${n}.csv`, known: [`C:\\old\\${n}.csv`], tables: [] })), "E:\\study\\"]);
     expect(movePlace.mock.calls).toEqual([["C:\\old\\a.csv", "E:\\study\\a.csv"]]);
-    expect([said(o)?.at(-1), o.current.notice?.missing, o.current.notice?.check]).toEqual([t.beside(["a.csv"]), ["b.csv", "c.csv"], undefined]);
+    expect([said(o)?.at(-1), o.current.notice?.missing, o.current.notice?.check]).toEqual([t.beside(["a.csv"]), gone("b.csv", "c.csv"), undefined]);
   });
 
   it("keeps the shorter words where the open file is the only one that is gone", async () => {
@@ -188,10 +189,81 @@ describe("the data files of a thesis that was opened", () => {
     opened = { work: from("/old/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     find.mockResolvedValue([seen("beside", "/x/a.csv")]);
+    const o = theses({ path: "/open.tsout" }, { offer: from("/old/a.csv") });
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect(continueWith.mock.calls).toEqual([[from("/old/a.csv"), "d1", false, "/x/mine.tsout"], [{ ...from("/old/a.csv"), source: { type: "file", path: "/x/a.csv" } }, "d1", false, "/x/mine.tsout"]]);
+    expect([said(o)?.at(-1), o.current.notice?.dataMissing, o.current.notice?.missing]).toEqual([t.beside(["a.csv"]), false, undefined]);
+  });
+
+  it("leaves the data alone that the person turned to while the files were looked for", async () => {
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    opened = { work: from("/old/a.csv"), items: [] };
+    find.mockResolvedValue([seen("beside", "/x/a.csv")]);
+    // Other data wait there now, or none.
+    for (const offer of [from("/other.csv"), null]) {
+      continueWith.mockClear().mockResolvedValueOnce(false);
+      const o = theses({ path: "/open.tsout" }, { offer });
+      await act(() => o.current.open("/x/mine.tsout"));
+      expect(continueWith).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("does not ask for the open data after the person opened them beside the thesis", async () => {
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    opened = { work: from("/old/a.csv"), items: [] };
+    find.mockResolvedValue([seen("beside", "/x/a.csv")]);
+    continueWith.mockResolvedValueOnce(false);
+    const o = theses({ path: "/open.tsout" }, { snapshot: from("/x/a.csv") });
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect([o.current.notice?.dataMissing, continueWith.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  it("does not name a file as gone that the person showed while the app was looking", async () => {
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    opened = { work: from("/old/a.csv"), items: results(["/old/a.csv", "/old/b.csv"]) };
+    continueWith.mockResolvedValueOnce(false);
+    let answer = (_: FoundFile[]) => {};
+    find.mockImplementationOnce(() => new Promise((yes) => (answer = yes)));
+    const o = theses({ path: "/open.tsout" }, { offer: from("/old/a.csv") });
+    let whole = Promise.resolve();
+    await act(async () => void (whole = o.current.open("/x/mine.tsout")));
+    opened = { work: from("/new/a.csv"), items: results(["/new/a.csv", "/old/b.csv"]) };
+    await act(() => o.current.foundAt("/new/a.csv"));
+    // The search that is going on covers all files, so no second one begins.
+    expect(find).toHaveBeenCalledTimes(1);
+    await act(async () => (answer([seen("gone"), seen("gone")]), whole));
+    expect([o.current.notice?.missing, o.current.notice?.dataMissing, continueWith.mock.calls.length]).toEqual([gone("b.csv"), false, 1]);
+  });
+
+  it("says nothing in a thesis that was opened while the data or R were waited for", async () => {
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    opened = { work: from("/old/a.csv"), items: [] };
+    find.mockResolvedValue([seen("beside", "/x/a.csv")]);
+    continueWith.mockResolvedValueOnce(false).mockImplementationOnce(async () => (which++, true));
+    const o = theses({ path: "/open.tsout" }, { offer: from("/old/a.csv") });
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect(said(o)).toBeUndefined();
+  });
+
+  it("asks for no file that was found, also when it is the only one", async () => {
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    opened = { work: from("/a.csv"), items: [] };
+    continueWith.mockResolvedValueOnce(false);
+    find.mockResolvedValueOnce([seen("gone")]).mockResolvedValueOnce([seen("here")]);
     const o = theses({}, {});
     await act(() => o.current.open("/x/mine.tsout"));
-    expect(continueWith.mock.lastCall).toEqual([{ ...from("/old/a.csv"), source: { type: "file", path: "/x/a.csv" } }, "d1"]);
-    expect([said(o)?.at(-1), o.current.notice?.dataMissing, o.current.notice?.missing]).toEqual([t.beside(["a.csv"]), false, undefined]);
+    await act(() => o.current.foundAt("/new/a.csv"));
+    expect([o.current.notice?.dataMissing, o.current.notice?.missing]).toEqual([false, undefined]);
+  });
+
+  it("names the only file too where one of its name lies there with other contents", async () => {
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    opened = { work: from("/a.csv"), items: [] };
+    continueWith.mockResolvedValueOnce(false);
+    find.mockResolvedValue([seen("other")]);
+    const o = theses({}, {});
+    await act(() => o.current.open("/x/mine.tsout"));
+    expect([o.current.notice?.dataMissing, o.current.notice?.missing, movePlace.mock.calls]).toEqual([true, [{ name: "a.csv", people: null, other: true }], []]);
   });
 
   it("does not bring files of one thesis into another that was opened meanwhile", async () => {
@@ -214,7 +286,7 @@ describe("the data files of a thesis that was opened", () => {
     find.mockResolvedValue([seen("gone")]);
     const o = theses({}, {});
     await act(() => o.current.open("/x/mine.tsout"));
-    expect([find.mock.lastCall?.[0].length, o.current.notice?.missing]).toEqual([1, ["a.csv"]]);
+    expect([find.mock.lastCall?.[0].length, o.current.notice?.missing]).toEqual([1, gone("a.csv")]);
   });
 
   it("finds the others where the person showed one, and brings the list of the missing ones up to date", async () => {
@@ -225,13 +297,13 @@ describe("the data files of a thesis that was opened", () => {
     expect(o.current.notice).toBeNull();
     find.mockResolvedValueOnce([seen("gone"), seen("gone"), seen("gone")]);
     await act(() => o.current.open("/x/mine.tsout"));
-    expect(o.current.notice?.missing).toEqual(["a.csv", "b.csv", "c.csv"]);
+    expect(o.current.notice?.missing).toEqual(gone("a.csv", "b.csv", "c.csv"));
     find.mockResolvedValueOnce([seen("here"), seen("gone"), seen("gone")]);
     await act(() => o.current.foundAt("/new/a.csv"));
-    expect(o.current.notice?.missing).toEqual(["b.csv", "c.csv"]);
+    expect(o.current.notice?.missing).toEqual(gone("b.csv", "c.csv"));
     find.mockResolvedValueOnce([seen("here"), seen("beside", "/new/b.csv"), seen("gone")]);
     await act(() => o.current.foundAt("/new/a.csv"));
-    expect([find.mock.lastCall?.[1], movePlace.mock.calls, said(o), o.current.notice?.missing]).toEqual(["/new/", [["/old/b.csv", "/new/b.csv"]], [t.there(["b.csv"])], ["c.csv"]]);
+    expect([find.mock.lastCall?.[1], movePlace.mock.calls, said(o), o.current.notice?.missing]).toEqual(["/new/", [["/old/b.csv", "/new/b.csv"]], [t.there(["b.csv"])], gone("c.csv")]);
   });
 });
 
@@ -256,7 +328,7 @@ describe("a study from another computer", () => {
   it("is put where the person says, opened from there, and offers to calculate what has its data", async () => {
     const o = await arrived();
     expect([unpack.mock.calls, openFrom.mock.calls]).toEqual([[["/stick/mine.tsmove", "/here"]], [["/here/mine/mine.tsout"]]]);
-    expect([said(o), o.current.notice?.check, o.current.notice?.missing]).toEqual([[t.arrived("mine", "/here/mine"), t.sameR("4.3.3")], ["r0"], ["gone.csv"]]);
+    expect([said(o), o.current.notice?.check, o.current.notice?.missing]).toEqual([[t.arrived("mine", "/here/mine"), t.sameR("4.3.3")], ["r0"], gone("gone.csv")]);
   });
 
   it("says when this computer has another R, none, or older rules, and offers only what can be done", async () => {
@@ -267,6 +339,7 @@ describe("a study from another computer", () => {
     o = await arrived();
     expect([said(o)?.[1], o.current.notice?.check]).toEqual([t.noR, undefined]);
     opened = { ...opened, items: results(["/here/mine/a.csv"], "4.3.3", ENGINE + 1) };
+    find.mockResolvedValue([seen("here")]);
     o = await arrived();
     expect([said(o)?.[1], o.current.notice?.check]).toEqual([t.newer, undefined]);
   });
@@ -274,7 +347,7 @@ describe("a study from another computer", () => {
   it("speaks of no calculating where none of the data came along", async () => {
     find.mockResolvedValue([seen("gone"), seen("gone")]);
     const o = await arrived();
-    expect([said(o), o.current.notice?.check, o.current.notice?.missing]).toEqual([[t.arrived("mine", "/here/mine")], undefined, ["a.csv", "gone.csv"]]);
+    expect([said(o), o.current.notice?.check, o.current.notice?.missing]).toEqual([[t.arrived("mine", "/here/mine")], undefined, gone("a.csv", "gone.csv")]);
     expect(runtime).not.toHaveBeenCalled();
   });
 
@@ -298,7 +371,21 @@ describe("a study from another computer", () => {
     expect([openFrom.mock.calls, saveTo.mock.calls]).toEqual([[["/here/mine/mine.tsout"]], []]);
   });
 
-  it("saves what the person wrote while the study was unpacked", async () => {
+  it("says nothing about R in a thesis that was opened meanwhile", async () => {
+    runtime.mockImplementationOnce(async () => (which++, r("R version 4.3.3 (2024-02-29)")));
+    expect(said(await arrived())).toEqual([t.arrived("mine", "/here/mine")]);
+  });
+
+  it("still says where the study is when the open thesis could not be saved and the person stays", async () => {
+    saveTo.mockResolvedValueOnce(undefined);
+    const o = theses({ path: "/stick/a.tsout", unsaved: true }, {});
+    await act(() => o.current.arrive("/stick/mine.tsmove"));
+    expect([o.current.asking, o.current.elsewhere, o.current.arriving]).toEqual([true, true, false]);
+    await act(() => o.current.answer("stay"));
+    expect([said(o), o.current.notice?.failed, openFrom.mock.calls]).toEqual([[t.arrived("mine", "/here/mine")], "save", []]);
+  });
+
+  it("holds the page while the study is unpacked, and saves what was still being typed", async () => {
     let arrive = (_: Awaited<ReturnType<typeof client.api.openStudyPack>>) => {};
     unpack.mockImplementationOnce(() => new Promise((yes) => (arrive = yes)));
     const { result, rerender } = renderHook(
@@ -307,10 +394,25 @@ describe("a study from another computer", () => {
     );
     let whole = Promise.resolve();
     await act(async () => void (whole = result.current.arrive("/stick/mine.tsmove")));
-    expect([result.current.notice?.stays, saveTo.mock.calls]).toEqual([true, []]);
+    expect([result.current.arriving, result.current.inDialog, unpack.mock.calls, saveTo.mock.calls]).toEqual([true, true, [], []]);
+    // The field that was open is left now.
     rerender({ unsaved: true });
+    await act(() => vi.waitFor(() => expect(unpack).toHaveBeenCalled()));
     await act(async () => (arrive({ thesis: "/here/mine/mine.tsout", folder: "/here/mine", files: 1 }), whole));
     expect(saveTo.mock.calls.map((c) => [c[0], c[3]])).toEqual([["/a.tsout", "changed"]]);
     expect(saveTo.mock.invocationCallOrder[0]).toBeLessThan(openFrom.mock.invocationCallOrder[0]);
+    expect([result.current.arriving, result.current.inDialog]).toEqual([false, false]);
   });
+});
+
+it("takes one thesis to another computer under its own name, and forgets the choice when another one is opened", async () => {
+  opened = { work: null, items: results(["/a.csv"]) };
+  const o = theses({ path: "C:\\x\\first.tsout" }, {});
+  act(() => o.current.startMoving());
+  expect([o.current.moving, o.current.inDialog]).toEqual([{ study: opened, thesis: "C:\\x\\first.tsout", first: "C:\\x\\first.tsmove" }, true]);
+  await act(() => o.current.open("/x/second.tsout"));
+  expect([o.current.moving, o.current.inDialog]).toEqual([null, false]);
+  act(() => o.current.startMoving());
+  await act(() => o.current.start());
+  expect(o.current.moving).toBeNull();
 });

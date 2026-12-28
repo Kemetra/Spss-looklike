@@ -1,5 +1,6 @@
 import { samePlace } from "../recentTheses";
-import type { FileKnown, FoundFile } from "../types/studyMove";
+import type { ReadAs } from "../types/dataAnalysis";
+import type { FileKnown, FoundFile, TableKnown } from "../types/studyMove";
 import type { SavedSession } from "./analysisChoices";
 import { isFar, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
@@ -15,6 +16,8 @@ export interface StudyFile {
   known: string[];
   /** The ones that were read last. An older copy of the file is not the file that the thesis goes on with. */
   last: string;
+  /** The tables that were read from it then. */
+  tables: TableKnown[];
   /** How many people stood in it. Older work does not say. */
   people: number | null;
   /** The ids of the data of the thesis that come from it. */
@@ -24,6 +27,8 @@ export interface StudyFile {
   measured: boolean;
   /** Only numbers from before, which were calculated again since, came from it. */
   before: boolean;
+  /** The file went on under its name in another place, and only results from before that name this one. */
+  moved: boolean;
   /** On another computer of the network, which the app does not turn to unasked. */
   far: boolean;
 }
@@ -35,15 +40,20 @@ const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem =>
 export const bareName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const timeOf = (at: string) => Date.parse(at) || 0;
 
-/** The data files behind a thesis, in the order of its list. The fictional sample is in the app itself. */
-export function filesOf({ work, data, items }: Parts): StudyFile[] {
+/** "answers (2).csv" without its number, which a second file of one name gets on the way. */
+const unnumbered = (name: string) => name.toLowerCase().replace(/\s*\(\d+\)(?=\.[^.]*$)/, "");
+/** Whether another file of the study has the same name, so that the name alone does not say which one is meant. */
+export const hasTwin = (file: StudyFile, files: StudyFile[]) => files.some((f) => f !== file && unnumbered(f.name) === unnumbered(file.name));
+
+/** The data files behind a thesis, in the order of its list. The fictional sample is in the app itself. `thesis`: where the thesis is. */
+export function filesOf({ work, data, items }: Parts, thesis: string | null = null): StudyFile[] {
   const files: StudyFile[] = [];
   /** When each file was read with which contents. */
-  const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean }[]>();
-  const add = (path: string, sha256: string, at: number, more: { people?: number; entry?: string; result?: boolean; measured?: boolean; before?: boolean; ran?: boolean }) => {
+  const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean; table: TableKnown | null }[]>();
+  const add = (path: string, { sha256, contents, sheet, encoding, reading }: ReadAs & { sha256: string; contents?: string }, at: number, more: { people?: number; entry?: string; result?: boolean; measured?: boolean; before?: boolean; ran?: boolean }) => {
     let file = files.find((f) => samePlace(f.paths[0], path));
     if (!file) {
-      files.push((file = { paths: [], name: bareName(path), known: [], last: sha256, people: null, entries: [], results: 0, measured: true, before: true, far: isFar({ type: "file", path }) }));
+      files.push((file = { paths: [], name: bareName(path), known: [], last: sha256, tables: [], people: null, entries: [], results: 0, measured: true, before: true, moved: false, far: isFar({ type: "file", path }, thesis) }));
       read.set(file, []);
     }
     if (!file.paths.includes(path)) file.paths.push(path);
@@ -53,27 +63,30 @@ export function filesOf({ work, data, items }: Parts): StudyFile[] {
     if (more.result) file.results += 1;
     if (!more.measured) file.measured = false;
     if (!more.before) file.before = false;
-    read.get(file)!.push({ sha256, at, ran: more.ran === true });
+    read.get(file)!.push({ sha256, at, ran: more.ran === true, table: contents ? { sheet, encoding, reading, contents } : null });
   };
   const addWork = (w: SavedSession, at: string, more: Omit<Parameters<typeof add>[3], "people"> = {}) => {
-    if (w.source.type === "file") add(w.source.path, w.sha256, timeOf(at), { ...more, people: w.rows });
+    if (w.source.type === "file") add(w.source.path, w, timeOf(at), { ...more, people: w.rows });
   };
   for (const { id, work: w } of data?.all ?? []) addWork(w, w.savedAt, { entry: id });
   if (work) addWork(work, work.savedAt);
   const results = analyses(items);
   for (const { made, result } of results) if (made) addWork(made.work, result.ranAt, { result: true, ran: true });
-  for (const { id, combined } of data?.all ?? []) combined?.times.forEach((t, i) => add(t.path, combined.read[i].sha256, 0, { entry: id, measured: true }));
+  for (const { id, combined } of data?.all ?? []) combined?.times.forEach((t, i) => add(t.path, { ...t, ...combined.read[i] }, 0, { entry: id, measured: true }));
   for (const { earlier } of results) for (const { made, result } of earlier ?? []) if (made) addWork(made.work, result.ranAt, { before: true, ran: true });
   for (const file of files) {
     const all = read.get(file)!;
     // Open data are saved again and again without being read again, so a calculation says better when that was.
     const times = all.filter((r) => r.ran || !all.some((x) => x.ran && x.sha256 === r.sha256));
     file.last = times.reduce((a, b) => (b.at > a.at ? b : a)).sha256;
+    const tables = all.flatMap(({ sha256, table }) => (sha256 === file.last && table ? [table] : []));
+    file.tables = tables.filter((t, i) => tables.findIndex((x) => x.contents === t.contents && x.sheet === t.sheet) === i);
+    file.moved = file.entries.length === 0 && files.some((f) => f !== file && f.entries.length > 0 && f.name.toLowerCase() === file.name.toLowerCase());
   }
   return files;
 }
 
-export const asKnown = ({ paths, last }: StudyFile): FileKnown => ({ path: paths[0], known: [last] });
+export const asKnown = ({ paths, last, tables }: StudyFile): FileKnown => ({ path: paths[0], known: [last], tables });
 
 /** What the list in the pack says beside the names and the checksums of its files. */
 export async function aboutStudy({ savedAt, v, items, plans = [] }: Pick<OutputFile, "savedAt" | "v" | "items" | "plans">) {
@@ -109,5 +122,15 @@ export function environmentOf(items: OutputItem[], here: string | null): OtherEn
 /** What scripts printed and what SPSS wrote stand in the thesis as they came. They can hold people's answers and the names of folders. */
 export const hasPrinted = (items: OutputItem[]) => items.some((i: OutputItem | null) => i?.kind === "script" || i?.kind === "spss");
 
-/** Files that are not where the thesis says, by name. Nothing is calculated any more from one that only a measurement or numbers from before came from. */
-export const goneOf = (files: StudyFile[], found: FoundFile[]) => files.filter((f, i) => !f.far && !f.measured && !f.before && found[i]?.state === "gone").map((f) => f.name);
+/** A file that the page asks for. */
+export interface MissingFile {
+  name: string;
+  /** How many people stood in it, where two files have one name. */
+  people: number | null;
+  /** One with this name lies beside the thesis, and it holds something else. */
+  other: boolean;
+}
+export const isGone = (found: FoundFile | undefined) => found?.state === "gone" || found?.state === "other";
+/** Files that are not where the thesis says. Nothing is calculated any more from one that only a measurement or numbers from before came from. */
+export const goneOf = (files: StudyFile[], found: FoundFile[]): MissingFile[] =>
+  files.flatMap((f, i) => (!f.far && !f.measured && !f.before && !f.moved && isGone(found[i]) ? [{ name: f.name, people: hasTwin(f, files) ? f.people : null, other: found[i].state === "other" }] : []));

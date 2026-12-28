@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { STUDY_PACK, api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainMove, moveText } from "../i18n/moveStudy";
+import { thesisName } from "../recentTheses";
 import type { FoundFile } from "../types/studyMove";
 import { aboutStudy, asKnown, filesOf, hasPrinted, type StudyFile } from "../views/studyMove";
 import type { OutputFile } from "../views/outputs";
@@ -20,16 +21,16 @@ export interface TakenAlong {
 export const MoveStudy: React.FC<{
   /** The thesis as it would be saved now. */
   study: OutputFile;
-  /** What the thesis is called; null while it has no file. */
-  name: string | null;
+  /** The file of the thesis; null while it has none. */
+  thesis: string | null;
   /** The first name for the new file. */
   first: string;
   onClose: () => void;
   onDone: (taken: TakenAlong) => void;
-}> = ({ study, name, first, onClose, onDone }) => {
+}> = ({ study, thesis, first, onClose, onDone }) => {
   const { locale } = useI18n();
   const t = moveText[locale];
-  const files = useMemo(() => filesOf(study), [study]);
+  const files = useMemo(() => filesOf(study, thesis), [study, thesis]);
   const [found, setFound] = useState<(FoundFile | null)[] | null>(null);
   const [chosen, setChosen] = useState<StudyFile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,7 @@ export const MoveStudy: React.FC<{
   const canGo = (f: StudyFile) => f.far || stateOf(f) === "here" || stateOf(f) === "changed";
   const able = files.filter(canGo);
   // Numbers from before are in the thesis, and nothing here can be done about their file.
-  const shown = files.filter((f) => canGo(f) || !f.before);
+  const shown = files.filter((f) => canGo(f) || !(f.before || f.moved));
   const toggle = (f: StudyFile) => setChosen((all) => (all.includes(f) ? all.filter((x) => x !== f) : [...all, f]));
 
   const make = async () => {
@@ -69,7 +70,7 @@ export const MoveStudy: React.FC<{
       const shaOf = (f: StudyFile) => (f.far ? far.get(f) : found?.[files.indexOf(f)])?.sha256 ?? null;
       if (chosen.some((f) => shaOf(f) === null)) throw "data_error|study_file_gone|";
       const packed = files.map((f) => ({ paths: f.paths, sha256: chosen.includes(f) ? shaOf(f) : null, about: { data: f.entries, readAs: f.known, results: f.results } }));
-      await api.saveStudyPack(dest, name ?? fileNameOf(dest).replace(new RegExp(`\\.${STUDY_PACK}$`, "i"), ""), study, packed, await aboutStudy(study));
+      await api.saveStudyPack(dest, thesis !== null ? thesisName(thesis) : fileNameOf(dest).replace(new RegExp(`\\.${STUDY_PACK}$`, "i"), ""), study, packed, await aboutStudy(study));
       onDone({ dest, files: chosen.length, left: shown.filter((f) => !chosen.includes(f)).map((f) => f.name) });
     } catch (e) {
       setFailed(e);

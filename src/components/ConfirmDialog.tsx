@@ -5,7 +5,8 @@ export const ConfirmDialog: React.FC<{
   open: boolean;
   title: string;
   description: string;
-  confirmLabel: string;
+  /** Without it there is nothing to choose: the dialog goes by itself when what it waits for is done. */
+  confirmLabel?: string;
   cancelLabel?: string;
   tone?: "primary" | "danger";
   requireAckLabel?: string;
@@ -27,13 +28,15 @@ export const ConfirmDialog: React.FC<{
   tone = "primary",
   requireAckLabel,
   busy = false,
-  held = false,
+  held: isHeld = false,
   children,
   other,
   onConfirm,
   onCancel,
 }) => {
   const { t } = useI18n();
+  const waits = confirmLabel === undefined;
+  const held = isHeld || waits;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [acked, setAcked] = useState(false);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -51,7 +54,7 @@ export const ConfirmDialog: React.FC<{
       setAcked(false);
       openerRef.current = document.activeElement as HTMLElement | null;
       // A dialog that asks for a name begins with its field.
-      setTimeout(() => (cardRef.current?.querySelector<HTMLElement>("[data-first]") ?? cancelBtnRef.current)?.focus(), 0);
+      setTimeout(() => (cardRef.current?.querySelector<HTMLElement>("[data-first]") ?? cancelBtnRef.current ?? cardRef.current)?.focus(), 0);
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -88,7 +91,7 @@ export const ConfirmDialog: React.FC<{
         if (e.target === e.currentTarget && !held) onCancel();
       }}
     >
-      <div className="dialog-card" ref={cardRef}>
+      <div className="dialog-card" ref={cardRef} tabIndex={-1}>
         <div>
           <h2 id="confirm-dialog-title" className="sheet-title">
             {title}
@@ -111,24 +114,26 @@ export const ConfirmDialog: React.FC<{
           </label>
         )}
 
-        <div className="dialog-actions">
-          <button ref={cancelBtnRef} type="button" className="btn" disabled={held} onClick={onCancel}>
-            {cancelLabel ?? t.common.cancel}
-          </button>
-          {other && (
-            <button type="button" className="btn" onClick={other.onChoose}>
-              {other.label}
+        {!waits && (
+          <div className="dialog-actions">
+            <button ref={cancelBtnRef} type="button" className="btn" disabled={held} onClick={onCancel}>
+              {cancelLabel ?? t.common.cancel}
             </button>
-          )}
-          <button
-            type="button"
-            className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}
-            disabled={!canConfirm}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
+            {other && (
+              <button type="button" className="btn" onClick={other.onChoose}>
+                {other.label}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}
+              disabled={!canConfirm}
+              onClick={onConfirm}
+            >
+              {confirmLabel}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

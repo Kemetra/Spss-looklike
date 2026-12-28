@@ -34,9 +34,10 @@ data, and a log of SPSS names folders. The page says this whenever the thesis ho
 
 **Opening it.** The person chooses a folder. Everything is compared with the list in the file, the thesis is read and
 checked like any other, and then all of it goes into a new folder, the thesis last. Nothing that is there is replaced: a
-second opening makes "name (2)". What does not agree with its list leaves nothing behind. Nothing in the file is run. The
-thesis that is open stays open until the new one is unpacked, and is saved after that, so what the person writes meanwhile
-is in it.
+second opening makes "name (2)". What does not agree with its list leaves nothing behind. Nothing in the file is run. A
+window in front of the page says what is going on until the study is there, so nothing can be written into the open thesis
+and lost. What was still being typed is saved with that thesis before the new one opens. While a study is written or
+unpacked, the first press on the X of the app does nothing, because it would leave half a file behind.
 
 **What the page says there.** Where the study is, which files stayed behind, and whether this computer has the R that the
 results were calculated with. Then it offers to calculate the results again and compare, one data file after the other. It
@@ -45,10 +46,19 @@ follow rules of a newer version of the app.
 
 **The place of a data file.** Whenever a thesis is opened, not only one from such a file, all its data files are looked for:
 in their places, and then in the folder of the thesis, by name and by contents. The contents are the ones that the app read
-last: an older copy beside the thesis is not taken for the file, although results from before came from it. The ones that
-are found there are used from there. The page names every one that is gone. When the person shows where one of them is, the others are looked for in the
-same folder. Two kinds are not named: a file on another computer of the network, which the app does not turn to unasked, and
-one that only a measurement was taken from, because nothing is calculated from it.
+last: an older copy beside the thesis is not taken for the file, although results from before came from it. A file that was
+only saved again, as Excel does, has other bytes and the same tables, and it is the same file. The ones that are found are
+used from there. When the person shows where one of them is, the others are looked for in the same folder.
+
+A file that stayed behind has only a name in the thesis that arrived, never a place in the new folder. Otherwise whatever is
+put there would stand in the place of the file, and the page would offer it as the same file with new answers. Two files with
+one name are "answers.csv" and "answers (2).csv" there, and nobody can know which was which. So the number does not count:
+all files with that name are looked into, and the contents decide.
+
+The page names every file that is gone, with its number of people where two have one name, and says when a file with that name
+lies there and holds something else. Not named are a file on another computer of the network, which the app does not turn to
+unasked (the one that the thesis itself was opened from is no stranger); one that only a measurement was taken from, because
+nothing is calculated from it; and the old place of a file that went on in a new one.
 
 ## What is in the file
 
@@ -70,12 +80,14 @@ its text; a plan names no place. The form of a saved thesis did not change.
 ## Checked
 
 `study_pack_tests.rs`: arriving whole, names in Arabic and two files with one name, what stays behind, a second opening, a
-file that changed or went, a pack that was changed, cut off or made to harm (names that lead out of the folder, names of
+file that changed, went, was swapped with another one of its name or was only saved again, a pack that was changed, cut off or made to harm (names that lead out of the folder, names of
 devices, links, sizes that are not true, too many files, a list or a register without end), and a newer version.
 `e2e/another_computer.py` plays four computers with the real app: three results from three files are calculated again on the
 second one and are the same to the last digit; the same pack once more; a damaged one; a thesis whose files are missing or
-lie beside it; an older copy beside it; both languages. `useTheses.test.tsx` and `studyMove.test.ts` have the rest: writing
-while a study is unpacked, opening another thesis while files are looked for, and results that this version cannot read.
+lie beside it, also under each other's names or with other contents; an older copy beside it; a title that is still being
+typed when a study arrives; both languages. `useTheses.test.tsx` and `studyMove.test.ts` have the rest: opening another thesis
+or the data while files are looked for, a thesis that cannot be saved when a study arrives, and results that this version
+cannot read.
 
 ## Limits
 
@@ -87,6 +99,9 @@ while a study is unpacked, opening another thesis while files are looked for, an
 - 100 MB for each file, 1 GB together, 200 files. The list has at most 20 MB and 100,000 parts; a study that needs more is
   not written.
 - The same numbers are promised for nobody: another R or another system can differ in the last digits. The page compares.
+- A second press on the X closes the app also while a study is written, because a place that no longer answers would hold it
+  for ever. An unfinished file with the ending `.tmp` can stay behind then.
+- Of files that differ by a number only, 20 in one folder are looked into.
 - The steps through the windows of Windows for choosing a file and a folder are NOT RUN by hand. The core is tested on
   Windows by GitHub.
 - The person's own libraries of R are named in the list and not taken along.

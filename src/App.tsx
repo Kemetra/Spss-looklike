@@ -111,8 +111,8 @@ const WorkspaceApp: React.FC = () => {
     onShelf: outputs.changeShelf,
     knows,
     thesis: outputs.path,
-    onMoved: (from, to, sha256) => {
-      outputs.moveData(from, to, sha256);
+    onMoved: (from, to) => {
+      outputs.movePlace(from, to);
       void theses.foundAt(to);
     },
     onNewer: outputs.moveWork,
@@ -376,7 +376,7 @@ const WorkspaceApp: React.FC = () => {
     () => [...(combined ? combined.times.map(({ path, sheet, encoding, reading }, i) => ({ source: { type: "file" as const, path }, sheet, encoding, reading, ...combined.read[i] })) : []), ...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
     [outputs.items, openData, openSource, offer, combined],
   );
-  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
+  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source, outputs.path) && !knows(source.path));
   /** Leads to the panel that calculates results again, which stands on the page of the output. */
   const again = (steps: Step[], atOnce = false) => {
     showOutputs();
@@ -464,7 +464,7 @@ const WorkspaceApp: React.FC = () => {
     }
   };
   const takeFiles = (paths: string[]) => {
-    if (theses.asking) return;
+    if (theses.inDialog) return;
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
     const path = firstToOpen(paths);
     const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;

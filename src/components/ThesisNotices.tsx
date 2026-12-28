@@ -23,6 +23,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
   const notKept = useNotKept();
+  const others = notice?.missing?.filter((f) => f.other).map((f) => f.name) ?? [];
   const wrong = notice?.failed !== undefined || notice?.wrong === true;
   // A file can be dropped while the page is scrolled down.
   const box = useRef<HTMLDivElement | null>(null);
@@ -50,6 +51,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
             {notice.failed && <p>{explainOutputError(error, locale)}</p>}
             {notice.dataMissing && !notice.missing && <p>{t.dataMissing}</p>}
             {notice.missing && <p>{moveText[locale].missing(notice.missing)}</p>}
+            {others.length > 0 && <p>{moveText[locale].other(others)}</p>}
           </div>
           {notice.dataMissing && (
             <button type="button" className="btn btn-sm" onClick={() => { setNotice(null); onFindData(); }}>
@@ -71,7 +73,8 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
           </button>
         </div>
       )}
-      {theses.moving && <MoveStudy study={theses.moving} name={theses.name} first={theses.packName} onClose={theses.stopMoving} onDone={theses.packed} />}
+      {theses.moving && <MoveStudy {...theses.moving} onClose={theses.stopMoving} onDone={theses.packed} />}
+      <ConfirmDialog open={theses.arriving} title={moveText[locale].opening} description={moveText[locale].openingWait} onCancel={() => {}} onConfirm={() => {}} />
       <ConfirmDialog
         open={theses.asking}
         title={theses.elsewhere ? t.goneTitle : t.askTitle}

@@ -268,16 +268,6 @@ export function useOutputs() {
     [practiceKept, list.shelf.all.length, list.items],
   );
 
-  /** The same data are in another place now, and everything that was made from them goes with them. */
-  const moveData = useCallback(
-    (from: string, to: string, sha256: string) => {
-      const isThere = (m: Made | null) => m?.work.source.type === "file" && samePlace(m.work.source.path, from) && m.work.sha256 === sha256;
-      if (!now.current.items.some((i) => i.kind === "analysis" && isThere(i.made))) return;
-      edit((all) => all.map((i) => (i.kind === "analysis" && i.made && isThere(i.made) ? { ...i, made: { ...i.made, work: { ...i.made.work, source: { type: "file", path: to } } } } : i)));
-    },
-    [edit],
-  );
-
   /** A newer file took the place of the one behind some results. They keep their numbers until they are calculated again. */
   const moveWork = useCallback(
     (move: (work: SavedSession) => SavedSession) => {
@@ -484,7 +474,7 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
+    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
     /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
     which: () => thesis.current,
   };

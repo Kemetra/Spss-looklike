@@ -1869,6 +1869,10 @@ details:not([open]) > summary::before {
   box-shadow: var(--shadow-dialog);
 }
 
+.dialog-card:focus {
+  outline: none;
+}
+
 .dialog-wide {
   max-width: 980px;
 }

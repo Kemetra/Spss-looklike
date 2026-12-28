@@ -31,11 +31,21 @@ describe("the data files of a thesis", () => {
       items: [item("1", first), item("2", first), item("3", work("/c/late.sav", { sha256: "three", rows: 12 })), item("4", null)],
     });
     expect(files).toEqual([
-      { paths: ["/a/answers.csv"], name: "answers.csv", known: ["one", "two"], last: "one", people: 40, entries: ["d1", "d2"], results: 2, measured: false, before: false, far: false },
-      { paths: ["/b/answers.csv"], name: "answers.csv", known: ["one"], last: "one", people: null, entries: ["d3"], results: 0, measured: false, before: false, far: false },
-      { paths: ["/c/late.sav"], name: "late.sav", known: ["three"], last: "three", people: 12, entries: [], results: 1, measured: false, before: false, far: false },
+      { paths: ["/a/answers.csv"], name: "answers.csv", known: ["one", "two"], last: "one", tables: [], people: 40, entries: ["d1", "d2"], results: 2, measured: false, before: false, moved: false, far: false },
+      { paths: ["/b/answers.csv"], name: "answers.csv", known: ["one"], last: "one", tables: [], people: null, entries: ["d3"], results: 0, measured: false, before: false, moved: false, far: false },
+      { paths: ["/c/late.sav"], name: "late.sav", known: ["three"], last: "three", tables: [], people: 12, entries: [], results: 1, measured: false, before: false, moved: false, far: false },
     ]);
-    expect(asKnown(files[0])).toEqual({ path: "/a/answers.csv", known: ["one"] });
+    expect(asKnown(files[0])).toEqual({ path: "/a/answers.csv", known: ["one"], tables: [] });
+  });
+
+  it("knows the tables that were read last, so that a file that was only saved again is the same one", () => {
+    const reading = { header: null, decimalComma: false, asWritten: true };
+    const page = (sheet: string, contents: string, sha256 = "one") => work("/a.xlsx", { sheet, contents, sha256, reading });
+    const items = [item("1", page("May", "m")), item("2", page("May", "m")), item("3", page("June", "j")), item("4", work("/a.xlsx")), item("5", page("May", "old", "zero"), { result: result({ ranAt: "2025-01-01T00:00:00Z" }) })];
+    const table = (sheet: string, contents: string) => ({ sheet, encoding: "UTF-8", reading, contents });
+    expect(asKnown(filesOf({ work: null, items })[0]).tables).toEqual([table("May", "m"), table("June", "j")]);
+    const combined = { times: [{ path: "/m/before.csv", sheet: null, encoding: "UTF-8" }], read: [{ sha256: "b", contents: "c" }] } as unknown as DataEntry["combined"];
+    expect(filesOf({ work: null, data: shelf(entry("d1", work("/a/all.csv"), { combined })), items: [] })[1].tables).toEqual([{ sheet: null, encoding: "UTF-8", contents: "c" }]);
   });
 
   it("goes on with the contents that were read last, and never takes an older copy for them", () => {
@@ -72,13 +82,33 @@ describe("the data files of a thesis", () => {
     const sample = work("", { source: { type: "sample", locale: "ar" } });
     expect(filesOf({ work: sample, data: shelf(entry("d1", sample)), items: [item("1", sample)] })).toEqual([]);
     expect(filesOf({ work: work("\\\\server\\share\\a.csv"), items: [] })[0]).toMatchObject({ far: true, name: "a.csv" });
+    // The thesis itself was opened from there, so the app is there already.
+    const on = (thesis: string) => filesOf({ work: work("\\\\server\\share\\a.csv"), items: [] }, thesis)[0].far;
+    expect([on("\\\\SERVER\\other\\mine.tsout"), on("\\\\another\\share\\mine.tsout"), on("C:\\mine.tsout")]).toEqual([false, true, true]);
   });
 
   it("misses a file only when something was calculated or read from it", () => {
     const [here, gone, other, far] = ["/a.csv", "/b.csv", "/m.csv", "\\\\s\\f.csv"].flatMap((p) => filesOf({ work: work(p), items: [] }));
     const found = (state: FoundFile["state"]) => ({ state, path: null, sha256: null, size: null });
-    expect(goneOf([here, gone, { ...other, measured: true }, { ...other, before: true }, far], [found("here"), ...Array(4).fill(found("gone"))])).toEqual(["b.csv"]);
+    expect(goneOf([here, gone, { ...other, measured: true }, { ...other, before: true }, far], [found("here"), ...Array(4).fill(found("gone"))])).toEqual([{ name: "b.csv", people: null, other: false }]);
     expect(goneOf([here, gone], [])).toEqual([]);
+    expect(goneOf([here, gone], [found("other"), found("changed")])).toEqual([{ name: "a.csv", people: null, other: true }]);
+  });
+
+  it("does not ask for a file twice when its older results name the place that it left", () => {
+    const now = work("/new/a.csv");
+    const files = filesOf({ work: now, data: shelf(entry("d1", now)), items: [item("1", now), item("2", work("/old/A.csv", { sha256: "old" })), item("3", work("/old/b.csv"))] });
+    expect(files.map((f) => [f.paths[0], f.moved])).toEqual([["/new/a.csv", false], ["/old/A.csv", true], ["/old/b.csv", false]]);
+    const gone = { state: "gone", path: null, sha256: null, size: null } as const;
+    expect(goneOf(files, [{ ...gone, state: "here" }, gone, gone]).map((f) => f.name)).toEqual(["b.csv"]);
+  });
+
+  it("says how many people stood in each of two files with one name", () => {
+    const [first, second, third] = ["/a/x.csv", "/b/x (2).csv", "/b/y.csv"].map((p, i) => work(p, { rows: 10 + i, sha256: p }));
+    const files = filesOf({ work: null, data: shelf(entry("1", first), entry("2", second), entry("3", third)), items: [] });
+    expect(goneOf(files, files.map(() => ({ state: "gone", path: null, sha256: null, size: null })))).toEqual([
+      { name: "x.csv", people: 10, other: false }, { name: "x (2).csv", people: 11, other: false }, { name: "y.csv", people: null, other: false },
+    ]);
   });
 
   it("passes over entries that this version cannot show", async () => {
