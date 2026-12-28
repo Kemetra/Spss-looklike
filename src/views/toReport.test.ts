@@ -82,23 +82,28 @@ describe("what a thesis still has to report", () => {
     const hypothesis = (id: string, linked: string[]): Chapter["hypotheses"][number] => ({ id, text: `Hypothesis ${id}`, kind: "research", results: linked.map(newLink), comment: "" });
     const chapter = { ...NEW_CHAPTER, hypotheses: [hypothesis("a", ["welch"]), hypothesis("b", [])] };
     expect(one("questions", { items: [item("welch")], chapter }).lacks).toEqual([text.untested(["Hypothesis b"])]);
-    expect(one("people", { items: [item("welch")], chapter }).lacks).toEqual([text.notCounted]);
+    // The table of a test holds the size of each group, but only of those whom it could use.
+    expect(one("people", { items: [item("welch")], chapter }).lacks).toEqual([text.notDescribed]);
     // It stands in the output, also where the chapter does not link it.
-    expect(one("people", { items: [item("welch"), item("descriptives")], chapter })).toMatchObject({ lacks: [], found: [text.counted(["Gender"])] });
+    expect(one("people", { items: [item("welch"), item("descriptives")], chapter })).toMatchObject({ lacks: [], found: [text.described(["Mean satisfaction", "Gender"])] });
   });
 
   it("decides by the words that were written, and only shows the other language", () => {
-    // The first answer of the hypothesis is found by the names in the result. In another language it would not be.
-    const hypotheses = [{ id: "a", text: "Mean ease goes with Mean satisfaction, and more ease goes with more satisfaction", kind: "research" as const, results: [newLink("correlation")], comment: "" }];
+    // Which of the correlations the hypothesis is about is found by the names in it. In another language none would be.
+    const hypotheses = [{ id: "a", text: "There is a positive relationship between Age and Mean ease", kind: "research" as const, results: [newLink("correlations")], comment: "" }];
     const chapter = { ...NEW_CHAPTER, hypotheses };
-    const items = [item("correlation", { scores: [score("Mean ease"), score("Trust")] })];
-    const names = ["Mean ease", "Mean satisfaction", "Mean interaction", "Trust"].map((name, i) => ({ name, ar: `مقياس ${i}`, en: "" }));
+    const items = [item("correlations", { scores: [score("Mean ease"), score("Trust")] })];
+    const names = ["Mean ease", "Mean satisfaction", "Mean interaction", "Trust", "Age"].map((name, i) => ({ name, ar: `مقياس ${i}`, en: "" }));
     const plain = points({ items, chapter }, {}, "ar");
     const said = points({ items, chapter, words: { ...NO_WORDS, names } }, {}, "ar");
     const lacks = (all: typeof plain) => all.filter((p) => p.lacks.length > 0).map((p) => [p.id, p.lacks.length]);
     expect(lacks(said)).toEqual(lacks(plain));
+    expect(lacks(said).map(([id]) => id)).not.toContain("questions");
     expect(said.find((p) => p.id === "reliability")!.lacks).toEqual([toReportText.ar.facts.noReliability(["مقياس 0", "مقياس 3"])]);
     expect(said.find((p) => p.id === "level")!.lacks).toEqual([toReportText.ar.facts.noAverage(["مقياس 3"])]);
+    // Two scales that would read the same keep the names that were written.
+    const same = names.map((n) => ({ ...n, ar: "مقياس" }));
+    expect(points({ items, chapter, words: { ...NO_WORDS, names: same } }, {}, "ar").find((p) => p.id === "reliability")!.lacks).toEqual([toReportText.ar.facts.noReliability(["Mean ease", "Trust"])]);
   });
 
   it("knows the other ways in which a result shows a reliability or an average, and no false ones", () => {
@@ -116,8 +121,11 @@ describe("what a thesis still has to report", () => {
   });
 
   it("sees who the people are also in a table of two columns", () => {
-    expect(one("people", { items: [item("association")] })).toMatchObject({ lacks: [], found: [text.counted(["Study year", "Gender"])] });
-    expect(one("people", { items: [item("welch"), item("weighted_groups")] }).found).toEqual([text.counted(["Gender"])]);
+    expect(one("people", { items: [item("association")] })).toMatchObject({ lacks: [], found: [text.described(["Study year", "Gender"])] });
+    expect(one("people", { items: [item("welch"), item("weighted_groups")] }).found).toEqual([text.described(["Gender"])]);
+    // The level of a scale does not say who the people are.
+    const level = item("descriptives", { scores: [score("Gender"), score("Mean satisfaction")] });
+    expect(one("people", { items: [item("welch"), level] }).lacks).toEqual([text.notDescribed]);
   });
 
   it("does not take the two people of a pair for raters", () => {
@@ -127,7 +135,14 @@ describe("what a thesis still has to report", () => {
     expect(ids({ items })).not.toContain("raters");
     // Tests can use fewer pairs than there are, so the number is said of the data.
     expect(one("pairs", { items }).found).toEqual(["One pair is one “Branch”, with manager and deputy. Pairs in the data: 60."]);
-    expect(one("flow", { items }).found).toEqual([text.unpaired(3)]);
+    expect(one("flow", { items }).found).toEqual([text.unpaired("Branch", ["manager", "deputy"], 3)]);
+    // The same people at two times are no pairs, and the text holds for them too.
+    expect(text.unpaired("Code", ["before", "after"], 3)).toBe("“Code” left out, because it did not have exactly one row for “before” and one for “after”: 3.");
+    const asked = (...variables: string[]) => ids({ items: [{ ...items[0], made: { request: { variables } } as AnalysisItem["made"] }] }).includes("raters");
+    expect(asked("S1a", "S1b")).toBe(false);
+    // Two raters can have judged each pair.
+    expect(asked("V7", "V8")).toBe(true);
+    expect(asked("V7a", "V8a", "V9a")).toBe(true);
   });
 
   it("says what is as planned only beside a plan", () => {

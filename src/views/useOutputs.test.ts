@@ -903,11 +903,15 @@ describe("what the person said stands in the thesis", () => {
     act(() => o.current.setReported("ethics", at));
     act(() => o.current.setReported("when", at));
     await wait(1000);
-    loadDraft.mockResolvedValue(structuredClone(saveDraft.mock.lastCall![0]));
+    const kept = structuredClone(saveDraft.mock.lastCall![0]) as { reported: Record<string, unknown> };
+    // A later version can have saved an answer in another form.
+    loadDraft.mockResolvedValue({ ...kept, reported: { ...kept.reported, later_point: { at } } });
     const { result } = renderHook(() => useOutputs());
     act(() => result.current.setReported("when", next));
     await wait(0);
     expect(result.current.reported).toEqual({ ethics: at, when: next });
+    await wait(1000);
+    expect(saveDraft.mock.lastCall![0]).toMatchObject({ reported: { ethics: at, when: next, later_point: { at } } });
   });
 
   it("opens a file that has nothing else to show", async () => {

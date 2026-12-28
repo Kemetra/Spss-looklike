@@ -177,20 +177,22 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   useEffect(() => {
     if (last.current !== file) {
       put(null);
-      setOutdated(false);
+      setOutdated(null);
     }
     last.current = file;
   }, [file]);
 
   // The questions of a ready plan were written from the names of its columns, so they could stand beside other columns now.
   const written = useRef(data);
-  const [outdated, setOutdated] = useState(false);
+  const offered = useRef<string[]>([]);
+  /** What the person had written for a ready plan that went away; null when none did. */
+  const [outdated, setOutdated] = useState<string[] | null>(null);
   useEffect(() => {
     const [before, open] = [written.current, now.current];
     written.current = data;
     if (!open?.template || open.state !== "open" || asWritten(before, open) === asWritten(data, open)) return;
     put(null);
-    setOutdated(true);
+    setOutdated(open.hypotheses.map((h) => h.text.trim()).filter((words) => words && !offered.current.includes(words)));
   }, [data]);
 
   /** Shows a proposal; null when no step of it fits the open file. */
@@ -207,7 +209,8 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
 
   /** Shows a ready plan of the app, which the person can change before approving it. */
   const offer = (template: Template, { hypotheses, steps }: TemplatePlan, note: string) => {
-    setOutdated(false);
+    setOutdated(null);
+    offered.current = hypotheses.map((h) => h.text);
     put({ id: crypto.randomUUID(), from: "hypotheses", by: null, template, request: "", hypotheses, steps: steps.map((s): PlanStep => ({ ...s, wanted: true, state: "waiting", itemId: null, error: null })), dropped: 0, note, state: "open" });
   };
   /** Other words for a question of a ready plan. */

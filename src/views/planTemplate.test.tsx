@@ -129,17 +129,46 @@ describe("a ready plan", () => {
     // A meaning of a column, and another column that no question names.
     await prepared({ ...pairs, columns: [...pairs.columns.map((c) => (c.key === "S1a" ? { ...c, description: "How it is to work there" } : c)), { ...pairs.columns[0], key: "V99", name: "new" }] });
     expect(a.current.plan.plan?.template).toBe("pairs");
-    expect(a.current.plan.outdated).toBe(false);
+    expect(a.current.plan.outdated).toBeNull();
+    act(() => a.current.plan.reword(1, " My own question? "));
     // The two roles changed places: the keys are the same, and hold the answers of the other person.
     const swapped = (name: string) => name.replace(/\((manager|deputy)\)/, (_, role: string) => `(${role === "manager" ? "deputy" : "manager"})`);
     await prepared({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: swapped(c.name) })) });
     expect(a.current.plan.plan).toBeNull();
-    expect(a.current.plan.outdated).toBe(true);
+    // What the person had written is not lost with it.
+    expect(a.current.plan.outdated).toEqual(["My own question?"]);
+    await prepared(pairs);
     act(() => a.current.plan.offer("pairs", pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "own" }, "en")!, "x"));
-    expect(a.current.plan.outdated).toBe(false);
+    expect(a.current.plan.outdated).toBeNull();
     // An axis under the same key and name, made of other items.
     await prepared({ ...pairs, columns: pairs.columns.map((c) => (c.key === "S1a" ? { ...c, origin: { ...c.origin, items: ["V4a"] } as typeof c.origin } : c)) });
-    expect([a.current.plan.plan, a.current.plan.outdated]).toEqual([null, true]);
+    expect([a.current.plan.plan, a.current.plan.outdated]).toEqual([null, []]);
+  });
+
+  it("takes no plan of another kind away with it", async () => {
+    const a = await start();
+    await act(async () => void (await a.current.session.openAt("/branches.csv")));
+    act(() => void a.current.plan.propose({ from: "map", by: null, request: "", hypotheses: [], dropped: 0, note: "", steps: [{ hypothesis: 0, analysis: "correlation", outcome: null, group: null, variables: ["S1a", "S2a"], reason: "" }] }));
+    vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: `${c.name} (new)` })) });
+    await act(async () => void (await a.current.session.prepareWith(() => ({}))));
+    await settle();
+    expect([a.current.plan.plan?.steps.length, a.current.plan.outdated]).toEqual([1, null]);
+  });
+
+  it("stays while it runs, and says afterwards nothing about what to do before approving it", async () => {
+    const a = await offered();
+    const { unmount } = render(card(a));
+    expect(screen.getByText("Read it first")).toBeInTheDocument();
+    unmount();
+    hangs = 1;
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: `${c.name} (new)` })) });
+    act(() => void a.current.session.prepareWith(() => ({})));
+    await settle();
+    expect([a.current.plan.plan?.state, a.current.plan.outdated]).toEqual(["running", null]);
+    render(card(a));
+    expect(screen.queryByText("Read it first")).toBeNull();
   });
 
   it("does not run while a question has no words, or the words of another", async () => {
@@ -235,7 +264,7 @@ describe("the card of a ready plan", () => {
 });
 
 describe("the form of the ready plan", () => {
-  const show = (data: typeof pairs, design: Parameters<typeof PairsTemplate>[0]["design"], locale: "ar" | "en" = "en", outdated = false) => {
+  const show = (data: typeof pairs, design: Parameters<typeof PairsTemplate>[0]["design"], locale: "ar" | "en" = "en", outdated: string[] | null = null) => {
     const on = { offer: vi.fn(), join: vi.fn() };
     render(
       <I18nProvider initialLocale={locale}>
@@ -282,8 +311,9 @@ describe("the form of the ready plan", () => {
     expect(screen.getByText(t.places)).toBeInTheDocument();
     expect(screen.queryByText(t.outdated)).toBeNull();
     cleanup();
-    show(pairs, { rows: "pairs", unit: "V1" }, "en", true);
+    show(pairs, { rows: "pairs", unit: "V1" }, "en", ["My own question?"]);
     expect(screen.getByText(t.outdated).closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("My own question?")).toBeInTheDocument();
     cleanup();
     show(people, { rows: "apart", unit: null });
     expect(screen.queryByText(t.title)).toBeNull();

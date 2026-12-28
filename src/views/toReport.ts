@@ -12,7 +12,7 @@ import type { PlansNow } from "./plansNow";
 import type { PriorBoard } from "./priorStudies";
 import { scaleOf } from "./scaleName";
 import { sayChance, sayDesign } from "./studyDesign";
-import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
+import { itemsIn, sayIn, sayWithin, translated, type ThesisWords } from "./thesisWords";
 import { vivaItems } from "./viva";
 import { sayWriter } from "../i18n/planRecord";
 import { toReportText } from "../i18n/toReport";
@@ -126,13 +126,22 @@ function averagedIn(r: DataAnalysisResult): string[] {
 
 /** Tables whose rows are a column and one of its answers, with the people who gave it. */
 const COUNTED_ROWS = ["asked_groups", "gone_shares", "weight_shares"];
-/** The columns by which a result counts people. */
-const countedIn = (r: DataAnalysisResult): string[] =>
+/** The columns by which a result describes people. A test also shows how large its groups are, but only of those whom it could use. */
+const describedIn = (r: DataAnalysisResult): string[] =>
   r.tables.flatMap((t) => {
     if (t.id === "frequencies") return t.subject?.names ?? [];
+    if (t.id === "descriptives") return namesOfRows(t);
     if (t.id === "crosstab") return [r.outcome, r.group].filter((n): n is string => Boolean(n));
     return COUNTED_ROWS.includes(t.id) ? t.rows.flatMap((row) => row.label.names.slice(0, 1)) : [];
   });
+
+/** Whether this is about how closely the two people of a pair agree. It is calculated as for raters, and neither of them rates anything. */
+function isOfPair({ result, made }: AnalysisItem): boolean {
+  if (!result.preparation.joined || !made) return Boolean(result.preparation.joined);
+  // The same column of the first and of the second person ends with "a" and "b".
+  const asked = made.request.variables.map((key) => /^(.+)[ab]$/.exec(key)?.[1]);
+  return asked.length === 2 && asked[0] !== undefined && asked[0] === asked[1];
+}
 
 export interface Study {
   items: OutputItem[];
@@ -149,7 +158,9 @@ export interface Study {
 export function reportPoints({ items, words, chapter, prior, data, plans }: Study, reported: Reported, locale: Locale): ReportPoint[] {
   const t = toReportText[locale].facts;
   const at = locale === "ar" ? 1 : 0;
-  const say = sayIn(words, locale);
+  const inScores = unique(items.flatMap((i) => (i.kind === "analysis" ? i.result.preparation.scores.map((s) => s.name) : [])));
+  // Two names that would read the same stay as they were written.
+  const say = sayWithin(inScores, sayIn(words, locale));
   const said = (names: string[]) => names.map(say);
   const titles = (some: AnalysisItem[]) => itemsIn(some, words, locale).map((i) => titleOf(i, locale));
   // Numbers of published studies have no people of this one behind them.
@@ -169,8 +180,7 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
     pairs: rows.has("pairs"),
     places: rows.has("places"),
     times: rows.has("times"),
-    // How closely the two of a pair agree is calculated in the same way, and neither of them rates anything.
-    raters: results.some((r) => r.analysis === "raters" && !r.preparation.joined) || results.some((r) => (r.preparation.themes ?? []).some((q) => q.second)),
+    raters: own.some((i) => i.result.analysis === "raters" && !isOfPair(i)) || results.some((r) => (r.preparation.themes ?? []).some((q) => q.second)),
   };
 
   const scores = results.flatMap((r) => r.preparation.scores);
@@ -180,7 +190,8 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
   const reliable = new Set(checks.flatMap((c) => c.names));
   const nameless = checks.filter((c) => c.nameless).length;
   const averaged = new Set(all.flatMap((i) => averagedIn(i.result)));
-  const counted = unique(all.flatMap((i) => countedIn(i.result)));
+  // The level of a scale says nothing about who the people are.
+  const described = unique(all.flatMap((i) => describedIn(i.result))).filter((n) => !inScores.includes(n));
   const without = (have: Set<string>) => scales.filter((n) => !have.has(n));
 
   const standings = tests.map((i) => plans.standing(i)?.state ?? null);
@@ -197,7 +208,6 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
   const doubted = tests.filter((i) => i.result.notes.some((n) => MODEL_DOUBTS.includes(n.code)));
   const gaps = ofPeople.filter((r) => r.rowsUsed > 0 && r.rowsUsed < r.rowsTotal).length;
   const excluded = unique(ofPeople.map((r) => r.preparation.excluded?.total ?? 0).filter((n) => n > 0));
-  const unpaired = unique(joins.map((j) => j.leftOut).filter((n) => n > 0));
   const names = unique(tests.flatMap((i) => testName(i.result, locale) ?? []));
   const versions = unique(results.map((r) => r.rVersion).filter(Boolean));
 
@@ -216,12 +226,12 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
     tests: { found: [names.length > 0 && t.tests(names)], go: "papers", rests: tests },
     planned: { found: tests.length > 0 ? planned : [], go: "chapter", rests: tests },
     software: { found: [versions.length > 0 && t.software(versions)], go: "papers" },
-    flow: { found: [...excluded.map(t.excluded), ...unpaired.map(t.unpaired)], rests: own },
+    flow: { found: [...excluded.map(t.excluded), ...unique(joins.flatMap((j) => (j.leftOut > 0 ? [t.unpaired(say(j.unit), said(j.roles), j.leftOut)] : [])))], rests: own },
     people: {
-      found: [counted.length > 0 && t.counted(said(counted))],
-      lacks: [counted.length === 0 && tests.length > 0 && t.notCounted],
+      found: [described.length > 0 && t.described(said(described))],
+      lacks: [described.length === 0 && tests.length > 0 && t.notDescribed],
       go: "analyse",
-      rests: all.filter((i) => i.result.analysis === "descriptives" || countedIn(i.result).length > 0),
+      rests: all.filter((i) => describedIn(i.result).length > 0),
     },
     level: { lacks: [without(averaged).length > 0 && t.noAverage(said(without(averaged)))], go: "analyse", rests: all.filter((i) => averagedIn(i.result).some((n) => scales.includes(n))) },
     reliability: {

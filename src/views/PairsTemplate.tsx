@@ -16,8 +16,8 @@ export const PairsTemplate: React.FC<{
   /** What the chapter tells of these pairs already. */
   have: () => Have[];
   busy: boolean;
-  /** Its last plan was taken away because the columns changed. */
-  outdated: boolean;
+  /** Its last plan was taken away because the columns changed: the questions that the person had written for it. null: it was not. */
+  outdated: string[] | null;
   onOffer: PlanSession["offer"];
   onJoin: () => void;
 }> = ({ data, design, have, busy, outdated, onOffer, onJoin }) => {
@@ -61,10 +61,26 @@ export const PairsTemplate: React.FC<{
   );
 
   return (
-    <details className="sheet qn-join pairs-plan" open={outdated}>
+    <details className="sheet qn-join pairs-plan" open={outdated !== null}>
       <summary>{t.title}</summary>
       <div className="stack">
-        {outdated && <p className="callout callout-warn">{t.outdated}</p>}
+        {outdated && (
+          <div className="callout callout-warn callout-lines">
+            <p>{t.outdated}</p>
+            {outdated.length > 0 && (
+              <>
+                <p>{t.yourWords}</p>
+                <ul>
+                  {outdated.map((words, i) => (
+                    <li key={i}>
+                      <Mixed>{words}</Mixed>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         <p>{t.about}</p>
         {state !== "ready" ? (
           <>

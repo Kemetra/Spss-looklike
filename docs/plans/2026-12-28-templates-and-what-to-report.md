@@ -35,7 +35,7 @@ From the answers come, in this order:
 same, keep the plan from being approved. An analysis that is taken out takes its question with it. The approved plan is locked like
 every other one, and it says that the app proposed it from a template (`template: "pairs"`, optional; a file without it is read as before).
 When the columns change before the approval, such as an axis made anew or the two roles in the other order, the plan goes away and the
-page says why: its questions would stand beside other columns.
+page says why: its questions would stand beside other columns. What the person had written in it is shown there, to be used again.
 
 **Held against another way of calculating.** `e2e/study_template.py` makes 70 made-up branches, runs the plan in the app in both
 languages, and fits one model of both people at once in R (`nlme::gls`, errors of a pair may go together, each role has its own
@@ -49,8 +49,8 @@ spread). All coefficients and standard errors of the two regressions agree withi
 - Pairs inside schools or companies: the plan allows for the two of a pair being alike, and not for the pairs of a place. The app cannot
   know whether it is so, and the page always says it.
 - More measures than one table of levels can hold for both roles (15) are refused.
-- Single items, and columns with few different whole numbers, such as a number of visits, are not offered: they could be codes. The page
-  says so. A study that has only such columns gets no ready plan.
+- Items of an axis, and columns with few different whole numbers, such as a number of visits, are not offered: they could be codes. The
+  page says so. A study that has only such columns gets no ready plan.
 - A link between the answers of the two people is not agreement, and the page says that beside it.
 - It cannot tell whether the plan suits the study, and says that beside the plan.
 
@@ -77,9 +77,10 @@ apply: groups formed by chance, pairs, places, repeated answers, raters.
   says the opposite, and the check of wide claims has shown how little a list of words finds (14 of 90).
 - **What the app adds** comes from the saved results: how the answers were collected, the scores, the tests, the version of R, who was
   left out, how many results are as planned, where a warning stands.
-- **What it names as missing** is only what it looked for among the analyses of the app: how the answers were collected, a count of the
-  people by some column, an average and a reliability for each scale by its name, a result or a decision for each hypothesis. A tick does
-  not hide this. Files of SPSS and scripts of R in Output are not looked into. Where there are some, the page says so and how many.
+- **What it names as missing** is only what it looked for among the analyses of the app: how the answers were collected, a description of
+  who took part (the size of the groups in a test is none: it counts only the people whom the test could use), an average and a
+  reliability for each scale by its name, a result or a decision for each hypothesis. A tick does not hide this. Files of SPSS and
+  scripts of R in Output are not looked into. Where there are some, the page says so and how many.
 - **It decides by the words that were written.** Names in the other language are only shown.
 - **As planned** is counted only where a plan can tell. Results beside a plan of an older version, or one that was changed outside the
   app, are counted apart.
@@ -113,7 +114,8 @@ The translation of a questionnaire is not a point of its own, because none of th
   nothing from such results.
 - A scale is known by its name. A check of reliability that does not say which scale it is about is counted and not matched. A mean that
   was calculated before the file was opened is not known to be a scale.
-- "Counts the people" means any table of people by the answers of a column. Whether it is the right column for the study is not judged.
+- "Who took part" is taken as described once any column that is no scale is described or counted. The page names these columns, and does not
+  judge whether they are the right ones for the study.
 - An older result that is linked to the chapter after the tick does not ask for another look. Only a later calculation does.
 - What a person did with an AI tool outside the app is unknown to it, and the page says so.
 - The list cannot be saved as a file of its own.

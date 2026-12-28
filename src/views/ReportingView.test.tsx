@@ -42,7 +42,7 @@ describe("the page of what is left to report", () => {
     expect(screen.getByRole("status").textContent).toContain(`Still open: ${all - 1} points`);
     const people = point(points.people.name);
     expect(people.textContent).not.toContain(points.people.what);
-    expect(people.textContent).toContain(toReportText.en.facts.notCounted);
+    expect(people.textContent).toContain(toReportText.en.facts.notDescribed);
     fireEvent.click(tickOf(points.people.name));
     expect(point(points.people.name).textContent).toContain(points.people.what);
   });
@@ -98,7 +98,7 @@ describe("the page of what is left to report", () => {
     expect(unread(2, 1)).toContain("files of SPSS (2), scripts of R (1).");
     cleanup();
     expect(show([welch, spss]).textContent).toContain(unread(1, 0));
-    expect(point(points.people.name).textContent).toContain("No analysis in the app counts the people");
+    expect(point(points.people.name).textContent).toContain("None of your analyses here describes who took part");
   });
 
   it.each(["en", "ar"] as const)("works without a result, and names its sources (%s)", (locale) => {
