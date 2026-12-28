@@ -16,7 +16,7 @@ export const PairsTemplate: React.FC<{
   /** What the chapter tells of these pairs already. */
   have: () => Have[];
   busy: boolean;
-  /** Its last plan was taken away because the columns changed: the questions that the person had written for it. null: it was not. */
+  /** Its last plan was taken away because the columns or the file changed: the questions that the person had written for it. null: it was not. */
   outdated: string[] | null;
   onOffer: PlanSession["offer"];
   onJoin: () => void;
@@ -71,8 +71,8 @@ export const PairsTemplate: React.FC<{
               <>
                 <p>{t.yourWords}</p>
                 <ul>
-                  {outdated.map((words, i) => (
-                    <li key={i}>
+                  {outdated.map((words) => (
+                    <li key={words}>
                       <Mixed>{words}</Mixed>
                     </li>
                   ))}

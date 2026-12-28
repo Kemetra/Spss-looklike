@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiStep } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
@@ -80,6 +80,8 @@ export function wordsOpen({ template, hypotheses, steps }: Plan): "empty" | "sam
   return texts.includes("") ? "empty" : new Set(texts).size < texts.length ? "same" : null;
 }
 
+/** Whether this is a ready plan that nobody has approved yet. */
+const isWaiting = (plan: Plan | null): plan is Plan => plan?.template !== undefined && plan.state === "open";
 /** What the questions and the steps of a ready plan were written from. */
 const asWritten = (data: DatasetSummary | null, { steps }: Plan) =>
   JSON.stringify([
@@ -171,29 +173,35 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
     if (now.current?.id === id) put(change(now.current));
   };
 
+  const offered = useRef<string[]>([]);
+  /** The questions that the person had written for a ready plan that went away; null when none did. They stay until another one is approved or thrown away. */
+  const [outdated, setOutdated] = useState<string[] | null>(null);
+  const takeAway = useCallback(({ hypotheses }: Plan) => {
+    now.current = null;
+    setPlan(null);
+    const written = hypotheses.map((h) => h.text.trim()).filter((words) => words && !offered.current.includes(words));
+    setOutdated((earlier) => [...new Set([...written, ...(earlier ?? [])])]);
+  }, []);
+
   // A plan belongs to the file whose columns it names.
   const file = data ? `${data.sha256}|${data.sheet}` : null;
   const last = useRef(file);
   useEffect(() => {
-    if (last.current !== file) {
-      put(null);
-      setOutdated(null);
-    }
+    const before = last.current;
     last.current = file;
-  }, [file]);
+    if (before === file) return;
+    if (isWaiting(now.current)) return takeAway(now.current);
+    put(null);
+    if (before !== null && file !== null) setOutdated(null);
+  }, [file, takeAway]);
 
   // The questions of a ready plan were written from the names of its columns, so they could stand beside other columns now.
   const written = useRef(data);
-  const offered = useRef<string[]>([]);
-  /** What the person had written for a ready plan that went away; null when none did. */
-  const [outdated, setOutdated] = useState<string[] | null>(null);
   useEffect(() => {
     const [before, open] = [written.current, now.current];
     written.current = data;
-    if (!open?.template || open.state !== "open" || asWritten(before, open) === asWritten(data, open)) return;
-    put(null);
-    setOutdated(open.hypotheses.map((h) => h.text.trim()).filter((words) => words && !offered.current.includes(words)));
-  }, [data]);
+    if (isWaiting(open) && asWritten(before, open) !== asWritten(data, open)) takeAway(open);
+  }, [data, takeAway]);
 
   /** Shows a proposal; null when no step of it fits the open file. */
   const propose = ({ steps, dropped, ...rest }: Proposal): Plan | null => {
@@ -209,7 +217,6 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
 
   /** Shows a ready plan of the app, which the person can change before approving it. */
   const offer = (template: Template, { hypotheses, steps }: TemplatePlan, note: string) => {
-    setOutdated(null);
     offered.current = hypotheses.map((h) => h.text);
     put({ id: crypto.randomUUID(), from: "hypotheses", by: null, template, request: "", hypotheses, steps: steps.map((s): PlanStep => ({ ...s, wanted: true, state: "waiting", itemId: null, error: null })), dropped: 0, note, state: "open" });
   };
@@ -256,6 +263,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
     const about = plan.hypotheses.flatMap((_, n) => (!template || places.some((i) => plan.steps[i].hypothesis === n + 1) ? [n] : []));
     const hypotheses = about.map((n) => (template ? { ...plan.hypotheses[n], text: plan.hypotheses[n].text.trim() } : plan.hypotheses[n]));
     patch(id, (p) => ({ ...p, state: "running" }));
+    setOutdated(null);
     const planned = session.planned(places.map((i) => plan.steps[i].choices));
     if (!planned) return;
     const all = asked(places, plan.steps, planned.asked);
@@ -342,7 +350,10 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
       stopping.current = true;
       void session.stop().catch(() => {});
     },
-    clear: () => put(null),
+    clear: () => {
+      put(null);
+      setOutdated(null);
+    },
     current: () => now.current ?? waiting.current?.plan ?? null,
   };
 }

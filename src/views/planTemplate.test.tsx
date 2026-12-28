@@ -138,11 +138,38 @@ describe("a ready plan", () => {
     // What the person had written is not lost with it.
     expect(a.current.plan.outdated).toEqual(["My own question?"]);
     await prepared(pairs);
-    act(() => a.current.plan.offer("pairs", pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "own" }, "en")!, "x"));
-    expect(a.current.plan.outdated).toBeNull();
+    const again = () => act(() => a.current.plan.offer("pairs", pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "own" }, "en")!, "x"));
+    again();
+    // They stand beside the next plan too, where the person needs them, until they are used.
+    const { unmount } = render(card(a));
+    expect(screen.getByText("My own question?")).toBeInTheDocument();
+    unmount();
+    act(() => a.current.plan.reword(0, "My own question?"));
+    render(card(a));
+    expect(screen.queryByText(studyTemplateText.en.yourWords)).toBeNull();
+    act(() => a.current.plan.reword(0, "Another one?"));
     // An axis under the same key and name, made of other items.
     await prepared({ ...pairs, columns: pairs.columns.map((c) => (c.key === "S1a" ? { ...c, origin: { ...c.origin, items: ["V4a"] } as typeof c.origin } : c)) });
-    expect([a.current.plan.plan, a.current.plan.outdated]).toEqual([null, []]);
+    expect([a.current.plan.plan, a.current.plan.outdated]).toEqual([null, ["Another one?", "My own question?"]]);
+    again();
+    act(() => a.current.plan.clear());
+    expect(a.current.plan.outdated).toBeNull();
+  });
+
+  it("goes away with its file, and the words of the person stay until another plan is approved", async () => {
+    const a = await offered();
+    act(() => a.current.plan.reword(1, "My own question?"));
+    const newer = { ...pairs, sha256: "newer", token: "p2" };
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...newer, noticed: { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 } });
+    vi.mocked(api.openPreviewedDataset).mockResolvedValue(newer);
+    vi.mocked(api.openDataset).mockResolvedValue(newer);
+    await act(async () => void (await a.current.session.openAt("/branches-2.csv")));
+    await settle();
+    expect([a.current.session.data?.sha256, a.current.plan.plan, a.current.plan.outdated]).toEqual(["newer", null, ["My own question?"]]);
+    act(() => a.current.plan.offer("pairs", pairsPlan(newer, { ...startAnswers(pairMeasures(newer)), about: "own" }, "en")!, "x"));
+    act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    expect(a.current.plan.outdated).toBeNull();
   });
 
   it("takes no plan of another kind away with it", async () => {

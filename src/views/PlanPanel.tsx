@@ -217,6 +217,8 @@ export const PlanCard: React.FC<{
   const words = wordsOpen(plan);
   const complete = wanted.length > 0 && wanted.every(session.isReady) && words === null;
   const own = studyTemplateText[locale];
+  /** What the person wrote for a plan before this one, and has not used here yet. */
+  const earlier = plan.template && open ? (session.outdated ?? []).filter((words) => !plan.hypotheses.some((h) => h.text.trim() === words)) : [];
   const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
 
   // The plan can hold the analysis that answers the same question already. Then only the reason stays.
@@ -256,6 +258,18 @@ export const PlanCard: React.FC<{
         <p className="callout callout-info" dir="auto">
           {plan.note}
         </p>
+      )}
+      {earlier.length > 0 && (
+        <div>
+          <p>{own.yourWords}</p>
+          <ul>
+            {earlier.map((words) => (
+              <li key={words}>
+                <Mixed>{words}</Mixed>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <NotHereList list={named} onOpen={onOther} />
       <ol className="as-steps">

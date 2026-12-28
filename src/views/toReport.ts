@@ -190,8 +190,9 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
   const reliable = new Set(checks.flatMap((c) => c.names));
   const nameless = checks.filter((c) => c.nameless).length;
   const averaged = new Set(all.flatMap((i) => averagedIn(i.result)));
-  // The level of a scale says nothing about who the people are.
-  const described = unique(all.flatMap((i) => describedIn(i.result))).filter((n) => !inScores.includes(n));
+  // The level of a scale says nothing about who the people are, and neither does its mean or its difference in a pair.
+  const measured = new Set([...inScores, ...joins.flatMap((j) => j.roles.flatMap((role) => inScores.map((n) => n.replace(` (${role})`, "")))), ...all.flatMap((i) => (i.result.preparation.differences ?? []).map((d) => d.name))]);
+  const described = unique(all.flatMap((i) => describedIn(i.result))).filter((n) => !measured.has(n));
   const without = (have: Set<string>) => scales.filter((n) => !have.has(n));
 
   const standings = tests.map((i) => plans.standing(i)?.state ?? null);

@@ -126,6 +126,9 @@ describe("what a thesis still has to report", () => {
     // The level of a scale does not say who the people are.
     const level = item("descriptives", { scores: [score("Gender"), score("Mean satisfaction")] });
     expect(one("people", { items: [item("welch"), level] }).lacks).toEqual([text.notDescribed]);
+    // Neither does its mean or its difference in a pair.
+    const ofPairs = { joined: { unit: "Branch", roles: ["manager", "deputy"], units: 60, leftOut: 0, otherRows: 0 }, scores: [score("Gender (manager)"), score("Gender (deputy)")], differences: [{ name: "Mean satisfaction", absolute: false }] };
+    expect(one("people", { items: [item("welch"), item("descriptives", ofPairs)] }).lacks).toEqual([text.notDescribed]);
   });
 
   it("does not take the two people of a pair for raters", () => {

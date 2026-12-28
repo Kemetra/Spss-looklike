@@ -35,7 +35,8 @@ From the answers come, in this order:
 same, keep the plan from being approved. An analysis that is taken out takes its question with it. The approved plan is locked like
 every other one, and it says that the app proposed it from a template (`template: "pairs"`, optional; a file without it is read as before).
 When the columns change before the approval, such as an axis made anew or the two roles in the other order, the plan goes away and the
-page says why: its questions would stand beside other columns. What the person had written in it is shown there, to be used again.
+page says why: its questions would stand beside other columns. What the person had written stays on the page, also beside the next plan, until
+one is approved or thrown away.
 
 **Held against another way of calculating.** `e2e/study_template.py` makes 70 made-up branches, runs the plan in the app in both
 languages, and fits one model of both people at once in R (`nlme::gls`, errors of a pair may go together, each role has its own
@@ -53,6 +54,7 @@ spread). All coefficients and standard errors of the two regressions agree withi
   page says so. A study that has only such columns gets no ready plan.
 - A link between the answers of the two people is not agreement, and the page says that beside it.
 - It cannot tell whether the plan suits the study, and says that beside the plan.
+- A plan that is not approved yet is kept only while the app is open. The plan says so.
 
 ### No further templates, and why
 
