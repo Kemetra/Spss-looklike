@@ -10,8 +10,9 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| **Completed** | 14 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C6. Built, reviewed, merged and checked, with the limits in the ledger |
-| **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
+| **Completed** | 14 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C6. Built, reviewed, merged and checked, with the limits in the ledger. Until #192 is merged, A5, B1, C2 and C6 still hold faults 1, 2, 3, 5 and 6 of [section 3](#3-open-work-in-order) |
+| **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3. B7 still holds fault 4 |
+| **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
 | **Pending** | C5 (two nights of checks), #192 (six repairs), the independent critique, the final report, R3.0 |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
@@ -25,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `724996b`, 2026-12-28 19:06 UTC. After #187 (`e00c428`) only this page changed. Its runs were still going when this was written: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854823), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854832), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854824). The runs of `e00c428` itself were replaced by these before they started, so they stand as cancelled. The last commit whose runs were seen to the end is `b2762ff` (#189), all without a failure: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446874), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446921), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446942). #187 passed its own [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895523), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895572) and [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895508) before the merge |
+| `main` | `724996b`, 2026-12-28 19:06 UTC. After #187 (`e00c428`) only this page changed. Its runs were still going when this was written: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854823), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854832), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364854824). If they stand as cancelled, look at the runs of the newest commit. The runs of `e00c428` itself were replaced by these before they started, so they stand as cancelled. The last commit whose runs were seen to the end is `b2762ff` (#189), all without a failure: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446874), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446921), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446942). #187 passed its own [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895523), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895572) and [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52357895508) before the merge |
 | Rules of calculation | `ENGINE` is 11 on `main`, and 12 with #192; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -45,8 +46,8 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
-| 1 | **Finish #192.** Let somebody who did not write it look at it again: do the new tests fail without the repair, and is the new row in `CHANGED_BY` right? Start `compare-nightly.yml` and `browser-nightly.yml` by hand on its branch, because it changes `sem.R`. Write the outcome into the pull request, then merge | Nothing | Merged, and the runs on `main` pass. Then change `ENGINE`, the fault notes in section 4 and this row |
-| 2 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:00 UTC. Do not wait for it, go on with 3 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. Then C5 becomes DONE in the ledger |
+| 1 | **Finish #192.** Let somebody who did not write it look at it again: do the new tests fail without the repair, and is the new row in `CHANGED_BY` right? Start `compare-nightly.yml` and `browser-nightly.yml` by hand on its branch, because it changes `sem.R`. The comparison has no case whose first part runs the other way. It shows only that other numbers still agree; the repair itself rests on `axis_of_axes_tests.rs`. The other limits stand in the description of #192. Write the outcome into the pull request, then merge | Nothing | Merged, and the runs on `main` pass. Then change `ENGINE`, the fault notes in section 4 and this row |
+| 2 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 3 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
 | 3 | **An independent critique of the whole work.** The owner asked for it: a fresh agent on Opus at extra high effort, which wrote none of the work, judges and critiques it, and then repairs and polishes. Give it the ledger and the work, not an opinion of them. Good first places: the limits in section 4, what is `NOT RUN`, and the candidates below | 1 | Its findings are repaired, each with a review, or written down as limits |
 | 4 | **A final report to the owner** on the 20 items | 3 | It says plainly what is `NOT RUN` |
 | 5 | **R3.0** | The Blueprint, and 1 to 3 | As the Blueprint says |
@@ -200,7 +201,8 @@ python3 scripts/compare_with_r/compare.py quick WORK # after any change to numbe
 | `pages` fails only in counts of sample results | GitHub tests the pull request with the newest `main`. Take `main` in |
 | "Save in Word" in `first-journey` | Stopped once, never again in 240 tries. The log names the step since #146 |
 | A run on `main` says cancelled | A run that still waits is replaced by that of the next push. Look at the run of the newest commit |
-| A planned run is missing | GitHub starts them hours late. Look at `actions/runs?event=schedule` |
+| A planned run is missing | GitHub starts them hours late. Look at `actions/runs?event=schedule`. By hand: `gh api -X POST repos/Kemetra/Thesis-Studio/actions/workflows/FILE/dispatches -f ref=main` |
+| `compare-nightly` lists `cfaw 1`, `lca 31`, `known` and `rep` | Expected: two differences that stay and two rules that differ on purpose ([matrix](VERIFICATION-MATRIX.md)). They do not fail it |
 
 A run may be repeated once to see whether a failure is by chance. A failure that comes back is real until its cause is known.
 
