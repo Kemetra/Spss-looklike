@@ -85,7 +85,7 @@ Three fresh reviewers, who wrote none of the work, then tried to break it: numbe
 | **A6** A one-sided test did not say that its direction has to stand before the data are seen | Low | FIXED |
 | **B1** Answers in people's own words went to the assistant as names of rows in a result | High | FIXED (`ownWords.ts`) |
 | **B2** The check of a written thesis called numbers right that were calculated before the data changed | High | FIXED (`useStale` in `OldNumbers.tsx`) |
-| **B3** Sentences that say the opposite of their right number counted as fitting | High | FIXED for plain sentences whose every word is known (`numberClaims.ts`); all others stay silent, which is a limit of B3 |
+| **B3** Sentences that say the opposite of their right number counted as fitting | High | FIXED for a few plain forms of a sentence (`numberClaims.ts`); all others stay silent, which is a limit of B3 |
 | **B4** A joined table was called planned although one of its sources was gone or unplanned. It reached `main` with #192, whose review ended minutes after the merge | Medium | FIXED (`wholeBehind` in `chapterPlan.ts`) |
 | **B5** Word, slides, the pack and plain words did not say that numbers are old | Medium | FIXED (`besideLine`) |
 | **B6** Slides and plain words left out that a result was not planned | Medium | FIXED |
@@ -102,7 +102,7 @@ Three fresh reviewers, who wrote none of the work, then tried to break it: numbe
 
 The numbers of these findings are those of the reviewers, not those of the items above.
 
-A fourth reviewer then tried the repairs of A and B, with about 135 sentences and with the engine itself. Most held. Not at first: B3 called ordinary right sentences wrong ("far from significant", "low trust had a negative effect", the interval of an effect size). It now reads only sentences in which every word is known, so one strange word leaves a sentence alone. A3 did not always find the smallest difference, B1 counted people who had left a comment empty, A1 refused a few sound models because of rounding, and B9 counted tests that the hypothesis does not name. These are repaired too, each with a test. The repairs of C were reviewed by the lead, who did not write them.
+A fourth reviewer then tried the repairs of A and B, with about 135 sentences and with the engine itself. Most held. Not at first: B3 called ordinary right sentences wrong ("far from significant", "low trust had a negative effect", the interval of an effect size). A list of known words was not enough either, because words belong to different things. It now reads only a few plain forms of a whole sentence and leaves every other sentence alone. A3 did not always find the smallest difference, B1 counted people who had left a comment empty, A1 refused a few sound models because of rounding, and B9 counted tests that the hypothesis does not name. These are repaired too, each with a test. The repairs of C were reviewed by the lead, who did not write them.
 
 Limits that the repairs leave: with one comparison left inside the places, 14.5% of made-up noise files with two factors had a p below .05 in one of them, where 9.75% are expected. A code for no answer that is ticked only in the form of an analysis, and not in the preparation, still counts for a limit on the answers. A result that was taken out of a thesis because it was damaged stays in the file until the person begins a new one. The message about a damaged store was never seen on Windows.
 

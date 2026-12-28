@@ -276,7 +276,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** `more`: how many further ones are not named. */
     leftOut: (tests: string, more: number) =>
       L(`The decision below does not count every test that the hypothesis names. These were left out of it: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي لا يشمل كل الاختبارات التي ${f ? "تذكرها الفرضية" : "يذكرها الفرض"}. والمستبعد منه: ${tests}${more > 0 ? `؛ وغيرها، وعددها ${more}` : ""}.`),
-    chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} tests it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
+    chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} ${all === 1 ? "test" : "tests"} it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
     planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
     many: (n: number) =>
       L(

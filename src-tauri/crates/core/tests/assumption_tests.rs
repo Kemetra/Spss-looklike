@@ -1273,7 +1273,8 @@ fn people_in_places_need_something_left_to_compare_inside_them() {
     }
     // A factor that is the same for everyone in a place takes nothing away inside the places, whatever rounding leaves of it.
     let whole = file("y,place,a,b,c", 14, |i, bell| {
-        let place = i % 12;
+        // One place has three people: a third is what rounding cannot write.
+        let place = if i < 12 { i } else { 0 };
         let of_place = |k: usize| ((place * k) % 7) as f64 / 10.0 + 0.1;
         vec![
             bell.next(),

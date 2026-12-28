@@ -1,7 +1,7 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import { cutAround } from "./planText";
-import { directionIn, intervalIn, intervalsOf, isInterval, orderIn, significanceIn, type Claim } from "./numberClaims";
+import { intervalIn, intervalsOf, isInterval, orderIn, saidIn, type Claim, type Tie } from "./numberClaims";
 import { equationsIn, isLevel, isNumber, QUOTED, sameDf, type Equation, type Statistic } from "./equations";
 import { cellsOf, levelsOf, placesOf, type Place } from "./numberPlaces";
 import { findingsOf } from "./findings";
@@ -1059,12 +1059,16 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     if (tested.length === 1 && one.places.every(isAbout)) {
       const from = one.block[0].from;
       const text = one.block.map((e) => e.text).join(", ");
-      const claimed = significanceIn(bare);
-      if (claimed && one.tests.every((p) => p.value < LEVEL !== (claimed === "significant"))) return remarkOf(from, text, one.tests[0], claimed);
-      const way = directionIn(bare);
-      const signed = one.places.filter((p) => SIGNED.has(p.statistic));
-      if (way && signed.length > 0 && signed.every((p) => (way === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], way);
-      const interval = intervalIn(said.read);
+      const plain = saidIn(bare);
+      // A sentence about a factor with several answers is no sentence about the number of one of them.
+      if (plain && one.block.some((e) => BY_TIE[plain.tie].includes(e.statistic)) && !one.places.some((p) => plain.tie === "effect" && p.row.includes("="))) {
+        const { significance, direction } = plain;
+        if (significance && one.tests.every((p) => p.value < LEVEL !== (significance === "significant"))) return remarkOf(from, text, one.tests[0], significance);
+        const signed = one.places.filter((p) => SIGNED.has(p.statistic));
+        if (direction && signed.length > 0 && signed.every((p) => (direction === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], direction);
+      }
+      const number = one.block.find((e) => ["b", "r", "t"].includes(e.statistic));
+      const interval = number ? intervalIn(said.read, number.to) : null;
       const measured = one.places.filter((p) => ["b", "r", "t"].includes(p.statistic));
       const saved = measured.flatMap((p) => intervalsOf(p).mine.map((ends) => ({ p, ends })));
       if (interval && saved.length > 0 && !measured.some((p) => intervalsOf(p).others.some((ends) => isInterval(interval, ends, p.statistic === "t")))) {
@@ -1138,7 +1142,7 @@ function otherDf(block: Equation[], fits: ReadonlyMap<Equation, Owned[]>, now: O
   for (const e of block) {
     if (e.df.length === 0) continue;
     const known = fits.get(e)!.filter((p) => p.df.length > 0);
-    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === Math.floor(p.df[i])));
+    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === cutTo(p.df[i], x)));
     if (known.length > 0 && !known.some(isSame) && !now.some((p) => p.statistic === e.statistic && isNumber(e, p.value) && isSame(p))) return { e, now: known[0] };
   }
   return null;
@@ -1158,6 +1162,13 @@ interface Doubted {
   names?: string[];
 }
 const SIGNED = new Set<Statistic>(["r", "b", "beta"]);
+/** The numbers that a sentence about each of these can have. */
+const BY_TIE: Record<Tie, Statistic[]> = { effect: ["b"], relationship: ["r"], difference: ["t", "f"] };
+/** Degrees of freedom are often cut and not rounded: 76.77 as 76 or 76.7. */
+const cutTo = (df: number, said: string) => {
+  const by = 10 ** (said.split(".")[1]?.length ?? 0);
+  return Math.floor(df * by + 1e-9) / by;
+};
 export const DENIED = /\b(?:not|no|nor|neither|without|insignificant|nonsignificant|non-significant|fail(?:s|ed)?|lack(?:s|ed)?|reject\w*)\b|رفض|(?<!\p{L})(?:غير|لا|لم|ليس|ليست|عدم|انعدام)(?!\p{L})/u;
 /** Between a number and its p stand only words for the p. */
 const TO_P = /^[^\p{L}]*(?:(?:with|at|an?|the|and|was|is|p|sig|values?|significance|significant|level|of|ci|عند|و?ب?(?:ال)?(?:قيمه|دلاله|احتماليه|احصائيه|مستوي|معنويه|احتمال)|و?هي|و?هو|داله?|احصائيا)[^\p{L}]*)*$/u;
