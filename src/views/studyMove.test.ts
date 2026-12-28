@@ -5,7 +5,8 @@ import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices
 import type { DataEntry, DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import { fingerprintOf } from "./planRecord";
+import { fingerprintOf, lock } from "./planRecord";
+import { restFor, restOf, withDataAt } from "./planRest";
 import { aboutStudy, asKnown, environmentOf, filesOf, goneOf, hasPrinted } from "./studyMove";
 
 const work = (path: string, patch: Partial<SavedSession> = {}): SavedSession => ({
@@ -76,6 +77,16 @@ describe("the data files of a thesis", () => {
     const files = filesOf({ work: now, data: shelf(entry("d1", now, { combined })), items: [before] });
     expect(files.map((f) => [f.name, f.measured, f.before, f.entries])).toEqual([["all.csv", false, false, ["d1"]], ["before.csv", true, false, ["d1"]], ["old.csv", false, false, ["d1"]]]);
     expect(filesOf({ work: null, items: [before] }).map((f) => [f.name, f.before, f.results])).toEqual([["all.csv", false, 1], ["old.csv", true, 0]]);
+  });
+
+  it("counts the data that an interrupted plan goes on with, until the plan is finished", async () => {
+    const waits = work("/a/planned.csv", { savedAt: "2026-01-01T00:00:00Z" });
+    const plan = await lock({ from: "request", by: null, request: "", hypotheses: [], analyses: [], at: "2026-01-01T00:00:00Z", columns: [], preparation: NO_PREPARATION, data: { sha256: "one", contents: null, rows: 40, sample: false }, seen: 0 } as unknown as Parameters<typeof lock>[0]);
+    const kept = { ...plan, rest: restFor([], { inChapter: false, places: [], work: waits, entry: null }) };
+    expect(filesOf({ work: null, items: [], plans: [plan, kept] }).map((f) => [f.name, f.measured, f.before, f.results])).toEqual([["planned.csv", false, false, 0]]);
+    const at = (p: typeof kept) => restOf(withDataAt(p, "/a/planned.csv", "/new/planned.csv"))?.work.source;
+    expect(at(kept)).toEqual({ type: "file", path: "/new/planned.csv" });
+    expect([withDataAt(kept, "/b.csv", "/c.csv") === kept, withDataAt(plan, "/a/planned.csv", "/c.csv") === plan, withDataAt(kept, "/a/planned.csv", "/c.csv").text === plan.text]).toEqual([true, true, true]);
   });
 
   it("has none for the sample, and says which one is on the network", () => {

@@ -69,7 +69,7 @@ impl Study {
                 { "id": "r", "kind": "analysis", "made": { "work": work("second/answers.csv") } },
                 { "id": "s", "kind": "script", "code": "path <- 1" },
             ],
-            "plans": [{ "id": "p", "text": "{\"path\":\"a/stays\"}", "path": "a/stays" }],
+            "plans": [{ "id": "p", "text": "{\"path\":\"a/stays\"}", "rest": { "work": work("first/answers.csv") } }],
             "later": { "path": "C:\\Users\\Someone\\new.csv" },
         })
     }
@@ -186,6 +186,8 @@ fn a_whole_study_arrives_on_another_computer() {
     wanted["data"]["all"][1]["work"]["source"]["path"] = json!(second);
     wanted["data"]["all"][1]["combined"]["times"][0]["path"] = json!(third);
     wanted["items"][0]["made"]["work"]["source"]["path"] = json!(second);
+    // What is left of an approved plan goes on there.
+    wanted["plans"][0]["rest"]["work"]["source"]["path"] = json!(first);
     wanted["later"]["path"] = json!("new.csv");
     assert_eq!(doc, wanted);
 }

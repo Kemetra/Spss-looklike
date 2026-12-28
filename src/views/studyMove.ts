@@ -5,7 +5,8 @@ import type { SavedSession } from "./analysisChoices";
 import { isFar, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import { isItem, type AnalysisItem, type OutputFile, type OutputItem } from "./outputs";
-import { fingerprintOf } from "./planRecord";
+import { fingerprintOf, type PlanRecord } from "./planRecord";
+import { restOf } from "./planRest";
 
 /** A data file that the thesis leans on, however many of its parts were read from it. */
 export interface StudyFile {
@@ -33,7 +34,7 @@ export interface StudyFile {
   far: boolean;
 }
 
-type Parts = { work: SavedSession | null; data?: DataShelf; items: OutputItem[] };
+type Parts = { work: SavedSession | null; data?: DataShelf; items: OutputItem[]; plans?: PlanRecord[] };
 
 /** The results that this version can read. An entry that it cannot show stays in the file as it is. */
 const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => isItem(i) && i.kind === "analysis");
@@ -46,7 +47,7 @@ const unnumbered = (name: string) => name.toLowerCase().replace(/\s*\(\d+\)(?=\.
 export const hasTwin = (file: StudyFile, files: StudyFile[]) => files.some((f) => f !== file && unnumbered(f.name) === unnumbered(file.name));
 
 /** The data files behind a thesis, in the order of its list. The fictional sample is in the app itself. `thesis`: where the thesis is. */
-export function filesOf({ work, data, items }: Parts, thesis: string | null = null): StudyFile[] {
+export function filesOf({ work, data, items, plans }: Parts, thesis: string | null = null): StudyFile[] {
   const files: StudyFile[] = [];
   /** When each file was read with which contents. */
   const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean; table: TableKnown | null }[]>();
@@ -70,6 +71,8 @@ export function filesOf({ work, data, items }: Parts, thesis: string | null = nu
   };
   for (const { id, work: w } of data?.all ?? []) addWork(w, w.savedAt, { entry: id });
   if (work) addWork(work, work.savedAt);
+  // A plan that was interrupted goes on with its own data.
+  for (const { work: w } of (plans ?? []).flatMap((p) => restOf(p) ?? [])) addWork(w, w.savedAt);
   const results = analyses(items);
   for (const { made, result } of results) if (made) addWork(made.work, result.ranAt, { result: true, ran: true });
   for (const { id, combined } of data?.all ?? []) combined?.times.forEach((t, i) => add(t.path, { ...t, ...combined.read[i] }, 0, { entry: id, measured: true }));

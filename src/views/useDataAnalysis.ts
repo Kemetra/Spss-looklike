@@ -181,6 +181,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     [data, source, choices, preparation, showResult, autoUpdate],
   );
 
+  const choicesNow = useRef(choices);
+  choicesNow.current = choices;
   const latestKey = useRef(key);
   latestKey.current = key;
   // Goes up when results asked for earlier no longer belong on the page.
@@ -608,14 +610,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
       adopt(await api.openSampleDataset(locale), { type: "sample", locale });
     });
 
-  /** Applies the person's decisions about the answers. Returns the problem, or null when it worked. */
-  const prepare = async (wanted: Preparation): Promise<unknown> => {
+  /** Applies the person's decisions about the answers. */
+  const applied = async (wanted: Preparation): Promise<unknown> => {
+    // This save may have waited for another one, so the page that asked for it can be older than the data.
+    const { data, source, preparation, token, file } = open.current;
     if (!data) return null;
     setBusy("prepare");
     try {
-      const first = await api.prepareDataset(open.current.token, wanted);
+      const first = await api.prepareDataset(token, wanted);
       const waiting = lostSteps.filter((s) => !s.isSettled(wanted));
       const { data: prepared, preparation: next, lost } = await applyEach(first, wanted, waiting);
+      // Another file was opened while the core worked. These are not its answers.
+      if (open.current.file !== file) return null;
       setLostSteps(lost);
       open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
       // Words that were mended, and another order, give the answers of their column new numbers.
@@ -625,7 +631,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setMain(null);
       setPreparation(next);
       setChoices(follow);
-      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, follow(choices), next, false, autoUpdate));
+      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, follow(choicesNow.current), next, false, autoUpdate));
       setAiDraft(null);
       setError(null);
       setFailed(null);
@@ -638,17 +644,32 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
   };
 
-  /** Saves the codes of written answers, one save after another. An empty set removes them. */
-  const saveThemes = (set: ThemeSet, words: Preparation["words"]): Promise<unknown> => {
+  /** One save after another. Returns the problem, or null when it worked. */
+  const inTurn = (wanted: (now: Preparation) => Preparation): Promise<unknown> => {
     const { file } = open.current;
-    const job = saving.current.then(() => {
+    const job = saving.current.then(async () => {
       const { preparation: now, file: still } = open.current;
       // Another file may have been opened while an earlier save was running.
-      return still === file ? prepare({ ...now, themes: placeSet(now.themes ?? [], set), words }) : null;
+      if (still !== file) return null;
+      try {
+        return await applied(wanted(now));
+      } catch (e) {
+        // The saves after this one go on.
+        return e;
+      }
     });
     saving.current = job;
     return job;
   };
+  /** Puts all decisions in place of the ones that are there. */
+  const prepare = (wanted: Preparation) => inTurn(() => wanted);
+  /**
+   * Changes one part of the decisions. Some saves come late, because R looks at the answers first, and what the person
+   * decided meanwhile stays.
+   */
+  const prepareWith = (part: (now: Preparation) => Partial<Preparation>) => inTurn((now) => ({ ...now, ...part(now) }));
+  /** Saves the codes of written answers. An empty set removes them. */
+  const saveThemes = (set: ThemeSet, words: Preparation["words"]) => prepareWith((now) => ({ themes: placeSet(now.themes ?? [], set), words }));
 
   /** Fills the form with a complete example and runs it, as one press of a button. */
   const runExample = (example: Choices) => {
@@ -924,6 +945,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

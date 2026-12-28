@@ -271,33 +271,24 @@ fn free_name(name: &str, taken: &mut HashSet<String>) -> String {
     }
 }
 
-/// Puts every place that the thesis names through `change`. Approved plans name none, and their text is
-/// what their fingerprint was made from.
-fn move_places(doc: &mut Value, change: &impl Fn(&str) -> Option<String>) {
-    fn walk(value: &mut Value, change: &impl Fn(&str) -> Option<String>) {
-        match value {
-            Value::Array(all) => all.iter_mut().for_each(|v| walk(v, change)),
-            Value::Object(all) => {
-                for (key, v) in all.iter_mut() {
-                    match v {
-                        Value::String(path) if key == "path" => {
-                            if let Some(next) = change(path) {
-                                *path = next;
-                            }
+/// Puts every place that the thesis names through `change`. The words of an approved plan are one text, which
+/// its fingerprint was made from, and a text stays as it is.
+fn move_places(value: &mut Value, change: &impl Fn(&str) -> Option<String>) {
+    match value {
+        Value::Array(all) => all.iter_mut().for_each(|v| move_places(v, change)),
+        Value::Object(all) => {
+            for (key, v) in all.iter_mut() {
+                match v {
+                    Value::String(path) if key == "path" => {
+                        if let Some(next) = change(path) {
+                            *path = next;
                         }
-                        _ => walk(v, change),
                     }
+                    _ => move_places(v, change),
                 }
             }
-            _ => {}
         }
-    }
-    let Some(parts) = doc.as_object_mut() else {
-        return;
-    };
-    for (name, part) in parts.iter_mut().filter(|(name, _)| *name != "plans") {
-        debug_assert!(name != "path");
-        walk(part, change);
+        _ => {}
     }
 }
 

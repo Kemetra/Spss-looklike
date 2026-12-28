@@ -47,7 +47,7 @@ The person's own file is never changed. Everything below was tried on made-up fi
 | Part of the file | Opened | Saved again |
 |---|---|---|
 | Names of variables | Kept | Kept, also the ones with Arabic letters. A new column gets its own name when SPSS allows it |
-| Labels of variables | Kept, as the question | Kept. **Said** when one has more than 255 bytes and is cut |
+| Labels of variables | Kept, as the question | Kept. A meaning and a unit that the person wrote in **Definitions** stand there, and in a row of two people which of them it is about. **Said** when one has more than 255 bytes and is cut |
 | Labels of values | Kept. Labels of 1.5 and other decimals are **said**: the app shows the number | Kept. **Said** when one is longer than 120 bytes and is cut |
 | Codes that differ only by a space before them (` 1` and `1`) | Kept as two answers when one of them has a label or is declared as missing. Otherwise the space is left out | The same |
 | Two codes with one label (N and S are both "Other") | **Said**: the code stands beside it, "Other (N)" | Kept as two codes with one label |

@@ -733,6 +733,17 @@ describe("a locked plan in the saved work", () => {
   const toLock = { from: "request" as const, by: { service: "claude" as const, model: "claude-opus-5-6", at: "2026-12-27T10:00:00Z" }, request: "Compare them", hypotheses: [], analyses: [{ hypotheses: [], request: withoutToken(made.request) }], work };
   const lockOne = async (o: Awaited<ReturnType<typeof started>>) => act(() => o.current.lockPlan(toLock, (print) => `The plan ${print}`, "Plan"));
 
+  it("goes on with its data where they are now", async () => {
+    const o = await started();
+    await act(() => o.current.lockPlan({ ...toLock, toRun: { choices: [NO_CHOICES], inChapter: false } }, (print) => print, "Plan"));
+    const [{ text }] = o.current.plans;
+    act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+    expect(o.current.plans).toMatchObject([{ text, rest: { work: { source: { path: "/new/f.csv" } } } }]);
+    const { plans } = o.current;
+    act(() => o.current.movePlace("/other.csv", "/new/other.csv"));
+    expect(o.current.plans).toBe(plans);
+  });
+
   it("goes with the file and with the copy on this computer, letter by letter", async () => {
     const o = await started();
     await lockOne(o);
@@ -764,13 +775,13 @@ describe("a locked plan in the saved work", () => {
 
   it("does not go into another thesis that was opened while it was being locked", async () => {
     const o = await started();
-    let fits: boolean | undefined;
+    let plan: string | null | undefined;
     await act(async () => {
       const locking = o.current.lockPlan(toLock, (print) => print, "Plan");
       o.current.startEmpty();
-      fits = await locking;
+      plan = await locking;
     });
-    expect(fits).toBe(false);
+    expect(plan).toBeNull();
     expect([o.current.items, o.current.plans]).toEqual([[], []]);
   });
 

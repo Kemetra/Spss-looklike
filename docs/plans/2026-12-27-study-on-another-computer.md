@@ -74,8 +74,9 @@ A ZIP with the thesis, the chosen data files, and `study.json`:
 | `plans` | The id and the fingerprint of each approved plan |
 
 The places of all data files lose their folders, because a folder often carries the name of its owner. Text stays as it is:
-what a script holds or printed, and what SPSS wrote. An approved plan is not touched, because its fingerprint is made from
-its text; a plan names no place. The form of a saved thesis did not change.
+what a script holds or printed, and what SPSS wrote. The words of an approved plan are such a text, because its fingerprint
+is made from it, and they name no place. A plan that was interrupted keeps beside them where its data are; that place moves
+with the others, so the plan goes on there. The form of a saved thesis did not change.
 
 ## Checked
 

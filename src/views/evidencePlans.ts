@@ -36,6 +36,8 @@ export interface PackedStanding {
 const TELLS: { [K in keyof Required<Preparation>]: (part: NonNullable<Preparation[K]>) => string[] | null } = {
   // It names a column and nobody's answer. A part that comes to it later has to be judged first.
   design: (d) => (Object.keys(d).every((part) => part === "rows" || part === "unit") ? [] : null),
+  // What a column means says nothing about anybody's answer.
+  meanings: () => [],
   mends: (all) => all.map((m) => m.column),
   orders: (all) => all.map((o) => o.column),
   excluded: (all) => all.flatMap((e) => (e.type === "answer" ? [e.column] : [])),
