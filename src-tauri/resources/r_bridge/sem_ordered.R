@@ -247,6 +247,21 @@ ordered_test <- function(chi, df, UG) {
   list(chi = value, df = df, p = pchisq(value, df, lower.tail = FALSE), plain = chi, scale = 1 / a, shift = shift)
 }
 
+# Maydeu-Olivares (2017): SRMR without the part that chance alone puts into it, with its 90% interval. Correlations behind
+# few answers move a lot from one sample to the next, so SRMR itself stands above 0.08 for most right models of two answers
+# and 200 people. `left`: what the model leaves of each correlation, `doubt`: the covariances of these.
+ordered_usrmr <- function(left, doubt, p) {
+  size <- sum(left^2)
+  if (size == 0) return(c(0, 0, 0))
+  pairs <- p * (p + 1) / 2
+  moves <- sum(doubt^2) + 2 * sum(left * (doubt %*% left))
+  bend <- 1 - moves / (4 * size^2)
+  # Chance alone leaves as much as this, or more: nothing is left for the model.
+  value <- if (size > sum(diag(doubt))) sqrt((size - sum(diag(doubt))) / pairs) / bend else 0
+  half <- qnorm(0.95) * sqrt(moves / (2 * pairs * size)) / abs(bend)
+  c(value, max(value - half, 0), value + half)
+}
+
 # Chi-square and the measures of fit of one solution. As lavaan does, one person less counts.
 ordered_fit_of <- function(fit, s) {
   n <- s$n - 1
@@ -259,8 +274,11 @@ ordered_fit_of <- function(fit, s) {
   if (test$df == 0) return(out)
   over <- max(test$chi - test$df, 0)
   over0 <- max(none$chi - none$df, over)
+  rest <- fit$seen - fit$is
+  turn <- diag(length(rest)) - tcrossprod(fit$slope %*% fit$inverse, WD)
   c(out, list(cfi = if (over0 > 0) 1 - over / over0 else 1, tli = (none$chi / none$df - test$chi / test$df) / (none$chi / none$df - 1),
-    rmsea = sem_rmsea(test$chi, test$df, s$n), srmr = sqrt(sum((fit$seen - fit$is)^2) / (s$p * (s$p + 1) / 2))))
+    rmsea = sem_rmsea(test$chi, test$df, s$n), srmr = sqrt(sum(rest^2) / (s$p * (s$p + 1) / 2)),
+    usrmr = ordered_usrmr(rest, turn %*% tcrossprod(s$doubt, turn) / s$n, s$p)))
 }
 
 # Green & Yang (2009): how much of the spread of the sum of the answers, as they were given, comes from the axis. The
@@ -389,6 +407,7 @@ sem_ordered <- function(data) {
     index("rmsea", fits$rmsea$rmsea, fits$rmsea$low, fits$rmsea$high)
     index("pclose", fits$rmsea$close)
     index("srmr", fits$srmr)
+    index("usrmr", fits$usrmr[[1L]], fits$usrmr[[2L]], fits$usrmr[[3L]])
   } else {
     note("nothing_to_test")
   }

@@ -31,7 +31,7 @@ import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, 
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
-import { answersAsNumbers, isOrdered, tooFewAnswers } from "./orderedAnswers";
+import { answersAsNumbers, isOrdered, orderedFit, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
 import { analysisName } from "../i18n/dataAnalysis";
@@ -390,7 +390,7 @@ export function formatP(p: number): string {
 
 /** How the reports of models and theories begin a sentence about a result that does not hold yet. */
 const NOT_YET =
-  /^(Do not rely on this|The model does not fit well enough|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
+  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
 const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
 /** Probabilities that are not the p-value of one test, and never get a star. */
 const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);
@@ -1425,8 +1425,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
     const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
-    // The usual limits of the other measures come from maximum likelihood, so they judge nothing about answers taken as an order.
-    const judged = isOrdered(result) && t.id === "sem_fit" ? keys.map((row) => row.map((k) => (k === "srmr" ? k : ""))) : keys;
+    // The usual limits of the other measures judge nothing about answers taken as an order (orderedAnswers.ts).
+    const judged = isOrdered(result) && t.id === "sem_fit" ? keys.map((row) => row.map((k) => (k === "usrmr" && orderedFit(result)?.verdict !== "open" ? k : ""))) : keys;
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
@@ -1906,6 +1906,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     ...(drawnTimes && ["mediation", "pls", "sem"].includes(result.analysis)
       ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
       : []),
+    ...(isOrdered(result) ? [[L(["Answers", "الإجابات"]), L(["Taken as an order (WLSMV)", "مأخوذة كترتيب (WLSMV)"])] as [string, string]] : []),
     ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
     ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,

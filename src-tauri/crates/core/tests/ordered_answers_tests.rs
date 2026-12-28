@@ -204,6 +204,10 @@ fn the_numbers_are_those_of_lavaan() {
         ("sem_fit", "rmsea", "value", 0.023_335_1),
         ("sem_fit", "rmsea", "ci_high", 0.058_122_4),
         ("sem_fit", "srmr", "value", 0.034_268_5),
+        // "usrmr" of lavResiduals(), which lets the interval begin below zero.
+        ("sem_fit", "usrmr", "value", 0.013_184_0),
+        ("sem_fit", "usrmr", "ci_low", 0.0),
+        ("sem_fit", "usrmr", "ci_high", 0.030_660_5),
         ("sem_r2", "B", "r2", 0.250_936_6),
         ("sem_r2", "C", "r2", 0.286_718_6),
     ] {

@@ -43,6 +43,8 @@ ordered <- function(case) {
 
   put(case, "sem_test", "model", chi2 = f[["chisq.scaled"]], df = f[["df.scaled"]], p = f[["pvalue.scaled"]], chi2_df = f[["chisq.scaled"]] / f[["df.scaled"]], unknowns = f[["npar"]], n = n)
   for (k in c("cfi", "tli", "rmsea")) put(case, "sem_fit", k, value = f[[paste0(k, ".scaled")]]); put(case, "sem_fit", "srmr", value = f[["srmr"]]); put(case, "sem_fit", "pclose", value = f[["rmsea.pvalue.scaled"]])
+  # Maydeu-Olivares (2017). lavaan lets the interval go below zero.
+  left <- lavResiduals(m)$summary; put(case, "sem_fit", "usrmr", value = left["usrmr", "cor"], ci_low = max(left["usrmr.ci.lower", "cor"], 0), ci_high = left["usrmr.ci.upper", "cor"])
   # The ends of RMSEA, solved to the last digit; lavaan stops a little earlier.
   end <- function(q) if (pchisq(f[["chisq.scaled"]], f[["df.scaled"]]) <= q) 0 else sqrt(uniroot(function(l) pchisq(f[["chisq.scaled"]], f[["df.scaled"]], l) - q, c(0, 10 + 10 * f[["chisq.scaled"]]), extendInt = "downX", tol = 1e-12)$root / f[["df.scaled"]] / (n - 1))
   add(case, paste0("sem_fit/rmsea/", c("ci_low", "ci_high")), c(end(.95), end(.05)), f[c("rmsea.ci.lower.scaled", "rmsea.ci.upper.scaled")])

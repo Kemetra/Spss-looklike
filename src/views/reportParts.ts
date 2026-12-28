@@ -39,6 +39,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
         [
           [["Coefficients and loadings", "المعاملات والتشبعات"], "whole_model"],
           [["t values", "قيم ت (t)"], "whole_model_t"],
+          [["z values", "قيم z"], "whole_model_z"],
           [["Axes only", "المحاور فقط"], "structure"],
           [["Items and axes", "الفقرات والمحاور"], "measurement"],
         ],
@@ -263,7 +264,7 @@ export const explainedIn = (analysis: AnalysisKind, locale: "ar" | "en"): Place 
 
 /** The usual guides: Cohen (1988), Hair et al. (2019), Henseler et al. (2015), Hu & Bentler (1999). Conventions, not laws. */
 const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_sum: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
-const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
+const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, usrmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
 const GUIDED: Record<string, string[]> = {
   pls_loadings: ["loading", "vif"],
   loadings_square: ["loading"],
@@ -272,7 +273,7 @@ const GUIDED: Record<string, string[]> = {
   pls_quality: ["rho_c", "rho_a", "alpha_std", "ave"],
   sem_quality: ["rho_c", "rho_sum", "alpha", "alpha_std", "ave"],
   sem_quality_two: ["rho_c", "rho_c_std", "alpha", "alpha_std"],
-  sem_fit: ["cfi", "tli", "rmsea", "srmr"],
+  sem_fit: ["cfi", "tli", "rmsea", "srmr", "usrmr"],
   sem_fit_all: ["cfi", "tli", "rmsea", "srmr", "cfi_robust", "tli_robust", "rmsea_robust"],
   htmt: ["htmt"],
   htmt_square: ["htmt"],
@@ -303,6 +304,7 @@ const NAMES: Record<string, Pair> = {
   htmt2: ["HTMT2", "HTMT2"],
   vif: ["VIF", "VIF"],
   srmr: ["SRMR", "SRMR"],
+  usrmr: ["SRMR (unbiased)", "SRMR غير المتحيز"],
   rho_c_std: ["rho_C", "rho_C"],
   cfi: ["CFI", "CFI"],
   cfi_robust: ["CFI", "CFI"],
@@ -341,6 +343,7 @@ const GUIDES: Record<string, number[]> = {
   htmt: [0.85, 0.9],
   htmt2: [0.85, 0.9],
   srmr: [0.08],
+  usrmr: [0.08],
   f2: [0.02, 0.15, 0.35],
   vif: [5, 10],
   partial_eta2: [0.01, 0.06, 0.14],

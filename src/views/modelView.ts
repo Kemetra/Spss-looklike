@@ -164,12 +164,12 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 
-  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr"].includes(r.of.rows[r.i]));
+  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr", "usrmr"].includes(r.of.rows[r.i]));
   const fit = fits.flatMap((r): Fact[] => {
     const column = pls ? "estimated" : "value";
     const value = text(r, column);
-    // Of the limits of this kind of model, only that of SRMR holds for answers taken as an order.
-    const guide = isOrdered(result) && r.of.rows[r.i] !== "srmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
+    // Of the limits of this kind of model, only that of the unbiased SRMR holds for answers taken as an order.
+    const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
   return { axes, arrows, changes, joined: measured?.joined ?? [], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };

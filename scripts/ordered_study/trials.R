@@ -13,7 +13,13 @@
 # takes the classic errors, those of Mplus and of the papers, unless the newer ones meet the limits in at least three more of
 # the lines with 200 people or more. They did, in 15 of the 18 lines against 10 (errors.csv), so the app has the newer ones.
 #
-# Run: Rscript trials.R fit|groups|errors FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
+# "srmr" was added with the page, after the review of it. The page called a model wrong as soon as SRMR stood above .08, and
+# chance alone lifts SRMR above that when answers are few. Written down before the first run: a rule for "does not fit" may
+# say so of at most 8% of right models in every line with 200 people or more. Of the rules that meet it, the page takes the
+# one that finds the badly wrong model most often. The rules: SRMR itself, SRMR and p < .05, SRMR without the part of chance,
+# that and p < .05. The last column, "_sure", was added to the second run: how often the whole interval stays below .08.
+#
+# Run: Rscript trials.R fit|groups|errors|srmr FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])), "ordered.R"))
 source(file.path(dirname(BRIDGE), "../../scripts/ordered_study/made_up.R"))
 # The app itself, without its last lines that read a file and write one: every function of analyze_data.R and every number
@@ -160,12 +166,39 @@ error_row <- function(k, form, n) {
   row
 }
 
+# "wrong": one item also belongs to a second axis, as in "fit". "bad": the model takes the items of two axes for one.
+merged <- model_of_axes(c("C1", "C3"), list(C1 = paste0("i", 1:8), C3 = paste0("i", 9:12)), character())
+srmr_row <- function(k, form, n) {
+  look <- function(X, m) quiet({
+    s <- moments_of(X)
+    f <- ordered_fit_of(ordered_fit(s, m), s)
+    c(srmr = f$srmr, fair = f$usrmr[[1L]], high = f$usrmr[[3L]], p = f$test$p)
+  })
+  each <- lapply(seq_len(files), function(i) {
+    X <- people(n, k, form, 3L, 4L, LOADS)
+    Y <- people(n, k, form, 3L, 4L, LOADS, second = 0.35)
+    list(right = look(X, m), wrong = look(Y, m), bad = look(X, merged))
+  })
+  row <- data.frame(answers = k, form = form, people = n)
+  for (who in c("right", "wrong", "bad")) {
+    get <- function(what) unlist(lapply(each, function(e) if (!is.null(e[[who]])) e[[who]][[what]]))
+    srmr <- get("srmr")
+    fair <- get("fair")
+    sure <- get("p") < 0.05
+    row[paste0(who, c("_mean", "_mean_fair", "_srmr", "_srmr_p", "_fair", "_fair_p", "_sure"))] <- list(mean(srmr), mean(fair), percent(srmr > 0.08), percent(srmr > 0.08 & sure), percent(fair > 0.08), percent(fair > 0.08 & sure),
+      percent(fair <= 0.08 & get("high") <= 0.08))
+  }
+  row$none <- percent(vapply(each, function(e) is.null(e$right), TRUE))
+  row
+}
+
 rows <- expand.grid(n = c(100L, 200L, 400L), form = names(CUTS), k = 2:7, stringsAsFactors = FALSE)
 if (asked[[1L]] == "groups") rows <- expand.grid(form = names(CUTS), k = 3:7, stringsAsFactors = FALSE)
 if (asked[[1L]] == "errors") rows <- rows[rows$k %in% c(2L, 3L, 5L), ]
 for (r in seq_len(nrow(rows))) if ((r - 1L) %% part[[2L]] == part[[1L]] - 1L) {
   set.seed(20261227 + r, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   row <- switch(asked[[1L]], fit = fit_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]), errors = error_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]),
+    srmr = srmr_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]),
     groups = group_row(rows$k[[r]], rows$form[[r]]))
   is_number <- vapply(row, is.numeric, TRUE)
   row[is_number] <- round(row[is_number], 3)

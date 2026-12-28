@@ -260,7 +260,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["The answers are taken", "تُؤخذ الإجابات"], L(["As an order", "كترتيب"])],
       [["Estimator", "طريقة التقدير"], L(["Diagonally weighted least squares (DWLS), as WLSMV", "المربعات الصغرى الموزونة قطريًا (DWLS)، بطريقة WLSMV"])],
       [["Correlations behind the answers", "الارتباطات خلف الإجابات"], L(["Polychoric, in two steps", "Polychoric على خطوتين"])],
-      [["Standard errors", "الأخطاء المعيارية"], L(["Robust, as in lavaan since 0.7-3", "متينة، كما في lavaan منذ الإصدار 0.7-3"])],
+      [["Standard errors", "الأخطاء المعيارية"], L(["Robust, as in lavaan since 0.7-3", "متينة، كما في lavaan منذ الإصدار \u200e0.7-3\u200e"])],
       [["Chi-square", "مربع كاي"], L(["Scaled and shifted, multiplied by N − 1", "مصحح بالقياس والإزاحة، ومضروب في \u200eN − 1\u200e"])],
       [["Confidence intervals", "فترات الثقة"], L(["From the formula (delta method), no repeated samples", "من المعادلة (Delta method)، بدون إعادة معاينة"])],
       [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
@@ -301,7 +301,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
     const keyOf = new Map(items.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
     figures.push({
-      id: "whole_model_t",
+      id: ordered ? "whole_model_z" : "whole_model_t",
       figure: {
         ...whole,
         title: L(ordered ? ["The whole model with its z values", "النموذج كله بقيم \u200ez\u200e"] : ["The whole model with its t values", "النموذج كله بقيم ت"]),

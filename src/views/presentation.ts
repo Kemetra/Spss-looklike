@@ -55,6 +55,8 @@ const FIT: Wanted[] = [
   { table: "sem_fit", column: "value", row: "cfi", name: ["Comparative fit", "المطابقة المقارنة"], term: "CFI" },
   { table: "sem_fit", column: "value", row: "tli", name: ["Tucker-Lewis index", "مؤشر تاكر لويس"], term: "TLI" },
   { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
+  // Only for answers taken as an order, where it is the one that is judged.
+  { table: "sem_fit", column: "value", row: "usrmr", name: ["Average misfit without chance", "متوسط البواقي بدون أثر الصدفة"], term: "SRMR (unbiased)", range: ["ci_low", "ci_high"], level: 90 },
   { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
 ];
 /** The size of the effect. A report has one of these tables, by the test that it belongs to. */

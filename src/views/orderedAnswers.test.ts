@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { explainError } from "../i18n/dataAnalysis";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { effectForests } from "./effectForest";
@@ -45,28 +46,28 @@ describe("ordered answers in a model of axes", () => {
     expect(groups).not.toContain("choose “As an order”");
   });
 
-  it("warns with five answers too where nearly everybody stands at one end", () => {
+  it("warns with five answers too where they lean strongly to one side", () => {
     const leaning = (skewness: (number | null)[]): DataAnalysisResult => ({
       ...withNote("cfa", "answers_as_numbers", "5"),
       printout: [{ id: "sem_items_seen", subject: null, columns: [{ key: "mean", names: [] }, { key: "skewness", names: [] }], rows: skewness.map((v, i) => ({ label: { key: `V${i}`, names: [`Q${i}`] }, cells: [3, v] })) }],
     });
-    const said = (skewness: (number | null)[]) => buildReport(leaning(skewness), "en").paragraphs.join("\n").includes("nearly everyone chose the same end of the scale");
+    const said = (skewness: (number | null)[]) => buildReport(leaning(skewness), "en").paragraphs.join("\n").includes("the answers lean strongly to one side of the scale");
     expect([said([-1.9, -1.5, -0.2]), said([1.9, 1.5, 0.2]), said([-1.9, -0.5, 0.2]), said([-1.2, -0.9]), said([-1.1, -0.8]), said([null])]).toEqual([true, true, false, true, false, false]);
   });
 
-  it("judges a model of ordered answers by SRMR alone, and says why", () => {
+  it("judges a model of ordered answers by the unbiased SRMR alone, and says why", () => {
     for (const name of ["cfa_ordered", "sem_ordered"]) {
       const [en, ar] = (["en", "ar"] as const).map((l) => buildReport(results[name], l));
       const [verdict, others] = en.paragraphs.map((p) => p.replace(/\u00a0/g, " "));
-      expect(verdict, name).toMatch(/^The model fits the data by the usual guide for SRMR, at most 0\.08: SRMR = 0\.\d{3}\.$/);
+      expect(verdict, name).toBe("The model fits the data by the usual guide for SRMR, at most 0.08: the unbiased SRMR is 0.000.");
       expect(others).toMatch(/^CFI = .*, TLI = .*, RMSEA = .*: these stand here without a verdict/);
       expect(ar.paragraphs[1]).toContain("بدون حكم");
       expect(en.footnotes.join("\n")).toContain("The usual limits for CFI, TLI and RMSEA come from maximum likelihood and do not carry over");
       expect(ar.footnotes.join("\n")).toContain("وُضعت لطريقة الأرجحية العظمى، ولا تنتقل إلى الإجابات المأخوذة كترتيب");
       for (const report of [en, ar]) {
         const fit = report.tables.find((t) => t.of?.id === "sem_fit")!;
-        // Only the row of SRMR has a colour, and the line under the table names no other limit.
-        expect(fit.marks!.map((row) => row.some(Boolean))).toEqual([false, false, false, false, true]);
+        // Only the row of the unbiased SRMR has a colour, and the line under the table names no other limit.
+        expect(fit.marks!.map((row) => row.some(Boolean))).toEqual([false, false, false, false, false, true]);
         expect(fit.legend).not.toMatch(/CFI|RMSEA|TLI/);
         const text = JSON.stringify([report, buildReport(results[name], report === en ? "en" : "ar", true)]);
         expect(text).toContain("auto.cov.lv.x = TRUE, auto.cov.y = FALSE");
@@ -75,17 +76,55 @@ describe("ordered answers in a model of axes", () => {
       }
       expect(testName(results[name], "en")).toContain("for ordered answers, by WLSMV");
       const cited = [...(sourcesOf(results[name]) ?? []), ...partsOf(results[name]).flatMap((p) => p.sources)].map((id) => SOURCES[id]).join("\n");
-      for (const author of ["Muthén", "Shi", "Xia", "Green"]) expect(cited).toContain(`${author}, `);
+      for (const author of ["Maydeu-Olivares", "Muthén", "Shi", "Xia", "Green"]) expect(cited).toContain(`${author}, `);
     }
   });
 
-  it("says when a model of ordered answers does not fit", () => {
-    const poor = structuredClone(results.cfa_ordered);
-    const fit = poor.tables.find((t) => t.id === "sem_fit")!;
-    fit.rows.find((r) => r.label.key === "srmr")!.cells[0] = 0.12;
-    const report = buildReport(poor, "en");
-    expect(report.paragraphs[0]).toMatch(/does not fit/);
-    expect(report.paragraphs.join("\n")).toContain("without a verdict");
+  it("calls a model of ordered answers wrong only when it is more than chance", () => {
+    const with_ = ({ usrmr = 0.03, high = 0.06, srmr = 0.05, p = 0.4 }) => {
+      const copy = structuredClone(results.cfa_ordered);
+      const fit = copy.tables.find((t) => t.id === "sem_fit")!;
+      const row = (key: string) => fit.rows.find((r) => r.label.key === key)!;
+      row("usrmr").cells = [usrmr, 0, high];
+      row("srmr").cells[0] = srmr;
+      const test = copy.tables.find((t) => t.id === "sem_test")!;
+      test.rows[0].cells[test.columns.findIndex((c) => c.key === "p")] = p;
+      const [en, ar] = (["en", "ar"] as const).map((l) => buildReport(copy, l));
+      const shown = en.tables.find((t) => t.of?.id === "sem_fit")!;
+      return { en: en.paragraphs.join("\n"), ar: ar.paragraphs.join("\n"), cautions: en.cautions?.join("\n") ?? "", marks: shown.marks?.map((r) => r[0] ?? null) ?? [] };
+    };
+    // Two answers and 200 people: SRMR stands above its limit for nearly every right model.
+    const lifted = with_({ srmr: 0.13 });
+    expect(lifted.en).toContain("the unbiased SRMR is 0.030.\nSRMR as it is usually counted is 0.130. With few answers or few people, chance alone lifts it");
+    expect(lifted.ar).toContain("ترفعها الصدفة وحدها");
+    expect(lifted.marks.slice(0, 5)).toEqual([null, null, null, null, null]);
+    expect(lifted.marks[5]).not.toBeNull();
+    expect(with_({}).en).not.toMatch(/chance alone|not ruled out/);
+    expect(with_({ high: 0.09 }).en).toContain("Its 90% interval goes up to 0.090, so a poorer fit is not ruled out.");
+
+    const open = with_({ usrmr: 0.1, high: 0.14, srmr: 0.15 });
+    expect(open.en).toMatch(/^Whether the model fits stays open\. The unbiased SRMR is 0\.100/);
+    expect(open.ar).toContain("لا يمكن الحكم على مطابقة النموذج من هذه البيانات");
+    expect(open.marks.filter(Boolean)).toEqual([]);
+    // The sentence goes wherever the answer goes.
+    expect(open.cautions).toContain("Whether the model fits stays open");
+    expect(lifted.cautions).not.toMatch(/model fits/);
+
+    const wrong = with_({ usrmr: 0.1, high: 0.14, srmr: 0.15, p: 0.001 });
+    expect(wrong.en).toMatch(/^The model does not fit well enough\. The unbiased SRMR is 0\.100/);
+    expect(wrong.cautions).toContain("The model does not fit well enough");
+    expect(wrong.ar).toContain("النموذج لا يطابق البيانات بقدر كافٍ");
+    expect(wrong.marks[5]).not.toEqual(lifted.marks[5]);
+    for (const text of [lifted.en, open.en, wrong.en]) expect(text).toContain("without a verdict");
+    for (const text of [lifted.en, open.en]) expect(text).not.toMatch(/does not fit|until the model fits/);
+  });
+
+  it("says which item to write first in lavaan when another one gives the axis its unit", () => {
+    const turned = structuredClone(results.cfa_ordered);
+    turned.notes.push({ code: "other_first_item", detail: { key: "Ease", names: ["Ease", "Ease 1", "Ease 2"] } });
+    const line = (r: DataAnalysisResult) => buildReport(r, "en").footnotes.find((f) => f.includes("auto.cov.y = FALSE"));
+    expect(line(turned)).toContain("when the item that took the place of the first one is written first");
+    expect(line(results.cfa_ordered)).not.toContain("written first");
   });
 
   it("goes by p for the arrows and the routes of ordered answers, in the report, the drawing and the thesis", () => {
@@ -103,7 +142,7 @@ describe("ordered answers in a model of axes", () => {
     expect(seen(clear)).toEqual([false, true, true]);
     const view = modelView(results.sem_ordered, buildReport(results.sem_ordered, "en"))!;
     expect(view.byP).toBe(true);
-    expect(view.fit.filter((f) => f.guide).map((f) => f.label)).toEqual(["SRMR"]);
+    expect(view.fit.filter((f) => f.guide).map((f) => f.label)).toEqual(["SRMR (unbiased)"]);
     const item = { id: "a", kind: "analysis", title: null, addedAt: "", result: clear } as unknown as OutputItem;
     expect(effectForests([item], "en").figures.flatMap((g) => g.rows.map((r) => [r.low !== null, r.clear]))).toEqual([[true, true], [true, true], [true, false]]);
     expect(findingsOf(results.sem_ordered, "en")[0]).toMatchObject({ stat: "β = 0.332, C.R. = 2.894, p = .004", interval: "95% CI [0.128, 0.535]" });
@@ -120,6 +159,14 @@ describe("ordered answers in a model of axes", () => {
       const report = buildReport(limited, locale);
       for (const text of said) expect(report.cautions?.join("\n")).toContain(text);
     }
+  });
+
+  it("keeps a version number and two counts readable in Arabic", () => {
+    const settings = JSON.stringify(buildReport(results.cfa_ordered, "ar", true));
+    expect(settings).toContain("منذ الإصدار \u200e0.7-3\u200e");
+    expect(settings).toContain("مأخوذة كترتيب (WLSMV)");
+    // Asked first, then available, both read from the right.
+    expect(explainError("data_error|too_many_unknowns|4/3", "ar")).toMatch(/المطلوب \/ المتاح: 4 \/ 3$/);
   });
 
   it("says nothing about answers where no item has steps, or in a result from before", () => {

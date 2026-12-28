@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
 import { bootstrapOf, intervalDecides } from "./chosenSettings";
 import { leftOutSamples } from "./lostSamples";
-import { ORDERED_SRMR, isOrdered, orderedLimits, orderedMethod } from "./orderedAnswers";
+import { ORDERED_SRMR, isOrdered, orderedFit, orderedLimits, orderedMethod } from "./orderedAnswers";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
@@ -41,6 +41,7 @@ export const SEM_WORDS: Record<string, Pair> = {
   rmsea: ["RMSEA", "RMSEA"],
   pclose: ["PCLOSE", "PCLOSE"],
   srmr: ["SRMR", "SRMR"],
+  usrmr: ["SRMR (unbiased)", "SRMR غير المتحيز"],
   gfi: ["GFI", "GFI"],
   agfi: ["AGFI", "AGFI"],
   nfi: ["NFI", "NFI"],
@@ -154,16 +155,34 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   };
   const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, value(k))}`)).join(locale === "ar" ? "، " : ", ");
   const outside = GUIDES.filter((k) => !passes(FAIR, k));
-  const srmr = value("srmr");
   if (isOrdered(result)) {
     const limit = ltr(ORDERED_SRMR.toFixed(2));
-    if (srmr !== null && srmr <= ORDERED_SRMR) {
-      say(`The model fits the data by the usual guide for SRMR, at most ${limit}: ${list(["srmr"])}.`, `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: ${list(["srmr"])}.`);
-    } else if (srmr !== null) {
-      say(
-        `The model does not fit well enough. Outside the usual guide of at most ${limit}: ${list(["srmr"])}. Read the relationships with care until the model fits.`,
-        `النموذج لا يطابق البيانات بقدر كافٍ. خارج الحد المعتاد، وهو ${limit} على الأكثر: ${list(["srmr"])}. اقرأ العلاقات بحذر حتى تتحسن المطابقة.`,
-      );
+    const found = orderedFit(result);
+    if (found) {
+      const [size, high, plain] = [found.size, found.high, found.plain].map((v) => ltr(format("srmr", v)));
+      const isWide = found.high !== null && found.high > ORDERED_SRMR;
+      const isLifted = found.plain !== null && found.plain > ORDERED_SRMR;
+      const text = {
+        fits: [
+          `The model fits the data by the usual guide for SRMR, at most ${limit}: the unbiased SRMR is ${size}.${isWide ? ` Its 90% interval goes up to ${high}, so a poorer fit is not ruled out.` : ""}`,
+          `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: قيمة ${ltr("SRMR")} غير المتحيز ${size}.${isWide ? ` وتصل فترة ثقته 90% إلى ${high}، فلا يمكن استبعاد مطابقة أضعف.` : ""}`,
+        ],
+        open: [
+          `Whether the model fits stays open. The unbiased SRMR is ${size}, above the usual guide of at most ${limit}, but the exact test finds no clear difference between the model and the data. A larger sample would say more.`,
+          `لا يمكن الحكم على مطابقة النموذج من هذه البيانات. قيمة ${ltr("SRMR")} غير المتحيز ${size}، وهي أعلى من الحد المعتاد ${limit}، لكن الاختبار الدقيق لم يجد فرقًا واضحًا بين النموذج والبيانات. وعينة أكبر توضح أكثر.`,
+        ],
+        not: [
+          `The model does not fit well enough. The unbiased SRMR is ${size}, above the usual guide of at most ${limit}. Read the relationships with care until the model fits.`,
+          `النموذج لا يطابق البيانات بقدر كافٍ. قيمة ${ltr("SRMR")} غير المتحيز ${size}، وهي أعلى من الحد المعتاد ${limit}. اقرأ العلاقات بحذر حتى تتحسن المطابقة.`,
+        ],
+      }[found.verdict];
+      say(text[0], text[1]);
+      if (isLifted && found.verdict !== "not") {
+        say(
+          `SRMR as it is usually counted is ${plain}. With few answers or few people, chance alone lifts it, and the unbiased one leaves that part out.`,
+          `قيمة ${ltr("SRMR")} بالحساب المعتاد ${plain}. ومع قلة الإجابات أو قلة الأشخاص ترفعها الصدفة وحدها، والمؤشر غير المتحيز يستبعد هذا الجزء.`,
+        );
+      }
     }
     say(
       `${list(["cfi", "tli", "rmsea"])}: these stand here without a verdict, because their usual limits do not carry over to answers taken as an order.`,

@@ -1007,7 +1007,8 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const [marker, code, ...detail] = raw.split("|");
   const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code] ?? spssFileError(code, locale);
   if (marker !== "data_error" || !text) return unknownError(error, locale);
-  const rest = detail.join("|").trim();
+  // With spaces around the stroke, “4 / 3” is read from the right in Arabic, as the two words before it are.
+  const rest = detail.join("|").trim().replace(/^(\d+)\/(\d+)$/, "$1 / $2");
   // Technical details help only when there is no better explanation.
   return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small" || code === "truths_too_strong")
     ? `${text} ${rest}`

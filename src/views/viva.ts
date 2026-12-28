@@ -500,11 +500,11 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
     ({ result }) => {
       const [test, fit] = [find(result, "sem_test"), find(result, "sem_fit")];
-      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value"))))];
+      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value"))), ...(isOrdered(result) ? [is("SRMR (unbiased)", "cfi", cell(fit, "usrmr", "value"))] : []))];
     },
     [
       ...(modelled.every(isOrdered) ? [] : [L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين.")]),
-      ...(modelled.some(isOrdered) ? [L("For answers taken as an order, only the guide of SRMR holds. Those of CFI, TLI and RMSEA come from maximum likelihood (Xia and Yang, 2019).", `للإجابات المأخوذة كترتيب يصلح حد ${ltr("SRMR")} وحده، أما حدود ${ltr("CFI")} و${ltr("TLI")} و${ltr("RMSEA")} فوُضعت لطريقة الأرجحية العظمى ${ltr("(Xia & Yang, 2019)")}.`)] : []),
+      ...(modelled.some(isOrdered) ? [L("For answers taken as an order, only the guide of SRMR holds, and it is read from the unbiased one. Those of CFI, TLI and RMSEA come from maximum likelihood (Xia and Yang, 2019).", `للإجابات المأخوذة كترتيب يصلح حد ${ltr("SRMR")} وحده، ويُقرأ من المؤشر غير المتحيز، أما حدود ${ltr("CFI")} و${ltr("TLI")} و${ltr("RMSEA")} فوُضعت لطريقة الأرجحية العظمى ${ltr("(Xia & Yang, 2019)")}.`)] : []),
       L("Every change made to the model after seeing the data.", "كل تعديل تم على النموذج بعد رؤية البيانات."),
       L("A good fit does not show that the arrows point the right way.", "المطابقة الجيدة لا تدل على أن اتجاه الأسهم صحيح."),
     ],

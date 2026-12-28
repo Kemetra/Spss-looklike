@@ -77,7 +77,7 @@ const WEAKENING = [
 const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards", "manova_slopes"];
 
 /** How a report begins when its model or its answer does not hold yet. */
-const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة)/;
+const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة)/;
 
 function readLimits(result: DataAnalysisResult, locale: Locale): string[] {
   const { cautions = [], paragraphs, footnotes } = buildReport(result, locale);
