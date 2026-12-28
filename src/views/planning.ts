@@ -469,7 +469,8 @@ function designsReport(study: Study, tested: Tested[], result: PlanResult, local
     return l.x.unit === "eta" || low === null || high === null ? "" : t.result.between(inUnit(low, l.x.unit), inUnit(high, l.x.unit));
   };
   const signed = (x: number) => (Math.round(x) === 0 ? "0" : `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x))}`);
-  const ends = Math.max(...designs.flatMap((_, d) => lines.map((l) => at(d, l.i, "ends_error") ?? 0)));
+  const ranged = lines.filter((l) => l.x.unit !== "eta");
+  const ends = Math.max(...designs.flatMap((_, d) => ranged.map((l) => at(d, l.i, "ends_error") ?? 0)));
   return {
     locale,
     title: t.result.title,
@@ -490,7 +491,7 @@ function designsReport(study: Study, tested: Tested[], result: PlanResult, local
       },
       { title: w.differTitle, headers: [w.what, ...names], rows: differs },
     ],
-    footnotes: [t.result.rounding, w.ends(formatNumber("r", ends)), w.how, ...(inPlaces ? [w.howPlaces] : []), ...(study.seed === undefined ? [] : [w.start(study.seed)])],
+    footnotes: [t.result.rounding, ...(ranged.length > 0 ? [w.ends(formatNumber("r", ends))] : []), ...(ranged.length < lines.length ? [w.noEnds] : []), w.how, ...(inPlaces ? [w.howPlaces] : []), ...(study.seed === undefined ? [] : [w.start(study.seed)])],
   };
 }
 
@@ -499,7 +500,7 @@ export function explainRehearsal(error: unknown, locale: Locale): string {
   const { errors, rehearsal } = planningText[locale];
   const [, code, detail] = (error instanceof Error ? error.message : String(error)).split("|");
   if (code === "r_timeout") return errors.rehearsal_timeout;
-  const design = ["few_in_design", "too_alike", "clash_in_places"].includes(code) ? Number(detail) : 0;
+  const design = ["few_in_design", "too_alike", "clash_in_places", "clash_inside"].includes(code) ? Number(detail) : 0;
   return (design >= 1 ? `${rehearsal.designs.name(design - 1)}: ` : "") + explainError(error, locale);
 }
 

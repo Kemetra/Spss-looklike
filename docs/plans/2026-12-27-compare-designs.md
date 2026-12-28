@@ -52,9 +52,10 @@ Without a comparison the page works as before, with the same numbers for the sam
 - **A group of whole places that moves two axes** makes their averages rise and fall together. The app puts this step between the places and
   not inside them, so that the relationship has the supposed size on both sides. Taken out of the whole
   relationship, the step would turn the answers inside a class the opposite way, and "nothing" would be found in 36% of the rehearsals (d = .8 on both axes, 20 classes of 10).
-  When little else tells the places apart, the averages cannot be as weakly related as supposed. The app then refuses and says
-  what to change. This happens with d = .8 on both axes and "nothing" between them at an ICC of .10, with d = .5 at .05, and
-  always at an ICC of 0.
+  When little else tells the places apart, the averages go together as the group moves them, and another relationship cannot be true. The
+  app then refuses and says what to change. This happens with d = .8 on both axes and "nothing" between them at an ICC of .10,
+  with d = .5 at .05, and always at an ICC of 0. Only relationships in a hypothesis count: axes that no hypothesis connects may go
+  together as they must, because no figure depends on it. Three results of one program are therefore never refused for this.
 - A factor supposed to do nothing is found more often than 5 times out of 100 when it stands beside a factor that matters and is measured with
   error: 13% with 1,000 people and alpha .80. That is how regression works on real scales too, so the number stays and the page explains it.
 - People leave one by one and by chance. A whole class that leaves is a design with fewer classes. When those who leave differ from those who stay, the
@@ -98,7 +99,7 @@ often a relationship between the two is found:
 - On 60 made-up files with 6 to 40 places, the quick model gives the p-values of `mixed.R` to 0.000000002. `lmerTest` gives the
   same p for single coefficients. For three groups together it divides the test in another way, which moves p by up to 0.003 with six places.
 - A plain rehearsal gives every number of the version before.
-- `planning_tests.rs` holds the exact values, the same start, the independence of the designs, every part of the model and what is refused. 13 parts
+- `planning_tests.rs` holds the exact values, the same start, the independence of the designs, the parts of the model and what is refused. 16 parts
   of the script were broken on purpose, one at a time, and each time a test failed. `e2e/planning.py` goes through the
   comparison in the app, in both languages.
 

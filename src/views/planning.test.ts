@@ -149,6 +149,11 @@ describe("designs beside each other", () => {
     // The ends are left out where too few rehearsals had a test.
     const few = rows(92, 0).map(([t, r, v]): Parameters<typeof result>[0][number] => [t, r, t === "design:2" ? { ...v, low: null, high: null } : v]);
     expect(rehearsalReport(study, tested, result(few), "en").tables[2].rows[0].slice(3)).toEqual(["0.100 to 0.400", ""]);
+    // Eta squared has no range, so the note does not speak of its ends.
+    const three = tested.map((x) => ({ ...x, unit: "eta" as const }));
+    const notes = rehearsalReport(study, three, result(rows(92, 0)), "en").footnotes.join(" ");
+    expect(notes).toMatch(/Eta squared has no range/);
+    expect(notes).not.toMatch(/The two ends/);
     // The same count for both, so the difference leads.
     expect(rehearsalReport(study, tested, result(rows(81, 1)), "en").paragraphs[0]).toMatch(/^The clearest difference/);
   });

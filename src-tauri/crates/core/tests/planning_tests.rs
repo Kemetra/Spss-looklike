@@ -315,6 +315,29 @@ fn a_group_of_whole_places_does_not_turn_a_relationship_around() {
         );
         assert!(code(result).contains("clash_in_places|2"));
     }
+    // Three results of one program: nobody supposed how they go together, so nothing can clash. A chain
+    // of two hypotheses leaves the third relationship open too.
+    let result = |axis: u32| json!({ "type": "groups", "axis": axis, "group": 0, "size": 0.5 });
+    let pair = |second: u32| json!({ "type": "pair", "first": 1, "second": second, "size": 0.0 });
+    let alone = json!([result(0), result(1), result(2)]);
+    let chain = json!([result(0), result(1), result(2), pair(0), pair(2)]);
+    for (tests, alike) in [(alone, 0.02), (chain, 0.08)] {
+        let count = tests.as_array().unwrap().len();
+        let result = designs_of(half.clone(), tests, vec![classes(200, alike)]).unwrap();
+        for test in 1..=3 {
+            assert!(of(&result, 1, test, "found") > 65.);
+        }
+        for test in 4..=count {
+            assert!((of(&result, 1, test, "found") - 5.).abs() < 2.8);
+        }
+    }
+    // So alike inside a place that a difference between its people has no room.
+    let inside = json!({ "places": 20, "alike": 0.45, "alpha": 0.5 });
+    let mut plan = compared(vec![inside], 5);
+    plan["tests"] = both(0.8, 0.0);
+    plan["axes"] = json!([{ "items": 8, "points": 5, "alpha": 0.8 }, { "items": 8, "points": 5, "alpha": 0.8 }]);
+    let result = rehearse(&serde_json::from_value(plan).unwrap(), &rscript().unwrap());
+    assert!(code(result).contains("clash_inside|1"));
 }
 
 #[test]
@@ -348,6 +371,8 @@ fn every_part_of_the_model_of_places_is_there() {
         json!([
             { "type": "pair", "first": 0, "second": 1, "size": 0.3 },
             { "type": "pair", "first": 0, "second": 2, "size": 0.0 },
+            { "type": "factors", "outcome": 3, "factors": [0, 2], "sizes": [0.3, 0.0] },
+            { "type": "groups", "axis": 2, "group": 0, "size": 0.5 },
         ]),
         vec![
             json!({ "people": 400, "places": 10, "alike": 0.4 }),
@@ -356,8 +381,13 @@ fn every_part_of_the_model_of_places_is_there() {
     )
     .unwrap();
     for design in 1..=2 {
-        let found = of(&pairs, design, 2, "found");
-        assert!((found - 5.).abs() < 2.8, "{design}: {found}");
+        for nothing in [2, 4] {
+            let found = of(&pairs, design, nothing, "found");
+            assert!((found - 5.).abs() < 2.8, "{design}: {found}");
+        }
+        // Cohen's d counts in the whole spread, between the places and inside them.
+        let d = (of(&pairs, design, 5, "low") + of(&pairs, design, 5, "high")) / 2.;
+        assert!((d - 0.5).abs() < 0.05, "{design}: {d}");
         let (low, high) = (of(&pairs, design, 1, "low"), of(&pairs, design, 1, "high"));
         assert!(((low + high) / 2. - 0.3).abs() < 0.02, "{low} {high}");
         // The error of the ends of a normal curve with this width, after 1,000 rehearsals.
@@ -383,9 +413,12 @@ fn what_is_lost_on_the_way_is_counted() {
     let (found, failed) = (of(&result, 1, 1, "found"), of(&result, 1, 1, "failed"));
     assert!(failed > 20. && found > 40., "{failed} {found}");
     assert!(found + failed <= 100.01, "{failed} {found}");
-    // Hardly any rehearsal is left, so nothing is said about where most of them end.
-    let none = vec![json!({ "missing": 0.5, "people": 60 })];
-    let result = designs_of(half, pair(3, 0.3), none).unwrap();
+    // The ends come from the rehearsals with a test alone, here about 150 of 1,000, so they are far less sure.
+    // When hardly any is left, nothing is said about where most of them end.
+    let empty = |people: u32| vec![json!({ "missing": 0.5, "people": people })];
+    let result = designs_of(half.clone(), pair(3, 0.3), empty(75)).unwrap();
+    assert!(of(&result, 1, 1, "ends_error") > 0.08);
+    let result = designs_of(half, pair(3, 0.3), empty(60)).unwrap();
     assert!(of(&result, 1, 1, "failed") > 90.);
     assert_eq!(result.value("design:1", "1", "low"), None);
 }

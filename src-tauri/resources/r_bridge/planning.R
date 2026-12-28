@@ -220,6 +220,26 @@ combn_pairs <- function(x) if (length(x) < 2L) character() else apply(utils::com
 # Answers come from equal steps across a normal scale: with 5 options 7, 24, 38, 24 and 7 percent.
 cuts_of <- function(points) -2.5 + 5 / points * seq_len(points - 1L)
 
+# A covariance in which the axes of every set go together as given; NULL when there is none. Pairs in no
+# set keep their value if that is possible. If not, they go together only through the axes between them,
+# which leaves the sets the most room (iterative proportional fitting, one set after the other).
+complete <- function(M, sets) {
+  spread <- sqrt(diag(M))
+  C <- M / outer(spread, spread)
+  sound <- function(C) min(eigen(C, symmetric = TRUE, only.values = TRUE)$values) >= 1e-6
+  if (sound(C)) return(M)
+  if (!all(vapply(sets, function(s) sound(C[s, s]), TRUE))) return(NULL)
+  K <- diag(nrow(C))
+  for (round in 1:200) {
+    for (s in sets) K[s, s] <- K[s, s] + chol2inv(chol(C[s, s])) - solve(chol2inv(chol(K))[s, s])
+    filled <- chol2inv(chol(K))
+    if (all(vapply(sets, function(s) max(abs(filled[s, s] - C[s, s])) < 1e-8, TRUE))) {
+      return(if (sound(filled)) filled * outer(spread, spread))
+    }
+  }
+  NULL
+}
+
 # How strongly an item shows its axis, so that the axis score reaches the wanted alpha.
 loading_of <- function(items, points, alpha) {
   if (items < 2L) return(1)
@@ -263,6 +283,13 @@ rehearsal <- function() {
   shares <- split(groups$share, groups$group)
   R <- supposed_correlations(k, tests)
 
+  ids <- unique(tests$test)
+  parts <- lapply(ids, function(id) tests[tests$test == id, ])
+  # The axes that a test looks at together. All other relationships were never supposed, and change no figure.
+  sets <- lapply(parts[vapply(parts, function(p) p$kind[[1L]] != "groups", TRUE)], function(p) unique(c(p$outcome, p$other)))
+  asked <- diag(k) == 1
+  for (s in sets) asked[s, s] <- TRUE
+
   # What each group adds to an axis. The whole axis keeps a spread of 1, so sizes keep their meaning.
   shifts <- list()
   for (i in which(tests$kind == "groups")) {
@@ -284,12 +311,9 @@ rehearsal <- function() {
     }
     M
   }
-  W <- without_steps(R, seq_along(shares))
-  if (min(eigen(W, symmetric = TRUE, only.values = TRUE)$values) < 1e-6) fail("truths_clash")
+  W <- complete(without_steps(R, seq_along(shares)), sets)
+  if (is.null(W)) fail("truths_clash")
   cuts <- lapply(axes$points, cuts_of)
-
-  ids <- unique(tests$test)
-  parts <- lapply(ids, function(id) tests[tests$test == id, ])
 
   smallest <- function(n) if (length(shares) == 0L) n else min(unlist(lapply(shares, function(s) sizes_of(n, s))))
   most_factors <- max(0, vapply(parts, function(p) if (p$kind[[1L]] == "factor") nrow(p) else 0L, 0L))
@@ -308,15 +332,16 @@ rehearsal <- function() {
     # The step of a group lies between the places when it divides whole places, and inside them otherwise.
     # A relationship has the same size on both sides with these steps in it, and the supposed size over all.
     # Taken out of the whole, the steps would turn the relationship inside the places around.
-    places <- diag(W) * own - diag(without_steps(matrix(0, k, k), d$whole))
+    moved <- -diag(without_steps(matrix(0, k, k), d$whole))
+    places <- diag(W) * own + moved
     part <- sqrt(outer(places, places))
     part <- part / (part + sqrt(outer(1 - places, 1 - places)))
-    between <- without_steps(R * part, d$whole)
-    inside <- without_steps(R * (1 - part), setdiff(seq_along(shares), d$whole))
-    sound <- function(M) min(eigen(M, symmetric = TRUE, only.values = TRUE)$values) >= 1e-6
+    rest <- function(share, groups, left) complete(ifelse(asked, without_steps(R * share, groups), R * sqrt(outer(left, left))), sets)
     # Without any resemblance the places differ by their groups alone, and there is nothing to take a root of.
-    possible <- if (alike > 0) sound(cov2cor(between)) else all(abs(between) < 1e-9)
-    if (!possible || !sound(inside)) fail("clash_in_places", i)
+    between <- if (alike > 0) rest(part, d$whole, diag(W) * own) else if (all(abs(without_steps(R * part, d$whole)[asked]) < 1e-9)) 0
+    if (is.null(between)) fail(if (any(moved > 0)) "clash_in_places" else "clash_inside", i)
+    inside <- rest(1 - part, setdiff(seq_along(shares), d$whole), diag(W) * (1 - own))
+    if (is.null(inside)) fail("clash_inside", i)
     d$root <- chol(inside)
     d$between <- if (alike > 0) chol(between)
     d
