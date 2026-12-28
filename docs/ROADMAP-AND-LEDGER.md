@@ -73,7 +73,6 @@ The lanes A, B and C and the priorities P0 to P2 here are those of the program. 
 
 The three waves are built. What is left:
 
-- **To repair:** six faults that a later review of #186 found, listed in [the whole program](plans/2026-12-28-whole-program.md#two-studies-from-the-file-to-a-file-that-is-opened-again).
 - **Waits for the owner:** a key and a budget for a real assistant service (B2, B3, B4); a public release and a certificate (C2).
 - **Waits for time or people:** two more nights of checks (C5); three researchers with a study of their own (B6).
 - **Deferred:** a tutor (B7).

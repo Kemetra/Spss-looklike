@@ -200,7 +200,12 @@ sem_start <- function(R, m, a) {
   w <- m$member * strength
   # A construct of the second order goes with everything that its parts go with.
   made <- sem_parts(m)
-  for (l in unique(made$of)) w[, l] <- rowSums(w[, made$part[made$of == l], drop = FALSE])
+  # A part that runs the other way counts the other way, or the parts would cancel each other out.
+  for (l in unique(made$of)) {
+    own <- w[, made$part[made$of == l], drop = FALSE]
+    way <- eigen(cov2cor(crossprod(own, R %*% own)), symmetric = TRUE)$vectors[, 1L]
+    w[, l] <- own %*% ifelse(way * way[[1L]] < 0, -1, 1)
+  }
   sums <- crossprod(w, R %*% w)
   own <- colSums(w^2)
   C <- sums / tcrossprod(own)

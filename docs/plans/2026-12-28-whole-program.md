@@ -28,15 +28,19 @@ two, are now recognised for each person (`decisions.ts`, a test in `touched.test
 **Looked at afterwards.** Pull request #186 (one table from several results, changes on the drawing, templates of a study, an axis
 made of axes in the covariance model) was merged on 28 December without a review that can be seen on GitHub. Somebody who did not
 write it went through it later. In a trial of their own, whose files are not kept here, 171,990 numbers of ordinary
-models came out the same before and after it, and the new model agreed with `lavaan`. Older files open unchanged (`older_files.py`). Six faults were found, and are open until their repair is merged:
+models came out the same before and after it, and the new model agreed with `lavaan`. Older files open unchanged (`older_files.py`). Six faults were found, and repaired in
+a pull request of their own:
 
-1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only
-   the range changed and no question is turned, the model is not named as old at all.
-2. An axis made of axes in the covariance model gives no result when its first part runs the other way.
-3. A hypothesis that rests only on a table from several results loses the sentence that its analyses were not in the plan.
-4. A damaged template can blank the page.
-5. So can a saved result that was damaged in one place.
-6. No file of the version before #186 was kept for the test of older files.
+1. A PLS-SEM model with importance and performance kept the old range of answers of an axis when it was calculated again. When only
+   the range had changed and no question was turned, the model was not named as old at all (`touched.test.ts`).
+2. An axis made of axes in the covariance model could give no result when its first part ran the other way (`axis_of_axes_tests.rs`). The
+   search begins elsewhere now, so the last digits of such a model can differ, and with few people the limits from the samples. That is
+   `ENGINE` 12, and only a saved model with such an axis is called older.
+3. A hypothesis that rested only on a table from several results lost the sentence that its analyses were not in the plan. Now each
+   result behind the table says it (`chapterPlan.test.ts`).
+4. A damaged template could blank the page (`template.test.ts`).
+5. So could a saved result that was damaged in one place (`joinedTable.test.ts`).
+6. No file of the version before #186 was kept for the test of older files. Now there is one (`olderFiles.test.ts`).
 
 ## The lines of the program
 
@@ -59,7 +63,7 @@ with both people in it was not recognised yet; that part is held by the test. Th
 | **4d.** Orders hidden in the material | Shown with a pretend service | `orders_in_names_answers_results_and_comments_stay_data`, `a_service_that_obeys_such_orders_gets_nothing_done` | Whether a real model follows such orders |
 | **4e.** An approved plan with limits, and nothing beyond it | Shown with a pretend service | `ai_abilities.py`, `going_on.py`; at most 12 steps, and none runs before the plan is approved | How well a real model chooses |
 | **4, with a real service** | **NOT RUN** | None: it needs a key and a budget from the owner | All of it |
-| **5.** A change marks what it reaches and keeps the rest | Shown, with the first fault above still open | Both studies above; `what_it_touches.py`, `locked_plan.py`, `whole_rehearsal.py` | A model whose axis the person renamed or put together otherwise keeps its own questions, and nothing is said about it |
+| **5.** A change marks what it reaches and keeps the rest | Shown | Both studies above; `what_it_touches.py`, `locked_plan.py`, `whole_rehearsal.py` | A model whose axis the person renamed or put together otherwise keeps its own questions, and nothing is said about it |
 | **6.** Work survives an update, Stop, a restart and recovery, without the internet | Shown for the work. On GitHub's Windows Server: the update, a second install, a saved thesis opened again, and Stop. On Linux only: an app that is ended while it writes, and going on after it was closed in the middle of a plan | `keep_work.py`, `going_on.py`, `older_files.py`, `interrupted_tests.rs`, `stop_analysis_tests.rs`; `update` and `first-journey` of the installer | The whole way with the network cut off is **NOT RUN**: only the R libraries were opened so on Windows. Also **NOT RUN:** a person's own Windows computer, SmartScreen, Microsoft Word itself ([guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)). A kill can lose the change that was being written |
 | **7.** Files look right and say the same; faster and easier without losing accuracy | Shown | `same_everywhere.py`, `saved_files.py`; [speed](2026-12-27-speed-baseline.md), with the same numbers to the last digit; [steps](2026-12-27-steps-of-whole-journeys.md) before and after | No person was watched at work, no screen reader was used, and axe-core left 201 places open. Speed on an ordinary laptop is **NOT RUN** |
 | **8a.** The codebook keeps its meaning | Shown | `codebook.py` | Attributes that an SPSS file defines itself are lost |

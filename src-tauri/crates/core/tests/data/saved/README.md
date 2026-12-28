@@ -1,6 +1,6 @@
 # Files that older versions really saved
 
-Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. On 27 December 2026 (the last four on the 28th) the versions below were built, and a script used each of them the way a person does. So the app of that version wrote the files, and the dates inside them are of that day. The stores were then packed into one file (`VACUUM`). Nobody changes them afterwards.
+Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. On 27 December 2026 (the last five on the 28th) the versions below were built, and a script used each of them the way a person does. So the app of that version wrote the files, and the dates inside them are of that day. The stores were then packed into one file (`VACUUM`). Nobody changes them afterwards.
 
 | File, with the day of the version | Written by | Why this version |
 |---|---|---|
@@ -13,6 +13,7 @@ Every pair holds the same work of a made-up person: `.tsout` is the thesis they 
 | `2026-12-28-before-more-kinds` | `3e2bc37` | The last version whose locked plans do not say which kinds of analysis a plan could hold. So a MANOVA beside such a plan is one that it could not hold, and not one that the person left out of it |
 | `2026-12-28-before-chance` | `5e91aa2` | The last version that does not ask whether chance decided who came into which group |
 | `2026-12-28-before-templates` | `dade38b` | The last version without ready plans, and without the list of what a thesis still has to report. No plan names a template, and nothing says which points are in the thesis |
+| `2026-12-28-before-joined-tables` | `07019c3` | The last version without one table from several results, and without templates of a study |
 
 Read by `saved_files_tests.rs` (the engine), `src/views/olderFiles.test.ts` (the pages) and `e2e/older_files.py` (the whole app).
 

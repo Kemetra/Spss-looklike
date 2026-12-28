@@ -1,9 +1,9 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 
-type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined">;
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure">;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 11;
+export const ENGINE = 12;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -32,6 +32,9 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // arrows were too small, and their intervals too short. Where the items of an axis hardly go together, the error of a
   // strong arrow can grow too. The model itself, its arrows and its weights stay the same.
   11: ["pls"],
+  // An axis made of axes in the covariance model is found whichever part runs the other way. The search begins elsewhere, so the
+  // last digits can differ, and with few people the limits from the samples. A model without such an axis has the same numbers.
+  12: ["sem"],
 };
 
 /** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */
@@ -40,12 +43,14 @@ export const rulesOf = ({ engine, joined }: Pick<Ruled, "engine" | "joined">): n
 /** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */
 export const olderRules = (result: Pick<Ruled, "engine" | "joined">): number | null => (rulesOf(result) < ENGINE ? rulesOf(result) : null);
 
+const isMadeOfAxes = ({ structure }: Ruled) => structure?.constructs.some((c) => c.parts?.length) === true;
+
 /** Whether the same request can give other numbers today only because the rules changed. */
 export function canDiffer(result: Ruled): boolean {
   if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
-  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)));
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (number !== "12" || isMadeOfAxes(result)) && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)));
 }
 
 /**

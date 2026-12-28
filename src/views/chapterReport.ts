@@ -249,7 +249,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     tests.forEach((name) => say(`• ${name}.`));
     const many = testedTogether(parts);
     if (parts.length > 0) say(many > 0 ? `${d.level} ${d.many(many)}` : d.level);
-    lockedOn(parts.flatMap(({ linked }) => linked.map((l) => l.item)), standing, locale).forEach((sentence) => say(sentence));
+    lockedOn(parts.flatMap(({ linked }) => linked.flatMap(({ item }) => [item, ...items.filter((i): i is AnalysisItem => i.kind === "analysis" && item.result.joined?.sources.some((s) => s.id === i.id) === true)])), standing, locale).forEach((sentence) => say(sentence));
   }
 
   if (before.length > 0) {
@@ -309,7 +309,14 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       else if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
       const planned = plannedFor(chapter, item, locale);
       if (planned) say(d.planned(planned));
-      say(besidePlan(item, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called, chapter.changes));
+      const beside = (one: AnalysisItem) => besidePlan(one, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called, chapter.changes);
+      say(beside(item));
+      // A table from several results is no analysis of its own, so each result behind it says what it is beside the plan.
+      for (const source of item.result.joined?.sources ?? []) {
+        const own = items.find((i): i is AnalysisItem => i.id === source.id && i.kind === "analysis");
+        const told = own && !linked.some((l) => l.item.id === own.id) && beside(own);
+        if (told) say(`${inThesisVoice(source.name ?? own.title ?? reportOf(own.result).title, locale)}: ${told}`);
+      }
       if (item.why?.trim()) say(d.why(item.why.trim()));
       shown.put();
       // The sentences about pairs are chosen for this hypothesis. The others describe the whole result, so they stand once.
