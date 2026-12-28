@@ -61,6 +61,19 @@ const describe: Question = {
       next: { kind: "weighted", why: ["Weights give each group its real share, so averages and percentages speak of the population. They cannot correct what the known shares do not show.", "الأوزان تعطي كل مجموعة نسبتها الحقيقية، فتعبر المتوسطات والنسب عن المجتمع. لكنها لا تصحح ما لا تظهره النسب المعروفة."] },
     },
     {
+      text: ["Whether the people who are missing differ from the others", "هل يختلف الغائبون عن غيرهم؟"],
+      example: ["People who did not answer, or who left before the end", "من لم يجيبوا، أو من تركوا الدراسة قبل نهايتها"],
+      next: {
+        ask: ["What do you know about them?", "ماذا تعرف عنهم؟"],
+        options: [
+          { text: ["They answered something, and left the rest empty", "أجابوا عن شيء وتركوا الباقي فارغًا"], example: ["The test before, but not the one after", "الاختبار القبلي دون البعدي"], next: { kind: "who_missing", set: { task: "left" }, why: ["It compares those who left with those who stayed on what both have answered. What the others would have answered later stays unknown.", "يقارن من تركوا الدراسة بمن بقوا فيما أجاب عنه الطرفان. أما ما كانوا سيجيبون به بعد ذلك فيبقى غير معروف."] } },
+          { text: ["How many people were asked", "عدد من وصلهم الاستبيان"], example: ["600 forms, 200 for each branch", "600 استمارة، 200 لكل فرع"], next: { kind: "who_missing", set: { task: "asked" }, why: ["It gives the response rate, and shows whether some groups answered less than others.", "يعطي نسبة الاستجابة، ويبيّن هل أجابت بعض المجموعات أقل من غيرها."] } },
+          { text: ["The real percentages of the population", "نسب المجتمع الحقيقية"], next: { kind: "who_missing", set: { task: "population" }, why: ["It shows where the sample does not look like the population.", "يبيّن أين لا تشبه العينة المجتمع."] } },
+          { text: ["Only when each person answered", "وقت إجابة كل شخص فقط"], next: { kind: "who_missing", set: { task: "late" }, why: ["People who answered late, or only after a reminder, give a hint about those who never did. It is no proof.", "من أجابوا متأخرين أو بعد تذكير يعطون إشارة إلى من لم يجيبوا، وليست دليلًا."] } },
+        ],
+      },
+    },
+    {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
       example: ["Eager students, worried students, students who do not care", "طلاب متحمسون، وطلاب قلقون، وطلاب غير مهتمين"],
       next: { kind: "profiles", why: ["It looks for groups that no column names, from the answers alone.", "يبحث من الإجابات وحدها عن أنواع لا يسميها أي عمود في الملف."], also: ["It needs many people, a few hundred if possible. With fewer, the kinds change from sample to sample.", "يحتاج إلى عدد كبير، بضع مئات إن أمكن. ومع عدد أقل تتغير الأنواع من عينة إلى أخرى."] },

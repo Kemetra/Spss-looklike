@@ -5,6 +5,7 @@ import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
 import { asksForLimit } from "./sixReport";
 import { NEEDS, isWithheld } from "./studyDesign";
+import { missingGaps } from "./whoMissingReport";
 
 export type StepTab = "ask" | "checkup" | "shake" | "axes" | "without";
 export type StepPage = "chapter" | "prior" | "papers";
@@ -21,6 +22,7 @@ const GOALS: Partial<Record<StepId, StepGoal>> = {
   chapter: { page: "chapter" },
   prior: { page: "prior" },
   method: { page: "papers" },
+  sample: { page: "papers" },
   shake: { tab: "shake" },
   checkup: { tab: "checkup" },
   ask: { tab: "ask" },
@@ -29,6 +31,8 @@ const GOALS: Partial<Record<StepId, StepGoal>> = {
   reliability: { kind: "reliability" },
   together: { kind: "regression" },
   fairYes: { kind: "compare_groups" },
+  whatIf: { kind: "missing_answers" },
+  realShares: { kind: "weighted" },
 };
 
 interface Rule {
@@ -38,6 +42,8 @@ interface Rule {
   tests?: true;
   /** It is about the tool of the study, not about a hypothesis. */
   tool?: true;
+  /** It is about the people behind the numbers, not about a hypothesis. */
+  sample?: true;
 }
 
 /** The usual way on from each analysis. A new kind does not compile until it has a rule here.
@@ -89,6 +95,7 @@ export const RULES: Record<Kind, Rule> = {
   profiles: { steps: ["names"] },
   many_choices: { steps: ["ticks"] },
   weighted: { steps: ["weights"] },
+  who_missing: { steps: ["unlike", "whatIf", "realShares"], sample: true },
   answer_map: { steps: ["map"] },
   preferences: { steps: ["gaps"] },
   choices: { steps: ["gaps"] },
@@ -144,6 +151,10 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
       case "crossing":
         // With only one column of groups there is nothing to cross.
         return Boolean(result.second);
+      case "whatIf":
+        return result.more?.task === "left";
+      case "realShares":
+        return missingGaps(result).some((g) => g.table === "asked_tests" && g.clear);
       case "fairYes":
         return fair;
       case "fairNo":
@@ -152,7 +163,7 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
         return true;
     }
   };
-  const last: StepId = rule.tool ? "method" : inChapter ? "prior" : "chapter";
+  const last: StepId = rule.tool ? "method" : rule.sample ? "sample" : inChapter ? "prior" : "chapter";
   const limit = asksForLimit(result) ? (["limit"] as const) : [];
   // Where nothing is clear, it is the one thing that can still tell. Elsewhere the clear part comes first.
   const own = [...(unclear ? (["unclear", ...limit] as const) : []), ...rule.steps.filter(fits), ...(unclear ? [] : limit)].slice(0, MOST_STEPS - 1);

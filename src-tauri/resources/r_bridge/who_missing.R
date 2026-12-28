@@ -57,6 +57,9 @@ two_sides <- function(data, gone) {
   put("_n", "used", value = length(gone))
   put("gone_people", "here", n = sum(!gone), percent = 100 * mean(!gone))
   put("gone_people", "gone", n = sum(gone), percent = 100 * mean(gone))
+  # Somebody who joined later stands in the file, and the first measurement knows nothing of them.
+  blank <- sum(rowSums(!is.na(data[opts$variables])) == 0)
+  if (blank > 0) note("nothing_known", blank)
   tests <- list()
   kept <- character()
   few <- FALSE

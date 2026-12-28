@@ -2,6 +2,12 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  // Who is missing.
+  [" The analysis “Who is missing?” compares them.", ""],
+  [" If you know how many of each group were asked, such as each branch, write it too.", ""],
+  [/ Check them\.$/, ""],
+  [/^“Correct the sample” can give each group its real share.*$/, ""],
+  [" Say in your thesis why such a difference is likely or not.", ""],
   [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
   [/ Put what belongs together in one row first, in step 3 of “.*$/, ""],
   [/ A column that tells which rows belong together, .*$/, ""],
@@ -124,6 +130,11 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  [" ويقارنهم تحليل «من الغائب؟».", ""],
+  [" إذا كنت تعرف عدد من وصلهم الاستبيان من كل مجموعة، مثل كل فرع، فاكتبه أيضًا.", ""],
+  [/ راجعها\.$/, ""],
+  [/^يمكن لتحليل «تصحيح العينة» أن يعطي كل مجموعة.*$/, ""],
+  [" اكتب في رسالتك لماذا يكون هذا الاختلاف متوقعًا أو غير متوقع.", ""],
   [" اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.", ""],
   [" أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.", ""],
   [" راجع مخطط الانتشار.", ""],

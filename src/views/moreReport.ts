@@ -5,6 +5,7 @@ import { byNewRules } from "./engineRules";
 import { leftOutSamples } from "./lostSamples";
 import { AGAIN, FEW_FOR_AGAIN, aboutAgain } from "./ratersReport";
 import { forScale, scaleOf } from "./scaleName";
+import { WHO_MISSING_COUNTS, WHO_MISSING_TABLES, WHO_MISSING_TITLE, describeWhoMissing, whoMissingRow, whoMissingWords } from "./whoMissingReport";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the analyses of `moreChoices.ts`. */
@@ -19,6 +20,7 @@ export const MORE_TITLES: Record<string, Pair> = {
   known_number: ["Comparison with a known number", "المقارنة برقم معروف"],
   many_choices: ["Questions with several answers", "أسئلة متعددة الإجابات"],
   manova: MANOVA_TITLE,
+  who_missing: WHO_MISSING_TITLE,
 };
 
 export const MORE_TABLES: Record<string, Pair> = {
@@ -50,8 +52,9 @@ export const MORE_TABLES: Record<string, Pair> = {
   choice_groups: ["The choices in each group", "الاختيارات في كل مجموعة"],
   choice_tests: ["Does each choice differ between the groups?", "هل يختلف كل اختيار بين المجموعات؟"],
   ...MANOVA_TABLES,
+  ...WHO_MISSING_TABLES,
 };
-export const MORE_COUNTS = ["items_first", "items_second", "answered"];
+export const MORE_COUNTS = ["items_first", "items_second", "answered", ...WHO_MISSING_COUNTS];
 export const MORE_PROBABILITIES = ["p_change", "p_plain", "p_welch", "p_welch_holm", "p_median"];
 
 const PEOPLE_PERCENT: Pair = ["Of the people %", "من الأشخاص %"];
@@ -153,7 +156,7 @@ export const isMoreResult = (r: DataAnalysisResult) => r.analysis in MORE_TITLES
 const pick = (pair: Pair, locale: Locale) => pair[locale === "ar" ? 1 : 0];
 
 export const moreWords = (result: DataAnalysisResult, locale: Locale): Record<string, string> =>
-  Object.fromEntries(Object.entries(WORDS[result.analysis] ?? {}).map(([k, pair]) => [k, pick(pair, locale)]));
+  result.analysis === "who_missing" ? whoMissingWords(result, locale) : Object.fromEntries(Object.entries(WORDS[result.analysis] ?? {}).map(([k, pair]) => [k, pick(pair, locale)]));
 
 /** Rows whose name joins a step, a group or a time with something else. */
 export function moreRow(id: string, l: ResultLabel, locale: Locale): string | null {
@@ -171,6 +174,7 @@ export function moreRow(id: string, l: ResultLabel, locale: Locale): string | nu
     return name ? pick(name, locale) + (how ? `${ar ? "، " : ", "}${pick(how[1], locale)}` : "") : null;
   }
   if (id.startsWith("manova_")) return manovaRow(id, l, locale);
+  if (id.startsWith("gone_") || id.startsWith("asked_")) return whoMissingRow(id, l, locale);
   if (id === "choice_sizes") {
     const n = Number(l.key.replace("chose", ""));
     return ar ? (n === 1 ? "اختيار واحد" : n === 2 ? "اختياران" : `${n} ${n <= 10 ? "اختيارات" : "اختيارًا"}`) : n === 1 ? "1 choice" : `${n} choices`;
@@ -235,6 +239,7 @@ export function describeMore(result: DataAnalysisResult, { locale, label, num, p
   if (result.analysis === "steadiness") (parts.find("twice") ? describeTwice : describeOnce)(parts);
   else if (result.analysis === "mixed_design") describeMixed(parts);
   else if (result.analysis === "manova") describeManova(result, parts);
+  else if (result.analysis === "who_missing") describeWhoMissing(result, parts);
   else if (result.analysis === "blocks") describeBlocks(parts);
   else if (result.analysis === "partial") describePartial(parts);
   else if (result.analysis === "known_number") (parts.find("known_share") ? describeShare : describeKnown)(parts);

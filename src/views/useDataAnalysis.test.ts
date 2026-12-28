@@ -1017,7 +1017,7 @@ it("puts two measurements into one new file, where what was decided about the fi
   const both = (token: string) => ({ ...file(token, columns.map((c) => c.name), sha256), fileName: "both.xlsx" });
   open.mockResolvedValue(both("both"));
   const prepare = vi.mocked(api.prepareDataset).mockClear().mockImplementation(async () => both("prepared"));
-  await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ["S1", "S2"])));
+  await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ({ pair: ["S1", "S2"] }))));
 
   expect(write).toHaveBeenCalledWith(how, "/both.xlsx", ["one", "two"]);
   expect(open).toHaveBeenLastCalledWith("/both.xlsx", { reading: { header: null, decimalComma: false, answerOrder: 2, asWritten: true } });
@@ -1036,21 +1036,21 @@ it("puts two measurements into one new file, where what was decided about the fi
   write.mockResolvedValue({ sha256: "newer", combined: combinedOf("one", "three") });
   sha256 = "newer";
   open.mockResolvedValue(both("again"));
-  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => ({ pair: [] }))));
   expect(list().all).toHaveLength(2);
   expect(s.current.preparation.axes.map((a) => a.name)).toEqual(["Score (before)", "Score (after)"]);
   expect(list().all[1].combined).toMatchObject({ sha256: "newer", read: [{ sha256: "one" }, { sha256: "three" }] });
 
   // Files that are called by their questions make one that is, too.
   const byQuestion = { header: null, decimalComma: false, labelNames: true, answerOrder: 2, asWritten: true };
-  await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => [])));
+  await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => ({ pair: [] }))));
   expect(open).toHaveBeenLastCalledWith("/all.sav", { reading: byQuestion });
   await act(async () => void (await s.current.openEntry(made.id)));
 
   // Nothing is lost when the file cannot be written.
   write.mockRejectedValue("data_error|measure_changed|post.csv");
   act(() => s.current.measure([], list().all[1]));
-  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => ({ pair: [] }))));
   expect(s.current.error).toContain("measure_changed");
   expect(s.current.measuring).not.toBeNull();
   expect(s.current.data?.sha256).toBe("newer");

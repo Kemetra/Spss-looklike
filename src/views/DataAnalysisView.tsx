@@ -52,6 +52,7 @@ import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
 import { OtherNamesPanel } from "../components/OtherNamesPanel";
 import { measurementsText } from "../i18n/measurements";
+import type { Left } from "./measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
@@ -917,6 +918,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     change({ kind: "repeated", chosen: columns });
     setTab("analyse");
   };
+  const compareLeft = ({ empty, known }: Left) => {
+    change({ kind: "who_missing", task: "left", others: empty, chosen: known });
+    setTab("analyse");
+  };
   const notices = (
     <>
       {(fileChanged || lostSteps.length > 0) && (
@@ -1206,7 +1211,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} />}
+      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} onLeft={compareLeft} />}
       {acts.dialog}
 
       {data && !look && (

@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+import { NEW_CHAPTER } from "./chapter";
+import { findingsOf, testKey } from "./findings";
+import { nobodyId, shareId } from "./moreChoices";
+import type { AnalysisItem } from "./outputs";
+import samples from "./testData/sampleResults.json";
+import { vivaQuestions } from "./viva";
+import { missingGaps, whoMissingWords } from "./whoMissingReport";
+
+const results = samples as unknown as Record<string, DataAnalysisResult>;
+const WHO = ["who_left", "who_late", "who_asked", "who_asked_total", "who_population"];
+const LOCALES = ["en", "ar"] as const;
+const plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, "").replace(/\u00a0/g, " ");
+/** Everything that a reader of the result sees in words. */
+const words = (r: DataAnalysisResult, locale: "en" | "ar" = "en") => {
+  const { paragraphs, cautions, footnotes } = buildReport(r, locale);
+  return plain([...paragraphs, ...(cautions ?? []), ...footnotes].join("\n"));
+};
+/** The same result with another number in some rows of a column. */
+const put = (r: DataAnalysisResult, id: string, row: (key: string) => boolean, column: string, value: number | null): DataAnalysisResult => ({
+  ...r,
+  tables: r.tables.map((t) => (t.id === id ? { ...t, rows: t.rows.map((x) => (row(x.label.key) ? { ...x, cells: x.cells.map((c, i) => (t.columns[i].key === column ? value : c)) } : x)) } : t)),
+});
+const noted = (r: DataAnalysisResult, code: string, key = "", names: string[] = []) => ({ ...r, notes: [...r.notes, { code, detail: { key, names } }] });
+const cell = (r: DataAnalysisResult, id: string, key: string, column: string) => {
+  const t = r.tables.find((x) => x.id === id)!;
+  return t.rows.find((x) => x.label.key === key)!.cells[t.columns.findIndex((c) => c.key === column)]!;
+};
+
+const column = (key: string, texts: string[], missing = 0): DataColumn => ({
+  key, name: key, description: null, kind: texts.length > 0 ? "text" : "numeric", valid: 60 - missing, missing, distinct: texts.length || 40, strayText: [], categorical: texts.length > 0, labelled: false, suspectCodes: [], origin: null,
+  answers: texts.map((w, i) => ({ value: i + 1, text: w, count: 20 })),
+}) as DataColumn;
+const data = {
+  token: "t", fileName: "f.csv", rows: 60, sheet: null, sheets: [], encoding: null, sha256: "x", preview: [],
+  columns: [column("V1", ["north", "south", "east"]), column("V2", []), column("V3", [], 12), column("V4", [], 14), column("V5", ["a", "b"])],
+} as unknown as DatasetSummary;
+const read = (choices: Partial<Choices>) => readChoices(data, { ...NO_CHOICES, kind: "who_missing", ...choices });
+const shares = (north: string, south: string, east: string, nobody = "") => ({ [shareId("V1", "north")]: north, [shareId("V1", "south")]: south, [shareId("V1", "east")]: east, [nobodyId("V1")]: nobody });
+
+describe("choosing who is missing", () => {
+  it("asks what they left empty, and offers only columns with something missing", () => {
+    const start = read({ chosen: ["V2"] });
+    expect(start.request).toBeNull();
+    expect(start.more?.otherOptions.map((c) => c.key)).toEqual(["V3", "V4"]);
+    expect(read({ chosen: ["V2", "V1"], others: ["V3", "V4"] }).request).toMatchObject({ analysis: "who_missing", variables: ["V2", "V1"], more: { task: "left" }, further: { others: ["V3", "V4"] } });
+  });
+
+  it("does not compare people on what they left empty themselves", () => {
+    const form = read({ chosen: ["V2", "V3"], others: ["V3"] });
+    expect(form.more?.listed.map((c) => c.key)).toEqual(["V1", "V2", "V4", "V5"]);
+    expect(form.request?.variables).toEqual(["V2"]);
+  });
+
+  it("needs no time of answering, because the order of the rows can stand for it", () => {
+    expect(read({ task: "late", chosen: ["V2"] }).request).toMatchObject({ group: null, more: { task: "late", number: null } });
+    expect(read({ task: "late", chosen: ["V1"], group: "V2", known: "9" }).request).toMatchObject({ group: "V2", more: { number: 9 } });
+    expect(read({ task: "late", chosen: ["V1"], group: "V2", known: "x" }).request).toBeNull();
+  });
+
+  it("takes the number of people asked alone, or for each group", () => {
+    expect(read({ task: "asked" }).request).toBeNull();
+    expect(read({ task: "asked", known: "300" }).request).toMatchObject({ more: { task: "asked", number: 300 } });
+    for (const wrong of ["0", "12.5", "-3"]) expect(read({ task: "asked", known: wrong }).request, wrong).toBeNull();
+    expect(read({ task: "asked", others: ["V1"], shares: shares("30", "40", "50") }).request?.more?.shares).toEqual([
+      { column: "V1", value: 1, percent: 30 }, { column: "V1", value: 2, percent: 40 }, { column: "V1", value: 3, percent: 50 },
+    ]);
+  });
+
+  it("names the group from which more people answered than were asked", () => {
+    const form = read({ task: "asked", others: ["V1"], shares: shares("30", "19", "50") });
+    expect([form.request, form.more?.raked[0].few]).toEqual([null, ["south"]]);
+  });
+
+  it("asks for the groups that nobody came from, and wants 100% of a population with them", () => {
+    const population = (nobody: string) => read({ task: "population", others: ["V1"], shares: shares("30", "30", "30", nobody) });
+    expect(population("").request).toBeNull();
+    expect(population("10").request?.more?.shares?.at(-1)).toEqual({ column: "V1", value: 0, percent: 10, nobody: true });
+    // Correcting the sample cannot give a share to groups that are not there.
+    expect(readChoices(data, { ...NO_CHOICES, kind: "weighted", task: "shares", chosen: ["V2"], others: ["V1"], shares: shares("30", "30", "30", "10") }).request).toBeNull();
+  });
+});
+
+describe("what the page says about them", () => {
+  it("always says what cannot be judged, and never gives a mark or calls a bias gone", () => {
+    for (const name of WHO) {
+      expect(words(results[name]), name).toContain("cannot be judged");
+      expect(words(results[name], "ar"), name).toContain("لا يمكن الحكم");
+      for (const locale of LOCALES) {
+        expect(words(results[name], locale), name).not.toMatch(/(no|without|free of|removes?|removed|corrects? the|eliminates?) (non-?response )?bias|representative|unbiased|score of|\bgrade\b|out of (10|100)|good enough|acceptable|لا يوجد تحيز|خالية من التحيز|يزيل التحيز|عينة ممثلة|درجة الدراسة|مقبولة/i);
+      }
+    }
+  });
+
+  it("compares those who left with those who stayed, with the numbers of the tables", () => {
+    const r = results.who_left;
+    const [gone, here] = ["gone", "here"].map((k) => cell(r, "gone_people", k, "n"));
+    expect(words(r)).toContain(`Of the ${gone + here} people in the file, ${gone} (`);
+    const [them, others] = ["mean_gone", "mean_here"].map((k) => cell(r, "gone_means", "V1", k).toFixed(3));
+    expect(words(r)).toContain(`“Trust”: the missing people average ${them}, and those who answered ${others}. The difference is ${cell(r, "gone_gaps", "V1", "diff").toFixed(3)} (`);
+    // An age that shows nothing is no proof that they are alike.
+    expect(words(r)).toMatch(/no sufficient evidence[^.]*“Age”/);
+    expect(words(r)).toContain("does not prove");
+    expect(words(r)).toContain("What the missing people would have answered in “After 1”, “After 2” cannot be judged");
+  });
+
+  it("decides by the corrected p-value", () => {
+    const r = results.who_left;
+    const clear = (x: DataAnalysisResult) => missingGaps(x).filter((g) => g.clear).map((g) => g.name);
+    expect(clear(r)).toContain("Trust");
+    expect(clear(put(put(r, "gone_gaps", (k) => k === "V1", "p", 0.01), "gone_gaps", (k) => k === "V1", "p_holm", 0.06))).not.toContain("Trust");
+  });
+
+  it("tells who is counted and compared with nobody", () => {
+    expect(words(noted(results.who_left, "nothing_known", "7"))).toContain("People with nothing in any of the columns compared here: 7.");
+    expect(words(noted(results.who_left, "nothing_known", "7"), "ar")).toContain("عدد من ليس لديهم أي إجابة في الأعمدة التي نقارن بها: 7.");
+    expect(words(noted(results.who_left, "unknown_of_gone", "V9", ["Mood"]))).toMatch(/left this empty, so whether they differ in it cannot be judged: “Mood”/);
+  });
+
+  it("takes late answers for a hint only", () => {
+    expect(words(results.who_late)).toContain("Late answers are only a hint about the people who never answered.");
+    expect(whoMissingWords(results.who_late, "en")).toMatchObject({ here: "Early", gone: "Late" });
+  });
+
+  it("gives the response rate, and says that the total alone does not show who is missing", () => {
+    expect(words(results.who_asked_total)).toMatch(/Of the 600 people who were asked, 200 answered\. The response rate is 33\.3\d?%/);
+    expect(words(results.who_asked_total)).toContain("the number alone does not say who they are");
+    expect(words(results.who_asked)).toContain("A response rate alone says nothing about bias");
+  });
+
+  it("does not take groups with nobody in the file for a group that answered least", () => {
+    expect(words(results.who_asked)).toContain("From some groups of “Branch” nobody answered. Together they are 30 of the people who were asked (5.0%), and nothing about them can be judged.");
+    expect(words(results.who_asked)).not.toMatch(/0(\.0+)?% of “groups with nobody/);
+  });
+
+  it("without a list of those asked, says so beside the comparison with the population", () => {
+    expect(words(results.who_population)).toContain("How many people were asked and did not answer is not known here");
+    expect(words(results.who_population, "ar")).toContain("لا نعرف هنا عدد من وصلهم الاستبيان ولم يجيبوا");
+  });
+
+  it("is no evidence for a hypothesis, and the committee can still ask about it", () => {
+    for (const name of WHO) {
+      expect(findingsOf(results[name], "en"), name).toEqual([]);
+      expect(testKey(results[name]), name).toBe(`who_${results[name].more?.task}`);
+      const item = { id: name, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: noted(results[name], "rows_not_apart", "V9", ["School"]) } as unknown as AnalysisItem;
+      for (const locale of LOCALES) {
+        const asked = vivaQuestions([item], NEW_CHAPTER, locale).filter((q) => q.topic === "method");
+        expect(asked.map((q) => q.id), name).toEqual(expect.arrayContaining(["method:who_missing", "method:rows_together"]));
+        for (const q of asked) expect(q.evidence.length, `${name}, ${q.id}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("what if the missing results were others", () => {
+  const r = results.missing_what_if;
+  const tip = (x: DataAnalysisResult, key: string, column: string, value: number | null) => put(x, "missing_tips", (k) => k === key, column, value);
+  /** No factor turns, whatever the file says. */
+  const steady = ["turn_low", "turn_high", "own_low", "own_high"].reduce((x, c) => put(put(x, "missing_tips", () => true, c, null), "missing_tips", () => true, `${c}_sd`, null), r);
+
+  it("says from where a conclusion would change, by the nearest of the ways", () => {
+    const turning = tip(tip(tip(tip(steady, "V1", "turn_low", -1.2), "V1", "turn_low_sd", -0.9), "V1", "turn_high", 0.4), "V1", "turn_high_sd", 0.3);
+    expect(words(turning)).toMatch(/“Trust”: the conclusion is “(clear|not clear)” now, and would change if the missing results were higher than the filled ones by about 0\.40\d? \(0\.30 SD\)/);
+    expect(words(turning, "ar")).toMatch(/«Trust»: الاستنتاج الآن «(واضح|غير واضح)»، ويتغير لو كانت النتائج الناقصة أعلى/);
+  });
+
+  it("does not take a conclusion that stays for a proof", () => {
+    expect(words(steady)).toContain("Within these limits the conclusion stays the same for:");
+    expect(words(steady)).toContain("cannot be judged from the file");
+    for (const locale of LOCALES) expect(words(steady, locale)).not.toMatch(/bias|robust|safe\b|تحيز/i);
+  });
+
+  it("is not asked where everybody gave the result", () => {
+    const complete = { ...r, tables: r.tables.filter((t) => !["missing_shift", "missing_if", "missing_tips"].includes(t.id)), notes: [...r.notes, { code: "result_complete", detail: { key: "", names: [] } }] };
+    expect(words(complete)).toContain("Nobody left the result empty");
+    expect(words(complete)).not.toContain("What if they had answered differently?");
+  });
+});

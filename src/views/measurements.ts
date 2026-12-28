@@ -2,6 +2,7 @@ import type { Axis, DatasetSummary, Preparation, Reading } from "../types/dataAn
 import type { Combined, CombinedFrom, Combining, Place, Time } from "../types/measurements";
 import { NO_PREPARATION, fileColumns, isObject, isTotal, moverBy, preparationBy, sameContents, type SavedSession } from "./analysisChoices";
 import type { FilesNow } from "./filesNow";
+import { COMPARED } from "./moreChoices";
 
 /** Several measurements of the same people while they are being put together. */
 export interface Measuring {
@@ -136,4 +137,31 @@ export function firstPair(data: DatasetSummary, places: Place[], names: string[]
     if (all.every((c) => c?.kind === "numeric")) return all.map((c) => c.key);
   }
   return [];
+}
+
+/** What a comparison of those who left with those who stayed begins with. */
+export interface Left {
+  /** Whoever has none of these left. */
+  empty: string[];
+  /** What was known before anybody left. */
+  known: string[];
+}
+
+/** More questions than this are for the person to choose from: each one makes the correction of the others stricter. */
+const MOST_KNOWN = 10;
+const MOST_EMPTY = 60;
+
+/** Those who are not in the last measurement, and what the first one knew of everybody. Null where nobody left. */
+export function whoLeft(data: DatasetSummary, { columns: places, times }: Pick<Combined, "columns" | "times">, names: string[]): Left | null {
+  const columns = fileColumns(data);
+  const last = names.length - 1;
+  const at = (wanted: (p: Place) => boolean) => places.flatMap((p, i) => (columns[i] && wanted(p) ? [columns[i]] : []));
+  const empty = at((p) => p.time === last).filter((c) => c.missing > 0).slice(0, MOST_EMPTY);
+  if (times[last].missing === 0 || empty.length === 0) return null;
+  const scores = data.columns.filter((c) => c.origin?.type === "score" && c.name.endsWith(` (${names[0].trim()})`));
+  const asked = at((p) => p.time === 0);
+  // Somebody who joined later has the columns that stand there once too, and nobody can say of them that they stayed.
+  const once = times[0].missing > 0 ? [] : at((p) => p.time === null && p.from[0] !== times[0].by);
+  const known = [...once, ...(scores.length > 0 ? scores : asked)].filter((c) => COMPARED.wanted(c) && c.distinct > 1);
+  return { empty: empty.map((c) => c.key), known: known.length > MOST_KNOWN ? [] : known.map((c) => c.key) };
 }

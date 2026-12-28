@@ -41,6 +41,7 @@ export type AnalysisKind =
   | "counts"
   | "waiting"
   | "weighted"
+  | "who_missing"
   | "test_items"
   | "preferences"
   | "answer_map"
@@ -74,8 +75,9 @@ export interface More {
   accepted: string[];
   /** Codes of the answers from the lowest; without an order, the one that the others are compared with comes first. */
   order?: number[];
-  /** What the population looks like, in percent. In a result, `column` is a name. */
-  shares?: { column: string; value: number; percent: number }[];
+  /** What the population looks like, in percent, or how many people of each group were asked. In a result, `column` is a
+      name. `nobody` stands for the groups that have nobody in the file, taken together. */
+  shares?: { column: string; value: number; percent: number; nobody?: true }[];
   /** A test: the code of the right answer of each item. */
   right?: number[];
   /** Recipes: who belongs to the set of each column. In a result, `column` is a name. */

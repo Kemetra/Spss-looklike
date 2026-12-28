@@ -115,6 +115,10 @@ const TESTS: Record<string, Pair> = {
   waiting_groups: ["Kaplan-Meier curves with the log-rank test, and Cox regression", "منحنيات كابلان-ماير مع اختبار لوج-رانك، وانحدار كوكس"],
   waiting_logrank: ["Kaplan-Meier curves with the log-rank test", "منحنيات كابلان-ماير مع اختبار لوج-رانك"],
   waiting_cox: ["Kaplan-Meier curves and Cox regression", "منحنيات كابلان-ماير وانحدار كوكس"],
+  who_left: ["Attrition analysis: the missing people beside those who answered (Welch's t-test and chi-square, with the Holm correction)", "تحليل التسرب: مقارنة الغائبين بمن أجابوا (اختبار ولش ومربع كاي، مع تصحيح هولم)"],
+  who_late: ["Late respondents beside early ones (Welch's t-test and chi-square, with the Holm correction)", "مقارنة المتأخرين في الإجابة بالمبكرين (اختبار ولش ومربع كاي، مع تصحيح هولم)"],
+  who_asked: ["Response rate, and chi-square for whether the groups answered equally often", "نسبة الاستجابة، ومربع كاي لتساوي المجموعات فيها"],
+  who_population: ["Chi-square goodness of fit of the sample to the population", "مربع كاي لحسن مطابقة العينة للمجتمع"],
   weighted: ["Weighted averages and percentages, with errors by Taylor linearisation", "متوسطات ونسب بالأوزان، وأخطاؤها المعيارية بطريقة Taylor"],
   weighted_groups: ["Weighted comparison of the groups (Wald F test), with errors by Taylor linearisation", "مقارنة المجموعات بالأوزان (اختبار Wald F)، والأخطاء المعيارية بطريقة Taylor"],
   test_items: ["Item analysis: difficulty, discrimination and KR-20", "تحليل أسئلة الاختبار: الصعوبة والتمييز ومعامل KR-20"],
@@ -185,6 +189,7 @@ export function testKey(result: DataAnalysisResult): string | null {
       : result.analysis === "many_answers" ? (find(result, "ordered_coefficients") ? "ordered" : "unordered")
       : result.analysis === "counts" ? (noted(result, "leads_poisson") ? "count_poisson" : "count_nb")
       : result.analysis === "waiting" ? (find(result, "logrank") ? (find(result, "cox_model") ? "waiting_groups" : "waiting_logrank") : find(result, "cox_model") ? "waiting_cox" : "waiting_curves")
+      : result.analysis === "who_missing" ? `who_${result.more?.task ?? "left"}`
       : result.analysis === "weighted" ? (find(result, "weighted_tests") ? "weighted_groups" : "weighted")
       : result.analysis === "preferences" ? (cell(find(result, "prefer_test"), "friedman", "p") !== null ? "preferences_rank" : find(result, "rank_summary") ? "preferences_some" : "preferences_pairs")
       : find(result, "meta_model") ? "studies"

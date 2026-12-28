@@ -10,6 +10,7 @@ import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { GUESSES, ROW_NOTES } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
+import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
 
 type Locale = "ar" | "en";
 export type Topic = "study" | "questionnaire" | "method" | "hypothesis" | "limits";
@@ -118,11 +119,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const has = (...ids: string[]) => (r: DataAnalysisResult) => ids.some((id) => find(r, id));
   const kind = (...kinds: string[]) => (r: DataAnalysisResult) => kinds.includes(r.analysis);
   const stats = (i: AnalysisItem) => main(i).map(said);
+  const ofTheFile = ({ result: { only, rowsUsed, rowsTotal } }: AnalysisItem) =>
+    only ? L(`${rowsUsed} of the ${rowsTotal} people of one group`, `${rowsUsed} من ${rowsTotal} في مجموعة واحدة`) : L(`${rowsUsed} of the ${rowsTotal} rows of the file`, `${rowsUsed} من ${rowsTotal} صفًا في الملف`);
 
   // The study. Numbers typed from another study say nothing about this sample.
   const own = used.filter((i) => i.result.analysis !== "published" && i.result.rowsTotal > 0);
   if (own.length > 0) {
-    const counted = (i: AnalysisItem) => from(i, i.result.only ? L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} people of one group`, `${i.result.rowsUsed} من ${i.result.rowsTotal} في مجموعة واحدة`) : L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} rows of the file`, `${i.result.rowsUsed} من ${i.result.rowsTotal} صفًا في الملف`));
+    const counted = (i: AnalysisItem) => from(i, ofTheFile(i));
     const most = Math.max(...own.map((i) => i.result.rowsUsed));
     add("study", "sample", L(`Your results rest on ${most} cases. Is that enough, and whom do they represent?`, `نتائجك مبنية على ${most} حالة. هل هذا العدد كافٍ؟ ومن الذين تمثلهم؟`), own.map(counted), [
       L("The population, and how the participants were chosen from it.", "مجتمع الدراسة، وكيف تم اختيار المشاركين منه."),
@@ -276,7 +279,8 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     "rows_together",
     (r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)),
     L("Some of your rows go together. How did your analysis allow for that?", "بعض صفوف بياناتك مرتبطة ببعضها. كيف راعى تحليلك ذلك؟"),
-    stats,
+    // An analysis that tests nothing has no such line.
+    (i) => (main(i).length > 0 ? stats(i) : [ofTheFile(i)]),
     [
       L("How the answers were collected: which people belong together, and by what.", "كيف جُمعت الإجابات: أي الأشخاص مرتبطون ببعضهم، وبماذا."),
       L("Which results do not allow for it, and that they are not used as evidence.", "أي النتائج لا تراعي ذلك، وأنها لا تُستخدم كدليل."),
@@ -965,6 +969,27 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("They stay in the calculation up to the last time they were seen. Leaving them out would make the time look shorter.", "يبقون في الحساب حتى آخر وقت لمتابعتهم. واستبعادهم يجعل المدة تبدو أقصر."),
       L("Why people left the follow-up, and whether that has to do with what was waited for.", "لماذا خرج بعض الأشخاص من المتابعة، وهل لذلك علاقة بالأمر المنتظر."),
       L("One hazard ratio describes the whole time only when it does not change with time.", "نسبة خطر واحدة تصف المدة كلها فقط إذا كانت لا تتغير مع الوقت."),
+    ],
+  );
+  method(
+    "who_missing",
+    kind("who_missing"),
+    L("Who is missing from your data, and could that have changed your results?", "من الغائب عن بياناتك؟ وهل كان ذلك سيغيّر نتائجك؟"),
+    ({ result }) => {
+      const [people, asked] = ["gone_people", "asked_people"].map((id) => find(result, id));
+      const words = whoMissingWords(result, locale);
+      const gaps = missingGaps(result);
+      return [
+        ...(people?.rows.map((r, row) => named(words[r.label.key] ?? r.label.key, `${num("n", cell(people, row, "n"))} (${num("percent", cell(people, row, "percent"))}%)`)) ?? []),
+        asked ? named(words.rate_percent, `${num("percent", cell(asked, 0, "rate_percent"))}%`) : null,
+        ...gaps.map((g) => named(g.name, facts(missingTest(result, g, num), pIs(g.p)))),
+      ];
+    },
+    [
+      L("Whom your results describe, and whom they do not.", "من الذين تصفهم نتائجك، ومن الذين لا تصفهم."),
+      L("What nobody can judge from the file: how the missing people would have answered.", "ما لا يمكن الحكم عليه من الملف: كيف كان الغائبون سيجيبون."),
+      L("What you did to reach everyone, such as reminders.", "ما فعلته للوصول إلى الجميع، مثل رسائل التذكير."),
+      L("That no difference was found does not prove that nobody important is missing.", "عدم ظهور فرق لا يثبت أن الغياب بلا أثر."),
     ],
   );
   method(

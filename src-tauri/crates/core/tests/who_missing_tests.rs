@@ -104,7 +104,7 @@ fn those_who_left_are_compared_with_those_who_stayed() {
     );
     // Those who answered only one of the two questions were there.
     let part = result.notes.iter().find(|n| n.code == "partly_answered");
-    assert_eq!(part.unwrap().detail.key, "4");
+    assert_eq!(part.unwrap().detail.key, "2");
     let diff = cell(&result, "gone_gaps", "V1", "diff").unwrap();
     let means = |side: &str| cell(&result, "gone_means", "V1", side).unwrap();
     assert!((diff - (means("mean_gone") - means("mean_here"))).abs() < 1e-12);
@@ -120,6 +120,25 @@ fn those_who_left_are_compared_with_those_who_stayed() {
         .sum();
     assert_eq!(lost, gone);
     assert!(cell(&result, "gone_together", "together", "p").unwrap() < 0.001);
+}
+
+#[test]
+fn somebody_who_joined_later_is_counted_and_not_compared() {
+    let mut text = String::from("before,after\n");
+    for i in 0..60 {
+        let before = if i % 10 == 9 { String::new() } else { (i % 5).to_string() };
+        let after = if i % 4 == 0 { String::new() } else { (i % 3).to_string() };
+        text += &format!("{before},{after}\n");
+    }
+    let asked = json!({"variables": ["V1"], "more": {"task": "left"}, "further": {"others": ["V2"]}});
+    let Some(result) = ask(&open(&text), &asked) else {
+        return;
+    };
+    let result = result.unwrap();
+    let joined = result.notes.iter().find(|n| n.code == "nothing_known");
+    assert_eq!(joined.unwrap().detail.key, "6");
+    assert_eq!(cell(&result, "gone_people", "here", "n"), Some(45.0));
+    assert_eq!(cell(&result, "gone_means", "V1", "n_here"), Some(39.0));
 }
 
 #[test]
@@ -140,6 +159,7 @@ fn what_nobody_measured_in_them_is_said_and_not_guessed() {
     assert_eq!(noted(&result, "unknown_of_gone").unwrap(), ["extra"]);
     assert!(cell(&result, "gone_gaps", "V1", "p").is_some());
     assert!(cell(&result, "gone_gaps", "V2", "p").is_none());
+    assert!(noted(&result, "nothing_known").is_none());
     let only = ask(&data, &of(json!(["V2"]))).unwrap();
     assert_eq!(code(only).0, "nothing_known_of_gone");
     // Nobody left the first column empty.
@@ -269,7 +289,7 @@ fn groups_that_were_asked_are_set_beside_those_who_answered() {
     let few = json!([share(1, 100.0), share(2, 20.0), share(3, 100.0)]);
     let (code_of, about) = code(ask(&data, &beside("asked", Value::Null, few)).unwrap());
     assert_eq!(code_of, "fewer_asked");
-    assert!(about.contains("way"), "{about}");
+    assert_eq!(about, "campus");
 }
 
 #[test]

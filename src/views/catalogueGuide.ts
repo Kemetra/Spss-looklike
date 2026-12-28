@@ -40,6 +40,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["One map of the answers that go together, with its table", "خريطة واحدة للإجابات التي تسير معًا، مع جدولها"],
     mind: ["Look at how much of the table the two directions show.", "انظر إلى نسبة ما يعرضه المحوران من الجدول."],
   },
+  who_missing: {
+    method: ["Attrition and non-response analysis", "تحليل التسرب وعدم الاستجابة"],
+    needs: ["Columns that the missing people answered too, or when each person answered, or how many people were asked, or the percentages of the population", "أعمدة أجاب عنها الغائبون أيضًا، أو وقت إجابة كل شخص، أو عدد من وصلهم الاستبيان، أو نسب المجتمع"],
+    gives: ["How the missing people differ from the others, with intervals, the response rate, and what cannot be judged", "كيف يختلف الغائبون عن غيرهم مع فترات الثقة، ونسبة الاستجابة، وما لا يمكن الحكم عليه"],
+    mind: ["It never shows that nobody important is missing. What the missing people did not answer stays unknown.", "لا يثبت أبدًا أن الغياب بلا أثر. فما لم يجب عنه الغائبون يبقى غير معروف."],
+  },
   weighted: {
     method: ["Survey weighting (post-stratification and raking)", "ترجيح العينة (Raking)"],
     needs: ["The real shares of the population, or a column of weights", "النسب الحقيقية في المجتمع، أو عمود للأوزان"],

@@ -32,6 +32,7 @@ const NAMES: Record<MethodId, Pair> = {
   chi_square: ["Chi-square test", "اختبار مربع كاي"],
   simple: ["Simple regression", "الانحدار البسيط"],
   multiple: ["Multiple regression", "الانحدار المتعدد"],
+  missing: ["The check of who is missing (non-response or dropout)", "فحص الغائبين (عدم الاستجابة أو التسرب)"],
   stepwise: ["Stepwise regression", "الانحدار التدريجي"],
   blocks: ["Hierarchical regression", "الانحدار الهرمي"],
   vif: ["The check that the factors do not overlap (VIF)", "فحص تداخل العوامل (VIF)"],

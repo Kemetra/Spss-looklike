@@ -8,6 +8,7 @@ import { manovaTerms } from "./manovaReport";
  */
 export const SOURCES = {
   aiken: "Cohen, J., Cohen, P., West, S. G., & Aiken, L. S. (2003). *Applied multiple regression/correlation analysis for the behavioral sciences* (3rd ed.). Lawrence Erlbaum. https://doi.org/10.4324/9780203774441",
+  armstrong: "Armstrong, J. S., & Overton, T. S. (1977). Estimating nonresponse bias in mail surveys. *Journal of Marketing Research, 14*(3), 396–402. https://doi.org/10.1177/002224377701400320",
   ayre: "Ayre, C., & Scally, A. J. (2014). Critical values for Lawshe’s content validity ratio: Revisiting the original methods of calculation. *Measurement and Evaluation in Counseling and Development, 47*(1), 79–86. https://doi.org/10.1177/0748175613513808",
   barnard: "Barnard, J., & Rubin, D. B. (1999). Small-sample degrees of freedom with multiple imputation. *Biometrika, 86*(4), 948–955. https://doi.org/10.1093/biomet/86.4.948",
   bauer: "Bauer, D. J., & Curran, P. J. (2005). Probing interactions in fixed and multilevel regression: Inferential and graphical techniques. *Multivariate Behavioral Research, 40*(3), 373–400. https://doi.org/10.1207/s15327906mbr4003_5",
@@ -19,6 +20,7 @@ export const SOURCES = {
   brant: "Brant, R. (1990). Assessing proportionality in the proportional odds model for ordinal logistic regression. *Biometrics, 46*(4), 1171–1178. https://doi.org/10.2307/2532457",
   brown: "Brown, N. J. L., & Heathers, J. A. J. (2017). The GRIM test: A simple technique detects numerous anomalies in the reporting of results in psychology. *Social Psychological and Personality Science, 8*(4), 363–369. https://doi.org/10.1177/1948550616673876",
   brownHalves: "Brown, W. (1910). Some experimental results in the correlation of mental abilities. *British Journal of Psychology, 3*(3), 296–322. https://doi.org/10.1111/j.2044-8295.1910.tb00207.x",
+  buurenBook: "van Buuren, S. (2018). *Flexible imputation of missing data* (2nd ed.). Chapman and Hall/CRC. https://doi.org/10.1201/9780429492259",
   buuren: "van Buuren, S., & Groothuis-Oudshoorn, K. (2011). mice: Multivariate imputation by chained equations in R. *Journal of Statistical Software, 45*(3), 1–67. https://doi.org/10.18637/jss.v045.i03",
   cameron: "Cameron, A. C., & Trivedi, P. K. (2013). *Regression analysis of count data* (2nd ed.). Cambridge University Press. https://doi.org/10.1017/CBO9781139013567",
   campbell: "Campbell, I. (2007). Chi-squared and Fisher–Irwin tests of two-by-two tables with small sample recommendations. *Statistics in Medicine, 26*(19), 3661–3675. https://doi.org/10.1002/sim.2832",
@@ -53,9 +55,11 @@ export const SOURCES = {
   fraley: "Fraley, C., & Raftery, A. E. (2002). Model-based clustering, discriminant analysis, and density estimation. *Journal of the American Statistical Association, 97*(458), 611–631. https://doi.org/10.1198/016214502760047131",
   friedman: "Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. *Journal of the American Statistical Association, 32*(200), 675–701. https://doi.org/10.1080/01621459.1937.10503522",
   games: "Games, P. A., & Howell, J. F. (1976). Pairwise multiple comparison procedures with unequal N’s and/or variances: A Monte Carlo study. *Journal of Educational Statistics, 1*(2), 113–125. https://doi.org/10.3102/10769986001002113",
+  goodman: "Goodman, J. S., & Blum, T. C. (1996). Assessing the non-random sampling effects of subject attrition in longitudinal research. *Journal of Management, 22*(4), 627–652. https://doi.org/10.1177/014920639602200405",
   greenacre: "Greenacre, M. (2017). *Correspondence analysis in practice* (3rd ed.). Chapman and Hall/CRC. https://doi.org/10.1201/9781315369983",
   greenhouse: "Greenhouse, S. W., & Geisser, S. (1959). On methods in the analysis of profile data. *Psychometrika, 24*(2), 95–112. https://doi.org/10.1007/BF02289823",
   gromping: "Grömping, U. (2006). Relative importance for linear regression in R: The package relaimpo. *Journal of Statistical Software, 17*(1), 1–27. https://doi.org/10.18637/jss.v017.i01",
+  groves: "Groves, R. M. (2006). Nonresponse rates and nonresponse bias in household surveys. *Public Opinion Quarterly, 70*(5), 646–675. https://doi.org/10.1093/poq/nfl033",
   gu: "Gu, X., Mulder, J., & Hoijtink, H. (2018). Approximated adjusted fractional Bayes factors: A general method for testing informative hypotheses. *British Journal of Mathematical and Statistical Psychology, 71*(2), 229–261. https://doi.org/10.1111/bmsp.12110",
   guttman: "Guttman, L. (1945). A basis for analyzing test-retest reliability. *Psychometrika, 10*(4), 255–282. https://doi.org/10.1007/BF02288892",
   hair: "Hair, J. F., Risher, J. J., Sarstedt, M., & Ringle, C. M. (2019). When to use and how to report the results of PLS-SEM. *European Business Review, 31*(1), 2–24. https://doi.org/10.1108/EBR-11-2018-0203",
@@ -68,6 +72,7 @@ export const SOURCES = {
   hansen: "Hansen, B. E. (2017). Regression kink with an unknown threshold. *Journal of Business & Economic Statistics, 35*(2), 228–240. https://doi.org/10.1080/07350015.2015.1073595",
   hartigan: "Hartigan, J. A., & Wong, M. A. (1979). Algorithm AS 136: A k-means clustering algorithm. *Applied Statistics, 28*(1), 100–108. https://doi.org/10.2307/2346830",
   hendrickson: "Hendrickson, A. E., & White, P. O. (1964). Promax: A quick method for rotation to oblique simple structure. *British Journal of Statistical Psychology, 17*(1), 65–70. https://doi.org/10.1111/j.2044-8317.1964.tb00244.x",
+  lindner: "Lindner, J. R., Murphy, T. H., & Briers, G. E. (2001). Handling nonresponse in social science research. *Journal of Agricultural Education, 42*(4), 43–53. https://doi.org/10.5032/jae.2001.04043",
   linzer: "Linzer, D. A., & Lewis, J. B. (2011). poLCA: An R package for polytomous variable latent class analysis. *Journal of Statistical Software, 42*(10), 1–29. https://doi.org/10.18637/jss.v042.i10",
   peters: "Peters, J. L., Sutton, A. J., Jones, D. R., Abrams, K. R., & Rushton, L. (2006). Comparison of two methods to detect publication bias in meta-analysis. *JAMA, 295*(6), 676–680. https://doi.org/10.1001/jama.295.6.676",
   pustejovsky: "Pustejovsky, J. E., & Rodgers, M. A. (2019). Testing for funnel plot asymmetry of standardized mean differences. *Research Synthesis Methods, 10*(1), 57–71. https://doi.org/10.1002/jrsm.1332",
@@ -242,6 +247,10 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   waiting_groups: ["kaplan", "peto", "cox"],
   waiting_logrank: ["kaplan", "peto"],
   waiting_cox: ["kaplan", "cox"],
+  who_left: ["goodman", "welch", "pearsonChi"],
+  who_late: ["armstrong", "lindner", "welch", "pearsonChi"],
+  who_asked: ["groves", "pearsonChi"],
+  who_population: ["pearsonChi"],
   weighted: ["lumley"],
   weighted_groups: ["lumley"],
   test_items: ["kuder", "kelleyItems", "feldt"],
@@ -284,6 +293,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "pls_invariance"), name: ["Whether the axes mean the same in both groups (MICOM)", "تكافؤ المحاور بين المجموعتين (MICOM)"], sources: ["micom"] },
   { is: (r) => has(r, "pls_predict"), name: ["Predicting people the model has not seen (PLSpredict and CVPAT)", "توقع أشخاص لم يرهم النموذج (PLSpredict وCVPAT)"], sources: ["shmueli", "sharma"] },
   { is: (r) => has(r, "little"), name: ["Little's test of the missing answers", "اختبار ليتل للإجابات الناقصة"], sources: ["little"] },
+  { is: (r) => has(r, "missing_tips"), name: ["What if the missing people had answered differently (delta adjustment)", "ماذا لو أجاب الغائبون بشكل مختلف (Delta adjustment)"], sources: ["buurenBook"] },
   { is: (r) => has(r, "meta_model"), name: ["Share of real differences between studies (I²)", "نسبة الاختلاف الحقيقي بين الدراسات (I²)"], sources: ["higgins"] },
   { is: (r) => has(r, "meta_small", "egger"), name: ["Egger's test", "اختبار إيجر"], sources: ["egger"] },
   { is: (r) => has(r, "meta_small", "sizes"), name: ["Egger's test, by the sizes of the groups", "اختبار إيجر حسب حجم المجموعات"], sources: ["egger", "pustejovsky"] },
@@ -298,7 +308,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "mixed_mauchly") || has(r, "repeated_mauchly"), name: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"], sources: ["mauchly"] },
   { is: (r) => r.tables.some((t) => /^(twice_)?icc$/.test(t.id) && t.columns.some((c) => c.key === "boot_low")), name: ["Bootstrap interval of the ICC", "فترة الثقة لمعامل ICC بإعادة المعاينة (Bootstrap)"], sources: ["efronBoot"] },
   { is: (r) => has(r, "twice_gap"), name: ["Limits of agreement (Bland-Altman)", "حدود الاتفاق (بلاند-ألتمان)"], sources: ["bland"] },
-  { is: (r) => has(r, "known_share") || has(r, "choice_counts"), name: ["Interval of a percentage (Wilson)", "فترة الثقة للنسبة (ويلسون)"], sources: ["wilson"] },
+  { is: (r) => has(r, "known_share") || has(r, "choice_counts") || has(r, "asked_groups"), name: ["Interval of a percentage (Wilson)", "فترة الثقة للنسبة (ويلسون)"], sources: ["wilson"] },
 ];
 
 export interface Cited {
