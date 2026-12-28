@@ -96,6 +96,11 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust and workload were tested with commitment as the outcome:\n- Trust (B = 0.182)\n- Workload (B = 0.137)"],
     ["mediation", "Trust goes together with workload (B = 0.475)."],
     ["mediation", "Commitment was predicted by trust and workload.\n\nTrust was significant (B = 0.182)."],
+    ["mediation", "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)."],
+    ["mediation", "Trust predicted commitment. Workload was not significant. Trust explained that (B = 0.475)."],
+    ["mediation", "Trust predicted commitment. Workload was not significant. In both models, trust was significant (B = 0.475)."],
+    ["mediation", "كان الالتزام المتغير التابع، والمتغيران المستقلان الثقة وعبء العمل. ولم يكن عبء العمل دالا (الدلالة = 0.123). وكانت الثقة دالة (ب = 0.182)."],
+    ["manova,mediation", "Commitment differed by study year. Workload was not significant. Study year had F(2, 117) = 5.89."],
     // No result has an effect of trust on workload.
     ["route_changed", "Trust predicted workload. Trust was significant (β = .462)."],
     ["mediation", "Workload is where the first effect shows: trust had a coefficient of B = 0.475."],

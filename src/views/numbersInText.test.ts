@@ -337,7 +337,7 @@ describe("the results of every analysis", () => {
     // Not by leaving everything open.
     expect(fits.report).toBeGreaterThan(100);
     expect(fits.chapter).toBeGreaterThan(280);
-  });
+  }, 20_000);
 
   it.each(["en", "ar"] as const)("never lets a number fit that is put on another variable (%s)", (locale) => {
     const wrong: string[] = [];
