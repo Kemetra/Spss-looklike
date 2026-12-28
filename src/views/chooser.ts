@@ -18,6 +18,9 @@ export interface Question {
   options: { text: Pair; example?: Pair; next: Question | Advice }[];
 }
 
+/** A number that was typed for another analysis is no number of people. */
+const AFRESH = { known: "", shares: {} };
+
 export const isAdvice = (x: Question | Advice): x is Advice => "kind" in x;
 
 const describe: Question = {
@@ -59,6 +62,19 @@ const describe: Question = {
       text: ["The population, from a sample that does not look like it", "المجتمع، من عينة لا تشبهه"],
       example: ["Too many women, or too few older people", "عدد الإناث أكبر من الحقيقة، أو كبار السن أقل"],
       next: { kind: "weighted", why: ["Weights give each group its real share, so averages and percentages speak of the population. They cannot correct what the known shares do not show.", "الأوزان تعطي كل مجموعة نسبتها الحقيقية، فتعبر المتوسطات والنسب عن المجتمع. لكنها لا تصحح ما لا تظهره النسب المعروفة."] },
+    },
+    {
+      text: ["Whether the people who are missing differ from the others", "هل يختلف الغائبون عن غيرهم؟"],
+      example: ["People who did not answer, or who left before the end", "من لم يجيبوا، أو من تركوا الدراسة قبل نهايتها"],
+      next: {
+        ask: ["What do you know about them?", "ماذا تعرف عنهم؟"],
+        options: [
+          { text: ["They answered something, and left the rest empty", "أجابوا عن شيء وتركوا الباقي فارغًا"], example: ["The test before, but not the one after", "الاختبار القبلي دون البعدي"], next: { kind: "who_missing", set: { ...AFRESH, task: "left" }, why: ["It compares those who left with those who stayed on what both have answered. What the others would have answered later stays unknown.", "يقارن من تركوا الدراسة بمن بقوا فيما أجاب عنه الطرفان. أما ما كانوا سيجيبون به بعد ذلك فيبقى غير معروف."] } },
+          { text: ["How many people were asked", "عدد من وصلهم الاستبيان"], example: ["600 forms, 200 for each branch", "600 استمارة، 200 لكل فرع"], next: { kind: "who_missing", set: { ...AFRESH, task: "asked" }, why: ["It gives the response rate, and shows whether some groups answered less than others.", "يعطي نسبة الاستجابة، ويبيّن هل أجابت بعض المجموعات أقل من غيرها."] } },
+          { text: ["The real percentages of the population", "نسب المجتمع الحقيقية"], next: { kind: "who_missing", set: { ...AFRESH, task: "population" }, why: ["It shows where the sample does not look like the population.", "يبيّن أين لا تشبه العينة المجتمع."] } },
+          { text: ["Only when each person answered", "وقت إجابة كل شخص فقط"], next: { kind: "who_missing", set: { ...AFRESH, task: "late" }, why: ["People who answered late, or only after a reminder, give a hint about those who never did. It is no proof.", "من أجابوا متأخرين أو بعد تذكير يعطون إشارة إلى من لم يجيبوا، وليست دليلًا."] } },
+        ],
+      },
     },
     {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],

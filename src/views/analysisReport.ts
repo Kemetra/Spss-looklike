@@ -16,6 +16,7 @@ import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, rat
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
 import { manovaGroups } from "./manovaReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
+import { WHO_MISSING_ONE_DECIMAL } from "./whoMissingReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
 import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isClear, sayLevelIn, schemeOf, seedWord } from "./chosenSettings";
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
@@ -370,7 +371,7 @@ const DIRECTIONS: Record<string, Pair> = {
 
 const MOST_PEOPLE = 1_000_000;
 const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
-const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
+const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL, ...WHO_MISSING_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
 /** Answers themselves, not averages of them. A column of whole ones is written without ".000". */
@@ -1295,7 +1296,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، وهذا الاختبار لا يراعي ذلك. استخدم بدلًا منه «أشخاص داخل أماكن (متعدد المستويات)»، واجعل «${x}» هو المكان والمجموعات عاملًا.`,
     ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
-    many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
+    many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.${result.analysis === "who_missing" ? "" : " For people who left a whole part empty, such as the second time, “Who is missing?” can compare them with the others."}`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.${result.analysis === "who_missing" ? "" : " ومن ترك جزءًا كاملًا فارغًا، مثل القياس الثاني، يمكن لتحليل «من الغائب؟» أن يقارنه بالباقين."}`],
     means_filled: (x) => [
       `Missing answers that got the mean of their column: ${x}. This keeps these people, but the answers look closer together than they are, so relationships can come out weaker and p-values too small.`,
       `عدد الإجابات الناقصة التي أخذت متوسط عمودها: ${ltr(x, locale)}. وبذلك يبقى هؤلاء الأشخاص في الحساب، لكن الإجابات تبدو أقرب إلى بعضها من حقيقتها، فقد تظهر العلاقات أضعف والقيم الاحتمالية أصغر مما يجب.`,

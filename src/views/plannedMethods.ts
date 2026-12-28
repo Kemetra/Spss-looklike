@@ -67,6 +67,7 @@ const METHODS = {
   chi_square: { words: /مربع كاي|كاي تربيع|(?<!\p{L})كا ?2(?!\p{N})|\bchi squared?\b|χ ?2/u, unless: /مطابقه|\bfit\b|\bdf\b/, is: ["n_minus_1", "pearson_chi2", "fisher", "fisher_simulated", "mcnemar", "mcnemar_exact", "many_choices_groups"] },
   simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:and multiple )?(?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
   multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
+  missing: { words: /تحيز (?:عدم|لا) (?:ال)?استجابه|(?:المستجيبين|المستجيبون|المجيبين|المجيبون) (?:ال)?(?:مبكر|متاخر|اوائل)|\bnon ?response bias\b|\battrition (?:analys[ei]s|bias)\b|\b(?:early|late) (?:and|versus|vs|with) (?:early|late) respond\w*/, is: ["who_left", "who_late", "who_asked", "who_population"] },
   stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"] },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
@@ -184,6 +185,7 @@ export function keysOfChoices({ kind, chosen, group, second, ranks, method, shap
   if (kind === "factorial") return [!second ? "ancova" : covariates.length > 0 ? "two_way_ancova" : "two_way"];
   if (kind === "outcomes") return [data.columns.some((c) => c.key === group && c.kind === "numeric" && !c.categorical) ? "outcomes_relation" : groups > 2 ? "outcomes_many" : "outcomes_two"];
   if (kind === "manova") return [others.some((k) => roles[k] !== "code" && data.columns.some((c) => c.key === k && c.kind === "numeric")) ? "mancova" : "manova"];
+  if (kind === "who_missing") return [`who_${task || "left"}`];
   if (kind === "steadiness") return [task === "twice" ? "steady_twice" : "steady_once"];
   if (kind === "known_number") return [task === "share" ? "known_share" : "known_mean"];
   if (kind === "sem") return [constructs.length > 0 && paths.length === 0 ? "cfa" : "sem"];

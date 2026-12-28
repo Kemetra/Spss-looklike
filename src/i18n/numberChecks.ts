@@ -27,6 +27,10 @@ const en = {
       title: "Answers printed by AMOS",
       text: "The user's guide of IBM SPSS Amos prints the results of a study of 932 people (Wheaton and others, 1977), but only the covariances of the answers. We built 932 made-up people with those covariances. Our numbers must agree in every digit the guide prints.",
     },
+    stata: {
+      title: "Answers printed by Stata",
+      text: "The code companion of the textbook “Causal Inference: What If” (Hernán and Robins) prints what Stata says about 1,629 smokers of a United States health survey, and who of them could not be weighed again in 1982. We use three columns of the same public data. Our numbers must agree in every digit it prints.",
+    },
     python: {
       title: "A second calculation in Python",
       text: "For analyses without a published example, we calculated the answers a second time with another program, Python, on the app's sample questionnaire, on published measurements, or on made-up answers with gaps. They must agree in every decimal shown.",
@@ -68,6 +72,10 @@ const ar: typeof en = {
     amos: {
       title: "إجابات مطبوعة في دليل برنامج AMOS",
       text: "يطبع دليل برنامج IBM SPSS Amos نتائج دراسة على 932 شخصًا (Wheaton وآخرون، 1977)، لكنه يذكر تغاير الإجابات فقط. لذلك كوّنّا 932 شخصًا افتراضيًا لهم هذا التغاير نفسه. يجب أن تتطابق أرقامنا في كل رقم عشري مطبوع في الدليل.",
+    },
+    stata: {
+      title: "إجابات أخرجها برنامج Stata",
+      text: "تعرض الصفحات المرافقة لكتاب «Causal Inference: What If» (Hernán وRobins) نتائج برنامج Stata عن 1,629 مدخنًا في مسح صحي أمريكي، ومن منهم لم يُقس وزنهم مرة أخرى عام 1982. نستخدم ثلاثة أعمدة من هذه البيانات المنشورة نفسها. يجب أن تتطابق أرقامنا في كل رقم عشري منشور.",
     },
     python: {
       title: "حساب ثانٍ ببرنامج Python",

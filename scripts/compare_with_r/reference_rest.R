@@ -76,12 +76,7 @@ rest_missing <- function() {
   for (j in v) put("miss", "missing_columns", j, answered = sum(!gap[, j]), gone = sum(gap[, j]), gone_percent = 100 * mean(gap[, j])); whole <- complete.cases(d[v[1:3]]); put("miss", "missing_people", "complete", n = sum(whole), percent = 100 * mean(whole)); put("miss", "missing_people", "incomplete", n = sum(!whole), percent = 100 * mean(!whole))
   for (j in v[colSums(gap) > 0]) put("miss", "missing_filled", j, mean_seen = mean(d[[j]], na.rm = TRUE))
   m <- lm(y ~ x1 + x2, d); a <- summary(m); f <- a$fstatistic; put("miss", "missing_model", "left_out", n = nobs(m), r2 = a$r.squared, f = f[[1]], df1 = f[[2]], df2 = f[[3]], p = pf(f[[1]], f[[2]], f[[3]], lower.tail = FALSE)); put_of_lm("miss", "missing_left_out", m, c("constant", NA, NA), of = c("b", "se", "p", "ci_low", "ci_high")); put_of_lm("miss", "missing_left_out", m, c(NA, "x1", "x2"), of = c("p", "ci_low", "ci_high"))
-  todo <- v[order(colSums(gap))]; todo <- todo[colSums(gap)[todo] > 0]; one <- function(x) (x - mean(x)) / sqrt(mean((x - mean(x))^2)); same_draws(20251225)
-  copies <- lapply(1:max(200, ceiling(100 * mean(rowSums(gap) > 0))), function(i) {
-    for (j in todo) d[gap[, j], j] <<- NA; f <- d; for (j in todo) f[gap[, j], j] <- d[!gap[, j], j][sample.int(sum(!gap[, j]), sum(gap[, j]), TRUE)]
-    for (round in 1:10) for (j in todo) { g <- gap[, j]; X <- cbind(1, vapply(f[setdiff(v, j)], one, numeric(n))); seen <- X[!g, ]; S <- crossprod(seen) + diag(1e-6 * sum(!g), 4); b <- solve(S, crossprod(seen, f[!g, j])); rss <- sum((f[!g, j] - seen %*% b)^2)
-      size <- sqrt(rss / rchisq(1, sum(!g) - 4)); b <- b + solve(chol(S), rnorm(4)) * size; f[g, j] <- X[g, ] %*% b + rnorm(sum(g)) * size }
-    f })
+  copies <- filled_again(d); moved_answers("miss", d, copies, ~ x1 + x2, c(x1 = "x1", x2 = "x2"))
   fits <- mice::as.mira(lapply(copies, function(f) lm(y ~ x1 + x2, f))); a <- summary(mice::pool(fits), conf.int = TRUE); p <- mice::pool(fits)$pooled
   for (i in 1:3) put("miss", "missing_coefficients", c("constant", "x1", "x2")[i], t = a$statistic[i], df = a$df[i], p = a$p.value[i], ci_low = a[i, "2.5 %"], ci_high = a[i, "97.5 %"], lost = 100 * p$fmi[i])
   h <- mice::D1(fits, mice::as.mira(lapply(copies, function(f) lm(y ~ 1, f))))$result; put("miss", "missing_model", "filled", n = n, r2 = mice::pool.r.squared(fits)[1], f = h[1], df1 = h[2], df2 = h[3], p = h[4])

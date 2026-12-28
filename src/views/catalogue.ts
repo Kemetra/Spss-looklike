@@ -41,6 +41,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   many_choices: { group: "describe", name: ["Choose all that apply", "اختر كل ما ينطبق"], term: ["multiple response", "استجابات متعددة"], also: "multiple response متعدد الاختيارات" },
   preferences: { group: "describe", name: ["What do people prefer?", "ماذا يفضل الناس؟"], term: ["ranking", "ترتيب"], also: "ranking paired comparisons ترتيب تفضيل" },
   answer_map: { group: "describe", name: ["A map of the answers", "خريطة الإجابات"], term: ["correspondence", "التناظر"], also: "correspondence analysis تحليل التناظر" },
+  who_missing: { group: "describe", name: ["Who is missing?", "من الغائب؟"], term: ["non-response", "عدم الاستجابة"], also: "attrition dropout nonresponse response rate late respondents armstrong overton goodness of fit غياب تسرب فاقد نسبة الاستجابة تحيز عدم الاستجابة المتأخرون" },
   weighted: { group: "describe", name: ["Correct the sample", "تصحيح العينة"], term: ["weights", "الأوزان"], also: "raking weighting ترجيح" },
 
   choices: { group: "describe", name: ["How do people choose?", "كيف يختار الناس؟"], term: ["conjoint", "المفاضلة"], also: "choice experiment dce conditional logit تجارب الاختيار" },

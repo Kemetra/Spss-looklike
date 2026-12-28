@@ -4,6 +4,11 @@
 #   Rscript trials.R limits > limits.csv         what is tried, how close is close, and what we expect; before any run
 #   Rscript trials.R run FOLDER [CASE,CASE]      the files, in parts of 50; it goes on where it stopped. CORES=4 TIMES=4
 #   Rscript trials.R judge FOLDER > results.csv  the counts beside the limits
+#   Rscript trials.R warns > warnings.csv        how often the app warns today, in 200 files of each case. CORES=4
+#   Rscript trials.R page results.csv warnings.csv  both as tables for the page
+#   Rscript trials.R empty                       why PLS sees an arrow that is not there: beside mean scores of the same people
+#   Rscript trials.R signs                       PLS with three ways to settle the sign of an axis. CORES=4
+#   Rscript trials.R fit                         the chi-square of the covariance model again, in 5,000 other files. CORES=4
 #   Rscript trials.R app [CASE,CASE]             one file of each case here and through analyze_data.R: the same numbers?
 #
 # The page is docs/plans/2026-12-27-difficult-data.md. Every file has its own seed (1,000,000 times the number of its
@@ -27,6 +32,8 @@ for (part in c("models", "moderated_mediation", "mixed", "logistic", "factors", 
 fail <- function(code, ref = "") stop(code, call. = FALSE)
 # Tables of PLS that nothing here counts and that take most of the time. `app` shows that the rest stays the same.
 pls_predict <- pls_importance <- pls_item_facts <- pls_printout <- pls_fit_boot <- pls_spread <- pls_power <- function(...) invisible()
+# The bar of the page reads how far the samples are from a file. Nobody waits here.
+share_tell <- function(...) invisible()
 # The app begins its draws at one number, so every made-up file would be drawn from in the same way.
 begin <- set.seed
 as_the_app <- FALSE
@@ -39,10 +46,16 @@ boot_ends <- function(x, value) {
   usual_ends(x, value)
 }
 
-# The words of caution that take weight from an answer, in the app's own list.
-page <- paste(readLines(file.path(here, "../../src/views/chapterCautions.ts"), encoding = "UTF-8"), collapse = " ")
-WEAKENING <- regmatches(page, regexec("const WEAKENING = \\[(.*?)\\n?\\];", page, perl = TRUE))[[1L]][[2L]]
-WEAKENING <- gsub('"', "", regmatches(WEAKENING, gregexpr('"[a-z_]+"', WEAKENING))[[1L]])
+# The words of caution that take weight from an answer, in the app's own list. That list can take in others by name.
+listed <- function(file, name) {
+  page <- paste(readLines(file.path(here, "../../src/views", file), encoding = "UTF-8"), collapse = " ")
+  inside <- regmatches(page, regexec(paste0("const ", name, " = \\[(.*?)\\s*\\];"), page, perl = TRUE))[[1L]][[2L]]
+  all_of <- function(pattern) gsub('["]|^[.]{3}', "", regmatches(inside, gregexpr(pattern, inside))[[1L]])
+  taken_in <- all_of("[.]{3}[A-Z_]+")
+  stopifnot(taken_in %in% "MODEL_DOUBTS")
+  c(all_of('"[a-z_]+"'), unlist(lapply(taken_in, listed, file = "modelChecks.ts")))
+}
+WEAKENING <- listed("chapterCautions.ts", "WEAKENING")
 
 # One analysis of one file. NULL when the app refuses; `refused` and `told` keep why and what it warned of.
 ask <- function(kind, data, ...) {
@@ -57,7 +70,11 @@ ask <- function(kind, data, ...) {
     refused <<- c(refused, conditionMessage(e))
     NULL
   })
-  told <<- c(told, found[found[, 1L] == "_note", 2L])
+  notes <- found[found[, 1L] == "_note", 2L]
+  told <<- c(told, notes)
+  # The same people are often asked about twice. What is said of them is kept together.
+  i <- Position(function(p) identical(p$data, data), people)
+  if (is.na(i)) people[[length(people) + 1L]] <<- list(data = data, told = notes) else people[[i]]$told <<- c(people[[i]]$told, notes)
   if (as_the_app) sent[[length(sent) + 1L]] <<- list(kind = kind, data = data, opts = opts, told = found)
   found
 }
@@ -430,7 +447,7 @@ chosen <- function(which) {
 one_file <- function(name, file) {
   begin(1000000L * match(name, names(cases)) + file, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   refused <<- told <<- character()
-  sent <<- list()
+  sent <<- people <<- list()
   counts <- cases[[name]]$one()
   weak <- intersect(unique(told), WEAKENING)
   c(list(file = file), as.list(counts), refused = paste(unique(refused), collapse = " "), warned = paste(weak, collapse = " "))
@@ -487,10 +504,125 @@ if (asked[[1L]] == "judge") {
       beyond <- value + 2 * error < each$from[[i]] || value - 2 * error > each$to[[i]]
       data.frame(value = round(value, 4), error = round(error, 4), files = length(x), found = if (length(x) < 2L) "no number" else if (inside) "right" else if (beyond) "outside" else "cannot tell")
     }))
-    cbind(each[c("name", "analysis", "case", "counted", "from", "to", "expected")], counts, made = nrow(files), refused = round(mean(files$refused != ""), 3), why_refused = share_of(files$refused),
+    cbind(each[c("name", "analysis", "case", "counted", "from", "to", "expected", "first_seed")], counts, made = nrow(files), refused = round(mean(files$refused != ""), 3), why_refused = share_of(files$refused),
       warned = round(mean(files$warned != ""), 3), warned_of = share_of(files$warned))
   })
   write.csv(do.call(rbind, rows), row.names = FALSE)
+}
+
+if (asked[[1L]] == "page") {
+  results <- read.csv(asked[[2L]], encoding = "UTF-8")
+  warnings <- read.csv(asked[[3L]], encoding = "UTF-8")
+  # Bold lies outside its limits, and a question mark stands where chance leaves it open.
+  shown <- function(kind, value, found) {
+    number <- if (kind == "off") sub("^[+-]0%", "0%", sprintf("%+.0f%%", 100 * value)) else sub("^0", "", sprintf("%.3f", value))
+    switch(found, outside = paste0("**", number, "**"), "cannot tell" = paste0(number, "?"), number)
+  }
+  for (analysis in unique(results$analysis)) {
+    of <- results[results$analysis == analysis, ]
+    counted <- unique(of$counted)
+    cat("\n### `", analysis, "`\n\n| Case | ", paste0("`", counted, "`", collapse = " | "), " | Files | The app warns |\n|", strrep("---|", length(counted) + 3L), "\n", sep = "")
+    for (name in unique(of$name)) {
+      each <- of[of$name == name, ]
+      cells <- vapply(counted, function(m) { i <- match(m, each$counted); if (is.na(i)) "" else shown(sub("_.*", "", m), each$value[[i]], each$found[[i]]) }, "")
+      # What is said of fewer than 5 in 100 sets of people is left out.
+      said <- warnings[warnings$name == name, ]
+      codes <- regmatches(said$warned_of, gregexpr("[a-z_]+ [0-9.]+", said$warned_of))[[1L]]
+      codes <- codes[as.numeric(sub(".* ", "", codes)) >= 0.05]
+      warned <- paste(sprintf("`%s` %.0f", sub(" .*", "", codes), 100 * as.numeric(sub(".* ", "", codes))), collapse = ", ")
+      cat("| ", each$case[[1L]], " | ", paste(cells, collapse = " | "), " | ", format(each$made[[1L]], big.mark = ","), " | ", warned, " |\n", sep = "")
+    }
+    share <- !grepl("^off", of$counted)
+    cat("\nMonte Carlo error at most ", sub("^0", "", sprintf("%.3f", max(of$error[share]))), if (!all(share)) sprintf(", and %.1f points for `off`", 100 * max(of$error[!share])), ".\n", sep = "")
+  }
+}
+
+# The numbers of a run stay true while the app learns to warn. This counts the warnings alone, with the app as it is now.
+# Many cases make two sets of people for a file, without the effect and with it. A person has one, so each counts alone;
+# `warned` in a run holds what was said of either.
+if (asked[[1L]] == "warns") {
+  # Of the list only `no_intervals` comes from the samples, and it is rare. So a few are enough.
+  boot_samples <- function(...) 20L
+  rows <- parallel::mclapply(chosen(2L), function(name) {
+    said <- unlist(lapply(seq_len(200L), function(file) {
+      one_file(name, file)
+      vapply(people, function(p) paste(intersect(p$told, WEAKENING), collapse = " "), "")
+    }))
+    words <- sort(table(unlist(strsplit(said, " "))), decreasing = TRUE) / length(said)
+    data.frame(name = name, sets = length(said), warned = round(mean(said != ""), 3), warned_of = paste(sprintf("%s %.2f", names(words), words), collapse = "; "))
+  }, mc.cores = as.integer(Sys.getenv("CORES", "2")), mc.preschedule = FALSE)
+  write.csv(do.call(rbind, rows), row.names = FALSE)
+}
+
+# What follows was looked at because of what the runs had shown, and not declared before them.
+
+# Is the chi-square of the covariance model too high as often in other files? Without the samples, which take the time.
+if (asked[[1L]] == "fit") {
+  boot_samples <- function(...) 2L
+  for (name in c("sem67", "sem68", "sem69", "sem70")) {
+    called <- unlist(parallel::mclapply(20000L + seq_len(5000L), function(file) one_file(name, file)[["false_test"]], mc.cores = as.integer(Sys.getenv("CORES", "2"))))
+    called <- called[!is.na(called)]
+    cat(sprintf("%s  %-40s %.4f, Monte Carlo error %.4f, %d files\n", name, cases[[name]]$case, mean(called), sd(called) / sqrt(length(called)), length(called)))
+  }
+}
+
+# The sign of an axis is arbitrary, and each sample has to settle it. The app turns each axis so that it agrees with the
+# weights of the whole file. Here the same samples are also turned so that the loadings of an axis add up to more than
+# zero, and left as they come.
+if (asked[[1L]] == "signs") {
+  mode <- "pls"
+  opts <- AXES
+  drawn <- read_pls_model()
+  as_found <- NULL
+  weights <- pls_weights
+  pls_weights <- function(...) as_found <<- weights(...)
+  turned <- function(x) ifelse(colSums(x) < 0, -1, 1)
+  for (case in list(list("150 people", 150L, GOOD), list("60 people", 60L, GOOD), list("150, weak items", 150L, c(0.6, 0.5, 0.4)))) {
+    aim <- aim_of(function(n) axes_of(n, case[[3L]]))[["arrow"]]
+    n <- case[[2L]]
+    counts <- do.call(rbind, parallel::mclapply(seq_len(1000L), function(file) {
+      begin(95e6 + file, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+      d <- as.matrix(axes_of(n, case[[3L]]))
+      whole <- pls_solve(cor(d), drawn)
+      if (is.null(whole)) return(NULL)
+      b <- replicate(500L, {
+        R <- cor(d[sample.int(n, n, replace = TRUE), ])
+        s <- pls_solve(R, drawn)
+        if (is.null(s)) return(rep(NA_real_, 6L))
+        ways <- cbind(app = turned(R %*% s$W * whole$W), sum = 1, left = turned(as_found * s$W))
+        c(s$B["L2", "L3"] * ways[2L, ] * ways[3L, ], s$B["L1", "L3"] * ways[1L, ] * ways[3L, ])
+      })
+      b <- b[, !is.na(b[1L, ]), drop = FALSE]
+      p <- 2 * pnorm(-abs(rep(c(whole$B["L2", "L3"], whole$B["L1", "L3"]), each = 3L) / apply(b, 1L, sd)))
+      ends <- apply(b[4:6, ], 1L, quantile, c(0.025, 0.975), type = 6L)
+      c(p < 0.05, ends[1L, ] <= aim & aim <= ends[2L, ])
+    }, mc.cores = as.integer(Sys.getenv("CORES", "2"))))
+    shares <- matrix(colMeans(counts), 3L, dimnames = list(c("as the whole file (the app)", "by the sum of the loadings", "left as it comes"), c("false arrow", "true arrow found", "holds the aim")))
+    cat("\n", case[[1L]], ", ", nrow(counts), " files\n", sep = "")
+    print(round(shares, 3L))
+  }
+}
+
+# The arrow from B to C is not there. PLS gives its own weights
+# to the items; the other way is the mean of the items of each axis and an ordinary regression.
+if (asked[[1L]] == "empty") {
+  mode <- "pls"
+  opts <- AXES
+  drawn <- read_pls_model()
+  beside_means <- function(make, files = 2000L) {
+    begin(94e6, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+    both <- vapply(seq_len(files), function(file) {
+      d <- make()
+      B <- pls_solve(cor(d), drawn)$B
+      means <- as.data.frame(scale(sapply(1:3, function(axis) rowMeans(scale(d[3L * axis - 2:0])))))
+      row <- summary(lm(V3 ~ V1 + V2, means))$coefficients["V2", ]
+      c(if (is.null(B)) NA else B["L2", "L3"], row[["Estimate"]], row[["Pr(>|t|)"]] < 0.05)
+    }, c(0, 0, 0))
+    small <- function(x) mean(abs(x) < 0.04, na.rm = TRUE)
+    c(spread_pls = sd(both[1L, ], na.rm = TRUE), spread_means = sd(both[2L, ]), near_zero_pls = small(both[1L, ]), near_zero_means = small(both[2L, ]), false_means = mean(both[3L, ]))
+  }
+  print(round(rbind("150 people" = beside_means(function() axes_of(150)), "60 people" = beside_means(function() axes_of(60)),
+    "150, weak items" = beside_means(function() axes_of(150, c(0.6, 0.5, 0.4))), "150, leaning answers" = beside_means(function() both_axes(150))), 3L))
 }
 
 if (asked[[1L]] == "app") {

@@ -1,4 +1,5 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
+import { missingGaps } from "./whoMissingReport";
 
 type Locale = "ar" | "en";
 
@@ -32,6 +33,8 @@ export const LONGEST = 80;
 
 /** All the columns of a result that has no result column and no groups. */
 export function columnsIn(result: DataAnalysisResult): string[] {
+  // Averages and groups stand in two tables here.
+  if (result.analysis === "who_missing") return [...new Set(missingGaps(result).map((g) => g.name))];
   const id = NAMED_IN[result.analysis]?.find((x) => result.tables.some((t) => t.id === x));
   // A table of answers says in its subject which column they belong to.
   return id ? [...new Set(result.tables.filter((t) => t.id === id).flatMap((t) => (t.subject ? t.subject.names : t.rows.flatMap((r) => r.label.names))))] : [];
