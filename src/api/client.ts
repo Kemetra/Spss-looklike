@@ -234,6 +234,8 @@ export const api = {
   runDataAnalysis: (request: DataAnalysisRequest, run?: string) => callBackend<DataAnalysisResult>("run_data_analysis", { request, run }),
   /** Ends the calculation with everything it started. It then fails with the code "stopped", also when it has not begun yet. */
   stopAnalysis: (run: string) => callBackend<null>("stop_analysis", { run }),
+  /** How many samples of a long calculation are done, and of how many. Null when it does not say. */
+  analysisProgress: (run: string) => callBackend<[done: number, all: number] | null>("analysis_progress", { run }),
   /** How many people the analysis would have in each group of this column. Nothing is calculated. */
   groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */

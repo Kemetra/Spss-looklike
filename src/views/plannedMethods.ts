@@ -162,9 +162,12 @@ export function methodsIn(sections: PlanSection[]): Named[] {
 /** Whether the p-values of several tests in one result were adjusted for their number. */
 export const isCorrected = (result: DataAnalysisResult) => result.tables.some((t) => t.columns.some((c) => c.key === "p_holm"));
 
+/** A plan names the model, and not how its numbers are found. */
+const planKey = (result: DataAnalysisResult) => testKey(result)?.replace(/_ordered$/, "");
+
 /** What a result is, by the keys of the methods. */
 export function keysOfResult(result: DataAnalysisResult): string[] {
-  const key = testKey(result);
+  const key = planKey(result);
   return [...(key ? [key] : []), ...(result.details?.shape ? ["shape"] : []), ...(key === "multiple" || key === "blocks" ? ["vif"] : []), ...(isCorrected(result) ? ["corrected"] : [])];
 }
 
@@ -209,13 +212,13 @@ export const compareMethods = (named: Named[], keys: ReadonlySet<string>): Compa
 
 /** The methods that the plan names for the question of this result, where the result is another one that answers it. */
 export function plannedInstead(named: Named[], result: DataAnalysisResult): MethodId[] {
-  const compared = compareMethods(named.filter((n) => !n.off), new Set([testKey(result) ?? ""]));
+  const compared = compareMethods(named.filter((n) => !n.off), new Set([planKey(result) ?? ""]));
   return compared.some((m) => m.state === "there") ? [] : compared.flatMap((m) => (m.state === "other" ? [m.id] : []));
 }
 
 /** What the plan says of the method of a result. "instead": it names another one for the same question. "unread": the app does not look for the name of this method in a plan. */
 export function besideWritten(named: Named[], result: DataAnalysisResult): "named" | "instead" | "unnamed" | "unread" {
-  const key = testKey(result) ?? "";
+  const key = planKey(result) ?? "";
   const states = compareMethods(named, new Set([key])).map((m) => m.state);
   if (states.includes("there")) return "named";
   if (states.includes("other")) return "instead";

@@ -6,6 +6,7 @@ import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, saidWithNumbers, testName, type Finding } from "./findings";
+import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { GUESSES, ROW_NOTES } from "./studyDesign";
@@ -428,15 +429,18 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],
   );
   const throughOthers = (r: DataAnalysisResult) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r);
-  // Only PLS-SEM has a p for each route, and it decides when the interval has another level.
-  const byP = used.filter((i) => throughOthers(i.result)).map((i) => i.result.analysis === "pls" && !intervalDecides(i.result));
+  // PLS-SEM has a p for each route, and it decides when the interval has another level. For answers taken as an order it is all there is.
+  const routes = used.map((i) => i.result).filter(throughOthers);
+  const drawn = routes.filter((r) => !isOrdered(r));
+  const byP = drawn.map((r) => r.analysis === "pls" && !intervalDecides(r));
   method(
     "indirect",
     throughOthers,
     L("How did you test the indirect relationship, and can one round of answers show it?", "كيف اختبرت العلاقة غير المباشرة؟ وهل تكفي إجابات جُمعت مرة واحدة لإظهارها؟"),
     (i) => findingsOf(i.result, locale).filter((f) => f.key.startsWith("indirect:")).map(said),
     [
-      L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي."),
+      ...(drawn.length < routes.length ? [L("For answers taken as an order, the errors come from the formula and p below .05 is the evidence of the route. The formula treats an indirect value as normally distributed, which is only roughly true.", `للإجابات المأخوذة كترتيب تأتي الأخطاء المعيارية من المعادلة، والدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}. وتفترض المعادلة أن القيمة غير المباشرة تتبع التوزيع الطبيعي، وهذا صحيح تقريبًا فقط.`)] : []),
+      ...(drawn.length > 0 ? [L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي.")] : []),
       ...(byP.every(Boolean) ? [] : [L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار.")]),
       ...(byP.some(Boolean) ? [L("In PLS-SEM the interval has another level than the test, so p below .05 is the evidence of the route.", `في ${ltr("PLS-SEM")} مستوى فترة الثقة مختلف عن مستوى الاختبار، لذلك فالدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}.`)] : []),
       L("The order of the variables comes from theory. Answers collected once cannot show what comes first.", "ترتيب المتغيرات مصدره النظرية، والإجابات التي جُمعت مرة واحدة لا تبين أيها يأتي أولًا."),
@@ -488,16 +492,19 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
+  const isModelled = (r: DataAnalysisResult) => r.analysis === "sem" && has("sem_test")(r);
+  const modelled = used.map((i) => i.result).filter(isModelled);
   method(
     "fit",
-    (r) => r.analysis === "sem" && has("sem_test")(r),
+    isModelled,
     L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
     ({ result }) => {
       const [test, fit] = [find(result, "sem_test"), find(result, "sem_fit")];
-      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value"))))];
+      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value")))), isOrdered(result) ? named(L("Unbiased SRMR", "SRMR غير المتحيز"), num("cfi", cell(fit, "usrmr", "value"))) : null];
     },
     [
-      L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين."),
+      ...(modelled.every(isOrdered) ? [] : [L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين.")]),
+      ...(modelled.some(isOrdered) ? [L("For answers taken as an order, only the guide of SRMR holds, and it is read from the unbiased one. Those of CFI, TLI and RMSEA come from maximum likelihood (Xia and Yang, 2019).", `للإجابات المأخوذة كترتيب يصلح حد ${ltr("SRMR")} وحده، ويُقرأ من المؤشر غير المتحيز، أما حدود ${ltr("CFI")} و${ltr("TLI")} و${ltr("RMSEA")} فوُضعت لطريقة الأرجحية العظمى ${ltr("(Xia & Yang, 2019)")}.`)] : []),
       L("Every change made to the model after seeing the data.", "كل تعديل تم على النموذج بعد رؤية البيانات."),
       L("A good fit does not show that the arrows point the right way.", "المطابقة الجيدة لا تدل على أن اتجاه الأسهم صحيح."),
     ],

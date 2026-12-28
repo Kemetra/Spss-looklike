@@ -331,6 +331,38 @@ function lock(folder) {
   }, [farther, copy]);
   need(readAgain === copy.items.length, `${readAgain} of ${copy.items.length} results came back from a path of ${farther.length} letters`);
   say(`saved and opened with paths of ${far.length} and ${farther.length} letters`);
+
+  // How long three calculations take here, for docs/plans/2026-12-27-speed-baseline.md. The two models share their
+  // samples with other copies of R. They only print: this machine is not a laptop.
+  const axes = Array.from({ length: 6 }, (_, axis) => axis);
+  let seed = 7;
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647 + (seed = (seed * 48271) % 2147483647) / 2147483647 - 1;
+  const people = Array.from({ length: 300 }, () => {
+    const mind = axes.map(chance);
+    mind[5] = 0.6 * mind[0] + 0.4 * mind[1] + 0.6 * chance();
+    return mind.flatMap((m) => [0, 1, 2, 3].map(() => Math.min(5, Math.max(1, Math.round(3 + 2 * m + chance())))));
+  });
+  const answers = path.join(work, "times.csv");
+  fs.writeFileSync(answers, [people[0].map((_, i) => `Q${i + 1}`), ...people].map((row) => row.join(",")).join("\n") + "\n");
+  const structure = { constructs: axes.map((axis) => ({ name: `L${axis + 1}`, items: [1, 2, 3, 4].map((item) => `V${axis * 4 + item}`) })), paths: axes.slice(0, 5).map((axis) => [axis, 5]) };
+  for (const [name, request] of [
+    ["a correlation", { analysis: "correlation", variables: ["V1", "V2"] }],
+    ["PLS-SEM, six axes", { analysis: "pls", variables: [], structure }],
+    ["a covariance model, six axes", { analysis: "sem", variables: [], structure }],
+  ]) {
+    const said = await page.evaluate(async ([path, request]) => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      try {
+        const { token } = await invoke("open_dataset", { path });
+        const start = performance.now();
+        await invoke("run_data_analysis", { request: { token, ...request } });
+        return `${((performance.now() - start) / 1000).toFixed(1)} s`;
+      } catch (e) {
+        return `no time, because ${e}`;
+      }
+    }, [answers, request]);
+    say(`${name}: ${said} with ${os.cpus().length} processors`);
+  }
   await browser.close();
   await closeApp();
 
