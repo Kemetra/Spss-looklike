@@ -63,7 +63,8 @@ The words in italics came later, see "What changed after the first trial".
   university";
 - the abstract, the method, the results or the sentence itself say that people of this study were assigned to the groups at random, by
   lot, with a coin or a card. Then no sentence about a cause gets a remark, except about two columns that only a correlation covers.
-  The app does not know which columns the experiment is about. A sentence that wishes for random assignment, denies it, explains it, tells of another study, or speaks of
+  The app does not know which columns the experiment is about. A sentence that,
+  in the usual words, wishes for random assignment, denies it, explains it, tells of another study, or speaks of
   questionnaires, residuals, a split of the data or a random sample does not count;
 - a map of causes, a recipe analysis or a must-have analysis covers the two columns, because there the person or the method speaks of
   causes;
@@ -158,9 +159,12 @@ Somebody who had not written the rules read them and then wrote sentences agains
 - **Third look.** Of the same 142 right sentences, 140 were quiet. Three things were left: "وزع الباحث الاستبانة عشوائيًا" (handing out a
   questionnaire) was taken for random assignment; a change of everybody was taken for a difference between the groups; and general
   sentences about experiments in the discussion still silenced the remarks.
+- **Fourth look, at these three only.** They are repaired. Random assignment in Arabic without a word for the groups ("وُزع الطلاب عشوائيًا")
+  had been lost on the way and is back. In the method, 10 of 51 sentences that only speak about random assignment in general or in
+  another study are still taken for it.
 
 All of these are repaired. Whether chance decided the groups is now read from a statement about people of this study, and only where the
-study says what it did. We tried 232 sentences, 105 that say so and 127 that do not, and all are read rightly now; 51 of them were new
+study says what it did. We tried 246 sentences, 116 that say so and 130 that do not, and all are read rightly now; 51 of them were new
 when the rules were written, and 43 of the 51 were right at the first run. Beside a correlation, the version before gives 44 remarks on
 274 sentences. They are all still given, except on 9 sentences that take the claim back. The two sets above give the same numbers as
 before: 1 of 150 and none of 150 right sentences, 28 of 90 and 21 of 90 wide ones.

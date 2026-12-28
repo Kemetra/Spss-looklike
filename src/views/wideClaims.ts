@@ -382,6 +382,9 @@ const NOBODY = any(
   "(?<!\\p{L})(?:ال)?(?:استبان\\p{L}*|استمار\\p{L}*|بواقي|بيانات|اخطاء|قيم) (?:تم |جري )?$",
 );
 const NOBODY_BEHIND = any(`^ (?:(?:the|these|our|all|\\d+) ){0,2}(?:\\p{L}+ )?(?:${PAPERS})\\b`, "^(?: (?:(?:ال)?باحث\\p{L}*|فريق (?:ال)?بحث|هذه|كل|جميع|نسخ|رابط|\\d+)){0,3} (?:ال|لل)?(?:استبان|استمار|ادا[هت]|ادوات|مقياس|مقاييس|اسئله|فقرات|بيانات|قيم|بواقي|اخطاء|اوراق|نسخ|نماذج|درجات)");
+/** "وزع الطلاب عشوائيا" and "توزيعهم عليهما" need no word for the groups. */
+const PEOPLE_PUT = new RegExp(`^(?: (?:ال)?باحث\\p{L}*)?(?: \\d+| جميع| كل| عدد من)? (?:(?:ال|لل)?(?:${PERSON_AR}|مشارك\\p{L}*|مبحوث\\p{L}*|شعب|شعبتين|صفوف|صفين|فصول|فصلين)ا?|عليهما|عشوائي\\p{L}*)(?!\\p{L})`, "u");
+const PAPERS_AR = /استبان|استمار|بواقي|بيانات|اسئله|فقرات|مقياس|ادا[هت] (?:ال)?دراسه|ادوات/;
 /** "حددت العينة" and "تحديد حجم العينة" are about the sample. */
 const SETS_SAMPLE = /^(?: (?:ال)?باحث\p{L}*)?(?: (?:حجم|افراد|عدد))? (?:ال)?عين[هت]/u;
 const SPLIT_DATA = any("\\b(?:training|test|validation|calibration) (?:sets?|samples?|parts?|data)\\b|\\bhalves\\b|\\bfactor anal\\p{L}+|\\bcross-?validat\\p{L}+|\\bfolds?\\b|\\bsubsamples?\\b", "تحليل عاملي|التحليل العاملي|نصفين");
@@ -435,7 +438,7 @@ function assignedByLot(said: Said): boolean {
     }
     // Of "students who filled in the questionnaire", the students are meant.
     const subject = before.replace(/\bwho (?:\p{L}+ ){1,8}?(?=(?:was|were|had) )/gu, "");
-    if (!NOBODY.test(subject) && !NOBODY_BEHIND.test(behind) && !(/حد/.test(m[0]) && SETS_SAMPLE.test(behind)) && !denied(m.index) && (GROUPS.test(read) || /assigned|allocated|^random/.test(m[0]))) return true;
+    if (!NOBODY.test(subject) && !NOBODY_BEHIND.test(behind) && !(/حد/.test(m[0]) && SETS_SAMPLE.test(behind)) && !denied(m.index) && (GROUPS.test(read) || /assigned|allocated|^random/.test(m[0]) || (/وزع|توزيع|قسم|تقسيم|عين|تعيين/.test(m[0]) && PEOPLE_PUT.test(behind) && !PAPERS_AR.test(before)))) return true;
   }
   const decided = LOT_DECIDED.exec(read);
   if (decided && GROUPS.test(read) && !denied(decided.index)) return true;
