@@ -8,11 +8,23 @@ import { caseScript, isDescribed, nameOfResult, nameOfRun, runOf, runsTheSame, s
 export type { CommandScreen, SavedScreen } from "./ownMethod";
 
 const SAVED_KEY = "thesis-studio-command-screens";
+const RUNS_KEY = "thesis-studio-example-runs";
+/** An older thesis can name a run from before the last one. */
+const RUNS_KEPT = 40;
 
 function readSaved(): SavedScreen[] {
   try {
     const all: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "[]");
     return Array.isArray(all) ? all.filter((s) => s?.title && s.command?.name && s.values && s.show && s.forms?.some((f: CommandForm) => f.id === s.formId)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readRuns(): string[] {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? "[]");
+    return Array.isArray(all) ? all.filter((x) => typeof x === "string") : [];
   } catch {
     return [];
   }
@@ -35,8 +47,8 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
   const [strange, setStrange] = useState(false);
   /** The open screen as it was saved the last time; null for one that nobody saved. */
   const [opened, setOpened] = useState<SavedScreen | null>(null);
-  /** The runs of test cases that this computer saw since the app was started. */
-  const [seenRuns, setSeenRuns] = useState<string[]>([]);
+  /** The last runs of test cases that this computer saw. */
+  const [seenRuns, setSeenRuns] = useState<string[]>(readRuns);
   const [opening, setOpening] = useState(false);
   const [saved, setSaved] = useState<SavedScreen[]>(readSaved);
   /** The last code that ran from a screen, to tell its result from a script's. */
@@ -153,7 +165,15 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
       };
       setScreen((s) => s && withRun(s));
       const name = nameOfResult(result);
-      if (name) setSeenRuns((all) => [...all, name]);
+      if (name) {
+        const runs = [...readRuns(), name].slice(-RUNS_KEPT);
+        setSeenRuns((all) => [...all, name]);
+        try {
+          localStorage.setItem(RUNS_KEY, JSON.stringify(runs));
+        } catch {
+          // No room: this run is known until the app is closed, and with the screens of this computer.
+        }
+      }
       const here = all(kept.current);
       if (here !== kept.current) keep(here);
       onScreens(all);

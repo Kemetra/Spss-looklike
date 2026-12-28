@@ -144,7 +144,7 @@ export const OwnMethodForm: React.FC<{ session: ScriptSession; screen: CommandSc
           {shown?.isCase && !running && shown.code === code && (
             <Disclosure title={t.printed} defaultOpen={shown.result.status !== "finished"}>
               {/* The last part is the list of all numbers, which stands above. Without a number there is none. */}
-              <ScriptBody code={shown.code} result={test.ran?.numbers.length ? { ...shown.result, blocks: shown.result.blocks.slice(0, -1) } : shown.result} />
+              <ScriptBody code={shown.code} result={shown.result.status === "finished" && test.ran?.numbers.length ? { ...shown.result, blocks: shown.result.blocks.slice(0, -1) } : shown.result} />
             </Disclosure>
           )}
           {code && (

@@ -234,7 +234,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const caseCode = caseScript(screen);
   /** What a person wrote about a method is work that a closed screen would lose. */
   const written = (of: OwnMethod | undefined) => JSON.stringify(of && { ...of, test: of.test && { ...of.test, ran: null } }, inOrder);
-  const unsaved = own !== null && ![...commands.inThesis, ...commands.saved].some((s) => written(s.own) === written(own));
+  const unsaved = own !== null && ![...commands.inThesis, ...commands.saved].some((s) => commandId(s.command) === id && written(s.own) === written(own));
   const list = (names: string[]) => names.map((n) => isolated(n, locale)).join(locale === "ar" ? "، " : ", ");
 
   const wasRunning = useRef(running);

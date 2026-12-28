@@ -282,10 +282,53 @@ describe("a method of one's own", () => {
     third.unmount();
 
     // The same screen, but this computer never saw the run that the file names.
+    localStorage.removeItem("thesis-studio-example-runs");
     localStorage.setItem("thesis-studio-command-screens", JSON.stringify([{ ...mine, own: { ...mine.own, test: { ...mine.own!.test, ran: null } } }]));
     render(<Thesis from={[mine]} />);
     fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
     expect(await screen.findByRole("button", { name: /^quade.test.*Test case not run on this computer/ })).toBeVisible();
+  });
+
+  it("knows an older run of this computer that another thesis still names", async () => {
+    start();
+    answers("3.82925");
+    const first = render(<Thesis from={[]} />);
+    await writeOne();
+    click("Save this screen");
+    click("Save");
+    const older = kept[0];
+    // It runs again, and this computer keeps only the new run with the screen.
+    vi.spyOn(api, "getRJob").mockResolvedValue({ id: "K", outcome: { type: "script", value: { ...found("3.82926"), ranAt: "2026-12-29T00:00:00Z" } } } as never);
+    click("Run the test case");
+    await waitFor(() => expect(kept[0].own!.test!.ran!.at).toBe("2026-12-29T00:00:00Z"));
+    first.unmount();
+    render(<Thesis from={[older]} />);
+    fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
+    expect(await screen.findByRole("button", { name: /^quade.test.*Test case agrees/ })).toBeVisible();
+  });
+
+  it("shows what R wrote before the example was stopped", async () => {
+    start();
+    answers("3.82925");
+    render(<Thesis from={[]} />);
+    await writeOne();
+    vi.spyOn(api, "getRJob").mockResolvedValue({ id: "K", outcome: { type: "script", value: { ...found("1"), status: "stopped", blocks: [{ type: "text", text: "Half way", leftOut: 0 }] } } } as never);
+    click("Run the test case");
+    expect(await screen.findByText("Half way")).toBeVisible();
+    // The run before still stands.
+    expect(document.querySelector(".cs-method")).toHaveTextContent("R gives what the source prints");
+  });
+
+  it("asks also when another command has the same words", async () => {
+    render(<Thesis from={[strange({ command: { library: "stats", name: "aov", title: "x" }, own: { does: "", reference: "Field (2018)", limits: "", test: null } })]} />);
+    fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
+    type("What do you want to do?", "quade");
+    fireEvent.click(await screen.findByRole("button", { name: "Quade Test stats::quade.test" }));
+    await screen.findByRole("button", { name: "Run" });
+    click("Where this method comes from, and a test case");
+    type("Its source", "Field (2018)");
+    click("Another command");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Close without saving?");
   });
 
   it("gives a new result no judgement that only the file of a thesis makes", async () => {
