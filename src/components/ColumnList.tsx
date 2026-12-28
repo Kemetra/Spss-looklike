@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { Hash, Search, Sigma, Tags, X } from "lucide-react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
@@ -17,6 +17,8 @@ export const ColumnList: React.FC<{
   columns: DataColumn[];
   /** In the order in which they were chosen. */
   chosen: string[];
+  /** The columns of the question before. They are offered while nothing is chosen. */
+  before?: string[];
   onToggle: (key: string) => void;
   onChosen: (keys: string[]) => void;
   /** The order means something, such as the first and the second time. */
@@ -26,7 +28,7 @@ export const ColumnList: React.FC<{
   /** Which columns the other places of the form take. */
   places: DropPlaces;
   onDrop: (place: DropPlace, key: string) => void;
-}> = ({ columns, chosen, onToggle, onChosen, ordered = false, all, places, onDrop }) => {
+}> = ({ columns, chosen, before = [], onToggle, onChosen, ordered = false, all, places, onDrop }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const id = useId();
@@ -35,15 +37,27 @@ export const ColumnList: React.FC<{
   const wanted = plain(find);
   const shown = wanted ? columns.filter((c) => plain(`${c.name} ${besideName(c) ?? c.question ?? ""}`).includes(wanted)) : columns;
   const names = new Map(columns.map((c) => [c.key, c.name]));
+  const again = chosen.length === 0 ? before.filter((key) => names.has(key)) : [];
   const elsewhere = Object.keys(places).some((p) => p !== "chosen");
 
+  const box = useRef<HTMLDivElement | null>(null);
+
   return (
-    <div className="col-pick">
+    <div ref={box} className="col-pick">
       <div className="col-head">
         <span className="sheet-meta">{t.selected(chosen.length)}</span>
         {all && (
           <button type="button" className="link" onClick={() => onChosen(all.filter((key) => !wanted || chosen.includes(key) || shown.some((c) => c.key === key)))}>
             {t.selectAll}
+          </button>
+        )}
+        {again.length > 0 && (
+          <button type="button" className="link" onClick={() => {
+              onChosen(again);
+              // This button goes away, so the keyboard goes on in the list.
+              box.current?.querySelector<HTMLElement>("input")?.focus();
+            }}>
+            {t.takeBefore(again.length)}
           </button>
         )}
         <button type="button" className="link" disabled={chosen.length === 0} onClick={() => onChosen([])}>

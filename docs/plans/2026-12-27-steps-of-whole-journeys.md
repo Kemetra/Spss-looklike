@@ -5,7 +5,7 @@ that is opened again, for four made-up studies, an empty app and four things tha
 changed for it. The repairs at the end are a proposal, in the order of what they are worth.
 
 `python e2e/journeys.py` walks every journey in both languages and counts again. After a repair, compare with the
-table here. Repairs 4, 6, 7 and 9 change the way itself, so the script has to walk the new way first. It takes about three and a half minutes, and stops with a picture when a journey no longer reaches its end.
+table here. A repair that changes the way itself needs a script that walks the new way. It takes about three and a half minutes, and stops with a picture when a journey no longer reaches its end.
 
 ## The journeys
 
@@ -46,7 +46,17 @@ English / Arabic.
   writing. Scrolling, reading and thinking about the study are not in it, so a real person needs much longer. It is good for
   comparing two versions and not for telling somebody how long it takes.
 
-These are the numbers before any repair. What a repair changed stands beside it below.
+These are the numbers before any repair. After repairs 1 to 8 and 10, on 28 December 2026:
+
+| Journey | Steps | Out of view | Missing thing not named | Hands, seconds |
+| --- | --- | --- | --- | --- |
+| questionnaire | 40 → 39 | 8 → 7 | 1 → 0 | 108 → 106 |
+| pairs | 39 → 36 | 10 → 9 | 2 → 0 | 107 → 98 |
+| model | 47 → 48 | 8 → 8 | 1 → 0 | 127 → 129 |
+
+The other journeys have the numbers that they had. "model" has one step more, because the way before was a short cut: it
+passed over the 12 axes that the page asked for, two presses each. Whoever followed the page needed 24 presses for them,
+and needs one now. The gain in steps is small elsewhere too. What the first four repairs are worth is that nothing misleads any more.
 
 **The empty app.** The window that opens a file is one press away on Start, Thesis map, My data and Analysis, and two on
 Output, Thesis and R scripts. The Plan page has no way to a file. It needs none: it is for the time before the data.
@@ -68,7 +78,15 @@ First what can mislead, then what costs steps. All were seen in both languages, 
 
 - **1.** Each analysis has only the columns of its own places, also when the app looks whether it was run already. An
   analysis that no plan can name, such as PLS, is called as its result is. "supervisor" fails if a foreign name comes back.
+- **2.** The button before the questionnaire leads to "How were these answers collected?" while nobody has answered it.
+- **3.** "Check the data" says when several rows have the same branch, person or place, with a button to that question.
+- **4.** Once a question has its answer, the next one from the list, the chooser or the search begins without its columns.
+  One press takes them again. "pairs" has no press on "Clear".
 - **5.** The page says how many columns or axes are still missing, and which axes have no arrow. "Missing thing not named" is 0 in every journey.
+- **6.** One press makes all suggested axes of which everything is known. An axis waits for the person, by name, when an
+  item goes against the others or hardly goes with them, when R cannot tell, when the answers do not show where the scale
+  begins and ends, when a 99 stands among them, or when the name is a whole question.
+- **7.** Where two people or two times stand in one row, the comparison offers the two halves of each axis: one press for two ticks.
 - **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
 - **10.** The box lies above the notices.
 

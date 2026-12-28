@@ -185,7 +185,8 @@ def branches(lang, path):
             level = place + rnd.gauss(0, 0.6) + 0.4 * (k == 0)
             trust = [answer(rnd, level) for _ in range(3)]
             trust[2] = 6 - trust[2]
-            rows.append([f"{'Branch' if en else 'فرع'} {b + 1}", role, *trust, *(answer(rnd, 0.5 * level + rnd.gauss(0, 0.8)) for _ in range(3))])
+            support = 0.5 * level + rnd.gauss(0, 0.8)
+            rows.append([f"{'Branch' if en else 'فرع'} {b + 1}", role, *trust, *(answer(rnd, support, 0.6) for _ in range(3))])
     return write(path, rows)
 
 
@@ -226,6 +227,12 @@ def make_axis(me, name, turned=False):
     me.until(me.page.locator("#qn-axes").locator("xpath=ancestor::section").locator("strong", has_text=name).first)
 
 
+def make_axes(me, count):
+    """All axes that the names of the columns show, with one press. What needs a person's look stays behind."""
+    both = me.button("Make both axes", "كوّن المحورين")
+    me.press(both if count == 2 else me.button(f"Make all {count} axes", f"كوّن كل المحاور ({count})"), "make all the axes")
+
+
 def finished(me, name=None):
     """The result is there and belongs to these columns."""
     answer_ = me.page.locator(".an-answer")
@@ -251,9 +258,7 @@ def related(me, *names):
     """The question of how columns go together, to its result."""
     me.press(me.page.locator(".cat-asked button").nth(1), "the question: how are they related?")
     me.press(me.page.locator(".qs-slot[data-slot=chosen]"), "open the gap")
-    # The columns of the analysis before are still chosen here. Left alone, they are calculated and named with the others.
-    if me.page.locator(".qs-list input:checked").count():
-        me.press(me.page.locator(".qs-list").get_by_role("button", name=me.say("Clear", "مسح"), exact=True), "clear the columns of the analysis before")
+    expect(me.page.locator(".qs-list input:checked")).to_have_count(0)
     for name in names:
         me.tick(me.page.locator(".qs-list").get_by_label(name, exact=True), f"take {name}")
     me.press(me.page.locator(".qs-list").get_by_role("button", name=me.say("Done", "تم"), exact=True), "close the list")
@@ -355,8 +360,9 @@ def questionnaire(me, work, new):
     me.press(p.locator(".da-next button").last, "next: prepare the questionnaire")
     collected(me, "Every row", "كل صف")
     me.press(me.button("Approve these numbers", "اعتمد هذه الأرقام"), "approve the numbers of the words")
+    make_axes(me, 2)
+    me.until(p.get_by_text(me.say("Look at these yourself", "راجع هذه المحاور بنفسك")))
     make_axis(me, liking, turned=True)
-    make_axis(me, ease)
     me.press(p.locator(".da-next button").last, "next: choose the analysis")
     me.press(p.locator(".cat-asked button").first, "the question: does it differ?")
     fill(me, "outcome", liking)
@@ -398,15 +404,17 @@ def pairs(me, work, new):
     open_file(me, branches(me.lang, work / "branches.csv"))
     me.press(p.locator(".da-next button").last, "next: make the axes")
     collected(me, "Some rows are pairs", "بعض الصفوف أزواج")
+    make_axes(me, 2)
+    me.until(p.get_by_text(me.say("Look at these yourself", "راجع هذه المحاور بنفسك")))
     make_axis(me, trust, turned=True)
-    make_axis(me, support)
     me.press(me.button("Put them in one row (step 3)", "اجعلهم في صف واحد (الخطوة 3)"), "go to the step that joins them")
     me.press(me.button("Put them in one row", "اجمعهما في صف واحد"), "put them in one row")
     me.press(p.locator("main .btn-primary").first, "choose the analysis")
     me.press(p.locator('.cat-entry[data-kind="repeated"]'), "same people, more than once")
     columns = p.locator(".da-columns")
+    me.press(me.button(trust, trust), f"compare the two people in {trust}")
     for role in (me.say("Manager", "المدير"), me.say("Deputy", "النائب")):
-        me.tick(columns.get_by_label(f"{trust} ({role})", exact=True), f"take {trust} ({role})")
+        expect(columns.get_by_label(f"{trust} ({role})", exact=True)).to_be_checked()
     listed = columns.locator("input[type=checkbox]").count()
     run(me)
     finished(me)
@@ -461,11 +469,10 @@ def model(me, work, new):
     open_file(me, axes_file(work / "model.csv"))
     me.press(p.locator(".da-next button").last, "next: make the axes")
     collected(me, "Every row", "كل صف")
-    # The model makes its axes itself, all with one press. Whoever follows the page makes them here one by one first.
-    asked_before = p.get_by_role("button", name=re.compile("^" + me.say("Review “", "راجع «"))).count()
-    me.press(me.button("Choose the analysis", "اختر التحليل").first, "choose the analysis, further up on the page")
+    make_axes(me, 12)
+    me.press(p.locator(".da-next button").last, "next: choose the analysis")
     me.press(p.locator('.cat-entry[data-kind="pls"]'), "several axes")
-    me.press(p.get_by_role("button", name=re.compile("^" + me.say("Make the axes from the column names", "كوّن المحاور من أسماء الأعمدة"))), "make the twelve axes")
+    me.press(p.get_by_role("button", name=re.compile("^" + me.say("Use the axes I prepared", "استخدم المحاور التي جهّزتها"))), "use the twelve axes")
     leads = p.get_by_role("group", name=me.say("What leads to what", "ما الذي يؤدي إلى ماذا"), exact=True).locator("details")
     for to, sources in ARROWS.items():
         me.press(leads.nth(to - 1).locator("summary"), f"open what leads to A{to}")
@@ -479,7 +486,7 @@ def model(me, work, new):
     decided(me, 18)
     hand_in(me, work, "model")
     again(me, work / "model.tsout", new)
-    return {"hypotheses matched by the app, of 18": matched, "axes that the page before asks to make one by one": asked_before}
+    return {"hypotheses matched by the app, of 18": matched}
 
 
 # An empty app, and things that go wrong

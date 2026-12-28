@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
@@ -12,7 +12,7 @@ import { OrderAnswers } from "../components/OrderAnswers";
 import { Reaches } from "../components/Reaches";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
-import { askDirections, directionsOf } from "./axisDirections";
+import { askDirections, directionsOf, sortSuggested } from "./axisDirections";
 import {
   axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, withAxis, type CodingDraft,
 } from "./questionnaire";
@@ -385,6 +385,68 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
   );
 };
 
+/** The axes that the column names show: all at once, or one by one. What was done is said here also when none is left. */
+const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolean; onMake: (axes: Axis[]) => Promise<unknown>; onReview: (axis: Axis) => void }> = ({ data, axes, busy, onMake, onReview }) => {
+  const { locale } = useI18n();
+  const t = questionnaireText[locale].axis;
+  const [looked, setLooked] = useState<number | null>(null);
+  /** How many were made, and the names of those that wait for the person. "changed": the data changed before anything was made. */
+  const [done, setDone] = useState<{ made: number; open: string[] } | "changed" | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  // Looking takes some seconds. What it finds is about these columns, so it is dropped when they are gone.
+  const now = useRef<string | null>(data.token);
+  useEffect(() => {
+    now.current = data.token;
+    return () => {
+      now.current = null;
+    };
+  }, [data.token]);
+  const makeAll = async () => {
+    const { token } = data;
+    setError(null);
+    setDone(null);
+    setLooked(0);
+    const { ready, open } = await sortSuggested(data, axes, (n) => now.current === token && setLooked(n));
+    setLooked(null);
+    if (now.current !== token) return setDone("changed");
+    const problem = ready.length > 0 ? await onMake(ready) : null;
+    setError(problem);
+    setDone(problem === null ? { made: ready.length, open: open.map((a) => a.name) } : null);
+    // The button that was pressed may be gone, and the keyboard goes on from here.
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById("qn-axes")?.focus({ preventScroll: true });
+  };
+  const working = busy || looked !== null;
+  const left = done === null || done === "changed" ? [] : axes.filter((a) => done.open.includes(a.name));
+  const comma = locale === "ar" ? "، " : ", ";
+  const said = looked !== null ? t.looking(looked, axes.length) : done === "changed" ? t.dataChanged : done ? [done.made > 0 && t.made(done.made), left.length > 0 && t.leftOpen(left.map((a) => isolated(a.name, locale)).join(comma))].filter(Boolean).join(" ") : "";
+  return (
+    <div className="stack">
+      <ErrorText error={error} />
+      <p role="status" className={left.length > 0 && looked === null ? "callout callout-info" : "sheet-meta"} hidden={said === "" && axes.length === 0}>
+        {said}
+      </p>
+      {axes.length > 0 && <p>{t.suggested}</p>}
+      {axes.length > 1 && left.length < axes.length && (
+        <div className="row-wrap">
+          <button type="button" className="btn btn-primary" disabled={working} onClick={makeAll}>
+            {t.makeAll(axes.length)}
+          </button>
+          <span className="sheet-meta">{t.makeAllHint}</span>
+        </div>
+      )}
+      {axes.length > 0 && (
+        <div className="row-wrap">
+          {axes.map((a) => (
+            <button key={a.name} type="button" className="btn" disabled={working} onClick={() => onReview(isAxisName(a.name) ? a : { ...a, name: "" })}>
+              {t.review(a.name, a.items.length)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = ({ session, planning }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
@@ -611,18 +673,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
               onMissing={async (more) => setError(await apply(({ missing }) => ({ missing: [...missing, ...more] })))}
               onAnswers={() => setTab("check")}
             />
-            {axes.length > 0 && (
-              <div>
-                <p>{q.axis.suggested}</p>
-                <div className="row-wrap">
-                  {axes.map((a) => (
-                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => edit(isAxisName(a.name) ? a : { ...a, name: "" }, false)}>
-                      {q.axis.review(a.name, a.items.length)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <SuggestedAxes key={data.fileName} data={data} axes={axes} busy={working} onMake={(made) => apply((now) => ({ axes: made.reduce((all, a) => withAxis(all, a, true), now.axes) }))} onReview={(a) => edit(a, false)} />
             <div className="row-wrap">
               <button
                 type="button"

@@ -1055,3 +1055,19 @@ it("puts two measurements into one new file, where what was decided about the fi
   expect(s.current.measuring).not.toBeNull();
   expect(s.current.data?.sha256).toBe("newer");
 });
+
+it("begins another question without the columns of the one before, and offers them", async () => {
+  const s = await opened();
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  act(() => s.current.change({ chosen: ["V1", "V2"] }));
+  // Nothing was calculated yet, so this is the same question asked in another way.
+  act(() => s.current.askNew({ kind: "correlation" }));
+  expect([s.current.choices.chosen, s.current.columnsBefore]).toEqual([["V1", "V2"], []]);
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  await act(async () => s.current.run());
+  expect(s.current.result).not.toBeNull();
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  expect(s.current.choices.chosen).toEqual(["V1", "V2"]);
+  act(() => s.current.askNew({ kind: "correlation" }));
+  expect([s.current.choices.chosen, s.current.columnsBefore]).toEqual([[], ["V1", "V2"]]);
+});
