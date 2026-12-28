@@ -279,6 +279,63 @@ describe("what has no place beside a plan", () => {
     expect(says(manova, older, today)).toEqual(["exploratory"]);
   });
 
+  it("rests on no plan that was changed outside the app, and on every one that was not", async () => {
+    const item = ran(GROUPS, AFTER);
+    const [first, second] = [await locked([GROUPS]), await locked([LINE], { at: "2026-12-27T10:00:00.500Z" })];
+    const forged = (from: string, to: string) => {
+      const text = first.text.replace(from, to);
+      expect(text).not.toBe(first.text);
+      return { ...first, text };
+    };
+    const broken = new Set([first.id]);
+    expect(standingOf(item, [first, second], false)).toMatchObject({ state: "planned", plan: { id: first.id } });
+    // The analysis was taken out of it, its time was moved, or it cannot be read any more. The other plan has never had it.
+    for (const plan of [forged('"compare_groups"', '"correlation"'), forged("2026-12-27T10:00", "2026-12-28T10:00"), { ...first, text: "{" }]) {
+      expect(standingOf(item, [plan, second], false, broken), plan.text).toMatchObject({ state: "broken", differences: [] });
+      expect(standingOf(item, [plan], false, broken), plan.text).toMatchObject({ state: "broken", differences: [] });
+      expect(standingOf(item, [plan], true, broken), plan.text).toMatchObject({ state: "broken" });
+      // A plan of a newer version cannot be read either, and nobody changed it.
+      expect(standingOf(item, [plan, second], false)?.state).not.toBe("broken");
+    }
+    // What tests nothing is held against no plan.
+    expect(standingOf(ran(request("descriptives", { variables: ["V1"] }), AFTER), [first], false, broken)).toBeNull();
+    // A plan that is as it was locked, and has the analysis, keeps its word.
+    const twin = await locked([GROUPS], { at: "2026-12-27T10:00:00.500Z" });
+    expect(standingOf(item, [first, twin], false, broken)).toMatchObject({ state: "planned", plan: { id: twin.id } });
+    // That the result differs from this one is only half of the truth: the other may have been nearer until somebody changed it.
+    const ranks = ran({ ...GROUPS, ranks: true }, AFTER);
+    for (const text of [first.text, "{"]) expect(standingOf(ranks, [{ ...first, text }, twin], false, broken)?.state).toBe("broken");
+    // One question to the assistant does not take the place of the plan of the hypotheses, whatever is left of that.
+    const question = await locked([GROUPS], { at: "2026-12-27T08:00:00.000Z", from: "request", hypotheses: [] });
+    expect(standingOf(item, [question, second], false)?.state).toBe("exploratory");
+    const emptied = ["hypotheses", "analyses"].map((part) => JSON.stringify({ ...readPlan(second)!, [part]: [] }));
+    for (const text of [second.text, "{", ...emptied, second.text.replace('"from":"map"', '"from":"change"')]) {
+      expect(standingOf(item, [question, { ...second, text }], false, new Set([second.id]))?.state, text).toBe("broken");
+      expect(standingOf(item, [{ ...second, text }], false, new Set([second.id]))?.state, text).toBe("broken");
+    }
+  });
+
+  it("calls nothing planned under a question when the plan of the hypotheses was changed", async () => {
+    const question = await locked([GROUPS], { at: "2026-12-27T08:00:00.000Z", from: "request", hypotheses: [] });
+    const [study, item] = [await locked([LINE]), ran(GROUPS, AFTER)];
+    const under = (plans: PlanRecord[], broken: string[]) => resultsOf(question, [item], (i) => standingOf(i, plans, false, new Set(broken)))[0];
+    expect(under([question, study], [])).toMatchObject([{ state: null }]);
+    expect(under([question], [])).toMatchObject([{ state: "planned" }]);
+    for (const text of ["{", study.text, JSON.stringify({ ...readPlan(study)!, hypotheses: [] }), study.text.replace('"from":"map"', '"from":"change"')])
+      expect(under([question, { ...study, text }], [study.id]), text).toEqual([{ item, state: null, differences: [] }]);
+  });
+
+  it("keeps a result under the plan that is as it was locked when another one was changed", async () => {
+    const [kept, changedOne] = [await locked([GROUPS, LINE]), await locked([request("correlation", { variables: ["V3", "V4"] })], { at: "2026-12-27T10:00:00.500Z" })];
+    const item = ran({ ...GROUPS, robust: true }, AFTER);
+    const plans = [kept, { ...changedOne, text: `${changedOne.text} ` }];
+    const standing = (i: OutputItem) => standingOf(i, plans, false, new Set([changedOne.id]));
+    expect(standing(item)).toMatchObject({ state: "broken", plan: { id: kept.id }, place: 0, differences: [] });
+    // Otherwise the page would say that a planned analysis was never done.
+    expect(resultsOf(kept, [item], standing)).toEqual([[{ item, state: null, differences: [] }], []]);
+    expect(resultsOf(kept, [item], (i) => standingOf(i, plans, false))[0]).toMatchObject([{ state: "changed" }]);
+  });
+
   it("is said to be unknown where an older version kept the plan as a note", async () => {
     const note: TextItem = { id: "n", kind: "text", title: "خطة التحليل", text: "x", addedAt: BEFORE };
     expect(hasOldPlan([], [note], null)).toBe(true);

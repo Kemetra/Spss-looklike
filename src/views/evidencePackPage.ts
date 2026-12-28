@@ -62,7 +62,7 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, met
   const files = (r: PackedResult) => [link(`results/${r.n}/tables.csv`, t.tables), ...("code" in r.code ? [link(`results/${r.n}/code.R`, t.code)] : []), link(`results/${r.n}/settings.json`, t.settings)].join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
-  const hasPlans = plans.list.length > 0 || plans.old || plans.unread > 0;
+  const hasPlans = plans.list.length > 0 || plans.old || plans.unread + plans.lost > 0;
   /** Which columns say something else than in the version before, and what. */
   const different = ({ different: all }: PackFacts["codebooks"][number]) =>
     list(all.map((d) => `${own(d.name)}: ${plain(d.what.map((w) => codebookText[locale].different[w]).join(comma))}`));
@@ -87,6 +87,7 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, met
           plans.list.length > 0 ? p(t.plansLead) + p(t.plansTime) : "",
           plans.old ? p(t.planOld) : "",
           plans.unread > 0 ? p(t.planUnread(plans.unread)) : "",
+          plans.lost > 0 ? p(t.planLost(plans.lost)) : "",
           ...plans.list.map((x, i) =>
             [
               `<section id="p${i + 1}"><h3>${plain(t.planN(i + 1))}: ${said(t.approved(x.when))}</h3>`,

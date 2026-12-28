@@ -53,7 +53,8 @@ A plan held 15 of the 50 analyses that a person can pick. It holds 18 now:
   companies or the like, and where they say what a difference goes by, that part decides: "differences by sex among school pupils" is
   about sex. The result knows a group by its answer ("girl") and not by its column ("sex"), so without this rule the places would have
   answered. A saved thesis with such a hypothesis beside this analysis can show another decision than before; the person can still pick
-  the finding. Words that speak of the climate of a school or of departments and teams can still be read wrongly. A direction in the words is held to the sign, as with a regression.
+  the finding. Words that speak of departments and teams, of a school behind "بـ" ("يتأثر التحصيل بالمدرسة"), or of schools together
+  with boys or girls can still be read wrongly. A direction in the words is held to the sign, as with a regression.
 - The other 32 need parts that a step cannot name, such as axes with arrows, weights or a map. The assistant gets the list of
   their names and must say that the person opens them, not that the app lacks them.
 

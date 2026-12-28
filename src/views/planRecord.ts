@@ -258,10 +258,10 @@ export function differencesOf(plan: LockedPlan, { request }: Pick<LockedPlan["an
  * "late": as it was approved, when tests of these data were there already. "changed": something is not as approved.
  * "exploratory": a plan was there, and this is not in it. "outside": the same, for a kind of analysis that no plan of the
  * app can hold. "before": it was there before any plan. "unknown": a plan of an older version is only a note, so nobody
- * can tell.
+ * can tell. "broken": the text of a plan was changed outside the app, so what it says of this result proves nothing.
  */
 export interface Standing {
-  state: "planned" | "late" | "changed" | "exploratory" | "outside" | "before" | "unknown";
+  state: "planned" | "late" | "changed" | "exploratory" | "outside" | "before" | "unknown" | "broken";
   /** The plan that has it, and the place of the analysis there. */
   plan?: PlanRecord;
   place?: number;
@@ -293,7 +293,22 @@ export const isBesideStudy = (plan: LockedPlan, plans: PlanRecord[]) => isQuesti
 /** Whether a change found this result in the list. It approved the new numbers, and did not choose the test. */
 const isAgain = (plan: LockedPlan, item: AnalysisItem) => plan.from === "change" && firstRun(item) < Date.parse(plan.at);
 
-export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean): Standing | null {
+/** `broken`: the ids of the plans whose text does not fit its fingerprint any more. */
+export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean, broken: ReadonlySet<string> = new Set()): Standing | null {
+  const intact = plans.filter((p) => !broken.has(p.id));
+  const all = compared(item, plans, old);
+  if (intact.length === plans.length) return all;
+  // A plan that is as it was locked, and has exactly this, keeps its word. What the changed one was before, nobody can tell: whether it was
+  // the plan of the hypotheses, had this analysis, or was nearer to it than another. So everything else rests on it too.
+  const kept = compared(item, intact, old);
+  if (kept?.study && (kept.state === "planned" || kept.state === "late")) return kept;
+  if (item.kind !== "analysis" || !isTest(item.result) || !item.made) return null;
+  const own = all?.plan ? { plan: all.plan, place: all.place } : {};
+  return { state: "broken", ...own, differences: [], ...(all?.study && { study: all.study }) };
+}
+
+/** The same, when the text of every plan is what was locked. */
+function compared(item: OutputItem, plans: PlanRecord[], old: boolean): Standing | null {
   if (item.kind !== "analysis" || !isTest(item.result) || !item.made) return null;
   const isSample = item.made.work.source.type === "sample";
   const [first, last] = [firstRun(item), lastRun(item)];
@@ -361,14 +376,14 @@ export function namesIn(plan: LockedPlan, request: Asked): Record<"outcome" | "g
   };
 }
 
-/** A result of a planned analysis; without a state for one that is not held against the plan. */
+/** A result of a planned analysis; without a state for one that is not held against the plan, or where a changed plan leaves that open. */
 export interface PlannedResult {
   item: AnalysisItem;
   state: "planned" | "late" | "changed" | null;
   differences: Difference[];
 }
 /** The results of each analysis of a plan, by its place. One that differs stands where `standing` found it, so it is named once and not under every plan. */
-export function resultsOf(record: PlanRecord, items: OutputItem[], standing: (item: OutputItem) => Standing | null): PlannedResult[][] {
+export function resultsOf(record: PlanRecord, items: OutputItem[], standing: (item: OutputItem) => Standing | null, isBroken = false): PlannedResult[][] {
   const plan = readPlan(record);
   if (!plan) return [];
   const all: PlannedResult[][] = plan.analyses.map(() => []);
@@ -384,9 +399,10 @@ export function resultsOf(record: PlanRecord, items: OutputItem[], standing: (it
       for (const { place } of exact.length > 0 ? exact : found.slice(0, 1)) all[place].push({ item, state: null, differences: [] });
       continue;
     }
-    for (const { place, again } of exact) all[place].push({ item, state: again || (isQuestion(plan) && standing(item)?.study) ? null : plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
-    const is = exact.length > 0 ? null : standing(item);
-    if (is?.plan === record && is.place !== undefined) all[is.place].push({ item, state: "changed", differences: is.differences });
+    const is = standing(item);
+    const isOpen = isBroken || is?.state === "broken";
+    for (const { place, again } of exact) all[place].push({ item, state: isOpen || again || (isQuestion(plan) && is?.study) ? null : plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
+    if (exact.length === 0 && is?.plan === record && is.place !== undefined) all[is.place].push({ item, state: isOpen ? null : "changed", differences: is.differences });
   }
   return all;
 }

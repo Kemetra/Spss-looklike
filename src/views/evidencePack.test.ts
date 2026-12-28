@@ -384,7 +384,7 @@ describe("why a result has no code", () => {
 
 describe("the locked plans in a pack of evidence", () => {
   const packed = (plans: PlanRecord[], items: AnalysisItem[], patch: Partial<PackAsk> = {}, same = plans.map((p) => p.id)) =>
-    packFiles(ask(items, { chapter: null, plans: { plans, old: false, standing: (item) => standingOf(item, plans, false), same: new Set(same) }, ...patch }));
+    packFiles(ask(items, { chapter: null, plans: { plans, old: false, standing: (item) => standingOf(item, plans, false, new Set(plans.map((p) => p.id).filter((id) => !same.includes(id)))), same: new Set(same) }, ...patch }));
   const RELATED = request("correlation", { variables: ["V3", "V4"] });
 
   it("are their exact words, and each result says in both languages whether it was planned", async () => {
@@ -463,8 +463,22 @@ describe("the locked plans in a pack of evidence", () => {
     const plan = await locked([GROUPS]);
     const items = [real(planned(GROUPS, AFTER))];
     const t = evidencePackText.en.page;
-    expect(page(packed([plan], items, {}, [])).body.textContent).toContain(t.planChanged);
+    const forged = packed([plan], [...items, real(planned(RELATED, AFTER))], {}, []);
+    expect(page(forged).body.textContent).toContain(t.planChanged);
+    // No part of the pack calls a result anything on its word.
+    expect(page(forged).body.textContent).toContain(t.planState.broken);
+    for (const state of [t.planState.planned, t.planState.exploratory]) expect(page(forged).body.textContent).not.toContain(state);
+    expect(file(forged, "results.csv")).toContain("broken");
+    for (const { name, text } of forged) if (!name.startsWith("plans/")) expect(text, name).not.toMatch(/\bplanned\b|\bexploratory\b/);
     expect(page(packed([{ ...plan, text: '{"v":9}' }], items)).body.textContent).toContain(t.planUnread(1));
+    // A result stays with the plan that is as it was locked, and the table does not name that one as the changed one.
+    const other = await locked([RELATED], { at: "2026-12-27T10:00:00.500Z" });
+    const beside = packed([plan, { ...other, text: `${other.text} ` }], [real(planned({ ...GROUPS, robust: true }, AFTER))], {}, [plan.id]);
+    expect(page(beside).querySelector("#p1")!.textContent).not.toContain(t.noCame);
+    expect(JSON.parse(file(beside, "results/01/settings.json")).plan).toEqual({ state: "broken", number: null, differences: [] });
+    const lost = page(packed([{ ...plan, text: "{" }], items, {}, [])).body.textContent;
+    expect(lost).toContain(t.planLost(1));
+    expect(lost).not.toContain(t.planUnread(1));
     const old = packFiles(ask(items, { chapter: null, plans: { plans: [], old: true, standing: (item) => standingOf(item, [], true), same: new Set() } }));
     expect(page(old).body.textContent).toContain(t.planOld);
     expect(file(old, "results.csv")).toContain("unknown");
@@ -552,8 +566,8 @@ describe("the methods of the written research plan in a pack of evidence", () =>
 
 describe("the part of the assistant in a pack of evidence", () => {
   const by = { service: "openai" as const, model: "zeta-9", at: "2026-12-27T09:30:00.000Z" };
-  const packed = (plans: PlanRecord[], items: AnalysisItem[], locale: "en" | "ar" = "en", old = false) =>
-    packFiles(ask(items, { locale, chapter: null, plans: { plans, old, standing: (i) => standingOf(i, plans, false), same: new Set(plans.map((p) => p.id)) } }));
+  const packed = (plans: PlanRecord[], items: AnalysisItem[], locale: "en" | "ar" = "en", old = false, same = plans.map((p) => p.id)) =>
+    packFiles(ask(items, { locale, chapter: null, plans: { plans, old, standing: (i) => standingOf(i, plans, false), same: new Set(same) } }));
   const plain = { aiDraft: null, earlier: [] };
 
   it("is told with the service and the model, for each plan and each draft, and never as an author", async () => {
@@ -588,6 +602,12 @@ describe("the part of the assistant in a pack of evidence", () => {
         }
       }
       expect(page(packed([], [known], locale)).body.textContent).not.toContain(t.assistantUnknown);
+      // Somebody can have taken the assistant out of a plan.
+      const taken = await locked([GROUPS]);
+      expect(page(packed([taken], [item("correlation", plain)], locale)).body.textContent).toContain(t.assistantNone);
+      const text = page(packed([taken], [item("correlation", plain)], locale, false, [])).body.textContent;
+      expect(text).toContain(t.assistantUnknown);
+      expect(text).not.toContain(t.assistantNone);
     }
   });
 
