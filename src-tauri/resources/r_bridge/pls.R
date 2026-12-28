@@ -62,12 +62,13 @@ pls_routes <- function(m) {
 }
 
 # Outer weights from the correlations of the items. NULL when the sample has no solution. This runs
-# for every bootstrap sample, so each round multiplies by the correlations only once.
-pls_weights <- function(R, m, seen = NULL) {
+# for every bootstrap sample, so each round multiplies by the correlations only once. The first round begins with
+# `start`: every item counts the same, with its side where these are known.
+pls_weights <- function(R, m, seen = NULL, start = m$member) {
   tryCatch({
     inverse <- lapply(m$items[m$formative], function(b) chol2inv(chol(R[b, b, drop = FALSE])))
     p <- nrow(R)
-    W <- m$member
+    W <- start
     RW <- R %*% W
     size <- rep(sqrt(colSums(W * RW)), each = p)
     W <- W / size
@@ -108,13 +109,55 @@ pls_rounds <- function(R, m) {
   rounds
 }
 
-# Everything that follows from the correlations of the items. `like` gives the weights of the
-# whole sample: the sign of a construct is arbitrary, so each sample is turned to agree with it.
-pls_solve <- function(R, m, like = NULL) {
-  W <- pls_weights(R, m)
+# The side of each item, 1 or -1: whether it goes along with its axis or against it. The sign of an axis is arbitrary, and
+# every sample of the bootstrap has to settle it again. Samples turned to agree with the weights of the whole file keep an
+# arrow on one side of zero. PLS chooses these weights so that the axes go together well, and where two axes do not, they
+# are chance. So the error came out too small, and with weak items 14 of 100 arrows that are not there were called clear
+# instead of 10 (docs/plans/2026-12-25-pls-sem.md). Now no sample is turned. Each begins with an axis in which every item
+# counts the same, on its own side, and is left as it comes. Without the sides, items asked the other way round would cancel
+# out in this first step, and the sign would be a matter of luck.
+# An item starts on the side of its loading in the whole file `s`, and changes over when the other items of its axis
+# contradict it. The sides of the loadings stay where the items cannot settle it: two items cannot outvote each other, items
+# that make up their axis need not go together, and where the turned loadings nearly cancel out, the items fall into parts.
+pls_sides <- function(R, m, s) {
+  settled <- by_loads <- m$member
+  for (l in m$lv) {
+    b <- m$items[[l]]
+    loads <- s$L[b, l]
+    own <- ifelse(loads < -1e-8, -1, 1)
+    by_loads[b, l] <- own
+    if (length(b) > 2L && !l %in% m$formative) {
+      others <- R[b, b]
+      diag(others) <- 0
+      repeat {
+        support <- own * drop(others %*% own)
+        if (min(support) > -1e-8) break
+        worst <- which.min(support)
+        own[[worst]] <- -own[[worst]]
+      }
+      if (abs(sum(own * loads)) < sum(abs(loads)) / 4) own <- by_loads[b, l]
+    }
+    settled[b, l] <- own
+  }
+  # A sample has to be able to find what the whole file found. So the whole file is solved again from these sides. Where that
+  # ends in another solution, the samples begin on the sides of the loadings, or else as the whole file did.
+  for (sides in list(settled, by_loads, m$member)) {
+    W <- pls_weights(R, m, start = sides)
+    if (is.null(W)) next
+    turn <- rep(ifelse(colSums(W * s$L) < 0, -1, 1), each = nrow(W))
+    if (max(abs(W * turn - s$W)) < 1e-4) break
+  }
+  sides * turn
+}
+
+# Everything that follows from the correlations of the items. The sign of each axis: for a sample, `sides` of the whole
+# file say where it begins. For a part of the people that is only described, `like` gives the weights of the whole file, and
+# each axis is turned to agree with them. The whole file has neither: the loadings of each axis add up to more than zero.
+pls_solve <- function(R, m, like = NULL, sides = NULL) {
+  W <- pls_weights(R, m, start = if (is.null(sides)) m$member else sides)
   if (is.null(W)) return(NULL)
   RW <- R %*% W
-  signs <- if (is.null(like)) colSums(RW * m$member) else colSums(RW * like)
+  signs <- if (!is.null(sides)) rep(1, ncol(W)) else colSums(RW * if (is.null(like)) m$member else like)
   turn <- rep(ifelse(signs < 0, -1, 1), each = nrow(W))
   W <- W * turn
   L <- RW * turn
@@ -229,6 +272,7 @@ pls <- function(data) {
   check_made_up(R, m, n)
   s <- pls_solve(R, m)
   if (is.null(s)) fail("no_solution")
+  s$sides <- pls_sides(R, m, s)
   moderated <- pls_moderations(m)
   if (!is.null(moderated)) {
     if (n <= max(colSums(m$P) + tabulate(moderated[, 3L], length(m$lv))) + 1L) fail("too_few_rows")
@@ -305,8 +349,7 @@ pls <- function(data) {
       if (is.null(raised)) return(list(drawn = drawn))
       S <- raised$R
     }
-    # The first step gave the weights of `s`, so the signs agree with it.
-    b <- pls_solve(S, m, s$W)
+    b <- pls_solve(S, m, sides = s$sides)
     if (is.null(b)) return(list(drawn = drawn))
     turned <- NULL
     if (!is.null(moderated)) {

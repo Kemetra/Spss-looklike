@@ -24,8 +24,8 @@ mod_everybody <- function(d) { Z <- unit(d); e <- lohmoeller(Z); e$places <- lap
 
 # Every sample repeats both steps. The places on the moderator stay those of everybody.
 mod_samples <- function(all) {
-  same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(all$n, all$n, TRUE))
-  B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- all$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); f <- lohmoeller(unit(X), all$e$w, 1e-9); if (is.null(f)) return(NULL); f$places <- all$e$places; mod_numbers(NULL, f, TRUE) }, mc.cores = 2))
+  same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(all$n, all$n, TRUE)); sides <- pls_sides(all$Z, all$e)
+  B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- all$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); f <- lohmoeller(unit(X), NULL, 1e-9, sides = sides); if (is.null(f)) return(NULL); f$places <- all$e$places; mod_numbers(NULL, f, TRUE) }, mc.cores = 2))
   for (k in setdiff(colnames(B), "pls_r2/Y/r2")) {
     at <- strsplit(k, "/")[[1]]; sample_facts("plsmb", at[1], at[2], all$x[[k]], B[, k], !at[1] %in% c("pls_indirect", "pls_total"), FALSE)
     if (at[1] == "pls_moderation") sample_facts("plsmb", "pls_moderation_boot", at[2], all$x[[k]], B[, k], FALSE)

@@ -1088,24 +1088,20 @@
   ],
   "highb": [
    {
-    "files": ["1", "17"],
-    "numbers": {"number": 494, "error": 66, "interval": 132, "p": 38, "by chance": 2}
+    "files": ["1", "33"],
+    "numbers": {"number": 492, "error": 66, "interval": 132, "p": 38, "by chance": 4}
    },
    {
     "files": ["9"],
-    "numbers": {"number": 489, "error": 66, "interval": 132, "p": 38, "by chance": 7}
+    "numbers": {"number": 496, "error": 66, "interval": 132, "p": 38}
+   },
+   {
+    "files": ["17", "25"],
+    "numbers": {"number": 494, "error": 66, "interval": 132, "p": 38, "by chance": 2}
    },
    {
     "files": ["20"],
     "numbers": {"number": 512, "error": 74, "interval": 148, "p": 40, "by chance": 4}
-   },
-   {
-    "files": ["25"],
-    "numbers": {"number": 496, "error": 66, "interval": 132, "p": 38}
-   },
-   {
-    "files": ["33"],
-    "numbers": {"number": 492, "error": 66, "interval": 132, "p": 38, "by chance": 4}
    }
   ],
   "icc": [
@@ -2227,12 +2223,12 @@
   "plsb": [
    {
     "files": ["1"],
-    "numbers": {"error": 88, "interval": 176, "number": 739, "p": 50, "by chance": 2},
+    "numbers": {"error": 88, "interval": 176, "number": 733, "p": 50, "by chance": 8},
     "none": ["pls_fit_boot@d_g/estimated/boot_mean", "pls_fit_boot@d_g/estimated_factors/boot_mean", "pls_fit_boot@d_g/saturated/boot_mean", "pls_fit_boot@d_g/saturated_factors/boot_mean"]
    },
    {
     "files": ["9"],
-    "numbers": {"error": 88, "interval": 176, "number": 736, "p": 50, "by chance": 9}
+    "numbers": {"error": 88, "interval": 176, "number": 743, "p": 50, "by chance": 2}
    },
    {
     "files": ["17"],
@@ -2244,7 +2240,7 @@
    },
    {
     "files": ["25"],
-    "numbers": {"error": 88, "interval": 176, "number": 733, "p": 50, "by chance": 4},
+    "numbers": {"error": 88, "interval": 176, "number": 735, "p": 50, "by chance": 2},
     "none": ["pls_fit_boot@d_g/estimated/boot_mean", "pls_fit_boot@d_g/estimated/high_99", "pls_fit_boot@d_g/estimated_factors/boot_mean", "pls_fit_boot@d_g/estimated_factors/high_99", "pls_fit_boot@d_g/saturated/boot_mean", "pls_fit_boot@d_g/saturated/high_99", "pls_fit_boot@d_g/saturated_factors/boot_mean", "pls_fit_boot@d_g/saturated_factors/high_99"]
    },
    {

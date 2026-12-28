@@ -28,10 +28,10 @@ high_all <- function(d) {
 
 # Every sample repeats both steps.
 high_samples <- function(e) {
-  same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(e$n, e$n, TRUE)); Z1 <- e$one$Z
+  same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(e$n, e$n, TRUE)); Z1 <- e$one$Z; first_sides <- with_model(HIGH_FIRST, pls_sides(Z1, e$one$s)); next_sides <- with_model(HIGH_NEXT, pls_sides(e$two$Z, e$two$s))
   both <- function(r) {
-    X <- Z1[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); one <- with_model(HIGH_FIRST, lohmoeller(Z, e$one$s$w, 1e-9)); if (is.null(one)) return(NULL)
-    Z2 <- unit(cbind(Z, one$S[, HIGH_INNER])[, unlist(HIGH_NEXT$blocks)]); two <- with_model(HIGH_NEXT, lohmoeller(Z2, e$two$s$w, 1e-9)); if (is.null(two)) return(NULL)
+    X <- Z1[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); one <- with_model(HIGH_FIRST, lohmoeller(Z, NULL, 1e-9, sides = first_sides)); if (is.null(one)) return(NULL)
+    Z2 <- unit(cbind(Z, one$S[, HIGH_INNER])[, unlist(HIGH_NEXT$blocks)]); two <- with_model(HIGH_NEXT, lohmoeller(Z2, NULL, 1e-9, sides = next_sides)); if (is.null(two)) return(NULL)
     c(with_model(HIGH_FIRST, pls_numbers(Z, one)), with_model(HIGH_NEXT, pls_numbers(Z2, two)))
   }
   B <- do.call(rbind, parallel::mclapply(rows, both, mc.cores = 2)); first <- seq_along(e$one$x)

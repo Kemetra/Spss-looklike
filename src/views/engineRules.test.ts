@@ -18,7 +18,7 @@ describe("the rules of the calculation", () => {
     expect([2, 5, 9, 10].map((n) => canDiffer(by("sem", n)))).toEqual([true, true, true, false]);
     expect([3, 4, 9].map((n) => canDiffer(by("steadiness", n)))).toEqual([true, false, false]);
     expect([3, 4].map((n) => canDiffer(by("profiles", n)))).toEqual([true, false]);
-    expect([8, 9].map((n) => canDiffer(by("pls", n)))).toEqual([true, false]);
+    expect([9, 10, 11].map((n) => canDiffer(by("pls", n)))).toEqual([true, true, false]);
     expect(canDiffer(by("regression", 2))).toBe(false);
     expect(canDiffer(by("published"))).toBe(false);
     // What a newer version calculated is not old.

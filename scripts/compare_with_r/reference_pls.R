@@ -22,11 +22,26 @@ pls_wide <- function() names(Filter(function(b) length(b) > 1, PLS$blocks))
 pls_measured <- function() intersect(pls_reflective(), pls_wide())
 pls_pairs <- function(axes) if (length(axes) > 1) combn(axes, 2, simplify = FALSE)
 
-# Lohmoeller (1989), path weighting. `like` holds weights that decide the arbitrary sign of each axis.
-lohmoeller <- function(Z, like = NULL, stop_at = 1e-11, seen = function(w) NULL) {
+# Which way each item runs with its axis, 1 or -1, from the whole file `s`: the side of the loading, but an item that goes
+# against the sum of the others changes over, the worst one first. The loadings decide alone where the axis has two items or is
+# made up by its items, and where less than five eighths of them (by size) would stand on the sides that were found. The whole
+# file has to come out the same from these sides.
+pls_sides <- function(Z, s) {
+  load <- lapply(setNames(nm = names(PLS$blocks)), function(l) drop(cor(Z[, PLS$blocks[[l]], drop = FALSE], s$S[, l]))); start <- lapply(load, function(x) ifelse(x < -1e-8, -1, 1))
+  found <- lapply(setNames(nm = names(PLS$blocks)), function(l) {
+    X <- Z[, PLS$blocks[[l]], drop = FALSE]; way <- start[[l]]; if (ncol(X) < 3 || l %in% PLS$formative) return(way)
+    repeat { Y <- sweep(X, 2, way, "*"); against <- diag(cov(Y, rowSums(Y) - Y)); if (all(against > -1e-8)) break; at <- order(against)[1]; way[at] <- -way[at] }
+    here <- sum(abs(load[[l]])[way * load[[l]] > 0]) / sum(abs(load[[l]])); if (max(here, 1 - here) < .625) start[[l]] else way
+  })
+  for (way in list(found, start, lapply(start, function(x) x^2))) { again <- lohmoeller(Z, sides = way); if (is.null(again)) next; same <- diag(cor(again$S, s$S)); if (all(abs(same) > 1 - 1e-8)) break }
+  Map(`*`, way, sign(same))
+}
+# Lohmoeller (1989), path weighting. The sign of an axis is arbitrary. Every sample begins with the items on their `sides` and is
+# left as it comes. A part of the people that is only described is turned to agree with the weights of the whole file (`like`).
+lohmoeller <- function(Z, like = NULL, stop_at = 1e-11, seen = function(w) NULL, sides = NULL) {
   axes <- names(PLS$blocks); n1 <- nrow(Z) - 1
   score <- function(w) { S <- vapply(axes, function(l) drop(Z[, PLS$blocks[[l]], drop = FALSE] %*% w[[l]]), numeric(nrow(Z))); s <- sqrt(colSums(S^2) / n1); list(S = sweep(S, 2, s, "/"), w = Map(`/`, w, s)) }
-  now <- score(lapply(PLS$blocks, function(b) rep(1, length(b)))); seen(now$w)
+  now <- score(if (is.null(sides)) lapply(PLS$blocks, function(b) rep(1, length(b))) else sides); seen(now$w)
   for (round in 1:2000) {
     S <- now$S; inner <- S * 0
     for (l in names(PLS$causes)) {
@@ -39,6 +54,7 @@ lohmoeller <- function(Z, like = NULL, stop_at = 1e-11, seen = function(w) NULL)
     if (!is.finite(gap)) return(NULL)
     if (gap < stop_at) break
   }
+  if (!is.null(sides)) return(now)
   turn <- vapply(axes, function(l) { X <- Z[, PLS$blocks[[l]], drop = FALSE]; sign(if (is.null(like)) sum(crossprod(X, now$S[, l])) else sum(now$S[, l] * X %*% like[[l]])) }, 0)
   list(S = sweep(now$S, 2, turn, "*"), w = Map(`*`, now$w, turn))
 }
@@ -69,10 +85,13 @@ pls_numbers <- function(Z, s) {
   unlist(out)
 }
 
-pls_everybody <- function(d) {
+by_plspm <- function(d, ...) {
   # plspm wants every axis after its causes.
   axes <- c(setdiff(names(PLS$blocks), names(PLS$causes)), names(PLS$causes)); inner <- t(vapply(axes, function(l) as.numeric(axes %in% PLS$causes[[l]]), numeric(length(axes)))); colnames(inner) <- axes
-  m <- suppressWarnings(plspm::plspm(d, inner, unname(PLS$blocks[axes]), modes = ifelse(axes %in% PLS$formative, "B", "A"), scheme = "path", tol = 1e-20, maxiter = 2000))
+  suppressWarnings(plspm::plspm(d, inner, unname(PLS$blocks[axes]), modes = ifelse(axes %in% PLS$formative, "B", "A"), scheme = "path", ...))
+}
+pls_everybody <- function(d) {
+  m <- by_plspm(d, tol = 1e-20, maxiter = 2000); axes <- colnames(m$scores)
   Z <- unit(d); s <- lohmoeller(Z); x <- pls_numbers(Z, s)
   of <- function(column) setNames(m$outer_model[[column]], as.character(m$outer_model$name))
   turned <- sign(diag(cor(as.matrix(m$scores), s$S[, axes])))[match(as.character(m$outer_model$block), axes)]
@@ -159,9 +178,23 @@ bars <- function(case, table, row, x) {
   if (diff(range(x)) < 1e-10) return(); edges <- seq(min(x), max(x), length.out = 25); high <- hist(x, edges, right = FALSE, plot = FALSE)$counts; put(case, table, row, start = edges[1], step = edges[2] - edges[1])
   near <- c(0, vapply(edges[2:24], function(e) sum(abs(x - e) < 1e-6 * diff(range(x))), 0), 0); for (i in 1:24) add(case, paste(table, row, paste0("bar", i), sep = "/"), high[i], within = if (near[i] + near[i + 1]) near[i] + near[i + 1] else NA)
 }
+# plspm has a rule of its own for the sign of an axis: most of its loadings are positive. Where all of them have one sign in the
+# sample, and in the whole file, both rules nearly always end there. So both have to find the same arrows in every sample, and
+# with the same signs in all but one of 100 where that holds for both axes. A rule that leaves an axis upside down in some
+# samples, as the app and this file had before ENGINE 11, does not pass.
+pls_signs_by_plspm <- function(e, rows, sides) {
+  gaps <- do.call(rbind, parallel::mclapply(rows, function(r) {
+    X <- e$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); s <- lohmoeller(Z, NULL, 1e-9, sides = sides); if (is.null(s)) return(NULL)
+    m <- NULL; capture.output(m <- tryCatch(by_plspm(as.data.frame(Z), tol = 1e-9, maxiter = 2000), error = function(e) NULL)); if (is.null(m)) return(NULL)
+    x <- pls_numbers(Z, s); agreed <- vapply(names(PLS$blocks), function(l) { a <- x[paste("loadings", PLS$blocks[[l]])]; all(e$x[names(a)] > 0) && (all(a > 0) || all(a < 0)) }, NA)
+    t(vapply(strsplit(pls_arrows(), "|", fixed = TRUE), function(p) { a <- x[[paste0("paths ", p[1], "|", p[2])]]; b <- m$path_coefs[p[2], p[1]]; c(abs(abs(a) - abs(b)), if (all(agreed[p]) && abs(a) > 1e-3) a * b < 0 else NA) }, c(0, 0)))
+  }, mc.cores = 2))
+  if (NROW(gaps) < length(rows) || max(gaps[, 1]) > 1e-3) stop("plspm finds other arrows in the samples, by up to ", signif(max(gaps[, 1]), 3))
+  if (mean(gaps[, 2], na.rm = TRUE) > .01) stop("plspm finds the other sign in ", signif(100 * mean(gaps[, 2], na.rm = TRUE), 3), " of 100 arrows")
+}
 pls_samples <- function(e) {
-  same_draws(20251225); n <- e$n; rows <- lapply(1:5000, function(i) sample.int(n, n, TRUE))
-  B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- e$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); s <- lohmoeller(Z, e$s$w, 1e-9); if (!is.null(s)) pls_numbers(Z, s) }, mc.cores = 2))
+  same_draws(20251225); n <- e$n; rows <- lapply(1:5000, function(i) sample.int(n, n, TRUE)); sides <- pls_sides(e$Z, e$s); pls_signs_by_plspm(e, rows[1:500], sides)
+  B <- do.call(rbind, parallel::mclapply(rows, function(r) { X <- e$Z[r, ]; if (any(apply(X, 2, sd) < 1e-8)) return(NULL); Z <- unit(X); s <- lohmoeller(Z, NULL, 1e-9, sides = sides); if (!is.null(s)) pls_numbers(Z, s) }, mc.cores = 2))
   pls_intervals(e, B); pls_fit_samples(e, rows)
 }
 # Every number with the samples behind it. B has a row for each sample and the names of pls_numbers().
