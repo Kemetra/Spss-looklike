@@ -202,8 +202,8 @@ export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null;
                   </label>
                 ))}
                 {picked.layout !== "lines" && tables.length > 1 && (
-                  <label>
-                    {t.which}
+                  <label className="da-field">
+                    <span>{t.which}</span>
                     <select className="select" value={picked.table} onChange={(e) => arrangeAs(picked.layout, e.target.value)}>
                       {tables.map((x) => <NameOption key={x.key} value={x.key}>{x.title}</NameOption>)}
                     </select>
