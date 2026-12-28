@@ -161,6 +161,19 @@ describe("the questions of a committee", () => {
     expect(vivaQuestions(items, null, "en").some((q) => q.id.startsWith("wide:"))).toBe(false);
   });
 
+  it("do not ask what is behind a result that the study did not find", () => {
+    const cover = (text: string, id: string, locale: "ar" | "en") => {
+      const lines = ["Discussion", text].map((t, i) => ({ text: t, level: i ? null : 1, bold: false, table: false }));
+      return vivaQuestions([item(id)], null, locale, wideClaimsIn(lines, null, [item(id)])).find((q) => q.id.startsWith("wide:cause"))!.cover;
+    };
+    const weak = cover("Interaction leads to satisfaction.", "mediation", "en");
+    expect(weak[0]).toBe("That the result does not give enough evidence about “Mean interaction” and “Mean satisfaction”, so there is nothing yet whose cause could be asked for.");
+    expect(weak.join(" ")).not.toContain("is related to");
+    expect(cover("Interaction leads to satisfaction.", "mediation", "ar").join(" ")).not.toContain("يرتبط");
+    expect(cover("Interaction leads to satisfaction.", "importance", "en")[0]).toMatch(/several columns together and has no test of “Mean \w+” and “Mean \w+” alone/);
+    expect(cover("Ease leads to satisfaction.", "mediation", "en").join(" ")).toContain("is related to");
+  });
+
   it("have nothing to ask without an analysis", () => {
     expect(vivaQuestions([], null, "en")).toEqual([]);
   });

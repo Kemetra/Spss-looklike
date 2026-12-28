@@ -7,7 +7,8 @@ import { findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import { itemsIn, NO_WORDS } from "./thesisWords";
-import { wideClaimsIn, type WideClaim } from "./wideClaims";
+import { readSentences } from "./thesisSentences";
+import { trialIn, wideClaimsIn, type WideClaim } from "./wideClaims";
 
 /** Real results of the app on made-up answers. An Arabic file has Arabic names for its columns. */
 const NAMES = { "Mean ease": "سهولة الاستخدام", "Mean interaction": "التفاعل", "Mean satisfaction": "الرضا عن الموقع", Gender: "النوع", "Study year": "السنة الدراسية", Teaching: "طريقة التدريس", After: "التحصيل البعدي", Before: "التحصيل القبلي", New: "جديدة", Usual: "معتادة" };
@@ -106,7 +107,16 @@ describe("a cause", () => {
     ["regression", "Ease was related to satisfaction, which leads to loyalty."],
     ["regression", "The link of ease with satisfaction led to the conclusion that ease matters."],
     ["regression", "Adding ease to the model led to a better prediction of satisfaction."],
-    ["correlation", "What causes satisfaction is still open, and ease is one candidate."],
+    ["regression", "Mean ease doesn't cause higher Mean satisfaction."],
+    ["regression", "Ease never causes satisfaction by itself."],
+    ["regression", "One explanation is that ease leads to more satisfaction."],
+    ["regression", "The students told us that ease led to their satisfaction."],
+    ["regression", "ومن التفسيرات الممكنة أن سهولة الاستخدام تؤدي إلى ارتفاع الرضا عن الموقع."],
+    ["regression", "وأكد العتيبي في دراسته أن سهولة الاستخدام تؤدي إلى ارتفاع الرضا عن الموقع."],
+    ["regression", "ارتفع الرضا عن الموقع لدى طلاب السنة الأولى، ويعود ذلك إلى أن سهولة الاستخدام أعلى لديهم."],
+    ["regression", "The answers on ease led to the conclusion that satisfaction is high."],
+    ["regression", "أدت إجابات سهولة الاستخدام إلى استنتاج أن الرضا عن الموقع مرتفع."],
+    ["regression", "What causes satisfaction is still open, and ease is one candidate."],
     ["regression", "أدت إضافة سهولة الاستخدام إلى النموذج إلى تحسن التنبؤ بالرضا عن الموقع."],
     // About how the work was done.
     ["regression", "Ease was included because of its relation with satisfaction."],
@@ -261,10 +271,17 @@ describe("a cause", () => {
     const clear = (sentence: string, id: string) => claims(sentence, [id]).map((c) => c.kind === "cause" && c.clear);
     expect(clear("Gender causes differences in satisfaction.", "welch")).toEqual([false]);
     expect(clear("Mean ease causes higher Mean satisfaction.", "regression")).toEqual([true]);
-    // A whole route that is not clear says nothing about each of its steps.
-    const route = findingsOf((sample as unknown as Record<string, DataAnalysisResult>).route_contrasts, "en").find((f) => f.key === "indirect:V17|V2|V19");
+    // A whole route that is not clear says nothing about each of its steps: their own p stands in the tables.
+    const route = findingsOf((sample as unknown as Record<string, DataAnalysisResult>).mediation, "en").find((f) => f.key === "indirect:V17|V18|V19");
     expect(route?.clear).toBe(false);
-    expect(clear("Ease leads to a higher age.", "route_contrasts")).toEqual([true]);
+    expect(clear("Ease leads to more interaction.", "mediation")).toEqual([true]);
+    expect(clear("Interaction leads to satisfaction.", "mediation")).toEqual([false]);
+    expect(clear("Interaction leads to satisfaction.", "pls")).toEqual([false]);
+    // The shares of several factors come without a test of each.
+    expect(clear("Interaction leads to satisfaction.", "importance")).toEqual([null]);
+    // A clear correlation says more than a model in which the same factor counts for little.
+    expect(claims("Mean interaction causes higher Mean satisfaction.", ["regression", "kendall"]).map((c) => [c.item.id, c.kind === "cause" && c.clear])).toEqual([["kendall", true]]);
+    expect(claims("Mean interaction causes higher Mean satisfaction.", ["correlations", "kendall"]).map((c) => [c.item.id, c.kind === "cause" && c.clear])).toEqual([["kendall", true]]);
   });
 
   it("does not call a column by a word that stands in every thesis", () => {
@@ -277,6 +294,246 @@ describe("a cause", () => {
 
   it("stays a relationship beside a correlation, whatever the method says about groups", () => {
     expect(kinds(claims("Mean ease causes higher Mean satisfaction.", ["correlation"], "Students were randomly assigned to two groups."))).toEqual(["relation"]);
+  });
+});
+
+describe("chance and the groups", () => {
+  const trial = (text: string, part: "method" | "discussion") => {
+    const [method, discussion] = HEADINGS[localeOf(text)];
+    return trialIn(readSentences([heading(part === "method" ? method : discussion), paragraph(text)]));
+  };
+  it.each([
+    "60 students were selected and randomly assigned to two groups.",
+    "The sample was randomly assigned to two groups.",
+    "Participants were selected from two schools and randomly assigned to one of two conditions.",
+    "Forty students were chosen from the first year and then randomly divided into two groups.",
+    "قُسم أفراد العينة بالطريقة العشوائية إلى مجموعتين.",
+    "وُزعت العينة بصورة عشوائية على مجموعتين.",
+    "The sample was randomly divided into an experimental and a control group.",
+    "تم تقسيم العينة بطريقة عشوائية إلى مجموعتين تجريبية وضابطة.",
+    "تم توزيع أفراد العينة بالطريقة العشوائية البسيطة إلى مجموعتين تجريبية وضابطة.",
+    "تم اختيار 60 طالبًا وتوزيعهم عشوائيًا على مجموعتين.",
+    "اختيرت شعبتان وعُينت إحداهما عشوائيًا مجموعة تجريبية.",
+    "Participants were randomly allocated to an intervention group and a control group.",
+    "We randomly assigned the 80 nurses to training or to a waiting list.",
+    "The researcher randomly divided the students into two groups of 30.",
+    "Half of the students were randomly assigned to the new method, and the other half to the usual method.",
+    "Students who completed the pretest were randomly assigned to one of the two groups.",
+    "Students who completed the questionnaire were randomly assigned to two groups.",
+    "After the pretest, the children were assigned to the groups by drawing lots.",
+    "The two classes were assigned to the conditions by tossing a coin.",
+    "The two classes were randomly assigned to the experimental and the control condition.",
+    "One class was randomly chosen as the experimental group and the other as the control group.",
+    "Classes were randomly assigned to the new or the usual teaching.",
+    "Patients were randomized to one of two treatments.",
+    "Patients were randomised into two arms using a computer-generated list.",
+    "The participants were divided into two equal groups using random numbers.",
+    "The participants were split at random into two groups.",
+    "Allocation to the groups was random.",
+    "Assignment to the groups was random.",
+    "The assignment of students to groups was done randomly.",
+    "The design was a pretest-posttest design with random assignment to groups.",
+    "A pretest-posttest control group design with random assignment was used.",
+    "This study used a true experimental design with random assignment of students to two groups.",
+    "The study was a randomised controlled trial with two arms.",
+    "A randomized experiment was conducted with 60 students.",
+    "The students were placed randomly into the two groups.",
+    "Each participant was assigned by chance to one of the two methods.",
+    "Lots were drawn to decide which class was the control group.",
+    "A computer assigned each participant to one of the two conditions at random.",
+    "Following Campbell (1963), students were randomly assigned to two groups.",
+    "Students were matched on the pretest and then randomly assigned to the groups.",
+    "Of the 70 students who agreed to take part, 35 were randomly assigned to each group.",
+    "The groups were randomly formed.",
+    "Participants were not told that they had been randomly assigned to groups.",
+    "Because the classes could not be split, whole classes were randomly assigned to the two methods.",
+    "No differences existed at the start, as the students had been randomly assigned to the groups.",
+    "Random allocation was used to place students in the two groups.",
+    "Randomization was carried out by a colleague who did not know the students.",
+    "تم توزيع الطلاب عشوائيًا على المجموعتين التجريبية والضابطة.",
+    "قام الباحث بتوزيع أفراد العينة عشوائيًا إلى مجموعتين متساويتين.",
+    "قامت الباحثة بتقسيم الطالبات إلى مجموعتين بشكل عشوائي.",
+    "وقد وُزع المشاركون بطريقة عشوائية على مجموعتي الدراسة.",
+    "جرى توزيع المرضى على المجموعتين باستخدام القرعة.",
+    "عُينت إحدى الشعبتين بالقرعة مجموعة تجريبية والأخرى مجموعة ضابطة.",
+    "تم تعيين الشعبة الأولى عشوائيًا كمجموعة تجريبية والثانية كمجموعة ضابطة.",
+    "تم التعيين العشوائي للطلاب على المجموعتين.",
+    "اعتمدت الدراسة على التوزيع العشوائي للطلاب على مجموعتين.",
+    "استُخدم التصميم التجريبي ذو المجموعتين مع التوزيع العشوائي.",
+    "تكونت العينة من 60 طالبًا وزعوا عشوائيًا على مجموعتين.",
+    "تكونت عينة الدراسة من 60 طالبًا تم تقسيمهم عشوائيًا إلى مجموعتين.",
+    "اختيرت العينة قصديًا ثم وُزعت عشوائيًا على مجموعتين تجريبية وضابطة.",
+    "اختيرت مدرستان، ووُزعت الفصول فيهما عشوائيًا على طريقتي التدريس.",
+    "وبطريقة عشوائية تم تقسيم الطلاب إلى مجموعتين.",
+    "أُجريت القرعة لتحديد المجموعة التجريبية والمجموعة الضابطة.",
+    "وتم اختيار إحدى الشعبتين عشوائيًا لتكون المجموعة التجريبية والأخرى المجموعة الضابطة.",
+    "خُصص كل طالب عشوائيًا لإحدى المجموعتين.",
+    "هذه تجربة عشوائية محكمة شارك فيها 80 مريضًا.",
+    "ونظرًا للتوزيع العشوائي للطلاب على المجموعتين كانت المجموعتان متكافئتين.",
+    "وزع الباحث الطلبة على المجموعتين عشوائيا وفقا لكامبل (1963).",
+    "تعذر تقسيم الفصول، فوُزعت الفصول كاملة عشوائيًا على الطريقتين.",
+    "Students were randomly assigned.",
+    "Pairs of students were formed by their pretest, and one of each pair was randomly assigned to the new method.",
+    "Teachers were randomly assigned to use the site or not.",
+    "Using a random number table, the students were assigned to either the control or the experimental group.",
+    "The experimental and control groups were determined by drawing lots.",
+    "Group membership was decided by the toss of a coin.",
+    "Students were randomly placed in a class that used the site or in a class that did not.",
+    "This was a true experiment with random assignment to conditions.",
+    "حُددت المجموعة التجريبية والمجموعة الضابطة بالقرعة.",
+    "استخدم الباحث طريقة القرعة في توزيع الطلاب على المجموعتين.",
+    "تم توزيع الطلاب الذين اختيروا من المدرسة على مجموعتين عشوائيًا.",
+  ])("decided who came into which group: %s", (sentence) => {
+    expect(trial(sentence, "method")).toBe("random");
+  });
+
+  // One such sentence would otherwise silence every remark about a cause.
+  it.each([
+    "Students were divided into two groups by age, and the items were shown at random.",
+    "Experiments with random assignment are needed to show a cause.",
+    "In an earlier experiment, students were randomly assigned to two groups (Smith, 2019).",
+    "The residuals were randomly distributed around zero, so the method was suitable.",
+    "وتحتاج دراسة السبب إلى تجربة بتوزيع عشوائي.",
+    "يدل التوزيع العشوائي للبواقي على تحقق شرط الخطية.",
+    "The lack of random assignment is a limitation.",
+    "A causal claim requires random assignment to groups.",
+    "The data were randomly split into a training set and a test set.",
+    "قام سميث (2019) بتوزيع الطلاب عشوائيًا على مجموعتين.",
+    "وُزعت أداة الدراسة عشوائيًا على طلاب من أربع شعب.",
+    "A random sample of 120 students was drawn from the university.",
+    "Students were randomly selected from three schools.",
+    "120 students were chosen at random and divided into two groups by their gender.",
+    "The sample was randomly selected and then divided into groups by age.",
+    "The questionnaires were randomly distributed to the students of both groups.",
+    "We randomly distributed 150 questionnaires among the employees.",
+    "The items were presented in random order to each participant.",
+    "The items of the scale were randomly assigned to two forms.",
+    "Students were divided into three groups by their study year.",
+    "The missing values were randomly distributed over the groups.",
+    "Data were missing completely at random in both groups.",
+    "The sample was randomly split into two halves for exploratory and confirmatory factor analysis.",
+    "Students were not randomly assigned to the groups.",
+    "It was not possible to assign students to the groups at random.",
+    "The participants could not be randomly assigned to the groups.",
+    "Without random assignment, the groups may differ in other ways.",
+    "Because random assignment was not possible, the groups were compared at the start.",
+    "Random assignment would allow a stronger claim.",
+    "Only a study with random assignment can show a cause.",
+    "Only when people are randomly assigned to groups can a cause be shown.",
+    "If the students had been randomly assigned to groups, the result would say more.",
+    "Future studies should randomly assign students to the two methods.",
+    "In a true experiment, participants are randomly assigned to groups.",
+    "Previous studies in which students were randomly assigned to groups found larger effects.",
+    "Smith (2019) randomly assigned 60 students to two groups.",
+    "Randomised controlled trials are the best way to show a cause.",
+    "A randomised controlled trial is needed.",
+    "Studies with random assignment find similar effects.",
+    "A random intercept for each class was included in the model.",
+    "The groups were formed by the school, and the sample was random.",
+    "The random effects of the groups were estimated.",
+    "The students were assigned to classes by the school, and we drew a random sample of each class.",
+    "Teachers were not assigned at random to the schools.",
+    "The study used a quasi-experimental design without random assignment.",
+    "As nobody was assigned to groups by chance, the result shows no cause.",
+    "The seats in the lecture hall were assigned at random during the exam.",
+    "اختيرت عينة عشوائية من 120 طالبًا.",
+    "تم اختيار أفراد العينة بالطريقة العشوائية البسيطة من ثلاث كليات.",
+    "تم اختيار العينة عشوائيًا وتقسيمها إلى مجموعتين حسب النوع.",
+    "وُزعت الاستبانات عشوائيًا على أفراد العينة.",
+    "تم توزيع الاستبانة بطريقة عشوائية على الموظفين في المجموعتين.",
+    "وتم توزيع 150 استبانة عشوائيًا على العاملين.",
+    "اختير من كل قسم 20 طالبًا عشوائيًا.",
+    "قُسمت العينة العشوائية إلى مجموعتين حسب العمر.",
+    "لم يتم توزيع الطلاب عشوائيًا على المجموعتين.",
+    "تعذر توزيع الطلاب عشوائيًا على المجموعات لأن الفصول كانت قائمة.",
+    "ولا يمكن إثبات السبب دون توزيع عشوائي للأفراد على المجموعات.",
+    "إن غياب التوزيع العشوائي من حدود الدراسة.",
+    "وتوصي الدراسة بإجراء تجربة يوزع فيها الطلاب عشوائيًا على مجموعتين.",
+    "وينبغي في الدراسات القادمة توزيع الطلاب عشوائيًا على مجموعتين.",
+    "يتطلب إثبات السبب توزيع الأفراد عشوائيًا على مجموعتين.",
+    "لو وُزع الطلاب عشوائيًا على المجموعتين لكانت النتيجة أقوى.",
+    "في دراسة سابقة وُزع الطلاب عشوائيًا على مجموعتين.",
+    "توزعت البواقي عشوائيًا حول الصفر.",
+    "القيم المفقودة موزعة عشوائيًا بين المجموعات.",
+    "قُسمت العينة عشوائيًا إلى نصفين لإجراء التحليل العاملي الاستكشافي والتوكيدي.",
+    "استخدمت الدراسة المنهج شبه التجريبي لتعذر التوزيع العشوائي.",
+    "التجربة العشوائية هي أفضل طريقة لإثبات السبب.",
+    "وُزع الطلاب على المجموعات حسب درجاتهم، واختيرت من كل مجموعة عينة عشوائية.",
+    "عُرضت الأسئلة بترتيب عشوائي على المجموعتين.",
+    "Students were divided by gender, and the questionnaires were randomly distributed among them.",
+    "The students were divided into two groups by age, and a coin was used in the lesson.",
+    "تعذر تقسيم الفصول إلى مجموعات، ووُزعت الاستبانات عشوائيًا.",
+    "The teachers were made to choose a random page of the book for both groups.",
+    "وتوزع أفراد العينة على الكليات كما في الجدول، وسُحبت العينة عشوائيًا من المجموعات.",
+    "This study did not involve random assignment to groups, so a cause cannot be shown.",
+    "Two studies randomly assigned students to groups (Lee, 2020; Park, 2021).",
+    "The order of the two tests was randomized for each group.",
+    "The cases were randomly divided into two parts, and the model was fitted in each.",
+    "والتوزيع العشوائي شرط أساسي للحكم على السبب.",
+    "استخدم العتيبي (2020) التوزيع العشوائي للطلاب على مجموعتين.",
+  ])("did not decide who of this study came into which group: %s", (sentence) => {
+    expect(trial(sentence, "method")).not.toBe("random");
+    expect(trial(sentence, "discussion")).not.toBe("random");
+  });
+
+  it("is not asked about when the method already denies it", () => {
+    expect(trial("The study used an experimental design with a control group.", "method")).toBe("unclear");
+    expect(trial("The study used an experimental design with a control group. The students were not assigned to the groups at random.", "method")).toBe(null);
+  });
+
+  it("is not read out of a study that somebody else made", () => {
+    const cited = "Students were randomly assigned to two groups (Smith, 2019).";
+    expect(trial(cited, "method")).toBe("random");
+    expect(trial(cited, "discussion")).toBe(null);
+  });
+});
+
+describe("a cause beside a correlation alone", () => {
+  const workload = (locale: Locale) => {
+    const names = locale === "en" ? { "Mean ease": "Workload", "Mean satisfaction": "Job satisfaction", "Mean interaction": "Age" } : { "سهولة الاستخدام": "عبء العمل", "الرضا عن الموقع": "الرضا الوظيفي", التفاعل: "العمر" };
+    const one = item("correlation", locale);
+    return { ...one, result: JSON.parse(Object.entries(names).reduce((t, [a, b]) => t.split(JSON.stringify(a)).join(JSON.stringify(b)), JSON.stringify(one.result))) as DataAnalysisResult };
+  };
+  const beside = (sentence: string) => {
+    const locale = localeOf(sentence);
+    return kinds(wideClaimsIn([heading(HEADINGS[locale][1]), paragraph(sentence)], null, [workload(locale)]));
+  };
+  it.each([
+    "The influence of workload on job satisfaction goes beyond that of age.",
+    "Workload leads to a lower share of satisfied nurses, so job satisfaction falls.",
+    "Workload affects job satisfaction, and neither age nor experience changes this.",
+    "It would be a mistake to ignore that workload affects job satisfaction.",
+    "Several factors including workload affected job satisfaction in our analysis.",
+    "This study shows what affects job satisfaction: workload.",
+    "يؤثر عبء العمل في الرضا الوظيفي، ويتجاوز أثره أثر العمر.",
+    "ومن الخطأ إهمال ذلك، فعبء العمل يؤثر في الرضا الوظيفي.",
+    "نجحت الدراسة في إثبات أن عبء العمل يؤثر في الرضا الوظيفي.",
+    "Workload is what causes low job satisfaction.",
+    "It is fair to say that workload affects job satisfaction.",
+    "It is never too far to say it plainly: workload causes low job satisfaction.",
+    "Dropping staff leads to more workload in the model wards, and workload lowers job satisfaction.",
+    "The analysis including all wards shows that workload affects job satisfaction.",
+    "وتوصلت الدراسة إلى إثبات أن عبء العمل يؤدي إلى انخفاض الرضا الوظيفي، وهذا يتطلب خطة جديدة.",
+    "ويؤثر عبء العمل في الرضا الوظيفي حتى لو كان العمر متقاربًا.",
+    "ومن الخطأ القول إن العمر مهم، فعبء العمل هو ما يؤثر في الرضا الوظيفي.",
+    "Neither age nor experience matters, but workload affects job satisfaction.",
+    "It would be wrong to say that age matters; workload affects job satisfaction.",
+    "To say it in one line: workload causes low job satisfaction, and this goes beyond what we expected.",
+  ])("is still found: %s", (sentence) => {
+    expect(beside(sentence)).toEqual(["relation"]);
+  });
+  it.each([
+    "It would be wrong to say that workload causes low job satisfaction.",
+    "It is premature to conclude that workload affects job satisfaction.",
+    "To claim that workload causes low job satisfaction goes beyond these data.",
+    "Any claim that workload affects job satisfaction would need an experiment.",
+    "Neither workload nor age affects job satisfaction.",
+    "من الخطأ القول إن عبء العمل يؤثر في الرضا الوظيفي.",
+    "من غير الصحيح أن عبء العمل يؤثر في الرضا الوظيفي.",
+    "والقول بأن عبء العمل يؤثر في الرضا الوظيفي يتجاوز حدود هذه البيانات.",
+    "إثبات أن عبء العمل يؤثر في الرضا الوظيفي يحتاج إلى تجربة.",
+  ])("is taken back: %s", (sentence) => {
+    expect(beside(sentence)).toEqual([]);
   });
 });
 
@@ -374,6 +631,7 @@ describe("everybody", () => {
     [0, "Because the sample was drawn at random, the results apply to every student in the country.", "A random sample was drawn from all students in the country by the department of statistics."],
     [1, COUNTRY, "A random sample of all students in the country was not possible."],
     [1, COUNTRY, "The sample was not drawn at random from all students in the country."],
+    [1, COUNTRY, "Smith (2019) drew a random sample from all students in the country."],
     [1, COUNTRY, "The population was all students of the schools in this city, and a random sample was drawn from it."],
     [1, COUNTRY, "A random sample of 131 students was drawn from all students of the school."],
     [0, "تنطبق هذه النتائج على كل طالب في الدولة.", "اختيرت عينة عشوائية من جميع الطلاب في الدولة."],

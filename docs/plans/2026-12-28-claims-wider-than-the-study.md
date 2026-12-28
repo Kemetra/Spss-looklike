@@ -26,16 +26,18 @@ The viva room asked its general questions only ("whom do they represent?", "does
 - When the text says that chance decided who came into which group, the sentence may speak of a cause. When the method says
   "experiment" without saying how people came into the groups, and the result compares groups, the remark is "Could not be checked"
   and names what is missing.
-- When the test did not find enough evidence, the remark says so and does not advise "is related to".
+- When the test did not find enough evidence, the remark says so and does not advise "is related to". The same where the result has no
+  test of these two columns alone, such as the shares of several factors. For one step of a model with several columns, its own p in
+  the tables counts, and not that of the whole model.
 - The rules are in `src/views/wideClaims.ts`. No number changes.
 
 ## The limits, written before anything was built
 
 ### Four kinds of sentence are caught
 
-1. **A cause beside a relationship.** As before: words of cause or of effect about two columns that only a correlation covers. A
-   sentence that takes the claim back ("it would be wrong to say that ...") no longer gets a remark. Everything else that the version
-   before marked is still marked, also where it was wrong to.
+1. **A cause beside a relationship.** As before: words of cause or of effect about two columns that only a correlation covers. Only a
+   sentence that takes this very claim back ("it would be wrong to say that ...", "neither ... nor ... affects") no longer gets a
+   remark. Everything else that the version before marked is still marked, also where it was wrong to.
 2. **A cause beside a model or a comparison.** Only the plain words of cause: causes, caused, leads to, led to, results in more,
    brings about, *because of, due to, thanks to, as a result of, responsible for, the reason for*; يسبب، سبب في، يؤدي إلى،
    *يقود إلى، يعود إلى، يرجع إلى، ينتج عن، ناتج عن، نتيجة لـ، بسبب، بفضل*. One of the two columns stands before the word and the
@@ -58,8 +60,10 @@ The words in italics came later, see "What changed after the first trial".
 - it repeats a hypothesis of the chapter in the same words, or names it ("H1", "the hypothesis");
 - it speaks of the people who took part, of the sample or of the population of the study, or of one place such as "this
   university";
-- the text says that people were assigned to the groups at random, by lot, with a coin or a card. Then no sentence about a cause gets a remark, except about two
-  columns that only a correlation covers. The app does not know which columns the experiment is about;
+- the text says that people of this study were assigned to the groups at random, by lot, with a coin or a card. Then no sentence
+  about a cause gets a remark, except about two columns that only a correlation covers. The app does not know which columns the
+  experiment is about. A sentence that wishes for random assignment, denies it, explains it, tells of another study, or speaks of
+  questionnaires, residuals, a split of the data or a random sample does not count;
 - a map of causes, a recipe analysis or a must-have analysis covers the two columns, because there the person or the method speaks of
   causes;
 - the method names the same people as the population, or as those that the sample was drawn from, and says that it was drawn at
@@ -82,9 +86,13 @@ The words in italics came later, see "What changed after the first trial".
 - Words of proof ("this proves", أثبتت), of time ("always") and advice that goes further than the results.
 - A claim about a smaller place than a country that is still wider than the sample.
 - Whether the sample really was drawn at random, and whether a random assignment was done well. The app takes the text's word.
-- A sentence of more than 3,000 letters, which is a list or a pasted table.
+- A sentence of more than 3,000 letters, which is a list or a pasted table. The first of the four kinds is still looked for there.
 - Two columns in one clause that belong to different statements can still be taken for cause and result. A new clause begins at a
   semicolon, a colon, a comma with "and", "but" or "which", and in Arabic at a comma with "و".
+- Right sentences of these kinds can still get a remark: what the people who were asked or another author said, when it is told in words
+  that the list does not know; a possible explanation in such words; a step of the work ("because of the skewed distribution");
+  "all" people of a place or a list that the app does not take for the study's own.
+- Random assignment in words that the list does not know. Then the remark says that the app did not find it in the text.
 - Texts of the assistant, comments of the supervisor and text outside the parts above.
 
 ### How many false alarms are acceptable
@@ -133,15 +141,26 @@ understand every way of writing.
 
 ### What the review found
 
-Somebody who had not written the rules read them and then wrote sentences against them. In 139 ordinary right sentences about 30
-kinds of result, 3 got a remark, one of which the version before gives too. But 10 of 16 long Arabic sentences with several clauses
-did, and 17 of 18 methods that describe random assignment in other words were not understood. All kinds of sentences that the review
-names are repaired and stand in `wideClaims.test.ts`. The second set gives the same numbers after these repairs (none of 150 right
-ones, 21 of 90 wide ones), and the first one 1 of 150 and 28 of 90.
+Somebody who had not written the rules read them and then wrote sentences against them, twice.
 
-Every rule was then switched off once, 106 switches in all. Those that no test noticed got a test or were taken out.
+- **First look.** In 139 ordinary right sentences about 30 kinds of result, 3 got a remark, one of which the version before gives too.
+  But 10 of 16 long Arabic sentences with several clauses did, and 17 of 18 methods that describe random assignment in other words
+  were not understood.
+- **Second look, after the repairs.** Of 142 ordinary right sentences, 2 got a remark, one of which the version before gives too. Of 200
+  that were aimed at the rules, 77 did. Four things held up the merge. The most usual words for random assignment were taken for a
+  random sample. A single sentence such as "Experiments with random assignment are needed" silenced every remark about a cause. 18 of 34
+  remarks of the version before were lost, because the words that take a claim back counted anywhere in the sentence. And two texts
+  spoke of a relationship that the test had not found.
+
+These four are repaired. Whether chance decided the groups is now read from a statement about people of this study: 198 sentences were
+tried, 95 that say so and 103 that do not, and all are read rightly. Of these, 51 were new when the rules were already written, and 43
+of the 51 were right at the first run. Beside a correlation, all of the 39 remarks that the version before gave on 269 sentences are
+still given, except on 9 sentences that take the claim back. The two sets above give the same numbers as before: 1 of 150 and none of
+150 right sentences, 28 of 90 and 21 of 90 wide ones.
+
+Each rule was also switched off once. Those that no test noticed got a test or were taken out.
 
 ### How long it takes
 
-2,000 paragraphs of three sentences beside 40 results take 0.1 seconds in English and 0.4 in Arabic. The whole check of such a text
-takes 5 to 6 seconds, as before.
+2,000 paragraphs of three sentences beside 40 results take 0.2 to 0.5 seconds. The whole check of such a text takes 5 to 6 seconds, as
+before.

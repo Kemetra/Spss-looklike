@@ -14,6 +14,7 @@ import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
 import type { CauseClaim, EveryoneClaim, WideClaim } from "./wideClaims";
+import { quotedNames } from "../i18n/thesisWording";
 
 type Locale = "ar" | "en";
 export type Topic = "study" | "questionnaire" | "method" | "hypothesis" | "limits";
@@ -1289,17 +1290,22 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   for (const id of new Set(causes.map(idOf))) {
     const [first, ...rest] = causes.filter((c) => idOf(c) === id);
     const item = itemOf(first);
+    const names = quotedNames(first.names, locale);
     add("limits", `wide:cause:${id}`, L(`You write: ${inWords(first)} Does your study show that one causes the other?`, `كتبت: ${inWords(first)} هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟`), [
       ...findingsOf(item.result, locale).filter((f) => f.key === first.key).map((f) => from(item, said(f))),
       ...alsoIn(rest),
     ], [
-      !first.clear
-        ? L("That this test did not find enough evidence, so there is no result yet whose cause could be asked for.", "أن هذا الاختبار لم يجد أدلة كافية، فلا توجد نتيجة بعد يمكن السؤال عن سببها.")
+      first.clear === false
+        ? L(`That the result does not give enough evidence about ${names}, so there is nothing yet whose cause could be asked for.`, `أن النتيجة لا تعطي أدلة كافية عن ${names}، فلا يوجد بعد ما يمكن السؤال عن سببه.`)
         : first.link === "groups"
         ? L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
+        : first.clear === null
+        ? L(`That the result looks at several columns together and has no test of ${names} alone.`, `أن النتيجة تنظر إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما.`)
         : L("That the result shows the two going together. Which one comes first is your reasoning, and not a finding.", "أن النتيجة تُظهر أن الأمرين يتغيران معًا. أما أيهما يأتي أولًا فهو تفسيرك، وليس نتيجة."),
       L("What else could be behind this result.", "ما الذي قد يكون وراء هذه النتيجة غير ذلك."),
-      L("The words that you would use instead, such as “is related to”.", "الكلمات التي ستستخدمها بدلًا من ذلك، مثل «يرتبط بـ»."),
+      first.clear
+        ? L("The words that you would use instead, such as “is related to”.", "الكلمات التي ستستخدمها بدلًا من ذلك، مثل «يرتبط بـ».")
+        : L("The words that you would use instead, so that they say what the result says.", "الكلمات التي ستستخدمها بدلًا من ذلك، بحيث تقول ما تقوله النتيجة."),
     ]);
   }
   const [widest, ...alsoWide] = claims.filter((c): c is EveryoneClaim => c.kind === "everyone");

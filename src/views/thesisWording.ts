@@ -22,8 +22,8 @@ export type About =
   | { kind: "decision"; names: string[]; all: boolean; said: Verdict; now: Decision[] }
   | { kind: "people"; said: number; now: number[] }
   | { kind: "test"; method: MethodId; instead: string[] }
-  /** `clear`: the test found enough evidence that they go together. */
-  | { kind: "cause"; names: string[]; link: Link; clear: boolean }
+  /** `clear`: whether the test found enough evidence that they go together; null without a test of these two alone. */
+  | { kind: "cause"; names: string[]; link: Link; clear: boolean | null }
   /** `people`: how many the result comes from; null when its rows are not people. */
   | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]

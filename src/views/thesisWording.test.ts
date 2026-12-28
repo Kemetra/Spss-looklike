@@ -6,7 +6,7 @@ import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
-import { checkWording, type Remark, type Wording } from "./thesisWording";
+import { checkWording, type About, type Remark, type Wording } from "./thesisWording";
 
 /** Real results of the app on invented answers about a made-up library site, under the names of each language. */
 const NAMES = {
@@ -223,6 +223,13 @@ describe("the text of a thesis beside its results", () => {
     const [none] = speaks("There was a control group.", "Gender leads to a difference in satisfaction with the site.").remarks;
     expect(none).toMatchObject({ state: "wide", itemId: "t", about: { clear: false } });
     for (const shown of ["ar", "en"] as const) expect(reasonOf(none.state, none.about, true, shown)).toMatch(/not give enough evidence of a difference|لا تعطي النتيجة أدلة كافية على فرق/);
+  });
+
+  it("does not call two columns related when the result has no test of them alone", () => {
+    const about: About = { kind: "cause", names: ["A", "B"], link: "model", clear: null };
+    expect(reasonOf("wide", about, true, "en")).toMatch(/^The result looks at several columns together and has no test of “A” and “B” alone\. (?!.*is related to)/);
+    expect(reasonOf("wide", about, true, "ar")).toMatch(/^تنظر النتيجة إلى عدة أعمدة معًا(?!.*يرتبط)/);
+    expect(reasonOf("wide", { ...about, clear: true }, true, "en")).toContain("is related to");
   });
 
   /** Every fault that the rules claim to find: the sentence of the clean thesis, the same with the fault, and what is said. */
