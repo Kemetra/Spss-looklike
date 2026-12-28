@@ -35,8 +35,8 @@ RULES = [
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
     # Times and memory depend on the computer, so a person measures them by hand.
     (r"scripts/measure/", set()),
-    # A study beside the app, run by hand. Nothing of the app reads it.
-    (r"scripts/ordered_study/", set()),
+    # Studies beside the app, run by hand. Nothing of the app reads them.
+    (r"scripts/(ordered_study|robustness)/", set()),
     # What only the installer and the window of the app use.
     (r"src-tauri/(icons|installer|capabilities)/|src-tauri/tauri\.[\w.-]+$", {"installer"}),
     # Every other part of the engine: Rust, R, and the files that both, the pages and their tests read.
