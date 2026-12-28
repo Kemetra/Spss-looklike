@@ -1033,7 +1033,7 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
   "small_known", "tiny_outcome", "small_outcome", "few_shared_cases", "few_twice", "few_places", "people_per_factor", "theory_small_groups",
   "few_in_answer", "small_choice")
 # Analyses that use distances between values, so that one far value can decide them.
-USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem",
+USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
   "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "blocks", "partial", "known_number",
   "many_answers", "counts", "waiting", "weighted", "clusters", "must_have", "method_bias")
@@ -1079,7 +1079,7 @@ about_the_people <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
 if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
@@ -1088,6 +1088,7 @@ if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
+if (mode == "sem_ordered") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")
 if (mode == "method_bias") for (part in c("factors.R", "method_bias.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
@@ -1131,6 +1132,7 @@ switch(mode,
   moderation = moderation(data),
   pls = pls(data),
   sem = sem(data),
+  sem_ordered = sem_ordered(data),
   theories = theories(data),
   cause_map = cause_map(data),
   ask = ask(data),

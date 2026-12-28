@@ -53,15 +53,15 @@ Each result says under its tables what was looked for, and that no warning is no
 looked for in these data, for example with too few people. Analyses without one of these checks say so themselves:
 
 - **None of the three**: comparing theories, the map of causes, missing answers, importance, relationships with something
-  held (by ranks: only no bent relationship), prediction, people inside places, several results against one number, and a
-  changed trend, which speaks of periods and not of people.
+  held (by ranks: only no bent relationship), prediction, people inside places, several results against one number,
+  the relationships between axes in common-method bias, and a changed trend, which speaks of periods and not of people.
 - **No uneven errors and no one person**: correlation (Pearson), agreement of two people, turning point, growth, and how far
   amounts agree between judges or between two times (ICC).
 - **No bent relationship and no one person**: waiting times with factors, PLS-SEM and SEM with arrows, and two or more
   groupings or several results together when a number is held.
 - **No one person**: comparisons of averages between groups, over time or with a known number, several results between
   groups, two or more groupings with no number held, the axes of a scale alone (CFA), weighted answers, groups over time,
-  fairness of a scale, choice experiments.
+  averages of another column between hidden groups, fairness of a scale, choice experiments.
 
 Comparisons and correlations by ranks, and tests of shares, say nothing here, because one far value has no more weight there
 than any other. Neither do the pages that describe, count, sort or find axes, although one person far out can move an

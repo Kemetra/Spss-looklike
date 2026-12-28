@@ -114,7 +114,7 @@ describe("the checks of a model", () => {
 
   /** What each result of the examples has to miss aloud. Everything that is not named here misses nothing. */
   const MISSED: Record<string, string> = {
-    "spread bends person": "theories cause_map missing_answers importance partial nested nested_sides prediction trend_change outcomes_relation",
+    "spread bends person": "theories cause_map missing_answers importance partial nested nested_sides prediction trend_change outcomes_relation method_bias",
     "spread person": "correlation agreement turning growth growth_later raters_amounts raters_gap steady_twice",
     "bends person": "waiting_groups pls pls_groups sem sem_left_out ancova manova_two",
     person: "cfa two_way manova before_after_groups three_times_groups groups_change unfair fair_released choices welch anova groups_three paired repeated three_times outcomes_two weighted_groups weighted_column known_mean",
@@ -133,6 +133,12 @@ describe("the checks of a model", () => {
       expect(said, name).not.toContain("(");
       expect(missing(result, "ar") === undefined, name).toBe(said === "");
     }
+  });
+
+  it("are missed in profiles only where averages of another column are compared", () => {
+    const { profiles } = results;
+    const averages = { ...profiles, tables: [...profiles.tables, { ...profiles.tables[0], id: "profile_others" }] };
+    expect(notes(averages).find((f) => f.startsWith(NO_CHECK))).toContain("one person who decides a number alone");
   });
 
   it("speak of periods where the rows are no people", () => {

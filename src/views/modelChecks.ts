@@ -96,13 +96,17 @@ const OF_AMOUNTS = ["icc", "twice_icc"];
 
 const never = (result: DataAnalysisResult): readonly Look[] => {
   const has = (...ids: string[]) => result.tables.some((t) => ids.includes(t.id));
-  // Correlations of several results at once, which look for no curve as the analysis of correlations does.
-  const looks = has("outcome_relations") ? ALL : has(...OF_AMOUNTS) ? (["spread", "person"] as const) : NEVER[result.analysis];
+  // Correlations of several results at once and between axes, which look for no curve as the analysis of correlations does.
+  const looks = has("outcome_relations", "axis_bias") ? ALL
+    : has(...OF_AMOUNTS) ? (["spread", "person"] as const)
+    // Averages of another column in each profile.
+    : has("profile_others") ? (["person"] as const)
+    : NEVER[result.analysis];
   // Curves of waiting alone have no factor.
   if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS)) return [];
   if ((result.analysis === "correlation" || result.analysis === "partial") && result.method !== "pearson") return looks.filter((l) => l === "bends");
   // Axes without arrows, and groups without a number that is held, have no relationship that could bend.
-  const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.structure?.paths.length === 0;
+  const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.analysis === "sem" && result.structure?.paths.length === 0;
   return looks.filter((l) => !(straight && l === "bends") && !(result.robust && l === "spread"));
 };
 
