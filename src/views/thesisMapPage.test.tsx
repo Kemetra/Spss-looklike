@@ -14,6 +14,7 @@ import { useOutputs } from "./useOutputs";
 import { typedCards, type CommentCard } from "./comments";
 import { CommentsView } from "./CommentsView";
 import { useMapChange } from "./useMapChange";
+import { usePlan } from "./usePlan";
 import { useThesisMap } from "./useThesisMap";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
@@ -46,16 +47,19 @@ const reply = (steps: AiStep[]): AiReply => ({
 
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
-let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange>; comments: () => void };
+let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; plan: ReturnType<typeof usePlan>; change: ReturnType<typeof useMapChange>; comments: () => void };
 const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
 
+/** Whether the page knows the list of data files, as the app does. */
+let listed = false;
 const Page = () => {
   const outputs = useOutputs();
-  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, ...(listed && { onShelf: outputs.changeShelf }) });
   const map = useThesisMap(session, outputs);
+  const plan = usePlan(session, outputs);
   const change = useMapChange(session, outputs, (items) => items);
   const [comment, setComment] = useState<string | null | undefined>();
-  now = { session, outputs, map, change, comments: () => setComment(null) };
+  now = { session, outputs, map, plan, change, comments: () => setComment(null) };
   const answer = (card: CommentCard) => {
     change.beginComment(card, () => "There are differences", "en");
     setComment(undefined);
@@ -87,6 +91,7 @@ async function drawn(steps: AiStep[], described = false) {
 const alone = () => void fireEvent.click(screen.getByLabelText("Add it to the chapter"));
 
 beforeEach(() => {
+  listed = false;
   localStorage.clear();
   ask.mockReset();
   Object.values(on).forEach((f) => f.mockReset());
@@ -153,8 +158,69 @@ describe("the start of a map", () => {
     expect(now.outputs.items[0]).toMatchObject({ id: record.note, text: expect.stringContaining(record.fingerprint) });
     await act(async () => fail(new Error("stopped")));
     await waitFor(() => expect(now.outputs.items).toHaveLength(2));
-    expect(now.outputs.plans).toEqual([record]);
+    // It came to its end, so nothing of it is offered again. The plan itself stays word for word.
+    expect(now.outputs.plans).toEqual([{ id: record.id, text: record.text, fingerprint: record.fingerprint, note: record.note }]);
     expect(standingOf(now.outputs.items[1], now.outputs.plans, false)?.state).toBe("planned");
+  });
+
+  it("can go on after the app was closed in the middle, and gives the chapter that it would have given", async () => {
+    listed = true;
+    const approve = async () => {
+      await begin(null);
+      await press("Draw the map");
+      fireEvent.click(screen.getByLabelText("Yes"));
+      alone();
+      vi.mocked(api.runDataAnalysis).mockImplementation(async (r) => ({ ...results[r.analysis === "correlation" ? "correlation" : "welch"], ranAt: new Date().toISOString(), fileSha256: data.sha256, rowsTotal: data.rows }));
+    };
+    const chapter = () => now.outputs.chapter?.hypotheses.map((h) => [h.text, h.results.map(({ itemId, ...link }) => ({ ...link, at: now.outputs.items.findIndex((i) => i.id === itemId) }))]);
+    await approve();
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(now.outputs.items).toHaveLength(3));
+    const whole = chapter();
+    cleanup();
+
+    await approve();
+    vi.mocked(api.runDataAnalysis).mockClear();
+    const first = { ...results.correlation, ranAt: new Date(Date.now() + 1000).toISOString(), fileSha256: data.sha256, rowsTotal: data.rows };
+    vi.mocked(api.runDataAnalysis).mockImplementationOnce(async () => first).mockImplementationOnce(() => new Promise(() => {}));
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(ran()).toEqual(["correlation", "compare_groups"]));
+    expect(now.plan.unfinished).toBeNull();
+    // What the app had written by then. Nobody wrote anything after it.
+    const { items, plans, chapter: written, shelf } = now.outputs;
+    const kept = JSON.parse(JSON.stringify({ items, plans, chapter: written, shelf, liveId: null, path: null, savedAt: null, unsaved: true, work: null }));
+    cleanup();
+    vi.mocked(api.loadOutputsDraft).mockResolvedValueOnce(kept);
+    render(<Page />);
+    await waitFor(() => expect(now.plan.unfinished?.results).toEqual([items[1].id, null]));
+    const { rest } = now.plan.unfinished!;
+    await act(async () => void (await now.session.openWork(rest.work, rest.entry)));
+    expect(now.plan.plan).toMatchObject({ state: "left", steps: [{ state: "done" }, { state: "waiting", differences: [] }] });
+    await act(() => now.plan.goOn({ record: () => "", title: "" }));
+    expect(ran()).toEqual(["correlation", "compare_groups", "compare_groups"]);
+    expect(chapter()).toEqual(whole);
+    expect(now.outputs.plans).toEqual([{ ...plans[0], rest: undefined }]);
+  });
+
+  it("runs nothing on another file that is opened while the plan is being locked, and waits for its own", async () => {
+    listed = true;
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    let locks = (_: ArrayBuffer) => {};
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(() => new Promise((yes) => (locks = yes)));
+    await press("Approve, and run 2 analyses");
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two", noticed: PLAIN });
+    vi.mocked(api.openPreviewedDataset).mockResolvedValue({ ...data, sha256: "two", fileName: "other.csv" });
+    await act(async () => void (await now.session.openAt("/g.csv")));
+    if (now.session.look) await act(async () => void (await now.session.openLooked()));
+    expect(now.map.map).toBeNull();
+    await act(async () => locks(new ArrayBuffer(32)));
+    await waitFor(() => expect(now.plan.unfinished?.results).toEqual([null, null]));
+    expect(ran()).toEqual([]);
+    expect(now.plan.unfinished!.rest.work.source).toEqual({ type: "file", path: "/f.csv" });
+    expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
   });
 
   it("runs nothing when the plan cannot be locked, and says so", async () => {
