@@ -39,7 +39,7 @@ The review also found expectations that theory already contradicts: three lines 
 
 ## Is it the app that is tried?
 
-`trials.R app` gives one file of each case to these functions and to the app's own script, started as the app starts it. All numbers of all 94 cases were the same to the last digit.
+`trials.R app` gives one file of each case to these functions and to the app's own script, started as the app starts it. All numbers of all 94 cases were the same to the last digit. Since the warnings are counted too, it also compares what the app warns of. That is the same in all 94 as well, and with `ENGINE` 11 so are the numbers. The first version of this check left the warnings out, and one of them, the end of a scale, was not counted because these functions lacked a part of the app.
 
 ## Results
 
@@ -51,7 +51,7 @@ What a reader should take from this:
 
 - **Where the spread is uneven, Welch, HC3 and the percentile bootstrap keep their word.** Welch's test and Games-Howell hold with very unequal groups and spreads. HC3 holds in the regression and in the moderation. The percentile interval of a mediation gives no more false alarms than it should with few people, leaning or uneven errors, and sometimes too few. Welch and Games-Howell fail with about ten people who lean, against many. None of these helps against a cause that was left out, people inside places, a curve, or a scale that ends too soon.
 - **What takes the spread to be even fails when it is not**, with up to 29 false alarms in 100: the usual errors of a regression, a moderation and the direct effect of a mediation, the row for equal variances, the usual analysis of variance, and also the rank tests, which many people take for safe.
-- **PLS sees arrows that are not there, and makes the true ones too small.** Where the drawing is right and nobody shares a place, an arrow that is not there was called significant in 8 to 14 of 100 files. The 8 stands for good items and 150 people, where the runs leave it open whether that is too many; 1,000 other files (.094) say that it is. With weak items nearly half of these came from a rule of the app that is repaired since, see below. True arrows came out 21% too small with good items and 42% with weak ones.
+- **PLS sees arrows that are not there, and makes the true ones too small.** Where the drawing is right and nobody shares a place, an arrow that is not there was called significant in 8 to 14 of 100 files. The 8 stands for good items and 150 people, where the runs leave it open whether that is too many; 1,000 other files (.094) say that it is. A part of these, a third with weak items, came from a rule of the app that is repaired since. Now it is 7 to 10 of 100, [see below](#the-ten-cases-of-pls-again-with-engine-11). True arrows came out 21% too small with good items and 42% with weak ones.
 - **The covariance model mostly gives right intervals for its arrows** when the model is right and nobody shares a place, **but its fit says less than it seems to.** Its chi-square calls a right model wrong in about 14 of 100 files with 60 people or with leaning answers, and in about 8 with 150 people and good items. The guides of fit let a wrong model pass in 86 to 97 of 100 files.
 - **People inside places who are counted as separate people** give 13 to 34 false alarms in 100 for a factor or an axis that goes with the place. The app warns of it when the person says so. Without that answer it says nothing about classes, schools or branches; by itself it notices only pairs, a manager with employees, and small units of equal size.
 - **No test finds what is not in the file.** A cause that was left out gave a false answer in 46 to 78 of 100 files, and nothing in the numbers shows it.
@@ -77,7 +77,7 @@ A share such as .052 is the count itself: 5.2 in 100 files. **Bold** lies outsid
 | `held_alpha` | The interval of Cronbach's alpha |
 | `off_...` | How far the estimate is from the truth, in percent of it. `off_second` is the arrow from C to D |
 
-"The app warns" is newer than the runs: it was counted with the app of 28 December (460573b), in 200 files of each case (`trials.R warns`, `warnings.csv`), so chance moves a share by up to 7 in 100. The names are those of the notes in the R scripts, and the number is how many of 100 sets of people get the note. Many cases make two sets for each file, one with the effect and one without it, and both count. Notes that fewer than 5 in 100 get are left out. The page may say more than these notes; that is written further below.
+"The app warns" is newer than the runs: it was counted with the app of 28 December that has all the warnings named below, in 200 files of each case (`trials.R warns`, `warnings.csv`), so chance moves a share by up to 7 in 100. The names are those of the notes in the R scripts, and the number is how many of 100 sets of people get the note. Many cases make two sets for each file, one with the effect and one without it, and both count. Notes that fewer than 5 in 100 get are left out. The page may say more than these notes; that is written further below.
 
 ### `compare_groups`
 
@@ -86,11 +86,11 @@ A share such as .052 is the count itself: 5.2 in 100 files. **Bold** lies outsid
 | 50 and 50 people | .052 | .052 | .052 | .942 | .940 | 2,000 |  |
 | 8 and 8 people | .058 | .059 | .057 | .953 | .951 | 2,000 | `small_groups` 100 |
 | 10 and 150 people | .054 | .057 | .053 | .951 | .953 | 2,000 |  |
-| 10 and 150, the few twice as widely spread | .059 | **.287** | **.142** | .960 | **.730** | 2,000 |  |
+| 10 and 150, the few twice as widely spread | .059 | **.287** | **.142** | .960 | **.730** | 2,000 | `uneven_by_group` 78 |
 | 10 and 150, the many twice as widely spread | .052 | **.000** | **.004** | .949 | **.999** | 2,000 |  |
 | 50 and 50, answers 1 to 5 that lean | .048 | .048 | .050 | .949 | .952 | 2,000 |  |
-| 10 and 150, answers 1 to 5 that lean | .080? | .048 | .051 | **.896** | **.987** | 8,000 |  |
-| 10 and 150, an amount such as income | **.146** | .043 | .043 | **.845** | **.833** | 2,000 | `far_value` 34 |
+| 10 and 150, answers 1 to 5 that lean | .080? | .048 | .051 | **.896** | **.987** | 8,000 | `leaning_small_group` 72 |
+| 10 and 150, an amount such as income | **.146** | .043 | .043 | **.845** | **.833** | 2,000 | `leaning_small_group` 100, `far_value` 34, `uneven_by_group` 14 |
 
 Monte Carlo error at most .010.
 
@@ -99,8 +99,8 @@ Monte Carlo error at most .010.
 | Case | `false_anova` | `false_welch` | `false_tukey` | `false_games` | `false_ranks` | Files | The app warns |
 |---|---|---|---|---|---|---|---|
 | 40, 40 and 40 people | .052 | .054 | .051 | .051 | .046 | 2,000 |  |
-| 10, 40 and 150, the few twice as widely spread | **.232** | .056 | **.237** | .053 | **.107** | 2,000 |  |
-| 10, 40 and 150, answers 1 to 5 that lean | .046 | **.082** | .042 | **.082** | .048 | 8,000 |  |
+| 10, 40 and 150, the few twice as widely spread | **.232** | .056 | **.237** | .053 | **.107** | 2,000 | `uneven_by_group` 67 |
+| 10, 40 and 150, answers 1 to 5 that lean | .046 | **.082** | .042 | **.082** | .048 | 8,000 | `leaning_small_group` 72 |
 
 Monte Carlo error at most .009.
 
@@ -111,10 +111,10 @@ Monte Carlo error at most .009.
 | 100 people | .053 | .054 | .948 | .955 | 0% | 2,000 |  |
 | 10 people | .043 | .054 | .948 | .959 | -4% | 2,000 |  |
 | 100, answers 1 to 5 that lean | .063 | .056 | **.905** | .946 | -1% | 2,000 |  |
-| 100, amounts such as income | .050 | .050 | **.778** | .956 | +5% | 2,000 | `far_value` 44, `bent_pair` 25 |
-| 100, one spreads where the other is far out | **.209** | **.097** | **.817** | **.903** | -1% | 8,000 | `bent_pair` 20 |
-| 150, one answer in five missing | .057 | .058 | .954 | .959 | 0% | 2,000 |  |
-| 150, people with a low second value leave the first empty | .045 | .051 | **.897** | **.906** | **-11%** | 2,000 |  |
+| 100, amounts such as income | .050 | .050 | **.778** | .956 | +5% | 2,000 | `far_value` 44, `uneven_pair` 12, `bent_pair` 7 |
+| 100, one spreads where the other is far out | **.209** | **.097** | **.817** | **.903** | -1% | 8,000 | `uneven_pair` 53, `bent_pair` 6 |
+| 150, one answer in five missing | .057 | .058 | .954 | .959 | 0% | 2,000 | `many_left_out` 100 |
+| 150, people with a low second value leave the first empty | .045 | .051 | **.897** | **.906** | **-11%** | 2,000 | `many_left_out` 100 |
 
 Monte Carlo error at most .009, and 1.2 points for `off`.
 
@@ -126,7 +126,7 @@ Monte Carlo error at most .009, and 1.2 points for `off`.
 | 15 people | .037 | .038 | .950 | .956 | -1% | 2,000 | `few_rows_per_predictor` 100 |
 | 100, leaning errors | .049 | .041 | .949 | .955 | -1% | 8,000 |  |
 | 15, leaning errors | .059 | .038 | .950 | .967 | -1% | 2,000 | `few_rows_per_predictor` 100, `one_person_pulls` 9 |
-| 100, uneven errors | **.127** | .060 | **.869** | .944 | 0% | 2,000 | `uneven_spread` 68, `bent_relation` 12 |
+| 100, uneven errors | **.127** | .060 | **.869** | .944 | 0% | 2,000 | `uneven_spread` 68 |
 | 20, uneven errors | **.114** | .059 | **.901** | .939 | +4% | 2,000 | `few_rows_per_predictor` 100, `uneven_spread` 6 |
 | 150, a yes from 15 people who spread twice as widely | **.236** | .057 | .948 | .950 | 0% | 2,000 | `uneven_spread` 74, `one_person_turns` 9 |
 | 150, one answer in seven missing in each column | .049 | .043 | .952 | .951 | +1% | 2,000 | `many_left_out` 100 |
@@ -148,7 +148,7 @@ Monte Carlo error at most .011, and 1.8 points for `off`.
 | 20 people | **.018** | .039 | .049 | .934 | **.914** | -1% | 4,000 | `few_rows_per_predictor` 100 |
 | 100, leaning errors | .058 | **.091** | .045 | .942 | .950 | 0% | 4,000 | `one_person_turns` 5 |
 | 30, leaning errors | .043 | .068? | .056 | .929? | .946 | -1% | 4,000 | `few_rows_per_predictor` 100, `one_person_turns` 9, `one_person_pulls` 7, `uneven_arrow` 5 |
-| 100, uneven errors | .041 | **.086** | **.196** | .938 | .943 | +1% | 4,000 | `uneven_arrow` 99, `one_person_turns` 19, `bent_arrow` 17, `one_person_pulls` 11 |
+| 100, uneven errors | .041 | **.086** | **.196** | .938 | .943 | +1% | 4,000 | `uneven_arrow` 99, `one_person_turns` 19, `one_person_pulls` 11 |
 | 150, a yes from 15 people who spread twice as widely | **.005** | **.015** | **.247** | .935 | **.912** | 0% | 4,000 | `uneven_arrow` 97, `one_person_turns` 21, `one_person_pulls` 6 |
 | 150, one answer in ten missing in each column | .057 | .080? | .054 | .952 | .957 | 0% | 4,000 | `many_left_out` 96 |
 | 150, people with a low result leave the middle empty | .050 | .075? | .055 | **.859** | **.895** | **-23%** | 4,000 | `many_left_out` 100 |
@@ -167,12 +167,12 @@ Monte Carlo error at most .016, and 2.2 points for `off`.
 | 30 people | .051 | .044 | .953 | .958 | +2% | 2,000 | `few_rows_per_predictor` 100 |
 | 100, leaning errors | .047 | .043 | .948 | .948 | -1% | 2,000 |  |
 | 100, both factors lean | .056 | .058 | .955 | .952 | -1% | 2,000 | `one_person_turns` 5 |
-| 100, uneven errors | **.210** | .067 | **.795** | .934 | +1% | 8,000 | `uneven_spread` 66, `bent_relation` 9, `one_person_turns` 9, `one_person_pulls` 6 |
+| 100, uneven errors | **.210** | .067 | **.795** | .934 | +1% | 8,000 | `uneven_spread` 66, `one_person_turns` 9, `one_person_pulls` 6 |
 | 150, a yes from 15 people who spread twice as widely | **.248** | .062 | **.752** | .934 | +6%? | 8,000 | `uneven_spread` 70, `one_person_turns` 12 |
 | 150, one answer in ten missing in each column | .052 | .053 | .946 | .946 | -2% | 2,000 | `many_left_out` 98 |
 | 150, both factors measured with alpha .70 | .045 | .052 | **.895** | **.899** | **-27%** | 2,000 |  |
-| 150, a curve instead of an interaction | **.789** | **.712** |  |  |  | 2,000 | `bent_relation` 71, `curve_or_interaction` 68, `uneven_spread` 16 |
-| 150, most people gave the top answer to the result | **.491** | **.483** |  |  |  | 2,000 | `uneven_spread` 31, `curve_or_interaction` 6 |
+| 150, a curve instead of an interaction | **.789** | **.712** |  |  |  | 2,000 | `bent_relation` 68, `curve_or_interaction` 68, `uneven_spread` 16 |
+| 150, most people gave the top answer to the result | **.491** | **.483** |  |  |  | 2,000 | `end_of_scale` 41, `uneven_spread` 31, `curve_or_interaction` 6 |
 | 12 places of 15, the moderator belongs to the place | .044 | .048 | .952 | .952 | 0% | 2,000 | `bent_relation` 8 |
 
 Monte Carlo error at most .011, and 3.2 points for `off`.
@@ -181,16 +181,16 @@ Monte Carlo error at most .011, and 3.2 points for `off`.
 
 | Case | `false_arrow` | `held_aim` | `held_arrow` | `held_aim_through` | `held_through` | `off_arrow` | `off_second` | Files | The app warns |
 |---|---|---|---|---|---|---|---|---|---|
-| 150 people | .083? | .940 | **.833** | .950 | **.699** | **-21%** | **-18%** | 2,400 |  |
-| 60 people | **.089** | .945 | .956 | .945 | .940 | **-17%** | **-13%** | 2,400 | `few_rows_per_predictor` 100, `negative_loading` 9 |
-| 30 people | **.103** | .930? | .958 | .943 | .974? | **-15%** | -9%? | 2,400 | `few_rows_per_predictor` 100, `negative_loading` 15 |
-| 150, answers 1 to 5 that lean | **.104** | .940 | **.746** | .943 | **.536** | **-30%** | **-28%** | 2,400 | `negative_loading` 10 |
-| 150, weak items (.60, .50, .40) | **.141** | **.908** | **.537** | **.886** | **.193** | **-42%** | **-40%** | 2,400 | `negative_loading` 40 |
-| 250, one answer in 25 missing in each item | **.095** | .944 | **.813** | .951 | **.707** | **-21%** | **-18%** | 2,400 | `many_left_out` 100, `negative_loading` 5 |
-| 250, one in seven missing, filled with the mean | **.113** | .953 | **.580** | .952 | **.335** | **-27%** | **-24%** | 600 | `many_filled` 100, `negative_loading` 7 |
-| 12 places of 15, all axes alike by .30 | **.160** | **.880** | **.718** | **.878** | **.600** | **-22%** | **-17%** | 600 | `negative_loading` 8 |
-| 150, an item of B belongs to C as well | **.938** | .945 | **.422** | .957 | **.362** | **-41%** | **-18%** | 2,400 |  |
-| 150, an arrow from A to D is left out | **.095** | .951 | **.828** | .948 | .924? | **-21%** | +6% | 2,400 |  |
+| 150 people | .083? | .940 | **.833** | .950 | **.699** | **-21%** | **-18%** | 2,400 | `arrow_from_weights` 7 |
+| 60 people | **.089** | .945 | .956 | .945 | .940 | **-17%** | **-13%** | 2,400 | `few_rows_per_predictor` 100, `arrow_from_weights` 20, `loading_unclear` 9 |
+| 30 people | **.103** | .930? | .958 | .943 | .974? | **-15%** | -9%? | 2,400 | `few_rows_per_predictor` 100, `arrow_from_weights` 30, `loading_unclear` 15 |
+| 150, answers 1 to 5 that lean | **.104** | .940 | **.746** | .943 | **.536** | **-30%** | **-28%** | 2,400 | `arrow_size_unsure` 32, `arrow_from_weights` 14, `loading_unclear` 10 |
+| 150, weak items (.60, .50, .40) | **.141** | **.908** | **.537** | **.886** | **.193** | **-42%** | **-40%** | 2,400 | `arrow_size_unsure` 89, `loading_unclear` 40, `arrow_from_weights` 16 |
+| 250, one answer in 25 missing in each item | **.095** | .944 | **.813** | .951 | **.707** | **-21%** | **-18%** | 2,400 | `many_left_out` 100, `loading_unclear` 5 |
+| 250, one in seven missing, filled with the mean | **.113** | .953 | **.580** | .952 | **.335** | **-27%** | **-24%** | 600 | `many_filled` 100, `arrow_size_unsure` 14, `loading_unclear` 7, `arrow_from_weights` 5 |
+| 12 places of 15, all axes alike by .30 | **.160** | **.880** | **.718** | **.878** | **.600** | **-22%** | **-17%** | 600 | `loading_unclear` 8, `arrow_from_weights` 7 |
+| 150, an item of B belongs to C as well | **.938** | .945 | **.422** | .957 | **.362** | **-41%** | **-18%** | 2,400 | `arrow_from_weights` 42 |
+| 150, an arrow from A to D is left out | **.095** | .951 | **.828** | .948 | .924? | **-21%** | +6% | 2,400 | `arrow_from_weights` 7 |
 
 Monte Carlo error at most .020, and 0.9 points for `off`.
 
@@ -234,7 +234,7 @@ Monte Carlo error at most .010, and 1.6 points for `off`.
 | 6 places of 15 | .047 | .046 | .955 | 1,000 | `few_places` 100 |
 | 12 places of 5 to 60 people | .049 | .042 | .954 | 1,000 |  |
 | 12 places of 15 that lean | .046 | .053 | .950 | 4,000 |  |
-| 12 places of 15, the second factor matters differently in each | .055 | **.273** | .960 | 1,000 |  |
+| 12 places of 15, the second factor matters differently in each | .055 | **.273** | .960 | 1,000 | `changes_by_place` 57 |
 
 Monte Carlo error at most .014.
 
@@ -295,7 +295,7 @@ The Monte Carlo error is .007 to .009 in the runs and .004 to .005 here. With 15
 
 PLS chooses the weights of the items so that the axes go together well. Where there is nothing, it finds the chance that is there, so its empty arrows avoid zero. It is strongest with few people and with weak items. The weights and arrows of the app agree with the R package plspm ([verification matrix](../VERIFICATION-MATRIX.md)), so this comes with the method.
 
-**A part of it came from the app, and is repaired since `ENGINE` 11** ([the rule now, its reasons and its counts](2026-12-25-pls-sem.md#the-sign-of-an-axis-in-the-samples-2026-12-28-engine-11)). The lines of `pls` in the tables above are from before the repair. How it was found (1,000 other files each, 500 samples): the sign of an axis is arbitrary, and each repeated sample has to settle it. The app turned an axis so that it agrees with the weights of the whole file. Where an arrow is not there, the weights of its axis are mostly chance. This rule then kept the arrow on the same side of zero in most samples, so its error came out too small. The same samples, with the sign settled in three ways:
+**A part of it came from the app, and is repaired since `ENGINE` 11** ([the rule now, its reasons and its counts](2026-12-25-pls-sem.md#the-sign-of-an-axis-in-the-samples-2026-12-28-engine-11)). The lines of `pls` in the tables above are from before the repair, except what the app warns of; the same cases with the app of today [stand below](#the-ten-cases-of-pls-again-with-engine-11). How it was found (1,000 other files each, 500 samples): the sign of an axis is arbitrary, and each repeated sample has to settle it. The app turned an axis so that it agrees with the weights of the whole file. Where an arrow is not there, the weights of its axis are mostly chance. This rule then kept the arrow on the same side of zero in most samples, so its error came out too small. The same samples, with the sign settled in three ways:
 
 | | False alarms, 150 people | 60 people | 150, weak items | A true arrow is found, 150 people | 60 people | 150, weak items |
 |---|---|---|---|---|---|---|
@@ -305,6 +305,30 @@ PLS chooses the weights of the items so that the axes go together well. Where th
 
 The Monte Carlo error is about .009 for the false alarms and up to .015 for the true arrow. A reviewer's own program, which uses nothing of the app, found .088, .094 and .150 for the rule of the app and .080, .075 and .076 for the sum of the loadings, in 20,000 files each (error .002). The interval of the true arrow holds what PLS aims at equally often in all three (.95, .95 and .91). With weak items the second way takes nearly half of the false alarms away. The price is that it finds a true arrow of weak items in fewer files. `reference_pls.R`, the second source, used the rule of the app, so the comparison of the two could not show this. The rule of today is close to the third way: it leaves each axis as it comes, after items that go against the others of their axis have changed sides. That puts items asked the other way round right. It also turns some that only chance contradicts, and there it can lose an arrow that the third way keeps ([what stays wrong](2026-12-25-pls-sem.md#the-sign-of-an-axis-in-the-samples-2026-12-28-engine-11)). `trials.R signs` counts eight ways now, the rule of today among them, also with axes of two parts, with an axis led by one item, and with items asked the other way round, where the sum of the loadings and the axis as it comes both fail.
 
+### The ten cases of PLS again, with `ENGINE` 11
+
+The rule that settles the sign of an axis is repaired since these runs. So the ten cases of `pls` were run again with the app of today: the same people from the same seeds, against the same limits. All ten were run on 2,400 files at once, because nearly all had needed them the first time (2,398 count with 30 people, where the app gave no answer twice). This was not declared before, and it replaces nothing: the first counts stay above and in `results.csv`, these are in `results_engine11.csv`.
+
+| Case | `false_arrow` | `held_aim` | `held_arrow` | `held_aim_through` | `held_through` | `off_arrow` | `off_second` | Files |
+|---|---|---|---|---|---|---|---|---|
+| 150 people | .074? | .940 | **.833** | .950 | **.699** | **-21%** | **-18%** | 2,400 |
+| 60 people | .080? | .945 | .955 | .945 | .939 | **-17%** | **-13%** | 2,400 |
+| 30 people | .085? | .933? | .967 | .948 | **.981** | **-15%** | -9%? | 2,400 |
+| 150, answers 1 to 5 that lean | .086? | .939 | **.746** | .943 | **.536** | **-30%** | **-28%** | 2,400 |
+| 150, weak items (.60, .50, .40) | **.095** | **.909** | **.536** | **.894** | **.192** | **-42%** | **-40%** | 2,400 |
+| 250, one answer in 25 missing in each item | .085? | .944 | **.813** | .951 | **.707** | **-21%** | **-18%** | 2,400 |
+| 250, one in seven missing, filled with the mean | **.102** | .947 | **.574** | .947 | **.325** | **-27%** | **-24%** | 2,400 |
+| 12 places of 15, all axes alike by .30 | **.153** | **.877** | **.731** | **.881** | **.584** | **-21%** | **-18%** | 2,400 |
+| 150, an item of B belongs to C as well | **.785** | .945 | **.422** | .957 | **.362** | **-41%** | **-18%** | 2,400 |
+| 150, an arrow from A to D is left out | **.088** | .951 | **.828** | .947 | .924? | **-21%** | +6% | 2,400 |
+
+Monte Carlo error at most .010, and 0.9 points for `off`.
+
+- **An arrow that is not there is called significant less often in every case.** With weak items it is .095 in place of .141, and with 30 people .085 in place of .103. Five cases now lie between .074 and .086, where chance leaves it open whether they keep to the limit of .075; before it was one.
+- **It is still more often than 5 in 100 in all of them.** That comes with the method, as told above. The page says of such an arrow that it may be only chance where the chosen weights alone make it clear.
+- **The true arrows did not change, and their intervals hardly did.** They come out as much too small as before, because the repair touches only the errors. No share of intervals that hold the truth moved by more than 2 in 100.
+- **An item that belongs to two axes** still makes a false arrow in most files (.785 in place of .938), because PLS-SEM gives that item the most weight. The page doubts the arrow in 42 of 100, as it is weaker when every item counts the same.
+
 ## What each failure becomes
 
 `scripts/robustness/failures.csv` names for each of the 163 lines the row below that it belongs to.
@@ -313,26 +337,26 @@ The Monte Carlo error is about .009 for the false alarms and up to .015 for the 
 
 | What fails | Counted | What the app says now |
 |---|---|---|
-| Mediation: uneven errors, the direct effect | False .196 and .247 | It names an arrow with uneven errors in 99 and 97 of 100 sets of people. In the first case it also calls an arrow bent in 17 of 100, which is wrong there |
+| Mediation: uneven errors, the direct effect | False .196 and .247 | It names an arrow with uneven errors in 99 and 97 of 100 sets of people. In the first case it also called an arrow bent in 17 of 100, which is wrong there. Since pull request 177 a curve has to hold with HC3 errors as well, and it is 3 of 100 |
 | Logistic regression: one person far out who goes against the rest | -45%; the interval holds .681 | It says that one person turns or pulls the answer in 78 of 100 |
 
 **Handed over as a repair of the calculation, and done with `ENGINE` 11:** how PLS settles the sign of an axis in the repeated samples, see above. It changed errors, t and P in PLS, mostly of weak arrows, and of strong ones where the items of an axis hardly go together. The warning of row 1 comes after it, counted on the new numbers.
 
-**Handed to the work on warnings** (item A4, "say when a model does not hold"), because the file itself shows the difficulty and the page says nothing of it, or the wrong thing:
+**Handed to the work on warnings** (item A4, "say when a model does not hold"), because the file itself shows the difficulty and the page said nothing of it, or the wrong thing. All eleven have their words since: rows 3 to 8 with [pull request 177](https://github.com/Kemetra/Thesis-Studio/pull/177), the others with the pull request that brought the warnings of PLS-SEM. A warning does not come in every such file; the column on the right gives the shares. How often each warning is right is counted in [when a model does not hold](2026-12-27-when-a-model-does-not-hold.md#how-often-the-warnings-are-right).
 
-| # | What fails | Counted | What the page said on 28 December | What would help the reader |
+| # | What fails | Counted | What the page said when it was handed over | What the page says now |
 |---|---|---|---|---|
-| 1 | PLS: an arrow that is not there | False .083 with good items and 150 people (open in the runs, .094 in 1,000 other files), .089 with 60 people, .103 with 30, .104 with leaning answers, .141 with weak items; with gaps .095, with gaps filled .113, and .095 where another arrow is missing. With weak items the interval also holds what PLS aims at too rarely (.908, over two arrows .886) | P, and nothing about it. With 60 people or fewer it warns of few people | First the repair above. Then, where it is still needed: an arrow with P near .05 is uncertain here; compare it with the covariance model or with mean scores |
-| 2 | PLS: true arrows come out too small | -21% with good items, -42% with weak ones; the interval holds the true arrow in .833 and .537 | Nothing | One sentence: the errors of the items make every arrow smaller than it is between the axes themselves |
-| 3 | Rank tests with very unequal groups and spreads | False .142 for two groups and .107 for three; .004 the other way round | That one group "tends to be higher" | The test also reacts to a difference in spread |
-| 4 | Cohen's d with very unequal groups | The interval holds .730 where the few spread more widely, .999 the other way round, and .833 for incomes | That d is divided by the pooled standard deviation | The interval takes the spreads to be equal |
-| 5 | Welch's test and Games-Howell with a small group that leans | Two groups: the interval holds .896 for answers and .845 for incomes (false .146). Three groups of answers: false .082 and .082 | Nothing for answers; "a far value" in 34 of 100 for incomes | With about ten people who lean, t is a rough guide |
-| 6 | Correlation: one column spreads where the other is far out | False .209, by ranks .097; the interval holds .817, by ranks .903 | That uneven errors are not looked for; and in 20 of 100 that the relationship is bent, which is wrong here | Say that the spread is uneven, as the regression does |
-| 7 | Places: a factor matters differently in each | False .273 | That there are few places, and that uneven errors are not looked for | Say that the model gives every place the same line, or look whether the lines differ |
-| 8 | Moderation: most people gave the top answer to the result | False .491 | Uneven errors in 31 of 100; HC3, which it then offers, does not help (.483) | Where over half gave the highest answer, an interaction can be the end of the scale |
-| 9 | Covariance model: chi-square calls a right model wrong | False .141 with 60 people, .136 with 150 people and leaning answers, and about 8 in 100 with 150 people and good items (5,000 files each, see above) | "With a large sample even small differences are found". With leaning answers it goes by the scaled test and says that chi-square may come out too high; with 60 people it says that the sample is small | With few people chi-square also comes out too high when the model is right, and the scaled test does not take all of it away |
-| 10 | Covariance model: a wrong model passes | Noticed by the guides of fit in .131, .032 and .140, by chi-square in .648, .519 and .237 | "The model fits the data well by the usual guides". Where chi-square finds nothing, also "Other models may fit as well". Its tables of what is left over can show the place | Beside a good fit, too: it does not show that no arrow is missing or wrong |
-| 11 | Mediation: the bias-corrected interval, which a person can choose | False .085 with 100 people and nothing difficult, .091 and .086 with leaning and uneven errors; the usual interval has .056, .058 and .041. It also misses the true effect too often with 20 people (.914) and from a yes of 15 people (.912) | At the choice: "The percentile interval is the first choice of SmartPLS and PROCESS" | Say at the choice that the corrected one gives more false alarms |
+| 1 | PLS: an arrow that is not there | False .083 with good items and 150 people (open in the runs, .094 in 1,000 other files), .089 with 60 people, .103 with 30, .104 with leaning answers, .141 with weak items; with gaps .095, with gaps filled .113, and .095 where another arrow is missing. With weak items the interval also holds what PLS aims at too rarely (.908, over two arrows .886) | P, and nothing about it. With 60 people or fewer it warns of few people | That an arrow may be only chance, where it is clear with the chosen weights and not with plain averages. This catches a quarter to a half of them ([rules and rates](2026-12-27-when-a-model-does-not-hold.md#the-axes-of-pls-sem-1)). It also names an item that does not go along with its axis, and no longer calls every loading against the axis an item worded in reverse |
+| 2 | PLS: true arrows come out too small | -21% with good items, -42% with weak ones; the interval holds the true arrow in .833 and .537 | Nothing | That the size of an arrow is not dependable, where the reliability of its axes leaves less than .70 of it: about 30% or more too small for a single cause, and often too large for the weaker one of several. Under every model with arrows: the errors of the items stay in the axes, and the intervals do not allow for that |
+| 3 | Rank tests with very unequal groups and spreads | False .142 for two groups and .107 for three; .004 the other way round | That one group "tends to be higher" | That a small group is spread more widely, and that the test of ranks can then find a difference too often: in 78 and 67 of 100 sets of people |
+| 4 | Cohen's d with very unequal groups | The interval holds .730 where the few spread more widely, .999 the other way round, and .833 for incomes | That d is divided by the pooled standard deviation | The same warning. It says that the interval of the size of the difference does not allow for it: in 78 of 100 for the first, and in 14 for incomes. In the other direction it says nothing; the interval is too wide there, so it errs on the careful side |
+| 5 | Welch's test and Games-Howell with a small group that leans | Two groups: the interval holds .896 for answers and .845 for incomes (false .146). Three groups of answers: false .082 and .082 | Nothing for answers; "a far value" in 34 of 100 for incomes | That the answers of a small group lean to one side, and that Welch's test then finds too much: in 72 of 100 for answers and in all for incomes, and in 72 with three groups |
+| 6 | Correlation: one column spreads where the other is far out | False .209, by ranks .097; the interval holds .817, by ranks .903 | That uneven errors are not looked for; and in 20 of 100 that the relationship is bent, which is wrong here | That the spread is uneven, in 53 of 100. A curve is said there in 6 and no longer in 20, because it now has to hold with HC3 errors as well |
+| 7 | Places: a factor matters differently in each | False .273 | That there are few places, and that uneven errors are not looked for | That the factor matters differently in each place, and what the one line hides: in 57 of 100 |
+| 8 | Moderation: most people gave the top answer to the result | False .491 | Uneven errors in 31 of 100; HC3, which it then offers, does not help (.483) | That the interaction may come only from the end of the scale: in 41 of 100, and it is significant in 49 |
+| 9 | Covariance model: chi-square calls a right model wrong | False .141 with 60 people, .136 with 150 people and leaning answers, and about 8 in 100 with 150 people and good items (5,000 files each, see above) | "With a large sample even small differences are found". With leaning answers it goes by the scaled test and says that chi-square may come out too high; with 60 people it says that the sample is small | That the exact test finds a difference too often in a small sample although the model is right, also where it goes by the scaled test, and that with very few people the measures of fit blame right models too |
+| 10 | Covariance model: a wrong model passes | Noticed by the guides of fit in .131, .032 and .140, by chi-square in .648, .519 and .237 | "The model fits the data well by the usual guides". Where chi-square finds nothing, also "Other models may fit as well". Its tables of what is left over can show the place | Beside every good fit: it does not show that the model is right, because these measures often stay good when an arrow is missing or an item belongs to another axis as well |
+| 11 | Mediation: the bias-corrected interval, which a person can choose | False .085 with 100 people and nothing difficult, .091 and .086 with leaning and uneven errors; the usual interval has .056, .058 and .041. It also misses the true effect too often with 20 people (.914) and from a yes of 15 people (.912) | At the choice: "The percentile interval is the first choice of SmartPLS and PROCESS" | At the choice: the corrected one gives more false alarms for an indirect relationship, about 8 in 100 in place of 5 |
 
 **Limits that stay**, because the file does not show them, because the page already says it, or because the error is small or on the careful side:
 
@@ -347,14 +371,14 @@ The Monte Carlo error is about .009 for the false alarms and up to .015 for the 
 | Gaps filled with the mean | -16% in a regression | The page says so, and names a better way |
 | Uneven errors in a regression or a moderation | False .127 and .236, .210 and .248 | The page warns in 68, 74, 66 and 70 of 100 and offers HC3, which is right (.060, .057, .067, .062). With 20 people (false .114) it sees the spread in 6 of 100, but warns of few people in all |
 | The usual analysis of variance, Tukey's comparisons and the row for equal variances | False .232, .237 and .287 | The sentence uses Welch and Games-Howell, which are right there (.056 and .053) |
-| A curve that looks like an interaction | False .789 | The page says so in 68 of 100, and calls a factor bent in 71 |
+| A curve that looks like an interaction | False .789 | The page says so in 68 of 100, and calls a factor bent in 68 |
 | Correlation of leaning answers or of incomes | The interval holds .905 and .778 | Small for answers. For incomes the page warns of a far value in 44 of 100. By ranks the interval is right |
 | Alpha of leaning answers | The interval holds .908 | Small |
 | Cohen's d of leaning answers | The interval holds .987 | A little too wide, never too narrow |
 | An indirect effect with 20 people, with no arrow at all, or from a yes of 15 people | False .018, .006 and .005; by the corrected interval .013 and .015 in the last two | Too careful, never too bold |
 | Few answers of one kind in a logistic regression | +14% with 40 people, +13% with five who said yes | The page warns in 82 and 99 of 100 |
-| An item that belongs to two axes | False .938 in PLS, .535 in the covariance model, and true arrows -41% and -28% | PLS has a table of cross-loadings, and the covariance model one of what is left over between an item and another axis. Both show it to a reader who looks |
-| Guides of fit with 60 people | A right model is blamed in .556 | The page says that the sample is small for the model |
+| An item that belongs to two axes | False .938 in PLS, .535 in the covariance model, and true arrows -41% and -28% | PLS has a table of cross-loadings, and the covariance model one of what is left over between an item and another axis. Both show it to a reader who looks. Since the warnings of PLS-SEM the page also says in 42 of 100 that the false arrow may be only chance |
+| Guides of fit with 60 people | A right model is blamed in .556 | The page says that the sample is small for the model, and that these measures then blame right models too |
 
 ## What was not tried
 

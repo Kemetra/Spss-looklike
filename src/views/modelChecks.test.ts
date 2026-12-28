@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { limitsOf } from "./chapterCautions";
 import { MODEL_DOUBTS, doubtAbout } from "./modelChecks";
 import { publication, newChoice } from "./publication";
 import sample from "./testData/sampleResults.json";
@@ -108,7 +109,95 @@ describe("a doubt about a model", () => {
     for (const name of ["logistic", "counts_wide", "ordered", "unordered"]) expect(said(name, "bent_relation"), name).not.toContain("Turning point");
   });
 
+  it("names an arrow of PLS-SEM, one or several, and speaks of the study in a thesis", () => {
+    const one = ["V1|V3", "Sales", "Trust"] as const;
+    const two = ["V1|V4", "Sales", "Ease"] as const;
+    for (const code of ["arrow_from_weights", "arrow_size_unsure"]) for (const locale of ["en", "ar"] as const) for (const notes of [[one], [one, two]]) {
+      const said = (buildReport(noted("pls", ...notes.map((n): [string, ...typeof n] => [code, ...n])), locale).cautions ?? []).find((t) => t.includes("Trust"))!;
+      const plural = notes.length > 1;
+      expect(plain([said]), code).toContain(`Trust ${locale === "en" ? "→" : "←"} Sales${plural ? "" : "."}`);
+      expect(said, code).toMatch(locale === "en" ? (plural ? /^(These arrows|The size of these arrows)/ : /^(This arrow|The size of this arrow)/) : plural ? /هذه الأسهم/ : /هذا السهم/);
+      expect(said, code).toContain("AMOS");
+      const voiced = inThesisVoice(said, locale);
+      expect(voiced, code).not.toMatch(TO_THE_PERSON);
+      expect(voiced, code).not.toContain("AMOS");
+      expect(voiced, code).toMatch(/\.$/);
+    }
+  });
+
+  it("points to the covariance model only for a drawing that it can test", () => {
+    const said = (change: object) => {
+      const result = noted("pls", ["arrow_from_weights", "V1|V3", "Sales", "Trust"]);
+      return plain(buildReport({ ...result, structure: { ...result.structure!, ...change } }, "en").cautions);
+    };
+    const [first, ...others] = results.pls.structure!.constructs;
+    expect(said({})).toContain("“Test the axes as in AMOS (CFA and CB-SEM)”");
+    expect(said({ constructs: [{ ...first, formative: true }, ...others] })).not.toContain("AMOS");
+    expect(said({ moderations: [[0, 1, 2]] })).not.toContain("AMOS");
+    expect(said({ constructs: [first, ...others, { ...first, name: "Both", items: [], parts: [0, 1] }], paths: [[3, 2]] })).toContain("AMOS");
+  });
+
+  it("says how far off the size of an arrow is, and that it can be off in both directions", () => {
+    const result = noted("pls", ["arrow_size_unsure", "V1|V3", "Sales", "Trust"]);
+    const [en, ar] = (["en", "ar"] as const).map((l) => plain(buildReport(result, l).cautions));
+    expect(en).toContain("the arrow of a single cause comes out about 30% or more too small in a large sample. Where a result has several causes, the arrow of a weaker one often comes out too large instead, and can be significant although nothing is there. With few people an arrow can be off either way. The interval does not allow for that.");
+    expect(ar).toContain("أصغر من حقيقته بنحو 30% أو أكثر. وإذا كان للنتيجة أكثر من سبب، فكثيرًا ما يظهر سهم السبب الأضعف أكبر من حقيقته، وقد يكون دالًا مع أنه غير موجود.");
+    const [first, ...others] = results.pls.structure!.constructs;
+    expect(plain(buildReport({ ...result, structure: { ...result.structure!, constructs: [{ ...first, formative: true }, ...others] } }, "en").cautions)).toContain("The better the items of an axis agree, the smaller this error is.");
+  });
+
+  it("names one item or several of PLS-SEM, and carries both warnings to the chapter", () => {
+    const said = (code: string, names: string[], locale: "ar" | "en") => {
+      const result = noted("pls", ...names.map((n): [string, string, string] => [code, n, n]));
+      const text = plain(buildReport(result, locale).paragraphs.filter((p) => p.includes(names[0])));
+      expect(plain(limitsOf(result, locale)), code).toContain(text);
+      return text;
+    };
+    expect(said("item_against", ["Trust"], "en")).toContain("This does not go along with the rest of its axis: Trust.");
+    expect(said("item_against", ["Trust", "Ease"], "en")).toContain("These do not go along with the rest of their axis: Trust, Ease.");
+    expect(said("item_against", ["Trust"], "ar")).toContain("ما يلي لا يسير مع باقي محوره: Trust.");
+    // Three things can be behind it, and the calculation cannot tell which.
+    expect(said("loading_unclear", ["Trust"], "en")).toContain("So it is probably not worded in reverse. Either it hardly belongs to its axis, or another item leads the axis, or the axis hardly goes together with the other axes");
+    expect(said("loading_unclear", ["Trust", "Ease"], "en")).toContain("So they are probably not worded in reverse. Either they hardly belong to their axis, or another item leads it, or the axis");
+    expect(said("loading_unclear", ["Trust"], "ar")).toContain("إما أن ما ذُكر لا يكاد ينتمي إلى محوره، وإما أن فقرة أخرى تقود المحور، وإما أن المحور نفسه لا يكاد يرتبط بالمحاور الأخرى");
+  });
+
+  it("points to the reliability of items only where an item is named, and not a part of an axis", () => {
+    const part = results.pls.structure!.constructs[0].name;
+    for (const [locale, reliability, end] of [["en", "Questionnaire reliability", "because of this loading."], ["ar", "ثبات الاستبيان", "بسبب هذا التشبع."]] as const) {
+      const said = (name: string) => (buildReport(noted("pls", ["loading_unclear", name, name]), locale).cautions ?? []).find((t) => t.includes(end))!;
+      expect(said("Trust")).toContain(reliability);
+      expect(said(part)).not.toContain(reliability);
+      expect(said(part).endsWith(end)).toBe(true);
+      for (const name of ["Trust", part]) expect(inThesisVoice(said(name), locale)).not.toMatch(TO_THE_PERSON);
+    }
+  });
+
+  it("says under PLS-SEM that errors stay in its axes, and that nobody checks the weights of an axis made up of its items", () => {
+    const [first, ...others] = results.pls.structure!.constructs;
+    const said = (formative: boolean, locale: "ar" | "en") => buildReport({ ...results.pls, structure: { ...results.pls.structure!, constructs: [{ ...first, formative }, ...others] } }, locale).footnotes.join("\n");
+    expect(said(false, "en")).toContain("The errors in the answers to the items stay in the axes of PLS-SEM.");
+    expect(said(false, "ar")).toContain("تبقى أخطاء القياس في إجابات الفقرات داخل محاور PLS-SEM.");
+    expect(said(false, "en")).not.toContain("No check here looks at the weights");
+    // Neither is said where nothing leads anywhere, nor of an axis of one item, which has no weights.
+    const other = (change: object) => buildReport({ ...results.pls, structure: { ...results.pls.structure!, ...change } }, "en").footnotes.join("\n");
+    const alone = (formative: boolean) => ({ constructs: results.pls.structure!.constructs.map((c) => ({ ...c, formative, items: c.items.slice(0, 1) })) });
+    for (const change of [{ paths: [] }, alone(false), alone(true)]) expect(other(change)).not.toMatch(/errors in the answers to the items stay|No check here looks at the weights/);
+    expect(said(true, "en")).toContain(`No check here looks at the weights of an axis that its items make up: ${first.name}.`);
+    expect(said(true, "ar")).toContain(`لا يوجد هنا فحص لأوزان المحور الذي تكوّنه فقراته: ${first.name}.`);
+    // The counts of cautions.R, which the page on models that do not hold shows as well.
+    expect(said(true, "en")).toContain("in about 12 of 100 with two items, 16 with three, 24 with five and 32 with seven, and not in 5.");
+    expect(said(true, "ar")).toContain("في نحو 12 من كل 100 ملف تجريبي عندما كانت له فقرتان، و16 مع ثلاث فقرات، و24 مع خمس، و32 مع سبع، وليس في 5.");
+  });
+
   it("speaks of the study, and not to the person, in a thesis", () => {
+    for (const locale of ["en", "ar"] as const) {
+      for (const [code, end] of [["item_against", /(not significant|علاقة واضحة دالة)\.$/], ["loading_unclear", /(mostly chance|صدفة في معظمها)\.$/]] as const) {
+        const said = buildReport(noted("pls", [code, "V3", "Trust"]), locale).paragraphs.find((t) => t.includes("Trust"))!;
+        expect(inThesisVoice(said, locale), code).not.toMatch(TO_THE_PERSON);
+        expect(inThesisVoice(said, locale), code).toMatch(end);
+      }
+    }
     for (const locale of ["en", "ar"] as const) for (const name of [...MODELS, "welch", "mann_whitney", "correlation", "correlations", "nested"]) for (const code of MODEL_DOUBTS) {
       const doubt = noted(name, [code, "V2|V3", "Trust", "Age"]);
       const before = new Set(buildReport(results[name], locale).paragraphs);
@@ -134,6 +223,15 @@ describe("the checks of a model", () => {
     for (const part of ["errors that are larger for some people", "bent relationships", "one person who decides a number alone", "No warning is no proof"]) expect(said).toContain(part);
     expect(buildReport(all, "en").cautions).toEqual(buildReport(results.regression, "en").cautions);
     expect(notes(all, "ar").filter((f) => f.startsWith("تم البحث في هذا النموذج"))).toHaveLength(1);
+  });
+
+  it("say what PLS-SEM looked for beside what it has no check for", () => {
+    const said = notes(noted("pls", ["looked_at", "weights"]));
+    expect(said.filter((f) => f.startsWith(LOOKED))).toEqual([expect.stringContaining("arrows that rest on the weights of the items alone, or whose size is not dependable")]);
+    expect(said.filter((f) => f.startsWith(NO_CHECK))).toEqual([expect.stringMatching(/bent relationships; one person/)]);
+    expect(notes(noted("pls", ["not_looked_at", "weights"])).filter((f) => f.startsWith(COULD_NOT))).toHaveLength(1);
+    // Other analyses choose no weights.
+    expect(notes(results.nested).join()).not.toContain("weights of the items");
   });
 
   it("are told apart from those that these data do not allow", () => {

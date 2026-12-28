@@ -1330,3 +1330,288 @@ fn an_interaction_at_the_end_of_a_scale_is_doubted() {
     assert!(doubted(5.0, 0.15, 0.0).is_empty());
     assert!(doubted(3.0, 1.0, 0.5).is_empty());
 }
+
+/// Three axes with three items each, which go along with them by `loads`. `[together, first, second, rest]`: how far the
+/// first two axes go together, how much each of them leads to the third one, and how much of that is left to others.
+/// `uneven`: what is left to others grows with the first axis. `turned`: this item is asked the other way round.
+struct Axes {
+    start: u32,
+    people: usize,
+    loads: [f64; 3],
+    arrows: [f64; 4],
+    uneven: bool,
+    turned: usize,
+}
+impl Axes {
+    fn file(&self) -> Dataset {
+        let [together, first, second, rest] = self.arrows;
+        let names = "a1,a2,a3,b1,b2,b3,c1,c2,c3";
+        file_from(self.start, names, self.people, |_, bell| {
+            let (a, b, c) = (bell.next(), bell.next(), bell.next());
+            let b = together * a + (1.0 - together * together).sqrt() * b;
+            let spread = if self.uneven { a.abs() } else { 1.0 };
+            let c = first * a + second * b + rest * spread * c;
+            let mut cells = Vec::new();
+            for axis in [a, b, c] {
+                for load in self.loads {
+                    cells.push(load * axis + (1.0 - load * load).sqrt() * bell.next());
+                }
+            }
+            if self.turned > 0 {
+                cells[self.turned - 1] *= -1.0;
+            }
+            cells
+        })
+    }
+}
+fn axes(start: u32, loads: [f64; 3], second: f64, turned: usize) -> Dataset {
+    Axes {
+        start,
+        people: 150,
+        loads,
+        arrows: [0.3, 0.45, second, 0.85],
+        uneven: false,
+        turned,
+    }
+    .file()
+}
+
+fn pls(change: impl Fn(&mut Value)) -> Value {
+    let axis = |name: &str, first: u8| {
+        let items: Vec<String> = (first..first + 3).map(|i| format!("V{i}")).collect();
+        json!({"name": name, "items": items})
+    };
+    let mut parts = json!({
+        "analysis": "pls", "variables": [],
+        "structure": {"constructs": [axis("A", 1), axis("B", 4), axis("C", 7)], "paths": [[0, 2], [1, 2]]},
+    });
+    change(&mut parts);
+    parts
+}
+
+/// The arrow from B to C is not there. Its weights make it clear by chance (P = .045), and with plain averages it is not.
+/// The arrow from A to C is there, and the errors of its weak items leave half of it. What the items are called, or which
+/// way they were asked, changes neither.
+#[test]
+fn an_arrow_of_pls_that_rests_on_the_weights_or_has_no_dependable_size_is_pointed_out() {
+    let Some(r) = rscript() else { return };
+    for turned in [0, 5] {
+        let result = run(&axes(170, [0.6, 0.5, 0.4], 0.0, turned), &r, pls(|_| {}));
+        assert_eq!(notes(&result, "arrow_from_weights"), ["L3|L2"], "{turned}");
+        assert_eq!(notes(&result, "arrow_size_unsure"), ["L3|L1"], "{turned}");
+    }
+}
+
+/// Items of .9 lose little, and both arrows are there, also when an item is asked the other way round. An arrow that is not
+/// clear needs no caution.
+#[test]
+fn clear_arrows_of_pls_between_good_items_get_no_caution() {
+    let Some(r) = rscript() else { return };
+    for (second, turned) in [(0.3, 0), (0.3, 2), (0.0, 0)] {
+        let result = run(&axes(7, [0.9; 3], second, turned), &r, pls(|_| {}));
+        for code in ["arrow_from_weights", "arrow_size_unsure"] {
+            let named = notes(&result, code);
+            assert!(named.is_empty(), "{code} {second} {turned}: {named:?}");
+        }
+    }
+}
+
+/// Two causes that nearly are the same (.8), and the second one leads to nothing. It is clear all the same, because the items
+/// of the first one are weak and leave a part of its work to the second. The page says of both that the size is not
+/// dependable, and not that this one is too small.
+#[test]
+fn an_arrow_of_pls_between_axes_with_errors_has_no_dependable_size() {
+    let Some(r) = rscript() else { return };
+    let named = |start, people, loads, arrows| {
+        let model = Axes {
+            start,
+            people,
+            loads,
+            arrows,
+            uneven: false,
+            turned: 0,
+        };
+        let result = run(&model.file(), &r, pls(|_| {}));
+        ["arrow_from_weights", "arrow_size_unsure"].map(|code| notes(&result, code))
+    };
+    let [_, close] = named(18, 150, [0.6, 0.5, 0.4], [0.8, 0.7, 0.0, 0.5]);
+    assert_eq!(close, ["L3|L1", "L3|L2"]);
+    // The errors leave .68 of the first arrow in one file, and .73 in the other. The limit lies at .70.
+    let near = |start| named(start, 150, [0.7; 3], [0.3, 0.45, 0.3, 0.8]);
+    assert!(near(36)[1].contains(&"L3|L1".to_string()));
+    assert!(near(2)[1].is_empty());
+    // The second arrow has P = .08, so nobody leans on it.
+    let open = named(53, 100, [0.6, 0.5, 0.4], [0.3, 0.45, 0.2, 0.85]);
+    assert!(!open.concat().contains(&"L3|L2".to_string()));
+}
+
+/// The plain averages are tested in the way that the person chose: on one side here, and with the interaction in the model.
+/// Two axes of one item have no weights to choose, so an arrow between them cannot rest on any.
+#[test]
+fn an_arrow_of_pls_is_doubted_by_the_model_that_was_asked_for() {
+    let Some(r) = rscript() else { return };
+    let from_weights = |data: &Dataset, change: &dyn Fn(&mut Value)| {
+        let result = run(data, &r, pls(change));
+        notes(&result, "arrow_from_weights").contains(&"L3|L2".to_string())
+    };
+    let sided = axes(42, [0.8, 0.75, 0.7], 0.15, 0);
+    assert!(from_weights(&sided, &|_| {}));
+    let one_sided = |parts: &mut Value| parts["details"] = json!({"oneSided": true});
+    assert!(!from_weights(&sided, &one_sided));
+    let together = file_from(24, "a1,a2,a3,b1,b2,b3,c1,c2,c3", 120, |_, bell| {
+        let (a, b, c) = (bell.next(), bell.next(), bell.next());
+        let b = 0.3 * a + 0.91_f64.sqrt() * b;
+        let c = 0.4 * a + 0.2 * b + 0.35 * a * b + 0.8 * c;
+        let mut cells = Vec::new();
+        for axis in [a, b, c] {
+            for load in [0.8_f64, 0.75, 0.7] {
+                cells.push(load * axis + (1.0 - load * load).sqrt() * bell.next());
+            }
+        }
+        cells
+    });
+    let moderated = |parts: &mut Value| parts["structure"]["moderations"] = json!([[0, 1, 2]]);
+    assert!(!from_weights(&together, &|_| {}));
+    assert!(from_weights(&together, &moderated));
+    let model = Axes {
+        start: 91,
+        people: 60,
+        loads: [0.9; 3],
+        arrows: [0.3, 0.28, 0.3, 0.85],
+        uneven: false,
+        turned: 0,
+    };
+    let single = |parts: &mut Value| {
+        for (axis, item) in [(0, "V1"), (2, "V7")] {
+            parts["structure"]["constructs"][axis]["items"] = json!([item]);
+        }
+    };
+    let result = run(&model.file(), &r, pls(single));
+    assert!(!notes(&result, "arrow_from_weights").contains(&"L3|L1".to_string()));
+}
+
+/// With 40 people and a spread that grows with the first axis, the errors of the plain averages allow for that as well.
+#[test]
+fn an_arrow_of_pls_is_doubted_with_errors_for_an_uneven_spread() {
+    let Some(r) = rscript() else { return };
+    let uneven = Axes {
+        start: 8,
+        people: 40,
+        loads: [0.9; 3],
+        arrows: [0.3, 0.4, 0.3, 0.8],
+        uneven: true,
+        turned: 0,
+    };
+    let result = run(&uneven.file(), &r, pls(|_| {}));
+    assert_eq!(notes(&result, "arrow_from_weights"), ["L3|L1"]);
+}
+
+/// Items that make up their axis have no reliability, so nobody can say how much an arrow between two such axes loses. An
+/// axis made of two weak axes counts by its first step too.
+#[test]
+fn cautions_of_pls_know_the_kind_of_an_axis() {
+    let Some(r) = rscript() else { return };
+    let weak = axes(170, [0.6, 0.5, 0.4], 0.0, 0);
+    let made_up = run(
+        &weak,
+        &r,
+        pls(|parts| {
+            for i in 0..3 {
+                parts["structure"]["constructs"][i]["formative"] = json!(true);
+            }
+        }),
+    );
+    for code in ["arrow_from_weights", "arrow_size_unsure"] {
+        assert!(notes(&made_up, code).is_empty(), "{code}");
+    }
+    let made_of_axes = |parts: &mut Value| {
+        let all = parts["structure"]["constructs"].as_array_mut().unwrap();
+        all.push(json!({"name": "D", "items": [], "parts": [0, 1]}));
+        parts["structure"]["paths"] = json!([[3, 2]]);
+    };
+    let above = run(&weak, &r, pls(made_of_axes));
+    assert_eq!(notes(&above, "arrow_size_unsure"), ["L3|L4"]);
+    // The weights of the first step can carry an arrow too, and its items can have a loading by chance.
+    let of = |start, loads, arrows| {
+        let model = Axes {
+            start,
+            people: 150,
+            loads,
+            arrows,
+            uneven: false,
+            turned: 0,
+        };
+        run(&model.file(), &r, pls(made_of_axes))
+    };
+    let first = of(729, [0.8, 0.75, 0.7], [0.3, 0.12, 0.08, 0.97]);
+    assert_eq!(notes(&first, "arrow_from_weights"), ["L3|L4"]);
+    let nothing = of(4, [0.6, 0.5, 0.4], [0.3, 0.0, 0.0, 1.0]);
+    assert_eq!(notes(&nothing, "loading_unclear"), ["V6"]);
+}
+
+/// The third item of the first axis asks about something else, which leads to the third axis too. The others contradict it
+/// by a little (-.07 and -.06), and yet it has a loading of .55. In a file where all items of an axis ask about it, one that
+/// is asked the other way round is told apart from it.
+#[test]
+fn an_item_that_the_others_contradict_is_named() {
+    let Some(r) = rscript() else { return };
+    let of = |start: u32, turned: usize| {
+        let data = file_from(start, "a1,a2,a3,b1,b2,b3,c1,c2,c3", 150, |_, bell| {
+            let (a, b, other, c) = (bell.next(), bell.next(), bell.next(), bell.next());
+            let b = 0.3 * a + 0.91_f64.sqrt() * b;
+            let c = 0.45 * a + 0.45 * other + 0.7 * c;
+            let mut cells = Vec::new();
+            for (item, about) in [a, a, other, b, b, b, c, c, c].into_iter().enumerate() {
+                let load = [0.8_f64, 0.75, 0.7][item % 3];
+                cells.push(load * about + (1.0 - load * load).sqrt() * bell.next());
+            }
+            cells[turned] *= -1.0;
+            cells
+        });
+        let result = run(&data, &r, pls(|_| {}));
+        ["item_against", "negative_loading", "loading_unclear"].map(|code| notes(&result, code))
+    };
+    let named = |item: &str| vec![item.to_string()];
+    // Turning an item of another axis round changes nothing for this one.
+    assert_eq!(of(1, 4), [named("V3"), named("V5"), vec![]]);
+    // Here the other two go along with the third one by a little.
+    assert_eq!(of(2, 4), [vec![], named("V5"), vec![]]);
+    // The odd item leads the axis with a loading of .99, and the two that belong together have .15 and .04. The odd one is
+    // named all the same.
+    let led = file_from(10, "a1,a2,a3,b1,b2,b3,c1,c2,c3", 150, |_, bell| {
+        let (a, b, other, c) = (bell.next(), bell.next(), bell.next(), bell.next());
+        let b = 0.3 * a + 0.91_f64.sqrt() * b;
+        let c = 0.1 * a + 0.6 * other + 0.79 * c;
+        let mut cells = Vec::new();
+        for (item, about) in [a, a, other, b, b, b, c, c, c].into_iter().enumerate() {
+            let load = [0.8_f64, 0.75, 0.7][item % 3];
+            cells.push(load * about + (1.0 - load * load).sqrt() * bell.next());
+        }
+        cells
+    });
+    let result = run(&led, &r, pls(|_| {}));
+    assert_eq!(notes(&result, "item_against"), ["V3"]);
+    // Between two items nobody has the others behind them, so the one with the smaller loading is named.
+    let two = |parts: &mut Value| {
+        parts["structure"]["constructs"][0]["items"] = json!(["V3", "V1"]);
+    };
+    let result = run(&led, &r, pls(two));
+    assert_eq!(notes(&result, "item_against"), ["V1"]);
+}
+
+/// The second axis leads to nothing, so its weights are chance. They give its third item a loading of -.15, although it goes
+/// along with the other two. Nobody should reverse it. If it is asked the other way round, its loading looks right, and
+/// then the others contradict it.
+#[test]
+fn a_loading_against_the_axis_that_is_only_chance_is_told_apart() {
+    let Some(r) = rscript() else { return };
+    let of = |start: u32, turned: usize| {
+        let result = run(&axes(start, [0.6, 0.5, 0.4], 0.0, turned), &r, pls(|_| {}));
+        ["item_against", "negative_loading", "loading_unclear"].map(|code| notes(&result, code))
+    };
+    let named = |item: &str| vec![item.to_string()];
+    assert_eq!(of(1, 0), [vec![], vec![], named("V6")]);
+    assert_eq!(of(1, 6), [named("V6"), vec![], vec![]]);
+    // Here two of the three stand against the one that carries the axis.
+    assert_eq!(of(13, 0)[2], ["V4", "V5"]);
+}

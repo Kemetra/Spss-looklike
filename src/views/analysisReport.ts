@@ -568,7 +568,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && code !== "uneven_pair" && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, result.analysis === "mediation" ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && code !== "uneven_pair" && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1362,6 +1362,20 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `These items go against the rest of their axis: ${x}. If they are worded in reverse, reverse them first in “Prepare the questionnaire”.`,
       `هذه الفقرات تسير عكس باقي محورها: ${x}. إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «جهّز الاستبيان».`,
     ];
+    // Named are items, or the parts of an axis made of axes.
+    const one = (code: string) => result.notes.filter((n) => n.code === code).length === 1;
+    // “Questionnaire reliability” looks at items, and not at parts.
+    const items = result.notes.some((n) => n.code === "loading_unclear" && !structure.constructs.some((c) => c.name === n.detail.names.join(" - ")));
+    NOTES.loading_unclear = (x) => [
+      `PLS-SEM gives ${one("loading_unclear") ? "this a loading against the rest of its axis" : "these a loading against the rest of their axis"}, although the answers do not go against the rest: ${x}. So ${one("loading_unclear") ? "it is probably not worded in reverse. Either it hardly belongs to its axis, or another item leads the axis" : "they are probably not worded in reverse. Either they hardly belong to their axis, or another item leads it"}, or the axis hardly goes together with the other axes, so that its weights are mostly chance. Do not reverse anything because of this loading.${items ? " “Questionnaire reliability” helps to tell these apart: what hardly belongs to the axis has a low correlation with the rest there." : ""}`,
+      `تعطي طريقة PLS-SEM تشبعًا عكس باقي المحور لما يلي، مع أن الإجابات لا تسير عكس الباقي: ${x}. فالأرجح أن الصياغة ليست عكسية. والسبب أحد ثلاثة أمور: إما أن ما ذُكر لا يكاد ينتمي إلى محوره، وإما أن فقرة أخرى تقود المحور، وإما أن المحور نفسه لا يكاد يرتبط بالمحاور الأخرى، فتكون أوزانه صدفة في معظمها. فلا تعكس الدرجات بسبب هذا التشبع.${items ? " ويساعدك تحليل «ثبات الاستبيان» على التمييز بينها: فما لا يكاد ينتمي إلى المحور يكون ارتباطه بالباقي هناك ضعيفًا." : ""}`,
+    ];
+    NOTES.item_against = (x) => [
+      one("item_against")
+        ? `This does not go along with the rest of its axis: ${x}. PLS-SEM still counts it in, because it looks at how the items go with the other axes. It may be worded in reverse or measure something else, and it can make the errors of the arrows of its axis far too large, so that a clear relationship is not significant. Read again what it asks: reverse it if it is worded in reverse, leave it out if it does not belong to its axis by its meaning, and compare.`
+        : `These do not go along with the rest of their axis: ${x}. PLS-SEM still counts them in, because it looks at how the items go with the other axes. They may be worded in reverse or measure something else, and they can make the errors of the arrows of their axis far too large, so that a clear relationship is not significant. Read again what they ask: reverse what is worded in reverse, leave out what does not belong to its axis by its meaning, and compare.`,
+      `ما يلي لا يسير مع باقي محوره: ${x}. ومع ذلك تحسبه طريقة PLS-SEM، لأنها تنظر إلى ارتباط الفقرات بالمحاور الأخرى. وقد تكون صياغته عكسية أو يقيس شيئًا آخر، ويمكن أن يجعل أخطاء أسهم محوره أكبر من اللازم بكثير، فلا تظهر علاقة واضحة دالة. راجع نصه مرة أخرى: اعكس ما صياغته عكسية، واستبعد ما لا ينتمي بمعناه إلى محوره، ثم قارن.`,
+    ];
     NOTES.other_first_item = (x) => [
       `The first item of an axis gives it its direction. Here it goes against the rest, so another item took its place (axis, first item, the item instead): ${x}.`,
       `أول فقرة في المحور تحدد اتجاهه. هنا تسير الفقرة الأولى عكس الباقي، لذلك حلت محلها فقرة أخرى (المحور، ثم الفقرة الأولى، ثم البديلة): ${x}.`,
@@ -1651,6 +1665,21 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     );
     const lost = leftOutSamples(result, (s) => ltr(s, locale));
     if (lost) footnotes.push(L(lost));
+    if (structure.paths.length > 0 && structure.constructs.some((c) => !c.formative && (c.items.length > 1 || c.parts?.length))) {
+      footnotes.push(L([
+        "The errors in the answers to the items stay in the axes of PLS-SEM. So its arrows usually come out smaller than the relationships between the axes themselves, and the intervals do not allow for that.",
+        "تبقى أخطاء القياس في إجابات الفقرات داخل محاور PLS-SEM. لذلك تظهر أسهمها عادة أصغر من العلاقات بين المحاور نفسها، وفترات الثقة لا تراعي ذلك.",
+      ]));
+    }
+    // Their weights are not looked at (doubt_arrows() in pls.R). Counted by cautions.R in 1,200 files for each number of items.
+    const free = structure.constructs.filter((c) => c.formative && (c.items.length > 1 || c.parts?.length)).map((c) => c.name);
+    if (structure.paths.length > 0 && free.length > 0) {
+      const names = free.join(locale === "ar" ? "، " : ", ");
+      footnotes.push(L([
+        `No check here looks at the weights of an axis that its items make up: ${names}. PLS-SEM chooses these weights most freely, so an arrow at such an axis can look significant although nothing is there. The more items the axis has, the more often. In made-up files this happened to an arrow from such an axis in about 12 of 100 with two items, 16 with three, 24 with five and 32 with seven, and not in 5.`,
+        `لا يوجد هنا فحص لأوزان المحور الذي تكوّنه فقراته: ${names}. تختار طريقة PLS-SEM هذه الأوزان بحرية أكبر، فقد يظهر سهم عند هذا المحور دالًا مع أنه غير موجود. وكلما زاد عدد فقرات المحور تكرر ذلك أكثر. فقد حدث لسهم يخرج من محور كهذا في نحو 12 من كل 100 ملف تجريبي عندما كانت له فقرتان، و16 مع ثلاث فقرات، و24 مع خمس، و32 مع سبع، وليس في 5.`,
+      ]));
+    }
     if (find("pls_quality")) {
       footnotes.push(
         L([

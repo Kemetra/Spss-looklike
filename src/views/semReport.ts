@@ -158,6 +158,7 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   };
   const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, value(k))}`)).join(locale === "ar" ? "، " : ", ");
   const outside = GUIDES.filter((k) => !passes(FAIR, k));
+  const isFitting = isOrdered(result) ? orderedFit(result)?.verdict === "fits" : outside.length === 0;
   if (isOrdered(result)) {
     const limit = ltr(ORDERED_SRMR.toFixed(2));
     const found = orderedFit(result);
@@ -212,6 +213,13 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     );
   }
   const text = ltr(`χ²(${df})\u00a0=\u00a0${format("chi2", chi)}`);
+  // With few people chi-square comes out too high as well, and the scaled one does not take all of that away: it called a
+  // right model wrong in 8 of 100 files with 150 people, in 14 with 60 or with answers that lean. The guides above blame one
+  // in 56 of 100 files with 60 people, and in none with 150 (docs/plans/2026-12-27-difficult-data.md).
+  const bothWays: Pair = [
+    " In a large sample this test finds even small differences, so read it with the measures above. In a small one it finds a difference too often although the model is right, and with very few people so do those measures.",
+    " ومع العينات الكبيرة يجد هذا الاختبار حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة. ومع العينات الصغيرة يجد فرقًا أكثر من اللازم مع أن النموذج صحيح، ومع عدد قليل جدًا من الأشخاص كثيرًا ما ترفضه تلك المؤشرات أيضًا.",
+  ];
   // Answers that are not normal push chi-square up. The scaled one takes that out (Yuan and Bentler).
   const all = result.printout?.find((t) => t.id === "sem_fit_all");
   const scaled = (key: string) => at(all, all?.rows.findIndex((r) => r.label.key === key) ?? -1, "model_scaled");
@@ -219,8 +227,8 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   if (note("not_normal") && chiScaled !== null && pScaled !== null) {
     const both = ltr(`χ²(${df})\u00a0=\u00a0${format("chi2", chiScaled)}`);
     say(
-      `The exact test ${pScaled < 0.05 ? "finds a" : "found no clear"} difference between the model and the data (${both}, ${pText(pScaled)}). This is the scaled test, because the answers are far from a normal distribution; the usual one gives ${text}, ${pText(p)}.${pScaled < 0.05 ? " With a large sample even small differences are found, so read it with the measures above." : ""}`,
-      `الاختبار الدقيق ${pScaled < 0.05 ? "وجد فرقًا" : "لم يجد فرقًا واضحًا"} بين النموذج والبيانات (${both}، ${pText(pScaled)}). هذا هو الاختبار المصحح (scaled)، لأن الإجابات بعيدة عن التوزيع الطبيعي، والاختبار المعتاد يعطي ${text}، ${pText(p)}.${pScaled < 0.05 ? " ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة." : ""}`,
+      `The exact test ${pScaled < 0.05 ? "finds a" : "found no clear"} difference between the model and the data (${both}, ${pText(pScaled)}). This is the scaled test, because the answers are far from a normal distribution; the usual one gives ${text}, ${pText(p)}.${pScaled < 0.05 ? bothWays[0] : ""}`,
+      `الاختبار الدقيق ${pScaled < 0.05 ? "وجد فرقًا" : "لم يجد فرقًا واضحًا"} بين النموذج والبيانات (${both}، ${pText(pScaled)}). هذا هو الاختبار المصحح (scaled)، لأن الإجابات بعيدة عن التوزيع الطبيعي، والاختبار المعتاد يعطي ${text}، ${pText(p)}.${pScaled < 0.05 ? bothWays[1] : ""}`,
     );
   } else if (p < 0.05 && isOrdered(result)) {
     // The limit of SRMR lets a model with one wrong item pass, and only this test can find it.
@@ -231,13 +239,23 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     );
   } else if (p < 0.05) {
     say(
-      `The exact test finds a difference between the model and the data (${text}, ${pText(p)}). With a large sample even small differences are found, so read it with the measures above.`,
-      `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}). ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة.`,
+      `The exact test finds a difference between the model and the data (${text}, ${pText(p)}).${bothWays[0]}`,
+      `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}).${bothWays[1]}`,
     );
   } else {
     say(
-      `The exact test found no clear difference between the model and the data (${text}, ${pText(p)}). Other models may fit as well.`,
-      `الاختبار الدقيق لم يجد فرقًا واضحًا بين النموذج والبيانات (${text}، ${pText(p)}). وقد توجد نماذج أخرى تطابقها أيضًا.`,
+      `The exact test found no clear difference between the model and the data (${text}, ${pText(p)}).${isFitting ? "" : " Other models may fit as well."}`,
+      `الاختبار الدقيق لم يجد فرقًا واضحًا بين النموذج والبيانات (${text}، ${pText(p)}).${isFitting ? "" : " وقد توجد نماذج أخرى تطابقها أيضًا."}`,
+    );
+  }
+  if (isFitting) {
+    // Counted: these guides let 86 to 97 of 100 wrong models pass.
+    const [wrong, wrongAr] = find("sem_paths")
+      ? ["when an arrow is missing, or when an item belongs to another axis as well", "مع أن سهمًا ناقص، أو أن فقرة تنتمي إلى محور آخر أيضًا"]
+      : ["when an item belongs to another axis as well, or when two items share more than their axis", "مع أن فقرة تنتمي إلى محور آخر أيضًا، أو أن فقرتين تشتركان في شيء غير محورهما"];
+    say(
+      `A good fit does not show that the model is right. ${isOrdered(result) ? "SRMR often stays" : "These measures often stay"} good ${wrong}, and other models may fit just as well.`,
+      `المطابقة الجيدة لا تثبت أن النموذج صحيح. فكثيرًا ما ${isOrdered(result) ? `يبقى ${ltr("SRMR")} جيدًا` : "تبقى مؤشرات المطابقة جيدة"} ${wrongAr}، وقد توجد نماذج أخرى تطابق البيانات بالقدر نفسه.`,
     );
   }
   return out;
