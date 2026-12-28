@@ -20,7 +20,8 @@ class Examples(unittest.TestCase):
         self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md"]), set())
 
     def test_a_study_beside_the_app_needs_no_check(self):
-        self.assertEqual(choose(["scripts/ordered_study/ordered.R", "docs/plans/2026-12-26-ordered-answers.md"]), set())
+        for file in ["scripts/ordered_study/ordered.R", "scripts/robustness/trials.R", "scripts/robustness/limits.csv"]:
+            self.assertEqual(choose([file, "docs/plans/2026-12-26-ordered-answers.md"]), set(), file)
 
     def test_measuring_needs_no_check(self):
         self.assertEqual(choose(["scripts/measure/measure.py", "docs/plans/2026-12-27-speed-baseline.md"]), set())
@@ -42,6 +43,9 @@ class Examples(unittest.TestCase):
             self.assertGreaterEqual(choose(["docs/a.md", file]), ENGINE, file)
         for file in ["scripts/compare_with_r/compare.py", "scripts/compare_with_r/expected.json", ".github/scripts/reference_r.sh"]:
             self.assertIn("numbers", choose([file]), file)
+
+    def test_what_installs_on_linux_is_tried_by_every_check_on_linux_that_uses_it(self):
+        self.assertEqual(choose([".github/scripts/apt.sh"]), {"rust", "numbers", "browser"})
 
     def test_a_browser_script_that_changes_runs_itself(self):
         files = ["e2e/viva.py", "e2e/shell.py", "e2e/gone.py", "docs/TRY-IT-YOURSELF.md", "e2e/windows/make_excel.py"]

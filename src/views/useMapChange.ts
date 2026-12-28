@@ -324,8 +324,10 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const misfits = (card: CommentCard): number => foundIn(card)?.dropped ?? 0;
 
   const latest = chapter?.changes?.at(-1) ?? null;
+  /** What a column means changes no number. So writing it closes no way back, and going back does not take it away. */
+  const prepared = (p: Preparation) => JSON.stringify({ ...p, meanings: undefined });
   /** The way back is open while the data are prepared as that change left them. */
-  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && JSON.stringify(latest.after) === JSON.stringify(preparation);
+  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation);
   /** Everything as it was before the last change. The numbers that go stay with each result, among the earlier ones. */
   const goBack = async ({ record, title }: { record: string; title: string }) => {
     if (!canGoBack || !latest) return;
@@ -334,13 +336,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const mine = (turn.current += 1);
     const gone = () => turn.current !== mine;
     try {
-      const problem = latest.before === latest.after || JSON.stringify(latest.before) === JSON.stringify(latest.after) ? null : await session.prepare(latest.before);
+      const { meanings } = preparation;
+      const before: Preparation = { ...latest.before, meanings };
+      const problem = prepared(before) === prepared(latest.after) ? null : await session.prepare(before);
       if (problem !== null) return setError(problem);
       if (gone()) return;
       outputs.addText(record, title);
       const left = outputs.bringBack(latest.again, latest.at);
       const failed: unknown[] = [];
-      await makeAgain(left, latest.before, gone, (_, p) => p.state === "failed" && failed.push(p.error));
+      await makeAgain(left, before, gone, (_, p) => p.state === "failed" && failed.push(p.error));
       if (gone()) return;
       if (failed.length > 0) setError(failed[0]);
       outputs.changeChapter((ch) => ({

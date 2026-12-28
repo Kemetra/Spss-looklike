@@ -34,6 +34,7 @@ import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { PlanView } from "./views/PlanView";
+import { workFor } from "./views/planRest";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
 import { VivaView } from "./views/VivaView";
@@ -360,6 +361,13 @@ const WorkspaceApp: React.FC = () => {
     dataAnalysis.setPicking(true);
     setStartChooser(true);
   };
+  /** Leads to the plan that did not come to its end, with its data open. */
+  const showUnfinished = async ({ record, rest }: NonNullable<typeof plan.unfinished>) => {
+    openMenu("analyse");
+    if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();
+    if (plan.plan?.id !== record.id) await dataAnalysis.openWork(workFor(rest, dataAnalysis.offer), rest.entry);
+    dataAnalysis.setPicking(true);
+  };
   const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
   const openPapers = (first: typeof firstPaper) => {
     setFirstPaper(first);
@@ -578,6 +586,17 @@ const WorkspaceApp: React.FC = () => {
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>
             <button type="button" className="btn btn-sm" onClick={() => openMenu("analyse")}>
               {assistantText[locale].claude.look}
+            </button>
+          </div>
+        )}
+        {plan.unfinished && !(activeSection === "data" && analysing && dataAnalysis.picking && plan.plan?.id === plan.unfinished.record.id) && (
+          <div className="callout callout-info row-wrap" role="status">
+            <span>{assistantText[locale].plan.left.notice(plan.unfinished.results.filter((r) => r !== null).length, plan.unfinished.results.length)}</span>
+            <button type="button" className="btn btn-sm" disabled={dataAnalysis.busy !== null} onClick={() => void showUnfinished(plan.unfinished!)}>
+              {assistantText[locale].plan.left.look}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => plan.leave(plan.unfinished!.record.id)}>
+              {assistantText[locale].plan.left.leave}
             </button>
           </div>
         )}

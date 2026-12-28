@@ -31,6 +31,8 @@ from data_analysis import ROOT, SHOTS, wait
 
 BRIDGE, UI = 14821, 14822
 NAME, NOTE, FOLDER = "سلمى الخيالية", "ملاحظة لا يراها المشرف", "مجلد سري"
+# The name of the file with the written plan. The pack speaks of "the research plan" itself, so the name is another one.
+PLAN = "خطتي بعد المراجعة"
 OPEN, SAVE, ALL = "حزمة أدلة لمشرفك", "احفظ الحزمة", "ضع إجابات كل المشاركين في الحزمة أيضًا"
 
 
@@ -83,7 +85,7 @@ def main():
     keep = Path(os.environ.get("KEEP") or tempfile.mkdtemp())
     work = Path(tempfile.mkdtemp()) / FOLDER
     work.mkdir()
-    plan, answers, comments = work / "خطة البحث.docx", work / f"إجابات {NAME}.csv", work / "رسالة خيالية.docx"
+    plan, answers, comments = work / f"{PLAN}.docx", work / f"إجابات {NAME}.csv", work / "رسالة خيالية.docx"
     first.write_plan(plan)
     new = requests.write_answers(answers)
     with_names(answers)
@@ -217,7 +219,7 @@ def main():
     # 6. Nothing private in the bare pack; in no pack the note, the comment or the place on the computer.
     for folder in (bare, whole, after):
         everything = "\n".join(f"{f.relative_to(folder)}\n{f.read_text(encoding='utf-8')}" for f in folder.rglob("*") if f.is_file())
-        for secret in (NAME, NOTE, FOLDER, first.PRIVATE, str(work.parent), "خطة البحث", OUT, "عاصم"):
+        for secret in (NAME, NOTE, FOLDER, first.PRIVATE, str(work.parent), PLAN, OUT, "عاصم"):
             assert secret not in everything, (folder.name, secret)
         assert "<script" not in everything
         assert sums(folder).returncode == 0, sums(folder)
@@ -255,6 +257,11 @@ def main():
     assert one["changes"] == [] and f"من 186 إلى {186 - new}" in two["changes"][0]["sentences"][0], two["changes"]
     people = lambda folder: {r["people"] for r in table(folder / "results.csv")}
     assert people(bare) == {"186"} and people(after) == {str(186 - new)}, (people(bare), people(after))
+
+    # 10. The part of the assistant: it proposed the first plan and read the comment, and neither its words nor a claim of authorship is there.
+    for folder, count in ((bare, 1), (after, 2)):
+        told = study(folder)["assistant"]
+        assert len(told["plans"]) == count and all("pretend-model" in x["said"] for x in told["plans"]) and told["drafts"] == [], told
 
     results = table(after / "results.csv")
     without = [r["title"] for r in results if r["numbers"] == "0"]
