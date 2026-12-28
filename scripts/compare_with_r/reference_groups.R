@@ -15,7 +15,9 @@ more_clusters <- function() {
   # average and not in every digit, and the room for that is in `within`.
   set.seed(1); R <- chol(cor(apply(d, 2, function(x) qnorm((rank(x) - .5) / n)))); soft <- vapply(d, bw.nrd0, 0) / 2; shaped <- function(z) sapply(1:3, function(j) quantile(d[[j]], pnorm(z[, j]), type = 8, names = FALSE) + rnorm(n, 0, soft[[j]]))
   of_cloud <- vapply(1:200, function(i) { C <- unit(shaped(matrix(rnorm(3 * n), n) %*% R)); max(vapply(tries, function(k) mean(fit_of(C, split_people(C, k))), 0)) }, 0)
-  p <- (1 + sum(of_cloud >= max(fit))) / 201; add("clu", "cluster_check/real_groups/cloud_silhouette", mean(of_cloud), within = 4 * sd(of_cloud) * sqrt(1 / 99 + 1 / 200) + .01); add("clu", "cluster_check/real_groups/p", p, within = 4 * sqrt(p * (1 - p) * (1 / 99 + 1 / 200)) + .05)
+  p <- (1 + sum(of_cloud >= max(fit))) / 201; add("clu", "cluster_check/real_groups/cloud_silhouette", mean(of_cloud), within = 4 * sd(of_cloud) * sqrt(1 / 99 + 1 / 200) + .01); put("clu", "cluster_check", "real_groups", clouds = 99)
+  # The error of a quantile: the share of clouds below it is off by chance, and the clouds around it say how much that is.
+  off <- 4 * sqrt(.95 * .05 * (1 / 99 + 1 / 200)); add("clu", "cluster_check/real_groups/cloud_high", quantile(of_cloud, .95)[[1]], within = max(abs(quantile(of_cloud, c(max(0, .95 - off), min(1, .95 + off))) - quantile(of_cloud, .95))) + .01); add("clu", "cluster_check/real_groups/p", p, within = 4 * sqrt(p * (1 - p) * (1 / 99 + 1 / 200)) + .05)
   # Jaccard: which part of a group comes together again when people are drawn again?
   centre <- function(X, g) apply(X, 2, function(x) tapply(x, factor(g, 1:k), mean)); near <- function(C) apply(Z, 1, function(z) which.min(colSums((t(C) - z)^2))); here <- near(centre(Z, g))
   kept <- t(vapply(1:200, function(i) { X <- Z[sample.int(n, n, TRUE), ]; there <- near(centre(X, split_people(X, k))); vapply(1:k, function(a) max(vapply(1:k, function(b) sum(here == a & there == b) / sum(here == a | there == b), 0)), 0) }, numeric(k)))
@@ -31,11 +33,11 @@ best_mixture <- function(X, k) { set.seed(1); starts <- c(list(mclust::hclass(mc
 more_profiles <- function() {
   suppressPackageStartupMessages(library(mclust))
   v <- c("x1", "x2", "x3"); keep <- complete.cases(D[v]); d <- D[keep, v]; other <- D[keep, c("g2", "y")]; n <- nrow(d); if (n < 50) return(); X <- as.matrix(d); most <- max(2, min(6, n %/% 25)); logs <- c()
-  lines <- function(k, l, P) { q <- (k - 1) + 3 * k + 3; put("prof", "profile_fit", paste0("groups", k), loglik = l, parameters = q, aic = 2 * q - 2 * l, bic = q * log(n) - 2 * l, sabic = q * log((n + 2) / 24) - 2 * l); if (k > 1) put("prof", "profile_fit", paste0("groups", k), entropy = 1 - sum(-P * log(pmax(P, 1e-300))) / (n * log(k)), smallest = min(tabulate(max.col(P), k))) }
+  lines <- function(k, l, P) { q <- (k - 1) + 3 * k + 3; put("prof", "profile_fit", paste0("groups", k), loglik = l, parameters = q, aic = 2 * q - 2 * l, bic = q * log(n) - 2 * l, sabic = q * log((n + 2) / 24) - 2 * l); if (k > 1) put("prof", "profile_fit", paste0("groups", k), entropy = 1 - sum(-P * log(pmax(P, 1e-300))) / (n * log(k)), smallest = (few <- min(tabulate(max.col(P), k))), smallest_percent = 100 * few / n) else put("prof", "profile_fit", "groups1", smallest_percent = 100) }
   lines(1, sum(vapply(v, function(j) sum(dnorm(d[[j]], mean(d[[j]]), sqrt(mean((d[[j]] - mean(d[[j]]))^2)), log = TRUE)), 0))); f <- best_mixture(X, 2); lines(2, f$loglik, f$z); if (most > 2) { h <- best_mixture(X, 3); lines(3, h$loglik, h$z) }
   o <- order(-f$parameters$pro); P <- f$z[, o]; own <- max.col(P)
-  for (g in 1:2) { put("prof", "profile_sizes", paste0("group", g), n = sum(own == g), percent = 100 * mean(own == g), estimated_percent = 100 * f$parameters$pro[o][g], certainty = 100 * mean(P[own == g, g])); for (j in v) put("prof", "profile_means", j, setNames(f$parameters$mean[j, o[g]], paste0("group", g))) }
-  put("prof", "profile_test", "one_fewer", chi2 = 2 * (f$loglik - sum(vapply(v, function(j) sum(dnorm(d[[j]], mean(d[[j]]), sqrt(mean((d[[j]] - mean(d[[j]]))^2)), log = TRUE)), 0))))
+  for (g in 1:2) { put("prof", "profile_sizes", paste0("group", g), n = sum(own == g), percent = 100 * mean(own == g), estimated_percent = 100 * f$parameters$pro[o][g], certainty = 100 * mean(P[own == g, g])); for (j in v) put("prof", "profile_means", j, setNames(f$parameters$mean[j, o[g]], paste0("group", g))); for (j in v) put("prof", "profile_z", j, setNames((f$parameters$mean[j, o[g]] - mean(d[[j]])) / sd(d[[j]]), paste0("group", g))) }
+  put("prof", "profile_test", "one_fewer", samples = 99, chi2 = 2 * (f$loglik - sum(vapply(v, function(j) sum(dnorm(d[[j]], mean(d[[j]]), sqrt(mean((d[[j]] - mean(d[[j]]))^2)), log = TRUE)), 0))))
   # Bolck, Croon and Hagenaars with Vermunt's errors, by hand: people count for the groups they were not put in as well.
   put_apart <- function(y) { there <- !is.na(y); y <- y[there]; Q <- P[there, ]; a <- outer(max.col(Q), 1:2, "=="); W <- a %*% solve(crossprod(Q, a) / colSums(Q)); m <- colSums(W * y) / colSums(W); E <- sweep(W * outer(y, m, "-"), 2, colSums(W), "/"); V <- crossprod(E); gap <- m[2] - m[1]; list(m = m, se = sqrt(diag(V)), chi2 = gap^2 / (V[1, 1] + V[2, 2] - 2 * V[1, 2])) }
   a <- put_apart(as.numeric(other$g2 == "bb")); b <- put_apart(other$y); p <- pchisq(c(a$chi2, b$chi2), 1, lower.tail = FALSE); for (g in 1:2) { put("prof", "profile_shares", "bb", setNames(100 * a$m[g], paste0("group", g))); put("prof", "profile_others", "y|mean", setNames(b$m[g], paste0("group", g))); put("prof", "profile_others", "y|se", setNames(b$se[g], paste0("group", g))) }
@@ -75,17 +77,23 @@ told <- function(case, x, ...) {
   size <- c("fit", "complexity"); if (any(abs(own[, size] - x[, size]) > .07 * pmax(1, x[, size]))) stop("the volumes are not those of bain")
   for (i in 1:3) for (j in colnames(x)) add(case, paste("theory_support", c("theory1", "theory2", "neither")[i], j, sep = "/"), x[i, j], own[i, j])
 }
+# How much more one theory says than the other, and the same with a part of the people that is one, two and three times as large for the prior.
+rather <- function(case, theories, m, V, share, parts) {
+  x <- weigh(theories, m, V, V * share / parts); put(case, "theory_ratio", "ratio", first = x[[1, "bf_u"]] / x[[2, "bf_u"]], second = x[[2, "bf_u"]] / x[[1, "bf_u"]]); if (all(vapply(theories, function(h) is.null(h$E), NA))) return(x)
+  for (times in 1:3) { wide <- sqrt(pmax(share / (times * parts), 1)); w <- weigh(theories, m, V, V * tcrossprod(rep_len(wide, length(m)))); put(case, "theory_prior", paste0("fraction", times), first = w[[1, "bf_u"]] / w[[2, "bf_u"]], setNames(w[, "chance"], c("theory1", "theory2", "neither"))) }
+  x
+}
 more_theories <- list(theg = function() {
   d <- cc("y", "g3"); n <- table(d$g3); m <- tapply(d$y, d$g3, mean); v <- tapply(d$y, d$g3, var); for (g in names(n)) put("theg", "group_stats", g, n = n[[g]], mean = m[[g]], sd = sqrt(v[[g]]), se = sqrt(v[[g]] / n[[g]]))
   part <- function(...) { x <- numeric(length(n)); at <- c(...); x[match(names(at), names(n))] <- at; x }; k <- length(n)
   # Two independent parts in the two theories, shared by the groups.
-  x <- weigh(list(list(R = rbind(part(kb = 1, ka = -1))), list(E = rbind(part(ka = 1, kb = -1)), R = rbind(part(kb = 1, kc = -1)))), as.numeric(m), diag(as.numeric(v / n)), diag(as.numeric(v) * k / 2))
+  x <- rather("theg", list(list(R = rbind(part(kb = 1, ka = -1))), list(E = rbind(part(ka = 1, kb = -1)), R = rbind(part(kb = 1, kc = -1)))), as.numeric(m), diag(as.numeric(v / n)), as.numeric(n) * k, 2)
   told("theg", x, setNames(as.numeric(m), names(m)), "kb > ka; ka = kb > kc", n = as.numeric(n), Sigma = lapply(names(n), function(g) matrix(v[[g]] / n[[g]])), group_parameters = 1, joint_parameters = 0)
 }, theo = function() {
-  o <- theory_shares("theo"); x <- weigh(list(list(R = rbind(c(1, -1, 0), c(0, 1, 0))), list(E = rbind(c(1, 0, 0)), R = rbind(c(0, 1, 0)))), o$b, o$V, o$V * o$n / 2)
+  o <- theory_shares("theo"); x <- rather("theo", list(list(R = rbind(c(1, -1, 0), c(0, 1, 0))), list(E = rbind(c(1, 0, 0)), R = rbind(c(0, 1, 0)))), o$b, o$V, o$n, 2)
   told("theo", x, o$b, "x1 > x2 > 0; x1 = 0 & x2 > 0", n = o$n, Sigma = o$V, group_parameters = 0, joint_parameters = 3)
 }, thea = function() {
-  o <- theory_shares("thea"); x <- weigh(list(list(R = rbind(c(1, 0, 0), c(0, 1, 0))), list(R = rbind(c(0, 1, 0), c(0, 0, 1)))), o$b, o$V, o$V * o$n / 3)
+  o <- theory_shares("thea"); x <- rather("thea", list(list(R = rbind(c(1, 0, 0), c(0, 1, 0))), list(R = rbind(c(0, 1, 0), c(0, 0, 1)))), o$b, o$V, o$n, 3)
   told("thea", x, o$b, "x1 > 0 & x2 > 0; x2 > 0 & x3 > 0", n = o$n, Sigma = o$V, group_parameters = 0, joint_parameters = 3)
 })
 # Jones and Waller (2015): the errors of standardised coefficients. What stays unexplained gets the degrees of freedom
@@ -94,12 +102,13 @@ theory_shares <- function(case) {
   d <- cc("y", "x1", "x2", "x3"); X <- as.matrix(d[-1]); n <- nrow(d); b <- coef(lm(scale(y) ~ scale(X), d))[-1]; names(b) <- colnames(X); one <- bain::seBeta(d[-1], d$y, Nobs = n, estimator = "Normal")
   left <- 1 - summary(lm(y ~ X, d))$r.squared; left <- c(left, left * (n - 1) / (n - 4)); R <- cor(X); r <- drop(cor(X, d$y)); V <- lapply(left, function(e) (e * solve(R) + tcrossprod(b) * (R^2 / 2 + .5 - outer(r^2, r^2, "+") / 2 - 2 * e)) / n)
   add(case, paste("theory_factors", names(b), "beta", sep = "/"), b, one$CIs$estimate); add(case, paste("theory_factors", names(b), "se", sep = "/"), sqrt(diag(V[[2]])), one$SEs); if (max(abs(sqrt(diag(V[[1]])) / one$SEs - 1)) > .02) stop("the formula for the errors is not that of bain")
-  list(b = b, V = V[[2]], n = n)
+  for (v in names(b)) put_low_high(case, "theory_factors", v, b[[v]] + c(-1, 1) * qnorm(.975) * sqrt(V[[2]][v, v])); list(b = b, V = V[[2]], n = n)
 }
 
 # By hand: every possible recipe is tried, and every set of them from small to large.
 more_recipes <- function() {
   d <- cc("y", "x1", "x2", "g2"); level <- function(x, m) { s <- plogis(qlogis(.95) * ifelse(x > m[2], (x - m[2]) / (m[3] - m[2]), (x - m[2]) / (m[2] - m[1]))); ifelse(abs(s - .5) < 1e-9, .501, s) }
+  sets <- list(x1 = c(-1, .03, 1), x2 = c(-1, .03, 1), y = c(8, 10.5, 13)); for (v in names(sets)) { x <- level(d[[v]], sets[[v]]); put("rec", "recipe_sets", v, setNames(sets[[v]], c("mark_out", "mark_middle", "mark_in")), inside_n = sum(x > .5), outside_n = sum(x < .5)) }; put("rec", "recipe_sets", "g2|bb", inside_n = sum(d$g2 == "bb"), outside_n = sum(d$g2 != "bb"))
   X <- cbind(x1 = level(d$x1, c(-1, .03, 1)), x2 = level(d$x2, c(-1, .03, 1)), g2 = as.numeric(d$g2 == "bb")); y <- level(d$y, c(8, 10.5, 13)); n <- nrow(d); s <- function(v) sum(v)
   for (j in 1:3) for (no in 0:1) { x <- if (no) 1 - X[, j] else X[, j]; put("rec", "recipe_needed", paste0(if (no) "~", colnames(X)[j]), consistency = s(pmin(x, y)) / s(y), coverage = s(pmin(x, y)) / s(x), ron = s(1 - x) / s(1 - pmin(x, y))) }
   named <- function(t) paste0(ifelse(t[t != 9] == 1, "", "~"), colnames(X)[t != 9], collapse = "|")
@@ -115,6 +124,8 @@ more_recipes <- function() {
   middle <- shortest(unique(easy)); for (kind in c("short", "long")) { terms <- if (kind == "short") short else long; for (i in seq_along(terms)) put("rec", paste0("recipe_", kind), named(terms[[i]]), fit(belongs(terms[[i]]))) }
   M <- lapply(middle, belongs); all <- do.call(pmax, M)
   for (i in seq_along(M)) { rest <- if (length(M) > 1) do.call(pmax, M[-i]) else 0 * y; f <- fit(M[[i]]); put("rec", "recipes", named(middle[[i]]), f, unique_coverage = (s(pmin(all, y)) - s(pmin(rest, y))) / s(y), n = sum(M[[i]] > .5)) }
+  # The recipes stand in the order of how much of the result they cover. A part is at the core when a short recipe inside this one needs it too (Fiss, 2011).
+  by <- order(-vapply(M, function(m) fit(m)[["coverage"]], 0)); for (i in seq_along(by)) { t <- middle[[by[i]]]; core <- 1:3 %in% unlist(lapply(Filter(function(b) all(holds(t) %in% holds(b)), short), function(b) which(b != 9))); put("rec", "recipe_parts", paste0("recipe", i), setNames(ifelse(t == 9, NA, ifelse(t == 1, 1, -1) * (1 + core)), colnames(X))) }
   put("rec", "recipe_total", "together", fit(all), n = sum(all > .5))
   rows <- lapply(seen, function(r) belongs(full[r, ])); reached <- function(y) { ok <- vapply(rows, function(m) { both <- s(pmin(m, y)); torn <- s(pmin(m, y, 1 - y)); both / s(m) >= .7 && (both - torn) / (s(m) - torn) >= .5 }, NA); if (any(ok)) s(pmin(do.call(pmax, rows[ok]), y)) / s(y) else 0 }
   same_draws(20261225); real <- reached(y); chance <- vapply(1:999, function(i) reached(y[sample.int(n)]), 0); put("rec", "recipe_chance", "real_rows", coverage = real, chance_mean = mean(chance), chance_high = quantile(chance, .95, names = FALSE), p = (1 + sum(chance >= real - 1e-12)) / 1000)

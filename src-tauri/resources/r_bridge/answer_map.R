@@ -45,11 +45,13 @@ answer_map <- function(data) {
       V[, j] <- -V[, j]
     }
   }
+  # An axis that holds nothing (two answers with the same shares) has no parts: they would be made of rounding.
+  held <- ifelse(d[1:2] > 1e-8 * d[[1L]], 100, NA_real_)
   place <- function(id, refs, W, mass, all) {
     X <- sweep(W, 2L, d[1:2], "*") / sqrt(mass)
     for (i in seq_along(refs)) {
       put(id, refs[[i]], n = round(n * mass[[i]]), mass_percent = 100 * mass[[i]], axis1 = X[i, 1L], axis2 = X[i, 2L],
-        part1 = 100 * W[i, 1L]^2, part2 = 100 * W[i, 2L]^2, shown_percent = if (all[[i]] < 1e-20) NA_real_ else 100 * sum(X[i, ]^2) * mass[[i]] / all[[i]])
+        part1 = held[[1L]] * W[i, 1L]^2, part2 = held[[2L]] * W[i, 2L]^2, shown_percent = if (all[[i]] < 1e-20) NA_real_ else 100 * sum(X[i, ]^2) * mass[[i]] / all[[i]])
     }
   }
   place("crossmap_rows", row_refs, U, r, rowSums(S^2))

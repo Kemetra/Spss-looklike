@@ -249,6 +249,11 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
   grid("sem_unknowns", cbind(kinds, start * units, value), named, c("matrix", "start", "b"))
   seen <- list()
   none <- as.numeric(determinant(R)$modulus) + p
+  if (!is.null(fit$slowly)) {
+    put_full("sem_settings", "most_rounds", value = SEM_SLOW_ROUNDS)
+    put_full("sem_settings", "rounds", value = fit$slowly)
+    return(put_full("sem_settings", "slowly", value = 1))
+  }
   sem_fit(R, a, start, track = function(now, part, g) seen[[length(seen) + 1L]] <<- c(part, max(now$f - none, 0), sqrt(sum(now$x^2)), sqrt(sum(g^2))))
   if (length(seen) > 0L) grid("sem_rounds", do.call(rbind, seen), paste0("round", seq_along(seen)), c("step_part", "distance", "size_numbers", "size_slope"))
   put_full("sem_settings", "most_rounds", value = SEM_ROUNDS)

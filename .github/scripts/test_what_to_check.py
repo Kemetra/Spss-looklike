@@ -20,8 +20,10 @@ class Examples(unittest.TestCase):
         self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md"]), set())
 
     def test_a_study_beside_the_app_needs_no_check(self):
-        for file in ["scripts/ordered_study/ordered.R", "scripts/robustness/trials.R", "scripts/robustness/limits.csv"]:
+        for file in ["scripts/ordered_study/ordered.R", "scripts/robustness/trials.R", "scripts/robustness/limits.csv",
+                     "scripts/design_comparison.R", "scripts/design_trials.R", "scripts/manova_trials.R", "scripts/method_bias_trials.py"]:
             self.assertEqual(choose([file, "docs/plans/2026-12-26-ordered-answers.md"]), set(), file)
+        self.assertEqual(choose(["scripts/compare_with_r/later_trials.R"]), {"numbers"})
 
     def test_measuring_needs_no_check(self):
         self.assertEqual(choose(["scripts/measure/measure.py", "docs/plans/2026-12-27-speed-baseline.md"]), set())

@@ -1,9 +1,10 @@
 # How often are the answers of the later analyses right? Made-up data whose truth is known, and the app's own functions.
 #
-#   Rscript later_trials.R BRIDGE_FOLDER [FILES_PER_CASE [KINDS]]     KINDS: choices,preferences,trend,studies,others,hidden
+#   Rscript later_trials.R BRIDGE_FOLDER [FILES_PER_CASE [KINDS]]     KINDS: choices,preferences,trend,studies,others,hidden,search
 #
 # One line for each case: how often a test finds something that is not there (.05 is promised), or how often a 95%
 # interval holds the truth. The result is in docs/VERIFICATION-MATRIX.md. `hidden` takes seconds for every file.
+# `search` counts something else: how often a covariance model gets no answer, or one above the lowest point.
 args <- commandArgs(TRUE)
 bridge <- args[[1L]]
 files <- if (length(args) > 1L) as.integer(args[[2L]]) else 600L
@@ -122,3 +123,40 @@ if ("hidden" %in% kinds) for (case in c("no groups", "two groups", "answers from
   test <- if (!is.null(smaller) && !is.null(larger)) profile_bootstrap(D, smaller, larger, k)
   c(found = if (is.null(test)) NA else test$p <= 0.05)
 })
+
+# Does the search of a covariance model give up where there is a solution, or end above the lowest point? Three axes,
+# answers from 1 to 5. The lowest point is the best of twelve searches of nlminb() from starts that chance moved.
+lowest <- function(R, a, x) {
+  implied <- function(x) tryCatch(sem_matrices(x, a), error = function(e) NULL)
+  root <- function(M) if (!is.null(M) && all(is.finite(M$S))) tryCatch(chol(M$S), error = function(e) NULL)
+  height <- function(x) if (is.null(r <- root(implied(x)))) Inf else sem_distance(R, r)
+  slope <- function(x) if (is.null(r <- root(M <- implied(x)))) 0 * x else 2 * sem_slope(M, R, chol2inv(r), a$columns)
+  found <- if (is.finite(height(x))) tryCatch(nlminb(x, height, slope, control = list(iter.max = 500L, eval.max = 1000L, rel.tol = 1e-13)), error = function(e) NULL)
+  if (!is.null(found) && max(abs(slope(found$par))) < 1e-4) list(f = found$objective, M = implied(found$par))
+}
+possible <- function(fit) all(diag(fit$M$C) > 0) && all(diag(fit$M$E) > 0) && max(abs(cov2cor(fit$M$C)[lower.tri(fit$M$C)])) < 1
+if ("search" %in% kinds) for (n in c(28, 55, 100, 200)) for (loading in c(0.5, 0.75)) for (sizes in list(c(3, 3, 3), c(2, 2, 3))) for (arrows in 0:1) {
+  tell(sprintf("%d people, loadings %.2f, items %s, arrows %d", n, loading, paste(sizes, collapse = " "), 2 * arrows), function() {
+    keys <- paste0("i", seq_len(sum(sizes)))
+    lv <- c("A", "B", "C")
+    member <- outer(rep(1:3, sizes), 1:3, "==") + 0
+    dimnames(member) <- list(keys, lv)
+    P <- matrix(0, 3L, 3L, dimnames = list(lv, lv))
+    P["A", "B"] <- P["B", "C"] <- arrows
+    m <- list(lv = lv, items = split(keys, rep(lv, sizes)), member = member, P = P)
+    axes <- matrix(rnorm(3 * n), n) %*% chol(matrix(c(1, 0.4, 0.3, 0.4, 1, 0.5, 0.3, 0.5, 1), 3L))
+    X <- loading * axes %*% t(member) + sqrt(1 - loading^2) * rnorm(n * length(keys))
+    R <- suppressWarnings(cor(pmin(pmax(round(3 + 1.1 * X), 1), 5)))
+    if (anyNA(R) || rcond(R) < 1e-9) return(c(no_answer = NA, though_known = NA, above = NA, above_possible = NA))
+    opts <<- list(errors = character())
+    u <- sem_unknowns(m)
+    a <- sem_layout(m, u)
+    app <- sem_find(R, m, a)
+    start <- sem_start(R, m, a)
+    free <- u$kind == "B" | u$kind == "P" & u$i != u$j
+    others <- Filter(Negate(is.null), lapply(1:12, function(i) lowest(R, a, ifelse(free, rnorm(length(start), 0, 0.1), start * exp(rnorm(length(start), 0, 0.3 + 0.3 * (i %% 2)))))))
+    best <- if (length(others) > 0L) others[[which.min(vapply(others, `[[`, 0, "f"))]]
+    above <- !is.null(app) && !is.null(best) && (n - 1) * (app$f - best$f) > 1e-4
+    c(no_answer = is.null(app), though_known = is.null(app) && !is.null(best) && possible(best), above = above, above_possible = above && possible(best))
+  })
+}

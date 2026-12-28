@@ -15,7 +15,8 @@ describe("the rules of the calculation", () => {
 
   it("make a result old only where its numbers can differ", () => {
     expect(["regression", "sem", "choices"].map((a) => canDiffer(by(a)))).toEqual([true, true, true]);
-    expect([2, 5, 6, 8].map((n) => canDiffer(by("sem", n)))).toEqual([true, true, false, false]);
+    expect([2, 5, 9, 10].map((n) => canDiffer(by("sem", n)))).toEqual([true, true, true, false]);
+    expect([3, 4, 9].map((n) => canDiffer(by("steadiness", n)))).toEqual([true, false, false]);
     expect([3, 4].map((n) => canDiffer(by("profiles", n)))).toEqual([true, false]);
     expect([8, 9].map((n) => canDiffer(by("pls", n)))).toEqual([true, false]);
     expect(canDiffer(by("regression", 2))).toBe(false);

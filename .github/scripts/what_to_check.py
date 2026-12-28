@@ -37,6 +37,7 @@ RULES = [
     (r"scripts/measure/", set()),
     # Studies beside the app, run by hand. Nothing of the app reads them.
     (r"scripts/(ordered_study|robustness)/", set()),
+    (r"scripts/(\w+_trials|design_comparison)\.(R|py)$", set()),
     # What only the installer and the window of the app use.
     (r"src-tauri/(icons|installer|capabilities)/|src-tauri/tauri\.[\w.-]+$", {"installer"}),
     # Every other part of the engine: Rust, R, and the files that both, the pages and their tests read.
