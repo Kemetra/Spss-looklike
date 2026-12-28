@@ -7,7 +7,8 @@ import { quoted } from "../i18n/mends";
 import type { ChapterChange, Hypothesis } from "../views/chapter";
 import { DESCRIBING_KINDS, type Describing, type DescribingKind, type Yours } from "../views/chapterNeeds";
 import { methodName, plannedMethodsText } from "../i18n/plannedMethods";
-import type { MethodId } from "../views/plannedMethods";
+import { sayAbsent } from "../views/notHere";
+import { isAbsent, type MethodId } from "../views/plannedMethods";
 import { PlanSays } from "./PlannedMethods";
 import { ChangeLine } from "./ChangeLine";
 
@@ -196,7 +197,7 @@ export const ChapterNeeds: React.FC<{
                 <Reason key={c.id} change={c} onSave={(why) => onReason(c.id, why)} />
               ))}
               {methods.map((m) => (
-                <ChangeLine key={m.id} icon={ClipboardList} title={plannedMethodsText[locale].left(methodName(m.id, locale))} more={[plannedMethodsText[locale].leftMore]}>
+                <ChangeLine key={m.id} icon={ClipboardList} title={plannedMethodsText[locale].left(methodName(m.id, locale))} more={[...(isAbsent(m.id) ? [sayAbsent(m.id, locale)] : []), plannedMethodsText[locale].leftMore]}>
                   <PlanSays text={m.text} section={m.section} />
                   <span>
                     <button type="button" className="link" aria-label={`${plannedMethodsText[locale].notNeeded}: ${methodName(m.id, locale)}`} onClick={() => onNotNeeded(m.id)}>

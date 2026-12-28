@@ -1019,7 +1019,22 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   if (exact.length > 0) return leading.length > 0 ? leading : exact;
   // That a route changes does not answer whether there is a route.
   const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
-  return all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
+  const main = all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
+  // That places differ is no answer about a factor. The words name neither as a whole here, so they must at least speak of places.
+  const factors = main.some((f) => f.key === "places") && !aboutPlaces(text.replace(VOWELS, "")) ? all.filter((f) => f.key.startsWith("factor:")) : [];
+  return factors.length > 0 ? factors : main;
+}
+
+/** What people belong to, by any name. "Pupils of a school", "in schools", "school climate" and "place of residence" are about something else. */
+const PLACES =
+  /(?<!(?<!\p{L})(?:طلاب|طلبة|تلاميذ|معلمي|معلمات|معلمين|[أا]ساتذة|مديري|موظفي|عاملين|عاملي|عمال|مرضى|نوع|حجم|نمط|مناخ|ثقافة|بيئة|(?:داخل|في)(?:\s+(?:جميع|كل|هذه))?|ال[اإ]نتماء)\s+)(?<!\p{L})[ول]?(?:ال|لل)?(?:مدرس[ةه]|مدارس|فصول|فصل(?!\s+(?:ال)?دراسي)|صفوف|شعب[ةه]?|مستشفى|مستشفيات|شرك[ةه]|شركات|جامعات|جامع[ةه]|كليات|كلي[ةه]|فروع|فرع|بنوك|بنك|مكان(?!\s+(?:ال)?(?:سكن|[إا]قام[ةه]|ميلاد|عيش))|[أا]ماكن)(?!\p{L})|(?<!\b(?:in|inside|within|at|of)\s(?:the\s|a\s|all\s)?)\b(?:schools?|class(?:es|rooms?)?|hospitals?|clinics?|compan(?:y|ies)|universit(?:y|ies)|colleges?|branch(?:es)?|banks?|places?|sites?)\b(?!\s(?:pupils?|students?|children|teachers?|staff|employees?|workers?|nurses?|patients?|principals?|types?|size|level|climate|culture|environment|attendance|grades?|of\s(?:residence|birth|living))\b)/iu;
+/** Where a hypothesis says what a difference goes by, that alone tells, up to where it says among whom. */
+const GOES_BY = /(?:[تي]عز[ىيو]\S*|لمتغير|وفق\S*|حسب|باختلاف|\b(?:due to|according to|attribut\w+ to|by))\s+(.+?)(?=\s(?:لدى|في|بين|بال\S+|among|across|in|for)(?:\s|$)|[.,،؛;]|$)/iu;
+/** Two groups of people are no places. */
+const PEOPLE = /(?<!\p{L})(?:ال|لل|و|وال)?(?:ذكور|[إا]ناث|جنسين|جنس)(?!\p{L})|\b(?:men|women|boys?|girls?|males?|females?|sex(?:es)?|gender)\b/iu;
+function aboutPlaces(text: string): boolean {
+  const by = GOES_BY.exec(text)?.[1];
+  return by === undefined ? PLACES.test(text) && !PEOPLE.test(text) : PLACES.test(by);
 }
 
 /** Marks that Arabic writes above and below its letters. */

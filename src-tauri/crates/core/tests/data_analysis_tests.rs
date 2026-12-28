@@ -2688,6 +2688,57 @@ fn run_with(
     run_analysis(data, &req, &rscript().expect("checked by the test"))
 }
 
+/// The page sends people who look for Cochran's Q here, so with 1 and 0 it has to be that number. Its formula stands in the
+/// test: (k - 1)(k * sum of the squared columns - total squared) / (k * total - sum of the squared rows).
+#[test]
+fn friedman_on_yes_and_no_is_cochrans_q() {
+    if rscript().is_none() {
+        return;
+    }
+    let people = [
+        [1, 1, 0],
+        [1, 1, 1],
+        [0, 1, 0],
+        [1, 1, 0],
+        [0, 0, 0],
+        [1, 1, 0],
+        [1, 0, 0],
+        [1, 1, 1],
+        [0, 1, 0],
+        [1, 1, 0],
+        [0, 1, 1],
+        [1, 1, 0],
+        [0, 0, 0],
+        [1, 0, 1],
+        [1, 1, 0],
+        [0, 1, 0],
+    ];
+    let k = 3.0;
+    let columns: f64 = (0..3)
+        .map(|c| people.iter().map(|p| f64::from(p[c])).sum::<f64>().powi(2))
+        .sum();
+    let rows = people.iter().map(|p| f64::from(p.iter().sum::<i32>()));
+    let (total, squares) = (rows.clone().sum::<f64>(), rows.map(|r| r * r).sum::<f64>());
+    let q = (k - 1.0) * (k * columns - total * total) / (k * total - squares);
+
+    let mut text = "first,second,third\n".to_string();
+    for [a, b, c] in people {
+        text += &format!("{a},{b},{c}\n");
+    }
+    let data = open_csv(&text);
+    let req = request(
+        &data,
+        AnalysisKind::Repeated,
+        "",
+        "",
+        &["first", "second", "third"],
+    );
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    let chi2 = cell(&res, "friedman", 0, "chi2");
+    assert!((chi2 - q).abs() < 1e-9, "{chi2} is not {q}");
+    assert_eq!(cell(&res, "friedman", 0, "df"), 2.0);
+}
+
 /// Expected values are printed in R's documentation of `t.test`, `kruskal.test`, `friedman.test`,
 /// `mcnemar.test` and `fisher.test`, for data from published books.
 #[test]

@@ -34,7 +34,13 @@ export interface LockedPlan {
   data: { sha256: string; contents: string | null; rows: number | null; sample: boolean };
   /** Tests of the same data that were in the list when the plan was approved. */
   seen: number;
+  /** The kinds of analysis that a plan of that version of the app could hold. Without it, the first ones. */
+  holds?: string[];
 }
+/** What a plan could hold before plans kept a list of it. */
+const FIRST_KINDS: readonly string[] = ["descriptives", "compare_groups", "repeated", "association", "correlation", "regression", "logistic", "factorial", "mediation", "moderation", "outcomes", "importance", "reliability", "find_factors", "item_table"] satisfies AnalysisKind[];
+/** Whether an analysis could have stood in this plan, so that its absence says something. */
+const couldHold = ({ holds }: LockedPlan, kind: AnalysisKind) => (Array.isArray(holds) ? holds : FIRST_KINDS).includes(kind);
 
 /** A plan as it is kept. `text` is the very text that the fingerprint was taken of, so nothing in it changes afterwards. */
 export interface PlanRecord {
@@ -53,8 +59,8 @@ export async function fingerprintOf(text: string): Promise<string> {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function lock(plan: Omit<LockedPlan, "format" | "v">, note: string | null = null, id: string = crypto.randomUUID()): Promise<PlanRecord> {
-  const text = JSON.stringify({ format: "thesis-studio-plan", v: 1, ...plan } satisfies LockedPlan, inOrder, 1);
+export async function lock(plan: Omit<LockedPlan, "format" | "v" | "holds">, note: string | null = null, id: string = crypto.randomUUID()): Promise<PlanRecord> {
+  const text = JSON.stringify({ format: "thesis-studio-plan", v: 1, ...plan, holds: PLANNED_KINDS } satisfies LockedPlan, inOrder, 1);
   return { id, text, fingerprint: await fingerprintOf(text), note };
 }
 
@@ -335,8 +341,9 @@ export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean):
     if (near) return is("changed", near);
   }
   if (old) return is("unknown");
-  if (!(ofStudy.length > 0 ? ofStudy : full).some((p) => p.at <= first)) return is("before");
-  return is((PLANNED_KINDS as string[]).includes(item.result.analysis) ? "exploratory" : "outside");
+  const before = (ofStudy.length > 0 ? ofStudy : full).filter((p) => p.at <= first);
+  if (before.length === 0) return is("before");
+  return is(before.some((p) => couldHold(p.plan, item.result.analysis)) ? "exploratory" : "outside");
 }
 
 /** The columns of a planned analysis by their names, each kind of them together. An axis is one of them, and not its items. */

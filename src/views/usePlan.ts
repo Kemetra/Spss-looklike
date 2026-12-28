@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiStep } from "../types/ai";
 import { readChoices, type Choices } from "./analysisChoices";
-import { stepChoices } from "./assistantPlan";
+import { proposedChoices } from "./assistantPlan";
 import { NEW_CHAPTER, withHypotheses, type Hypothesis } from "./chapter";
 import { ENGINE } from "./engineRules";
 import { fingerprintOf, type Asked, type Difference, type LockedPlan } from "./planRecord";
@@ -40,6 +40,8 @@ export interface Plan {
   /** Steps that did not fit the form. */
   dropped: number;
   note: string;
+  /** Analyses that the assistant says are needed and no step can hold. */
+  byHand?: string[];
   /** "left": it was approved before, and did not come to its end. */
   state: "open" | "running" | "finished" | "left";
   left?: Left;
@@ -57,7 +59,7 @@ export interface Left {
   /** For each hypothesis, the other words that the chapter has for it now; null when it is not there any more. */
   words: (string[] | null)[];
 }
-export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note"> & { steps: AiStep[] };
+export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note" | "byHand"> & { steps: AiStep[] };
 
 export const isLeft = (step: PlanStep) => step.state !== "done";
 /** Whether the person has to approve what is left once more. */
@@ -160,7 +162,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const propose = ({ steps, dropped, ...rest }: Proposal): Plan | null => {
     if (!data) return null;
     const fitting = steps.flatMap((s): PlanStep[] => {
-      const choices = stepChoices(data, s);
+      const choices = proposedChoices(data, s);
       return choices ? [{ hypothesis: s.hypothesis, choices, reason: s.reason, wanted: true, state: "waiting", itemId: null, error: null }] : [];
     });
     const next: Plan = { ...rest, id: crypto.randomUUID(), steps: fitting, dropped: dropped + steps.length - fitting.length, state: "open" };

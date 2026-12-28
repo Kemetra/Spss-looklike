@@ -226,7 +226,7 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     expect(shown.map((s) => s.differences === null)).toEqual([false, true, false, false]);
     // What is left of the regression is another question than the one that was approved.
     expect(shown[3].differences).toContainEqual({ what: "columns", added: [], gone: ["Stress"] });
-    render(<PlanCard session={a.current.plan} data={answers} items={a.current.outputs.items} busy={false} onOpen={() => {}} onShowResult={() => {}} />);
+    render(<PlanCard session={a.current.plan} data={answers} items={a.current.outputs.items} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />);
     expect(screen.getAllByText(/does not fit the data as they are now/)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Approve again and run (2)" })).toBeEnabled();
     await goOn(a);
@@ -368,7 +368,7 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     word(([one, two, three, four]) => [one, { ...two, text: "Stress goes with score." }, { ...three, text: "Age differs by region" }, four].slice(0, 3));
     await look(a);
     expect(a.current.plan.plan!.left!.words).toEqual([[], [], ["Age differs by region"], null]);
-    render(<PlanCard session={a.current.plan} data={data} items={a.current.outputs.items} busy={false} onOpen={() => {}} onShowResult={() => {}} />);
+    render(<PlanCard session={a.current.plan} data={data} items={a.current.outputs.items} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />);
     expect(screen.getByText(/In your chapter now/)).toHaveTextContent("Age differs by region");
     expect(screen.getByText(/not in your chapter any more/)).toBeInTheDocument();
     await byHand(a, [1, 2]);

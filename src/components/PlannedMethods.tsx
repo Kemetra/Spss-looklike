@@ -4,7 +4,8 @@ import { useI18n } from "../i18n";
 import { quoted } from "../i18n/mends";
 import { methodName, plannedMethodsText } from "../i18n/plannedMethods";
 import { nameOfTest } from "../views/findings";
-import { isUsual, type Compared, type MethodId } from "../views/plannedMethods";
+import { sayAbsent } from "../views/notHere";
+import { isAbsent, isUsual, type Compared, type MethodId } from "../views/plannedMethods";
 
 /** A named method on a map. `offered`: the app can add it without a question. */
 export interface OnMap extends Compared {
@@ -36,7 +37,7 @@ export const PlannedMethods: React.FC<{ methods: OnMap[]; onTurn: (id: MethodId,
   const rest = methods.filter((m) => m.state !== "there");
   const names = there.map((m) => methodName(m.id, locale)).join(comma);
   const why = (m: OnMap) =>
-    m.asked ? t.asked : m.id === "correction" ? t.correction : m.state === "other" ? t.other(m.instead.map((k) => nameOfTest(k, locale)).join(comma)) : m.id === "stepwise" ? t.notDone : m.extra || isUsual(m.id) ? t.noColumns : t.missing;
+    m.asked ? t.asked : isAbsent(m.id) ? sayAbsent(m.id, locale) : m.id === "correction" ? t.correction : m.state === "other" ? t.other(m.instead.map((k) => nameOfTest(k, locale)).join(comma)) : m.extra || isUsual(m.id) ? t.noColumns : t.missing;
   return (
     <section className="sheet stack" aria-labelledby={title}>
       <div>

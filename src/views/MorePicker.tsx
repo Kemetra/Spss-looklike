@@ -7,7 +7,8 @@ import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { MAX_HIDDEN_GROUPS, madeFirst } from "./analysisChoices";
-import { MANY_ANSWERS, MAX_STEPS, TASKS, USUAL_CUT, markId, nobodyId, readKey, stepOf, type MoreForm } from "./moreChoices";
+import { MANY_ANSWERS, MAX_STEPS, USUAL_CUT, markId, nobodyId, readKey, stepOf, type MoreForm } from "./moreChoices";
+import { tasksOf } from "./register";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((k) => k !== x) : [...list, x]);
@@ -27,7 +28,7 @@ const Answers: React.FC<Pick<Part, "form" | "choices" | "change">> = ({ form, ch
   const { locale } = useI18n();
   const t = moreText[locale];
   const { order, ranked } = form;
-  if (form.wrongNumber) return <p className="callout callout-warn">{t.answersWrong(...MANY_ANSWERS)}</p>;
+  if (form.wrongNumber) return <p className="callout callout-warn">{t.answersWrong(MANY_ANSWERS.least, MANY_ANSWERS.most)}</p>;
   if (ranked.length === 0) return null;
   if (!order) {
     // As they stand in the file, so that a choice does not move the list.
@@ -134,10 +135,10 @@ const ANOTHER_QUESTION = { others: [], known: "", shares: {} } satisfies Partial
 export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) => {
   const { locale } = useI18n();
   const t = moreText[locale];
-  const tasks = TASKS[form.kind];
+  const tasks = tasksOf(form.kind);
   return (
     <>
-      {tasks && (
+      {tasks.length > 0 && (
         <fieldset className="da-question">
           <legend>{t.task[form.kind]}</legend>
           {tasks.map((task) => (

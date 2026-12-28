@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
@@ -10,7 +10,7 @@ import { NO_TALK, type ResultsTalk } from "./askStudy";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { numberPlaces } from "./numberTrace";
 import sample from "./testData/sampleResults.json";
-import { analysesForAi, columnsForAi, stepChoices } from "./assistantPlan";
+import { analysesForAi, columnsForAi, proposedChoices, stepChoices } from "./assistantPlan";
 import { answerCall } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
 import type { AnalysisItem } from "./outputs";
@@ -78,6 +78,46 @@ describe("a proposed step", () => {
     expect(stepChoices(data, step("regression", "V2", null, ["V9"]))).toBeNull();
     expect(stepChoices(data, step("structural", "V2", null, ["V3"]))).toBeNull();
     expect(stepChoices(data, step("moderation", "V2", "V3", ["V4", "V1"]))).toBeNull();
+  });
+
+  it("can hold a MANOVA, people in places, and groups before and after, with as many columns as the calculation takes", () => {
+    const places = column("V5", "School", { kind: "text", distinct: 9, categorical: true });
+    const many = Array.from({ length: 12 }, (_, i) => column(`M${i}`, `Mark ${i}`));
+    const file: DatasetSummary = { ...data, columns: [...data.columns, places, ...many] };
+    const keys = (n: number) => many.slice(0, n).map((c) => c.key);
+    expect(stepChoices(file, step("manova", null, "V1", ["V2", "V3"]))).toMatchObject({ kind: "manova", group: "V1", chosen: ["V2", "V3"] });
+    expect(stepChoices(file, step("mixed_design", null, "V1", ["V2", "V3"]))).toMatchObject({ kind: "mixed_design", group: "V1", chosen: ["V2", "V3"] });
+    expect(stepChoices(file, step("nested", "V2", "V5", ["V3"]))).toMatchObject({ kind: "nested", outcome: "V2", group: "V5", chosen: ["V3"] });
+    // The most that the list of the analyses allows, and one more.
+    for (const kind of ["manova", "mixed_design"]) expect([10, 11].map((n) => stepChoices(file, step(kind, null, "V1", keys(n))) !== null), kind).toEqual([true, false]);
+    expect(stepChoices(file, step("manova", null, "V1", ["V2"]))).toBeNull();
+    // Everybody has another age, so nobody shares a place by it.
+    expect(stepChoices(file, step("nested", "V2", "V3", ["V4"]))).toBeNull();
+  });
+
+  it("is offered people in places only where a column can say the place", () => {
+    const kinds = (d: DatasetSummary) => analysesForAi(d, dataAnalysisText.en.kinds).map((a) => a.id);
+    const school = (distinct: number, more: Partial<DataColumn> = {}) => ({ ...data, columns: [...data.columns, column("V5", "School", { kind: "text", distinct, categorical: true, ...more })] });
+    const places = school(9);
+    expect(kinds(data)).toEqual(expect.arrayContaining(["manova", "mixed_design"]));
+    expect(kinds(places)).toContain("nested");
+    expect(kinds({ ...data, columns: [column("V2", "Score", { distinct: 40 }), column("V3", "Age", { distinct: 39 })] })).not.toContain("nested");
+    expect(kinds({ ...places, design: { rows: "times", unit: "School", units: 5, shared: 40 } })).not.toContain("nested");
+    // Five opinions are no places, and neither are numbers without names, unless the person said that people come from places.
+    for (const [file, offered] of [[school(5), false], [school(9, { kind: "numeric" }), false], [school(9, { kind: "numeric", labelled: true }), true]] as const) expect(kinds(file).includes("nested")).toBe(offered);
+    for (const [distinct, offered] of [[4, false], [5, true]] as const) {
+      const said = { ...school(distinct, { kind: "numeric" }), design: { rows: "places" as const, unit: "School", units: distinct, shared: 40 } };
+      expect(kinds(said).includes("nested"), `${distinct}`).toBe(offered);
+      expect(proposedChoices(said, step("nested", "V2", "V5", ["V3"])) !== null, `${distinct}`).toBe(offered);
+      // The person can take what the form offers.
+      expect(stepChoices(said, step("nested", "V2", "V5", ["V3"]))).not.toBeNull();
+    }
+    // Where the column of the places is known, no other one is proposed for them.
+    const both = { ...school(9), design: { rows: "places" as const, unit: "School", units: 9, shared: 40 } };
+    both.columns = [...both.columns, column("V6", "Years of work", { distinct: 12 })];
+    expect(["V5", "V6"].map((place) => proposedChoices(both, step("nested", "V2", place, ["V3"])) !== null)).toEqual([true, false]);
+    const [manova] = analysesForAi(data, dataAnalysisText.en.kinds).filter((a) => a.id === "manova");
+    expect(manova).toMatchObject({ needsOutcome: false, needsGroup: true, minVariables: 2, maxVariables: 10 });
   });
 
   it("is chosen from what may be known of the file: no answers, no rows, no file name", () => {
@@ -156,10 +196,10 @@ describe("a plan", () => {
   });
 
   it("is sent only after Send, and shows the steps for approval", async () => {
-    const reply: AiReply = { type: "plan", steps: [step("compare_groups", "V2", "V1", [])], dropped: 0, note: "" };
+    const reply: AiReply = { type: "plan", steps: [step("compare_groups", "V2", "V1", [])], dropped: 0, note: "", by_hand: [] };
     ask.mockResolvedValue(reply);
     const onProposal = vi.fn(() => true);
-    render(<AiPlanForm settings={on} data={data} chapter={null} onProposal={onProposal} />);
+    render(<AiPlanForm settings={on} data={data} chapter={null} onProposal={onProposal} onOpen={() => {}} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "compare them" } });
     fireEvent.click(screen.getByText("Continue"));
     await screen.findByRole("button", { name: "Send" });
@@ -169,10 +209,46 @@ describe("a plan", () => {
     expect(JSON.stringify(sent())).not.toMatch(/ROW-MARKER|secret-file/);
   });
 
+  it("says why a method that was asked for is not in it, and opens what the assistant cannot plan", async () => {
+    const a = await app();
+    const onOther = vi.fn();
+    const steps = [step("compare_groups", "V2", "V1", [])];
+    act(() => void a.current.plan.propose({ ...proposal(steps), request: "Compare them with Duncan's test, then quantile regression", byHand: ["clusters"] }));
+    render(<PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onOther={onOther} onShowResult={() => {}} />);
+    const said = within(screen.getByRole("note", { name: "Methods that were named" })).getAllByRole("listitem");
+    expect(said.map((li) => li.querySelector("strong")!.textContent)).toEqual(["LSD, Duncan or Newman-Keuls comparisons", "Quantile regression", dataAnalysisText.en.kinds.clusters[0]]);
+    // The plan compares the groups already, and nothing here asks the same as the second one.
+    expect(said.map((li) => within(li).queryAllByRole("button").length)).toEqual([0, 0, 1]);
+    fireEvent.click(within(said[2]).getByRole("button"));
+    expect(onOther).toHaveBeenCalledWith({ kind: "clusters" });
+  });
+
+  it("keeps the way to a MANCOVA beside a MANOVA, because its control variables are still to choose", async () => {
+    const a = await app();
+    act(() => void a.current.plan.propose({ ...proposal([step("manova", null, "V1", ["V2", "V3"])]), request: "Run a MANCOVA", byHand: [] }));
+    render(<PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />);
+    expect(within(screen.getByRole("note", { name: "Methods that were named" })).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("says the same where no step came of the request", async () => {
+    ask.mockResolvedValue({ type: "plan", steps: [], dropped: 0, note: "No step can hold this.", by_hand: ["pls"] });
+    const onOpen = vi.fn();
+    render(<AiPlanForm settings={on} data={data} chapter={null} onProposal={() => null} onOpen={onOpen} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Rank the suppliers with AHP" } });
+    fireEvent.click(screen.getByText("Continue"));
+    await send();
+    const [weighing, pls] = within(await screen.findByRole("note", { name: "Methods that were named" })).getAllByRole("listitem");
+    expect(weighing).toHaveTextContent("The app has no such calculation.");
+    fireEvent.click(within(pls).getByRole("button"));
+    expect(onOpen).toHaveBeenCalledWith({ kind: "pls" });
+    // The service gets the names of what no step can hold, and nothing else about it.
+    expect(sent<"plan">().by_hand).toContainEqual({ id: "pls", name: dataAnalysisText.en.kinds.pls[0] });
+  });
+
   it("asks the person what only they know before it may run", async () => {
     const a = await app();
     act(() => void a.current.plan.propose(proposal([step("compare_groups", "V2", "V1", [])])));
-    const card = () => <PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onShowResult={() => {}} />;
+    const card = () => <PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />;
     render(card());
     expect(screen.getByText("Compare groups", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("because")).toBeInTheDocument();
@@ -420,6 +496,12 @@ describe("Claude", () => {
     expect(all).toContain("3.25");
     expect(all).not.toMatch(/ROW-MARKER|secret-file/);
     expect(call("read_result", { result: "zz" }).ok).toBe(false);
+    // What only the person can open is in the list too, or Claude would call it missing.
+    const { analyses, opened_by_the_person: others } = read(call("list_analyses"));
+    const ids = (list: { id: string }[]) => list.map((x) => x.id);
+    expect(others.about).toContain("Never say that it lacks one of them");
+    expect(ids(others.analyses)).toEqual(expect.arrayContaining(["pls", "sem", "clusters"]));
+    expect(ids(analyses).filter((id) => ids(others.analyses).includes(id))).toEqual([]);
     expect(call("delete_all").ok).toBe(false);
     expect(answerCall("list_columns", {}, { data: null, items, locale: "en", plan: a.current.plan }).ok).toBe(false);
   });
@@ -434,6 +516,12 @@ describe("Claude", () => {
     expect(a.current.plan.plan).toBeNull();
 
     let id = "";
+    act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
+    act(() => a.current.plan.clear());
+    let answer: Record<string, unknown> = {};
+    act(() => void (answer = read(call("propose_analyses", { request: "Describe it, with quantile regression", steps }))));
+    expect(answer.named_and_not_in_the_proposal).toEqual([{ name: "Quantile regression", why: expect.stringContaining("another question") }]);
+    act(() => a.current.plan.clear());
     act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
     expect(read(call("check_proposal", { proposal: id })).state).toBe("waiting for approval");
     expect(api.runDataAnalysis).not.toHaveBeenCalled();
