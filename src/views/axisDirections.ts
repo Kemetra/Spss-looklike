@@ -1,6 +1,7 @@
 import { api } from "../api/client";
 import type { Axis, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices } from "./analysisChoices";
+import { isAxisName, widestRange } from "./questionnaire";
 
 /** Items whose answers do not go the way that the axis says. */
 export interface Directions {
@@ -35,4 +36,28 @@ export function directionsOf(result: DataAnalysisResult, axis: Pick<Axis, "items
 export async function askDirections(data: DatasetSummary, items: string[]): Promise<DataAnalysisResult | null> {
   const { request } = readChoices(data, { ...NO_CHOICES, kind: "reliability", chosen: items });
   return items.length > 2 && request ? api.runDataAnalysis(request) : null;
+}
+
+/**
+ * Which suggested axes can be made as they are, and which a person has to look at: an item seems worded in reverse, the
+ * file marks one as turned, the name is a whole question, or nobody gave the answer at the end of a usual scale. Without
+ * R nothing is known about the directions, and the axis is made all the same, as when it is saved alone.
+ */
+export async function sortSuggested(data: DatasetSummary, axes: Axis[], onLooked: (count: number) => void): Promise<{ ready: Axis[]; open: Axis[] }> {
+  const ready: Axis[] = [];
+  const open: Axis[] = [];
+  for (const [i, axis] of axes.entries()) {
+    const columns = data.columns.filter((c) => axis.items.includes(c.key));
+    let isPlain = axis.reversed.length === 0 && isAxisName(axis.name) && widestRange(columns)[1] <= axis.max;
+    if (isPlain) {
+      const result = await askDirections(data, axis.items).catch(() => null);
+      if (result) {
+        const { against, doubled } = directionsOf(result, axis);
+        isPlain = against.length + doubled.length === 0;
+      }
+    }
+    (isPlain ? ready : open).push(axis);
+    onLooked(i + 1);
+  }
+  return { ready, open };
 }
