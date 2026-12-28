@@ -27,7 +27,8 @@
   font-weight: 600;
 }
 
-.th-old {
+.th-old,
+.th-wide {
   background: var(--state-warn-bg);
   color: var(--state-warn-fg);
   font-weight: 600;
@@ -70,4 +71,23 @@
 
 .main-content .th-found.data-table th {
   white-space: normal;
+}
+
+/* What was read and what came of it stand on blocks of the page tone. What folds or is quoted inside them is one tone down. */
+.th-page .sheet {
+  padding: 20px 24px 24px;
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+}
+
+.th-page .sheet .disclosure {
+  background: var(--surface-subtle);
+}
+
+.th-page .sheet .disclosure .dk-quote {
+  background: var(--surface-paper);
+}
+
+.th-page .disclosure {
+  padding-inline: 12px;
 }

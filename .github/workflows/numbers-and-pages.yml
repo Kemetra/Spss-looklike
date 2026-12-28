@@ -1,0 +1,111 @@
+name: Numbers and pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Pull requests run only the checks that their files need, so everything runs once more every night.
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      numbers: ${{ steps.choose.outputs.numbers }}
+      browser: ${{ steps.choose.outputs.browser }}
+      scripts: ${{ steps.choose.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/choose
+        id: choose
+
+  # The numbers of the app beside those of established R packages. Ubuntu 24.04, because its R is the one compared with.
+  numbers:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.numbers != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The comparison finds planted errors
+        run: python3 -m unittest scripts/compare_with_r/test_gate.py
+
+      - uses: ./.github/actions/app
+
+      - name: Install the packages to compare with
+        run: .github/scripts/reference_r.sh "$RUNNER_TEMP/r-libraries"
+
+      - name: Compare one file of every shape
+        env:
+          R_LIBS: ${{ runner.temp }}/r-libraries
+        run: |
+          mkdir -p "$RUNNER_TEMP/compare"
+          python scripts/compare_with_r/compare.py quick "$RUNNER_TEMP/compare"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: comparison
+          path: ${{ runner.temp }}/compare
+          if-no-files-found: ignore
+
+  # A few scripts that go through the app in a browser, and those that the pull request changes. All of them run every night (browser-nightly.yml).
+  browser:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.browser != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/app
+      - uses: ./.github/actions/pages
+
+      - name: Install what single scripts need beside the app, such as pdftotext
+        if: needs.choose.outputs.scripts
+        run: .github/scripts/apt.sh --no-install-recommends r-cran-psych r-cran-broom r-cran-foreign poppler-utils
+
+      - name: Go through the app
+        env:
+          CHANGED: ${{ needs.choose.outputs.scripts }}
+        run: python e2e/run_all.py $CHANGED --small --keep "$RUNNER_TEMP/pages"
+
+      # A change of the pages alone does not build the installer. This finds a button that the Windows journey looks for in vain.
+      - name: The steps of the Windows journey, played in a browser
+        if: ${{ !cancelled() }}
+        env:
+          PYTHON: python
+        # The journey has a home folder of its own, and Playwright would look for its browser there.
+        run: PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" node e2e/windows/on_linux.cjs "$RUNNER_TEMP/pages/windows-journey"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-pictures
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
+  passed:
+    name: Numbers and pages passed
+    needs: [choose, numbers, browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/passed.py

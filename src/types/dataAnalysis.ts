@@ -11,6 +11,7 @@ export type AnalysisKind =
   | "pls"
   | "sem"
   | "fairness"
+  | "method_bias"
   | "theories"
   | "repeated"
   | "association"
@@ -31,6 +32,7 @@ export type AnalysisKind =
   | "outcomes"
   | "steadiness"
   | "mixed_design"
+  | "manova"
   | "blocks"
   | "partial"
   | "known_number"
@@ -39,6 +41,7 @@ export type AnalysisKind =
   | "counts"
   | "waiting"
   | "weighted"
+  | "who_missing"
   | "test_items"
   | "preferences"
   | "answer_map"
@@ -68,14 +71,17 @@ export interface More {
   task: string;
   /** The number that is known already. */
   number: number | null;
+  /** Who is missing: the day on which late answers begin, as 2026-03-07, where the times are written dates. */
+  day?: string;
   /** A regression in steps: the step of each factor, counting from 1. */
   steps: number[];
   /** The answers that mean "chosen", as people read them. */
   accepted: string[];
   /** Codes of the answers from the lowest; without an order, the one that the others are compared with comes first. */
   order?: number[];
-  /** What the population looks like, in percent. In a result, `column` is a name. */
-  shares?: { column: string; value: number; percent: number }[];
+  /** What the population looks like, in percent, or how many people of each group were asked. In a result, `column` is a
+      name. `nobody` stands for the groups that have nobody in the file, taken together. */
+  shares?: { column: string; value: number; percent: number; nobody?: true }[];
   /** A test: the code of the right answer of each item. */
   right?: number[];
   /** Recipes: who belongs to the set of each column. In a result, `column` is a name. */
@@ -89,6 +95,9 @@ export interface More {
 }
 export type CorrelationMethod = "pearson" | "spearman" | "kendall";
 
+/** One number, all numbers or days from one to another (null: no end on that side), or a code among words with its name. Mirrors `dataset.rs`. */
+export type NoAnswer = number | { from: string | null; to: string | null } | { text: string; name: string | null };
+
 export interface DataColumn {
   key: string;
   name: string;
@@ -97,6 +106,8 @@ export interface DataColumn {
   question?: string;
   /** What an SPSS file calls the column, such as `a1`, while its question stands as the name here. */
   code?: string;
+  /** What its numbers are counted in, such as years, where the person said it. */
+  unit?: string;
   kind: "numeric" | "text";
   valid: number;
   missing: number;
@@ -117,10 +128,16 @@ export interface DataColumn {
   usual?: [number, number, number] | null;
   /** Every different answer with its count; empty when there are many. */
   answers: { value: number; text: string; count: number }[];
+  /** Every name that the file gives to a number of this column, also of the ones that nobody chose. */
+  allNames?: { value: number; text: string }[];
+  /** What its SPSS file declares as no answer. Such cells are empty here. */
+  noAnswer?: NoAnswer[];
   /** How the app made this column; null for the columns of the file. */
   origin: ColumnOrigin | null;
   /** A survey program wrote it about the reply itself, such as its number or its time. */
   aboutReply?: boolean;
+  /** One of its cells, such as "007": codes that would lose digits as numbers, so the column holds words. */
+  codes?: string;
 }
 
 export interface CodedAnswer {
@@ -167,6 +184,15 @@ export interface Joined {
   leftOutTotal: number;
   otherRows: number;
   fileColumns: string[];
+  /** All columns as they were with one person in each row. Missing in the tests of older parts. */
+  before?: DataColumn[];
+}
+
+/** What a column of the file asks or measures, and what its numbers are counted in, in the person's words. An empty one was not said. */
+export interface Meaning {
+  column: string;
+  text: string;
+  unit: string;
 }
 
 export interface Axis {
@@ -215,8 +241,52 @@ export interface AnswerOrder {
   answers: string[];
 }
 
+/** What the rows of a file have to do with each other. Mirrors `design.rs`. */
+export type Rows =
+  /** Every row is another person. */
+  | "apart"
+  /** Two people or more who answered about one thing. */
+  | "pairs"
+  /** The same people again at another time. */
+  | "times"
+  /** Many people of each school, class or company. */
+  | "places";
+/** The answer of the person. `unit`: the column that names what rows share; null when the file does not say it. */
+export interface Design {
+  rows: Rows;
+  unit: string | null;
+  /** Missing as long as nobody said it. It changes no number. */
+  chance?: Chance;
+}
+/** Whether chance decided who came into which group. */
+export interface Chance {
+  decided: boolean;
+  /** The columns with the groups that chance formed; null when no column holds them, or when chance did not decide. */
+  groups: string[] | null;
+}
+/** The same for one result, as the pages read it today. `groups` are names; `here`: what this result calls those columns, and `keys` the same by their keys in it. No file holds it. */
+export interface ChanceRecord extends Chance {
+  here: string[];
+  keys?: Record<string, string>;
+}
+/** The same beside what it means for the rows. `unit` is a name; `units`: how many it names; `shared`: rows that share theirs with another row. */
+export interface DesignRecord {
+  rows: Rows;
+  unit: string | null;
+  units: number;
+  shared: number;
+  /** Of the data only: the columns that say the same about everybody in a place, such as the type of a school. */
+  same?: string[];
+  /** Set where a result is read by an answer that the person gave after it was calculated. No file holds it. */
+  later?: true;
+}
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
+  /** Missing as long as nobody said how the answers were collected. What the file shows is never put here. */
+  design?: Design;
+  /** What the person wrote about columns. It changes no value. */
+  meanings?: Meaning[];
   /** Applied first, so that everything else is about the answers as they are now. */
   mends?: Mend[];
   orders?: AnswerOrder[];
@@ -275,6 +345,8 @@ export interface Reading {
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
   labelNames?: boolean;
+  /** Codes such as 007 stay words, times stay beside their days, and answers of an SPSS file with one name stay apart. Without it: as the earlier versions read them. */
+  asWritten?: boolean;
   /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
@@ -304,6 +376,14 @@ export interface Noticed {
   /** Cells with a formula and no result, by column. They count as empty. */
   withoutResult?: WithoutResult[];
 }
+/** Mirrors `as_written.rs`. */
+export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers" | "one_answer" | "old_times";
+export interface Change {
+  what: ChangeKind;
+  column: string;
+  example: string;
+  cells: number;
+}
 export interface WithoutResult {
   column: string;
   /** What Excel wrote instead, such as "#DIV/0!". Empty when the formulas were never calculated. */
@@ -311,6 +391,19 @@ export interface WithoutResult {
   cells: number;
   /** The first rows of them. */
   rows: number[];
+}
+/** What a file for SPSS could not take, by the names of the columns. Mirrors `spss_file.rs`. */
+export interface SpssSaved {
+  questions: string[];
+  answers: string[];
+  texts: string[];
+  missing: string[];
+  /** The codes of their answers, or the names of these, are not all in the new file. */
+  left: string[];
+  sets: string[];
+  weightedBy: string | null;
+  /** The file before counted people by this column, and the new one does not. */
+  weightLeft: string | null;
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 
@@ -354,6 +447,8 @@ export interface DatasetSummary {
   found?: FoundWork;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
+  /** What is read in another way than it stands in the file. */
+  changes?: Change[];
   /** Rows under the table that are not people, and that were left out. */
   leftBelow?: number[];
   sha256: string;
@@ -363,6 +458,9 @@ export interface DatasetSummary {
   columns: DataColumn[];
   /** Set when a row stands for a unit with two people. */
   joined?: Joined | null;
+  design?: DesignRecord;
+  /** Columns by which the rows seem to go together. Only a sign, never an answer: `design` holds what the person said. */
+  designSign?: { unit: string; role?: string };
   excluded?: ExcludedPeople | null;
   preview: string[][];
 }
@@ -374,7 +472,12 @@ export interface AnalysisModel {
   moderator: string | null;
   /** Each mediator may lead to the next one. */
   serial: boolean;
+  /** Mediation with a moderator: the arrows that it may change. */
+  moderates?: RouteArrow[];
 }
+
+/** Arrows of a mediation model: from the factor to the mediators, from them to the result, and straight to the result. */
+export type RouteArrow = "first" | "last" | "direct";
 
 /** Constructs measured by several items, and the arrows between them (PLS-SEM or CB-SEM): items by key in a request, by name in a result. */
 export interface Construct {
@@ -384,7 +487,7 @@ export interface Construct {
   formative: boolean;
   /** The lowest and highest answer that the items allow. Without it, those that were given. */
   range?: [low: number, high: number] | null;
-  /** CB-SEM only: the places in `constructs` of the axes that this one is made of. Then it has no items. */
+  /** PLS-SEM and CB-SEM: the places of the constructs that this one is made of. It then has no items of its own. */
   parts?: number[];
 }
 
@@ -392,10 +495,21 @@ export interface Structure {
   constructs: Construct[];
   /** Places in `constructs`: from, to. */
   paths: [from: number, to: number][];
+  /** PLS-SEM only: the second construct changes the arrow from the first to the third. */
+  moderations?: [from: number, by: number, to: number][];
   /** CB-SEM only: pairs of items that share something beside their constructs. */
   errors?: [string, string][];
   /** Fairness only: items that may differ between the groups. */
   released?: string[];
+}
+
+/** `by` changes the arrow from `from` to `to`. `clear`: there is evidence of it. */
+export interface Moderation {
+  from: number;
+  by: number;
+  to: number;
+  text: string;
+  clear: boolean;
 }
 
 /** How axes are looked for behind a set of items. */
@@ -414,7 +528,7 @@ export interface Factoring {
 export interface Details {
   /** How often people are drawn again for an interval, when it is not 5,000. */
   samples?: number;
-  /** Words for 3 or 5 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
+  /** Words for 3, 5 or 7 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
   levels?: number;
   /** Moderation: one standard deviation around the mean of the moderator instead of percentiles. */
   aroundMean?: boolean;
@@ -422,6 +536,20 @@ export interface Details {
   contrasts?: boolean;
   /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
   shape?: boolean;
+  /** The models: how sure the intervals are, in percent, when it is not 95. */
+  level?: number;
+  /** The models: bootstrap intervals corrected for bias, not those of the percentiles. */
+  corrected?: boolean;
+  /** The models: where the drawing of samples starts, when it is not the start of the app. */
+  seed?: number;
+  /** PLS-SEM: tests to one side, with the intervals that go with them. */
+  oneSided?: boolean;
+  /** PLS-SEM: the factor weighting scheme, not the path weighting scheme. */
+  factorScheme?: boolean;
+  /** PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers. */
+  fillMeans?: boolean;
+  /** The covariance model: the answers are an order (WLSMV), not numbers with equal steps. No samples are drawn then. */
+  ordered?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -674,6 +802,9 @@ export interface DataAnalysisResult {
     excluded?: ExcludedPeople | null;
     differences?: { name: string; absolute: boolean }[];
     mended?: MendRecord[];
+    /** Missing when nobody had said it. */
+    design?: DesignRecord;
+    chance?: ChanceRecord;
   };
   rowsUsed: number;
   rowsTotal: number;
@@ -793,6 +924,8 @@ export interface PathModel {
   mediators: string[];
   outcome: string;
   serial: boolean;
+  /** What changes the strength of some arrows. */
+  moderator?: { name: string; arrows: RouteArrow[] };
 }
 
 /** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
@@ -820,19 +953,20 @@ type Drawing =
       model: PathModel;
       /** Places count from the factor (0) through the mediators to the result. */
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** How much the moderator changes the arrow between these two places. */
+      changes?: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {
       type: "structure";
       caption: string;
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string; /** Beside another version of the model: only that one has this axis. */ gone?: boolean }[];
-      /**
-       * `part`: from an axis to one that it is made of. These come after all the others.
-       * `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has.
-       */
-      paths: { from: number; to: number; text: string; clear: boolean; part?: true; only?: "here" | "there" }[];
+      /** `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has. */
+      paths: { from: number; to: number; text: string; clear: boolean; only?: "here" | "there" }[];
       /** The arrows that decide where everything stands, so that two versions have the same places. Without it, those of `paths`. */
       places?: { from: number; to: number }[];
+      /** Constructs that change an arrow: drawn from `by` to the middle of that arrow. */
+      moderations?: Moderation[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
@@ -921,6 +1055,8 @@ type Drawing =
       type: "forest";
       caption: string;
       x: string;
+      /** How sure the intervals are, in percent, when it is not 95. "mixed": the names of the rows say it. */
+      percent?: number | "mixed";
       /** The value that means no difference or no relationship; null for averages, which have none. */
       none: number | null;
       /** `none` is a usual guide, and this is what it says. */
@@ -1201,8 +1337,8 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
-  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. */
-  pack?: { data: string | null; dataSha256: string; written: string[] };
+  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. `columns`: all of them as this result had them, with one person in each row. */
+  pack?: { data: string | null; dataSha256: string; written: string[]; columns?: DataColumn[] };
 }
 
 /** Mirrors `file_now.rs`: how a file stands on the disk. `table` is missing for contents that were named as known, and where the table is no longer there. */

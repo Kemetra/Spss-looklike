@@ -1,4 +1,5 @@
 use crate::adapters::{AdapterRegistry, StudyAdapter};
+use crate::analysis_run::{remove_stale_run_folders, Stops};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
@@ -48,6 +49,8 @@ use crate::security::{
     canonicalize_within, sha256_bytes, sha256_file, validate_identifier, validate_worker_count,
     MAX_HASH_BYTES,
 };
+use crate::spss_file::SpssSaved;
+use crate::study_pack::{Found, Sought};
 use crate::table_file::{DatasetLook, Noticed, Reading};
 use crate::themes::WrittenAnswers;
 use crate::versions::{FileVersion, VersionChanges};
@@ -86,6 +89,8 @@ pub struct AppService {
     repeated: Mutex<Option<Arc<Dataset>>>,
     /// The person's own scripts and the libraries they need.
     r_jobs: RJobs,
+    /// The analyses and plans that the person stopped.
+    stops: Stops,
     /// Holds one folder of R libraries for each R version.
     library_root: PathBuf,
     library_source: String,
@@ -178,13 +183,14 @@ impl AppService {
             dataset: Mutex::new(None),
             repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
+            stops: Stops::default(),
             library_root: db_path.with_file_name("r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
             seen: Mutex::default(),
         };
         svc.recover_all_orphaned_runs()?;
-        crate::data_analysis::remove_stale_run_folders();
+        remove_stale_run_folders();
         Ok(svc)
     }
 
@@ -211,6 +217,7 @@ impl AppService {
             dataset: Mutex::new(None),
             repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
+            stops: Stops::default(),
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
@@ -269,11 +276,19 @@ impl AppService {
         reading: Option<Reading>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        if is_spss(path) {
+        // A study that came without this file knows only its name. The folder that the app was started from
+        // can hold another file under that name.
+        if !path.is_absolute() {
+            let path = path.display().to_string();
+            return Err(CoreError::data("file_not_found", path));
+        }
+        let dataset = if is_spss(path) {
             crate::spss_file::open_sav_as(path, reading)
         } else {
             load_table_file(path, sheet, encoding, reading)
-        }
+        }?;
+        crate::output_file::protect(path);
+        Ok(dataset)
     }
 
     fn use_dataset(&self, dataset: Dataset) -> DatasetSummary {
@@ -310,6 +325,7 @@ impl AppService {
         } else {
             look_at_table_file(file, sheet, encoding, reading)?
         };
+        crate::output_file::protect(file);
         let summary = dataset.summary.clone();
         *self.previewed.lock().unwrap_or_else(|e| e.into_inner()) = Some(dataset);
         Ok(DatasetLook { summary, noticed })
@@ -368,11 +384,20 @@ impl AppService {
     /// How data files stand on the disk now. The open file stays as it is.
     pub fn files_now(&self, files: &[KnownFile]) -> Vec<Option<FileNow>> {
         let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
-        let read = |f: &FileVersion| {
-            let path = f.path.as_deref().unwrap_or_default();
-            self.read_dataset(path, f.sheet.as_deref(), f.encoding.as_deref(), f.reading)
-        };
+        let read = |f: &FileVersion| self.read_version(f);
         files.iter().map(|f| seen.now(f, read)).collect()
+    }
+
+    /// Where the data files of a thesis are: in their places, or in the folder `beside`.
+    pub fn find_study_files(&self, files: &[Sought], beside: Option<&Path>) -> Vec<Found> {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        crate::study_pack::find(&mut seen, files, beside, |f| self.read_version(f))
+    }
+
+    fn read_version(&self, file: &FileVersion) -> CoreResult<Dataset> {
+        let path = file.path.as_deref().unwrap_or_default();
+        let (sheet, encoding) = (file.sheet.as_deref(), file.encoding.as_deref());
+        self.read_dataset(path, sheet, encoding, file.reading)
     }
 
     /// The file that `token` names, and where it is kept.
@@ -468,11 +493,12 @@ impl AppService {
     }
 
     /// Writes the open data, with its prepared columns, as an SPSS file.
-    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<()> {
+    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<SpssSaved> {
         let data = self.open_data()?;
         if data.summary.token != token {
             return Err(CoreError::data("file_changed", ""));
         }
+        crate::output_file::spare_data(Path::new(dest))?;
         crate::spss_file::save(&data, Path::new(dest))
     }
 
@@ -597,7 +623,7 @@ impl AppService {
     /// The invented people and the commands for the person's own SPSS, in one file.
     pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
         crate::output_file::replace(Path::new(dest), crate::spss_trial::commands()?.as_ref())
-            .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("trial_save_failed", e))
     }
 
     pub fn open_trial_output(&self, path: &str) -> CoreResult<crate::spss_trial::TrialFile> {
@@ -640,6 +666,25 @@ impl AppService {
             .load_state(kind.key())
     }
 
+    /// Calculates something that `stop_analysis` can end by the name the page gave it.
+    pub fn stoppable<T>(
+        &self,
+        run: Option<&str>,
+        work: impl FnOnce(&Self) -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        self.stops.during(run, || work(self))
+    }
+
+    /// Ends a calculation with everything it started. Nothing of it is kept.
+    pub fn stop_analysis(&self, run: &str) {
+        self.stops.ask(run);
+    }
+
+    /// How many steps of its long work a calculation has done, and of how many. Not every kind says it.
+    pub fn analysis_progress(&self, run: &str) -> Option<(u32, u32)> {
+        self.stops.progress(run)
+    }
+
     pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {
         crate::planning::sample_size(plan, &self.rscript()?)
     }
@@ -679,6 +724,7 @@ impl AppService {
 
     /// Saves the script and its data; gives the name of the data file.
     pub fn save_r_code(&self, ask: &RCodeRequest, dest: &str) -> CoreResult<String> {
+        crate::output_file::spare_data(Path::new(dest))?;
         let data = self.r_code(ask)?.save(Path::new(dest))?;
         Ok(data
             .file_name()
@@ -734,6 +780,7 @@ impl AppService {
     }
 
     pub fn save_script_file(&self, name: &str, dest: &str) -> CoreResult<()> {
+        crate::output_file::spare_data(Path::new(dest))?;
         self.r_jobs.save_file(name, Path::new(dest))
     }
 
@@ -780,6 +827,7 @@ impl AppService {
     /// Writes results to one Word, Excel or PDF file, or a page for a browser, as the ending of the name says.
     pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);
+        crate::output_file::spare_data(dest)?;
         let bytes = match extension(dest).as_str() {
             "docx" => simple_docx(docs, look).map_err(CoreError::UnsupportedFormat)?,
             "pdf" => crate::export_pdf::pdf(docs, look).map_err(CoreError::UnsupportedFormat)?,
@@ -796,7 +844,7 @@ impl AppService {
             }
         };
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64. A PDF is made from an SVG.
@@ -819,7 +867,7 @@ impl AppService {
         }
         .ok_or_else(|| CoreError::InvalidArgument("This is no drawing".into()))?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes the slides of a defence.
@@ -832,7 +880,7 @@ impl AppService {
         }
         let bytes = crate::export_pptx::presentation(deck).map_err(CoreError::UnsupportedFormat)?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Reads two versions of a data file and says what changed. The open file stays as it is.
@@ -2442,10 +2490,8 @@ impl AppService {
             "thesis_studio_evidence_{}.csv",
             &report.content_sha256[..8]
         ));
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        crate::output_file::remember(&md_path);
-        crate::output_file::remember(&csv_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
         Ok(serde_json::json!({
             "report": report,
             "markdownPath": md_path.display().to_string(),
@@ -2578,12 +2624,10 @@ impl AppService {
         let docx_path = out_dir.join(format!("thesis_studio_apa7_{loc}_{tag}.docx"));
         let html_path = out_dir.join(format!("thesis_studio_printable_{loc}_{tag}.html"));
 
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        fs::write(&docx_path, &docx_bytes)?;
-        fs::write(&html_path, html_str.as_bytes())?;
-        crate::output_file::remember(&docx_path);
-        crate::output_file::remember(&html_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
+        crate::output_file::replace(&docx_path, &docx_bytes)?;
+        crate::output_file::replace(&html_path, html_str.as_bytes())?;
 
         Ok(AcademicExportResult {
             report,

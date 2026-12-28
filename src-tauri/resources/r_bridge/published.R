@@ -25,7 +25,7 @@ published_groups <- function(data) {
     ses <- c(welch = sqrt(sum(se2)), equal = pooled * sqrt(sum(1 / n)))
     dfs <- c(welch = sum(se2)^2 / sum(se2^2 / (n - 1)), equal = df2)
     for (kind in names(ses)) {
-      half <- qt(0.975, dfs[[kind]]) * ses[[kind]]
+      half <- qt(ENDS[[2L]], dfs[[kind]]) * ses[[kind]]
       put("t_test", kind, t = d / ses[[kind]], df = dfs[[kind]], p = 2 * pt(-abs(d / ses[[kind]]), dfs[[kind]]),
         diff = d, se_diff = ses[[kind]], ci_low = d - half, ci_high = d + half)
     }
@@ -73,7 +73,7 @@ published_matrix <- function(data) {
   for (i in seq_len(k - 1L)) for (j in seq(i + 1L, k)) {
     r <- R[i, j]
     t <- r * sqrt((n - 2) / (1 - r^2))
-    half <- if (n > 3) qnorm(0.975) / sqrt(n - 3) else NA_real_
+    half <- if (n > 3) qnorm(ENDS[[2L]]) / sqrt(n - 3) else NA_real_
     put("correlation_pairs", paste(keys[[i]], keys[[j]], sep = "|"), r = r, ci_low = tanh(atanh(r) - half),
       ci_high = tanh(atanh(r) + half), p = 2 * pt(-abs(t), n - 2), n = n)
   }
@@ -88,7 +88,7 @@ published_matrix <- function(data) {
   se <- sqrt((1 - r2) / df * diag(inverse))
   for (j in xs) {
     size <- if (known) sds[[k]] / sds[[j]] else NA_real_
-    half <- qt(0.975, df) * se[[j]]
+    half <- qt(ENDS[[2L]], df) * se[[j]]
     put("published_slopes", keys[[j]], b = beta[[j]] * size, se = se[[j]] * size, beta = beta[[j]], t = beta[[j]] / se[[j]],
       p = 2 * pt(-abs(beta[[j]] / se[[j]]), df), ci_low = (beta[[j]] - half) * size, ci_high = (beta[[j]] + half) * size,
       vif = inverse[j, j])

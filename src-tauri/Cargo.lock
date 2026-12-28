@@ -5321,6 +5321,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "thesis-studio-ai",
  "thesis-studio-core",
+ "thesis-studio-get-r",
  "thesis-studio-link",
  "windows-sys 0.59.0",
 ]
@@ -5345,11 +5346,14 @@ dependencies = [
  "arrow",
  "base64 0.23.1",
  "calamine",
+ "cfb 0.17.0",
  "chrono",
  "csv",
+ "csv-core",
  "encoding_rs",
  "hex",
  "libc",
+ "memchr",
  "quick-xml 0.42.0",
  "rusqlite",
  "rust_xlsxwriter",
@@ -5369,6 +5373,20 @@ dependencies = [
  "walkdir",
  "windows-sys 0.59.0",
  "zip 2.6.1",
+ "zip 9.10.1",
+]
+
+[[package]]
+name = "thesis-studio-get-r"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

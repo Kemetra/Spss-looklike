@@ -67,6 +67,11 @@ describe("the detail behind a model", () => {
     expect(square.headers).toEqual(["", "A", "B"]);
     expect(square.rows).toEqual([["B", "0.950", ""], ["Y", "", "0.400"]]);
     expect(square.marks).toEqual([["high", null], [null, "good"]]);
+    const second = table("htmt2", null, ["htmt2"], [row("L2|L3", ["B", "Y"], [0.42]), row("L1|L2", ["A", "B"], [0.93])]);
+    const beside = buildReport({ ...model, tables: [...model.tables, second] }, "en").more!.tables.find((t) => t.title.startsWith("HTMT2: every pair"))!;
+    expect(beside.rows).toEqual([["B", "0.930", ""], ["Y", "", "0.420"]]);
+    expect(beside.marks).toEqual([["high", null], [null, "good"]]);
+    expect(beside.place).toMatchObject({ card: "Discriminant validity" });
   });
 
   it("puts the loading or the weight of every item in the drawing of the whole model", () => {
@@ -245,6 +250,13 @@ describe("the page of a model fitted to covariances", () => {
     expect(found("Covariances of the errors").rows).toEqual([["A1", "0.400", ""], ["A2", "", "0.500"]]);
     // Without an indirect route the total is the direct relationship.
     expect(found("Total effects, standardised").rows[0]).toEqual(["A", "", "0.500"]);
+  });
+
+  it("names the search that found the solution", () => {
+    const search = (r: DataAnalysisResult) => buildReport(r, "en", true).printout!.tables.find((t) => t.title === "Settings of the calculation")!.rows.filter(([name]) => name === "Search" || name === "Rounds needed");
+    expect(search(sem)).toEqual([["Search", "Fisher scoring"], ["Rounds needed", "7"]]);
+    const slowly = table("sem_settings", null, ["value"], [row("most_rounds", [], [1000]), row("rounds", [], [47]), row("slowly", [], [1])]);
+    expect(search({ ...sem, printout: sem.printout!.map((t) => (t.id === "sem_settings" ? slowly : t)) } as DataAnalysisResult)).toEqual([["Search", "Quasi-Newton"], ["Rounds needed", "47"]]);
   });
 
   it("marks the fit of this model, and not that of the model it is compared with", () => {

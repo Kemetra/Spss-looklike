@@ -80,8 +80,18 @@ describe("next steps", () => {
     expect(ids("unfair")).toContain("fairNo");
   });
 
+  it("begin with a doubt about the model, and still end in writing", () => {
+    const doubted = (id: string, code: string) => ({ ...results[id], notes: [...results[id].notes, { code, detail: { key: "V1", names: ["Trust"] } }] });
+    const steps = (r: DataAnalysisResult) => nextSteps(r, around()).map((s) => s.id);
+    expect(ids("regression")).not.toContain("doubt");
+    for (const code of ["one_person_turns", "uneven_spread", "bent_relation"]) expect(steps(doubted("regression", code)), code).toEqual(["doubt", ids("regression")[0], "chapter"]);
+    expect(steps(doubted("mediation", "uneven_arrow"))[0]).toBe("doubt");
+    // Nothing is unusual about a check that was made.
+    expect(steps(doubted("regression", "looked_at"))).toEqual(ids("regression"));
+  });
+
   it("have a text for every step, and use every text", () => {
-    const used = new Set<StepId>(["unclear", "limit", "chapter", "prior", "method", ...Object.values(RULES).flatMap((r) => r.steps)]);
+    const used = new Set<StepId>(["doubt", "unclear", "limit", "chapter", "prior", "method", "sample", "rows", ...Object.values(RULES).flatMap((r) => r.steps)]);
     expect(Object.keys(nextStepsText.en.steps).sort()).toEqual([...used].sort());
     expect(Object.keys(nextStepsText.ar.steps).sort()).toEqual([...used].sort());
   });

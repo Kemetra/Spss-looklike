@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """What the text of a made-up thesis says beside the saved results: a right thesis gets no remark, and every planted fault is found.
+The viva room then asks about the sentences that claim more than the study shows.
 
 The study comes from the thesis map, with a pretend assistant on this computer. A comment of the supervisor then leaves
 people out, so that every result has numbers of an earlier time. The Word files are written here with the numbers of the
@@ -27,6 +28,8 @@ from dark_theme import FAINT
 from data_analysis import ROOT, SHOTS, wait
 
 BRIDGE, UI = 14823, 14824
+CAUSE = "يؤدي المناخ المدرسي إلى الرضا الوظيفي."
+EVERYBODY = "وتنطبق هذه النتائج على كل معلم في الدولة."
 
 
 def write_chapters(path, chapters):
@@ -153,7 +156,12 @@ def main():
                 ("ورفض الفرضية الثالثة", "والفرضية الثالثة", "لا يوافق نتائجك", "ملخص الدراسة", "الفرضية الثالثة مدعومة"),
                 ("معامل ارتباط بيرسون، واختبار ت", "معامل ارتباط سبيرمان، واختبار ت", "لا يوافق نتائجك", "الأساليب الإحصائية", "معامل ارتباط بيرسون"),
                 (now["r"], old["r"], "تغيّرت البيانات بعده", "نتائج الفرضية الأولى", now["r"].split("= ")[1]),
-                ("ولا يعني ذلك أن المناخ المدرسي سبب للرضا الوظيفي.", "وقد تحققت الفرضية الخامسة.", "لا توجد له نتيجة", "الفصل الخامس: مناقشة النتائج", "الفرضية الخامسة"),
+                ("ولا يعني ذلك أن المناخ المدرسي سبب للرضا الوظيفي.", f"وقد تحققت الفرضية الخامسة. {CAUSE} {EVERYBODY}", "لا توجد له نتيجة", "الفصل الخامس: مناقشة النتائج", "الفرضية الخامسة"),
+            ]
+            # Two sentences that say more than the study shows, beside the last fault.
+            wide = [
+                (CAUSE, "النتيجة تُظهر أن «المناخ المدرسي» و«الرضا الوظيفي» يتغيران معًا"),
+                (EVERYBODY, f"نتائجك مأخوذة من عينة عددها {now['people']}"),
             ]
             wrong = json.dumps(right, ensure_ascii=False)
             for true, false, *_ in faults:
@@ -164,8 +172,13 @@ def main():
             contents = hashlib.sha256(thesis.read_bytes()).hexdigest()
             button("اقرأ الملف من جديد").click()
             rows = part.locator(".th-mentions li")
-            expect(rows).to_have_count(len(faults))
-            for _, false, state, place, reason in faults:
+            expect(rows).to_have_count(len(faults) + len(wide))
+            for sentence, reason in wide:
+                row = rows.filter(has=page.locator("blockquote", has_text=sentence))
+                expect(row).to_have_count(1)
+                expect(row.locator(".th-mark")).to_have_text("أكثر مما تُظهره الدراسة")
+                expect(row).to_contain_text(reason)
+            for _, false, state, place, reason in faults[:-1] + [(faults[-1][0], "وقد تحققت الفرضية الخامسة.", *faults[-1][2:])]:
                 row = rows.filter(has=page.locator(".sheet-meta", has_text=place)).filter(has=page.locator(".th-mark", has_text=state)).filter(has_text=reason)
                 expect(row).to_have_count(1)
                 expect(row.locator("blockquote")).to_contain_text(false.split(" = ")[-1])
@@ -195,13 +208,25 @@ def main():
             page.keyboard.press("Enter")
             expect(page.locator(".nav-item[aria-current]")).to_contain_text("المخرجات")
             expect(page.locator(".sidepanel [aria-current]")).to_contain_text("المناخ المدرسي")
+
+            # 6. The viva room asks about both sentences, and names the result behind each.
+            shell.thesis(page, "استعد للمناقشة")
+            card = page.locator("article")
+            for sentence, ask, source in ((CAUSE, "هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟", "الوساطة"), (EVERYBODY, "ما الذي يسمح لك بقول ذلك عن الجميع؟", str(now["people"]))):
+                page.locator(".pick").get_by_role("button", name=sentence).click()
+                expect(card.get_by_role("heading").first).to_contain_text(sentence)
+                expect(card.get_by_role("heading").first).to_contain_text(ask)
+                button("اعرض الأرقام وما ينبغي ذكره").click()
+                expect(card.locator(".vv-source").first).to_contain_text(source)
+                expect(card.locator(".vv-source .link").first).to_be_visible()
+                page.screenshot(path=SHOTS / f"whole-3-viva-{'cause' if sentence == CAUSE else 'everybody'}.png")
             assert not errors, errors
             browser.close()
     finally:
         for s in started:
             s.terminate()
         model.shutdown()
-    print(f"The text of a thesis: all checks passed. {fits} statements of the right one fit, {len(faults)} planted faults were found. Screenshots: {SHOTS}")
+    print(f"The text of a thesis: all checks passed. {fits} statements of the right one fit, {len(faults)} planted faults and {len(wide)} claims that go too far were found. Screenshots: {SHOTS}")
 
 
 if __name__ == "__main__":

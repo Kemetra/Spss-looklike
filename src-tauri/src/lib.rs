@@ -1,5 +1,6 @@
 mod closing;
 mod demo;
+mod getting_r;
 mod saved;
 mod start;
 
@@ -24,8 +25,10 @@ use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
+use thesis_studio_core::spss_file::SpssSaved;
 use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
 use thesis_studio_core::spv_file::SpssOutput;
+use thesis_studio_core::study_pack::{self, DataFile, Found, Sought, Unpacked};
 use thesis_studio_core::table_file::{DatasetLook, Reading};
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
@@ -703,13 +706,27 @@ fn load_plan(state: State<'_, AppState>, kind: Saved) -> Result<Option<serde_jso
 }
 
 #[tauri::command(async)]
-fn plan_sample_size(state: State<'_, AppState>, plan: SamplePlan) -> Result<PlanResult, String> {
-    state.service.plan_sample_size(&plan).map_err(Into::into)
+fn plan_sample_size(
+    state: State<'_, AppState>,
+    plan: SamplePlan,
+    run: Option<String>,
+) -> Result<PlanResult, String> {
+    state
+        .service
+        .stoppable(run.as_deref(), |s| s.plan_sample_size(&plan))
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
-fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<PlanResult, String> {
-    state.service.rehearse_study(&plan).map_err(Into::into)
+fn rehearse_study(
+    state: State<'_, AppState>,
+    plan: RehearsalPlan,
+    run: Option<String>,
+) -> Result<PlanResult, String> {
+    state
+        .service
+        .stoppable(run.as_deref(), |s| s.rehearse_study(&plan))
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -728,10 +745,11 @@ fn groups_apart(
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
+    run: Option<String>,
 ) -> Result<DataAnalysisResult, String> {
     state
         .service
-        .run_data_analysis(&request)
+        .stoppable(run.as_deref(), |s| s.run_data_analysis(&request))
         .map_err(Into::into)
 }
 
@@ -739,11 +757,24 @@ fn run_data_analysis(
 fn analyse_published(
     state: State<'_, AppState>,
     request: thesis_studio_core::published::PublishedRequest,
+    run: Option<String>,
 ) -> Result<DataAnalysisResult, String> {
     state
         .service
-        .analyse_published(&request)
+        .stoppable(run.as_deref(), |s| s.analyse_published(&request))
         .map_err(Into::into)
+}
+
+/// Not `async`: a calculation keeps a thread of the pool busy until it ends, and the stop must not wait for one.
+#[tauri::command]
+fn stop_analysis(state: State<'_, AppState>, run: String) {
+    state.service.stop_analysis(&run);
+}
+
+/// Not `async` either, for the same reason.
+#[tauri::command]
+fn analysis_progress(state: State<'_, AppState>, run: String) -> Option<(u32, u32)> {
+    state.service.analysis_progress(&run)
 }
 
 // The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
@@ -863,12 +894,47 @@ fn save_evidence_pack(
     evidence_pack::save(std::path::Path::new(&dest_path), &files, &locale).map_err(Into::into)
 }
 
+/// Where the data files of a thesis are: in their places, or in the folder `beside`.
+#[tauri::command(async)]
+fn find_study_files(
+    state: State<'_, AppState>,
+    files: Vec<Sought>,
+    beside: Option<String>,
+) -> Vec<Found> {
+    let beside = beside.as_deref().map(std::path::Path::new);
+    state.service.find_study_files(&files, beside)
+}
+
+/// The whole study in one file, for another computer.
+#[tauri::command(async)]
+fn save_study_pack(
+    writing: State<'_, closing::Writing>,
+    dest_path: String,
+    name: String,
+    doc: serde_json::Value,
+    files: Vec<DataFile>,
+    about: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let dest = std::path::Path::new(&dest_path);
+    writing.during(|| study_pack::save(dest, &name, doc, &files, about).map_err(Into::into))
+}
+
+#[tauri::command(async)]
+fn open_study_pack(
+    writing: State<'_, closing::Writing>,
+    path: String,
+    into: String,
+) -> Result<Unpacked, String> {
+    use std::path::Path;
+    writing.during(|| study_pack::open(Path::new(&path), Path::new(&into)).map_err(Into::into))
+}
+
 #[tauri::command(async)]
 fn save_dataset(
     state: State<'_, AppState>,
     token: String,
     dest_path: String,
-) -> Result<(), String> {
+) -> Result<SpssSaved, String> {
     state
         .service
         .save_dataset(&token, &dest_path)
@@ -1026,6 +1092,8 @@ fn app_data(app: &tauri::App) -> std::path::PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("thesis-studio"))
 }
 
+pub use getting_r::asked_by_installer as get_r_for_installer;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if !start::window_can_open() {
@@ -1069,6 +1137,8 @@ pub fn run() {
             app.manage(Assistant::default());
             app.manage(Link::new(&app_data));
             app.manage(closing::Closing::default());
+            app.manage(closing::Writing::default());
+            app.manage(getting_r::GettingR::default());
             Ok(())
         })
         .on_window_event(closing::watch)
@@ -1079,6 +1149,9 @@ pub fn run() {
             get_runtime_snapshot,
             set_rscript_path,
             start::open_r_download,
+            getting_r::start_get_r,
+            getting_r::get_r_progress,
+            getting_r::stop_get_r,
             closing::finish_closing,
             list_adapters,
             get_active_run,
@@ -1146,6 +1219,8 @@ pub fn run() {
             run_data_analysis,
             groups_apart,
             analyse_published,
+            stop_analysis,
+            analysis_progress,
             start_script,
             start_library_job,
             get_r_job,
@@ -1160,6 +1235,9 @@ pub fn run() {
             r_code,
             save_r_code,
             save_evidence_pack,
+            find_study_files,
+            save_study_pack,
+            open_study_pack,
             export_reports,
             export_slides,
             compare_versions,

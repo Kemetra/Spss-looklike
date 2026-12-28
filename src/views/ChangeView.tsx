@@ -5,6 +5,7 @@ import { AiSend, receiverOf } from "../components/AiSend";
 import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
+import { NotHereList } from "../components/NotHere";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { commentsText } from "../i18n/comments";
@@ -17,16 +18,18 @@ import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { fileColumns, type Choices } from "./analysisChoices";
-import { namesOf, type PlannedKind } from "./assistantPlan";
+import { namesOf, needsOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
 import { after } from "./commentReading";
 import type { CommentCard, Desk } from "./comments";
 import { Answer, StepEditor } from "./MapParts";
 import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, studyForAi, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
+import { notHereIn } from "./notHere";
+import { titleOfResult } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { isQuestion } from "./questionOrRequest";
-import { columnsOf } from "./PlanPanel";
+import { columnsOf, signed } from "./PlanPanel";
 import { itemColumns, questionName } from "./questionnaire";
 import { NumberQuestions } from "./StepQuestions";
 import { formOf, sameKeys } from "./thesisMap";
@@ -368,7 +371,7 @@ export const ChangeView: React.FC<{
                   </ul>
                 </div>
               </div>
-              {task && <AiSend settings={ai} task={task} onReply={(reply) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale), locale)} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
+              {task && <AiSend settings={ai} task={task} onReply={(reply, by) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale), locale, by)} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
               <div className="row-wrap">
                 <button type="button" className="link" onClick={session.byHand}>
                   {t.words.byHand}
@@ -446,7 +449,8 @@ export const ChangeView: React.FC<{
           <ul className="ch-list">
             {(effect?.again ?? []).map((s) => {
               const { choices } = s.made.work;
-              return line(s.id, RefreshCw, `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}`, true);
+              // Only the result itself knows the columns of an analysis that no step can name.
+              return line(s.id, RefreshCw, needsOf(choices.kind) ? `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}` : titleOfResult(s.result, locale), true);
             })}
             {(effect?.renewed ?? []).map((r) => line(r.id, RefreshCw, chapterNeedsText[locale].renews(renewedName(r, effect!, locale)), true))}
             {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, items, locale).title, false))}
@@ -526,6 +530,7 @@ export const ChangeView: React.FC<{
                 </ul>
               </div>
             )}
+            <NotHereList list={notHereIn(request, locale)} />
             {draft.note && (
               <p className="callout callout-info">
                 <span>
@@ -655,7 +660,7 @@ export const ChangeView: React.FC<{
             type="button"
             className="btn btn-primary btn-large"
             disabled={!session.ready || busy}
-            onClick={() => effect && void session.approve({ record: recordOf(draft, data, preparation, effect, chapter, items, locale), title: t.record.title, locale })}
+            onClick={() => effect && void session.approve({ record: signed(recordOf(draft, data, preparation, effect, chapter, items, locale), locale), title: t.record.title, locale })}
           >
             <Check size={18} aria-hidden="true" />
             {t.approve}

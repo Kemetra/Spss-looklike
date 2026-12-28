@@ -32,14 +32,15 @@ NUMBER = re.compile(r"(?<![\w.])[-−]?\d*\.?\d+(?:e[-+]?\d+)?", re.I)
 
 # The app's own functions write the files, as its buttons do. Each is also returned as the report that went in, and as the one it was made from.
 SAVE = """async ([items, dests, locale, preset]) => {
-  const [{ buildReport }, { publication, newChoice, asHandedIn }, { saveReports, lookFor }, { getLook, numberTables }] = await Promise.all(
+  const [{ buildReport }, { publication, newChoice, asHandedIn, withPlanLine }, { saveReports, lookFor }, { getLook, numberTables }] = await Promise.all(
     ['views/analysisReport.ts', 'views/publication.ts', 'views/saveReports.tsx', 'look.ts'].map((m) => import('/src/' + m)));
   const reports = (all) => items.map((i) => asHandedIn(buildReport(i.result, locale, all)));
   const told = {};
   for (const [kind, dest] of Object.entries(dests)) {
     const look = lookFor(kind, getLook());
     const room = (kind === 'html' || kind === 'xlsx') && preset === 'evidence';
-    const made = reports(room).map((r) => numberTables(publication(r, newChoice(preset)), look));
+    // Each file says of its result what it is beside the locked plan. These examples have none, so the line is made up.
+    const made = reports(room).map((r) => numberTables(withPlanLine(publication(r, newChoice(preset)), locale === 'ar' ? 'سطر الخطة: ليس فيها.' : 'Line about the plan: not in it.'), look));
     await saveReports(dest, made, look);
     told[kind] = made;
   }

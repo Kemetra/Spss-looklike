@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { looksText } from "../i18n/looks";
 import { settingsText } from "../i18n/settings";
-import { changeLook, isSameLook, keepForNew, useLook, useNewLook } from "../look";
+import { LEVELS, changeLook, isSameLook, keepForNew, useLook, useNewLook } from "../look";
 import { FileLanguagePicker } from "../views/thesisFiles";
 import { Choice } from "./Choice";
 import { LookSettings } from "./LookPicker";
@@ -28,8 +28,9 @@ export const ThesisSettings: React.FC<{ name: string | null }> = ({ name }) => {
       <LookSettings />
       <div className="choices">
         <p className="sheet-meta">{looks.begin}</p>
-        <Choice label={looks.levels} hint={looks.levelsHint} value={look.levels} options={(["", "5", "3", "none"] as const).map((value) => ({ value, label: looks.levelWords[value] }))} onChange={(levels) => changeLook({ levels })} />
+        <Choice label={looks.levels} hint={looks.levelsHint} value={look.levels} options={(["", "7", "5", "3", "none"] as const).map((value) => ({ value, label: looks.levelWords[value] }))} onChange={(levels) => changeLook({ levels })} />
         <Choice label={looks.samples} hint={looks.samplesHint} value={look.manySamples} options={[{ value: false, label: "5,000" }, { value: true, label: "10,000" }]} onChange={(manySamples) => changeLook({ manySamples })} />
+        <Choice label={looks.level} hint={looks.levelHint} value={look.level} options={LEVELS.map((value) => ({ value, label: `${value}%` }))} onChange={(level) => changeLook({ level })} />
       </div>
       {api.isTauri() && <FileLanguagePicker />}
       <div className="row-wrap settings-new" role="status">

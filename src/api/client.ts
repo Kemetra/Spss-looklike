@@ -32,8 +32,9 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, SpssSaved, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
+import type { FileKnown, FoundFile, PackedFile, UnpackedStudy } from "../types/studyMove";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { ColumnsLook } from "../types/columnLook";
 import type { Combined, Combining } from "../types/measurements";
@@ -57,6 +58,13 @@ declare global {
 
 /** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
 export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.html";
+
+/** How far the app is with getting R. `total` is 0 while the size is not known. */
+export interface GettingR {
+  running: boolean;
+  step: { step: "downloading"; done: number; total: number } | { step: "installing" } | null;
+  problem: "offline" | "refused" | "wrong_file" | "disk" | "installer" | "stopped" | "not_windows" | "slow" | null;
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -130,11 +138,14 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
 /** The old kind cannot be read. The app says so, and how to make the new kind of it. */
 export const SPSS_OUTPUT = ["spv", "spo"];
 
+/** A whole study in one file (`study_pack.rs`). */
+export const STUDY_PACK = "tsmove";
+
 /** Everything that the app opens. What a file is, is known by its name afterwards. */
 export async function pickAnyFileDialog(title: string, kind: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", "tstemplate", ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
+  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", STUDY_PACK, "tstemplate", ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
   return typeof chosen === "string" ? chosen : null;
 }
 
@@ -188,7 +199,7 @@ export const api = {
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
   lookAtColumns: (token: string, columns: string[]) => callBackend<ColumnsLook>("look_at_columns", { token, columns }),
-  saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
+  saveDataset: (token: string, destPath: string) => callBackend<SpssSaved>("save_dataset", { token, destPath }),
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
@@ -223,10 +234,14 @@ export const api = {
   /** What the app keeps for the person, apart from any data file. */
   savePlan: (kind: SavedPlan, plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
   loadPlan: (kind: SavedPlan) => callBackend<unknown>("load_plan", { kind }),
-  planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
-  rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
-  runDataAnalysis: (request: DataAnalysisRequest) =>
-    callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  // `run` is a name of its own for a calculation, or for several in a row, that stopAnalysis can end.
+  planSampleSize: (plan: SamplePlan, run?: string) => callBackend<PlanResult>("plan_sample_size", { plan, run }),
+  rehearseStudy: (plan: RehearsalPlan, run?: string) => callBackend<PlanResult>("rehearse_study", { plan, run }),
+  runDataAnalysis: (request: DataAnalysisRequest, run?: string) => callBackend<DataAnalysisResult>("run_data_analysis", { request, run }),
+  /** Ends the calculation with everything it started. It then fails with the code "stopped", also when it has not begun yet. */
+  stopAnalysis: (run: string) => callBackend<null>("stop_analysis", { run }),
+  /** How many samples of a long calculation are done, and of how many. Null when it does not say. */
+  analysisProgress: (run: string) => callBackend<[done: number, all: number] | null>("analysis_progress", { run }),
   /** How many people the analysis would have in each group of this column. Nothing is calculated. */
   groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */
@@ -235,7 +250,13 @@ export const api = {
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
   saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
-  analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
+  /** Where data files are: in their places, or in the folder `beside` with the same name and contents. */
+  findStudyFiles: (files: FileKnown[], beside: string | null = null) => callBackend<FoundFile[]>("find_study_files", { files, beside }),
+  /** `doc` is the thesis as it would be saved under `name`. The app takes the folders out of it and adds the list with the checksums. */
+  saveStudyPack: (destPath: string, name: string, doc: OutputFile, files: PackedFile[], about: Record<string, unknown>) => callBackend<void>("save_study_pack", { destPath, name, doc, files, about }),
+  /** Compares everything with the list, and puts it in a new folder inside `into`. */
+  openStudyPack: (path: string, into: string) => callBackend<UnpackedStudy>("open_study_pack", { path, into }),
+  analysePublished: (request: PublishedRequest, run?: string) => callBackend<DataAnalysisResult>("analyse_published", { request, run }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   /** Called through saveDeck, which adds the drawings. */
@@ -257,7 +278,11 @@ export const api = {
   getRuntimeSnapshot: (adapterId?: string) =>
     callBackend<RuntimeSnapshot>("get_runtime_snapshot", { adapterId: adapterId ?? null }),
   setRscriptPath: (path: string | null) => callBackend<RuntimeSnapshot>("set_rscript_path", { path }),
-  /** Opens the browser. The app itself never downloads or installs R. */
+  /** Downloads R from its official site and starts R's own installer. Only after the person pressed the button for it. */
+  startGetR: () => callBackend<void>("start_get_r"),
+  getRProgress: () => callBackend<GettingR>("get_r_progress"),
+  stopGetR: () => callBackend<void>("stop_get_r"),
+  /** Opens the browser, for a person who installs R by hand. */
   openRDownload: async (): Promise<void> => {
     if (isTauriRuntime()) return callBackend<void>("open_r_download");
     window.open(R_DOWNLOAD, "_blank", "noopener");

@@ -214,6 +214,16 @@ describe("the papers of a thesis", () => {
     expect(mixesCopies([item(r, 1), item(later, 2)])).toBe(true);
     expect(mixesCopies([item(r, 1), item(r, 2)])).toBe(false);
   });
+
+  it("keeps what one of the results knows of chance and the groups, and the later word", () => {
+    const r = byName("compare_groups") ?? results[0][1];
+    const by = (decided: boolean): DataAnalysisResult => ({ ...r, preparation: { ...r.preparation, chance: { decided, groups: null, here: [] } } });
+    const said = (...list: DataAnalysisResult[]) => sameWork(list.map((x, i) => item(x, i + 1))).map((g) => g.preparation.chance?.decided);
+    expect(said(r, r)).toEqual([undefined]);
+    expect(said(r, by(true))).toEqual([true]);
+    expect(said(by(true), r)).toEqual([true]);
+    expect(said(by(true), by(false))).toEqual([false]);
+  });
 });
 
 it("does not say of a result that an answer was mended in it when it was not", () => {
@@ -246,6 +256,14 @@ describe("the table of definitions", () => {
       expect(text).toMatch(/18.*61/);
       expect(text).toContain("Female");
     }
+  });
+  it("calls codes such as 007 what they are, without telling one of them", () => {
+    const answers = Array.from({ length: 30 }, (_, i) => ({ value: i + 1, text: `00${i + 1}`, count: 1 }));
+    const codes = (more: object) => ({ columns: [column("V1", "Code", { kind: "text", codes: "007", answers, ...more })] }) as unknown as DatasetSummary;
+    const said = (more: object) => textsOf(buildDefinitions(codes(more), NO_PREPARATION, "en")).join("|");
+    expect(said({ valid: 30, distinct: 30 })).toContain("A number that differs from person to person");
+    expect(said({ valid: 90, distinct: 30 })).toContain("A code");
+    expect(said({ valid: 30, distinct: 30 }) + said({ valid: 90, distinct: 30 })).not.toContain("007");
   });
   it("leaves no cell empty where the name in the file says what was asked", () => {
     const mixed = { columns: [data.columns[2], column("V5", "Study year", { distinct: 3, low: 1, high: 3 })] } as unknown as DatasetSummary;

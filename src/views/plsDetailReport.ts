@@ -1,5 +1,6 @@
-import { thinArrows } from "./madeOfAxes";
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { outerModel } from "./axesOfAxes";
+import { MODERATED_DRAWN_ONLY, MODERATED_MORE } from "./plsModeratedReport";
 import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
@@ -21,11 +22,12 @@ const MORE: Record<string, Pair> = {
   pls_least: ["The smallest relationship that this sample can show", "أصغر علاقة تستطيع هذه العينة إظهارها"],
   pls_items_seen: ["Answers to each item", "وصف إجابات كل فقرة"],
   ...PREDICT_MORE,
+  ...MODERATED_MORE,
 };
 export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE, ...PRINTOUT_TABLES };
 export const isDetail = (id: string) => id in MORE;
 /** Points of a drawing, never shown as a table. */
-export const PLS_DRAWN_ONLY = ["pls_spread"];
+export const PLS_DRAWN_ONLY = ["pls_spread", ...MODERATED_DRAWN_ONLY];
 
 export const PLS_DETAIL_WORDS: Record<string, Pair> = {
   saturated: ["Saturated model", "النموذج المشبع (Saturated)"],
@@ -148,28 +150,31 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
   const htmt = find("htmt");
   const shape = htmt && htmt.rows.length > 1 ? square(htmt, "htmt", true, tools) : null;
   if (shape) tables.push({ id: "htmt_square", title: L(["HTMT: every pair of axes", "مؤشر HTMT لكل محورين"]), ...shape });
+  const htmt2 = find("htmt2");
+  const second = htmt2 && htmt2.rows.length > 1 ? square(htmt2, "htmt2", true, tools) : null;
+  if (second) tables.push({ id: "htmt2_square", title: L(["HTMT2: every pair of axes", "مؤشر HTMT2 لكل محورين"]), ...second });
 
   const strength = new Map<string, number | null>();
   for (const t of result.tables) {
-    const column = { pls_loadings: "loading", pls_weights: "weight_b", sem_loadings: "beta" }[t.id];
+    const column = { pls_loadings: "loading", pls_weights: "weight_b", sem_loadings: "beta", sem_parts: "beta" }[t.id];
     if (!column) continue;
     const at = reader(t);
     t.rows.forEach((r, i) => strength.set(`${t.subject?.key}/${r.label.names[0]}`, at(i, column)));
   }
-  const count = structure.constructs.reduce((n, c) => n + c.items.length, 0);
+  const outer = outerModel(structure);
+  const count = outer.constructs.reduce((n, c) => n + c.items.length, 0);
   if (model && count <= MOST_ITEMS && strength.size > 0) {
-    const thin = thinArrows(model.paths.some((p) => p.part) ? structure.constructs : []);
     figures.push({
       id: "whole_model",
       figure: {
         ...model,
         caption: L([
-          `Beside each item is its loading on its axis (its weight, where the items make up the axis). Numbers on the arrows between the axes are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.${thin[0]}`,
-          `بجانب كل فقرة تشبعها على محورها (أو وزنها إذا كانت الفقرات تكوّن المحور). الأرقام على الأسهم بين المحاور هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.${thin[1]}`,
+          "Beside each item is its loading on its axis (its weight, where the items make up the axis). Numbers on the arrows between the axes are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
+          "بجانب كل فقرة تشبعها على محورها (أو وزنها إذا كانت الفقرات تكوّن المحور). الأرقام على الأسهم بين المحاور هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
         ]),
-        items: structure.constructs.map((c, i) => ({
+        items: outer.constructs.map((c, i) => ({
           makes: c.formative,
-          list: c.items.map((name) => ({ name, text: format("loading", strength.get(`L${i + 1}/${name}`) ?? null) })),
+          list: c.items.map((name) => ({ name, text: format("loading", strength.get(`${outer.keys[i]}/${name}`) ?? null) })),
         })),
       },
     });
@@ -268,7 +273,9 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
     );
   }
   if (find("pls_power")) {
-    const sides = byNewRules(result)
+    const sides = result.details?.oneSided
+      ? [", for a test to one side, as chosen for this result", "، لاختبار من اتجاه واحد كما اختير لهذه النتيجة"]
+      : byNewRules(result)
       ? [", for tests to both sides like all the tests here. SmartPLS prints the numbers for one side, which are smaller: its 5% level is the 10% level of a test to both sides", "، لاختبار من الاتجاهين مثل كل الاختبارات هنا. برنامج SmartPLS يعرض أرقام الاتجاه الواحد، وهي أقل: مستوى 5% فيه يساوي مستوى 10% في اختبار الاتجاهين"]
       : [", for a test to one side", "، لاختبار من اتجاه واحد"];
     note(

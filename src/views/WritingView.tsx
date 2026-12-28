@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { FileSearch, FileText, Files, Languages, Library, MessageCircleQuestion, MessageSquareText, MessagesSquare, Presentation } from "lucide-react";
 import { loadAiSettings } from "../ai";
+import { PageHeader } from "../components/PageHeader";
 import { PageIndex, type IndexEntry } from "../components/PageIndex";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
@@ -11,19 +12,20 @@ import { priorText } from "../i18n/priorStudies";
 import { thesisText } from "../i18n/thesis";
 import { vivaText } from "../i18n/viva";
 import { wordsText } from "../i18n/words";
+import type { PlanLine } from "../types/dataAnalysis";
 import type { NavSection } from "../types/domain";
 import { useThesisNames } from "./thesisFiles";
 import { thesisProgress, type ThesisPart } from "./thesisProgress";
 import type { useOutputs } from "./useOutputs";
 
 /** Everything that comes after the analysis, in the order of writing, checking and defending, and how far each part is. */
-export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onOpen: (section: NavSection) => void; onSlides: () => void; onAnalyse: () => void }> = ({ outputs, onOpen, onSlides, onAnalyse }) => {
+export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; lines: PlanLine[] | null; onOpen: (section: NavSection) => void; onSlides: () => void; onAnalyse: () => void }> = ({ outputs, lines, onOpen, onSlides, onAnalyse }) => {
   const { locale, tx } = useI18n();
   const [ai] = useState(loadAiSettings);
   const { found } = useThesisNames();
   const some = outputs.items.some((i) => i.kind === "analysis");
   const { items, chapter, papers, prior, words, comments, viva } = outputs;
-  const progress = useMemo(() => thesisProgress({ items, chapter, papers, prior, words, comments, viva }, found, locale), [items, chapter, papers, prior, words, comments, viva, found, locale]);
+  const progress = useMemo(() => thesisProgress({ items, chapter, papers, prior, words, comments, viva }, found, locale, lines), [items, chapter, papers, prior, words, comments, viva, found, locale, lines]);
   const waits = tx("Needs a saved result", "يحتاج إلى نتيجة محفوظة");
   const tool = (id: ThesisPart | "thesis" | "ask", icon: IndexEntry["icon"], name: string, what: string, open: () => void, off = false): IndexEntry => ({
     id, icon, name, what, open, off, state: off ? waits : id === "thesis" || id === "ask" ? undefined : progress[id],
@@ -57,10 +59,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
   ];
   return (
     <div className="stack writing">
-      <div>
-        <h1 className="page-title">{tx("Thesis", "الرسالة")}</h1>
-        <p className="page-subtitle">{tx("What comes after the analysis. It works on your results in Output.", "كل ما تحتاجه بعد التحليل، ويعمل على نتائجك في المخرجات.")}</p>
-      </div>
+      <PageHeader title={tx("Thesis", "الرسالة")} subtitle={tx("What comes after the analysis. It works on your results in Output.", "كل ما تحتاجه بعد التحليل، ويعمل على نتائجك في المخرجات.")} />
       {!some && (
         <div className="callout callout-info qn-hint">
           <span>{tx("Some of these need a saved result. Run an analysis first.", "بعض هذه الأدوات يحتاج إلى نتيجة محفوظة. شغّل تحليلًا أولًا.")}</span>

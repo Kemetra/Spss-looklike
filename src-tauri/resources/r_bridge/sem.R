@@ -1,7 +1,7 @@
 # Thesis Studio: confirmatory factor analysis and structural equation models fitted to the
 # covariances of the items by maximum likelihood (CB-SEM, as in AMOS). Read by analyze_data.R after
 # models.R and pls.R, whose helpers it uses: BOOT_SEED, boot_samples(), read_pls_model(),
-# pls_routes(), pls_htmt() and route_product().
+# pls_routes(), pls_htmt(), pls_htmt2(), htmt2_interval() and route_product().
 #
 # Written from the published formulas: Bollen (1989), "Structural Equations with Latent Variables",
 # for the model, the discrepancy and the expected information; the source of each fit measure is
@@ -229,7 +229,13 @@ sem_start <- function(R, m, a) {
 sem_find <- function(R, m, a) {
   start <- sem_start(R, m, a)
   fit <- sem_fit(R, a, start)
-  if (!is.null(fit)) return(fit)
+  if (is.null(fit)) fit <- sem_find_led(R, m, a, start)
+  if (is.null(fit)) fit <- sem_find_slowly(R, a, start)
+  fit
+}
+
+# The same model with the strongest item of every construct in front, where the first one hardly moves with it.
+sem_find_led <- function(R, m, a, start) {
   other <- m
   M <- sem_matrices(start, a)
   for (l in seq_along(m$lv)) {
@@ -259,6 +265,51 @@ sem_find <- function(R, m, a) {
   for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
   fit <- sem_fit(R, a, x)
   if (!is.null(fit)) c(fit, list(start = x))
+}
+
+# Where the expected information is far from the real curvature, the steps above creep or jump about. This search
+# learns the curvature from the slopes on its way. NULL when it does not come to rest either.
+SEM_SLOW_ROUNDS <- 1000L
+sem_find_slowly <- function(R, a, x) {
+  at <- function(x) {
+    M <- tryCatch(sem_matrices(x, a), error = function(e) NULL)
+    root <- if (!is.null(M) && all(is.finite(M$S))) tryCatch(chol(M$S), error = function(e) NULL)
+    if (is.null(root)) NULL else list(x = x, M = M, W = chol2inv(root), f = sem_distance(R, root))
+  }
+  height <- function(x) if (is.null(now <- at(x))) Inf else now$f
+  slope <- function(x) if (is.null(now <- at(x))) rep(0, length(x)) else 2 * sem_slope(now$M, R, now$W, a$columns)
+  if (!is.finite(height(x))) return(NULL)
+  found <- tryCatch(stats::nlminb(x, height, slope, control = list(iter.max = SEM_SLOW_ROUNDS, eval.max = 2 * SEM_SLOW_ROUNDS, rel.tol = 1e-15, x.tol = 1e-12)), error = function(e) NULL)
+  now <- if (!is.null(found)) at(found$par)
+  if (is.null(now)) return(NULL)
+  inverse <- sem_inverse(sem_information(now$W, sem_directions(now$M, a$columns)))
+  if (is.null(inverse)) return(NULL)
+  g <- sem_slope(now$M, R, now$W, a$columns)
+  # The same measure of "there" as above, as close as the last digits allow.
+  if (abs(sum(g * (inverse %*% g))) < 1e-10) c(now, list(start = x, slowly = found$iterations))
+}
+
+# The model with only the measures. The model with the arrows lies inside it, so it can never fit worse. With few people
+# there can be several low points, and then the search from the first guess can end above that model. So it also starts
+# where that model ended, and the lower point counts. NULL without a solution, and where several say the same.
+# `own`: the constructs of that model that have items, because this one holds no other.
+sem_find_measures <- function(R, m, a, fit, own) {
+  found <- sem_find(R, m, a)
+  x <- numeric(nrow(a$u))
+  M <- list(L = fit$M$L[, own, drop = FALSE], P = fit$M$C[own, own, drop = FALSE], T = fit$M$E)
+  for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
+  other <- sem_fit(R, a, x)
+  if (is.null(found) || !is.null(other) && other$f < found$f - 1e-9) found <- other
+  # The slower search only goes down from where it starts.
+  if (!is.null(found) && found$f > fit$f + 1e-9) found <- sem_find_slowly(R, a, x)
+  if (!is.null(found) && sem_flat(found, a)) NULL else found
+}
+
+# Can the unknowns move together and the model say the same?
+sem_flat <- function(fit, a) {
+  info <- sem_information(fit$W, sem_directions(fit$M, a$columns))
+  size <- sqrt(diag(info))
+  min(eigen(info / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9
 }
 
 # From correlations back to the units of the items: every construct has the unit of its first item.
@@ -350,6 +401,7 @@ sem_fit_of <- function(fit, R, n, free) {
 
 sem <- function(data) {
   m <- read_pls_model()
+  m$parts <- Filter(length, lapply(setNames(m$lv, m$lv), function(l) opts[[paste0("parts_", l)]]))
   keys <- rownames(m$member)
   k <- length(m$lv)
   p <- length(keys)
@@ -421,15 +473,15 @@ sem <- function(data) {
   if (any(m$P > 0) || nrow(made) > 0L) {
     loose <- m
     loose$P[] <- 0
+    own <- lengths(m$items) > 0L
     # The constructs with items, each correlated with every other: what one of the second order explains.
     if (nrow(made) > 0L) {
-      own <- lengths(m$items) > 0L
       place <- match(m$lv, m$lv[own])
       loose[c("lv", "items", "parts", "member", "P")] <- list(m$lv[own], m$items[own], list(), m$member[, own, drop = FALSE], loose$P[own, own, drop = FALSE])
     }
     free_u <- sem_unknowns(loose)
     layout <- sem_layout(loose, free_u)
-    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find(R, loose, layout)
+    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find_measures(R, loose, layout, fit, own)
     measures <- NULL
     if (!is.null(alone)) {
       measures <- list(z = sem_standard(alone$M))
@@ -496,34 +548,42 @@ sem <- function(data) {
       joined = z$C[cbind(u$i[joined], u$j[joined])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
-      indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs]
+      indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs],
+      htmt2 = pls_htmt2(R, m)[pairs]
     )
   }
   # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
   samples <- boot_samples(n, heavy = n > 20000L || n * p^2 > 1.2e7 || p > 70L)
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-  found <- vector("list", samples)
-  tried <- samples
-  tries <- Inf
-  for (i in seq_len(samples)) {
-    # Most of the first 200 had no solution: the rest would take minutes and say the same.
-    if (i == 201L && sum(lengths(found) > 0L) < 100L) {
-      tried <- 200L
-      break
-    }
-    # When more than one in twenty has none, searching each to the end would pass the limit of the app.
-    if (i == 51L && sum(lengths(found) > 0L) < 48L) tries <- SAMPLE_TRIES
+  # Where only the slower search found the solution, most samples have none, and each search for it is long.
+  hard <- !is.null(fit$slowly)
+  tries <- if (hard) SAMPLE_TRIES else Inf
+  again <- function(i) {
     D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     width <- sqrt(pmax(diag(S), 0))
-    if (any(width < 1e-8)) next
+    if (any(width < 1e-8)) return(NULL)
     S <- S / tcrossprod(width)
     b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
-    if (is.null(b)) next
+    if (is.null(b)) return(NULL)
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
-    if (all(is.finite(one))) found[[i]] <- one
+    # HTMT2, the last piece, can be missing in a sample that is good for all the rest.
+    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) one
+  }
+  solved <- function(found) sum(lengths(found) > 0L)
+  # What the first samples show decides about the others, so they are never shared.
+  tried <- first <- min(samples, if (hard) 50L else 200L)
+  each_told <- function(count, before) share_work(max(0L, count), again, NULL, alone = Inf, before = before, after = samples - before - max(0L, count))
+  found <- each_told(min(tried, 50L), 0L)
+  # When more than one in twenty has none, searching each to the end would pass the limit of the app.
+  if (solved(found) < 48L) tries <- SAMPLE_TRIES
+  found <- c(found, each_told(tried - 50L, 50L))
+  # Most of the first ones had no solution: the rest would take minutes and say the same.
+  if (tried < samples && solved(found) >= first / 2) {
+    found <- c(found, share_work(samples - tried, again, function(i) sample.int(n, n, replace = TRUE), before = tried))
+    tried <- samples
   }
   boot <- do.call(rbind, found)
   whole <- pieces(M, z, R)
@@ -533,7 +593,7 @@ sem <- function(data) {
   sampled <- if (enough) lapply(setNames(nm = names(whole)), function(s) boot[, piece_of == s, drop = FALSE])
   interval <- function(piece, i) {
     if (!enough) return(list(boot_low = NA_real_, boot_high = NA_real_))
-    ci <- quantile(sampled[[piece]][, i], c(0.025, 0.975), type = 6, names = FALSE)
+    ci <- boot_ends(sampled[[piece]][, i], whole[[piece]][[i]])
     list(boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # The estimate in the units of the items with its test, then the standardised value.
@@ -581,6 +641,10 @@ sem <- function(data) {
       do.call(put, c(list("fornell_larcker", m$lv[[shown[[i]]]]), cells))
     }
     for (i in seq_len(nrow(pairs))) do.call(put, c(list("htmt", ref(pairs[i, ]), htmt = whole$htmt[[i]]), interval("htmt", i)))
+    for (i in seq_len(nrow(pairs))) {
+      range <- htmt2_interval(whole$htmt2[[i]], if (enough) sampled$htmt2[, i])
+      do.call(put, c(list("htmt2", ref(pairs[i, ]), htmt2 = whole$htmt2[[i]]), range[c("boot_low", "boot_high")]))
+    }
   }
 
   # The model.

@@ -66,6 +66,16 @@ fn model(
     run_analysis(&data, &request, &find_rscript_executable(None).unwrap())
 }
 
+fn ordered(constructs: &[Value], paths: &[[usize; 2]]) -> CoreResult<DataAnalysisResult> {
+    let data = answers();
+    let request: DataAnalysisRequest = serde_json::from_value(json!({
+        "token": data.summary.token, "analysis": "sem", "variables": [], "details": { "ordered": true },
+        "structure": { "constructs": constructs, "paths": paths },
+    }))
+    .unwrap();
+    run_analysis(&data, &request, &find_rscript_executable(None).unwrap())
+}
+
 /// `sem_parts:L5` is the table of the axis L5.
 fn table<'a>(result: &'a DataAnalysisResult, name: &str) -> Option<&'a ResultTable> {
     let (id, about) = name.split_once(':').unwrap_or((name, ""));
@@ -223,14 +233,6 @@ fn pls_goes_through_two_stages_with_the_numbers_of_plspm() {
     }
 }
 
-/// A group is chosen only where that is what is refused.
-fn group_of(code: &str) -> Option<&'static str> {
-    match code {
-        "parts_without_groups" | "parts_in_models_only" => Some("V7"),
-        _ => None,
-    }
-}
-
 #[test]
 fn models_that_cannot_be_answered_are_named_before_the_run() {
     if !has_r() {
@@ -238,53 +240,31 @@ fn models_that_cannot_be_answered_are_named_before_the_run() {
     }
     let [a, b, y] = [axis("A", 1), axis("B", 4), axis("Y", 10)];
     let c = axis("C", 7);
-    let refused = |analysis: &str, constructs: &[Value], paths: &[[usize; 2]], code: &str| {
-        let error = model(analysis, constructs, paths, group_of(code))
-            .unwrap_err()
-            .to_string();
+    let refused = |result: CoreResult<DataAnalysisResult>, code: &str| {
+        let error = result.unwrap_err().to_string();
         assert!(error.contains(code), "{error}, and not {code}");
     };
+    let sem = |constructs: &[Value], paths: &[[usize; 2]]| model("sem", constructs, paths, None);
     let two = made_of("H", &[0, 1]);
+    let wrong = "Invalid axis of axes";
+    // Two parts have one covariance, which cannot give two loadings.
     refused(
-        "sem",
-        &[a.clone(), b.clone(), two.clone()],
-        &[],
+        sem(&[a.clone(), b.clone(), two.clone()], &[]),
         "two_parts_alone",
     );
+    // One part is no axis of axes, a part belongs to one axis only, and leaves its arrows to it.
+    refused(sem(&[a.clone(), b.clone(), made_of("H", &[0])], &[]), wrong);
+    let twice = [a.clone(), b.clone(), c, two.clone(), made_of("G", &[1, 2])];
+    refused(sem(&twice, &[]), wrong);
+    let four = [a.clone(), b.clone(), y, two];
+    refused(sem(&four, &[[0, 2]]), wrong);
     refused(
-        "sem",
-        &[a.clone(), b.clone(), made_of("H", &[0])],
-        &[],
-        "two_parts_needed",
+        model("fairness", &four, &[], Some("V7")),
+        "parts_with_groups",
     );
-    refused(
-        "sem",
-        &[
-            a.clone(),
-            b.clone(),
-            c.clone(),
-            two.clone(),
-            made_of("G", &[1, 2]),
-        ],
-        &[],
-        "part_taken",
-    );
-    refused(
-        "sem",
-        &[a.clone(), b.clone(), y.clone(), two.clone()],
-        &[[0, 2]],
-        "part_with_arrow",
-    );
-    let in_pls = [a.clone(), b.clone(), y.clone(), two.clone()];
-    refused("pls", &in_pls, &[[3, 2]], "parts_without_groups");
-    // Nothing leads to the axis or from it, so PLS-SEM has nothing to find its weights by.
-    refused("pls", &in_pls, &[], "choose_columns");
-    refused("fairness", &in_pls, &[], "parts_in_models_only");
+    // The answers as an order are another calculation, which does not know such an axis yet.
+    refused(ordered(&four, &[[3, 2]]), "parts_with_order");
     // An older app does not know `parts`, and finds an axis without items.
-    refused(
-        "sem",
-        &[a, b, json!({ "name": "H", "items": [] })],
-        &[],
-        "choose_columns",
-    );
+    let empty = json!({ "name": "H", "items": [] });
+    refused(sem(&[a, b, empty], &[]), "choose_columns");
 }

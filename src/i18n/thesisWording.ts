@@ -1,6 +1,7 @@
 import type { About, RemarkState } from "../views/thesisWording";
 import type { PartKind } from "../views/thesisSentences";
 import type { Doubt, Verdict } from "../views/thesisVerdicts";
+import type { Link } from "../views/wideClaims";
 import { nameOfTest } from "../views/findings";
 import { documentText } from "./chapter";
 import { methodName } from "./plannedMethods";
@@ -9,13 +10,13 @@ import { methodName } from "./plannedMethods";
 
 const en = {
   title: "What the text says",
-  hint: "The app looks for five things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, words of cause where the result is only a relationship, and statistics such as r = 0.37 in a sentence.",
+  hint: "The app looks for six things that it can compare with your results: decisions about the hypotheses, the size of the sample, the names of the tests, sentences that say one thing causes another, sentences that give a result for everybody, and the numbers of your tests in a sentence, such as r, t, F, B, β, p, R², averages and Cronbach’s alpha. A number counts as fitting only when your results have it for the variables that the app recognises in the sentence. It does not understand every way of writing, so read these sentences yourself as well. While this file is open, the viva room asks about the sentences that say more than the study shows.",
   read: (parts: string) => `Parts that were read: ${parts}. Introductions, earlier studies and references are left out.`,
   parts: { abstract: "abstract", method: "method", results: "results", discussion: "discussion", conclusion: "conclusion" } as Record<PartKind, string>,
   noParts: "The text was not checked, because no heading such as Abstract, Method or Results was found. Give the headings a heading style in Word, save the file, then read it again.",
   noText: "The tables were read, but the text could not be read.",
   noHypotheses: "Your results chapter in the app has no hypotheses yet, so the decisions in the text were not checked.",
-  states: { differs: "Does not fit your results", old: "The data has changed since", missing: "No result for it", unknown: "Could not be checked", match: "Fits" } as Record<RemarkState | "match", string>,
+  states: { differs: "Does not fit your results", old: "The data has changed since", wide: "Says more than the study shows", missing: "No result for it", unknown: "Could not be checked", match: "Fits" } as Record<RemarkState | "match", string>,
   nothing: "No sentence was found that goes against a saved result. This does not mean that every sentence is right: only clear statements are checked.",
   toReview: "Sentences to review",
   unread: (n: number) => `Sentences that could not be checked (${n})`,
@@ -34,11 +35,38 @@ const en = {
   sampleOld: (said: number, now: string) => `${said} was the number before the data changed. Your results are now based on ${now}.`,
   other: (name: string, instead: string) => `The text names this test: ${name}. Your saved result used another one: ${instead}.`,
   noTest: (name: string) => `The text names this: ${name}. No saved result in the app uses it.`,
-  cause: (names: string) => `The result shows only a relationship between ${names}. It does not show that one causes the other.`,
+  cause: (names: string) =>
+    ({
+      relation: `The result shows only a relationship between ${names}. It does not show that one causes the other.`,
+      model: `The result shows how ${names} go together. Which of them changes the other is an assumption of the model, and not something that it finds out.`,
+      groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the app did not find that in the method.`,
+    }) as Record<Link, string>,
   causeTodo: "Write “is related to”, or say that it is only possible.",
+  /** After what the person said of chance. `formed`: the groups that chance formed. */
+  causeSaid: (names: string, formed: string | null) =>
+    `The result shows a difference between groups (${names}). You said in “Prepare the questionnaire” that ${formed ? `chance formed only the groups of ${formed}` : "chance did not decide who came into which group"}, so the result does not show what causes this difference.`,
+  causeSay: "If chance did decide it, say so at the top of “Prepare the questionnaire”. If you said it there already, calculate this result again.",
+  causeNotFound: (names: string) =>
+    ({
+      relation: `The result does not give enough evidence that ${names} go together, so it cannot show that one causes the other.`,
+      model: `The result does not give enough evidence that ${names} go together, so it cannot show that one causes the other.`,
+      groups: `The result does not give enough evidence of a difference between the groups (${names}), so it cannot show what causes one.`,
+    }) as Record<Link, string>,
+  causeNotFoundTodo: "Write what the test found.",
+  causeOfMany: (names: string) => `The result looks at several columns together and has no test of ${names} alone. Which of them changes the other is an assumption, and not something that it finds out.`,
+  causeOfManyTodo: "Write what the result says about them, or say that it is only possible.",
+  causeUnclear: (names: string) => `The method speaks of an experiment, but the app did not find in it that chance decided who came into which group. If it did, this sentence about ${names} can stay, and the method should say so. If not, the result does not show a cause.`,
+  causeSayWhich: "Say which it was at the top of “Prepare the questionnaire”. If you said it there already, calculate this result again.",
+  everyone: (n: number | null) => `Your results come from ${n === null ? "a sample" : `${n} people`}. They speak for others only when chance drew the sample from all those the sentence names.`,
+  everyoneTodo: "Write whom your sample stands for.",
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
   numberOld: (said: string, now: string) => `${said} came from the data before it changed. The result is now: ${now}.`,
   numberAgain: (said: string) => `${said} came from data that has changed. Run its analysis again.`,
+  numberElsewhere: (said: string, owner: string, names: string) => `Your results have ${said} for ${owner}, and not for ${names}.`,
+  numberHere: (names: string, now: string) => `For ${names} your results give: ${now}.`,
+  numberOpen: (said: string, owner: string) => `Your results have ${said} for ${owner}. The sentence does not say clearly that it means this.`,
+  numberWhole: (said: string, owner: string) => `Your results have ${said} for all factors of the model of ${owner} together. The sentence does not say clearly that it means this.`,
+  numberUnclear: (said: string) => `The app cannot tell which of your results this belongs to: ${said}.`,
   noSource: (said: string) => `No saved result gives ${said}. It may come from another program or from a result that is not in the list.`,
   doubt: {
     number: "The app cannot tell which hypothesis this is. It knows the number of a hypothesis only when the file writes the number and the text of the hypothesis together, as in your results chapter in the app.",
@@ -49,13 +77,13 @@ const en = {
 
 const ar: typeof en = {
   title: "ما يقوله النص",
-  hint: "يبحث البرنامج عن خمسة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، وكلمات السبب حيث النتيجة علاقة فقط، والقيم الإحصائية داخل الجمل مثل ر = 0.37.",
+  hint: "يبحث البرنامج عن ستة أشياء يستطيع مقارنتها بنتائجك: القرارات على الفرضيات، وحجم العينة، وأسماء الاختبارات، والجمل التي تجعل شيئًا سببًا لآخر، والجمل التي تعمم النتيجة على الجميع، وأرقام اختباراتك داخل الجمل مثل ر وت وف وB وβ وp وR² والمتوسطات ومعامل ألفا. ولا يُعد الرقم موافقًا إلا إذا كان في نتائجك للمتغيرات التي يتعرف عليها البرنامج في الجملة. ولا يفهم البرنامج كل طرق الكتابة، فاقرأ هذه الجمل بنفسك أيضًا. وما دام هذا الملف مفتوحًا، تسألك غرفة المناقشة عن الجمل التي تقول أكثر مما تُظهره الدراسة.",
   read: (parts) => `الأجزاء التي قرأناها: ${parts}. ولا نفحص المقدمات والدراسات السابقة والمراجع.`,
   parts: { abstract: "الملخص", method: "المنهج", results: "النتائج", discussion: "المناقشة", conclusion: "الخاتمة" },
   noParts: "لم نفحص النص، لأننا لم نجد عنوانًا مثل الملخص أو المنهج أو النتائج. اجعل العناوين بنمط عنوان في Word، واحفظ الملف، ثم اقرأه من جديد.",
   noText: "قرأنا الجداول، لكن تعذرت قراءة النص.",
   noHypotheses: "لا توجد فرضيات في فصل النتائج داخل البرنامج بعد، ولذلك لم نفحص القرارات المكتوبة في النص.",
-  states: { differs: "لا يوافق نتائجك", old: "تغيّرت البيانات بعده", missing: "لا توجد له نتيجة", unknown: "تعذّر فحصه", match: "موافق" },
+  states: { differs: "لا يوافق نتائجك", old: "تغيّرت البيانات بعده", wide: "أكثر مما تُظهره الدراسة", missing: "لا توجد له نتيجة", unknown: "تعذّر فحصه", match: "موافق" },
   nothing: "لم نجد جملة تخالف نتيجة محفوظة. وهذا لا يعني أن كل الجمل صحيحة، فنحن نفحص العبارات الواضحة فقط.",
   toReview: "جمل تحتاج مراجعة",
   unread: (n) => `جمل تعذّر فحصها (${n})`,
@@ -73,11 +101,35 @@ const ar: typeof en = {
   sampleOld: (said, now) => `كان العدد ${said} قبل تغيّر البيانات. ونتائجك الآن محسوبة على ${now}.`,
   other: (name, instead) => `يذكر النص هذا الاختبار: ${name}. لكن نتيجتك المحفوظة استخدمت اختبارًا آخر: ${instead}.`,
   noTest: (name) => `يذكر النص: ${name}. ولا توجد نتيجة محفوظة في البرنامج تستخدمه.`,
-  cause: (names) => `النتيجة تُظهر علاقة فقط بين ${names}، ولا تُظهر أن أحدهما سبب للآخر.`,
+  cause: (names) => ({
+    relation: `النتيجة تُظهر علاقة فقط بين ${names}، ولا تُظهر أن أحدهما سبب للآخر.`,
+    model: `النتيجة تُظهر أن ${names} يتغيران معًا. أما أيهما يغيّر الآخر فهو افتراض في النموذج، وليس شيئًا يكتشفه.`,
+    groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، ولم نجد ذلك في المنهج.`,
+  }),
   causeTodo: "اكتب «يرتبط بـ»، أو وضّح أن السبب احتمال فقط.",
+  causeSaid: (names, formed) =>
+    `النتيجة تُظهر فرقًا بين مجموعات (${names}). وذكرت في «جهّز الاستبيان» أن ${formed ? `التوزيع العشوائي كان على مجموعات ${formed} فقط` : "التوزيع على المجموعات لم يكن عشوائيًا"}، ولذلك لا تدل النتيجة على سبب هذا الفرق.`,
+  causeSay: "إذا كان التوزيع عشوائيًا، فاذكر ذلك في أول «جهّز الاستبيان». وإذا كنت قد ذكرته هناك، فأعد حساب هذه النتيجة.",
+  causeNotFound: (names) => ({
+    relation: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
+    model: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
+    groups: `لا تعطي النتيجة أدلة كافية على فرق بين المجموعات (${names})، ولذلك لا تُظهر سببًا له.`,
+  }),
+  causeNotFoundTodo: "اكتب ما وجده الاختبار.",
+  causeOfMany: (names) => `تنظر النتيجة إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما. أما أيهما يغيّر الآخر فهو افتراض، وليس شيئًا تكتشفه.`,
+  causeOfManyTodo: "اكتب ما تقوله النتيجة عنهما، أو وضّح أن السبب احتمال فقط.",
+  causeUnclear: (names) => `يتحدث المنهج عن تجربة، لكننا لم نجد فيه أن توزيع الأشخاص على المجموعات كان عشوائيًا. إذا كان كذلك فيمكن أن تبقى هذه الجملة عن ${names}، ويحسن ذكر ذلك في المنهج. وإلا فالنتيجة لا تدل على السبب.`,
+  causeSayWhich: "حدد أيهما كان في أول «جهّز الاستبيان». وإذا كنت قد حددته هناك، فأعد حساب هذه النتيجة.",
+  everyone: (n) => `نتائجك مأخوذة من عينة${n === null ? "" : ` عددها ${n}`}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
+  everyoneTodo: "اكتب من الذين تمثلهم عينتك.",
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
   numberOld: (said, now) => `${said} من البيانات قبل أن تتغيّر. والنتيجة الآن: ${now}.`,
   numberAgain: (said) => `${said} من بيانات تغيّرت بعد ذلك. شغّل تحليله من جديد.`,
+  numberElsewhere: (said, owner, names) => `${said} في نتائجك خاص بـ${owner}، وليس بـ${names}.`,
+  numberHere: (names, now) => `وتعطي نتائجك لـ${names}: ${now}.`,
+  numberOpen: (said, owner) => `${said} في نتائجك خاص بـ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
+  numberWhole: (said, owner) => `${said} في نتائجك خاص بكل العوامل معًا في نموذج ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
+  numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
   noSource: (said) => `لا توجد نتيجة محفوظة تعطي ${said}. قد تكون من برنامج آخر أو من نتيجة غير موجودة في القائمة.`,
   doubt: {
     number: "لا يستطيع البرنامج أن يعرف أي فرضية هذه. فهو يعرف رقم الفرضية فقط عندما يكتب الملف رقمها ونصها معًا، كما في فصل النتائج داخل البرنامج.",
@@ -88,17 +140,37 @@ const ar: typeof en = {
 export const wordingText = { en, ar };
 
 const ltr = (text: string) => `\u2066${text}\u2069`;
-const quoted = (names: string[], locale: "ar" | "en") => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(wordingText[locale].and);
+export const quotedNames = (names: string[], locale: "ar" | "en") => {
+  const all = names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
+  return [...(all.length > 2 ? [all.slice(0, -1).join(locale === "ar" ? "، " : ", ")] : all.slice(0, -1)), ...all.slice(-1)].join(wordingText[locale].and);
+};
 
 /** Why a sentence is on the list, and what the results say. `feminine`: whether the thesis says فرضية. */
 export function reasonOf(state: RemarkState, about: About, feminine: boolean, locale: "ar" | "en"): string {
   const t = wordingText[locale];
   if (about.kind === "unread") return t.doubt[about.why];
-  if (about.kind === "cause") return `${t.cause(quoted(about.names, locale))} ${t.causeTodo}`;
+  if (about.kind === "cause") {
+    const names = quotedNames(about.names, locale);
+    if (about.clear === false) return `${t.causeNotFound(names)[about.link]} ${t.causeNotFoundTodo}`;
+    if (state === "unknown") return [t.causeUnclear(names), ...(about.reached ? [t.causeSayWhich] : [])].join(" ");
+    if (about.link !== "groups") return about.clear === null ? `${t.causeOfMany(names)} ${t.causeOfManyTodo}` : `${t.cause(names)[about.link]} ${t.causeTodo}`;
+    const { chance } = about;
+    if (chance) return `${t.causeSaid(names, chance.groups && quotedNames(chance.groups, locale))} ${t.causeTodo}`;
+    return [t.cause(names).groups, ...(about.reached ? [t.causeSay] : []), t.causeTodo].join(" ");
+  }
+  if (about.kind === "everyone") return `${t.everyone(about.people)} ${t.everyoneTodo}`;
   if (about.kind === "number") {
     const said = ltr(about.said);
     if (state === "old") return about.now ? t.numberOld(said, ltr(about.now)) : t.numberAgain(said);
-    return about.now ? t.number(said, ltr(about.now)) : t.noSource(said);
+    const now = about.now && ltr(about.now);
+    const here = now && about.here ? ` ${t.numberHere(quotedNames(about.here, locale), now)}` : "";
+    if (state === "unknown") {
+      if (!about.owner) return t.noSource(said) + here;
+      if (about.owner.length === 0) return t.numberUnclear(said) + here;
+      return (about.whole ? t.numberWhole : t.numberOpen)(said, quotedNames(about.owner, locale));
+    }
+    if (about.owner && about.names) return t.numberElsewhere(said, quotedNames(about.owner, locale), quotedNames(about.names, locale)) + here;
+    return now ? t.number(said, now) : t.noSource(said);
   }
   if (about.kind === "people") {
     const [least, most] = [about.now[0], about.now[about.now.length - 1]];

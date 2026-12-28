@@ -2,8 +2,6 @@
 here <- dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))); file_name <- commandArgs(TRUE)[1]; work <- commandArgs(TRUE)[2]
 source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); suppressPackageStartupMessages({library(car);library(MASS);library(sandwich);library(survival);library(psych);library(lavaan);library(lme4)})
 options(contrasts=c("contr.treatment","contr.poly"), warn=-1); s <- as.integer(file_name); D <- read.csv(file.path(work, sprintf("d%d.csv", s)), na.strings="", stringsAsFactors=TRUE)
-cc <- function(...) { d <- D[c(...)]; droplevels(d[complete.cases(d),]) }
-I <- paste0("i",1:6)
 hc3 <- function(m) vcovHC(m, type="HC3")
 try1("aov", {d<-cc("y","g3"); a<-oneway.test(y~g3,d); add("aov",c("wf","wdf2","wp"),c(a$statistic,a$parameter[2],a$p.value)); l<-leveneTest(y~g3,d,center=mean); put("aov","levene","levene",f=l[1,2],p=l[1,3],df1=l[1,1],df2=l[2,1])})
 try1("paired", two_times("paired",cc("x1","x2")))
@@ -30,16 +28,6 @@ try1("cnt", {d<-cc("cnt","x1","g2","expo"); m<-glm.nb(cnt~x1+g2+offset(log(expo)
 try1("wait", {d<-cc("time","ev","g2","x1"); y<-Surv(d$time,d$ev=="seen"); mb<-coxph(y~g2+x1,d,ties="breslow"); if(anyDuplicated(d$time[d$ev=="seen"])) add("wait","hbx",exp(coef(mb)[2])); l<-survdiff(y~g2,d); add("wait","lr",l$chisq)
  f<-survfit(y~g2,d); half<-function(i) {x<-f[i]; x$time[which(x$surv<=.5+1e-9)[1]]}; add("wait",c("m1","m2"),c(half(1),half(2)),summary(f)$table[,"median"])})
 try1("wgt", {d<-D[!is.na(D$w)&!is.na(D$g3),]; des<-survey::svydesign(~1,weights=~w,data=d); des<-subset(des,!is.na(y)); m<-survey::svymean(~y,des); kept<-function(d) survey::svydesign(~1,weights=~w,data=d[!is.na(d$y),]); add("wgt","all",coef(m)); add("wgt","se",survey::SE(m),survey::SE(survey::svymean(~y,kept(d)))); des2<-subset(des,!is.na(g3)); b<-survey::svyby(~y,~g3,des2,survey::svymean); add("wgt",paste0("m",1:nrow(b)),b$y); add("wgt",paste0("s",1:nrow(b)),b$se,survey::svyby(~y,~g3,kept(d),survey::svymean)$se)})
-# The first item gives the axis its unit. One that goes against the others would turn the axis round, and the app then
-# takes the next. Here every way of turning the items is tried, and the way with the largest total variance counts.
-leading <- function(v, d) {W<-as.matrix(expand.grid(rep(list(c(1,-1)),length(v)))); w<-W[which.max(rowSums((W%*%cov(d[v]))*W)),]; if(2*sum(w<0)>length(v)||(2*sum(w<0)==length(v)&&w[1]<0)) w<- -w; l<-which(w>0)[1]; c(v[l],v[-l])}
-two_axes <- function(d) paste0("A=~",paste(leading(I[1:3],d),collapse="+"),"\nB=~",paste(leading(I[4:6],d),collapse="+"))
-# With few people the discrepancy can have several low points, and one search ends in the nearest. The lowest counts.
-lowest <- function(fits) {fits<-Filter(function(m) !is.null(m) && lavInspect(m,"converged"),fits); if(length(fits)==0) stop("no solution"); fits[[which.min(sapply(fits,fitMeasures,"chisq"))]]}
-search <- function(model, d, ..., tries=24) {plain<-tryCatch(suppressWarnings(sem(model,d,...)),error=function(e) NULL); from<-parTable(suppressWarnings(sem(model,d,...,do.fit=FALSE))); at<-if(!is.null(plain)&&lavInspect(plain,"converged")) coef(plain) else from$start[from$free>0]
- lowest(c(list(plain),lapply(seq_len(tries),function(i) {set.seed(i); p<-from; x<-at*exp(rnorm(length(at),0,.7)); own<-p$op[p$free>0]=="~~"&p$lhs[p$free>0]==p$rhs[p$free>0]&!grepl("^i",p$lhs[p$free>0]); x[own]<-rnorm(sum(own),mean(at[own]),.5); p$ustart[p$free>0]<-x; p$start<-p$est<-NULL; tryCatch(suppressWarnings(sem(p,d,...)),error=function(e) NULL)})))}
-try1("cfa", {d<-cc(I); f<-c("chisq","pvalue","cfi","tli","rmsea","srmr"); model<-paste0(two_axes(d),"\nB~A"); m<-search(model,d,likelihood="wishart"); {add("cfa",c("chi","p","cfi","tli","rmsea","srmr"),fitMeasures(m,f),tryCatch(fitMeasures(suppressWarnings(sem(model,d,start=m)),f),error=function(e) NA)); z<-standardizedSolution(m); add("cfa","beta",z$est.std[z$op=="~"])
- ld<-z[z$op=="=~",]; add("cfa",paste0("ld",1:6),ld$est.std[match(I,ld$rhs)])}})
 try1("icc", raters("icc",cc(I[1:4])))
 try1("kap", {d<-cc("i1","i2"); l<-sort(unique(unlist(d))); T<-table(factor(d$i1,l),factor(d$i2,l)); say<-function(row,w=NULL) {k<-suppressWarnings(psych::cohen.kappa(T,w=w)); o<-is.null(w); add("kap",paste("kappa",row,c("kappa","se"),sep="/"),if(o) c(k$kappa,sqrt(k$var.kappa)) else c(k$weighted.kappa,sqrt(k$var.weighted)))}
  if(s%%2) {q<-length(l)-1; say("linear",1-abs(outer(0:q,0:q,"-"))/q); say("quadratic",1-outer(0:q,0:q,"-")^2/q^2)} else say("plain")})
@@ -49,7 +37,9 @@ try1("known", {ps<-c(); for(v in c("y","x1")){w<-t.test(D[[v]],mu=9); ps<-c(ps,w
 try1("desc", {x<-D$y[!is.na(D$y)]; n<-length(x); add("desc",c("mean","sd","q1","q3","skew","kurt","sw","ks"),c(mean(x),sd(x),quantile(x,c(.25,.75),type=6),psych::skew(x,type=2),psych::kurtosi(x,type=2),shapiro.test(x)$statistic,suppressWarnings(ks.test(x,"pnorm",mean(x),sd(x)))$statistic))})
 try1("chk", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); f<-fitted(m); u<-resid(m)^2; m2<-update(m,.~.+I(f^2)+I(f^3)); i<-which.max(cooks.distance(m)); add("chk",c("bp","reset","sw","dw","low","cook","stud"),c(nrow(d)*summary(lm(u~x1+x2,d))$r.squared,anova(m,m2)$F[2],shapiro.test(resid(m))$statistic,sum(diff(resid(m))^2)/sum(resid(m)^2),min(coef(m)[2]-dfbeta(m)[,2]),cooks.distance(m)[i],rstudent(m)[i]))})
 # Cinelli and Hazlett (2020), as in the package sensemakr.
-try1("cmap", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); a<-coef(summary(m))["x1",]; df<-m$df.residual; rv<-function(f) if(f<=0) 0 else (sqrt(f^4+4*f^2)-f^2)/2; f<-abs(a[3])/sqrt(df); fa<-f-abs(qt(.025,df-1))/sqrt(df-1); add("cmap",c("b","se","gone","unclear"),c(a[1:2],100*rv(f),100*rv(fa)))})
+try1("cmap", {d<-cc("y","x1","x2"); m<-lm(y~x1+x2,d); a<-coef(summary(m))["x1",]; df<-m$df.residual; rv<-function(f) if(f<=0) 0 else (sqrt(f^4+4*f^2)-f^2)/2; f<-abs(a[3])/sqrt(df); fa<-f-abs(qt(.025,df-1))/sqrt(df-1); add("cmap",c("b","se","gone","unclear"),c(a[1:2],100*rv(f),100*rv(fa)))
+ # A missing cause one to three times as strong as x2. It takes one more degree of freedom, as in the paper; sensemakr leaves that out of the ends.
+ b<-suppressWarnings(sensemakr::ovb_bounds(m,"x1",benchmark_covariates="x2",kd=1:3)); for(i in seq_len(nrow(b))) {at<-paste0("hidden_cause/x2|x",i,"/"); put("cmap","hidden_cause",paste0("x2|x",i),r2_factor=100*b$r2dz.x[i],r2_result=100*b$r2yz.dx[i],b=b$adjusted_estimate[i]); add("cmap",paste0(at,c("ci_low","ci_high")),b$adjusted_estimate[i]+c(-1,1)*qt(.975,df-1)*b$adjusted_se[i],c(b$adjusted_lower_CI[i],b$adjusted_upper_CI[i]))}})
 try1("agr", {d<-cc("y","x1","x2"); m1<-lm(y~x1+x2,d); m<-lm(y~x1+x2+I(x1^2)+I(x1*x2)+I(x2^2),d); h<-anova(m1,m); add("agr",c("dr2","p"),c(summary(m)$r.squared-summary(m1)$r.squared,h$`Pr(>F)`[2])); for(i in 1:2){L<-c(0,0,0,1,c(1,-1)[i],1); add("agr",paste0(c("c","s"),i),c(sum(L*coef(m)),sqrt(t(L)%*%vcov(m)%*%L)))}})
 try1("amap", {d<-cc("o","g3"); T<-table(d); T<-T[,colSums(T)>0]; w<-suppressWarnings(chisq.test(T,correct=FALSE)); k<-MASS::corresp(matrix(T,nrow(T)),nf=min(dim(T))-1)$cor; add("amap",c("chi","first"),c(w$statistic,100*k[1]^2/sum(k^2)))})
 try1("miss", {d<-cc("y","x1","x2"); a<-coef(summary(lm(y~x1+x2,d))); add("miss",c("b1","b2","se1","se2"),a[2:3,1:2])})
@@ -58,11 +48,20 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "pls", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "missing", "gaps", "sem", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups", "rest")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
-slow <- s %% 8 == 1; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
-try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
+for (part in names(gaps)) try1(part, gaps[[part]]())
+for (part in names(absent)) try1(part, absent[[part]]())
+slow <- s %% 8 == 1 || s == 20; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
+for (case in c("cfa", "cfaw")) { try1(case, sem_whole(case)); if (slow) try1(paste0(case, "b"), sem_samples(case)) }
+try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_items_seen(d); pls_people_and_squares("pls", d, e$s); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
+try1("high", high_all(pls_people_of())); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
+try1("bias", bias_case("bias"))
+try1("mano", manova_case("mano", c("y", "x1", "x2"), "g3")); try1("manl", manova_case("manl", c("i1", "i2", "i3", "i4"), "g2")); try1("manc", manova_case("manc", c("i5", "y", "i6"), c("g3", "g2"), c("x1", "x3")))
+for (case in c("medf", "medl", "medg", "meda")) { try1(case, mediated_case(case)); if (slow) try1(paste0(case, "b"), mediated_case(case, TRUE)) }
+try1("plsm", {d <- pls_people_of(); all <- mod_everybody(d); mod_put(all$x); mod_people(d, all)}); if (slow) try1("plsmb", mod_samples(mod_everybody(pls_people_of())))
 if (slow) {try1("plsb", pls_samples(pls_everybody(pls_people_of()))); try1("plsg", {d <- pls_people_of("g2"); pls_two_groups(d[1:9], d$g2)})}
 try1("predict", more_prediction()); for (part in names(more_shake)) try1(part, more_shake[[part]]()); try1("turn", more_turning()); try1("ask", more_ask()); try1("read", more_readers()); try1("ticks", more_ticks()); try1("must", more_must())
 try1("clu", more_clusters()); try1("prof", more_profiles()); try1("lca", more_classes()); for (part in names(more_theories)) try1(part, more_theories[[part]]()); try1("rec", more_recipes())
+for (part in names(rest)) try1(part, rest[[part]]())
 finish(work)

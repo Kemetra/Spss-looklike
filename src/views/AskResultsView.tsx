@@ -6,19 +6,21 @@ import { CopyButton } from "../components/CopyButton";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
+import { NumberOwners } from "../components/NumberOwners";
 import { UnverifiedNumbers, keepSigns, plainText } from "../components/Segments";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { thesisMapText } from "../i18n/thesisMap";
-import type { AiReply } from "../types/ai";
+import type { AiReply, AiSentence } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { useLook } from "../look";
 import { answerTask, decisionSaid, isOld, questionsFor, type ResultsAnswer, type ResultsTalk } from "./askStudy";
 import type { Chapter } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { unbroken } from "./findings";
+import { NO_OWNERS, ownersIn } from "./numbersInAiText";
 import { numberPlaces, piecesOf } from "./numberTrace";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -46,11 +48,13 @@ const Answer: React.FC<{
   const [picked, setPicked] = useState<string | null>(null);
   const sentences = useMemo(
     () =>
-      answer.sentences.map((s) => {
+      answer.sentences.map((s, n) => {
         const sources = s.results.flatMap((n) => items.find((i): i is AnalysisItem => i.id === answer.sources[n - 1] && i.kind === "analysis") ?? []);
         // Newer tables can hold the same number in another place.
         const places = numberPlaces(old ? [] : sources, locale);
-        return { sources, named: s.results.length > 0, pieces: s.segments.flatMap((x) => (x.unverified ? [{ text: x.text, place: null, unverified: true }] : piecesOf(x.text, places).map((p) => ({ ...p, unverified: false })))) };
+        const said = (of: AiSentence) => of.segments.map((x) => x.text).join("");
+        const owners = old ? NO_OWNERS : ownersIn(said(s), sources, locale, answer.sentences.slice(0, n).map(said).join(" "));
+        return { sources, owners, named: s.results.length > 0, pieces: s.segments.flatMap((x) => (x.unverified ? [{ text: x.text, place: null, unverified: true }] : piecesOf(x.text, places).map((p) => ({ ...p, unverified: false })))) };
       }),
     [answer, old, items, locale],
   );
@@ -76,7 +80,7 @@ const Answer: React.FC<{
         </p>
       )}
       <div>
-        {sentences.map(({ sources, named, pieces }, i) => {
+        {sentences.map(({ sources, owners, named, pieces }, i) => {
           const at = pieces.findIndex((_, p) => picked === `${i}|${p}`);
           const now = pieces[at];
           const source = now?.place && sources.find((x) => x.id === now.place!.itemId);
@@ -94,6 +98,7 @@ const Answer: React.FC<{
                 )}
               </p>
               {now?.place && source && <NumberRoad number={now.text} place={now.place} about={aboutOf(source.id)} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}
+              <NumberOwners found={owners} marked={pieces.filter((p) => p.unverified).map((p) => p.text)} />
               <div className="as-sources sheet-meta">
                 {!named && <span>{t.noSource}</span>}
                 {sources.map((item) => (

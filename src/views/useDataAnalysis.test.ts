@@ -380,7 +380,7 @@ it("builds a model of constructs, and keeps it whole when columns or constructs 
   expect(readChoices(data, { ...pls, paths: [[0, 1]] }).request).toBeNull();
 
   expect([leadsTo(pls.paths, 0, 2), leadsTo(pls.paths, 2, 0)]).toEqual([true, false]);
-  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]] });
+  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]], moderations: [] });
 
   const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
   expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);
@@ -732,7 +732,7 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
   vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
   await act(() => s.current.lookAt("/f.csv"));
-  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: 1, propose: true } });
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: 2, asWritten: true, propose: true } });
   await act(() => s.current.openLooked());
   expect(list().all[0].work.reading).toEqual(reading);
   await act(() => s.current.lookAt("/f.csv"));
@@ -756,7 +756,7 @@ it("turns a table round as a new one, and goes back to how it was read before", 
   await use("t", before);
   // The row with the names was one of the table as it stood.
   const other = await look("u", turned, () => s.current.turnRound("/f.csv", first));
-  expect(preview.mock.lastCall![1]!.reading).toMatchObject({ turned: true, header: null, decimalComma: true, answerOrder: 1, propose: true });
+  expect(preview.mock.lastCall![1]!.reading).toMatchObject({ turned: true, header: null, decimalComma: true, answerOrder: 2, asWritten: true, propose: true });
   await look("t", before, () => s.current.turnRound("/f.csv", other));
   expect(preview.mock.lastCall![1]!.reading).toEqual(before);
   await look("u", turned, () => s.current.turnRound("/f.csv", first));
@@ -824,6 +824,15 @@ it("opens a plain file at once from the map, and shows one first in which someth
   vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t2"), noticed: { ...PLAIN, below: [{ number: 41, cells: ["Total", "120"] }] } });
   await act(async () => void (went = await result.current.openAt("/sum.csv")));
   expect([went, result.current.look?.path, result.current.data]).toEqual(["look", "/sum.csv", null]);
+  // The person sees first what the file has lost. Codes that stay words are nothing to wait for.
+  const change = (what: "merged" | "codes") => ({ ...file("t3"), changes: [{ what, column: "town", example: "A2:A4", cells: 2 }] });
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...change("merged"), noticed: PLAIN });
+  await act(async () => void (went = await result.current.openAt("/merged.csv")));
+  expect([went, result.current.look?.path]).toEqual(["look", "/merged.csv"]);
+  act(() => result.current.cancelLook());
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...change("codes"), noticed: PLAIN });
+  await act(async () => void (went = await result.current.openAt("/codes.csv")));
+  expect([went, result.current.look]).toEqual(["opened", null]);
   vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t1"), noticed: PLAIN });
   await act(async () => void (went = await result.current.openAt("/plain.csv")));
   expect([went, result.current.look, result.current.source]).toEqual(["opened", null, { type: "file", path: "/plain.csv" }]);
@@ -936,7 +945,7 @@ it("remembers that the person chose the first row for the names", async () => {
   expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: null });
   // The same for a new file whose letters are read in another way.
   await act(() => s.current.lookAt("/new.csv", { encoding: "windows-1256", reading: null }));
-  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: { header: null, decimalComma: false, answerOrder: 1 } });
+  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: { header: null, decimalComma: false, answerOrder: 2, asWritten: true } });
 });
 
 it("begins each new analysis with the choices of the thesis, and leaves the person's own ones alone", async () => {
@@ -962,6 +971,31 @@ it("begins each new analysis with the choices of the thesis, and leaves the pers
   act(() => changeLook(DEFAULT_LOOK));
 });
 
+it("begins with the level of the thesis, and keeps one that the person chose", async () => {
+  const s = await opened();
+  const level = () => s.current.choices.level;
+  act(() => changeLook({ level: 99 }));
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(level()).toBe(99);
+  act(() => s.current.change({ level: 90 }));
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(level()).toBe(90);
+  act(() => s.current.change({ kind: "regression" }));
+  expect(level()).toBe(99);
+  act(() => changeLook(DEFAULT_LOOK));
+});
+
+it("begins another analysis without what was chosen for one question", async () => {
+  const s = await opened();
+  const own = () => [s.current.choices.oneSided, s.current.choices.corrected, s.current.choices.seed, s.current.choices.factorScheme];
+  act(() => s.current.change({ kind: "pls" }));
+  act(() => s.current.change({ oneSided: true, corrected: true, seed: "7", factorScheme: true }));
+  act(() => s.current.change({ kind: "pls", chosen: ["V1"] }));
+  expect(own()).toEqual([true, true, "7", true]);
+  act(() => s.current.change({ kind: "correlation" }));
+  expect(own()).toEqual([false, false, "", false]);
+});
+
 it("puts two measurements into one new file, where what was decided about the first holds for both", async () => {
   const { s, openFile, list } = await withList();
   await openFile("/pre.csv", "one");
@@ -983,10 +1017,10 @@ it("puts two measurements into one new file, where what was decided about the fi
   const both = (token: string) => ({ ...file(token, columns.map((c) => c.name), sha256), fileName: "both.xlsx" });
   open.mockResolvedValue(both("both"));
   const prepare = vi.mocked(api.prepareDataset).mockClear().mockImplementation(async () => both("prepared"));
-  await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ["S1", "S2"])));
+  await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ({ pair: ["S1", "S2"] }))));
 
   expect(write).toHaveBeenCalledWith(how, "/both.xlsx", ["one", "two"]);
-  expect(open).toHaveBeenLastCalledWith("/both.xlsx", { reading: { header: null, decimalComma: false, answerOrder: 1 } });
+  expect(open).toHaveBeenLastCalledWith("/both.xlsx", { reading: { header: null, decimalComma: false, answerOrder: 2, asWritten: true } });
   expect([s.current.error, s.current.measuring]).toEqual([null, null]);
   const { axes } = prepare.mock.calls.at(-1)![1];
   expect(axes.map((a) => [a.key, a.name, a.items, a.reversed])).toEqual([["S1", "Score (before)", ["V2", "V3"], ["R3"]], ["S2", "Score (after)", ["V4", "V5"], ["R5"]]]);
@@ -1002,22 +1036,38 @@ it("puts two measurements into one new file, where what was decided about the fi
   write.mockResolvedValue({ sha256: "newer", combined: combinedOf("one", "three") });
   sha256 = "newer";
   open.mockResolvedValue(both("again"));
-  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => ({ pair: [] }))));
   expect(list().all).toHaveLength(2);
   expect(s.current.preparation.axes.map((a) => a.name)).toEqual(["Score (before)", "Score (after)"]);
   expect(list().all[1].combined).toMatchObject({ sha256: "newer", read: [{ sha256: "one" }, { sha256: "three" }] });
 
   // Files that are called by their questions make one that is, too.
-  const byQuestion = { header: null, decimalComma: false, labelNames: true, answerOrder: 1 };
-  await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => [])));
+  const byQuestion = { header: null, decimalComma: false, labelNames: true, answerOrder: 2, asWritten: true };
+  await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => ({ pair: [] }))));
   expect(open).toHaveBeenLastCalledWith("/all.sav", { reading: byQuestion });
   await act(async () => void (await s.current.openEntry(made.id)));
 
   // Nothing is lost when the file cannot be written.
   write.mockRejectedValue("data_error|measure_changed|post.csv");
   act(() => s.current.measure([], list().all[1]));
-  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => ({ pair: [] }))));
   expect(s.current.error).toContain("measure_changed");
   expect(s.current.measuring).not.toBeNull();
   expect(s.current.data?.sha256).toBe("newer");
+});
+
+it("begins another question without the columns of the one before, and offers them", async () => {
+  const s = await opened();
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  act(() => s.current.change({ chosen: ["V1", "V2"] }));
+  // Nothing was calculated yet, so this is the same question asked in another way.
+  act(() => s.current.askNew({ kind: "correlation" }));
+  expect([s.current.choices.chosen, s.current.columnsBefore]).toEqual([["V1", "V2"], []]);
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  await act(async () => s.current.run());
+  expect(s.current.result).not.toBeNull();
+  act(() => s.current.askNew({ kind: "descriptives" }));
+  expect(s.current.choices.chosen).toEqual(["V1", "V2"]);
+  act(() => s.current.askNew({ kind: "correlation" }));
+  expect([s.current.choices.chosen, s.current.columnsBefore]).toEqual([[], ["V1", "V2"]]);
 });

@@ -33,7 +33,7 @@ def ask_everything(page, button):
     settled = lambda: expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=60000)
     shell.go(page, "analyse")
     button("جرّب استبيانًا جاهزًا").click()
-    page.locator(".da-examples button").first.wait_for(state="attached")
+    page.locator(".da-examples button").nth(10).wait_for(state="attached")
     names = page.locator(".da-examples button").all_text_contents()
     assert len(names) > 10, names
     for name in names:

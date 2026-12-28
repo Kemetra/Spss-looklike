@@ -192,21 +192,6 @@ pub(crate) fn alone(cell: &str) -> Option<f64> {
     value(&text, marks, marks != Marks::Either(','))
 }
 
-/// Whether a whole number is so long that a number in a calculation cannot hold its last digits, such as
-/// that of a bank card. Two people would then have the same number, so it has to stay as it is written.
-pub(crate) fn loses_digits(cell: &str) -> bool {
-    const ALWAYS_EXACT: usize = 15;
-    if cell.len() <= ALWAYS_EXACT {
-        return false;
-    }
-    let Some((text, Marks::None)) = read(cell, false) else {
-        return false;
-    };
-    let digits = text.trim_start_matches('0');
-    let whole = digits.bytes().all(|b| b.is_ascii_digit());
-    whole && value(digits, Marks::None, false).is_some_and(|n| format!("{n}") != digits)
-}
-
 /// Whether the cell shows by itself that its comma stands before decimals. `None` when it is not a
 /// number, whatever a comma means.
 pub(crate) fn shows_decimal_comma(cell: &str) -> Option<bool> {
@@ -369,29 +354,6 @@ mod tests {
         let (numbers, doubtful) = writing.numbers(&cells);
         let numbers = numbers.into_iter().map(|n| n.unwrap_or(f64::NAN)).collect();
         (numbers, doubtful.map(|d| d.text))
-    }
-
-    #[test]
-    fn a_whole_number_that_would_change_is_found() {
-        for changed in [
-            "290010101000000001",
-            "٢٩٠٠١٠١٠١٠٠٠٠٠٠٠٠١",
-            "0004111111111111111119",
-        ] {
-            assert!(loses_digits(changed), "{changed}");
-        }
-        for same in [
-            "29001010100013",
-            "9007199254740991",
-            "100000000000000000000",
-            "0000000000000000",
-            "123456.123456789012345",
-            "0.12345678901234567",
-            "IDENTITY 12345678901234567",
-            "",
-        ] {
-            assert!(!loses_digits(same), "{same}");
-        }
     }
 
     #[test]

@@ -16,6 +16,8 @@ const DETAILS = new Set([
   "lambdas", "omega_items", "block_models", "choice_sizes", "answer_model", "answer_limits", "answer_guesses", "count_spread", "waiting_shares",
   "crossmap_rows", "crossmap_columns", "cluster_counts", "meta_without", "meta_common", "test_answers", "trend_points",
   "item_counts", "recipe_rows", "recipe_long", "recipe_short", "recipe_sets", "offer_counts", "choice_places", "joint_pooled",
+  "manova_functions", "manova_structure", "manova_centroids", "manova_levene", "manova_box", "manova_slopes",
+  "missing_shift", "missing_if", "gone_together",
 ]);
 
 /** Which tables of a result go to the end of the chapter, by their place in the report. */
@@ -29,7 +31,7 @@ export function detailsIn(result: DataAnalysisResult): boolean[] {
     // A factor without categories has one row in the coefficients already.
     if (["factor_shares", "block_shares"].includes(t.id)) return t.rows.every((r) => r.cells[t.columns.findIndex((c) => c.label.key === "df1")] === 1);
     // The effects say in one table what the equations of a mediation lead to.
-    if (result.analysis === "mediation" && has("effects")) return ["model_fit", "coefficients"].includes(t.id);
+    if (result.analysis === "mediation" && (has("effects") || has("conditional_indirect"))) return ["model_fit", "coefficients"].includes(t.id);
     return DETAILS.has(t.id);
   });
 }

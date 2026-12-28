@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mediation and moderation on the sample questionnaire: choices, drawing, words, saved work, both languages.
+"""Mediation, moderation and models of axes on the sample questionnaire: choices, drawing, words, saved work, both languages.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
@@ -88,7 +88,8 @@ def main():
             shell.example(page, "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟")
             settled()
             expect(result.locator(".xp-axis")).to_have_count(3)
-            page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT").wait_for()
+            page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT", exact=True).wait_for()
+            page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT2", exact=True).wait_for()
             shot("6-pls")
             page.locator(".da-construct").first.locator("xpath=ancestor::fieldset").screenshot(path=SHOTS / "6-pls-form.png")
             page.get_by_role("group", name="يؤدي إلى «السهولة»").locator("xpath=ancestor::fieldset").screenshot(path=SHOTS / "6-pls-arrows.png")
@@ -97,7 +98,7 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 860})
             # What only a careful reader asks for stands among the tables, and a list goes to each of them.
             page.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
-            page.get_by_label("اذهب إلى").select_option(label="هل كانت العينة كافية؟")
+            page.locator(".details-nav").get_by_role("button", name="هل كانت العينة كافية؟").click()
             expect(page.get_by_role("heading", name="هل كانت العينة كافية؟")).to_be_in_viewport()
             # Beside the menu of a small window a wide table scrolls by itself, and the page holds everything else.
             page.set_viewport_size({"width": 1024, "height": 860})
@@ -115,6 +116,24 @@ def main():
             expect(result.locator(".xp-item")).to_have_count(12)
             shot("6-pls-drawing")
             shell.tables(page)
+            # The settings of SmartPLS: the sides of the test, the weighting, the intervals. The result says each of them.
+            settings = page.locator(".an-more", has_text="العينات وفترات الثقة وطرفا الاختبار")
+            settings.locator("summary").click()
+            for name in ("من طرف واحد", "العوامل (Factor)", "المصححة من التحيز (Bias-corrected)"):
+                settings.get_by_label(name).check()
+            settled()
+            settings.screenshot(path=SHOTS / "6-pls-settings.png")
+            for text in ("من طرف واحد", "Factor weighting", "Bias-corrected bootstrap", "90%"):
+                expect(result).to_contain_text(text)
+            assert "الثقة 95%" not in result.text_content()
+            shell.answer(page)
+            result.locator(".xp-line").first.focus()
+            page.keyboard.press("Enter")
+            expect(result.locator(".xp-inspector")).to_contain_text("90% CI")
+            shell.tables(page)
+            settings.get_by_role("button", name="الرجوع إلى الإعدادات المعتادة").click()
+            settled()
+            expect(result).to_contain_text("Path weighting")
             arrows = result.locator("h3", has_text=re.compile("^العلاقات المباشرة(?!:)")).locator("..").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()
@@ -146,30 +165,6 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 7000})
             result.screenshot(path=SHOTS / "7-pls-groups.png")
             page.set_viewport_size({"width": 1280, "height": 860})
-            # An axis that is made of two of them, in two stages: the arrows go to it, and the groups are not compared.
-            button("أضف محورًا").click()
-            whole = page.locator(".da-construct").last
-            whole.get_by_role("textbox").first.fill("التجربة")
-            whole.get_by_role("textbox").first.press("Enter")
-            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
-            for name in ("السهولة", "التفاعل"):
-                whole.get_by_role("checkbox", name=name, exact=True).check()
-            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
-            page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="التجربة").check()
-            settled(60_000)
-            expect(arrows).to_have_count(2)
-            expect(page.get_by_role("heading", name="العلاقات في كل مجموعة")).to_have_count(0)
-            expect(page.get_by_text("لا يقارن البرنامج بين مجموعتين")).to_be_visible()
-            page.get_by_role("heading", name="الفقرات (التشبعات): التجربة").wait_for()
-            whole.get_by_label(re.compile("^هذه المحاور هي التي تكوّنه")).check()
-            settled(60_000)
-            page.get_by_role("heading", name="الفقرات المكوِّنة للمحور (الأوزان): التجربة").wait_for()
-            whole.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "7-pls-made-form.png")
-            shell.answer(page)
-            expect(result).to_contain_text("تكوّنه محاوره")
-            expect(result.locator(".xp-line")).to_have_count(4)
-            shot("7-pls-made-of-axes")
-            shell.tables(page)
 
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
             shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
@@ -197,57 +192,45 @@ def main():
             result.screenshot(path=SHOTS / "9-sem-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
 
-            # An axis that is made of the three axes: they stand in it instead of items, and the arrow between two of them is gone.
-            button("أضف محورًا").click()
-            whole = page.locator(".da-construct").last
-            whole.get_by_role("textbox").fill("التجربة")
-            whole.get_by_role("textbox").press("Enter")
-            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
-            expect(whole.get_by_role("checkbox")).to_have_count(4)
-            for name in ("السهولة", "التفاعل", "الرضا"):
-                whole.get_by_role("checkbox", name=name, exact=True).check()
+            # 6. The same model with its answers taken as an order: nothing is drawn again, and only the unbiased SRMR has a limit.
+            settings = page.locator(".an-more", has_text="الإجابات كأرقام أو كترتيب")
+            settings.locator("summary").click()
+            expect(settings.locator("input[name=da-samples]")).to_have_count(2)
+            settings.locator("input[name=da-answers]").last.check()
+            expect(settings.locator("input[name=da-samples]")).to_have_count(0)
             settled(60_000)
-            # Nothing is left to draw an arrow between.
-            expect(page.get_by_role("group", name=re.compile("^يؤدي إلى"))).to_have_count(0)
-            expect(result.locator(".xp-axis")).to_have_count(4)
-            expect(result.locator(".xp-line")).to_have_count(3)
-            page.get_by_role("heading", name="محاور تتكوّن من محاور (عوامل من الدرجة الثانية)").wait_for()
-            # Three axes that are only correlated fit exactly as well, and the result says so.
-            expect(result).to_contain_text("لا تستطيع أن تبيّن هل المحور الذي يتكوّن من محاور موجود فعلًا")
-            shell.answer(page)
-            result.locator(".xp-axis", has_text="التجربة").focus()
-            page.keyboard.press("Enter")
-            expect(result.locator(".xp-inspector")).to_contain_text("محاوره وتشبعاتها")
-            shot("9-made-of-axes")
-            shell.tables(page)
-            # A hypothesis can point at it.
-            button("أضف محورًا").click()
-            page.get_by_role("textbox", name="اسم المحور 5").fill("العمر")
-            page.get_by_role("textbox", name="اسم المحور 5").press("Enter")
-            page.locator(".da-construct").last.get_by_role("checkbox", name="العمر").check()
-            page.get_by_text("هذه المحاور داخل محور آخر").wait_for()
-            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
-            settled(60_000)
-            expect(arrows).to_have_count(1)
-            whole = page.locator(".da-construct").nth(3)
-            whole.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "9-made-form.png")
+            settings.screenshot(path=SHOTS / "10-ordered-settings.png")
+            for text in ("تُعرض هذه المؤشرات هنا بدون حكم", "ولا تنتقل إلى الإجابات المأخوذة كترتيب", "auto.cov.lv.x = TRUE, auto.cov.y = FALSE", "ثبات مجموع الفقرات"):
+                expect(result).to_contain_text(text)
+            fit = result.locator("h3", has_text="مؤشرات جودة المطابقة").locator("..").locator("tbody tr")
+            assert [("▾" in t or "▴" in t, "is-good" in t) for t in fit.all_inner_texts()[:5]] == [(False, False)] * 5
+            expect(fit).to_have_count(6)
+            expect(fit.nth(5)).to_contain_text("غير المتحيز")
             page.set_viewport_size({"width": 1280, "height": 5200})
-            result.screenshot(path=SHOTS / "9-made-result.png")
+            result.screenshot(path=SHOTS / "10-ordered-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
+            shell.answer(page)
+            result.locator(".xp-line").first.focus()
+            page.keyboard.press("Enter")
+            expect(result.locator(".xp-inspector")).to_contain_text("حسب القيمة الاحتمالية")
+            shot("10-ordered-drawing")
+            shell.tables(page)
 
-            # 6. The choices come back after a restart.
+            # 7. The choices come back after a restart.
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
             shell.resume(page)
-            settled(60_000)
+            settled()
             assert result.locator("table").all_inner_texts() == numbers
 
-            # 7. English, and a small window.
+            # 8. English, and a small window.
             page.locator("[data-language-switch]").click()
             result = page.locator("section[aria-label='Result']")
             page.set_viewport_size({"width": 1024, "height": 680})
-            page.get_by_role("heading", name="Discriminant validity: HTMT").wait_for()
+            page.get_by_role("heading", name="Discriminant validity: HTMT", exact=True).wait_for()
+            page.get_by_role("heading", name="Discriminant validity: HTMT2", exact=True).wait_for()
+            expect(result).to_contain_text("do not carry over to answers taken as an order")
             assert not overflow()
             shot("10-english-small")
             shell.example(page, "Is ease related to satisfaction through interaction?")

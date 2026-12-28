@@ -8,6 +8,8 @@ import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./anal
 import { NEW_CHAPTER } from "./chapter";
 import { openEntry, parked, withCopy } from "./dataShelf";
 import { isItemOutOfDate, isOutOfDate, readOutputs, type OutputFile } from "./outputs";
+import type { SavedScreen } from "./ownMethod";
+import { withoutToken } from "./planRecord";
 import { useOutputs } from "./useOutputs";
 
 const { api } = client;
@@ -649,13 +651,23 @@ it("offers to take practice results out once the thesis has data of its own, and
   expect(o.current.practice).toEqual([]);
 });
 
-it("moves the results along when their data were found in another place", async () => {
+it("moves a file with all its data and results, whatever they were read with, and leaves the others", async () => {
   const o = await started();
+  const other = { ...work, source: { type: "file", path: "/other.csv" } } as SavedSession;
+  act(() => void o.current.changeShelf((s) => parked(parked(s, work), other), true));
   act(() => void o.current.add(answer("A"), "beside", made));
   act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
-  const from = work.source.type === "file" ? work.source.path : "";
-  act(() => o.current.moveData(from, "/new/f.csv", work.sha256));
-  expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
+  act(() => void o.current.add(answer("C"), "beside", { ...made, work: other }));
+  // The numbers from before stay with the result, and their data moved too.
+  const id = o.current.items[0].id;
+  act(() => o.current.addRepeated(id, answer("A2", { tables: [] }), { ...made, work: { ...work, sha256: "newer" } }, {}, null));
+  act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+  expect(o.current.items[0]).toMatchObject({ result: { outcome: "A2" }, earlier: [{ result: { outcome: "A" }, made: { work: { source: { path: "/new/f.csv" }, sha256: "one" } } }] });
+  const places = (works: (SavedSession | undefined)[]) => works.map((w) => w?.source.type === "file" && w.source.path);
+  expect(places(o.current.items.map((i) => (i.kind === "analysis" ? i.made?.work : undefined)))).toEqual(["/new/f.csv", "/new/f.csv", "/other.csv"]);
+  expect(places(o.current.shelf.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
+  // The file for another computer holds the same.
+  expect(places(o.current.asFile().data!.all.map((e) => e.work))).toEqual(["/new/f.csv", "/other.csv"]);
 });
 
 it("gives results the place of a newer file, with the numbers and contents that they had", async () => {
@@ -715,5 +727,147 @@ describe("a thesis file that was saved elsewhere while it was open here", () => 
     expect(files["/a.tsout"]).toEqual(file("tuesday", "two"));
     // Going on here afterwards still does not replace it.
     expect(await act(() => again.current.saveTo("/a.tsout", null))).toBeUndefined();
+  });
+});
+
+describe("screens for commands of R in the saved work", () => {
+  const screen: SavedScreen = {
+    title: "Mine", command: { library: "stats", name: "quade.test", title: "Quade Test" }, forms: [{ id: "only", options: [{ name: "y", kind: "none", usual: "", about: "", choices: [] }] }], formId: "only",
+    values: { y: { mode: "columns", columns: ["a"] } }, show: { table: true, result: true, summary: true, plot: false },
+    own: { does: "x", reference: "A book", limits: "", test: null },
+  };
+  const later = { title: "Of a later version", v: 2 };
+  const written = () => JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+
+  it("go with the file and with the copy on this computer", async () => {
+    const o = await started();
+    act(() => o.current.setScreens((all) => [...all, screen]));
+    expect(o.current.unsaved).toBe(true);
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(o.current.unsaved).toBe(false);
+    expect([written().screens, o.current.asFile().screens]).toEqual([[screen], [screen]]);
+    // Without a result, the file still has something to open.
+    readFile.mockResolvedValue({ ...written(), screens: [screen, later] });
+    const other = await started();
+    await act(() => other.current.openFrom("/x.tsout"));
+    expect([other.current.screens, other.current.unsaved]).toEqual([[screen], false]);
+    // One that this version cannot read goes back into the file as it was.
+    act(() => other.current.setScreens(() => []));
+    await act(() => other.current.saveTo("/x.tsout", null));
+    expect(written().screens).toEqual([later]);
+    act(() => other.current.setScreens(() => [screen]));
+    await wait(1000);
+    loadDraft.mockResolvedValue(JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0])));
+    const again = await started();
+    expect(again.current.screens).toEqual([screen]);
+    act(() => again.current.startEmpty());
+    expect(again.current.screens).toEqual([]);
+  });
+
+  it("add nothing to a file without them, and no change where nothing changed", async () => {
+    const o = await started();
+    act(() => o.current.setScreens((all) => all));
+    expect(o.current.unsaved).toBe(false);
+    act(() => o.current.add(answer("A"), "new", null));
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(writeFile.mock.lastCall![1]).not.toHaveProperty("screens");
+  });
+
+  it("of a file that was opened before the saved list was read take nothing away from it", async () => {
+    const mine = { ...screen, own: { ...screen.own!, reference: "Another book" } };
+    let read: (list: unknown) => void = () => {};
+    loadDraft.mockReturnValue(new Promise((done) => (read = done)) as never);
+    const o = await started();
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [], screens: [mine, later] });
+    await act(() => o.current.openFrom("/x.tsout"));
+    const other = { title: "Of another version", v: 3 };
+    await act(async () => read({ items: [], work: null, screens: [screen, other] }));
+    expect(o.current.screens.map((s) => [s.title, s.own!.reference])).toEqual([["Mine", "A book"], ["Mine 2", "Another book"]]);
+    expect(o.current.unsaved).toBe(true);
+    await act(() => o.current.saveTo("/y.tsout", null));
+    expect(written().screens?.slice(2)).toEqual([other, later]);
+  });
+
+  it("that change while the file is being written are still to be saved", async () => {
+    const o = await started();
+    act(() => o.current.setScreens(() => [screen]));
+    writeFile.mockImplementationOnce(async () => o.current.setScreens(() => [{ ...screen, title: "Two" }]));
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect([written().screens?.[0].title, o.current.unsaved]).toEqual(["Mine", true]);
+  });
+});
+
+describe("a locked plan in the saved work", () => {
+  const toLock = { from: "request" as const, by: { service: "claude" as const, model: "claude-opus-5-6", at: "2026-12-27T10:00:00Z" }, request: "Compare them", hypotheses: [], analyses: [{ hypotheses: [], request: withoutToken(made.request) }], work };
+  const lockOne = async (o: Awaited<ReturnType<typeof started>>) => act(() => o.current.lockPlan(toLock, (print) => `The plan ${print}`, "Plan"));
+
+  it("goes on with its data where they are now", async () => {
+    const o = await started();
+    await act(() => o.current.lockPlan({ ...toLock, toRun: { choices: [NO_CHOICES], inChapter: false } }, (print) => print, "Plan"));
+    const [{ text }] = o.current.plans;
+    act(() => o.current.movePlace("/f.csv", "/new/f.csv"));
+    expect(o.current.plans).toMatchObject([{ text, rest: { work: { source: { path: "/new/f.csv" } } } }]);
+    const { plans } = o.current;
+    act(() => o.current.movePlace("/other.csv", "/new/other.csv"));
+    expect(o.current.plans).toBe(plans);
+  });
+
+  it("goes with the file and with the copy on this computer, letter by letter", async () => {
+    const o = await started();
+    await lockOne(o);
+    const [plan] = o.current.plans;
+    expect(o.current.items).toMatchObject([{ kind: "text", title: "Plan", id: plan.note, text: `The plan ${plan.fingerprint}` }]);
+    expect(o.current.unsaved).toBe(true);
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(o.current.unsaved).toBe(false);
+    const file = JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+    expect(file.plans).toEqual([plan]);
+    readFile.mockResolvedValue(file);
+    const other = await started();
+    await act(() => other.current.openFrom("/x.tsout"));
+    expect(other.current.plans).toEqual([plan]);
+    await wait(1000);
+    loadDraft.mockResolvedValue(JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0])));
+    expect((await started()).current.plans).toEqual([plan]);
+  });
+
+  it("stays when its note or its results are deleted, and leaves with the thesis", async () => {
+    const o = await started();
+    await lockOne(o);
+    act(() => o.current.setText(o.current.plans[0].note!, "Something else"));
+    act(() => o.current.remove(o.current.items[0].id));
+    expect([o.current.items.length, o.current.plans.length]).toEqual([0, 1]);
+    act(() => o.current.startEmpty());
+    expect(o.current.plans).toEqual([]);
+  });
+
+  it("does not go into another thesis that was opened while it was being locked", async () => {
+    const o = await started();
+    let plan: string | null | undefined;
+    await act(async () => {
+      const locking = o.current.lockPlan(toLock, (print) => print, "Plan");
+      o.current.startEmpty();
+      plan = await locking;
+    });
+    expect(plan).toBeNull();
+    expect([o.current.items, o.current.plans]).toEqual([[], []]);
+  });
+
+  it("adds nothing to a file without a plan, so an older version reads it as before", async () => {
+    const o = await started();
+    act(() => o.current.add(answer("A"), "new", null));
+    await act(() => o.current.saveTo("/x.tsout", null));
+    expect(writeFile.mock.lastCall![1]).not.toHaveProperty("plans");
+  });
+
+  it("keeps who wrote a draft, until the words are gone", async () => {
+    const o = await started();
+    act(() => o.current.add(answer("A"), "new", null));
+    const by = { service: "openai" as const, model: "gpt-6.3-astra", at: "2026-12-27T10:00:00Z" };
+    act(() => o.current.setDraft("Words", by));
+    const read = readOutputs({ format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: JSON.parse(JSON.stringify(o.current.items)) })!;
+    expect(read.items[0]).toMatchObject({ aiDraft: "Words", draftBy: by });
+    act(() => o.current.setDraft(null));
+    expect(o.current.items[0]).not.toHaveProperty("draftBy", by);
   });
 });

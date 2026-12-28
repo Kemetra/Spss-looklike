@@ -48,11 +48,14 @@ indirect <- function(rows) {
 value <- indirect(seq_len(n))
 
 # <<البوتستراب: نسحب الأشخاص من جديد آلاف المرات. رقم البداية ثابت حتى تتكرر نفس النتيجة|Bootstrap: people are drawn again thousands of times. The start is fixed, so that the result repeats itself>>
-set.seed(20251225, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+set.seed(start, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
 samples <- if (n > 20000) 1000 else samples_wanted
 drawn <- do.call(rbind, lapply(seq_len(samples), function(i) indirect(sample.int(n, n, replace = TRUE))))
 route_row <- function(b, drawn) {
-  ci <- quantile(drawn, c(0.025, 0.975), type = 6, names = FALSE)
+  # <<مع تصحيح التحيز تتحرك الحدود إذا مالت العينات إلى جانب واحد|With the correction for bias, the ends move when the samples lie more to one side>>
+  side <- if (corrected) qnorm(mean(drawn < b) + mean(drawn == b) / 2) else 0
+  at <- if (side == 0) ENDS else pnorm(2 * side + qnorm(ENDS))
+  ci <- if (is.finite(side)) quantile(drawn, at, type = 6, names = FALSE) else c(NA, NA)
   data.frame(b = b, boot_se = sd(drawn), boot_low = ci[[1]], boot_high = ci[[2]], std_effect = b * size)
 }
 table <- do.call(rbind, lapply(seq_along(routes), function(i) route_row(value[[i]], drawn[, i])))

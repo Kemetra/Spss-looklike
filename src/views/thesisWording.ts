@@ -1,27 +1,32 @@
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { Chance, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
-import { findingsOf, mentioned, pairCounts, type Finding } from "./findings";
+import { findingsOf, pairCounts } from "./findings";
+import { checkNumbers, type NumberRemark } from "./numbersInText";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
-import { isCited, readSentences, spelled, type PartKind, type Said } from "./thesisSentences";
-import { claimsOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
+import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
+import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
+import { wideClaims, type Link } from "./wideClaims";
 
 /**
  * Compares what the sentences of a thesis say with the saved results: the decisions on its hypotheses, the size of its
- * sample, the tests it names, words of cause, and the numbers in its sentences. The file is only read. A sentence that
- * can be read in two ways is listed as one that could not be checked.
+ * sample, the tests it names, what it claims beyond the study, and the numbers in its sentences. The file is only read.
+ * A sentence that can be read in two ways is listed as one that could not be checked.
  */
 
-export type RemarkState = "differs" | "old" | "missing" | "unknown";
+/** "wide": the result is there, and the sentence says more than a study like this can show. */
+export type RemarkState = "differs" | "old" | "wide" | "missing" | "unknown";
 export type About =
   | { kind: "decision"; names: string[]; all: boolean; said: Verdict; now: Decision[] }
   | { kind: "people"; said: number; now: number[] }
   | { kind: "test"; method: MethodId; instead: string[] }
-  | { kind: "cause"; names: string[] }
-  /** The same number as it is calculated today; null when its analysis must be run again. */
-  | { kind: "number"; said: string; now: string | null }
+  /** `clear`: whether the test found enough evidence that they go together; null without a test of these two alone. */
+  | { kind: "cause"; names: string[]; link: Link; clear: boolean | null; chance?: Chance; /** The result kept how it was made, so what is said of its data reaches it. */ reached: boolean }
+  /** `people`: how many the result comes from; null when its rows are not people. */
+  | { kind: "everyone"; people: number | null }
+  | NumberRemark["about"]
   | { kind: "unread"; why: Doubt };
 export interface Remark {
   id: string;
@@ -74,7 +79,8 @@ function decisionRemark(claim: Claim, entries: ChapterEntry[], items: OutputItem
   const fits = (d: Decision) => verdictNow(d) === claim.verdict || (claim.throughNull && claim.verdict === "yes" && d.kind === "opposite");
   const wrong = claim.about.map((i) => entries[i]).filter((e) => !fits(e.decision));
   if (wrong.length === 0) return null;
-  const known = wrong.filter((e) => verdictNow(e.decision) !== null);
+  // A result that is no evidence speaks against every claim of a decision.
+  const known = wrong.filter((e) => verdictNow(e.decision) !== null || e.decision.kind === "withheld");
   const told = known.length > 0 ? known : wrong;
   const old = known.length > 0 && known.every((e) => decisionsBefore(e, items, locale).some(fits));
   return {
@@ -165,117 +171,27 @@ function checkTests(lines: PlanLine[], items: AnalysisItem[]): Part {
   };
 }
 
-/* Words of cause */
+/* Claims wider than the study */
 
-const CAUSE = /(?<!\p{L})[وف]?(?:(?:[يت]ؤدي|ادي|ادت)(?!\p{L})[^.؛;]{0,60}?(?<!\p{L})الي|[يت]سبب|سببت|[يت]ؤثر|اثرت?|(?:ال)?(?:اثر|تاثير))(?!\p{L})|\b(?:causes?|caused|leads? to|led to|results? in (?:an? |higher|lower|more|less|better|greater|increas|improv|reduc)|brings? about|affects?|affected|influences?|influenced|(?:effect|impact|influence) (?:of|on))\b/u;
-/** Not said of this result as a fact: aims, questions, doubts and denials. */
-const NOT_CLAIMED = /(?<!\p{L})[وف]?(?:لا|لم|ليس|ليست|لن|قد|ربما|يحتمل|يمكن|هدفت|هدف|يهدف|تهدف|التعرف|معرفه|سؤال|اختبار|فرضيه|الفرضيه|الفرض|اذا|هل)(?!\p{L})|\b(?:not|no|cannot|may|might|could|can|whether|aim(?:s|ed)?|purpose|investigat\w*|examin\w*|explor\w*|question|hypothes[ei]s|if|suggests?)\b|[؟?]\s*$/u;
-const RELATIONS = new Set(["correlation", "partial"]);
-
-function checkCauses(sentences: Said[], items: AnalysisItem[], texts: string[]): Part {
-  const known = items.map((item) => ({ item, findings: findingsOf(item.result, "en") }));
-  const relations = known.flatMap(({ item, findings }) => (RELATIONS.has(item.result.analysis) ? findings.filter((f) => f.names.length === 2).map((f) => ({ item, names: f.names })) : []));
-  const covered = (names: string[]) => known.some(({ item, findings }) => !RELATIONS.has(item.result.analysis) && findings.some((f) => names.every((n) => f.names.includes(n))));
-  const only = relations.filter((r, i) => !covered(r.names) && relations.findIndex((o) => o.names.every((n) => r.names.includes(n))) === i);
-  if (only.length === 0) return none();
-  const all = [...new Set(known.flatMap(({ findings }) => findings.flatMap((f) => f.names)))];
-  const stated = texts.map((t) => spelled(t).replace(/[.،]+$/, ""));
-  return {
-    fits: 0,
-    remarks: sentences.flatMap((said) => {
-      if (said.role === "elsewhere" || said.role === "method" || !CAUSE.test(said.read) || NOT_CLAIMED.test(said.read) || isCited(said.read) || stated.some((t) => said.read.includes(t))) return [];
-      const share = mentioned(said.text, all);
-      const about = only.find((r) => r.names.every((n) => share(n) === 1));
-      return about ? [{ ...at(said), state: "differs", about: { kind: "cause", names: about.names }, itemId: about.item.id }] : [];
-    }),
-  };
-}
+const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null, items: AnalysisItem[]): Part => ({
+  fits: 0,
+  remarks: wideClaims(sentences, lines, chapter, items).map((c) => ({
+    ...at(c.said),
+    state: c.kind === "cause" && c.unclear ? "unknown" : "wide",
+    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link, clear: c.clear, ...(c.chance && { chance: c.chance }), reached: c.item.made !== null } : { kind: "everyone", people: c.people },
+    itemId: c.item.id,
+  })),
+});
 
 /* Numbers in sentences */
 
-interface Equation {
-  symbol: string;
-  df: string[];
-  value: number;
-  decimals: number;
-  text: string;
-}
-const LETTERS: Record<string, string> = { ر: "r", ت: "t", ف: "f", ب: "b", "β": "beta", "η2": "eta", "ηp2": "eta", "η²": "eta", "ηp²": "eta" };
-const VALUE = "[-+]?\\s?\\d*\\.\\d{2,}(?!\\.?\\d)";
-const EQUATION = new RegExp(`(?<![\\p{L}\\d_])(?<symbol>r|t|f|b|d|β|ηp?[2²]|ر|ت|ف|ب)\\s?(?:\\(\\s?(?<one>\\d+(?:\\.\\d+)?)\\s?(?:[,،]\\s?(?<two>\\d+(?:\\.\\d+)?)\\s?)?\\))?\\s?=\\s?(?<value>${VALUE})`, "gu");
-/** "بلغ معامل الارتباط 0.37", "قيمة (ت) المحسوبة 2.31" */
-const NAMED = new RegExp(`(?:(?<r>معامل (?:ال)?ارتباط(?: بيرسون| سبيرمان)?|\\bcorrelation(?: coefficient)?\\b)|قيمه \\(?(?<tf>ت|ف)\\)?(?: المحسوبه)?)(?:(?!عند|مستوي|دلال|level|signific)[^\\d.=،,؛;]){0,120}\\(?\\s?(?<value>${VALUE})`, "gu");
-
-const toEquation = (symbol: string, value: string, df: (string | undefined)[], text: string): Equation => {
-  const clean = value.replace(/\s/g, "");
-  return { symbol: LETTERS[symbol] ?? symbol, df: df.filter((x): x is string => x !== undefined), value: Number(clean), decimals: clean.split(".")[1].length, text: text.trim().replace(/^[fb](?=[\s(=])/, (letter) => letter.toUpperCase()) };
-};
-function equationsIn(read: string): Equation[] {
-  const written = [...read.matchAll(EQUATION)].map((m) => toEquation(m.groups!.symbol, m.groups!.value, [m.groups!.one, m.groups!.two], m[0]));
-  const named = [...read.matchAll(NAMED)].map((m) => toEquation(m.groups!.r ? "r" : m.groups!.tf, m.groups!.value, [], m[0]));
-  return [...written, ...named];
+function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], stale: ReadonlySet<string>, texts: string[]): Part {
+  const numbering = numberingOf(lines, texts);
+  const { remarks, fits } = checkNumbers(sentences, items, stale, (heading) => texts[hypothesisOf(heading, numbering) ?? -1] ?? null);
+  return { remarks: remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), fits };
 }
 
-/** Which group is taken from which decides the sign of these. */
-const EITHER_SIGN = new Set(["t", "d"]);
-/** Whether a rounded number of the text is this saved one, which has three decimals. */
-function agrees(a: Equation, saved: Equation): boolean {
-  const [x, y] = EITHER_SIGN.has(a.symbol) ? [Math.abs(a.value), Math.abs(saved.value)] : [a.value, saved.value];
-  return Math.abs(x - y) <= 0.5 * 10 ** -Math.min(a.decimals, saved.decimals) + 0.0005 * Number(a.decimals < saved.decimals) + 1e-9;
-}
-const sameDf = (a: Equation, b: Equation) => a.df.length > 0 && a.df.length === b.df.length && a.df.every((x, i) => Math.abs(Number(x) - Number(b.df[i])) <= 0.5 * 10 ** -(x.split(".")[1]?.length ?? 0) + 1e-9);
-
-interface Told {
-  item: AnalysisItem;
-  finding: Finding;
-  /** Its columns; for a comparison the outcome with the column of the groups, or with the names of all groups. */
-  about: string[][];
-  equation: Equation;
-}
-function columnsOf({ names }: Finding, { outcome, group }: DataAnalysisResult): string[][] {
-  if (!outcome || !group || !names.includes(outcome) || !names.includes(group)) return names.length > 0 ? [names] : [];
-  const groups = names.filter((n) => n !== outcome && n !== group);
-  return [[outcome, group], ...(groups.length > 1 ? [[outcome, ...groups]] : [])];
-}
-const toldBy = (item: AnalysisItem, result: DataAnalysisResult): Told[] =>
-  findingsOf(result, "en").flatMap((finding) =>
-    equationsIn(spelled([finding.stat, finding.size].filter(Boolean).join(", "))).map((equation) => ({ item, finding, about: columnsOf(finding, result), equation })),
-  );
-
-function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: ReadonlySet<string>): Part {
-  if (items.length === 0) return none();
-  const now = items.filter((i) => !stale.has(i.id)).flatMap((i) => toldBy(i, i.result));
-  const before = items.flatMap((i) => [...(i.earlier ?? []).map((e) => e.result), ...(stale.has(i.id) ? [i.result] : [])].flatMap((r) => toldBy(i, r)));
-  const all = [...new Set([...now, ...before].flatMap((t) => t.finding.names))];
-  const out = none();
-  for (const said of sentences) {
-    if (said.role === "elsewhere" || isCited(said.read)) continue;
-    const equations = equationsIn(said.read);
-    if (equations.length === 0) continue;
-    const share = mentioned(said.text, all);
-    const isNamed = (t: Told) => t.about.some((names) => names.every((n) => share(n) === 1));
-    for (const e of equations) {
-      const own = now.filter((t) => t.equation.symbol === e.symbol);
-      const same = own.filter((t) => agrees(e, t.equation));
-      const meant = own.filter(isNamed);
-      if (same.some((t) => meant.length === 0 || meant.includes(t))) {
-        out.fits++;
-        continue;
-      }
-      const past = before.find((t) => t.equation.symbol === e.symbol && agrees(e, t.equation) && (isNamed(t) || sameDf(e, t.equation)));
-      // The same columns and degrees of freedom: the same test, with another number. Broken ones, such as 76.77, belong to one test.
-      const other = meant.find((t) => sameDf(e, t.equation)) ?? own.find((t) => sameDf(e, t.equation) && e.df.some((d) => d.includes(".")));
-      const today = past && now.find((t) => t.item.id === past.item.id && t.finding.key === past.finding.key && t.equation.symbol === e.symbol);
-      const place = { ...at(said), text: cutAround(said.text, Math.max(0, said.read.indexOf(e.text)), LONGEST) };
-      if (past) out.remarks.push({ ...place, state: "old", about: { kind: "number", said: e.text, now: today?.finding.stat ?? null }, itemId: past.item.id });
-      else if (other) out.remarks.push({ ...place, state: "differs", about: { kind: "number", said: e.text, now: other.finding.stat }, itemId: other.item.id });
-      else out.remarks.push({ ...place, state: "unknown", about: { kind: "number", said: e.text, now: null }, itemId: null });
-    }
-  }
-  return out;
-}
-
-const ORDER: RemarkState[] = ["differs", "old", "missing", "unknown"];
+const ORDER: RemarkState[] = ["differs", "old", "wide", "missing", "unknown"];
 
 /** `stale`: results whose data have changed since. */
 export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: OutputItem[], stale: ReadonlySet<string>, locale: "ar" | "en"): Wording {
@@ -287,8 +203,8 @@ export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: 
     checkDecisions(sentences, lines, chapter, items, names, locale),
     checkPeople(sentences, analyses),
     checkTests(lines, analyses),
-    checkCauses(sentences, analyses, texts),
-    checkNumbers(sentences, analyses, stale),
+    checkWide(sentences, lines, chapter, analyses),
+    numbersOf(sentences, lines, analyses, stale, texts),
   ];
   const found = checked.flatMap((c) => c.remarks).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
   return {

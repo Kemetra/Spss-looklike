@@ -82,6 +82,7 @@ def main():
             shell.alone(page, "النتيجة فقط", "أظهر كل شيء")
 
             # 2. A changed choice updates the result without pressing Run.
+            shell.choices(page)
             page.locator("#da-group").select_option("V1")
             expect(result).to_have_attribute("aria-busy", "true")
             result.screenshot(path=SHOTS / "3-updating.png")

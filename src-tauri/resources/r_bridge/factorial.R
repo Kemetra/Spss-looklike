@@ -13,7 +13,7 @@ effect_codes <- function(k) rbind(diag(k - 1L), -1)
 read_groups <- function(x, key) {
   if (is_constant(x)) fail("need_two_groups", key)
   levels <- sort(unique(x))
-  if (length(levels) > MAX_CELL_GROUPS) fail("too_many_groups", key)
+  if (length(levels) > MAX_CELL_GROUPS) fail("too_many_cell_groups", key)
   codes <- effect_codes(length(levels))
   colnames(codes) <- sprintf("%s#%d", key, seq_len(ncol(codes)))
   list(key = key, levels = levels, at = match(x, levels), codes = codes, refs = vapply(levels, function(l) level_ref(key, l), ""))
@@ -24,6 +24,19 @@ products <- function(A, B) {
   out <- do.call(cbind, lapply(seq_len(ncol(A)), function(i) A[, i] * B))
   colnames(out) <- as.vector(t(outer(colnames(A), colnames(B), paste, sep = "*")))
   out
+}
+
+# Do two groups hardly share any values of x? Of the people in both, the share between the two middle parts (5% to
+# 95%). It is .4 where the averages lie about 1.75 standard deviations apart.
+HARDLY_ANYONE <- 0.4
+hardly_shared <- function(x, group) {
+  parts <- Filter(function(g) length(g) >= 5L, split(x, group))
+  if (length(parts) < 2L) return(FALSE)
+  any(combn(length(parts), 2L, function(two) {
+    ends <- vapply(parts[two], quantile, c(0, 0), c(0.05, 0.95), type = 6, names = FALSE)
+    both <- unlist(parts[two])
+    mean(both >= max(ends[1L, ]) & both <= min(ends[2L, ])) < HARDLY_ANYONE
+  }))
 }
 
 factorial_groups <- function(data) {
@@ -79,13 +92,14 @@ factorial_groups <- function(data) {
   ss_total <- sum((y - mean(y))^2)
   put_test <- function(row, t) {
     ss <- if (robust) NA_real_ else t$f * t$df1 * mse
+    ci <- if (robust) c(NA_real_, NA_real_) else partial_eta_ci(t$f, t$df1, fit$df)
     put("between_effects", row, ss = ss, df = t$df1, ms = ss / t$df1, f = t$f, p = t$p,
-      partial_eta2 = if (robust) NA_real_ else t$f * t$df1 / (t$f * t$df1 + fit$df))
+      partial_eta2 = if (robust) NA_real_ else t$f * t$df1 / (t$f * t$df1 + fit$df), effect_low = ci[[1L]], effect_high = ci[[2L]])
   }
   put_test("corrected_model", wald(fit, colnames(X)))
   put_test("intercept", wald(fit, "constant"))
   for (term in names(terms)) put_test(term, wald(fit, terms[[term]]))
-  blank <- function(row, ss, df, ms) put("between_effects", row, ss = ss, df = df, ms = ms, f = NA_real_, p = NA_real_, partial_eta2 = NA_real_)
+  blank <- function(row, ss, df, ms) put("between_effects", row, ss = ss, df = df, ms = ms, f = NA_real_, p = NA_real_, partial_eta2 = NA_real_, effect_low = NA_real_, effect_high = NA_real_)
   blank("error", sum(e^2), fit$df, mse)
   blank("raw_total", sum(y^2), n, NA_real_)
   blank("corrected_total", ss_total, n - 1L, NA_real_)
@@ -150,6 +164,9 @@ factorial_groups <- function(data) {
     holm <- p.adjust(vapply(simple, function(s) s$p, 0), "holm")
     for (i in seq_along(simple)) do.call(put, c(simple[[i]], p_holm = holm[[i]]))
   }
+
+  # Averages at the same value of a held column are a guess where hardly anyone of both groups has such a value.
+  for (v in setdiff(held, opts$categorical)) if (hardly_shared(data[[v]], cell)) note("groups_apart", v)
 
   # Holding a column constant means one slope for everyone. Is it the same in every group?
   if (length(held)) {

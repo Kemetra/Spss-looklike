@@ -16,6 +16,15 @@ const MAX_XML_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_CELLS: usize = 100_000;
 /// Word itself allows 63 columns.
 const MAX_COLUMNS: usize = 200;
+/// Each letter keeps its place in the file, which takes many times its own room. A thesis of a thousand
+/// pages has some three million.
+const MAX_LETTERS: usize = 10_000_000;
+const MAX_PARAGRAPHS: usize = 200_000;
+/// With the empty ones, and those that lie inside others.
+const MAX_TABLES: usize = 20_000;
+const MAX_ROWS: usize = 200_000;
+/// Paragraphs inside paragraphs, or rows inside rows.
+pub(crate) const MAX_DEPTH: usize = 100;
 const PARAGRAPHS_BEFORE: usize = 3;
 const MAX_PARAGRAPH_CHARS: usize = 300;
 
@@ -227,9 +236,20 @@ fn contents(xml: &str) -> CoreResult<Contents> {
     // Inside deleted text, or inside the second copy that Word keeps for older versions.
     let mut skipped = 0usize;
     let (mut in_text, mut raised, mut hidden) = (false, false, false);
-    let mut cells = 0usize;
+    let (mut cells, mut rows, mut letters) = (0usize, 0usize, 0usize);
+    let too_large = || CoreError::data("thesis_too_large", "");
 
     loop {
+        if paragraphs.len() > MAX_DEPTH {
+            return Err(unreadable(()));
+        }
+        if letters > MAX_LETTERS
+            || prose.len() > MAX_PARAGRAPHS
+            || done.len() > MAX_TABLES
+            || rows > MAX_ROWS
+        {
+            return Err(too_large());
+        }
         let from = reader.buffer_position() as usize;
         let event = reader.read_event().map_err(unreadable)?;
         let to = reader.buffer_position() as usize;
@@ -241,6 +261,8 @@ fn contents(xml: &str) -> CoreResult<Contents> {
                     skipped += 1;
                     continue;
                 }
+                // Each of them writes one letter at most.
+                letters += usize::from(matches!(name, "t" | "tab" | "br" | "cr" | "noBreakHyphen"));
                 match name {
                     "p" => paragraphs.push(Traced::default()),
                     "r" => (raised, hidden) = (false, false),
@@ -288,12 +310,15 @@ fn contents(xml: &str) -> CoreResult<Contents> {
                     _ => {
                         if let Some(table) = open.last_mut() {
                             match name {
-                                "tr" => (table.row, table.column) = (vec![], 0),
+                                "tr" => {
+                                    rows += 1;
+                                    (table.row, table.column) = (vec![], 0);
+                                }
                                 "gridBefore" => table.column += number(&e),
                                 "tc" => {
                                     cells += 1;
                                     if cells > MAX_CELLS {
-                                        return Err(CoreError::data("thesis_too_large", ""));
+                                        return Err(too_large());
                                     }
                                     table.cell = Some(ThesisCell {
                                         column: table.column,
@@ -374,6 +399,10 @@ fn contents(xml: &str) -> CoreResult<Contents> {
             Event::Text(t) if in_text && skipped == 0 => {
                 if let Some(p) = paragraphs.last_mut() {
                     let content = t.xml10_content();
+                    letters += content.chars().count();
+                    if letters > MAX_LETTERS {
+                        return Err(too_large());
+                    }
                     // Line ends may have been rewritten; then the places of the letters are not known.
                     let exact = xml.get(from..to) == Some(content.as_ref());
                     for (at, c) in content.char_indices() {
@@ -389,6 +418,7 @@ fn contents(xml: &str) -> CoreResult<Contents> {
             Event::GeneralRef(r) if in_text && skipped == 0 => {
                 if let Some(p) = paragraphs.last_mut() {
                     if let Some(c) = letter_of(&r)? {
+                        letters += 1;
                         let exact = xml.get(from..to).is_some_and(|x| x.starts_with('&'));
                         p.push(
                             c,
@@ -574,6 +604,5 @@ pub fn write_copy(
     if !is_right(&before, &contents(&document_xml(&copy)?)?, edits) {
         return Err(failed());
     }
-    crate::output_file::replace(dest, &copy)
-        .map_err(|e| CoreError::data("save_failed", e.to_string()))
+    crate::output_file::replace(dest, &copy).map_err(|e| CoreError::not_saved("save_failed", e))
 }

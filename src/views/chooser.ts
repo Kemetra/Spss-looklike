@@ -18,6 +18,9 @@ export interface Question {
   options: { text: Pair; example?: Pair; next: Question | Advice }[];
 }
 
+/** A number that was typed for another analysis is no number of people. */
+const AFRESH = { known: "", shares: {} };
+
 export const isAdvice = (x: Question | Advice): x is Advice => "kind" in x;
 
 const describe: Question = {
@@ -59,6 +62,19 @@ const describe: Question = {
       text: ["The population, from a sample that does not look like it", "المجتمع، من عينة لا تشبهه"],
       example: ["Too many women, or too few older people", "عدد الإناث أكبر من الحقيقة، أو كبار السن أقل"],
       next: { kind: "weighted", why: ["Weights give each group its real share, so averages and percentages speak of the population. They cannot correct what the known shares do not show.", "الأوزان تعطي كل مجموعة نسبتها الحقيقية، فتعبر المتوسطات والنسب عن المجتمع. لكنها لا تصحح ما لا تظهره النسب المعروفة."] },
+    },
+    {
+      text: ["Whether the people who are missing differ from the others", "هل يختلف الغائبون عن غيرهم؟"],
+      example: ["People who did not answer, or who left before the end", "من لم يجيبوا، أو من تركوا الدراسة قبل نهايتها"],
+      next: {
+        ask: ["What do you know about them?", "ماذا تعرف عنهم؟"],
+        options: [
+          { text: ["They answered something, and left the rest empty", "أجابوا عن شيء وتركوا الباقي فارغًا"], example: ["The test before, but not the one after", "الاختبار القبلي دون البعدي"], next: { kind: "who_missing", set: { ...AFRESH, task: "left" }, why: ["It compares those who left with those who stayed on what both have answered. What the others would have answered later stays unknown.", "يقارن من تركوا الدراسة بمن بقوا فيما أجاب عنه الطرفان. أما ما كانوا سيجيبون به بعد ذلك فيبقى غير معروف."] } },
+          { text: ["How many people were asked", "عدد من وصلهم الاستبيان"], example: ["600 forms, 200 for each branch", "600 استمارة، 200 لكل فرع"], next: { kind: "who_missing", set: { ...AFRESH, task: "asked" }, why: ["It gives the response rate, and shows whether some groups answered less than others.", "يعطي نسبة الاستجابة، ويبيّن هل أجابت بعض المجموعات أقل من غيرها."] } },
+          { text: ["The real percentages of the population", "نسب المجتمع الحقيقية"], next: { kind: "who_missing", set: { ...AFRESH, task: "population" }, why: ["It shows where the sample does not look like the population.", "يبيّن أين لا تشبه العينة المجتمع."] } },
+          { text: ["Only when each person answered", "وقت إجابة كل شخص فقط"], next: { kind: "who_missing", set: { ...AFRESH, task: "late" }, why: ["People who answered late, or only after a reminder, give a hint about those who never did. It is no proof.", "من أجابوا متأخرين أو بعد تذكير يعطون إشارة إلى من لم يجيبوا، وليست دليلًا."] } },
+        ],
+      },
     },
     {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
@@ -105,6 +121,11 @@ const tool: Question = {
       text: ["Whether the items mean the same to two groups", "هل تعني الفقرات نفس الشيء لمجموعتين؟"],
       example: ["Before comparing men and women, or two countries", "قبل المقارنة بين الذكور والإناث، أو بين بلدين"],
       next: { kind: "fairness", why: ["If a question means something else to one group, a difference in averages says little. This checks it first.", "إذا فهمت إحدى المجموعتين سؤالًا بمعنى آخر، فالفرق بين المتوسطات لا يدل على الكثير. هذا التحليل يفحص ذلك أولًا."] },
+    },
+    {
+      text: ["Whether one way of answering stands behind everything", "هل طريقة الإجابة الواحدة وراء كل النتائج؟"],
+      example: ["The same people answered all the axes at one time", "نفس الأشخاص أجابوا عن كل المحاور في وقت واحد"],
+      next: { kind: "method_bias", why: ["It does Harman's test and looks at the overlap of the axes (common-method bias), and says how much these checks can miss.", "يحسب اختبار هارمان وتداخل المحاور (تحيز الطريقة المشتركة)، ويوضح ما قد لا تكشفه هذه الفحوص."] },
     },
     {
       text: ["What experts think of the items", "رأي الخبراء في الفقرات"],
@@ -175,7 +196,21 @@ const difference: Question = {
           {
             text: ["Several numbers for each person", "عدة أرقام لكل شخص"],
             example: ["Marks in four subjects", "درجات أربع مواد"],
-            next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+            next: {
+              ask: ["What does your hypothesis ask about them?", "عن ماذا تسأل فرضيتك؟"],
+              options: [
+                {
+                  text: ["Each number on its own", "كل رقم وحده"],
+                  example: ["Do the groups differ in reading? And in writing?", "هل تختلف المجموعات في القراءة؟ وفي الكتابة؟"],
+                  next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+                },
+                {
+                  text: ["All of them together, as sides of one thing", "الأرقام كلها معًا، كجوانب لشيء واحد"],
+                  example: ["Do the groups differ in language skills as a whole?", "هل تختلف المجموعات في مهارات اللغة ككل؟"],
+                  next: { kind: "manova", why: ["Multivariate analysis of variance (MANOVA) tests all the numbers at once, then each of them with a correction.", "تحليل التباين المتعدد (MANOVA) يختبر كل الأرقام معًا، ثم كل رقم وحده مع التصحيح."] },
+                },
+              ],
+            },
           },
           {
             text: ["An answer in words", "إجابة بالكلمات"],
@@ -204,8 +239,9 @@ const difference: Question = {
           { text: ["A number: did it change?", "رقم: هل تغير؟"], next: { kind: "repeated", set: { ranks: false }, why: ["Each person is compared with themselves, so differences between people do not get in the way.", "يقارن كل شخص بنفسه، فلا تؤثر الاختلافات بين الأشخاص."], also: PAIRS_IN_ONE_ROW } },
           { text: ["A number, with few people or extreme values", "رقم، مع عدد قليل أو قيم متطرفة"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares ranks for the same people (Wilcoxon, Friedman), so one extreme value cannot pull the answer.", "يقارن الرتب عند نفس الأشخاص (ويلكوكسون، وفريدمان)، فلا تغير قيمة متطرفة واحدة النتيجة."] } },
           { text: ["A number, three times or more: who went up, and why?", "رقم، ثلاث مرات أو أكثر: من ارتفع؟ ولماذا؟"], next: { kind: "growth", why: ["It gives every person a line of their own, and shows what goes with a steeper one.", "يعطي كل شخص خطًا خاصًا به، ويعرض ما يرتبط بالارتفاع الأسرع."] } },
-          { text: ["Yes or no", "نعم أو لا"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
+          { text: ["Yes or no, two times", "نعم أو لا، مرتين"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
           { text: ["One answer with an order, from low to high", "إجابة واحدة لها ترتيب، من الأقل إلى الأعلى"], example: ["Never, sometimes, always", "أبدًا، أحيانًا، دائمًا"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares the order of the answers of the same people (Wilcoxon, Friedman), because the steps between answers may not be equal.", "يقارن ترتيب إجابات نفس الأشخاص (ويلكوكسون، وفريدمان)، لأن المسافات بين الإجابات قد لا تكون متساوية."], also: ORDER_NEEDS_NUMBERS } },
+          { text: ["Yes or no, three times or more", "نعم أو لا، ثلاث مرات أو أكثر"], next: { kind: "repeated", set: { ranks: true }, why: ["It asks whether the share of yes changed. With 1 for yes and 0 for no, Friedman's test is Cochran's Q test.", "يسأل هل تغيرت نسبة «نعم». فإذا كتبت «نعم» 1 و«لا» 0، كان اختبار فريدمان هو اختبار كوكران Q."], also: ["If the answers are words, give them the numbers 1 and 0 first, in step 1 of “Prepare the questionnaire”.", "إذا كانت الإجابات كلمات، فأعطها أولًا الرقمين 1 و0 من الخطوة 1 في «جهّز الاستبيان»."] } },
         ],
       },
     },

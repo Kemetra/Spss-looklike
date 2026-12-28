@@ -1,5 +1,7 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
-import { partTable } from "./madeOfAxes";
+import { outerModel } from "./axesOfAxes";
+import { chanceIn, intervalDecides, intervalPercent } from "./chosenSettings";
+import { isOrdered } from "./orderedAnswers";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -28,8 +30,6 @@ export interface ModelAxis {
   name: string;
   /** The items make up the axis, so their arrows point to it. */
   makes: boolean;
-  /** It is made of axes, which stand here in the place of its items. */
-  ofAxes?: true;
   /** The share explained, for an axis that arrows lead to. */
   r2?: string;
   facts: Fact[];
@@ -42,24 +42,38 @@ export interface ModelArrow {
   /** As the report has it: its p is below .05. */
   clear: boolean;
   p?: string;
-  /** From an axis to one that it is made of. */
-  part?: true;
   /** t, or the critical ratio of a model that is fitted to covariances. */
   t?: string;
+  facts: Fact[];
+}
+/** An axis that changes the strength of an arrow. */
+export interface ModelChange {
+  by: number;
+  from: number;
+  to: number;
+  estimate: Estimate;
+  clear: boolean;
   facts: Fact[];
 }
 /** An indirect effect: the axes that it goes through, in order. */
 export interface ModelRoute {
   through: number[];
   estimate: Estimate;
+  /** Its p is below .05. Only where p decides and there is one. */
+  clear?: boolean;
 }
 export interface ModelView {
   axes: ModelAxis[];
   arrows: ModelArrow[];
+  changes: ModelChange[];
   /** Axes that are only correlated. */
   joined: { from: number; to: number; text: string; clear: boolean }[];
   routes: ModelRoute[];
   fit: Fact[];
+  /** How sure the intervals are, in percent. */
+  percent?: number;
+  /** The intervals have another level than the tests, or come from the formula, so p alone says whether a relationship is clear. */
+  byP?: boolean;
 }
 
 type Row = { table: ReportTable; of: NonNullable<ReportTable["of"]>; i: number };
@@ -101,13 +115,16 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   const rowsOf = (id: string): Row[] => tables.filter((t) => t.of!.id === id).flatMap((table) => table.rows.map((_, i) => ({ table, of: table.of!, i })));
   const row = (id: string, key: string) => rowsOf(id).find((r) => r.of.rows[r.i] === key);
   const pls = result.analysis === "pls";
-  const key = (i: number) => `L${i + 1}`;
+  const { constructs, keys, paths, moderations } = outerModel(structure);
+  const key = (i: number) => keys[i];
   const drawn = (figures: ReportFigure[] | undefined) => figures?.find((f): f is Extract<ReportFigure, { type: "structure" }> => f.type === "structure");
   const inner = drawn(report.figures);
   const measured = report.figures?.find((f): f is Extract<ReportFigure, { type: "measurement" }> => f.type === "measurement");
-  const names = structure.constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs[i]?.name ?? c.name);
+  const names = constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs.find((_, k) => key(i) === `L${k + 1}`)?.name ?? c.name);
+  // The drawing of the items has every axis, also those that other axes are made of.
+  const joined = (measured?.joined ?? []).map((j) => ({ ...j, from: keys.indexOf(`L${j.from + 1}`), to: keys.indexOf(`L${j.to + 1}`) })).filter((j) => j.from >= 0 && j.to >= 0);
 
-  const axes = structure.constructs.map((c, i): ModelAxis => {
+  const axes = constructs.map((c, i): ModelAxis => {
     const quality = row(pls ? "pls_quality" : c.parts ? "sem_made" : "sem_quality", key(i));
     const share = row(pls ? "pls_r2" : "sem_r2", key(i));
     const loadings = tables.find((t) => ["pls_loadings", "pls_weights", c.parts ? "sem_parts" : "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
@@ -115,17 +132,16 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     return {
       name: names[i],
       makes: c.formative,
-      ...(c.parts && { ofAxes: true }),
       ...(share ? { r2: text(share, "r2") } : {}),
       facts: [...(share ? factsOf(share, locale, []) : []), ...(quality ? factsOf(quality, locale, ["items", "parts"]) : [])],
-      items: (c.parts?.map((p) => names[p]) ?? c.items).map((name, n) => {
+      items: c.items.map((name, n) => {
         const r = loadings && loadings.rows[n] ? { table: loadings, of: loadings.of!, i: n } : undefined;
         return { name: loadings?.rows[n]?.[0] ?? name, loading: r ? estimateOf(r, column) : { text: "", value: null }, facts: r ? factsOf(r, locale, [column]) : [] };
       }),
     };
   });
 
-  const arrows = structure.paths.map(([from, to], n): ModelArrow => {
+  const arrows = paths.map(([from, to], n): ModelArrow => {
     const r = row(pls ? "pls_paths" : "sem_paths", `${key(from)}|${key(to)}`);
     const shown = inner?.paths[n];
     const column = pls ? "b" : "beta";
@@ -139,28 +155,24 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     };
   });
 
-  // An axis that is made of axes is joined to them in the same way, by what R calls their loadings.
-  structure.constructs.forEach((c, made) => {
-    const [id, column] = partTable(result.analysis, c.formative);
-    c.parts?.forEach((part) => {
-      const [from, to] = c.formative ? [part, made] : [made, part];
-      const r = rowsOf(id).find((x) => x.table.about === names[made] && x.of.rows[x.i] === key(part));
-      const shown = inner?.paths.find((p) => p.part && p.from === from && p.to === to);
-      if (r) arrows.push({ from, to, part: true, clear: shown?.clear ?? true, estimate: estimateOf(r, column), p: text(r, "p"), t: text(r, pls ? "t" : "z"), facts: factsOf(r, locale, [column]) });
-    });
+  const changes = moderations.flatMap(([from, by, to], n): ModelChange[] => {
+    const r = row("pls_moderation", [from, by, to].map(key).join("|"));
+    return r ? [{ from, by, to, clear: inner?.moderations?.[n]?.clear ?? false, estimate: estimateOf(r, "b"), facts: factsOf(r, locale, ["b"]) }] : [];
   });
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
-    const through = r.of.rows[r.i].split("|").map((k) => Number(k.slice(1)) - 1);
-    return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta") }] : [];
+    const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
+    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : isOrdered(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
+    return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 
-  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr"].includes(r.of.rows[r.i]));
+  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr", "usrmr"].includes(r.of.rows[r.i]));
   const fit = fits.flatMap((r): Fact[] => {
     const column = pls ? "estimated" : "value";
     const value = text(r, column);
-    const guide = usualGuide(r.of.id, r.of.rows[r.i], locale);
+    // Of the limits of this kind of model, only that of the unbiased SRMR holds for answers taken as an order.
+    const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, joined: measured?.joined ?? [], routes, fit };
+  return { axes, arrows, changes, joined, routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
 }

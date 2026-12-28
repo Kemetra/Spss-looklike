@@ -1,19 +1,22 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import { BarsFigure } from "../components/BarsFigure";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { ReportFigures } from "../components/ReportFigures";
 import { WorkPanes } from "../components/WorkPanes";
+import { ColumnMeanings } from "../components/ColumnMeanings";
 import { useI18n } from "../i18n";
 import { PAPERS, papersText, type PaperId } from "../i18n/papers";
 import { useLook } from "../look";
-import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { DatasetSummary, Meaning, Preparation } from "../types/dataAnalysis";
+import type { Choices } from "./analysisChoices";
+import { codebookOf } from "./codebook";
 import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
 import { saveDeck, saveReports } from "./saveReports";
@@ -87,12 +90,17 @@ export const PapersView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   data: DatasetSummary | null;
   preparation: Preparation;
+  /** What the person said about numbers such as 99, and about numbers that can be amounts. */
+  choices: Pick<Choices, "noAnswer" | "roles">;
+  busy: boolean;
+  /** Saves what the person wrote about the columns. Gives back the problem, or null. */
+  onMeanings: (meanings: Meaning[]) => Promise<unknown>;
   /** The paper to begin with. */
   first?: PaperId;
   onOpenData: () => void;
   onBack: () => void;
-}> = ({ outputs, data, preparation, first = "method", onOpenData, onBack }) => {
-  const { locale, dir } = useI18n();
+}> = ({ outputs, data, preparation, choices, busy, onMeanings, first = "method", onOpenData, onBack }) => {
+  const { locale } = useI18n();
   const t = papersText[locale];
   const look = useLook();
   const { items, papers, setPapers, chapter } = outputs;
@@ -111,13 +119,13 @@ export const PapersView: React.FC<{
   const { words, shown: inFile } = files;
   const reportIn = useCallback(
     (l: "ar" | "en") => {
-      if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l);
+      if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l, choices.noAnswer, codebookOf(data, preparation, choices.noAnswer).version);
       if (tab === "slides" || chosen.length === 0) return null;
       const results = analysesIn(itemsIn(chosen, words, l));
       if (tab === "method") return buildMethod(results, l);
       return tab === "references" ? buildReferences(results.map((i) => i.result), l) : buildPlain(results, papersIn(papers, words, l).study, l);
     },
-    [tab, data, preparation, chosen, papers, words],
+    [tab, data, preparation, choices.noAnswer, chosen, papers, words],
   );
   const deckIn = useCallback(
     (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }) : null),
@@ -144,7 +152,6 @@ export const PapersView: React.FC<{
     });
   };
 
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const field = (key: "study" | "author" | "place") => (
     <label className="field-over">
       <span className="field-label">{t[key]}</span>
@@ -169,13 +176,7 @@ export const PapersView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        <p className="sheet-meta">{t.subtitle}</p>
-      </header>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       <PageTabs
         upright
         label={t.title}
@@ -211,6 +212,7 @@ export const PapersView: React.FC<{
             </fieldset>
           )}
           {tab === "definitions" && data && <p className="callout callout-info">{t.privacy}</p>}
+          {tab === "definitions" && data && <ColumnMeanings key={JSON.stringify([data.fileName, data.sheet])} data={data} preparation={preparation} choices={choices} busy={busy} onSave={onMeanings} />}
           {tab !== "definitions" && mixesCopies(chosen) && <p className="callout callout-warn">{t.mixed}</p>}
           {tab !== "definitions" && all.length > 0 && (
             <Disclosure title={t.chosen} hint={t.chosenCount(chosen.length, all.length)}>

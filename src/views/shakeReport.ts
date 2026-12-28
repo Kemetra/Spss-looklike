@@ -195,8 +195,8 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     );
     if (shake.debated.length > 0) {
       foot(
-        `Factors that could be in the model or not, as named before the calculation: ${list(shake.debated)}. Every way uses the people who answered all the factors.`,
-        `عوامل يمكن أن تكون في النموذج أو خارجه، كما حُددت قبل الحساب: ${list(shake.debated)}. وكل الطرق تشمل من أجابوا عن كل العوامل.`,
+        `Factors that could be in the model or not, as named before the calculation: ${list(shake.debated)}. Every way uses ${result.details?.fillMeans ? "the same people" : "the people who answered all the factors"}.`,
+        `عوامل يمكن أن تكون في النموذج أو خارجه، كما حُددت قبل الحساب: ${list(shake.debated)}. وكل الطرق تشمل ${result.details?.fillMeans ? "الأشخاص أنفسهم" : "من أجابوا عن كل العوامل"}.`,
       );
     }
   } else {
@@ -215,7 +215,10 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     );
   }
   if (shake.base === "compare_groups") {
-    if (pair) foot("By ranks, the difference is the typical one between a person of each group (Hodges-Lehmann), with its own interval.", "في الطريقة بالرتب، الفرق هو الفرق المعتاد بين شخص من كل مجموعة (هودجز-ليمان)، وله فترة ثقة خاصة به.");
+    if (result.details?.oneSided) {
+    foot("Every way asks about the same side as the main analysis, so a way whose number points to the other side has a p of .5 or more.", "كل الطرق تختبر الاتجاه نفسه الذي في التحليل الأساسي، لذلك إذا أشار رقم إحدى الطرق إلى الاتجاه الآخر كانت قيمته الاحتمالية .5 أو أكثر.");
+  }
+  if (pair) foot("By ranks, the difference is the typical one between a person of each group (Hodges-Lehmann), with its own interval.", "في الطريقة بالرتب، الفرق هو الفرق المعتاد بين شخص من كل مجموعة (هودجز-ليمان)، وله فترة ثقة خاصة به.");
     else foot("Effect size: eta squared, and epsilon squared by ranks. The two are not the same measure.", "حجم الأثر: مربع إيتا، ومربع إبسلون في الطريقة بالرتب. وهما مقياسان مختلفان.");
   }
   foot(

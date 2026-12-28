@@ -2,26 +2,35 @@ import React from "react";
 import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { detailsText } from "../i18n/details";
-import { SPSS_WAY, detailsAsked, hasDetails, type Choices } from "./analysisChoices";
+import { LEVELS } from "../look";
+import { NO_CHOICES, SPSS_WAY, asksLevel, canFill, detailsAsked, hasDetails, isDrawn, isSeedWrong, type Choices, type ModelInUse } from "./analysisChoices";
+import { DEFAULT_SEED } from "./chosenSettings";
 
-type Part = { choices: Choices; change: (patch: Partial<Choices>) => void };
+type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Partial<Choices>) => void };
 
 /** Loadings that people usually hide, in hundredths. */
 const HIDDEN = [30, 40, 50];
 
+/** What brings the settings of a model back to those of the app. */
+const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered } = NO_CHOICES;
+const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered };
+
 /** Closed until someone needs it: what most people leave as it is. */
-export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
+export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, model, change, sides = false }) => {
   const { locale } = useI18n();
   const t = detailsText[locale];
   const { kind } = choices;
-  const asked = detailsAsked(choices);
+  const { changer, mediators } = model ?? choices;
+  // A choice of one side that this analysis cannot use is not shown, so it does not hold the part open either.
+  const asked = detailsAsked(sides || kind === "pls" ? choices : { ...choices, oneSided: false }, { changer, mediators });
   const [open, setOpen] = React.useState(asked);
   if (!hasDetails(choices)) return null;
-  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: t.probe, find_factors: t.hide };
+  const both = (x: string) => [x, t.gaps].join(locale === "ar" ? "، " : ", ");
+  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: both(t.hide), regression: both(t.level), sem: t.settings.sem };
   return (
     <details className="an-more" open={open || asked} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        {t.more} <span className="sheet-meta">{inside[kind] ?? t.samples}</span>
+        {asksLevel(choices) ? t.own : t.more} <span className="sheet-meta">{inside[kind] ?? (kind === "pls" ? t.settings.pls : isDrawn(choices) ? t.settings.drawn : sides ? t.settings.sides : t.level)}</span>
       </summary>
       {kind === "descriptives" && (
         <>
@@ -37,6 +46,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           <label className="field-label" htmlFor="da-levels">{t.levels}</label>
           <select id="da-levels" className="select" value={choices.levels} aria-describedby="da-levels-hint" onChange={(e) => change({ levels: e.target.value as Choices["levels"] })}>
             <option value="">{t.levelsAuto}</option>
+            <option value="7">{t.levels7}</option>
             <option value="5">{t.levels5}</option>
             <option value="3">{t.levels3}</option>
             <option value="none">{t.levelsNone}</option>
@@ -44,7 +54,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           <span id="da-levels-hint" className="sheet-meta">{t.levelsHint}</span>
         </div>
       )}
-      {kind === "moderation" && (
+      {(kind === "moderation" || (kind === "mediation" && changer !== "")) && (
         <fieldset className="da-question">
           <legend>{t.probe}</legend>
           {[false, true].map((v) => (
@@ -55,7 +65,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           ))}
         </fieldset>
       )}
-      {kind === "mediation" && choices.mediators.length > 1 && (
+      {kind === "mediation" && changer === "" && mediators.length > 1 && (
         <>
           <label className="da-check">
             <input type="checkbox" checked={choices.contrasts} aria-describedby="da-contrasts" onChange={(e) => change({ contrasts: e.target.checked })} />
@@ -64,7 +74,19 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           <span id="da-contrasts" className="sheet-meta">{t.contrastsHint}</span>
         </>
       )}
-      {["mediation", "pls", "sem"].includes(kind) && (
+      {kind === "sem" && (
+        <fieldset className="da-question">
+          <legend>{t.answers}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-answers" checked={choices.ordered === v} onChange={() => change({ ordered: v })} />
+              <span>{v ? t.asOrder : t.usual(t.asNumbers)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.answersHint}</p>
+        </fieldset>
+      )}
+      {isDrawn(choices) && (
         <fieldset className="da-question">
           <legend>{t.samples}</legend>
           {[false, true].map((v) => (
@@ -75,6 +97,78 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
           ))}
           <p className="sheet-meta">{t.samplesHint}</p>
         </fieldset>
+      )}
+      {asksLevel(choices) && (
+        <div className="da-field">
+          <label className="field-label" htmlFor="da-level">{t.level}</label>
+          <select id="da-level" className="select" value={choices.level} aria-describedby="da-level-hint" onChange={(e) => change({ level: Number(e.target.value) as Choices["level"] })}>
+            {LEVELS.map((l) => (
+              <option key={l} value={l}>{l === 95 ? t.usual(`${l}%`) : `${l}%`}</option>
+            ))}
+          </select>
+          <span id="da-level-hint" className="sheet-meta">{t.levelHint}</span>
+        </div>
+      )}
+      {sides && (
+        <fieldset className="da-question">
+          <legend>{t.sides}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-sides" checked={choices.oneSided === v} onChange={() => change({ oneSided: v })} />
+              <span>{v ? t.oneSided : t.usual(t.twoSided)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.sidesHint}</p>
+        </fieldset>
+      )}
+      {isDrawn(choices) && (
+        <>
+          <fieldset className="da-question">
+            <legend>{t.kindOfInterval}</legend>
+            {[false, true].map((v) => (
+              <label key={String(v)} className="da-check">
+                <input type="radio" name="da-corrected" checked={choices.corrected === v} onChange={() => change({ corrected: v })} />
+                <span>{v ? t.corrected : t.usual(t.percentile)}</span>
+              </label>
+            ))}
+            <p className="sheet-meta">{t.kindHint}</p>
+          </fieldset>
+          {kind === "pls" && (
+            <fieldset className="da-question">
+              <legend>{t.scheme}</legend>
+              {[false, true].map((v) => (
+                <label key={String(v)} className="da-check">
+                  <input type="radio" name="da-scheme" checked={choices.factorScheme === v} onChange={() => change({ factorScheme: v })} />
+                  <span>{v ? t.factorScheme : t.usual(t.pathScheme)}</span>
+                </label>
+              ))}
+              <p className="sheet-meta">{t.schemeHint}</p>
+            </fieldset>
+          )}
+          <div className="da-field">
+            <label className="field-label" htmlFor="da-seed">{t.seed}</label>
+            <input id="da-seed" className="input qn-number" inputMode="numeric" dir="ltr" maxLength={10} placeholder={String(DEFAULT_SEED)} value={choices.seed} aria-describedby="da-seed-hint" aria-invalid={isSeedWrong(choices)} onChange={(e) => change({ seed: e.target.value })} />
+            {isSeedWrong(choices) && <span role="status">{t.seedWrong}</span>}
+            <span id="da-seed-hint" className="sheet-meta">{t.seedHint}</span>
+          </div>
+        </>
+      )}
+      {canFill(choices) && (
+        <fieldset className="da-question">
+          <legend>{t.gaps}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-gaps" checked={choices.fillMeans === v} onChange={() => change({ fillMeans: v })} />
+              <span>{v ? t.fillMeans : t.usual(t.leaveOut)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.gapsHint}</p>
+        </fieldset>
+      )}
+      {(asksLevel(choices) || canFill(choices)) && asked && (
+        <div>
+          <button type="button" className="btn btn-sm" onClick={() => change(USUAL)}>{t.backToUsual}</button>
+        </div>
       )}
       {kind === "find_factors" && (
         <div className="da-field">

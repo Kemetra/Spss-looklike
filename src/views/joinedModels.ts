@@ -1,7 +1,6 @@
 import { joinedText } from "../i18n/joined";
 import type { ReportFigure } from "../types/dataAnalysis";
 import type { Source } from "./joinedTable";
-import { thinArrows } from "./madeOfAxes";
 import { wayBetween } from "./modelEdits";
 
 type Locale = "ar" | "en";
@@ -28,12 +27,12 @@ interface Version {
   /** Each axis that is made of axes with one of those. They are no hypotheses. */
   parts: Arrow[];
   errors: string[][];
-  /** What the thin arrows of its drawing are. */
-  thin: string;
+  /** Axes that change an arrow: the start of the arrow, the axis, and the end. */
+  changes: string[][];
   drawn: Drawn;
 }
 
-function versionOf({ name, result, report }: Source, locale: Locale): Version | null {
+function versionOf({ name, result, report }: Source): Version | null {
   const { structure } = result;
   const drawn = report.figures?.find((f): f is Drawn => f.type === "structure" && !f.items);
   if (!structure?.paths.length || !drawn) return null;
@@ -44,7 +43,7 @@ function versionOf({ name, result, report }: Source, locale: Locale): Version | 
     arrows: structure.paths.map(([from, to]): Arrow => [nameAt(from), nameAt(to)]),
     parts: structure.constructs.flatMap((c) => (c.parts ?? []).map((part): Arrow => [c.name, nameAt(part)])),
     errors: (structure.errors ?? []).map((pair) => [...pair].sort()),
-    thin: thinArrows(structure.constructs)[locale === "ar" ? 1 : 0].trim(),
+    changes: (structure.moderations ?? []).map((m) => m.map(nameAt)),
     drawn,
   };
 }
@@ -68,7 +67,7 @@ export const areVersions = (a: Source["result"], b: Source["result"]): boolean =
 /** What two versions of one model share and where they differ. Every number is the one of its own version. */
 export function twoModels(sources: Source[], locale: Locale): TwoModels | null {
   if (sources.length !== 2 || !areVersions(sources[0].result, sources[1].result)) return null;
-  const versions = sources.map((s) => versionOf(s, locale));
+  const versions = sources.map(versionOf);
   const [one, two] = versions;
   if (!one || !two) return null;
   const { models: t, made } = joinedText[locale];
@@ -84,13 +83,12 @@ export function twoModels(sources: Source[], locale: Locale): TwoModels | null {
   const isIn = (list: Arrow[], a: Arrow) => list.some((x) => keyOf(x) === keyOf(a));
   const has = (v: Version, a: Arrow) => isIn(v.arrows, a);
   const back = ([from, to]: Arrow): Arrow => [to, from];
-  /** The ends of a thin arrow: it goes to the axis where the others make it up. */
-  const thinOf = (v: Version, part: Arrow): Arrow => (v.axes.get(part[0])!.formative ? back(part) : part);
   const isApart = (arrow: string[]) => (["arrows", "parts"] as const).some((of) => isIn(one[of], arrow as Arrow) && isIn(two[of], arrow as Arrow)) && arrow.some((n) => measured.includes(n));
 
   // An arrow that would close a circle with the others cannot decide where its ends stand.
-  const at = (n: string) => names.indexOf(n);
-  const places = [...one.arrows, ...two.arrows, ...[one, two].flatMap((v) => v.parts.map((p) => thinOf(v, p)))].reduce<[number, number][]>((kept, [from, to]) => {
+  const shown = [...new Set([one, two].flatMap((v) => v.drawn.constructs.map((c) => c.name)))];
+  const at = (n: string) => shown.indexOf(n);
+  const places = [...one.arrows, ...two.arrows].reduce<[number, number][]>((kept, [from, to]) => {
     const next: [number, number] = [at(from), at(to)];
     return kept.some(([a, b]) => a === next[0] && b === next[1]) || wayBetween(kept, next[1], next[0]) ? kept : [...kept, next];
   }, []);
@@ -102,34 +100,37 @@ export function twoModels(sources: Source[], locale: Locale): TwoModels | null {
       return { from: at(a[0]), to: at(a[1]), text: apart && text ? `${text} ${APART}` : text, clear };
     };
     const mine = own.arrows.map((a) => ({ ...drawn(a, isApart(a)), ...(has(other, a) ? {} : { only: "here" as const }) }));
-    const within = own.parts.map((a) => ({ ...drawn(thinOf(own, a), isApart(a)), part: true as const }));
     // A turned arrow is seen in its own direction in each drawing, and a second one on top of it would hide it.
-    const free = (a: Arrow) => [a, back(a)].every((x) => !has(own, x) && !isIn(own.parts, x));
-    const dotted = (arrows: Arrow[]) => arrows.map(([from, to]) => ({ from: at(from), to: at(to), text: "", clear: true, only: "there" as const }));
-    const theirs = dotted(other.arrows.filter(free));
-    const inTheirs = dotted(other.parts.filter(free).map((a) => thinOf(other, a))).map((p) => ({ ...p, part: true as const }));
-    // The width of a thin arrow says that it is no hypothesis, so which of them stand here alone is said in words.
-    const alone = own.parts.filter((a) => !isIn(other.parts, a));
-    const gone = names.some((n) => !own.axes.has(n));
-    const caption = [t.numbers, within.length > 0 && own.thin, [...mine, ...within].some((p) => !p.clear) && t.dashed, mine.some((p) => p.only) && t.thick, alone.length > 0 && t.thinHere(alone.map((a) => arrowText(thinOf(own, a))).join(comma)), (theirs.length + inTheirs.length > 0 || gone) && t.dotted, [...mine, ...within].some((p) => p.text.endsWith(APART)) && t.dagger(APART)].filter(Boolean).join(" ");
+    const theirs = other.arrows.filter((a) => !has(own, a) && !has(own, back(a))).map(([from, to]) => ({ from: at(from), to: at(to), text: "", clear: true, only: "there" as const }));
+    /** Why an axis of the other version is not one of this drawing. */
+    const missing = (name: string) => {
+      const inside = own.parts.find(([, part]) => part === name)?.[0];
+      return { name, note: inside === undefined ? t.notHere : t.inside(quote(inside)), gone: true };
+    };
+    const changes = own.drawn.moderations?.map((m) => ({ ...m, ...Object.fromEntries((["from", "by", "to"] as const).map((end) => [end, at(own.drawn.constructs[m[end]].name)])) }));
+    const constructs = shown.map((name) => own.drawn.constructs.find((c) => c.name === name) ?? missing(name));
+    const caption = [t.numbers, mine.some((p) => !p.clear) && t.dashed, mine.some((p) => p.only) && t.thick, (theirs.length > 0 || constructs.some((c) => "gone" in c)) && t.dotted, mine.some((p) => p.text.endsWith(APART)) && t.dagger(APART)].filter(Boolean).join(" ");
     return {
       type: "structure",
       title: t.title(own.name),
       caption,
-      constructs: names.map((name) => (own.axes.has(name) ? { name, note: own.drawn.constructs.find((c) => c.name === name)!.note } : { name, note: t.notHere, gone: true })),
-      paths: [...mine, ...theirs, ...within, ...inTheirs],
+      constructs,
+      paths: [...mine, ...theirs],
       places: places.map(([from, to]) => ({ from, to })),
+      ...(changes?.length && { moderations: changes }),
     };
   };
 
   const turned = one.arrows.filter((a) => has(two, back(a)));
-  const pairs = (v: Version, other: Version) => v.errors.filter((e) => !other.errors.some((x) => x.join("\n") === e.join("\n")));
+  const alone = (of: "errors" | "changes", v: Version, other: Version) => v[of].filter((e) => !other[of].some((x) => x.join("\n") === e.join("\n")));
   const madeOf = (name: string, parts: string[]) => (parts.length > 0 ? t.madeOf(name, parts.map(quote).join(locale === "ar" ? " و" : ", ")) : name);
   const only = [[one, two], [two, one]].flatMap(([v, other]) => {
-    const [arrows, axes, errors] = [v.arrows.filter((a) => !has(other, a) && !has(other, back(a))), [...v.axes.keys()].filter((n) => !other.axes.has(n)), pairs(v, other)];
+    const [arrows, axes] = [v.arrows.filter((a) => !has(other, a) && !has(other, back(a))), [...v.axes.keys()].filter((n) => !other.axes.has(n))];
+    const [errors, changes] = [alone("errors", v, other), alone("changes", v, other)];
     return [
       axes.length > 0 && t.axes(quote(v.name), axes.map((n) => madeOf(quote(n), v.axes.get(n)!.parts)).join(comma)),
       arrows.length > 0 && t.arrows(quote(v.name), arrows.map(arrowText).join(comma)),
+      changes.length > 0 && t.changes(quote(v.name), changes.map(([from, by, to]) => t.change(quote(by), arrowText([from, to]))).join(comma)),
       errors.length > 0 && t.errors(quote(v.name), errors.map((e) => e.map(quote).join(" + ")).join(comma)),
     ];
   });

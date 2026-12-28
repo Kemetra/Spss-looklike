@@ -39,13 +39,13 @@ const ROOM: i64 = WIDTH - 2 * SIDE;
 const POINT: i64 = 12_700;
 
 // The colours of the app, as in its Word and Excel files.
-const INK: &str = "10292C";
-const MUTED: &str = "3D5659";
-const ACCENT: &str = "00747D";
-const DEEP: &str = "00525A";
-const PALE: &str = "E3F1F1";
-const BAND: &str = "F1F6F6";
-const THIN: &str = "C9D8D9";
+const INK: &str = "141E30";
+const MUTED: &str = "2F3C54";
+const ACCENT: &str = "17294A";
+const DEEP: &str = "0E1C36";
+const PALE: &str = "DAE3F0";
+const BAND: &str = "F5F7FA";
+const THIN: &str = "B9C6DA";
 
 const MAIN: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -193,9 +193,13 @@ impl Page {
             self.text(name, None, "ctr", &[(bar.name.clone(), small(size, INK))]);
             let start = area.x + names + 120_000;
             let whole = place(self.place_from_start(start, longest), longest);
-            self.block(whole, PALE, "");
+            self.block(whole, crate::look::MARK_SOFT, "");
             let filled = place(self.place_from_start(start, length), length);
-            self.block(filled, ACCENT, &format!("{}: {}", bar.name, bar.text));
+            self.block(
+                filled,
+                crate::look::MARK,
+                &format!("{}: {}", bar.name, bar.text),
+            );
             let value = place(
                 self.place_from_start(start + longest + 120_000, values),
                 values,

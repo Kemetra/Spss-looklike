@@ -24,7 +24,7 @@ from data_analysis import ROOT, wait
 from repeat import ask_everything
 from two_languages import WINDOW
 
-BRIDGE, UI = 14791, 14792
+BRIDGE, UI = 15811, 15812
 SAMPLE = ROOT / "src-tauri/resources/sample/questionnaire_ar.csv"
 SEX, FIRST_ITEM, MINE = "النوع", "سهولة 1: المنصة سهلة الاستخدام", "كلام خاص لا يخرج"
 

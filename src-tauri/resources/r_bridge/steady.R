@@ -1,5 +1,5 @@
 # Thesis Studio: more ways to look at the reliability of a questionnaire. Read by analyze_data.R after
-# raters.R, which defines judge_amounts().
+# raters.R, which defines judge_amounts(), and models.R, which it needs.
 #
 # Halves and Guttman's lambdas are calculated from the covariances of the items, omega from a model of
 # one axis (maximum likelihood), and the same questionnaire given twice from the two scores of each person.
@@ -25,14 +25,42 @@ put_half <- function(row, X, first) {
     r = r, spearman_brown = 2 * r / (1 + r), spearman_brown_unequal = unequal, guttman = 2 * (1 - (var(a) + var(b)) / var(rowSums(X))))
 }
 
+# The share of each item that one axis leaves unexplained, by maximum likelihood (Joreskog, 1967), between
+# .005 and 1 as in factanal(). That function gives up when no step looks better, which at the limit of the
+# computer's precision is also what the best point looks like: with three items it refused one good scale in six.
+# Here the slope says whether the best point was reached. NULL when it was not, or when the items repeat each other.
+LEAST_LEFT <- 0.005
+one_axis <- function(R) {
+  k <- ncol(R)
+  inverse <- tryCatch(solve(R), error = function(e) NULL)
+  if (is.null(inverse)) return(NULL)
+  parts <- function(left) eigen(R / tcrossprod(sqrt(left)), symmetric = TRUE)
+  loadings <- function(left, e) e$vectors[, 1L] * sqrt(max(e$values[[1L]] - 1, 0) * left)
+  distance <- function(left) {
+    e <- eigen(R / tcrossprod(sqrt(left)), symmetric = TRUE, only.values = TRUE)$values[-1L]
+    if (any(e <= 0)) Inf else sum(e - log(e)) - k + 1
+  }
+  slope <- function(left) (loadings(left, parts(left))^2 + left - 1) / left^2
+  start <- pmin(pmax((1 - 0.5 / k) / diag(inverse), LEAST_LEFT), 1)
+  if (!all(is.finite(start))) return(NULL)
+  left <- tryCatch(stats::nlminb(start, distance, slope, lower = LEAST_LEFT, upper = 1,
+    control = list(rel.tol = 1e-14, x.tol = 1e-10, iter.max = 500L, eval.max = 1000L))$par, error = function(e) NULL)
+  if (is.null(left)) return(NULL)
+  steep <- slope(left) * left
+  # At an end of the range the slope may point outwards.
+  steep[left <= LEAST_LEFT & steep > 0 | left >= 1 & steep < 0] <- 0
+  if (!all(is.finite(steep)) || max(abs(steep)) > 1e-5) return(NULL)
+  list(loadings = loadings(left, parts(left)), left = left)
+}
+
 # McDonald's omega for one axis: what the items share, out of the whole variance of their sum. NULL when
 # the model cannot be fitted.
 omega_of <- function(S) {
-  fit <- tryCatch(suppressWarnings(stats::factanal(factors = 1L, covmat = stats::cov2cor(S), control = list(opt = list(factr = 1e3)))), error = function(e) NULL)
-  if (is.null(fit) || !isTRUE(fit$converged)) return(NULL)
+  fit <- one_axis(stats::cov2cor(S))
+  if (is.null(fit)) return(NULL)
   size <- sqrt(diag(S))
-  common <- sum(fit$loadings[, 1L] * size)^2
-  list(omega = common / (common + sum(fit$uniquenesses * size^2)), loadings = fit$loadings[, 1L] * sign(sum(fit$loadings[, 1L])), stuck = fit$uniquenesses < 0.006)
+  common <- sum(fit$loadings * size)^2
+  list(omega = common / (common + sum(fit$left * size^2)), loadings = fit$loadings * sign(sum(fit$loadings)), stuck = fit$left < LEAST_LEFT + 0.001)
 }
 
 one_time <- function(data) {
@@ -71,7 +99,7 @@ one_time <- function(data) {
       Y <- X[sample.int(n, replace = TRUE), , drop = FALSE]
       if (any(apply(Y, 2L, is_constant))) NULL else omega_of(cov(Y))$omega
     }))
-    put_model(o, if (length(again) >= 0.9 * OMEGA_SAMPLES) quantile(again, c(0.025, 0.975), type = 6, names = FALSE) else c(NA_real_, NA_real_))
+    put_model(o, if (length(again) >= 0.9 * OMEGA_SAMPLES) quantile(again, ENDS, type = 6, names = FALSE) else c(NA_real_, NA_real_))
     if (length(again) < OMEGA_SAMPLES) note("boot_dropped", OMEGA_SAMPLES - length(again))
     for (i in seq_len(k)) put("omega_items", items[[i]], loading = o$loadings[[i]])
     for (v in items[o$stuck]) note("omega_stuck", v)
@@ -86,7 +114,7 @@ given_twice <- function(data) {
   if (n < 4L) fail("too_few_rows")
   for (v in vars) if (is_constant(data[[v]])) fail("constant_column", v)
   X <- as.matrix(data)
-  ct <- cor.test(X[, 1L], X[, 2L])
+  ct <- cor.test(X[, 1L], X[, 2L], conf.level = LEVEL)
   r <- ct$estimate[[1L]]
   perfect <- 1 - abs(r) < 1e-12
   # What one score can be off by, from the disagreement of the two times (steady shifts count too).

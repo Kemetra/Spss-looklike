@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { loadAiSettings } from "./ai";
-import { api, pickAnyFileDialog, pickOpenFileDialog } from "./api/client";
+import { api, pickAnyFileDialog, pickDataFileDialog, pickOpenFileDialog } from "./api/client";
 import type {
   AdapterSummary,
   DemoFixture,
@@ -24,7 +24,7 @@ import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
-import { isItemOutOfDate } from "./views/outputs";
+import { isItemOutOfDate, type OutputItem } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
 import { hypothesesOn, touchedBy, wouldTouch } from "./views/touched";
 import { samePlace } from "./recentTheses";
@@ -34,6 +34,7 @@ import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { PlanView } from "./views/PlanView";
+import { workFor } from "./views/planRest";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
 import { VivaView } from "./views/VivaView";
@@ -48,6 +49,8 @@ import { AskResultsView } from "./views/AskResultsView";
 import { NO_TALK, type ResultsTalk } from "./views/askStudy";
 import { isQuestion } from "./views/questionOrRequest";
 import { ThesisMapView } from "./views/ThesisMapView";
+import { PlansContext, usePlans } from "./views/plansNow";
+import { allToday } from "./views/readToday";
 import { usePlan } from "./views/usePlan";
 import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
@@ -115,13 +118,19 @@ const WorkspaceApp: React.FC = () => {
     onShelf: outputs.changeShelf,
     knows,
     thesis: outputs.path,
-    onMoved: outputs.moveData,
-    onNewer: outputs.moveWork,
+    onMoved: (from, to) => {
+      outputs.movePlace(from, to);
+      void theses.foundAt(to);
+    },
+    onNewer: (move, to) => {
+      outputs.moveWork(move);
+      // The page may still ask for the file that the new one takes the place of.
+      if (theses.notice?.missing || theses.notice?.dataMissing) void theses.foundAt(to);
+    },
     onLeft: outputs.forgetGlance,
   });
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
-  const change = useMapChange(dataAnalysis, outputs);
   const { snapshot, offer, data: openData, source: openSource } = dataAnalysis;
   const { shelf } = outputs;
   const isSampleOpen = openSource?.type === "sample";
@@ -145,8 +154,13 @@ const WorkspaceApp: React.FC = () => {
     },
     [shelf, entryOf, openNow, offer],
   );
+  /** The results as they have to be read since the person said how the answers were collected. The list itself stays as it was calculated. */
+  const readByAnswer = useCallback((items: OutputItem[]) => allToday(items, preparedNow), [preparedNow]);
+  const readItems = useMemo(() => readByAnswer(outputs.items), [outputs.items, readByAnswer]);
+  const told = readItems === outputs.items ? outputs : { ...outputs, items: readItems, selected: readItems.find((i) => i.id === outputs.selected?.id) ?? null };
+  const change = useMapChange(dataAnalysis, outputs, readByAnswer);
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
-  const scripts = useScripts({ onResult: outputs.addScript });
+  const scripts = useScripts({ onResult: outputs.addScript, thesis: { screens: outputs.screens, onScreens: outputs.setScreens } });
   const thesis = useThesis();
   const planning = usePlanning();
   /** The question that is open in the viva room, so that a look at a result does not lose it. */
@@ -155,7 +169,7 @@ const WorkspaceApp: React.FC = () => {
   /** The page that the last question came from. */
   const [askedFrom, setAskedFrom] = useState<"map" | "writing">("map");
   const { t, tx, tb, locale } = useI18n();
-  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: outputs.items, locale, plan }));
+  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: told.items, locale, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -331,6 +345,15 @@ const WorkspaceApp: React.FC = () => {
     showOutputs();
   };
 
+  /** Counts how often the page of the plans was asked for; 0 when it is closed. */
+  const [plansAsked, setPlansAsked] = useState(0);
+  const openPlans = useRef(() => {});
+  openPlans.current = () => {
+    showOutputs();
+    setPlansAsked((n) => n + 1);
+  };
+  const plans = usePlans(outputs.plans, outputs.items, outputs.chapter, useCallback(() => openPlans.current(), []));
+
   /** My data and Analysis are two sides of one page, so going to either also chooses the side. */
   const { tab, setTab } = dataAnalysis;
   const analysing = tab === "analyse" && !dataAnalysis.look && !dataAnalysis.measuring;
@@ -351,6 +374,13 @@ const WorkspaceApp: React.FC = () => {
     dataAnalysis.setPicking(true);
     setStartChooser(true);
   };
+  /** Leads to the plan that did not come to its end, with its data open. */
+  const showUnfinished = async ({ record, rest }: NonNullable<typeof plan.unfinished>) => {
+    openMenu("analyse");
+    if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();
+    if (plan.plan?.id !== record.id) await dataAnalysis.openWork(workFor(rest, dataAnalysis.offer), rest.entry);
+    dataAnalysis.setPicking(true);
+  };
   const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
   const openPapers = (first: typeof firstPaper) => {
     setFirstPaper(first);
@@ -364,7 +394,7 @@ const WorkspaceApp: React.FC = () => {
     () => [...(combined ? combined.times.map(({ path, sheet, encoding, reading }, i) => ({ source: { type: "file" as const, path }, sheet, encoding, reading, ...combined.read[i] })) : []), ...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
     [outputs.items, openData, openSource, offer, combined],
   );
-  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
+  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source, outputs.path) && !knows(source.path));
   /** Leads to the panel that calculates results again, which stands on the page of the output. */
   const again = (steps: Step[], atOnce = false) => {
     showOutputs();
@@ -406,6 +436,7 @@ const WorkspaceApp: React.FC = () => {
       thesis.close();
       // A repeat that was stopped would go on in the wrong list.
       repeat.close();
+      setPlansAsked(0);
       setQuestion(null);
       setTalk(NO_TALK);
       setTemplate(null);
@@ -467,6 +498,7 @@ const WorkspaceApp: React.FC = () => {
     const kind = droppedAs(path);
     if (kind === "thesis") theses.open(path);
     else if (kind === "template") void openTemplate(path);
+    else if (kind === "study") void theses.arrive(path);
     else if (kind === "spss") {
       showOutputs();
       outputs.addSpss(path);
@@ -476,7 +508,7 @@ const WorkspaceApp: React.FC = () => {
     }
   };
   const takeFiles = (paths: string[]) => {
-    if (theses.asking) return;
+    if (theses.inDialog) return;
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
     const path = firstToOpen(paths);
     const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -501,6 +533,24 @@ const WorkspaceApp: React.FC = () => {
     const path = await pickAnyFileDialog(openAny, anyKind);
     if (path) taking.current([path]);
   };
+  /** Asks where the data of the open thesis are now. Whoever closes the window stays where they were, with the notice. */
+  const findData = async () => {
+    const { offer, farPlace } = dataAnalysis;
+    // A place on another computer was never looked at. The page says why, and offers to open it.
+    const canAsk = api.isTauri() && offer?.source.type === "file" && !farPlace;
+    const path = canAsk ? await pickDataFileDialog(thesesText[locale].findNamed(offer.fileName)) : null;
+    if (canAsk && !path) return;
+    // Something else was opened while the window stood there.
+    if (waiting.current.offer !== offer) return;
+    // Other files can be missing as well. They are looked for beside the one that was shown, and the notice says what is left.
+    // Without a window the page asks from here on, so the notice no longer does.
+    theses.setNotice((now) => (now?.missing ? { ...now, dataMissing: path !== null } : null));
+    // The page says whether it is the right file.
+    openMenu("analyse");
+    if (path) await waiting.current.restore(path);
+  };
+  const waiting = useRef(dataAnalysis);
+  waiting.current = dataAnalysis;
   const saveForSpss = useDataForSpss(dataAnalysis, theses);
   /** The result whose R code is open, from its menu on the page or in the list at the side. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -518,7 +568,7 @@ const WorkspaceApp: React.FC = () => {
 
   const { data } = dataAnalysis;
   const opened = openEntry(outputs.shelf);
-  const shownItems = useMemo(() => itemsIn(outputs.items, outputs.words, locale), [outputs.items, outputs.words, locale]);
+  const shownItems = useMemo(() => itemsIn(readItems, outputs.words, locale), [readItems, outputs.words, locale]);
   const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
   const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
@@ -549,17 +599,18 @@ const WorkspaceApp: React.FC = () => {
     setTab("analyse");
     if (data) {
       rememberKind(kind);
-      dataAnalysis.change({ kind, others: [] });
+      dataAnalysis.askNew({ kind });
     }
     handleNavigate({ section: "data" });
   };
 
   return (
     <DataTodayContext.Provider value={today}>
+    <PlansContext.Provider value={plans}>
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
-        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} onSaveTemplate={() => (setTemplate("save"), openMenu("home"))} onStartTemplate={chooseTemplate} />}
+        fileMenu={<FileMenu theses={theses} items={told.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} onSaveTemplate={() => (setTemplate("save"), openMenu("home"))} onStartTemplate={chooseTemplate} />}
         analysing={analysing}
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
@@ -576,7 +627,7 @@ const WorkspaceApp: React.FC = () => {
         rAvailable={runtime?.rAvailable ?? null}
         sidebar={
           activeSection === "outputs" && outputs.items.length > 0
-            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} theses={theses} code={code} /> }
+            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={told} theses={theses} code={code} /> }
             : undefined
         }
         onOpenMonitor={() =>
@@ -590,7 +641,10 @@ const WorkspaceApp: React.FC = () => {
         <ThesisNotices
           theses={theses}
           error={outputs.error}
-          onFindData={() => openMenu("analyse")}
+          missingFile={dataAnalysis.data ? null : (dataAnalysis.offer?.fileName ?? null)}
+          busy={dataAnalysis.busy !== null}
+          onFindData={() => void findData()}
+          onCheck={(ids) => again(outputs.items.filter(isStep).filter((i) => ids.includes(i.id)))}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
@@ -598,6 +652,17 @@ const WorkspaceApp: React.FC = () => {
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>
             <button type="button" className="btn btn-sm" onClick={() => openMenu("analyse")}>
               {assistantText[locale].claude.look}
+            </button>
+          </div>
+        )}
+        {plan.unfinished && !(activeSection === "data" && analysing && dataAnalysis.picking && plan.plan?.id === plan.unfinished.record.id) && (
+          <div className="callout callout-info row-wrap" role="status">
+            <span>{assistantText[locale].plan.left.notice(plan.unfinished.results.filter((r) => r !== null).length, plan.unfinished.results.length)}</span>
+            <button type="button" className="btn btn-sm" disabled={dataAnalysis.busy !== null} onClick={() => void showUnfinished(plan.unfinished!)}>
+              {assistantText[locale].plan.left.look}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => plan.leave(plan.unfinished!.record.id)}>
+              {assistantText[locale].plan.left.leave}
             </button>
           </div>
         )}
@@ -609,14 +674,14 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} onTemplate={chooseTemplate} template={templatePanel} />}
         {activeSection === "writing" && (
-          <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+          <WritingView outputs={told} lines={thesis.lines} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "map" && (
           <ThesisMapView
             map={map}
             change={change}
             session={dataAnalysis}
-            outputs={outputs}
+            outputs={told}
             rSetup={rSetup}
             onShowResult={showResult}
             onCode={showCode}
@@ -640,13 +705,13 @@ const WorkspaceApp: React.FC = () => {
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
+          <OutputsView outputs={told} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} plansAsked={plansAsked} onClosePlans={() => setPlansAsked(0)} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
             session={thesis}
-            items={outputs.items}
-            chapter={outputs.chapter}
+            items={told.items}
+            chapter={told.chapter}
             data={dataAnalysis.data}
             onShowResult={showResult}
             onBack={showWriting}
@@ -654,7 +719,7 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "chapter" && (
           <ChapterView
-            outputs={outputs}
+            outputs={told}
             data={dataAnalysis.data}
             change={change}
             busy={dataAnalysis.busy !== null}
@@ -667,15 +732,15 @@ const WorkspaceApp: React.FC = () => {
             onData={() => openMenu("data")}
           />
         )}
-        {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
+        {activeSection === "viva" && <VivaView outputs={told} lines={thesis.lines} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} choices={dataAnalysis.choices} busy={dataAnalysis.busy !== null} onMeanings={(meanings) => dataAnalysis.prepareWith(() => ({ meanings }))} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "comments" && <CommentsView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "prior" && <PriorStudiesView outputs={told} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "ask" && (
           <AskResultsView
-            items={outputs.items}
-            chapter={outputs.chapter}
+            items={told.items}
+            chapter={told.chapter}
             data={dataAnalysis.data}
             talk={talk}
             onTalk={setTalk}
@@ -766,6 +831,7 @@ const WorkspaceApp: React.FC = () => {
         )}
       </AppShell>
     </ThesisNamesProvider>
+    </PlansContext.Provider>
     </DataTodayContext.Provider>
   );
 };

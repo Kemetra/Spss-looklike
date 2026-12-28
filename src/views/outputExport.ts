@@ -1,5 +1,6 @@
 import { SOURCES, citeR, inOrder, partsOf, sourcesOf } from "./references";
 import { ARABIC_RUN } from "../components/RText";
+import { sayDraft } from "../i18n/planRecord";
 import { outputsText } from "../i18n/outputs";
 import { STARTERS, scriptFacts, scriptText } from "../i18n/scripts";
 import { spssFilesText } from "../i18n/spssFiles";
@@ -7,7 +8,8 @@ import { getLook, numberTables, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
-import type { OutputItem, ScriptItem, SpssItem } from "./outputs";
+import { methodLines } from "./methodLines";
+import { usedOf, type OutputItem, type ScriptItem, type SpssItem } from "./outputs";
 import { asHandedIn, withoutPeople } from "./publication";
 
 type Locale = "ar" | "en";
@@ -27,7 +29,7 @@ export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "
 
 /** Every list asks for the titles, and the title of a result needs its whole report. */
 const titles = new WeakMap<DataAnalysisResult, { look: Look } & Partial<Record<Locale, string>>>();
-function titleOfResult(result: DataAnalysisResult, locale: Locale): string {
+export function titleOfResult(result: DataAnalysisResult, locale: Locale): string {
   const look = getLook();
   const before = titles.get(result);
   const known = before?.look === look ? before : { look };
@@ -39,7 +41,7 @@ export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
   if (item.kind === "analysis") return titleOfResult(item.result, locale);
   if (item.kind === "script") {
-    const line = firstLine(item.code);
+    const line = usedOf(item)?.title ?? firstLine(item.code);
     return `${outputsText[locale].script}${line && `: ${line}`}`;
   }
   if (item.kind === "spss") return item.output.fileName.replace(/\.spv$/i, "") || spssFilesText[locale].opened;
@@ -63,7 +65,9 @@ function numberIn(cell: string): number | null {
   return cell.replace(/\D/g, "").length > 15 ? null : Number(cell);
 }
 
-function scriptReport({ code, result }: ScriptItem, title: string, locale: Locale): AnalysisReport {
+function scriptReport(item: ScriptItem, title: string, locale: Locale): AnalysisReport {
+  const { code, result } = item;
+  const used = usedOf(item);
   const t = scriptText[locale];
   const blocks: ReportBlock[] = [];
   const say = (text: string) => blocks.push({ type: "text", text });
@@ -90,7 +94,7 @@ function scriptReport({ code, result }: ScriptItem, title: string, locale: Local
     }
   }
   if (result.shortened) say(t.shortened);
-  const paragraphs = [t.fromScript, ...(result.status === "finished" ? [] : [t.status[result.status]])];
+  const paragraphs = [t.fromScript, ...(used ? methodLines(used, result, locale).map((l) => l.text) : []), ...(result.status === "finished" ? [] : [t.status[result.status]])];
   return { locale, title, paragraphs, tables: [], blocks, footnotes: scriptFacts(result, locale) };
 }
 
@@ -144,7 +148,7 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     const built = asHandedIn(buildReport(item.result, locale, all));
     const report = numberTables(people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);
-    const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
+    const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...(item.draftBy ? [sayDraft(item.draftBy, locale)] : []), ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     const sources = all && sourcesOf(item.result);
     return {
       ...report,

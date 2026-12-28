@@ -4,12 +4,14 @@ import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
 import { apartName } from "./apartReport";
+import { intervalPercent } from "./chosenSettings";
 import { find, pairCounts, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
 import { columnsIn } from "./resultNames";
 import { scaleOf } from "./scaleName";
+import { GUESSES, sayChance, sayDesign } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
 
 type Locale = "ar" | "en";
@@ -63,7 +65,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   const works = sameWork(chosen);
   const typed = chosen.filter((i) => i.result.analysis === "published");
 
-  const people = ({ people: n, items, preparation: { excluded, joined } }: SameWork) => {
+  const people = ({ people: n, items, preparation: { excluded, joined, design, chance } }: SameWork) => {
     if (items.every(overTime)) {
       const all = n + (excluded?.total ?? 0);
       say(L(`The data file held ${all} measurements over time.`, `ضم ملف البيانات قياسات عبر الزمن، وعددها ${all}.`), n < all && L(`After the exclusions below, the analyses used ${n}.`, `وبعد الاستبعاد المذكور أدناه، استخدمت التحليلات ${n} منها.`));
@@ -82,6 +84,11 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
     } else {
       say(L(`The analyses used the answers of ${n} people.`, `عدد الأشخاص الذين استُخدمت إجاباتهم في التحليلات: ${n}.`));
     }
+    const collected = sayDesign(design, Boolean(joined));
+    // The file only looks as if rows go together, so the sentence is left for the person to write.
+    const looksSo = items.some((i) => i.result.notes.some((note) => GUESSES.includes(note.code)));
+    say(collected ? collected[ar ? 1 : 0] : looksSo && L("[Whether some of these answers belong together, such as pairs or one person at two times]", "[هل توجد إجابات مرتبطة ببعضها، مثل الأزواج أو الشخص نفسه في مرتين؟]"));
+    if (chance) say(sayChance(chance)[ar ? 1 : 0]);
     if (excluded) {
       const parts = excluded.answers.map((a) => `${whoIsOut(quote(a.column), a, locale)} (${a.count})`);
       if (excluded.rows.length > 0) parts.push(L(`rows chosen one by one (${excluded.rows.length})`, `صفوف محددة بأرقامها (${excluded.rows.length})`));
@@ -202,6 +209,19 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   for (const drawn of new Set(results.flatMap((r) => (noted(r, "boot_samples") && noted(r, "boot_seed") ? [`${noted(r, "boot_samples")}|${noted(r, "boot_seed")}`] : [])))) {
     const [samples, seed] = drawn.split("|");
     say(L(`The bootstrap intervals rest on ${samples} random samples with the seed ${seed}, so the same data give the same numbers every time.`, `تستند فترات الثقة بإعادة المعاينة (Bootstrap) إلى ${samples} عينة عشوائية ببداية ثابتة ${ltr(seed)}، ولذلك تعطي البيانات نفسها الأرقام نفسها في كل مرة.`));
+  }
+  // A setting that was changed belongs in the method, with the result it was changed for.
+  for (const [asked, sentence] of [
+    [(r: DataAnalysisResult) => intervalPercent(r) !== 95, (r: DataAnalysisResult) => L(`The confidence level of the intervals was ${intervalPercent(r)}%`, `كان مستوى فترات الثقة ${ltr(`${intervalPercent(r)}%`)}`)],
+    [(r: DataAnalysisResult) => r.details?.corrected === true, () => L("The bootstrap intervals were corrected for bias (Efron, 1987)", `صُححت فترات الثقة بإعادة المعاينة من التحيز ${ltr("(Efron, 1987)")}`)],
+    [(r: DataAnalysisResult) => r.details?.oneSided === true, () => L("The main tests were one-sided", "كانت الاختبارات الأساسية من طرف واحد")],
+    [(r: DataAnalysisResult) => r.notes.some((n) => n.code === "means_filled"), () => L("Missing answers were replaced with the mean of their column", "استُبدلت الإجابات الناقصة بمتوسط عمودها")],
+    [(r: DataAnalysisResult) => r.details?.factorScheme === true, () => L("PLS-SEM used the factor weighting scheme", `استُخدم في ${ltr("PLS-SEM")} مخطط العوامل للأوزان ${ltr("(Factor weighting)")}`)],
+  ] as const) {
+    for (const said of new Set(results.filter(asked).map(sentence))) {
+      const those = [...new Set(results.filter((r) => asked(r) && sentence(r) === said).map((r) => about(r, locale)).filter(Boolean))].join(L("; ", "؛ "));
+      say(`${said}${those && ` (${those})`}.`);
+    }
   }
   for (const matters of new Set(results.flatMap((r) => (r.matters != null ? [r.matters] : [])))) {
     const those = [...new Set(results.filter((r) => r.matters === matters).map((r) => about(r, locale)).filter(Boolean))].join(L("; ", "؛ "));

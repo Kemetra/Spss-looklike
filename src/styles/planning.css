@@ -25,10 +25,21 @@
 
 .pl-axis {
   margin: 0;
+  min-width: 0;
   padding: var(--sp-4);
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface-paper);
+}
+
+.pl-axis > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 0;
+}
+
+.qn-card .pl-axis {
+  background: var(--surface-subtle);
 }
 
 .pl-axis .da-field {
@@ -43,6 +54,7 @@
 
 .qn-list > li > .qn-card {
   flex: 1 1 100%;
+  padding-inline: 0;
 }
 
 .pl-match {
@@ -85,6 +97,43 @@
 
 .pl-factors {
   flex: 1 1 100%;
+}
+
+/* A form is read as a whole, so it does not scroll inside its own frame. */
+.table-scroll.pl-designs-frame {
+  max-height: none;
+}
+
+.pl-designs th[scope="row"] {
+  min-width: 14rem;
+  white-space: normal;
+}
+
+.pl-designs .input.input.pl-number {
+  width: 16ch;
+}
+
+.pl-designs .select {
+  width: 100%;
+  min-width: 11rem;
+}
+
+.pl-design-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.pl-places {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.pl-places label {
+  display: grid;
+  gap: var(--sp-1);
+  justify-items: start;
 }
 
 /* A stamp across every part of the result, so that a picture of any piece of it still says so. */
@@ -138,11 +187,12 @@
 
 .pl-titles li {
   align-items: start;
-  border-block-end: 1px solid var(--border-subtle);
   display: flex;
   gap: var(--sp-3);
   justify-content: space-between;
-  padding-block-end: var(--sp-2);
+  padding: var(--sp-2) 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
 }
 
 /* The responses of an open questionnaire */

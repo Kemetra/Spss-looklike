@@ -18,7 +18,7 @@ from data_analysis import ROOT, SHOTS, wait
 
 def main():
     part = sys.argv[1] if len(sys.argv) > 1 else "files"
-    BRIDGE, UI = (14541, 14542) if part == "files" else (14543, 14544)
+    BRIDGE, UI = (14915, 14916) if part == "files" else (14543, 14544)
     work = Path(tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     answers = work / "درجات.csv"
@@ -58,6 +58,7 @@ def main():
                 # 1. Every ready example on the sample questionnaire gives code that repeats all its numbers.
                 nav("التحليل")
                 button("جرّب استبيانًا جاهزًا").click()
+                page.locator(".da-examples button").nth(10).wait_for(state="attached")
                 names = page.locator(".da-examples button").all_text_contents()
                 assert len(names) > 10, names
                 for name in names:

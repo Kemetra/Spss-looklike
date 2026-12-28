@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
+import { intervalPercent, isClear } from "./chosenSettings";
 import { cell, find } from "./findings";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
@@ -23,11 +24,11 @@ const FAMILIES = {
 } as const satisfies Record<string, Pair>;
 type Family = keyof typeof FAMILIES;
 
-/** Where the saved effect sizes with an interval stand. `only`: the row that holds it. */
-const SOURCES: { table: string; family: Family; value: string; low: string; high: string; only?: string }[] = [
-  { table: "effect_size", family: "groups", value: "value", low: "ci_low", high: "ci_high", only: "cohen_d" },
-  { table: "effect_size", family: "paired", value: "value", low: "ci_low", high: "ci_high", only: "cohen_dz" },
-  { table: "effect_size", family: "shares", value: "value", low: "ci_low", high: "ci_high", only: "eta_squared" },
+/** Where the saved effect sizes with an interval stand. `only`: the row that holds it. `test`: the table whose first row holds its p, as in the report. */
+const SOURCES: { table: string; family: Family; value: string; low: string; high: string; only?: string; test?: string }[] = [
+  { table: "effect_size", family: "groups", value: "value", low: "ci_low", high: "ci_high", only: "cohen_d", test: "t_test" },
+  { table: "effect_size", family: "paired", value: "value", low: "ci_low", high: "ci_high", only: "cohen_dz", test: "paired_test" },
+  { table: "effect_size", family: "shares", value: "value", low: "ci_low", high: "ci_high", only: "eta_squared", test: "welch_anova" },
   { table: "outcome_tests", family: "groups", value: "cohen_d", low: "effect_low", high: "effect_high" },
   { table: "known_tests", family: "known", value: "cohen_d", low: "effect_low", high: "effect_high" },
   { table: "correlation_pairs", family: "pearson", value: "r", low: "ci_low", high: "ci_high" },
@@ -36,6 +37,8 @@ const SOURCES: { table: string; family: Family; value: string; low: string; high
   { table: "logit_coefficients", family: "odds", value: "odds", low: "odds_low", high: "odds_high" },
   { table: "pls_paths", family: "pls", value: "b", low: "boot_low", high: "boot_high" },
   { table: "sem_paths", family: "sem", value: "beta", low: "boot_low", high: "boot_high" },
+  // Answers taken as an order have the interval of the formula.
+  { table: "sem_paths", family: "sem", value: "beta", low: "ci_low", high: "ci_high" },
 ];
 
 export interface EffectForests {
@@ -50,6 +53,8 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
   const quote = (s: string) => (ar ? `«${s}»` : `"${s}"`);
   const found = new Map<Family, Forest["rows"]>();
   const without: string[] = [];
+  /** Drawings where an interval has another level than 95%. */
+  const mixed = new Set<Family>();
 
   const nameOf = (result: DataAnalysisResult, family: Family, names: string[]) => {
     const [outcome, group] = [result.outcome ?? "", result.group ?? ""];
@@ -78,13 +83,16 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
         any = true;
         const family = s.family === "pearson" && result.method !== "pearson" && s.table === "correlation_pairs" ? result.method : s.family;
         const none = family === "odds" ? 1 : 0;
-        const name = nameOf(result, family, r.label.names);
+        // An interval of another level would look like the others, so its name says it.
+        const percent = intervalPercent(result);
+        const name = `${nameOf(result, family, r.label.names)}${percent === 95 ? "" : ` (${percent}%)`}`;
+        if (percent !== 95) mixed.add(family);
         const rows = found.get(family) ?? [];
         // The same analysis saved twice stands here once.
         if (rows.some((x) => x.name === name && x.value === value && x.low === low && x.high === high)) return;
         const [size, from, to] = [value, low, high].map((v) => formatNumber(family === "odds" ? "odds" : "r", v));
         const text = `${name}: ${size} [${from}, ${to}]`;
-        found.set(family, [...rows, { name, value, low, high, text, clear: low > none || high < none }]);
+        found.set(family, [...rows, { name, value, low, high, text, clear: isClear(result, low - none, high - none, s.test ? cell(find(result, s.test), 0, "p") : cell(t, i, "p")) }]);
       });
     }
     if (!any) without.push(titleOf(item, locale));
@@ -94,7 +102,7 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
     const rows = found.get(family);
     if (!rows) return [];
     const about = FAMILIES[family][ar ? 1 : 0];
-    return [{ type: "forest", caption: about, x: about, none: family === "odds" ? 1 : 0, ratio: family === "odds", rows }];
+    return [{ type: "forest", caption: about, x: about, none: family === "odds" ? 1 : 0, ratio: family === "odds", ...(mixed.has(family) && { percent: "mixed" as const }), rows }];
   });
   return { figures, without: [...new Set(without)] };
 }

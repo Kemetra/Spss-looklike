@@ -4,6 +4,7 @@ import { Mixed } from "../../components/Mixed";
 import type { ReportDocument, WorkspaceOverview } from "../../types/domain";
 import { api, pickDirectoryDialog } from "../../api/client";
 import { useI18n, type Locale } from "../../i18n";
+import { PageHeader } from "../../components/PageHeader";
 import { hasPendingReview } from "../../study/outline";
 import { Disclosure } from "../../components/Disclosure";
 import { SavedFiles } from "../../components/SavedFiles";
@@ -90,10 +91,7 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{tx("Your report draft", "مسودة تقريرك")}</h1>
-        <p className="page-subtitle">{t.evidence.subtitle}</p>
-      </div>
+      <PageHeader title={tx("Your report draft", "مسودة تقريرك")} subtitle={t.evidence.subtitle} />
 
       {error && (
         <div className="callout callout-err" role="alert">

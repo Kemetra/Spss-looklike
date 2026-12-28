@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings, Table2, Waypoints } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, Settings, Table2, Waypoints } from "lucide-react";
 import { Mixed } from "./Mixed";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
@@ -9,6 +9,7 @@ import { planningText } from "../i18n/planning";
 import { scriptText } from "../i18n/scripts";
 import { thesisMapText } from "../i18n/thesisMap";
 import { shortNameById, shortName } from "../study/names";
+import hoopoe from "../../src-tauri/icons/source/head.svg";
 import {
   GROUP_LABELS,
   STATE_LABELS,
@@ -20,6 +21,7 @@ import {
   type StudyState,
 } from "../study/outline";
 import { StateIcon } from "./StateIcon";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 /** The entry of the menu that a page belongs to. */
 export type MenuId = "home" | "map" | "plan" | "data" | "analyse" | "outputs" | "writing" | "scripts" | "study" | "checks" | "settings";
@@ -66,16 +68,6 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const FOLD_KEY = "thesis-studio-menu-folded";
-
-function savedFold(): boolean {
-  try {
-    return localStorage.getItem(FOLD_KEY) === "yes";
-  } catch {
-    return false;
-  }
-}
-
 const OUTLINE_GROUPS: OutlineGroupId[] = ["sample", "measurement", "hypotheses"];
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -102,17 +94,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { locale, setLocale, t, tx } = useI18n();
   const workspace = overview?.workspace ?? null;
   const mainRef = useRef<HTMLElement | null>(null);
-  const [folded, setFolded] = useState(savedFold);
-  const fold = () => {
-    setFolded(!folded);
-    try {
-      localStorage.setItem(FOLD_KEY, folded ? "no" : "yes");
-    } catch {
-      // Private storage unavailable: the choice lasts for this session only.
-    }
-  };
-  const FoldIcon = locale === "ar" ? (folded ? PanelRightOpen : PanelRightClose) : folded ? PanelLeftOpen : PanelLeftClose;
-
   // A button inside the page can take itself away by navigating. Keyboard and screen-reader users continue from the new title.
   useEffect(() => {
     if (!focusTarget || (document.activeElement && document.activeElement !== document.body)) return;
@@ -133,8 +114,33 @@ export const AppShell: React.FC<AppShellProps> = ({
     activeSection === "results" || activeSection === "analysis" ? focusTarget?.analysisId : undefined;
 
   const current = menuOf(activeSection, analysing);
+  const navRef = useRef<HTMLElement | null>(null);
+  // In a narrow window the row slides, and the stage that is open is brought into sight.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    // What is out of sight on a side fades there. In Arabic the row slides to numbers below zero.
+    const fade = () => {
+      const gone = Math.abs(nav.scrollLeft);
+      nav.toggleAttribute("data-before", gone > 1);
+      nav.toggleAttribute("data-after", nav.scrollWidth - nav.clientWidth - gone > 1);
+    };
+    const show = () => {
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      fade();
+    };
+    show();
+    nav.addEventListener("scroll", fade, { passive: true });
+    // Larger letters or another window width move the stages too.
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(show);
+    [nav, ...nav.querySelectorAll("button")].forEach((part) => sizes?.observe(part));
+    return () => {
+      nav.removeEventListener("scroll", fade);
+      sizes?.disconnect();
+    };
+  }, [current, locale]);
   const menuButton = (id: MenuId, Icon: typeof House, label: string, small = false, count = 0) => (
-    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={folded ? label : undefined} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>
+    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={small ? label : undefined} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>
       <Icon size={small ? 16 : 18} aria-hidden="true" />
       <span className="nav-label">{label}</span>
       {count > 0 && (
@@ -151,19 +157,13 @@ export const AppShell: React.FC<AppShellProps> = ({
   );
 
   return (
-    <div className="app-shell" data-folded={folded || undefined}>
+    <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
         {tx("Skip to the page", "انتقل إلى محتوى الصفحة")}
       </a>
       <header className="topbar">
-        <button type="button" className="nav-fold" onClick={fold} aria-expanded={!folded} aria-label={tx("Names in the menu", "أسماء القائمة")} title={folded ? tx("Show the names of the menu", "أظهر أسماء القائمة") : tx("Fold the menu for a wider page", "صغّر القائمة لتتسع الصفحة")}>
-          <FoldIcon size={19} aria-hidden="true" />
-        </button>
         <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" />
-            <path d="M9 22v-5M16 22V10M23 22v-8" />
-          </svg>
+          <img className="brand-mark" src={hoopoe} alt="" width={28} height={28} />
           <span dir="ltr">{t.appName}</span>
         </div>
         {fileMenu}
@@ -177,6 +177,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="topbar-end">
           {request}
           {find}
+          <ThemeSwitch />
           <button
             type="button"
             className="top-language"
@@ -192,7 +193,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       </header>
 
       <div className="sidebar">
-        <nav className="nav-list" aria-label={tx("Main sections", "الأقسام الرئيسية")}>
+        <nav ref={navRef} className="nav-list" aria-label={tx("Main sections", "الأقسام الرئيسية")}>
           {menuButton("home", House, tx("Start", "البداية"))}
           {menuButton("map", Waypoints, thesisMapText[locale].nav)}
           {menuButton("plan", ClipboardList, planningText[locale].nav)}
@@ -200,31 +201,23 @@ export const AppShell: React.FC<AppShellProps> = ({
           {menuButton("analyse", ChartColumn, dataAnalysisText[locale].navAnalyse)}
           {menuButton("outputs", ListChecks, outputsText[locale].nav, false, results)}
           {menuButton("writing", BookOpenText, tx("Thesis", "الرسالة"))}
-          <hr />
+          <span className="nav-space" />
           {menuButton("scripts", Code, scriptText[locale].nav, true)}
           {menuButton("study", FolderOpen, tx("Study in a folder", "دراسة في مجلد"), true)}
-          <span className="nav-space" />
           {menuButton("checks", BadgeCheck, dataAnalysisText[locale].checksLink, true)}
           {menuButton("settings", Settings, t.nav.settings, true)}
         </nav>
-        <footer className="statusbar">
-          <span>{t.localOnlyNote}</span>
-          {rAvailable === null ? (
-            <span>{tx("Looking for R...", "نبحث عن برنامج R...")}</span>
-          ) : rAvailable ? (
-            <span>{tx("R is ready", "برنامج R جاهز")}</span>
-          ) : (
-            <span>
-              {tx("R was not found. You only need it to run analyses.", "برنامج R غير موجود، وستحتاجه عند تشغيل التحليل فقط.")}{" "}
-              <button type="button" onClick={() => onSelectSection("settings")}>
-                {tx("Set up R", "إعداد R")}
-              </button>
-            </span>
-          )}
-        </footer>
       </div>
 
       <div className="work-area">
+        {rAvailable === false && (
+          <p className="r-missing" role="status">
+            {tx("R was not found. You only need it to run analyses.", "برنامج R غير موجود، وستحتاجه عند تشغيل التحليل فقط.")}
+            <button type="button" onClick={() => onSelectSection("settings")}>
+              {tx("Set up R", "إعداد R")}
+            </button>
+          </p>
+        )}
         {activeRun && (
           <div className="active-job-banner" role="status" aria-live="polite">
             <span>

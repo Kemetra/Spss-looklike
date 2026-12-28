@@ -5,6 +5,7 @@ import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
+import { PageHeader } from "../components/PageHeader";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
@@ -75,7 +76,7 @@ const SizePart: React.FC<{ mine: Mine; study: PriorStudy; entry: PriorEntry; onC
   const t = priorText[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const size = sizeOf(item, finding);
+  const size = finding.withheld ? null : sizeOf(item, finding);
   if (!size) return null;
   const asked = sizeRequest(size, entry, study);
   const compared = currentComparison(size, entry, study);
@@ -314,13 +315,7 @@ export const PriorStudiesView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        <p className="sheet-meta">{t.subtitle}</p>
-      </header>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       {questions.length === 0 && news}
       {!hasFindings && <p className="callout callout-warn">{t.noResults}</p>}
       {hasFindings && <FindingSelect label={t.addQuestion} items={items} taken={board.questions} onChoose={(item, finding) => addQuestions([{ item, finding }])} />}

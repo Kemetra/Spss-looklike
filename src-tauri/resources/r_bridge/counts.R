@@ -131,7 +131,7 @@ counts <- function(data) {
     D <- cbind(1, imagine(f$X, s))
     mu <- exp(drop(D %*% best$b) + offset)
     slope <- drop(crossprod(D, mu)) / sum(mu)
-    half <- qnorm(0.975) * sqrt(sum(slope * drop(best$V %*% slope)))
+    half <- qnorm(ENDS[[2L]]) * sqrt(sum(slope * drop(best$V %*% slope)))
     put("count_scenes", s$row, at_value = s$at, count = mean(mu), count_low = mean(mu) * exp(-half), count_high = mean(mu) * exp(half))
   }
 
@@ -139,4 +139,15 @@ counts <- function(data) {
   if (sum(y == 0) - sum(chance) > 2 * sqrt(sum(chance * (1 - chance)))) note("many_zeros")
   if (n < 10 * k) note("few_people", 10 * k)
   warn_about_overlap(f$X)
+
+  # How the slope of the likelihood at the top divides over the people, and with it what one of them moves.
+  D <- cbind(1, f$X)
+  weight <- 1 / (1 + best$alpha * best$mu)
+  leverage <- best$mu * weight * rowSums((D %*% best$V) * D)
+  person <- function() check_people(f, best, D %*% best$V * ((y - best$mu) * weight / pmax(1 - leverage, 1e-8)), function(g, rows) fit_counts(y[rows], g, offset[rows]), function(m, i) {
+    mu <- exp(sum(D[i, ] * m$b) + offset[[i]])
+    below <- function(q) if (m$alpha == 0) ppois(q, mu) else pnbinom(q, size = 1 / m$alpha, mu = mu)
+    2 * min(below(y[[i]]), 1 - below(y[[i]] - 1))
+  })
+  looked_at(person = person(), bends = warn_about_curves(f$X, function(X, rows) fit_counts(y[rows], in_one(X), offset[rows])$value))
 }

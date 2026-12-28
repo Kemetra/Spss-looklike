@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { intervalPercent, seedWord } from "./chosenSettings";
 import { PREDICT_GRIDS, PREDICT_PRINTOUT } from "./plsPredictReport";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type Pair, type Printed, type Tools } from "./printer";
 
@@ -51,7 +52,7 @@ const MOST_MAPPED = 40;
 
 export function describePrintout(result: DataAnalysisResult, tools: Tools): Printed {
   const { label, format, whole } = tools;
-  const { made, L, of, column, route, axes, matrix, list, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, isPrintedPair);
+  const { made, L, of, column, route, axes, matrix, list, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, (table) => table === "htmt2" || isPrintedPair(table));
   const { figures } = made;
   const { structure } = result;
   if (result.analysis !== "pls" || !structure) return made;
@@ -125,7 +126,7 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
     dataSettings();
     settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
       [["Method", "الطريقة"], "PLS-SEM"],
-      [["Weighting scheme", "مخطط الأوزان"], L(["Path", "أوزان المسار (Path)"])],
+      [["Weighting scheme", "مخطط الأوزان"], L(result.details?.factorScheme ? ["Factor", "العوامل (Factor)"] : ["Path", "أوزان المسار (Path)"])],
       [["Type of results", "نوع النتائج"], L(["Standardised", "معيارية (Standardized)"])],
       [["Initial weights", "الأوزان في البداية"], "1.0"],
       [["Most rounds allowed", "أقصى عدد للدورات"], value("most_rounds")],
@@ -137,23 +138,25 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
         [["Parts of the data (folds)", "عدد الأجزاء (Folds)"], value("predict_parts")],
         [["Times (repetitions)", "عدد المرات (Repetitions)"], value("predict_times")],
         [["Predicted from", "التوقع من"], L(["The axes that no arrow leads to (earliest antecedents)", "المحاور التي لا يصل إليها سهم (Earliest antecedents)"])],
-        [["Seed", "البداية"], `${L(["Fixed", "ثابتة"])} (${value("boot_seed")})`],
+        [["Seed", "البداية"], `${L(seedWord(result))} (${value("boot_seed")})`],
       ]);
     }
     if (set.has("boot_samples")) {
       settings("boot_settings", ["Settings of the bootstrap", "إعدادات إعادة المعاينة"], [
         [["Samples", "عدد العينات"], value("boot_samples")],
         [["Samples that could be calculated", "العينات التي أمكن حسابها"], value("boot_used")],
-        [["Confidence interval method", "طريقة فترات الثقة"], L(["Percentile bootstrap", "المئينات (Percentile bootstrap)"])],
-        [["Test type", "نوع الاختبار"], L(["Two-tailed", "ذو طرفين (Two-tailed)"])],
+        [["Confidence interval method", "طريقة فترات الثقة"], L(result.details?.corrected ? ["Bias-corrected bootstrap", "المصححة من التحيز (Bias-corrected bootstrap)"] : ["Percentile bootstrap", "المئينات (Percentile bootstrap)"])],
+        [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
+        [["Test type", "نوع الاختبار"], L(result.details?.oneSided ? ["One-tailed", "ذو طرف واحد (One-tailed)"] : ["Two-tailed", "ذو طرفين (Two-tailed)"])],
         [["Significance level", "مستوى الدلالة"], "0.05"],
-        [["Seed", "البداية"], `${L(["Fixed", "ثابتة"])} (${value("boot_seed")})`],
+        [["Seed", "البداية"], `${L(seedWord(result))} (${value("boot_seed")})`],
       ]);
     }
   }
 
   // The drawing of the bootstrap: the same model with its t values.
-  const t = { paths: column("pls_paths", "t"), items: new Map([...column("pls_loadings", "t"), ...column("pls_weights", "t")]) };
+  const limit = result.details?.oneSided ? "1.645" : "1.96";
+  const t = { paths: column("pls_paths", "t"), changes: column("pls_moderation", "t"), items: new Map([...column("pls_loadings", "t"), ...column("pls_weights", "t")]) };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
     const keyOf = new Map(itemRows.map((r) => [`${r.axis}/${r.name}`, r.key]));
     figures.push({
@@ -162,10 +165,11 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
         ...whole,
         title: L(["The whole model with its t values", "النموذج كله بقيم ت"]),
         caption: L([
-          "All numbers are t values from the bootstrap. From 1.96 up, a relationship is clear at the 5% level. A dashed arrow is below that.",
-          "كل الأرقام هي قيم ت من إعادة المعاينة. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%، والسهم المتقطع أقل من ذلك.",
+          `All numbers are t values from the bootstrap. From ${limit} up, a relationship is clear at the 5% level. A dashed arrow is below that.`,
+          `كل الأرقام هي قيم ت من إعادة المعاينة. من \u200e${limit}\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%، والسهم المتقطع أقل من ذلك.`,
         ]),
         paths: whole.paths.map((p) => ({ ...p, text: format("t", t.paths.get(`${axes[p.from].key}|${axes[p.to].key}`) ?? null) })),
+        ...(whole.moderations && { moderations: whole.moderations.map((c) => ({ ...c, text: format("t", t.changes.get([c.from, c.by, c.to].map((n) => axes[n].key).join("|")) ?? null) })) }),
         items: whole.items.map((group, i) => ({ ...group, list: group.list.map((item) => ({ ...item, text: format("t", t.items.get(keyOf.get(`${axes[i].key}/${item.name}`) ?? "") ?? null) })) })),
       },
     });
@@ -201,6 +205,7 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
   forest("loadings_forest", of("pls_loadings"), "loading", ["Outer loadings", "تشبعات الفقرات"], 0.7, REACHED, LOADING_GUIDE);
   forest("weights_forest", [...of("pls_item_weights"), ...of("pls_weights")], "weight_b", ["Outer weights", "أوزان الفقرات"], 0, RANGE);
   forest("htmt_forest", of("pls_htmt_boot"), "b", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
+  forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
 
   bars("alpha_bars", "pls_quality", "alpha_std", ["Cronbach's alpha", "ألفا كرونباخ"], MEETS, 0.7);
   bars("rho_a_bars", "pls_quality", "rho_a", ["Composite reliability (rho_A)", "الثبات المركب (rho_A)"], MEETS, 0.7);
@@ -253,6 +258,12 @@ export function describePrintout(result: DataAnalysisResult, tools: Tools): Prin
       "Fit against samples: the answers are first turned so that the model is exactly true in them, then samples are drawn from those (Bollen & Stine, 1992). A value of this data above the 95% limit is worse than chance alone would give.",
       "المطابقة مع إعادة المعاينة: تُحوَّل الإجابات أولًا حتى يصدق فيها النموذج تمامًا، ثم تُسحب منها العينات (Bollen & Stine, 1992). إذا زادت قيمة بياناتك عن حد 95% فهي أسوأ مما تعطيه الصدفة وحدها.",
     );
+    if (of("pls_fit_boot").some((table) => table.rows.some((row) => row.cells.some((cell) => cell === null)))) {
+      note(
+        "With few people, some samples hold fewer different people than items. d_G has no end in such a sample, so an average or a limit that rests on these samples is left out.",
+        "مع عدد قليل من الأشخاص تضم بعض العينات أشخاصًا مختلفين أقل من عدد الفقرات. في هذه العينات لا نهاية لقيمة d_G، ولذلك لا يظهر المتوسط أو الحد الذي يقوم عليها.",
+      );
+    }
   }
   if (share.size > 0) {
     note(

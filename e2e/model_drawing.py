@@ -18,7 +18,7 @@ import shell
 from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14797, 14798
+BRIDGE, UI = 15801, 15802
 clean = lambda s: re.sub(r" +", " ", re.sub("[\u200e\u200f\u2066-\u2069]", "", s)).strip()
 
 
@@ -55,6 +55,17 @@ def main():
                 page.wait_for_timeout(500)
                 expect(page.get_by_role("button", name="جارٍ الحساب")).to_have_count(0, timeout=120000)
                 settled()
+
+            whole = page.locator(".da-construct").last
+
+            def made_of_axes():
+                page.get_by_role("button", name="أضف محورًا مكوَّنًا من محاور", exact=True).click()
+                whole.get_by_role("textbox").fill("التجربة")
+                whole.get_by_role("textbox").press("Enter")
+
+            def two_parts():
+                for name in ("السهولة", "التفاعل"):
+                    whole.get_by_role("checkbox", name=name, exact=True).check()
 
             focus = lambda: page.evaluate("document.activeElement.getAttribute('aria-label') || document.activeElement.innerText")
 
@@ -147,28 +158,14 @@ def main():
             for number in {n for r in table for n in (r[1], r[3]) if n}:
                 assert number in body, number
 
-            # 7. An axis that is made of two others: its thin arrows are no hypotheses, and no arrow goes to the axes inside it.
+            # 7. An axis that is made of two others: it takes their place on the drawing, and has arrows of its own.
             shell.analyses(page)
             shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
-            page.get_by_role("button", name="أضف محورًا", exact=True).click()
-            whole = page.locator(".da-construct").last
-            whole.get_by_role("textbox").fill("التجربة")
-            whole.get_by_role("textbox").press("Enter")
-            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
-            expect(draw.get_by_role("button", name="محور «التجربة», يحتاج إلى محورين", exact=True)).to_have_count(1)
-            for name in ("السهولة", "التفاعل"):
-                whole.get_by_role("checkbox", name=name, exact=True).check()
-            thin = draw.locator("[data-at^=part-]")
-            expect(thin).to_have_count(2)
-            thin.first.focus()
-            page.keyboard.press("Enter")
-            assert clean(focus()) == "اختر محاوره", focus()
-            expect(said).to_contain_text("هذا السهم الرفيع ليس فرضية")
-            expect(draw.get_by_role("button", name="احذفه", exact=True)).to_have_count(0)
-            axis("الرضا").click()
-            does("سهم إلى...")
-            axis("السهولة").click(force=True)
-            expect(said).to_contain_text("«السهولة» داخل «التجربة»، فلا يبدأ منه سهم ولا يصل إليه")
+            made_of_axes()
+            expect(draw.get_by_role("button", name="محور «التجربة»، يحتاج إلى محورين", exact=True)).to_have_count(1)
+            two_parts()
+            expect(draw.locator(".model-axis")).to_have_count(2)
+            expect(axis("السهولة")).to_have_count(0)
             shot("5-axis-of-axes")
             axis("التجربة").click()
             does("سهم إلى...")
@@ -187,41 +184,28 @@ def main():
             panel.get_by_role("button", name="أضفه إلى النتائج", exact=True).click()
             expect(shown.locator(".path-diagram")).to_have_count(2)
             for d in shown.locator(".path-diagram").all():
-                widths = d.locator("path[marker-end]").evaluate_all("all => all.map((p) => p.getAttribute('stroke-width'))")
-                assert sorted(widths) == ["1.2", "1.2", "2"], widths
-                assert all("†" in n for n in d.locator(".path-number").all_text_contents()), d.locator(".path-number").all_text_contents()
+                numbers = d.locator(".path-number").all_text_contents()
+                assert len(numbers) == 1 and "†" in numbers[0], numbers
             expect(page.locator("main")).to_contain_text("كل نسخة تقيس «السهولة»، «التجربة» بطريقتها")
             shot("6-axis-of-axes-versions")
 
-            # 9. In PLS-SEM the same axes can make it up, and then their thin arrows go to it. What is left out for such a model stays written.
+            # 9. In PLS-SEM the same axes can make it up.
             shell.analyses(page)
             shell.example(page, "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟")
-            page.get_by_role("button", name="أضف محورًا", exact=True).click()
-            whole = page.locator(".da-construct").last
-            whole.get_by_role("textbox").first.fill("التجربة")
-            whole.get_by_role("textbox").first.press("Enter")
-            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
-            for name in ("السهولة", "التفاعل"):
-                whole.get_by_role("checkbox", name=name, exact=True).check()
+            made_of_axes()
+            two_parts()
             axis("التجربة").click()
             does("سهم إلى...")
             axis("الرضا").click()
             expect(arrow("التجربة", "الرضا")).to_have_count(1)
-            left_out = page.get_by_text("لا يقارن البرنامج بين مجموعتين")
-            expect(left_out).to_be_visible()
             calculate()
-            whole.get_by_label(re.compile("^هذه المحاور هي التي تكوّنه")).check()
-            draw.get_by_role("button", name="سهم رفيع: «السهولة» يساهم في تكوين «التجربة»", exact=True).click()
-            expect(said).to_contain_text("وهل محاوره هي التي تكوّنه، من القائمة بالأعلى")
-            expect(left_out).to_be_visible()
+            whole.get_by_role("checkbox", name="محاوره هي التي تكوّنه").check()
             shot("7-made-up-by-its-axes")
             calculate()
             shell.go(page, "outputs")
             page.get_by_role("button", name="قارنه بنسخة أخرى من هذا النموذج", exact=True).click()
             panel.get_by_role("button", name="أضفه إلى النتائج", exact=True).click()
             expect(page.locator("main")).to_contain_text("«التجربة» تكوّنه محاوره في نسخة، وهو ما تشترك فيه في الأخرى.")
-            captions = [clean(c) for c in shown.locator("figcaption").all_inner_texts()]
-            assert "وعليه تشبعه" in captions[0] and "وعليه وزنه" in captions[1], captions
             shown.evaluate("e => e.scrollIntoView()")
             shot("8-sides-or-makers")
 

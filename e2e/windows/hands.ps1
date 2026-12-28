@@ -1,8 +1,8 @@
 # The hands of a person at the computer: presses the buttons of the installer, fills the file windows of
 # Windows and takes pictures of the whole screen. Playwright only reaches inside the app's own window.
 param(
-  [Parameter(Mandatory)][ValidateSet('wizard', 'file', 'message', 'shot')][string]$Do,
-  [string]$Program,   # wizard: the installer to run
+  [Parameter(Mandatory)][ValidateSet('wizard', 'file', 'message', 'shot', 'version')][string]$Do,
+  [string]$Program,   # wizard: the installer to run; version: the program to look at
   [string]$Path,      # file: what to write in the file window
   [string]$Process = 'thesis-studio',
   [string]$Shots,
@@ -20,6 +20,8 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint message, IntPtr size, StringBuilder s, uint how, uint ms, out IntPtr answer);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr w);
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
@@ -32,6 +34,13 @@ public static class Hands {
   [DllImport("user32.dll")] static extern void mouse_event(uint what, uint x, uint y, uint data, IntPtr extra);
   static string Class(IntPtr w) { var s = new StringBuilder(256); GetClassName(w, s, 256); return s.ToString(); }
   public static string Text(IntPtr w) { var s = new StringBuilder(2048); GetWindowText(w, s, 2048); return s.ToString(); }
+  // GetWindowText does not reach the text in a box of another program; asking the box itself (WM_GETTEXT) does.
+  public static string Inside(IntPtr box) {
+    var s = new StringBuilder(2048); IntPtr n;
+    return SendMessageTimeout(box, 0x0D, new IntPtr(2048), s, 2, 5000, out n) == IntPtr.Zero ? "(no answer)" : s.ToString();
+  }
+  public static string InFront() { var w = GetForegroundWindow(); return Class(w) + ": " + Words(w); }
+  public static bool Open(IntPtr w) { return IsWindowVisible(w); }
   public static IntPtr Dialog(int[] pids) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p);
@@ -81,6 +90,7 @@ function Wait-Dialog([int]$seconds) {
 
 switch ($Do) {
   'shot' { Shot $Name }
+  'version' { Write-Output (Get-Item -LiteralPath $Program).VersionInfo.ProductVersion }
   'message' {
     $d = Wait-Dialog 30
     Start-Sleep -Milliseconds 500
@@ -98,14 +108,33 @@ switch ($Do) {
     for ($i = 0; $i -lt 50 -and $box -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $box = [Hands]::FileName($d) }
     if ($box -eq [IntPtr]::Zero) { Shot "$Name-no-box"; throw "The file window has no place for a name: $([Hands]::Words($d))" }
     Start-Sleep -Milliseconds 500
-    # Pasted from the keyboard: text that is only put in the box is shown, but the save window ignores it.
-    [Hands]::Press($box)
-    Set-Clipboard $Path
-    [System.Windows.Forms.SendKeys]::SendWait('^a')
-    [System.Windows.Forms.SendKeys]::SendWait('^v')
-    Start-Sleep -Milliseconds 700
-    Shot $Name
+    # Once the window still held the name that it proposes, seconds after the path was pasted (28 December 2026). A
+    # person would paste again, so do that, and say it. The path has to be in the box before Enter all the same.
+    for ($try = 1; $try -le 3; $try++) {
+      # Pasted from the keyboard: text that is only put in the box is shown, but the save window ignores it.
+      [Hands]::Press($box)
+      Set-Clipboard $Path
+      [System.Windows.Forms.SendKeys]::SendWait('^a')
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 700
+      Shot $Name
+      # Keys go to whatever window is in front. If they went astray, say so here, and not as a wait that ends later.
+      for ($i = 0; $i -lt 30 -and -not [string]::Equals([Hands]::Inside($box), $Path, 'Ordinal'); $i++) { Start-Sleep -Milliseconds 100 }
+      $inside = [Hands]::Inside($box)
+      if ([string]::Equals($inside, $Path, 'Ordinal')) { break }
+      Shot "$Name-not-taken-$try"
+      Write-Output "the file window ($Name) did not take the path at try ${try}: its box holds '$inside', in front is $([Hands]::InFront())"
+    }
+    if (-not [string]::Equals($inside, $Path, 'Ordinal')) { throw "The file window did not take the path. Its box holds '$inside'. In front is $([Hands]::InFront())" }
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $since = Get-Date
+    while ([Hands]::Open($d) -and ((Get-Date) - $since).TotalSeconds -lt 10) { Start-Sleep -Milliseconds 100 }
+    $took = [math]::Round(((Get-Date) - $since).TotalSeconds, 1)
+    if ([Hands]::Open($d)) {
+      Shot "$Name-still-open"
+      throw "The file window did not close after Enter; the picture $Name-still-open shows why. Its box holds '$([Hands]::Inside($box))'. In front is $([Hands]::InFront())"
+    }
+    if ($took -gt 1) { Write-Output "the file window ($Name) took $took seconds to close" }
   }
   'wizard' {
     $setup = Start-Process $Program -PassThru
@@ -113,15 +142,17 @@ switch ($Do) {
     # Adding WebView2 is the slow part; after the page that names it, nothing takes this long.
     $end = (Get-Date).AddMinutes(8)
     while (-not $setup.HasExited) {
+      # Over an older version the installer hides itself and starts the uninstaller of that one, which has pages of its own.
+      $ids = @($setup.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($setup.Id)" | Where-Object Name -like '*uninst*' | Select-Object -ExpandProperty ProcessId)
       if ((Get-Date) -gt $end) {
         Shot "$Name-stuck"
-        $d = [Hands]::Dialog([int[]]@($setup.Id))
+        $d = [Hands]::Dialog([int[]]$ids)
         Write-Output "stuck at: $(if ($d -eq [IntPtr]::Zero) { 'no window' } else { [Hands]::Words($d) })"
         Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $setup.Id -or $_.Name -match 'thesis|webview|explorer' } |
           ForEach-Object { Write-Output "  $($_.ProcessId) from $($_.ParentProcessId): $($_.Name)" }
         throw 'The installer did not finish'
       }
-      $d = [Hands]::Dialog([int[]]@($setup.Id))
+      $d = [Hands]::Dialog([int[]]$ids)
       if ($d -ne [IntPtr]::Zero) {
         $next = [Hands]::GetDlgItem($d, 1)
         if ($next -ne [IntPtr]::Zero -and [Hands]::IsWindowEnabled($next)) {

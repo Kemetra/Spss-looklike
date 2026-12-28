@@ -1,0 +1,60 @@
+/* What a result is beside the locked plan, and the page of the plans. */
+.pr-mark {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-subtle);
+}
+
+.pr-mark > svg {
+  flex: none;
+  margin-top: 5px;
+  color: var(--accent);
+}
+
+.pr-broken > svg {
+  color: var(--state-warn-fg);
+}
+
+.pr-mark p {
+  margin: 0;
+}
+
+.pr-differences {
+  margin: 4px 0;
+  padding-inline-start: 20px;
+}
+
+.pr-plan + .pr-plan {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border-strong);
+}
+
+.pr-analyses {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding-inline-start: 24px;
+}
+
+.pr-analyses p {
+  margin: 0;
+}
+
+.pr-state {
+  margin-inline-start: 10px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.pr-others {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+/* The longest word on the page, which has no place to break. */
+.pr-print {
+  overflow-wrap: anywhere;
+}

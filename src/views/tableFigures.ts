@@ -1,3 +1,4 @@
+import { isClear } from "./chosenSettings";
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, Written } from "../types/dataAnalysis";
 
 /**
@@ -206,6 +207,12 @@ const ESTIMATES: Record<string, Estimates> = {
     caption: ["Each row is the slope of one of the lines.", "كل صف هو ميل خط من الخطوط."],
     again: true,
   },
+  conditional_indirect: {
+    value: "b", low: "boot_low", high: "boot_high", none: 0,
+    name: ["The indirect relationship at different values, with 95% intervals", "العلاقة غير المباشرة عند قيم مختلفة مع فترات الثقة 95%"],
+    caption: ["Whether these differ is what the test of the change says, not whether each leaves out zero.", "اختبار التغير هو الذي يبين هل تختلف هذه القيم، وليس خلو كل فترة من الصفر."],
+    again: true,
+  },
   without_one: {
     value: "b", low: "b_lowest", high: "b_highest", beside: ["p"], head: ["B [lowest, highest]", "B [الأقل، الأعلى]"], none: 0, decided: ["p"], least: 1,
     name: ["How much one person can move each coefficient", "كم يغيّر شخص واحد كل معامل"],
@@ -215,6 +222,17 @@ const ESTIMATES: Record<string, Estimates> = {
     value: "people_percent", low: "low_percent", high: "high_percent", none: null, unit: "%",
     name: ["How many people made each choice", "نسبة من اختار كل اختيار"],
     caption: ["The circle is the percentage of the people, and the line around it is its 95% interval. The percentages can add up to more than 100 where a person may make several choices.", "الدائرة هي نسبة الأشخاص، والخط حولها هو فترة الثقة 95%. وقد يزيد مجموع النسب عن 100 إذا كان للشخص أن يختار أكثر من اختيار."],
+  },
+  gone_gaps: {
+    value: "cohen_d", low: "effect_low", high: "effect_high", beside: ["p_holm"], none: 0, decided: ["p_holm", "p"],
+    name: ["How far the missing or late people stand from the others (Cohen's d)", "بُعد الغائبين أو المتأخرين عن غيرهم (كوهين د)"],
+    caption: both(["The circle is the difference in standard deviations, and the line around it is its 95% interval. To the right of the dashed line, the missing or late people are higher.", "الدائرة هي الفرق بالانحراف المعياري، والخط حولها هو فترة الثقة 95%. وعلى يمين الخط المتقطع يكون الغائبون أو المتأخرون أعلى."], HOLM),
+    guide: SAME,
+  },
+  asked_groups: {
+    value: "sample_percent", low: "low_percent", high: "high_percent", beside: ["known_percent"], none: null, unit: "%",
+    name: ["The groups in the sample beside the numbers that are known", "المجموعات في العينة بجانب الأرقام المعروفة"],
+    caption: ["The circle is the percentage in the sample, and the line around it is its 95% interval. The number beside it is the one that is known.", "الدائرة هي النسبة في العينة، والخط حولها هو فترة الثقة 95%. والرقم المجاور هو النسبة المعروفة."],
   },
   weighted_shares: {
     value: "weighted_percent", low: "low_percent", high: "high_percent", beside: ["sample_percent"], none: null, unit: "%",
@@ -289,7 +307,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       // The title says which step it is.
       const name = plan.keep ? t.names[i].replace(/^[^:]+: /, "") : nameOf(t.keys[i], t.names[i]);
       const p = decided ? t.number(i, decided) : null;
-      const clear = none === null ? true : p !== null ? p < 0.05 : low > none || high < none;
+      const clear = none === null ? true : p !== null ? p < 0.05 : isClear(result, low - none, high - none, t.columns.includes("p") ? t.number(i, "p") : null);
       return [{ name, value, low, high, text: `${name}: ${estimate}`, clear, cells: [estimate, ...beside.map((c) => `${t.text(i, c)}${c.endsWith("_percent") ? "%" : ""}`)] }];
     });
     if (rows.length < (plan.least ?? 2) || rows.length > MOST) return [];
@@ -326,7 +344,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       const [value, from, to] = [t.number(i, "b"), t.number(i, low), t.number(i, high)];
       if (value === null || from === null || to === null) return [];
       const estimate = `${t.text(i, "b")} [${t.text(i, low)}, ${t.text(i, high)}]`;
-      return [{ name, value, low: from, high: to, text: `${name}: ${estimate}`, clear: from > 0 || to < 0, cells: [estimate] }];
+      return [{ name, value, low: from, high: to, text: `${name}: ${estimate}`, clear: isClear(result, from, to, t.number(i, "p")), cells: [estimate] }];
     };
     const rows = [...range(effects.keys.length).flatMap((i) => row(effects, i, "ci_low", "ci_high", effects.names[i])), ...range(indirect.keys.length).flatMap((i) => row(indirect, i, "boot_low", "boot_high", indirect.names[i]))];
     if (rows.length > 1 && rows.length <= MOST) {

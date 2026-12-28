@@ -1,6 +1,7 @@
 //! What a chosen file really is, and where the table inside it begins. A file can carry the wrong
 //! ending, come packed in a zip, have titles above the names of its columns, or have no names at all.
 
+use crate::as_written::Noted;
 use crate::dataset::{file_name, is_missing, Grid, NoResult, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
 use crate::table_heads;
@@ -45,6 +46,11 @@ pub struct Reading {
     /// The columns of an SPSS file are called by their questions, and not `a1` or `sex`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub label_names: bool,
+    /// Codes such as 007 stay words, days keep their time, and two codes of SPSS with one name stay two
+    /// answers (`as_written.rs`). Work from earlier versions goes on without it. Kept also where the file has
+    /// nothing of this, because a newer one of the same study can.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub as_written: bool,
     /// The file is new here, so the app looks for the first and the last row of the table itself. Never kept.
     #[serde(skip_serializing)]
     pub propose: bool,
@@ -227,6 +233,17 @@ pub(crate) struct Table {
     pub header: Option<usize>,
     /// Rows at the end that do not look like people. They are still among `rows`.
     pub below: usize,
+    /// What is known of some of its cells before they are read.
+    pub noted: Vec<Noted>,
+}
+
+impl Table {
+    /// What a column of the file is called. One without a name is called by its place.
+    pub(crate) fn name_of(&self, column: usize) -> String {
+        let name = self.names.get(column).map(|n| n.trim());
+        let name = name.filter(|n| !n.is_empty()).map(String::from);
+        name.unwrap_or_else(|| format!("({})", column + 1))
+    }
 }
 
 pub(crate) fn filled(row: &[String]) -> usize {
@@ -250,6 +267,7 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> Co
             rows: grid,
             header: Some(0),
             below: 0,
+            noted: vec![],
         },
         _ => {
             // In a newer version of the file the row can be empty, and the names one lower.
@@ -265,9 +283,8 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> Co
             }
             let before = rows.len();
             if header.is_some() {
-                while rows.first().is_some_and(|(_, r)| is_import_row(r)) {
-                    rows.remove(0);
-                }
+                let last = rows.iter().take_while(|(_, r)| is_import_row(r)).count();
+                rows.drain(..last);
             }
             let usual = number == first && rows.len() == before;
             Table {
@@ -275,6 +292,7 @@ pub(crate) fn split(mut grid: Grid, header: Option<usize>, two_rows: bool) -> Co
                 rows,
                 header: (!usual).then_some(number),
                 below: 0,
+                noted: vec![],
             }
         }
     };
@@ -347,13 +365,11 @@ pub(crate) fn without_result(cells: &[NoResult], table: &Table) -> Vec<WithoutRe
             .push(cell.row);
     }
     let about = |((column, error), mut rows): ((usize, &str), Vec<usize>)| {
-        let name = table.names.get(column).map(|n| n.trim());
-        let name = name.filter(|n| !n.is_empty()).map(String::from);
         rows.sort_unstable();
         let cells = rows.len();
         rows.truncate(FIRST_ROWS);
         WithoutResult {
-            column: name.unwrap_or_else(|| format!("({})", column + 1)),
+            column: table.name_of(column),
             error: error.to_string(),
             cells,
             rows,
@@ -463,20 +479,54 @@ fn rows_below(rows: &Grid) -> usize {
     let mut end = rows.len();
     if usual >= 4 {
         let gap = |i: &usize| rows[*i].0 > rows[*i - 1].0 + 1;
-        let small = |i: &usize| rows[*i..].iter().all(|(_, r)| filled(r) * 2 <= usual);
-        end = (rows.len().div_ceil(2)..rows.len())
-            .filter(|i| *i > 0)
-            .find(|i| gap(i) && small(i))
+        let small = |i: &usize| filled(&rows[*i].1) * 2 <= usual;
+        let from = rows.len().div_ceil(2).max(1);
+        // The first gap from which on every row is small.
+        end = (from..rows.len())
+            .rev()
+            .take_while(small)
+            .filter(gap)
+            .last()
             .unwrap_or(end);
     }
+    // Each look for sums goes over the whole table. A few rows of them are usual; a file of nothing but
+    // zeros would be looked at once for each of its rows.
+    let cells = rows.iter().map(|(_, r)| r.len()).sum::<usize>();
+    let mut looks = (50_000_000 / cells.max(1)).max(10);
+    let mut lengths = Lengths(BTreeMap::new());
     while end > 2 {
         let (above, row) = (&rows[..end - 1], &rows[end - 1].1);
-        if !(sums_up(row, above) || (usual >= 3 && is_note(row, above))) {
-            break;
+        if !(usual >= 3 && is_note(row, above.len(), rows, &mut lengths)) {
+            if looks == 0 || !sums_up(row, above) {
+                break;
+            }
+            looks -= 1;
         }
         end -= 1;
     }
     rows.len() - end
+}
+
+/// The longest cell of a column down to any row: by column, the rows with a cell that is longer than all
+/// above it, and its letters.
+struct Lengths(BTreeMap<usize, Vec<(usize, usize)>>);
+
+impl Lengths {
+    /// The longest cell of the column in the first `above` rows.
+    fn longest(&mut self, rows: &Grid, column: usize, above: usize) -> usize {
+        let steps = self.0.entry(column).or_insert_with(|| {
+            let mut steps: Vec<(usize, usize)> = vec![];
+            for (at, (_, row)) in rows.iter().enumerate() {
+                let length = row.get(column).map_or(0, |c| c.chars().count());
+                if length > steps.last().map_or(0, |s| s.1) {
+                    steps.push((at, length));
+                }
+            }
+            steps
+        });
+        let before = steps.partition_point(|(at, _)| *at < above);
+        before.checked_sub(1).map_or(0, |last| steps[last].1)
+    }
 }
 
 /// The columns of a form that stand under a question they share, as in "Rate these [The site is clear]": which
@@ -569,6 +619,10 @@ fn sums_up(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
     let Some((place, first)) = row.iter().enumerate().find(|(_, c)| !c.is_empty()) else {
         return false;
     };
+    let labelled = word_of(first);
+    if labelled.is_none() && filled(row) < 2 {
+        return false;
+    }
     // Another row of sums can stand above this one.
     let people: Vec<&Vec<String>> = (above.iter().map(|(_, r)| r))
         .filter(|r| (r.iter().find(|c| !c.is_empty())).is_none_or(|c| word_of(c).is_none()))
@@ -580,7 +634,6 @@ fn sums_up(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
         (numbers.len() > 1 && numbers.len() * 10 >= cells.len() * 8).then_some(numbers)
     };
     let whole = |numbers: &[f64]| numbers.iter().all(|v| v.fract() == 0.0);
-    let labelled = word_of(first);
     if let Some(word) = &labelled {
         // "Average" is also an answer.
         let again = (above.iter().filter_map(|(_, r)| r.get(place)))
@@ -621,73 +674,6 @@ fn sums_up(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
     count > 1 && count == filled(row) && (sums || (between && means))
 }
 
-/// The rows that Excel does not show in this sheet, because of a filter or because somebody hid them.
-/// Empty when the file does not say.
-pub(crate) fn hidden_rows(bytes: &[u8], sheet: &str) -> Vec<usize> {
-    find_hidden(bytes, sheet).unwrap_or_default()
-}
-
-fn find_hidden(bytes: &[u8], sheet: &str) -> Option<Vec<usize>> {
-    use quick_xml::events::{BytesStart, Event};
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
-    let mut part = |name: &str| {
-        let mut text = String::new();
-        let read = archive.by_name(name).ok()?;
-        read.take(8 * MAX_FILE_BYTES)
-            .read_to_string(&mut text)
-            .ok()?;
-        Some(text)
-    };
-    /// The wanted attributes of every element with this name.
-    fn elements(xml: &str, name: &str, wanted: &[&str]) -> Vec<Vec<Option<String>>> {
-        let mut reader = quick_xml::Reader::from_str(xml);
-        let mut found = vec![];
-        let read = |e: &BytesStart| -> Vec<Option<String>> {
-            let value = |key: &&str| {
-                let attribute = e.try_get_attribute(key).ok()??;
-                let text = quick_xml::escape::unescape(&attribute.value).ok()?;
-                Some(text.into_owned())
-            };
-            wanted.iter().map(value).collect()
-        };
-        loop {
-            match reader.read_event() {
-                Ok(Event::Start(e) | Event::Empty(e)) => {
-                    if e.local_name().as_ref() == name {
-                        found.push(read(&e));
-                    }
-                }
-                Ok(Event::Eof) | Err(_) => return found,
-                Ok(_) => {}
-            }
-        }
-    }
-    let book = elements(&part("xl/workbook.xml")?, "sheet", &["name", "r:id"]);
-    let id = book.into_iter().find(|s| s[0].as_deref() == Some(sheet))?[1].clone();
-    let links = part("xl/_rels/workbook.xml.rels")?;
-    let links = elements(&links, "Relationship", &["Id", "Target"]);
-    let target = links.into_iter().find(|l| l[0] == id)?[1].clone()?;
-    let path = match target.strip_prefix('/') {
-        Some(whole) => whole.to_string(),
-        None => format!("xl/{target}"),
-    };
-    let sheet = part(&path)?;
-    if !sheet.contains(" hidden=") {
-        return Some(vec![]);
-    }
-    let mut last = 0;
-    let rows = elements(&sheet, "row", &["r", "hidden"]);
-    let rows = rows.into_iter().filter_map(|row| {
-        // A row without a number follows the one before it.
-        last = row[0]
-            .as_ref()
-            .and_then(|r| r.parse().ok())
-            .unwrap_or(last + 1);
-        matches!(row[1].as_deref(), Some("1" | "true")).then_some(last)
-    });
-    Some(rows.collect())
-}
-
 fn mean(numbers: &[f64]) -> f64 {
     numbers.iter().sum::<f64>() / numbers.len() as f64
 }
@@ -698,7 +684,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 /// One cell with a sentence, in a column of short answers.
-fn is_note(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
+fn is_note(row: &[String], above: usize, rows: &Grid, lengths: &mut Lengths) -> bool {
     const STARTS: [&str; 8] = [
         "*",
         "note",
@@ -713,12 +699,10 @@ fn is_note(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
     let (Some((i, text)), None) = (cells.next(), cells.next()) else {
         return false;
     };
-    let length = |c: &String| c.chars().count();
-    let others = above.iter().filter_map(|(_, r)| r.get(i));
-    let longest = others.map(length).max().unwrap_or(0);
     let start = text.to_lowercase();
     alone(text).is_none()
-        && (STARTS.iter().any(|s| start.starts_with(s)) || length(text) > 20.max(2 * longest))
+        && (STARTS.iter().any(|s| start.starts_with(s))
+            || text.chars().count() > 20.max(2 * lengths.longest(rows, i, above)))
 }
 
 /// A column in which every number is clear once a comma may stand for the point. A comma before three

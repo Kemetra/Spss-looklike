@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { mapChangeText } from "../i18n/mapChange";
 import { DEFAULT_LOOK } from "../look";
 import type { AiChangeReply } from "../types/ai";
 import type { DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, readChapter, type Chapter, type ChapterChange } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, followAnswers, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange } from "./mapChange";
+import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, followAnswers, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange, studyForAi } from "./mapChange";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_ANSWERS } from "./thesisMap";
 import sample from "./testData/sampleResults.json";
@@ -41,6 +43,16 @@ const made = (id: string, choices: Partial<Choices>, request: string[]): Analysi
   }) as unknown as AnalysisItem;
 const saved = [made("a", {}, ["S1", "V1"]), made("b", {}, ["S2", "V1"]), made("c", {}, ["S3", "V1"]), made("alone", {}, ["S1", "V1"])];
 const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: ["a", "b", "c"].map((id) => ({ id: `h${id}`, text: `توجد علاقة ${id}`, kind: "research", results: [newLink(id)], comment: "" })) };
+
+describe("a hypothesis that the page writes for a test", () => {
+  it("names every part of the test, in both languages", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const { sentence } = mapChangeText[locale];
+      for (const kind of ["manova", "mixed_design", "nested"] as const) for (const part of ["GROUP", "ONE", "TWO"]) expect(sentence(kind, "OUT", "GROUP", ["ONE", "TWO"]), kind).toContain(part);
+      expect(sentence("nested", "OUT", "GROUP", ["ONE"])).toContain("OUT");
+    }
+  });
+});
 
 describe("a request that was read", () => {
   it("finds the answers that are meant, and leaves two that could be to the person", () => {
@@ -211,4 +223,10 @@ describe("the chapter after a change", () => {
     expect(was.items[0]).toMatchObject({ result: { analysis: old.analysis } });
     expect(beforeLast(chapter, now)).toBeNull();
   });
+});
+
+it("names an analysis that no plan can name by its own result, without columns that another one left or the group that it is about", () => {
+  const model = { ...made("b", { kind: "pls", outcome: "V1", group: "V2", chosen: ["S1"] }, []), result: { ...results.pls, only: { column: "Illness", text: "Diabetes", groups: 2 } } } as AnalysisItem;
+  const { hypotheses } = studyForAi(chapter, [made("a", { outcome: "V1", group: "V2", chosen: ["S1", "S2"] }, []), model], data, base, dataAnalysisText.en.kinds, "en");
+  expect(hypotheses.map((h) => h.analyses)).toEqual([["Relationship between columns: الرضا, الدعم"], ["Model of axes (PLS-SEM): Ease, Interaction, Satisfaction"], []]);
 });

@@ -1,0 +1,7 @@
+/* Stays in sight while a long result is scrolled, since the calculation can belong to any part of it. */
+.stop-bar { position: sticky; z-index: 6; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; background: var(--surface-paper); box-shadow: var(--shadow-control); border-radius: var(--r-md); }
+.stop-bar .stop-steps { width: 120px; height: 8px; }
+.stop-bar .btn { margin-inline-start: auto; }
+.an-answer > .stop-bar,
+.an-answer > .stop-note { margin-top: 16px; }
+.an-answer > .stop-note { background: var(--surface-paper); }

@@ -259,3 +259,146 @@ fn the_words_of_a_drawing_stay_words_in_pdf() {
     assert_eq!(count(b"/Subtype /Image") + count(b"/Subtype/Image"), 1);
     assert!(count(b"IBMPlexSansArabic-SmBld") > 0);
 }
+
+/// The look "app" is navy, and the marks that carry a result are burnt orange: nothing of the old teal is left.
+#[test]
+fn no_file_of_the_app_look_keeps_the_old_colours() {
+    let app = looks().remove(0);
+    let word = part(
+        &simple_docx(&[report("ar")], &app).unwrap(),
+        "word/document.xml",
+    );
+    let styles = part(
+        &simple_docx(&[report("ar")], &app).unwrap(),
+        "word/styles.xml",
+    );
+    let page = thesis_studio_core::export_html::page(&[report("ar")], "report");
+    for (name, text) in [
+        ("word", word),
+        ("word styles", styles),
+        ("report page", page),
+    ] {
+        let low = text.to_lowercase();
+        for old in [
+            "00747d", "00525a", "e3f1f1", "e0f0f0", "10292c", "7fa6a9", "c9d8d9", "f1f6f6",
+        ] {
+            assert!(!low.contains(old), "{name} still has {old}");
+        }
+    }
+}
+
+/// Only the look "app" is navy and orange: the bars of the SPSS, APA and thesis looks are as they were.
+#[test]
+fn only_the_app_look_has_orange_bars() {
+    for (i, look) in looks().into_iter().enumerate() {
+        let xml = part(
+            &simple_docx(&[report("ar")], &look).unwrap(),
+            "word/document.xml",
+        );
+        let (bar, track) = if i == 0 {
+            ("B23A12", "F3D9CD")
+        } else {
+            ("00747D", "E3F1F1")
+        };
+        assert!(xml.contains(&format!(r#"w:fill="{bar}""#)), "look {i}");
+        assert!(xml.contains(&format!(r#"w:fill="{track}""#)), "look {i}");
+    }
+}
+
+/// The save window asks whether to replace a file, and does not know that the file holds the answers.
+#[test]
+fn results_never_take_the_place_of_a_data_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let export = |dest: &str| svc.export_reports(dest, &[report("ar")], &Look::default());
+    let over_data = |r: thesis_studio_core::error::CoreResult<()>| matches!(r, Err(thesis_studio_core::error::CoreError::Data { code, .. }) if code == "save_over_source");
+    let mut book = rust_xlsxwriter::Workbook::new();
+    let sheet = book.add_worksheet();
+    for (r, cell) in ["age", "20", "30"].into_iter().enumerate() {
+        sheet.write_string(r as u32, 0, cell).unwrap();
+    }
+    let bytes = book.save_to_buffer().unwrap();
+    for name in ["open.xlsx", "looked at.xlsx", "repeated.xlsx", "other.xlsx"] {
+        std::fs::write(path(name), &bytes).unwrap();
+    }
+    let looked = svc.preview_dataset(&path("looked at.xlsx"), None, None, None);
+    looked.unwrap();
+    let repeated = svc.open_repeat_dataset(Some(&path("repeated.xlsx")), None, None, None, "ar");
+    repeated.unwrap();
+    let token = svc
+        .open_dataset(&path("open.xlsx"), None, None, None)
+        .unwrap()
+        .token;
+
+    std::fs::create_dir(path("folder")).unwrap();
+    for name in [
+        "open.xlsx",
+        "looked at.xlsx",
+        "repeated.xlsx",
+        "folder/../open.xlsx",
+    ] {
+        assert!(over_data(export(&path(name))), "{name}");
+        assert_eq!(std::fs::read(path(name)).unwrap(), bytes, "{name}");
+    }
+    // The file stays the person's own after it was changed in Excel, and after another one was opened.
+    std::fs::write(path("open.xlsx"), b"changed").unwrap();
+    svc.open_sample_dataset("ar").unwrap();
+    assert!(over_data(export(&path("open.xlsx"))));
+    assert_eq!(std::fs::read(path("open.xlsx")).unwrap(), b"changed");
+    assert!(svc.save_dataset(&token, &path("new.sav")).is_err());
+
+    // Any other file can be replaced, as the person said in the save window.
+    export(&path("other.xlsx")).unwrap();
+    export(&path("other.xlsx")).unwrap();
+    assert_ne!(std::fs::read(path("other.xlsx")).unwrap(), bytes);
+    // A pack of evidence is a zip, and data can come in one too.
+    let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
+    let plain = zip::write::SimpleFileOptions::default();
+    zip.start_file("answers.csv", plain).unwrap();
+    std::io::Write::write_all(&mut zip, b"age,score\n20,1\n30,2\n").unwrap();
+    std::fs::write(path("data.zip"), zip.finish().unwrap().into_inner()).unwrap();
+    svc.open_dataset(&path("data.zip"), None, None, None)
+        .unwrap();
+    let pack =
+        thesis_studio_core::evidence_pack::save(std::path::Path::new(&path("data.zip")), &[], "ar");
+    assert!(over_data(pack));
+}
+
+/// Files and stores that older versions of the app really wrote (tests/data/saved/README.md). An update finds both on
+/// the computer: they open, say what they said, and can be saved again.
+#[test]
+fn work_that_older_versions_saved_opens_as_it_was() {
+    let kept = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saved");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(kept).unwrap() {
+        let file = entry.unwrap().path();
+        if file.extension().is_none_or(|e| e != "tsout") {
+            continue;
+        }
+        seen += 1;
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        // Copies: a store changes as soon as it is opened.
+        let dir = tempfile::tempdir().unwrap();
+        let (thesis, store) = (dir.path().join("a.tsout"), dir.path().join("db.sqlite"));
+        std::fs::copy(&file, &thesis).unwrap();
+        std::fs::copy(file.with_extension("sqlite"), &store).unwrap();
+        let written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+
+        let svc = AppService::open(&store, None).unwrap();
+        let path = thesis.to_str().unwrap();
+        let opened = svc.open_output_file(path).unwrap();
+        assert_eq!(opened, written, "{name}");
+        // The store was not set aside as damaged, and holds the same results and the place of the data.
+        let draft = svc.load_outputs_draft().unwrap().expect(&name);
+        assert_eq!(draft["items"], written["items"], "{name}");
+        let session = svc.load_analysis_session().unwrap().expect(&name);
+        assert_eq!(session["source"], written["work"]["source"], "{name}");
+
+        let last = written["savedAt"].as_str();
+        svc.save_output_file(path, &opened, last).unwrap();
+        assert_eq!(svc.open_output_file(path).unwrap(), written, "{name}");
+    }
+    assert!(seen >= 3, "{seen}");
+}

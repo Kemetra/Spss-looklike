@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Shuffle, Timer } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PaperHead } from "../components/PaperHead";
 import { PickList } from "../components/PickList";
 import { WorkPanes } from "../components/WorkPanes";
@@ -12,10 +13,14 @@ import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
+import type { AnalysisItem } from "./outputs";
+import type { PlanLine } from "../types/dataAnalysis";
+import { analysesIn } from "./papers";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
 import { buildVivaSheet } from "./vivaReport";
+import { wideClaimsIn } from "./wideClaims";
 import "../styles/viva.css";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -57,20 +62,24 @@ const AnswerTimer: React.FC<{ minutes: number }> = ({ minutes }) => {
 
 export const VivaView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
+  /** The written thesis, while it is open for checking. */
+  lines: PlanLine[] | null;
   /** The question that is open; null until the person picks one. */
   at: string | null;
   onGoTo: (id: string) => void;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ outputs, at, onGoTo, onShowResult, onBack }) => {
+}> = ({ outputs, lines, at, onGoTo, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = vivaText[locale];
   const look = useLook();
   const { items, chapter, viva, setViva } = outputs;
   const { files, save: write, saving, saved } = useThesisSave();
   const { words } = files;
-  const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l), [items, chapter, words]);
+  const claims = useMemo(() => wideClaimsIn(lines, chapter, analysesIn(items)), [lines, chapter, items]);
+  const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l, claims), [items, chapter, words, claims]);
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
+  const shownItems = useMemo(() => itemsIn(items, words, locale), [items, words, locale]);
   const isReady = (id: string) => viva[id]?.ready === true;
 
   const [ai] = useState(loadAiSettings);
@@ -82,6 +91,8 @@ export const VivaView: React.FC<{
   const [first] = useState(() => questions.find((q) => !isReady(q.id))?.id ?? null);
   const index = Math.max(0, questions.findIndex((q) => q.id === (at ?? first)));
   const question = questions[index];
+  const last = index === questions.length - 1;
+  const sources = useMemo(() => shownItems.filter((i): i is AnalysisItem => i.kind === "analysis" && question.evidence.some((e) => e.source?.id === i.id)), [shownItems, question]);
   const goTo = (id: string) => {
     onGoTo(id);
     setShown(false);
@@ -107,17 +118,11 @@ export const VivaView: React.FC<{
   const fromChapter = vivaItems(items, chapter).some((i) => isLinked(chapter, i.id));
 
   const head = (
-    <header>
-      <button type="button" className="link th-back" onClick={onBack}>
-        <Back size={15} aria-hidden="true" /> {t.back}
-      </button>
-      <h1 className="page-title">{t.title}</h1>
-      <p className="sheet-meta">{question ? (fromChapter ? t.fromChapter : t.fromAll) : t.subtitle}</p>
-    </header>
+    <PageHeader title={t.title} subtitle={question ? (fromChapter ? t.fromChapter : t.fromAll) : t.subtitle} back={{ label: t.back, onClick: onBack }} />
   );
   if (!question)
     return (
-      <div className="stack">
+      <div className="stack stack-page">
         {head}
         <p className="callout callout-warn">{t.empty}</p>
       </div>
@@ -148,10 +153,11 @@ export const VivaView: React.FC<{
             files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
             saving={saving && t.saving}
             saved={saved}
+            later={!last}
           />
           <article className="stack pick-open" aria-label={t.place(index + 1, questions.length)}>
             <p className="sheet-meta">{t.place(index + 1, questions.length)}</p>
-            <h2 className="pick-title" aria-live="polite">
+            <h2 className="pick-title vv-question" aria-live="polite">
               <Mixed>{question.ask}</Mixed>
             </h2>
             <div className="row-wrap">
@@ -212,7 +218,7 @@ export const VivaView: React.FC<{
                 </section>
               </div>
             )}
-            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} />}
+            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} sources={sources} />}
             <label className="da-check">
               <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
               <span>{t.ready}</span>
@@ -222,7 +228,7 @@ export const VivaView: React.FC<{
                 <Back size={15} aria-hidden="true" />
                 {t.previous}
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => goTo(questions[index + 1].id)} disabled={index === questions.length - 1}>
+              <button type="button" className={last ? "btn" : "btn btn-primary"} onClick={() => goTo(questions[index + 1].id)} disabled={last}>
                 {t.next}
                 <Forward size={15} aria-hidden="true" />
               </button>

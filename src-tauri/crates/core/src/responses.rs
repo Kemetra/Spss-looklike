@@ -2,7 +2,7 @@
 //! responses, and what is new goes to its end. The answers are only ever in the person's own files.
 //! The rules are in `docs/plans/2026-12-25-responses.md`.
 
-use crate::dataset::{cell_text_with_time, extension, file_name, read_cells, read_limited, Cells};
+use crate::dataset::{extension, file_name, read_cells, read_limited, Cells, Times};
 use crate::error::{CoreError, CoreResult};
 use crate::security::sha256_bytes;
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
@@ -189,7 +189,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         None,
         false,
         false,
-        cell_text_with_time,
+        Times::WithTime,
     )?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.
     for (_, row) in &mut grid {
@@ -371,6 +371,75 @@ fn day_first(all: &[Written]) -> Option<bool> {
     let (days, months) = (breaks(true), breaks(false));
     let sorted = days.min(months) * 10 <= all.len();
     (days != months && sorted).then_some(days < months)
+}
+
+/// The moments of the written dates of one column.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Moments {
+    /// In seconds, and `None` for a cell that holds no date, such as "unknown".
+    Read(Vec<Option<i64>>),
+    /// Nothing tells the day from the month, but the dates follow each other in the same order either way.
+    OrderOnly(Vec<Option<i64>>),
+    /// Nothing tells the day from the month, and the order hangs on it.
+    DayOrMonth,
+    /// No column of dates.
+    NoDates,
+}
+
+/// Fewer cells without a date than one in this many are cells where somebody wrote something else.
+const OTHER_WORDS: usize = 10;
+
+/// The moment behind each written date. A date without a time is the start of its day. Unlike the rows of
+/// a form, the rows of any file can stand in another order than that of time, so only a number above 12
+/// tells the day from the month.
+pub(crate) fn moments_of(texts: &[String]) -> Moments {
+    let all: Vec<Option<Written>> = (texts.iter())
+        .map(|t| {
+            let w = read_written(t)?;
+            let day = Written {
+                seconds: w.seconds.or(Some(0)),
+                ..w
+            };
+            // The 31st of February is no date in any reading.
+            [None, Some(true), Some(false)]
+                .into_iter()
+                .any(|order| moment(day, order).is_some())
+                .then_some(day)
+        })
+        .collect();
+    let read = |order| -> Vec<Option<i64>> { (all.iter()).map(|w| moment((*w)?, order)).collect() };
+    let few_words = |moments: &[Option<i64>]| {
+        let words = moments.iter().filter(|m| m.is_none()).count();
+        words < moments.len() && words * OTHER_WORDS <= moments.len()
+    };
+    let written: Vec<Written> = all.iter().flatten().copied().collect();
+    if written.is_empty() || (all.len() - written.len()) * OTHER_WORDS > all.len() {
+        return Moments::NoDates;
+    }
+    if let [order] = orders(&written)[..] {
+        let moments = read(order);
+        return if few_words(&moments) {
+            Moments::Read(moments)
+        } else {
+            // Some have the day first and others the month.
+            Moments::DayOrMonth
+        };
+    }
+    let (days, months) = (read(Some(true)), read(Some(false)));
+    let mut both: Vec<_> = days.iter().flatten().zip(months.iter().flatten()).collect();
+    both.sort();
+    both.dedup();
+    if both.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1) {
+        Moments::OrderOnly(days)
+    } else {
+        Moments::DayOrMonth
+    }
+}
+
+/// The start of a day that is written as 2026-03-07.
+pub(crate) fn start_of(day: &str) -> Option<i64> {
+    let date = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+    Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp())
 }
 
 fn time_text(moment: i64) -> String {
@@ -1080,9 +1149,10 @@ pub fn add(how: &Addition, seen: &Look) -> CoreResult<Followed> {
     if added.look != *seen {
         return Err(CoreError::data("responses_changed", ""));
     }
-    let failed = |e: String| CoreError::data("responses_save_failed", e);
-    let bytes = workbook(&table).map_err(|e| failed(e.to_string()))?;
-    crate::output_file::replace(path, &bytes).map_err(|e| failed(e.to_string()))?;
+    let bytes =
+        workbook(&table).map_err(|e| CoreError::data("responses_save_failed", e.to_string()))?;
+    crate::output_file::replace(path, &bytes)
+        .map_err(|e| CoreError::not_saved("responses_save_failed", e))?;
     Ok(Followed {
         sha256: sha256_bytes(&bytes),
         added,

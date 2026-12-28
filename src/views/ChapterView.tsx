@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Link2, Minus, Plus } from "lucide-react";
+import { Check, Link2, Minus, Plus } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
 import { Mixed } from "../components/Mixed";
 import { OldMark } from "../components/OldNumbers";
+import { PageHeader } from "../components/PageHeader";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
@@ -15,6 +16,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, isLinked, mixesVersions, newLink, parseHypotheses, suggest, withHypotheses, type Chapter, type Hypothesis } from "./chapter";
 import { BEFORE, entriesOf, isYes, type ChapterEntry } from "./chapterEntries";
 import { chapterReport, useChapterFile } from "./chapterFile";
+import { usePlansNow } from "./plansNow";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { ChapterPaper } from "./ChapterPaper";
 import { useDataToday } from "./filesNow";
@@ -56,7 +58,7 @@ export const ChapterView: React.FC<{
   onMap: () => void;
   onData: () => void;
 }> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData }) => {
-  const { locale, dir } = useI18n();
+  const { locale } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
   const shownItems = useItemsShown(items);
@@ -146,7 +148,6 @@ export const ChapterView: React.FC<{
   const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
   const old = entries.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
   const needs = countNeeds(found ?? [], yours);
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   const markOf = (e: ChapterEntry) => {
     // The words of the decision are those of the page beside it.
@@ -199,13 +200,7 @@ export const ChapterView: React.FC<{
 
   const setup = (
     <div className="cw-outline">
-      <header>
-        <button type="button" className="link th-back" onClick={onBack}>
-          <Back size={15} aria-hidden="true" /> {t.back}
-        </button>
-        <h1 className="page-title">{t.title}</h1>
-        {entries.length === 0 ? <p className="page-subtitle">{t.subtitle}</p> : <p className="sheet-meta">{t.progress(tested, entries.length)}</p>}
-      </header>
+      <PageHeader title={t.title} subtitle={entries.length === 0 ? t.subtitle : t.progress(tested, entries.length)} back={{ label: t.back, onClick: onBack }} />
       {analyses.length === 0 && <p className="callout callout-warn">{t.noResults}</p>}
       {mixesVersions(chapter, items) && <p className="callout callout-warn">{t.mixed}</p>}
       {entries.length === 0 && (
@@ -370,7 +365,7 @@ export const ChapterView: React.FC<{
   return (
     <div className="stack stack-page an-page ch-page">
       <WorkPanes setupLabel={t.outline} setup={setup} strip={t.outline} place="chapter" alone={entries.length === 0}>
-        {entries.length > 0 && <ChapterPaper chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, { keys: true })} />}
+        {entries.length > 0 && <ChapterPaper later={offered} chapter={chapter} items={items} file={file} part={part} nameOf={nameOf} onPart={(id) => open(id, { keys: true })} />}
       </WorkPanes>
     </div>
   );
@@ -380,11 +375,13 @@ export const ChapterView: React.FC<{
 const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; items: OutputItem[]; words: ThesisWords }> = ({ settings, chapter, items, words }) => {
   const { locale } = useI18n();
   const look = useLook();
-  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale) : null), [chapter, items, words, look, locale]);
+  const { standing } = usePlansNow();
+  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale, standing) : null), [chapter, items, words, look, locale, standing]);
   const results = useMemo(() => {
     const own = items.filter((i) => isLinked(chapter, i.id));
-    return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale).map((r) => r.text);
+    return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
   }, [chapter, items, words, locale, look]);
-  return <ReviewPanel key={locale} settings={settings} report={report} results={results} bare />;
+  const [texts, sources] = useMemo(() => [results.map((r) => r.text), results.map((r) => r.item)], [results]);
+  return <ReviewPanel key={locale} settings={settings} report={report} results={texts} sources={sources} bare />;
 };

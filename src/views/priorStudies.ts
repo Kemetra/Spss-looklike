@@ -135,7 +135,8 @@ export const VERDICTS: Verdict[] = ["agrees", "neither", "partly", "opposite", "
 export const AGREEING: Verdict[] = ["agrees", "neither"];
 
 export function judge(f: Finding, found: Found | null): Verdict | null {
-  if (found === null || !choicesFor(f).includes(found)) return null;
+  // What is no evidence neither agrees with another study nor speaks against it.
+  if (found === null || f.withheld || !choicesFor(f).includes(found)) return null;
   if (found === "mixed") return "partly";
   const here = foundHere(f);
   if (found === "none") return here === "none" ? "neither" : "only_here";

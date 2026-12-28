@@ -1,18 +1,18 @@
 //! Runs the built-in analyses on an opened data file. R computes every number; this module sends it
 //! coded numbers only and puts the real column and group names back into the result.
 
+use crate::analysis_run::{run_script, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT, TIME_LIMIT};
 use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
+use crate::design::{has_level, told_of_rows};
 use crate::error::{CoreError, CoreResult};
 use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
-use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
+use crate::register::{takes, Part};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 pub(crate) const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 /// Mediation, moderation and questions about a regression, read by the script above.
@@ -29,8 +29,17 @@ const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R"
 const PLS_PRINTOUT: &str = include_str!("../../../resources/r_bridge/pls_printout.R");
 const PLS_PREDICT: &str = include_str!("../../../resources/r_bridge/pls_predict.R");
 const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
+/// The model of `SEM` for answers that are an order, such as "agree" above "neutral" (WLSMV).
+const SEM_ORDERED: &str = include_str!("../../../resources/r_bridge/sem_ordered.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
+/// Long work, shared with other copies of R.
+const SHARE: &str = include_str!("../../../resources/r_bridge/share.R");
+/// Axes that are made of other axes.
+const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
+/// A construct that changes the strength of an arrow.
+const PLS_MODERATED: &str = include_str!("../../../resources/r_bridge/pls_moderated.R");
+const MODERATED_MEDIATION: &str = include_str!("../../../resources/r_bridge/moderated_mediation.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -71,10 +80,13 @@ const ANSWERS: &str = include_str!("../../../resources/r_bridge/answers.R");
 const COUNTS: &str = include_str!("../../../resources/r_bridge/counts.R");
 const WAITING: &str = include_str!("../../../resources/r_bridge/waiting.R");
 const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
+const WHO_MISSING: &str = include_str!("../../../resources/r_bridge/who_missing.R");
 /// The rest of `more.rs`, and studies gathered from their published numbers.
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const MANOVA: &str = include_str!("../../../resources/r_bridge/manova.R");
+const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
 const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
@@ -83,8 +95,9 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 45] = [
+pub(crate) const PARTS: [(&str, &str); 53] = [
     ("models.R", MODELS),
+    ("share.R", SHARE),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
     ("pls.R", PLS),
@@ -92,7 +105,11 @@ pub(crate) const PARTS: [(&str, &str); 45] = [
     ("pls_detail.R", PLS_DETAIL),
     ("pls_printout.R", PLS_PRINTOUT),
     ("sem_printout.R", SEM_PRINTOUT),
+    ("sem_ordered.R", SEM_ORDERED),
     ("pls_more.R", PLS_MORE),
+    ("pls_parts.R", PLS_PARTS),
+    ("pls_moderated.R", PLS_MODERATED),
+    ("moderated_mediation.R", MODERATED_MEDIATION),
     ("pls_predict.R", PLS_PREDICT),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -114,9 +131,12 @@ pub(crate) const PARTS: [(&str, &str); 45] = [
     ("counts.R", COUNTS),
     ("waiting.R", WAITING),
     ("weighted.R", WEIGHTED),
+    ("who_missing.R", WHO_MISSING),
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
+    ("manova.R", MANOVA),
+    ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
     ("studies.R", STUDIES),
@@ -130,15 +150,8 @@ pub(crate) const PARTS: [(&str, &str); 45] = [
     ("missing.R", MISSING),
     ("profiles.R", PROFILES),
 ];
-pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
-pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
-/// Every sample of a covariance model is a search of its own, so a large one takes longer.
-pub(crate) const SEM_TIME_LIMIT: Duration = Duration::from_secs(300);
-/// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
-pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
-const SCRIPT_LEFTOVER_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum AnalysisKind {
     Descriptives,
@@ -159,6 +172,8 @@ pub enum AnalysisKind {
     Sem,
     /// Do the items measure the same in the groups of `group`, so that comparing them is fair?
     Fairness,
+    /// Whether one way of answering could stand behind the axes (common-method bias).
+    MethodBias,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -214,6 +229,8 @@ pub enum AnalysisKind {
     Steadiness,
     /// Groups of `group` measured two or more times; `variables` are the times in order.
     MixedDesign,
+    /// Groups compared on several results at once.
+    Manova,
     /// A regression whose factors enter in the steps of `more.steps`.
     Blocks,
     /// Relationships of `variables` with the columns of `further.others` held constant.
@@ -231,6 +248,9 @@ pub enum AnalysisKind {
     Waiting,
     /// Results for a population: `further.others` holds the columns behind the weights.
     Weighted,
+    /// Who is missing: `variables` compared between people who left `further.others` empty, or answered
+    /// late by `group`, and the rest; or the groups of `further.others` beside those who were asked.
+    WhoMissing,
     /// The items of a test with right and wrong answers; `more.right` holds the right ones.
     TestItems,
     /// Which options do people prefer? `variables` are the options with their places, or questions
@@ -267,6 +287,7 @@ impl AnalysisKind {
             Self::Pls => "pls",
             Self::Sem => "sem",
             Self::Fairness => "fairness",
+            Self::MethodBias => "method_bias",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -292,6 +313,7 @@ impl AnalysisKind {
             Self::Profiles => "profiles",
             Self::Steadiness => "steadiness",
             Self::MixedDesign => "mixed_design",
+            Self::Manova => "manova",
             Self::Blocks => "blocks",
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
@@ -300,6 +322,7 @@ impl AnalysisKind {
             Self::Counts => "counts",
             Self::Waiting => "waiting",
             Self::Weighted => "weighted",
+            Self::WhoMissing => "who_missing",
             Self::TestItems => "test_items",
             Self::Preferences => "preferences",
             Self::AnswerMap => "answer_map",
@@ -416,11 +439,11 @@ pub struct Details {
     /// Mediation, PLS-SEM and CB-SEM: how often people are drawn again for an interval.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub samples: Option<u32>,
-    /// `ItemTable`: words for 3 or 5 levels of a mean, or 0 for no words. Without it, as many as the
+    /// `ItemTable`: words for 3, 5 or 7 levels of a mean, or 0 for no words. Without it, as many as the
     /// scale has answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub levels: Option<u8>,
-    /// Moderation: look at the moderator one standard deviation around its mean, not at percentiles.
+    /// Moderation, also inside mediation: look at the moderator one standard deviation around its mean, not at percentiles.
     #[serde(skip_serializing_if = "is_false")]
     pub around_mean: bool,
     /// Mediation: compare the routes with each other.
@@ -429,6 +452,29 @@ pub struct Details {
     /// Descriptives: skewness, kurtosis and the tests of a normal shape.
     #[serde(skip_serializing_if = "is_false")]
     pub shape: bool,
+    /// The models: how sure the intervals are, in percent, when it is not 95.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// The models: bootstrap intervals corrected for bias, not those of the percentiles.
+    #[serde(skip_serializing_if = "is_false")]
+    pub corrected: bool,
+    /// The models: where the drawing of samples starts, when it is not the start of the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
+    /// PLS-SEM: tests to one side, with the intervals that go with them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub one_sided: bool,
+    /// PLS-SEM: the factor weighting scheme, not the path weighting scheme.
+    #[serde(skip_serializing_if = "is_false")]
+    pub factor_scheme: bool,
+    /// PLS-SEM, regression and the search for axes: the mean of a column in the place of its missing answers,
+    /// not without the people who left one out.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fill_means: bool,
+    /// CB-SEM: the answers are an order, not numbers with equal steps. Another calculation, whose errors come from
+    /// a formula, so nobody is drawn again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ordered: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -438,28 +484,63 @@ fn is_false(b: &bool) -> bool {
 
 /// The other number of samples a person can ask for; 5,000 are drawn without asking.
 pub(crate) const MANY_SAMPLES: u32 = 10_000;
+/// R takes no larger start for its random numbers.
+const LAST_SEED: u32 = i32::MAX as u32;
 
 impl Details {
     /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
-    fn of(self, analysis: AnalysisKind) -> CoreResult<Self> {
+    fn of(self, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        use AnalysisKind::{
+            Ask, Checkup, CompareGroups, Correlation, FindFactors, Mediation, Moderation, Pls,
+            Prediction, Regression, Repeated, Sem,
+        };
+        // The other ways of an analysis keep the settings of the analysis they are about.
+        let analysis = (req.shake.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Shake)
+            .map_or(req.analysis, |s| s.base);
+        // Opinions of experts are counted, and have no interval.
+        let experts = analysis == AnalysisKind::Raters
+            && (req.rating.as_ref()).is_some_and(|r| r.task == RatingTask::Experts);
+        let moderated = analysis == Moderation
+            || (analysis == Mediation && req.model.as_ref().is_some_and(|m| m.moderator.is_some()));
+        // The questions after a regression are about the same people.
+        let fills = matches!(
+            analysis,
+            Pls | Regression | FindFactors | Checkup | Ask | Prediction
+        );
+        let ordered = self.ordered && analysis == Sem;
+        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered;
+        let pls = analysis == Pls;
+        let level = has_level(analysis) && !experts;
+        let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
         let used = Self {
-            samples: self.samples.filter(|_| {
-                matches!(
-                    analysis,
-                    AnalysisKind::Mediation | AnalysisKind::Pls | AnalysisKind::Sem
-                )
-            }),
+            samples: self.samples.filter(|_| drawn),
             levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
-            around_mean: self.around_mean && analysis == AnalysisKind::Moderation,
+            around_mean: self.around_mean && moderated,
             contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
             shape: self.shape && analysis == AnalysisKind::Descriptives,
+            level: (self.level).filter(|l| *l != 95 && level),
+            corrected: self.corrected && drawn,
+            seed: self.seed.filter(|_| drawn),
+            one_sided: self.one_sided && sides,
+            factor_scheme: self.factor_scheme && pls,
+            fill_means: self.fill_means && fills,
+            ordered,
         };
+        if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown level of an interval".into(),
+            ));
+        }
+        if used.seed.is_some_and(|s| !(1..=LAST_SEED).contains(&s)) {
+            return Err(CoreError::InvalidArgument("Unknown start".into()));
+        }
         if used.samples.is_some_and(|s| s != MANY_SAMPLES) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of samples".into(),
             ));
         }
-        if used.levels.is_some_and(|l| ![0, 3, 5].contains(&l)) {
+        if used.levels.is_some_and(|l| ![0, 3, 5, 7].contains(&l)) {
             return Err(CoreError::InvalidArgument(
                 "Unknown number of levels".into(),
             ));
@@ -472,10 +553,21 @@ impl Details {
         let mut args = vec![];
         args.extend(self.samples.map(|s| format!("samples={s}")));
         args.extend(self.levels.map(|l| format!("levels={l}")));
+        args.extend(self.level.map(|l| {
+            let share = if l == 90 { "0.9" } else { "0.99" };
+            format!("ci_level={share}")
+        }));
+        args.extend(self.seed.map(|s| format!("seed={s}")));
+        if self.factor_scheme {
+            args.push("scheme=factor".into());
+        }
         for (name, on) in [
             ("around_mean", self.around_mean),
             ("contrasts", self.contrasts),
             ("shape", self.shape),
+            ("corrected", self.corrected),
+            ("one_sided", self.one_sided),
+            ("fill_means", self.fill_means),
         ] {
             if on {
                 args.push(format!("{name}=yes"));
@@ -572,8 +664,6 @@ pub struct Further {
     pub count: Option<u8>,
 }
 
-pub(crate) const MOST_HIDDEN_GROUPS: u8 = 8;
-
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -581,6 +671,9 @@ pub struct Structure {
     pub constructs: Vec<Construct>,
     /// Places in `constructs`: from, to.
     pub paths: Vec<[usize; 2]>,
+    /// PLS-SEM only: the second construct changes the arrow from the first to the third.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moderations: Vec<[usize; 3]>,
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
@@ -600,7 +693,7 @@ pub struct Construct {
     /// The lowest and highest answer that the items allow. Without it, those that were given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<[f64; 2]>,
-    /// CB-SEM only: the places of the constructs that this one is made of, instead of items.
+    /// PLS-SEM and CB-SEM: the places of the constructs that this one is made of. It then has no items.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<usize>,
 }
@@ -635,8 +728,6 @@ pub struct MapNode {
     pub x: f64,
     pub y: f64,
 }
-
-const MAX_MAP_NODES: usize = 16;
 
 impl CauseMap {
     fn columns(&self) -> impl Iterator<Item = &String> {
@@ -753,6 +844,31 @@ pub struct Model {
     pub moderator: Option<String>,
     /// Each mediator may lead to the next one.
     pub serial: bool,
+    /// Mediation with a moderator: the arrows that it may change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moderates: Vec<Arrow>,
+}
+
+/// An arrow of a mediation model.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrow {
+    /// From the factor to the mediators.
+    First,
+    /// From the mediators to the result.
+    Last,
+    /// From the factor to the result.
+    Direct,
+}
+
+impl Arrow {
+    fn name(self) -> &'static str {
+        match self {
+            Self::First => "first",
+            Self::Last => "last",
+            Self::Direct => "direct",
+        }
+    }
 }
 
 impl Model {
@@ -827,7 +943,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 3;
+pub const ENGINE: u32 = 11;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -888,158 +1004,6 @@ pub struct NamedCode {
     pub value: f64,
 }
 
-/// A folder for the files R needs, deleted when it goes out of scope.
-pub(crate) struct WorkDir(pub(crate) PathBuf);
-
-impl WorkDir {
-    pub(crate) fn new(prefix: &str) -> CoreResult<Self> {
-        let dir = std::env::temp_dir().join(format!("{prefix}{}", uuid::Uuid::new_v4()));
-        fs::create_dir(&dir)?;
-        let work = Self(dir);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&work.0, fs::Permissions::from_mode(0o700))?;
-        }
-        Ok(work)
-    }
-}
-
-impl Drop for WorkDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Removes run folders that a crash left behind, since they hold numbers from someone's data.
-pub fn remove_stale_run_folders() {
-    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let limit = if name.starts_with(RUN_PREFIX) {
-            5 * SEM_TIME_LIMIT
-        } else if name.starts_with(SCRIPT_PREFIX) {
-            SCRIPT_LEFTOVER_AGE
-        } else {
-            continue;
-        };
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age > limit);
-        if old {
-            let _ = fs::remove_dir_all(entry.path());
-        }
-    }
-}
-
-pub(crate) type RawRow = [String; 4];
-
-pub(crate) fn run_script(
-    rscript: &Path,
-    work: &WorkDir,
-    args: &[String],
-    limit: Duration,
-) -> CoreResult<Vec<RawRow>> {
-    let dir = &work.0;
-    fs::write(dir.join("analyze_data.R"), SCRIPT)?;
-    for (name, part) in PARTS {
-        fs::write(dir.join(name), part)?;
-    }
-    run_in_folder(rscript, work, "analyze_data.R", args, limit)
-}
-
-/// Runs a script that is already in the folder and reads the `result.csv` it leaves there. When the disk is
-/// full, R cuts that file short and still ends as if all went well. A part of a result is never shown.
-pub(crate) fn run_in_folder(
-    rscript: &Path,
-    work: &WorkDir,
-    script: &str,
-    args: &[String],
-    limit: Duration,
-) -> CoreResult<Vec<RawRow>> {
-    let result = fs::read(run_for_file(
-        rscript,
-        work,
-        script,
-        args,
-        limit,
-        "result.csv",
-    )?)?;
-    let incomplete = || CoreError::data("r_incomplete", "");
-    let mut rows = Vec::new();
-    for record in csv::Reader::from_reader(&result[..]).records() {
-        let record = record.map_err(|_| incomplete())?;
-        let at = |i: usize| record.get(i).unwrap_or_default().to_string();
-        rows.push([at(0), at(1), at(2), at(3)]);
-    }
-    // The version of R is always the last row, unless the script refused the choices.
-    let ends = (rows.last()).is_some_and(|row: &RawRow| matches!(&*row[0], "_r" | "_error"));
-    if !ends || !result.ends_with(b"\n") {
-        return Err(incomplete());
-    }
-    Ok(rows)
-}
-
-/// Runs a script that is already in the folder and returns the file it had to write there.
-pub(crate) fn run_for_file(
-    rscript: &Path,
-    work: &WorkDir,
-    script: &str,
-    args: &[String],
-    limit: Duration,
-    output: &str,
-) -> CoreResult<PathBuf> {
-    let dir = &work.0;
-    // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
-    let script = Path::new(script);
-    let log = dir.join("r.log");
-    let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
-        // The script needs nothing from the person's own R setup, and R must not depend on
-        // home or temporary folders with non-English names.
-        // The run folder is the working folder, and a dot has no space: R does not start when the
-        // path of its temporary folder has one.
-        cmd.env("R_USER", dir)
-            .env("TMPDIR", ".")
-            .env_remove("R_LIBS")
-            .env_remove("R_LIBS_USER")
-            .env_remove("R_LIBS_SITE");
-    })?;
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() > deadline {
-            let stopped = start.ok_or(()).and_then(|s| {
-                terminate_verified_process_group(child.id(), s, None).map_err(|_| ())
-            });
-            if stopped.is_err() {
-                let _ = child.kill();
-            }
-            let _ = child.wait();
-            return Err(CoreError::data("r_timeout", ""));
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    };
-    let result = dir.join(output);
-    if !status.success() || !result.is_file() {
-        let log = fs::read(&log).unwrap_or_default();
-        let log = String::from_utf8_lossy(&log);
-        let tail: Vec<&str> = log.lines().rev().take(6).collect();
-        return Err(CoreError::data(
-            "r_failed",
-            tail.into_iter().rev().collect::<Vec<_>>().join("\n"),
-        ));
-    }
-    Ok(result)
-}
-
 pub(crate) fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {
     let i = known_column(data, key)?;
     let col = &data.summary.columns[i];
@@ -1066,6 +1030,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
     }
     let mode = match (req.analysis, req.ranks, req.paired) {
+        (AnalysisKind::Sem, _, _) if req.details.ordered => "sem_ordered",
         (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
         (AnalysisKind::Repeated, true, _) => "repeated_ranks",
         (AnalysisKind::Association, _, true) => "mcnemar",
@@ -1093,15 +1058,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         Ok(())
     };
-    let at_least = |n: usize| {
-        if variables.len() < n {
-            return Err(CoreError::data("choose_columns", ""));
-        }
-        Ok(())
-    };
+    let count = |task: &str| takes(req.analysis, Part::Columns, task).check(variables.len());
     match req.analysis {
         AnalysisKind::Descriptives => {
-            at_least(1)?;
+            count("")?;
             let mut numeric = Vec::new();
             let mut categorical = Vec::new();
             for v in &variables {
@@ -1149,10 +1109,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Repeated => {
-            at_least(2)?;
-            if variables.len() > 20 {
-                return Err(CoreError::data("too_many_columns", "20"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1174,10 +1131,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("group", &[&second]);
         }
         AnalysisKind::Correlation | AnalysisKind::Reliability => {
-            at_least(2)?;
-            if variables.len() > 60 {
-                return Err(CoreError::data("too_many_columns", "60"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1199,16 +1153,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Prediction
         | AnalysisKind::Checkup
         | AnalysisKind::Importance => {
-            if req.analysis == AnalysisKind::Importance {
-                at_least(2)?;
-                if variables.len() > MAX_SHARED_FACTORS {
-                    return Err(CoreError::data(
-                        "too_many_columns",
-                        MAX_SHARED_FACTORS.to_string(),
-                    ));
-                }
-            }
-            at_least(1)?;
+            count("")?;
             let outcome = chosen(&req.outcome)?;
             quantity(&outcome)?;
             if variables.contains(&&outcome) {
@@ -1237,7 +1182,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Logistic => {
-            at_least(1)?;
+            count("")?;
             let outcome = chosen(&req.outcome)?;
             let place = known_column(data, &outcome)?;
             if variables.contains(&&outcome) {
@@ -1268,12 +1213,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             let outcome = chosen(&req.outcome)?;
             let group = chosen(&req.group)?;
             quantity(&outcome)?;
-            if req.second.is_none() {
-                at_least(1)?;
+            if req.second.is_none() && variables.is_empty() {
+                return Err(CoreError::data("choose_columns", ""));
             }
-            if variables.len() > 10 {
-                return Err(CoreError::data("too_many_columns", "10"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1297,10 +1240,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::FindFactors => {
-            at_least(3)?;
-            if variables.len() > MAX_ITEMS {
-                return Err(CoreError::data("too_many_columns", MAX_ITEMS.to_string()));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1335,18 +1275,13 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         AnalysisKind::Raters => {
             let rating =
                 (req.rating.as_ref()).ok_or_else(|| CoreError::data("choose_columns", ""))?;
-            let experts = rating.task == RatingTask::Experts;
-            at_least(if experts { 1 } else { 2 })?;
-            let limit = if experts { 300 } else { MAX_JUDGES };
-            if variables.len() > limit {
-                return Err(CoreError::data("too_many_columns", limit.to_string()));
-            }
             let task = match rating.task {
                 RatingTask::Names => "names",
                 RatingTask::Ordered => "ordered",
                 RatingTask::Amounts => "amounts",
                 RatingTask::Experts => "experts",
             };
+            count(task)?;
             push("task", &[&task.to_string()]);
             push("variables", &variables);
             match rating.task {
@@ -1393,13 +1328,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Outcomes => {
-            at_least(2)?;
-            if variables.len() > MAX_OUTCOMES {
-                return Err(CoreError::data(
-                    "too_many_columns",
-                    MAX_OUTCOMES.to_string(),
-                ));
-            }
+            count("")?;
             let by = chosen(&req.group)?;
             if variables.contains(&&by) {
                 return Err(CoreError::data("same_column_twice", ""));
@@ -1416,10 +1345,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::ItemTable => {
-            at_least(1)?;
-            if variables.len() > 30 {
-                return Err(CoreError::data("too_many_columns", "30"));
-            }
+            count("")?;
             push("axes", &variables);
             let (totals, axes): (Vec<&String>, Vec<&String>) =
                 variables.iter().partition(|v| is_total(data, v));
@@ -1480,6 +1406,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("focal", &[&model.focal]);
             push("mediators", &model.mediators.iter().collect::<Vec<_>>());
             push("moderator", &model.moderator.iter().collect::<Vec<_>>());
+            if !model.moderates.is_empty() {
+                let arrows: Vec<String> =
+                    (model.moderates.iter()).map(|a| a.name().into()).collect();
+                push("moderates", &arrows.iter().collect::<Vec<_>>());
+            }
             push("covariates", &variables);
             push("categorical", &text);
             if model.serial {
@@ -1490,10 +1421,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::AnswerSigns => {
-            at_least(MIN_SIGN_ITEMS)?;
-            if variables.len() > 300 {
-                return Err(CoreError::data("too_many_columns", "300"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1544,7 +1472,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls | AnalysisKind::Sem | AnalysisKind::Fairness => {
+        AnalysisKind::Pls
+        | AnalysisKind::Sem
+        | AnalysisKind::Fairness
+        | AnalysisKind::MethodBias => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -1563,6 +1494,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     .map(|(_, k)| k)
                     .collect();
                 push("formative", &formative);
+                let moderations: Vec<String> = structure
+                    .moderations
+                    .iter()
+                    .map(|m| m.map(|i| keys[i].as_str()).join(":"))
+                    .collect();
+                push("moderations", &moderations.iter().collect::<Vec<_>>());
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
@@ -1619,10 +1556,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("group", &[group]);
                 push("targets", &values.iter().collect::<Vec<_>>());
             } else {
-                at_least(1)?;
-                if variables.len() > 30 {
-                    return Err(CoreError::data("too_many_columns", "30"));
-                }
+                count("")?;
                 if variables.contains(&&outcome) {
                     return Err(CoreError::data("same_column_twice", ""));
                 }
@@ -1644,7 +1578,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("categorical", &categorical);
                 push("targets", &targets);
             }
-            if targets.is_empty() || targets.len() > MAX_THEORY_PARTS {
+            if !takes(req.analysis, Part::Claims, "").hold(targets.len()) {
                 return Err(CoreError::data("choose_columns", ""));
             }
             for (i, theory) in theories.iter().enumerate() {
@@ -1696,12 +1630,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Readers => {
             let others: Vec<&String> = req.further.others.iter().collect();
-            at_least(1)?;
+            count("")?;
             if variables.len() != others.len() {
                 return Err(CoreError::data("choose_columns", ""));
-            }
-            if variables.len() > MOST_PAIRS {
-                return Err(CoreError::data("too_many_columns", MOST_PAIRS.to_string()));
             }
             let mut seen: Vec<&String> = Vec::new();
             for v in variables.iter().chain(&others) {
@@ -1730,10 +1661,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Profiles => {
             let further = &req.further;
             let growth = req.analysis == AnalysisKind::Growth;
-            let columns = further.others.len() + variables.len();
-            if columns > 30 {
-                return Err(CoreError::data("too_many_columns", "30"));
-            }
+            count("")?;
+            let both = further.others.len() + variables.len();
+            takes(req.analysis, Part::Together, "").check(both)?;
             let mut seen: Vec<&String> = Vec::new();
             for v in req.columns() {
                 known_column(data, v)?;
@@ -1742,20 +1672,14 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 }
                 seen.push(v);
             }
-            match req.analysis {
-                AnalysisKind::Growth => {
-                    at_least(3)?;
-                    let rising = further.times.windows(2).all(|t| t[0] < t[1]);
-                    if further.times.len() != variables.len()
-                        || !rising
-                        || !further.times.iter().all(|t| t.is_finite())
-                    {
-                        return Err(CoreError::data("wrong_times", ""));
-                    }
+            if growth {
+                let rising = further.times.windows(2).all(|t| t[0] < t[1]);
+                if further.times.len() != variables.len()
+                    || !rising
+                    || !further.times.iter().all(|t| t.is_finite())
+                {
+                    return Err(CoreError::data("wrong_times", ""));
                 }
-                AnalysisKind::Profiles => at_least(2)?,
-                AnalysisKind::MissingAnswers => at_least(1)?,
-                _ => {}
             }
             if growth || req.analysis == AnalysisKind::Profiles {
                 for v in &variables {
@@ -1784,7 +1708,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 .count
                 .filter(|_| req.analysis == AnalysisKind::Profiles)
             {
-                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                if !takes(req.analysis, Part::Kinds, "").hold(count.into()) {
                     return Err(CoreError::data("choose_columns", ""));
                 }
                 push("count", &[&count.to_string()]);
@@ -1804,6 +1728,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Steadiness
         | AnalysisKind::MixedDesign
+        | AnalysisKind::Manova
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
@@ -1812,6 +1737,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Counts
         | AnalysisKind::Waiting
         | AnalysisKind::Weighted
+        | AnalysisKind::WhoMissing
         | AnalysisKind::TestItems
         | AnalysisKind::Preferences
         | AnalysisKind::AnswerMap
@@ -1819,9 +1745,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Clusters
         | AnalysisKind::MustHave
         | AnalysisKind::Recipes
-        | AnalysisKind::Choices => return more::script_args(data, req),
+        | AnalysisKind::Choices => args = more::script_args(data, req)?,
     }
-    args.extend(req.details.of(req.analysis)?.args());
+    args.extend(req.details.of(req)?.args());
     Ok(args)
 }
 
@@ -1838,16 +1764,8 @@ fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
     }
 }
 
-/// Every set of factors is estimated, and each factor doubles the sets.
-const MAX_SHARED_FACTORS: usize = 10;
-const MAX_JUDGES: usize = 30;
-const MAX_OUTCOMES: usize = 60;
 /// More different answers than this are not categories to agree on.
 const MAX_ANSWERS: usize = 50;
-/// Fewer items than this show no pattern of answering.
-const MIN_SIGN_ITEMS: usize = 8;
-/// The most groups or factors that the two theories may speak about.
-const MAX_THEORY_PARTS: usize = 10;
 
 /// The answers in a column that count in this analysis: the code that R sees and the text.
 pub(crate) fn answers_of(
@@ -1872,8 +1790,6 @@ pub(crate) fn answers_of(
         .collect())
 }
 
-/// The most pairs of columns in one comparison of two readers.
-const MOST_PAIRS: usize = 60;
 /// More different answers than this are not categories that two people can agree on.
 const MOST_AGREED_ANSWERS: usize = 20;
 
@@ -2014,11 +1930,6 @@ fn chosen_question(req: &DataAnalysisRequest) -> CoreResult<&Question> {
         .ok_or_else(|| CoreError::data("incomplete_question", ""))
 }
 
-/// Every indirect route is one more bootstrap interval, and mediators in sequence double the
-/// routes each time.
-const MAX_MEDIATORS: usize = 10;
-const MAX_SERIAL_MEDIATORS: usize = 4;
-
 /// The model of a request, if it has the parts that its analysis needs and no others.
 fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     let incomplete = || CoreError::data("choose_columns", "");
@@ -2030,53 +1941,87 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     );
     if model.focal.is_empty()
         || model.mediators.is_empty() == needs_mediators
-        || model.moderator.is_some() != needs_second
+        || (!needs_mediators && model.moderator.is_some() != needs_second)
     {
         return Err(incomplete());
     }
-    let limit = if model.serial {
-        MAX_SERIAL_MEDIATORS
+    // A direct relationship that changes alone leaves the mediation as it is.
+    let changed = |arrow| model.moderates.contains(&arrow);
+    let wrong = if needs_mediators && model.moderator.is_some() {
+        model.serial
+            || !(changed(Arrow::First) || changed(Arrow::Last))
+            || (1..model.moderates.len())
+                .any(|i| model.moderates[..i].contains(&model.moderates[i]))
     } else {
-        MAX_MEDIATORS
+        !model.moderates.is_empty()
     };
-    if model.mediators.len() > limit {
-        return Err(CoreError::data("too_many_columns", limit.to_string()));
+    if wrong {
+        return Err(CoreError::InvalidArgument("Invalid moderator".into()));
     }
-    if req.variables.len() > 30 {
-        return Err(CoreError::data("too_many_columns", "30"));
-    }
+    // Every indirect route is one more bootstrap interval, and mediators in sequence double the routes
+    // each time. The least of a sequence needs no check: one mediator makes the same model either way.
+    let part = match model.serial && model.mediators.len() > 1 {
+        true => Part::Chain,
+        false => Part::Mediators,
+    };
+    takes(req.analysis, part, "").check(model.mediators.len())?;
+    takes(req.analysis, Part::Columns, "").check(req.variables.len())?;
     Ok(model)
 }
 
-const MAX_CONSTRUCTS: usize = 15;
 const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
 
-/// An axis of axes has two or more of them. Each belongs to it alone, holds items and has no arrow of its own.
-fn made_of_axes(s: &Structure, req: &DataAnalysisRequest) -> CoreResult<()> {
-    let mut taken = BTreeSet::new();
-    for c in s.constructs.iter().filter(|c| !c.parts.is_empty()) {
-        if req.analysis == AnalysisKind::Fairness {
-            return Err(CoreError::data("parts_in_models_only", &c.name));
-        }
-        if req.group.is_some() {
-            return Err(CoreError::data("parts_without_groups", &c.name));
-        }
-        if c.parts.len() < 2 {
-            return Err(CoreError::data("two_parts_needed", &c.name));
-        }
-        for part in &c.parts {
-            let Some(axis) = s.constructs.get(*part) else {
-                return Err(CoreError::InvalidArgument("Invalid part".into()));
-            };
-            if axis.items.is_empty() || !taken.insert(*part) {
-                return Err(CoreError::data("part_taken", &axis.name));
-            }
-            if s.paths.iter().flatten().any(|end| end == part) {
-                return Err(CoreError::data("part_with_arrow", &axis.name));
-            }
-        }
+/// An axis made of axes has at least two of them and no items. Each of them has items, belongs to one axis
+/// only, and leaves its arrows to that axis.
+fn right_parts(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    let inner: Vec<usize> = s.constructs.iter().flat_map(|c| c.parts.clone()).collect();
+    if inner.is_empty() {
+        return Ok(());
+    }
+    if req.group.is_some() {
+        return Err(CoreError::data("parts_with_groups", ""));
+    }
+    if req.analysis == AnalysisKind::Sem && req.details.ordered {
+        return Err(CoreError::data("parts_with_order", ""));
+    }
+    let whole = |c: &Construct| c.parts.is_empty() || (c.parts.len() > 1 && c.items.is_empty());
+    let has_items = |i: &usize| s.constructs.get(*i).is_some_and(|c| c.parts.is_empty());
+    let wrong = !matches!(req.analysis, AnalysisKind::Pls | AnalysisKind::Sem)
+        || !s.constructs.iter().all(whole)
+        || !inner.iter().all(has_items)
+        || (1..inner.len()).any(|i| inner[..i].contains(&inner[i]))
+        || s.paths.iter().flatten().any(|end| inner.contains(end));
+    if wrong {
+        return Err(CoreError::InvalidArgument("Invalid axis of axes".into()));
+    }
+    Ok(())
+}
+
+/// A moderated arrow is in the model, and so is the arrow of its moderator to the same result. The two
+/// change places without changing the product, so each pair stands once for a result.
+fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    if s.moderations.is_empty() {
+        return Ok(());
+    }
+    if req.group.is_some() {
+        return Err(CoreError::data("moderations_with_groups", ""));
+    }
+    let again = |i: usize, [a, b, to]: [usize; 3]| {
+        s.moderations[..i]
+            .iter()
+            .any(|m| *m == [a, b, to] || *m == [b, a, to])
+    };
+    let wrong = |(i, m): (usize, &[usize; 3])| {
+        let [from, by, to] = *m;
+        from == by || !s.paths.contains(&[from, to]) || !s.paths.contains(&[by, to]) || again(i, *m)
+    };
+    if req.analysis != AnalysisKind::Pls
+        || !takes(req.analysis, Part::Moderations, "").hold(s.moderations.len())
+        || s.moderations.iter().enumerate().any(wrong)
+    {
+        return Err(CoreError::InvalidArgument("Invalid moderation".into()));
     }
     Ok(())
 }
@@ -2089,25 +2034,26 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let count = s.constructs.len();
     let fairness = req.analysis == AnalysisKind::Fairness;
     let sem = fairness || req.analysis == AnalysisKind::Sem;
-    if fairness && (req.group.is_none() || !s.paths.is_empty()) {
-        return Err(incomplete());
-    }
-    if count < if sem { 1 } else { 2 }
-        || (s.paths.is_empty() && !sem)
-        || s.constructs
-            .iter()
-            .any(|c| c.items.is_empty() == c.parts.is_empty() || c.name.trim().is_empty())
+    let bias = req.analysis == AnalysisKind::MethodBias;
+    let items_in_all: usize = s.constructs.iter().map(|c| c.items.len()).sum();
+    if fairness && (req.group.is_none() || !s.paths.is_empty())
+        || bias && (req.group.is_some() || !s.paths.is_empty() || items_in_all < 3)
     {
         return Err(incomplete());
     }
+    if (s.paths.is_empty() && !sem && !bias)
+        || s.constructs
+            .iter()
+            .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())
+    {
+        return Err(incomplete());
+    }
+    right_parts(req, s)?;
     let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
-    for (found, limit) in [
-        (count, MAX_CONSTRUCTS),
-        (items.len(), if sem { MAX_SEM_ITEMS } else { MAX_ITEMS }),
-    ] {
-        if found > limit {
-            return Err(CoreError::data("too_many_columns", limit.to_string()));
-        }
+    takes(req.analysis, Part::Axes, "").check(count)?;
+    let limit = if sem { MAX_SEM_ITEMS } else { MAX_ITEMS };
+    if items.len() > limit {
+        return Err(CoreError::data("too_many_columns", limit.to_string()));
     }
     let grouped = req.group.as_ref().is_some_and(|g| items.contains(&g));
     if grouped || (1..items.len()).any(|i| items[..i].contains(&items[i])) {
@@ -2125,7 +2071,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
     }
-    made_of_axes(s, req)?;
+    right_moderations(req, s)?;
     // The groups are lined up by the items that are equal in them, and one item alone cannot show
     // whether it is.
     for c in &s.constructs {
@@ -2158,12 +2104,7 @@ fn chosen_map(req: &DataAnalysisRequest) -> CoreResult<&CauseMap> {
         .map
         .as_ref()
         .ok_or_else(|| CoreError::data("choose_columns", ""))?;
-    if map.nodes.len() > MAX_MAP_NODES {
-        return Err(CoreError::data(
-            "too_many_columns",
-            MAX_MAP_NODES.to_string(),
-        ));
-    }
+    takes(req.analysis, Part::Places, "").check(map.nodes.len())?;
     let columns: Vec<_> = map.columns().collect();
     let twice = (1..columns.len()).any(|i| columns[..i].contains(&columns[i]));
     if twice || map.focal == map.outcome {
@@ -2234,12 +2175,27 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
             req.columns().any(|k| k == key) || items.contains(&key)
         })
         .collect();
+    // Nothing but the number of people is asked about, and R skips lines without anything.
+    if used.is_empty() {
+        writer.write_record(["row"])?;
+        for row in 1..=data.summary.rows {
+            writer.write_record([row.to_string()])?;
+        }
+        writer.flush()?;
+        return Ok(());
+    }
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
+    let moments = more::moments(data, req)?;
     // One row is read across several columns, so no single column can be iterated instead.
     #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {
         writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
-            Some(v) if !is_left_out(data, req, i, v) => format!("{v}"),
+            Some(v) if !is_left_out(data, req, i, v) => match &moments {
+                Some((time, at)) if *time == i => {
+                    at.get(&v.to_bits()).map_or("NA".into(), i64::to_string)
+                }
+                _ => format!("{v}"),
+            },
             // A lone empty field would become a blank line, which R skips.
             _ => "NA".to_string(),
         }))?;
@@ -2301,6 +2257,9 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
             .flat_map(|(i, a)| req.variables[i + 1..].iter().map(move |b| (a, b)))
             .collect(),
         A::Outcomes => (req.group.iter())
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
+        A::Manova => (req.group.iter().chain(&req.further.others))
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
         A::Regression
@@ -2366,86 +2325,14 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         .collect()
 }
 
-/// How the rows of one unit, such as a branch, are spread over the groups that are compared.
-enum Together {
-    /// One row of the unit in each group, such as its manager and its deputy.
-    Pairs,
-    /// One row of the unit in one group and several in another, such as its manager and its employees.
-    OneAndMany,
-}
-
-fn together(units: &BTreeMap<u64, Vec<u64>>, grouped: usize) -> Option<Together> {
-    let more: Vec<&Vec<u64>> = units.values().filter(|g| g.len() > 1).collect();
-    let times = |groups: &[u64], one: u64| groups.iter().filter(|g| **g == one).count();
-    let full: Vec<usize> = (more.iter())
-        .filter(|g| g.iter().collect::<BTreeSet<_>>().len() == g.len())
-        .map(|g| g.len())
-        .collect();
-    if full.len() >= 5 && full.iter().sum::<usize>() * 10 >= grouped * 9 {
-        return Some(Together::Pairs);
-    }
-    // Some units have no partner or stand twice in a group. By chance alone, rows of one unit would often
-    // be in the same group; here that nearly never happens.
-    let all: Vec<u64> = more.iter().copied().flatten().copied().collect();
-    if all.len() * 2 < grouped {
-        return None;
-    }
-    let twos = |n: usize| (n * n.saturating_sub(1) / 2) as f64;
-    let seen: BTreeSet<u64> = all.iter().copied().collect();
-    let share = |g: &u64| times(&all, *g) as f64 / all.len() as f64;
-    let alike: f64 = seen.iter().map(|g| share(g).powi(2)).sum();
-    let by_chance = alike * more.iter().map(|g| twos(g.len())).sum::<f64>();
-    let same: f64 = (more.iter())
-        .flat_map(|groups| seen.iter().map(|g| twos(times(groups, *g))))
-        .sum();
-    if by_chance >= 7.0 && same * 10.0 <= by_chance {
-        return Some(Together::Pairs);
-    }
-    let one_in = |g: &u64| more.iter().filter(|u| times(u, *g) == 1).count();
-    (more.len() >= 14 && seen.iter().any(|g| one_in(g) * 10 >= more.len() * 9))
-        .then_some(Together::OneAndMany)
-}
-
-/// A column whose units stand in more than one group, such as a branch with one row of its manager and one
-/// of its deputy. Such rows go together, and a comparison of groups takes them for people who have nothing
-/// to do with each other.
-fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
-    use AnalysisKind as A;
-    let compares = matches!(
-        req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
-    );
-    let group = data.index_of(req.group.as_ref()?)?;
-    if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
-        return None;
-    }
-    let asked: Vec<&String> = req.columns().collect();
-    let id = |v: f64| (v + 0.0).to_bits();
-    let grouped = data.summary.columns[group].valid;
-    let columns = data.summary.columns.iter().zip(&data.columns);
-    let (key, how) = columns
-        .filter(|(about, _)| {
-            // A column with few different values, such as an answer, names no unit.
-            let names_units = about.distinct >= 5 && about.distinct * 20 >= grouped;
-            about.origin.is_none() && !asked.contains(&&about.key) && names_units
+/// What a result has to say about rows that go together.
+fn rows_together(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
+    (told_of_rows(data, req).into_iter())
+        .map(|(code, reference)| ResultNote {
+            code: code.into(),
+            detail: resolve(data, &[], &reference),
         })
-        .find_map(|(about, column)| {
-            let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-            for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
-                if let (Some(unit), Some(group)) = (unit, group) {
-                    units.entry(id(*unit)).or_default().push(id(*group));
-                }
-            }
-            Some((&about.key, together(&units, grouped)?))
-        })?;
-    let code = match how {
-        Together::Pairs => "matched_rows",
-        Together::OneAndMany => "one_and_many",
-    };
-    Some(ResultNote {
-        code: code.into(),
-        detail: resolve(data, &[], key),
-    })
+        .collect()
 }
 
 /// Items that hold the same answers for everybody: a question that was copied makes its axis look steadier
@@ -2482,7 +2369,8 @@ const MOST_STEPS: usize = 7;
 /// Items with answers such as 1 to 5, which the models of axes take for numbers with equal steps. The note
 /// holds the smallest number of different answers.
 fn answers_as_numbers(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
-    if !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
+    let ordered = req.analysis == AnalysisKind::Sem && req.details.ordered;
+    if ordered || !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
         return None;
     }
     let items = (req.structure.iter()).flat_map(|s| s.constructs.iter().flat_map(|c| &c.items));
@@ -2527,7 +2415,10 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() {
+    // Every sample of a moderated model goes back to the answers of the people, or has more to work out.
+    let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty())
+        || (req.model.as_ref()).is_some_and(|m| !m.moderates.is_empty());
+    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT
@@ -2640,7 +2531,7 @@ pub fn run_analysis(
             column: column_name(data, &only.column),
             ..only.clone()
         }),
-        details: req.details.of(req.analysis)?,
+        details: req.details.of(req)?,
         factors: vec![],
         tables: vec![],
         printout: vec![],
@@ -2660,7 +2551,7 @@ pub fn run_analysis(
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     result.notes = overlapping_columns(data, req);
-    result.notes.extend(matched_rows(data, req));
+    result.notes.extend(rows_together(data, req));
     result.notes.extend(answers_as_numbers(data, req));
     result.notes.extend(twin_items(data, req));
     if let Some(name) = &data.summary.weighted_by {
@@ -2679,7 +2570,12 @@ pub fn run_analysis(
             "_error" => {
                 let names = more::part_names(data, req, &value)
                     .unwrap_or_else(|| resolve(data, constructs, &value).names);
-                let detail = names.join(" - ");
+                // A reason can carry numbers and no name, such as 4/3: four asked, three available.
+                let numbers = value.split('/').all(|n| n.parse::<f64>().is_ok());
+                let detail = match names.is_empty() && numbers {
+                    true => value,
+                    false => names.join(" - "),
+                };
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {

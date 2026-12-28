@@ -2,18 +2,21 @@
 //! invented answers. R invents the answers, uses them and forgets them; only summaries come back,
 //! so invented rows cannot be saved, exported or opened as data.
 
-use crate::data_analysis::{run_in_folder, RawRow, WorkDir, RUN_PREFIX, TIME_LIMIT};
+use crate::analysis_run::{run_in_folder, RawRow, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT, TIME_LIMIT};
 use crate::error::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/planning.R");
 /// Enough for hundreds of scales.
 pub const MAX_SAVED_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PEOPLE: u32 = 5000;
+/// More designs than this do not fit side by side.
+const MAX_DESIGNS: usize = 4;
 
 /// What the app keeps for the person in its own database.
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -98,6 +101,30 @@ pub struct RehearsalPlan {
     /// The part of the people in each category.
     pub groups: Vec<Vec<f64>>,
     pub tests: Vec<PlannedTest>,
+    /// Ways to collect that are compared with one another. Without any, `people` is tried beside other numbers.
+    #[serde(default)]
+    pub designs: Vec<PlannedDesign>,
+}
+
+/// One way to collect the answers.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedDesign {
+    /// Everybody who is asked, in all places together.
+    pub people: u32,
+    /// Classes or branches of equal size. None: nobody belongs together.
+    pub places: Option<u32>,
+    /// How alike people of one place answer (ICC of the scores).
+    pub alike: f64,
+    /// The part of the people who leave or never answer.
+    pub leave: f64,
+    /// The part of the single answers that stay empty.
+    pub missing: f64,
+    /// The reliability of every scale, when it differs from the one of the axes.
+    pub alpha: Option<f64>,
+    /// The questions that divide whole places and not the people inside them.
+    #[serde(default)]
+    pub whole: Vec<usize>,
 }
 
 /// One item stands for a measured number, such as a grade.
@@ -167,6 +194,38 @@ fn within(field: &str, value: f64, low: f64, high: f64) -> CoreResult<f64> {
     }
 }
 
+fn designs_file(plan: &RehearsalPlan) -> CoreResult<String> {
+    let mut text = String::from("people,places,alike,leave,missing,alpha,whole\n");
+    for d in &plan.designs {
+        let even = d
+            .places
+            .is_none_or(|p| (5..=1000).contains(&p) && d.people % p == 0 && d.people / p >= 2);
+        if !(10..=MAX_PEOPLE).contains(&d.people) || !even {
+            return Err(bad("designs"));
+        }
+        if d.whole.iter().any(|g| *g >= plan.groups.len()) {
+            return Err(bad("designs"));
+        }
+        let or_empty = |x: Option<String>| x.unwrap_or_default();
+        let whole: Vec<String> = d.whole.iter().map(|g| (g + 1).to_string()).collect();
+        let _ = writeln!(
+            text,
+            "{},{},{},{},{},{},{}",
+            d.people,
+            or_empty(d.places.map(|p| p.to_string())),
+            within("alike", d.alike, 0.0, 0.5)?,
+            within("leave", d.leave, 0.0, 0.9)?,
+            within("missing", d.missing, 0.0, 0.5)?,
+            or_empty(match d.alpha {
+                Some(alpha) => Some(within("alpha_expected", alpha, 0.3, 0.97)?.to_string()),
+                None => None,
+            }),
+            whole.join(" ")
+        );
+    }
+    Ok(text)
+}
+
 pub fn sample_size(plan: &SamplePlan, rscript: &Path) -> CoreResult<PlanResult> {
     let mut args = vec!["sample_size".to_string()];
     let mut add = |name: &str, value: String| args.push(format!("{name}={value}"));
@@ -201,7 +260,7 @@ pub fn sample_size(plan: &SamplePlan, rscript: &Path) -> CoreResult<PlanResult> 
     if plan.single {
         add("single", "yes".into());
     }
-    run(rscript, &[], &args)
+    run(rscript, &[], &args, TIME_LIMIT)
 }
 
 pub fn rehearse(plan: &RehearsalPlan, rscript: &Path) -> CoreResult<PlanResult> {
@@ -213,6 +272,9 @@ pub fn rehearse(plan: &RehearsalPlan, rscript: &Path) -> CoreResult<PlanResult> 
     }
     if plan.tests.is_empty() || plan.tests.len() > 30 {
         return Err(bad("tests"));
+    }
+    if plan.designs.len() > MAX_DESIGNS {
+        return Err(bad("designs"));
     }
     let mut axes = String::from("items,points,alpha\n");
     for a in &plan.axes {
@@ -303,27 +365,30 @@ pub fn rehearse(plan: &RehearsalPlan, rscript: &Path) -> CoreResult<PlanResult> 
         format!("n={}", plan.people),
         format!("seed={}", plan.seed & 0x7fff_ffff),
     ];
-    let files = [
+    let mut files = vec![
         ("axes.csv", axes),
         ("groups.csv", groups),
         ("tests.csv", tests),
     ];
-    run(rscript, &files, &args)
+    if plan.designs.is_empty() {
+        return run(rscript, &files, &args, TIME_LIMIT);
+    }
+    files.push(("designs.csv", designs_file(plan)?));
+    run(rscript, &files, &args, SEM_TIME_LIMIT)
 }
 
-fn run(rscript: &Path, files: &[(&str, String)], args: &[String]) -> CoreResult<PlanResult> {
+fn run(
+    rscript: &Path,
+    files: &[(&str, String)],
+    args: &[String],
+    limit: Duration,
+) -> CoreResult<PlanResult> {
     let work = WorkDir::new(RUN_PREFIX)?;
     fs::write(work.0.join("planning.R"), SCRIPT)?;
     for (name, text) in files {
         fs::write(work.0.join(name), text)?;
     }
-    read(run_in_folder(
-        rscript,
-        &work,
-        "planning.R",
-        args,
-        TIME_LIMIT,
-    )?)
+    read(run_in_folder(rscript, &work, "planning.R", args, limit)?)
 }
 
 fn read(raw: Vec<RawRow>) -> CoreResult<PlanResult> {

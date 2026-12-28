@@ -41,7 +41,8 @@ impl Study {
                 let path = PathBuf::from(t.file.path.as_deref().unwrap());
                 match path.extension().is_some_and(|e| e == "sav") {
                     true => open_sav(&path).unwrap(),
-                    false => load_table_file(&path, t.file.sheet.as_deref(), None, None).unwrap(),
+                    false => load_table_file(&path, t.file.sheet.as_deref(), None, t.file.reading)
+                        .unwrap(),
                 }
             })
             .collect()
@@ -309,6 +310,28 @@ fn a_code_is_the_same_as_a_number_and_as_a_text() {
 }
 
 #[test]
+fn a_telephone_number_is_the_same_with_a_plus_and_without() {
+    let phones = |plus: &str| -> String {
+        let rows = (1..5).map(|i| format!("{plus}201001234{},{}\n", 100 + i * 77, i % 3));
+        format!("phone,Q1\n{}", rows.collect::<String>())
+    };
+    let mut study = Study::of(&[("before", phones("+")), ("after", phones(""))]);
+    for whole in [false, true] {
+        for time in 0..2 {
+            let reading =
+                serde_json::json!({ "header": null, "decimalComma": false, "asWritten": whole });
+            study.how["times"][time]["reading"] = reading;
+        }
+        let found = study.look();
+        assert_eq!(found.keys[0], ["phone", "phone"]);
+        assert_eq!((found.matched, found.apart_total), (4, 0));
+        // What the reading of a file changes is told of each of them.
+        let told = found.times.iter().map(|t| t.changes.len());
+        assert_eq!(told.collect::<Vec<_>>(), [usize::from(whole), 0]);
+    }
+}
+
+#[test]
 fn a_measurement_that_came_later_gets_the_partner_of_the_chosen_column() {
     let people = [1, 2, 3, 4, 5, 6];
     let third = file(&people, 2).replace("الكود", "كود الطالب");
@@ -505,6 +528,12 @@ fn nothing_is_written_over_a_source_or_after_a_file_changed() {
         .iter()
         .map(|t| t.sha256.clone())
         .collect();
+    // A file that stayed on another computer has only a name here, and no folder to write it in.
+    let bare = Path::new("no folder.xlsx");
+    // What an earlier run left behind when it failed.
+    let _ = std::fs::remove_file(bare);
+    let refused = study.refused(bare, &seen);
+    assert!(refused.contains("measure_save_failed") && !bare.exists());
     let dest = study.dir.path().join("all.xlsx");
     std::fs::write(study.dir.path().join("b.csv"), file(&people, 2)).unwrap();
     assert!(study.refused(&dest, &seen).contains("measure_changed"));

@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { intervalPercent } from "./chosenSettings";
 import { byNewRules } from "./engineRules";
 import { OTHERS } from "./factorWords";
 
@@ -38,6 +39,9 @@ export const FURTHER_TABLES: Record<string, Pair> = {
   missing_coefficients: ["The factors, with everyone (multiple imputation)", "العوامل مع كل الأشخاص (التعويض المتعدد)"],
   missing_left_out: ["The factors, leaving incomplete people out", "العوامل مع استبعاد غير المكتملين"],
   missing_filled: ["Given and filled answers", "الإجابات الموجودة والمقدَّرة"],
+  missing_shift: ["Whose results are moved in the question “what if”", "من الذين تُغيَّر نتائجهم في سؤال «ماذا لو»"],
+  missing_if: ["The factors, if the missing results were lower or higher", "العوامل لو كانت النتائج الناقصة أقل أو أعلى"],
+  missing_tips: ["From where the conclusion would change", "من أين يبدأ الاستنتاج في التغير"],
   profile_fit: ["How well each number of groups fits", "ملاءمة كل عدد من الأنواع"],
   profile_test: ["Against one group fewer (bootstrap test)", "مقارنة بنوع أقل (اختبار إعادة المعاينة)"],
   profile_sizes: ["The size of each group", "حجم كل نوع"],
@@ -92,6 +96,11 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   lost: ["Information lost %", "المعلومات المفقودة %"],
   mean_seen: ["Average of given answers", "متوسط الإجابات الموجودة"],
   mean_filled: ["Average of filled ones", "متوسط المقدَّرة"],
+  shift: ["Missing results moved by", "مقدار تغيير النتائج الناقصة"],
+  turn_low: ["Changes when they are lower by", "يتغير إذا كانت أقل بمقدار"],
+  turn_low_sd: ["Lower, in SD", "أقل، بالانحراف المعياري"],
+  turn_high: ["Changes when they are higher by", "يتغير إذا كانت أعلى بمقدار"],
+  turn_high_sd: ["Higher, in SD", "أعلى، بالانحراف المعياري"],
   agreed: ["Agreement %", "نسبة الاتفاق %"],
   kappa: ["Kappa", "كابا"],
   no_theme: ["None of these", "لم يذكر أيًا منها"],
@@ -110,7 +119,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   certainty: ["Average certainty %", "متوسط الثقة في التصنيف %"],
 };
 
-export const FURTHER_COUNTS = ["places", "fewest", "most", "up", "unclear", "down", "answered", "gone", "patterns", "parameters", "smallest", "samples"];
+export const FURTHER_COUNTS = ["places", "fewest", "most", "up", "unclear", "down", "answered", "gone", "patterns", "parameters", "smallest", "samples", "people"];
 export const FURTHER_ONE_DECIMAL = ["lost", "certainty", "agreed"];
 export const FURTHER_PROBABILITIES = ["p_plain", "p_nested"];
 
@@ -123,6 +132,8 @@ const HEADINGS: Record<string, Pair> = {
   "growth_lines|x_high": ["To: time", "إلى: الوقت"],
   "growth_lines|y_low": ["From: average", "من: المتوسط"],
   "growth_lines|y_high": ["To: average", "إلى: المتوسط"],
+  "missing_shift|people": ["People whose result is missing", "أشخاص نتيجتهم ناقصة"],
+  "missing_shift|sd": ["SD of the given results", "الانحراف المعياري للنتائج الموجودة"],
 };
 const ROWS: Record<string, Pair> = {
   "places|people": ["All", "الكل"],
@@ -132,6 +143,14 @@ const ROWS: Record<string, Pair> = {
   between: ["between places", "بين الأماكن"],
   mean: ["average", "المتوسط"],
   se: ["standard error", "الخطأ المعياري"],
+  "missing_shift|shift": ["The result", "النتيجة"],
+  lower_1: ["1 SD lower", "أقل بانحراف معياري واحد"],
+  lower_half: ["0.5 SD lower", "أقل بنصف انحراف معياري"],
+  as_filled: ["as filled", "كما قُدِّرت"],
+  higher_half: ["0.5 SD higher", "أعلى بنصف انحراف معياري"],
+  higher_1: ["1 SD higher", "أعلى بانحراف معياري واحد"],
+  own: ["only this group", "هذه المجموعة وحدها"],
+  ref: ["only the group it is compared with", "المجموعة التي تُقارن بها وحدها"],
 };
 
 /** The kind of number in a cell, where the name of its column does not say it. */
@@ -217,6 +236,13 @@ const agreementWord = (kappa: number): Pair =>
 const NOTABLE = 0.5;
 /** More sentences than this about single factors would bury the others. */
 const MOST = 8;
+
+/** Whose filled answers were moved in "what if": everybody's, or those of one side of a comparison of groups. */
+const WHOSE: Record<string, Pair> = {
+  "": ["the missing results", "النتائج الناقصة"],
+  "|own": ["the missing results of this group alone", "النتائج الناقصة لهذه المجموعة وحدها"],
+  "|ref": ["the missing results of the group that it is compared with alone", "النتائج الناقصة للمجموعة التي تُقارن بها وحدها"],
+};
 
 const cell = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[t.columns.findIndex((c) => c.key === col)] ?? null;
 
@@ -411,14 +437,74 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "Method: a mixed (growth) model by REML, in which each person has a start and a change of their own. Degrees of freedom follow Satterthwaite.",
       "الطريقة: نموذج نمو مختلط بطريقة REML، ولكل شخص فيه بداية وتغير خاصان به. درجات الحرية بطريقة ساترثويت (Satterthwaite).",
     );
+    const wrong = { 90: ["ten", "عشرة"], 99: ["a hundred", "مئة"] }[intervalPercent(result)] ?? ["twenty", "عشرين"];
     foot(
-      "A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in twenty may be placed wrongly by chance.",
-      "يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل عشرين خطأً بالصدفة.",
+      `A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in ${wrong[0]} may be placed wrongly by chance.`,
+      `يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل ${wrong[1]} خطأً بالصدفة.`,
     );
     if (byNewRules(result)) foot("The start is the first measurement.", "البداية هي القياس الأول.");
     else foot("The start is time 0.", "البداية هي الوقت 0.");
     const middle = result.notes.filter((x) => x.code === "centred").map((x) => x.detail.names[0]);
     if (middle.length > 0) foot(`The start and the change are for people at the average of: ${list(middle)}.`, `البداية والتغير محسوبان لمن هم عند متوسط: ${list(middle)}.`);
+  }
+
+  /** What each conclusion would be if the people without a result had answered lower or higher than the filled in answers. */
+  function describeWhatIf() {
+    if (result.notes.some((n) => n.code === "result_complete")) {
+      foot("Nobody left the result empty, so there is no question of what it would be if they had answered differently. The gaps are in the factors.", "لم يترك أحد النتيجة فارغة، لذلك لا يوجد هنا سؤال «ماذا لو أجابوا بشكل مختلف». النقص في العوامل.");
+      return;
+    }
+    const [moved, tips, given] = ["missing_shift", "missing_tips", "missing_coefficients"].map(find);
+    if (!moved || !tips) return;
+    say(
+      `What if they had answered differently? ${num("people", cell(moved, 0, "people"))} people left ${outcome} empty. The filled answers suppose that they would have answered like people with the same other answers. So the results were moved, for all of them alike, up to 2 standard deviations lower and higher.`,
+      `ماذا لو كانوا سيجيبون بشكل مختلف؟ عدد من تركوا ${outcome} فارغًا ${num("people", cell(moved, 0, "people"))}. والإجابات المقدَّرة تفترض أن من ترك النتيجة فارغة كان سيجيب مثل شخص له نفس باقي الإجابات. لذلك تم تغيير نتائجهم جميعًا بنفس المقدار، إلى أقل أو أعلى حتى انحرافين معياريين.`,
+    );
+    const turning = tips.rows.flatMap((r) => {
+      if (r.label.key.includes("|")) return [];
+      /** The smallest movement to one side that changes the conclusion: for everyone, for this group alone, or for the one that it is compared with. */
+      const ways = Object.entries(WHOSE).flatMap(([side, whose]) => {
+        const row = tips.rows.findIndex((x) => x.label.key === `${r.label.key}${side}`);
+        return (["low", "high"] as const).flatMap((way) => {
+          const [by, sd] = [cell(tips, row, `turn_${way}`), cell(tips, row, `turn_${way}_sd`)];
+          return by === null || sd === null ? [] : [{ by, sd, lower: way === "low", whose }];
+        });
+      });
+      const first = ways.sort((a, b) => Math.abs(a.sd) - Math.abs(b.sd))[0];
+      const p = cell(given, given?.rows.findIndex((x) => x.label.key === r.label.key) ?? -1, "p") ?? 1;
+      return [{ name: rowName("", r.label), first, clear: p < 0.05 }];
+    });
+    const [change, stay] = [turning.filter((x) => x.first), turning.filter((x) => !x.first)];
+    for (const { name, first, clear } of change.slice(0, MOST)) {
+      const amount = `${size(first.by)} (${ltr(`${Math.abs(first.sd).toFixed(2)} SD`)})`;
+      say(
+        `${quote(name)}: the conclusion is “${clear ? "clear" : "not clear"}” now, and would change if ${first.whose[0]} were ${first.lower ? "lower" : "higher"} than the filled ones by about ${amount}.`,
+        `${quote(name)}: الاستنتاج الآن «${clear ? "واضح" : "غير واضح"}»، ويتغير لو كانت ${first.whose[1]} ${first.lower ? "أقل" : "أعلى"} من المقدَّرة بنحو ${amount}.`,
+      );
+    }
+    if (change.length > MOST) say(...OTHERS);
+    if (stay.length > 0) say(`Within these limits the conclusion stays the same for: ${list(stay.map((x) => x.name))}.`, `وفي هذه الحدود يبقى الاستنتاج كما هو في: ${list(stay.map((x) => x.name))}.`);
+    if (change.length > 0) {
+      warn(
+        "Whether the missing people really differ that much cannot be judged from the file. Say in your thesis why such a difference is likely or not.",
+        "لا يمكن الحكم من الملف هل يختلف الغائبون فعلًا بهذا القدر. اكتب في رسالتك لماذا يكون هذا الاختلاف متوقعًا أو غير متوقع.",
+      );
+    } else {
+      warn(
+        "How much the missing people really differ cannot be judged from the file. Say in your thesis why a difference beyond these limits is likely or not.",
+        "لا يمكن الحكم من الملف كم يختلف الغائبون فعلًا. اكتب في رسالتك لماذا يكون الاختلاف الأكبر من هذه الحدود متوقعًا أو غير متوقع.",
+      );
+    }
+    if (tips.rows.some((x) => x.label.key.endsWith("|own"))) {
+      foot(
+        "For a group, the missing results of this group alone, and of the group that it is compared with alone, were moved too.",
+        "وفي حالة المجموعات تم أيضًا تغيير النتائج الناقصة لهذه المجموعة وحدها، وللمجموعة التي تُقارن بها وحدها.",
+      );
+    }
+    foot(
+      "The question “what if” moves the filled results by a fixed amount and combines the copies again (delta adjustment; van Buuren, 2018). Factors with gaps stay as they were filled.",
+      `سؤال «ماذا لو» يغيّر النتائج المقدَّرة بمقدار ثابت ثم يجمع النسخ من جديد (${ltr("Delta adjustment; van Buuren, 2018")}). أما العوامل الناقصة فتبقى كما قُدِّرت.`,
+    );
   }
 
   if (result.analysis === "missing_answers") {
@@ -456,6 +542,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       if (little < 0.05) say(`The gaps are not completely random (${pText(little)}): people with gaps differ from the rest in their other answers.`, `النقص ليس عشوائيًا تمامًا (${pText(little)}): أصحاب الإجابات الناقصة يختلفون عن الباقين في إجاباتهم الأخرى.`);
       else say(`There is no sufficient evidence that the gaps are other than random (${pText(little)}). This does not prove that they are random.`, `لا توجد أدلة كافية على أن النقص غير عشوائي (${pText(little)}). وهذا لا يثبت أنه عشوائي.`);
     }
+    describeWhatIf();
     say(
       "This is right only if the columns you chose can explain who left a gap. If people hid an answer because of the answer itself, no method can tell from the file.",
       "هذا سليم فقط إذا كانت الأعمدة التي اخترتها تفسر من ترك الإجابة. أما إذا أخفى الناس إجابة بسبب الإجابة نفسها، فلا تكشف ذلك أي طريقة من الملف.",

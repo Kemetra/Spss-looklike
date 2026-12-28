@@ -73,6 +73,9 @@ pub enum CheckSource {
     Spss,
     /// Printed in the user's guide of IBM SPSS Amos.
     Amos,
+    /// Printed by Stata, in the code companion of a textbook (Hernán and Robins). `weighed_again.csv` has three columns
+    /// of the public NHEFS data of the United States, as they stand in the R package `causaldata`.
+    Stata,
     /// Calculated by `scripts/reference_values.py`, which does not use R.
     Python,
     /// Not known beforehand: the person runs the same example in their own SPSS. See `spss_trial.rs`.
@@ -155,6 +158,7 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "shop_choices" => include_bytes!("../../../resources/checks/shop_choices.csv"),
         "drink_pairs" => include_bytes!("../../../resources/checks/drink_pairs.csv"),
         "monthly_visits" => include_bytes!("../../../resources/checks/monthly_visits.csv"),
+        "weighed_again" => include_bytes!("../../../resources/checks/weighed_again.csv"),
         "trial" => TRIAL_PEOPLE.as_bytes(),
         "sample" => sample_questionnaire("en").1,
         _ => return None,

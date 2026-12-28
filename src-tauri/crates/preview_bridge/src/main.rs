@@ -137,6 +137,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         let given = args.get("reading").cloned().unwrap_or_default();
         serde_json::from_value(given).map_err(|e| e.to_string())
     };
+    let run = args["run"].as_str();
     let out: Result<Value, String> = match cmd {
         "list_workspaces" => {
             serde_json::to_value(svc.list_workspaces().map_err(|e| e.to_string())?)
@@ -426,6 +427,29 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
+        "find_study_files" => {
+            let files: Vec<thesis_studio_core::study_pack::Sought> =
+                serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
+                    .map_err(|e| e.to_string())?;
+            let beside = args.get("beside").and_then(Value::as_str).map(Path::new);
+            serde_json::to_value(svc.find_study_files(&files, beside)).map_err(|e| e.to_string())
+        }
+        "save_study_pack" => {
+            let given = |name: &str| args.get(name).cloned().ok_or(format!("Missing {name}"));
+            let files: Vec<thesis_studio_core::study_pack::DataFile> =
+                serde_json::from_value(given("files")?).map_err(|e| e.to_string())?;
+            let about = serde_json::from_value(given("about")?).map_err(|e| e.to_string())?;
+            let (dest, name) = (req_s("destPath")?, req_s("name")?);
+            let doc = given("doc")?;
+            thesis_studio_core::study_pack::save(Path::new(&dest), &name, doc, &files, about)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
+        "open_study_pack" => {
+            let (path, into) = (req_s("path")?, req_s("into")?);
+            let unpacked = thesis_studio_core::study_pack::open(Path::new(&path), Path::new(&into));
+            serde_json::to_value(unpacked.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,
@@ -573,22 +597,36 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .load_plan(serde_json::from_value(args["kind"].clone()).map_err(|e| e.to_string())?)
             .map(|v| v.unwrap_or(Value::Null))
             .map_err(|e| e.to_string()),
+        "stop_analysis" => {
+            svc.stop_analysis(&req_s("run")?);
+            Ok(Value::Null)
+        }
+        "analysis_progress" => {
+            serde_json::to_value(svc.analysis_progress(&req_s("run")?)).map_err(|e| e.to_string())
+        }
         "plan_sample_size" => {
             let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
-            let result = svc.plan_sample_size(&plan).map_err(|e| e.to_string())?;
+            let result = svc
+                .stoppable(run, |s| s.plan_sample_size(&plan))
+                .map_err(|e| e.to_string())?;
             serde_json::to_value(result).map_err(|e| e.to_string())
         }
         "rehearse_study" => {
             let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
-            let result = svc.rehearse_study(&plan).map_err(|e| e.to_string())?;
+            let result = svc
+                .stoppable(run, |s| s.rehearse_study(&plan))
+                .map_err(|e| e.to_string())?;
             serde_json::to_value(result).map_err(|e| e.to_string())
         }
         "run_data_analysis" => {
             let req: DataAnalysisRequest =
                 serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
                     .map_err(|e| e.to_string())?;
-            serde_json::to_value(svc.run_data_analysis(&req).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())
+            serde_json::to_value(
+                svc.stoppable(run, |s| s.run_data_analysis(&req))
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
         }
         "groups_apart" => {
             let req: DataAnalysisRequest =
@@ -604,13 +642,18 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             let req =
                 serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
                     .map_err(|e| e.to_string())?;
-            serde_json::to_value(svc.analyse_published(&req).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())
+            serde_json::to_value(
+                svc.stoppable(run, |s| s.analyse_published(&req))
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
         }
-        "save_dataset" => svc
-            .save_dataset(&req_s("token")?, &req_s("destPath")?)
-            .map(|()| Value::Null)
-            .map_err(|e| e.to_string()),
+        "save_dataset" => {
+            let saved = svc
+                .save_dataset(&req_s("token")?, &req_s("destPath")?)
+                .map_err(|e| e.to_string())?;
+            serde_json::to_value(saved).map_err(|e| e.to_string())
+        }
         "export_reports" => {
             let docs: Vec<SimpleDoc> =
                 serde_json::from_value(args.get("docs").cloned().ok_or("Missing docs")?)

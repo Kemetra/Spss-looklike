@@ -49,6 +49,7 @@ def main():
             shot = lambda name: page.screenshot(path=shots / f"{name}.png", full_page=False)
             top = page.locator(".top-thesis")
             DIGITS, ZERO, STARS, SAMPLES = "الأرقام بعد العلامة", "الصفر قبل العلامة في القيمة الاحتمالية", "نجوم الدلالة", "عدد مرات إعادة السحب"
+            LEVEL = "مستوى فترات الثقة"
             style = lambda: [chosen(DIGITS), chosen(ZERO), chosen(STARS), chosen(SAMPLES)]
             FIRST, MINE = ["3.418", ".032", "بلا نجوم", "5,000"], ["3.42", "0.032", "بنجوم *", "10,000"]
 
@@ -98,8 +99,11 @@ def main():
             # A new analysis begins with what the thesis says. The one that is there stays as it was.
             shell.go(page, "settings")
             press(SAMPLES, "10,000")
+            assert chosen(LEVEL) == "95%"
+            press(LEVEL, "99%")
             shell.pick(page, "mediation")
             expect(page.locator("input[name=da-samples]").nth(1)).to_be_checked()
+            expect(page.locator("#da-level")).to_have_value("99")
 
             # 2. The Word file says the same.
             page.evaluate("(p) => { window.pick.save = p; }", str(word))
@@ -115,7 +119,7 @@ def main():
             page.keyboard.press("Control+s")
             expect(top).to_contain_text("محفوظة")
             assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["numbers"] == {"digits": 2, "zero": True, "stars": True}
-            assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["analyses"] == {"levels": "", "manySamples": True}
+            assert json.loads(thesis.read_text(encoding="utf-8"))["look"]["analyses"] == {"levels": "", "manySamples": True, "level": 99}
             shell.go(page, "settings")
             expect(page.locator("#thesis-settings")).to_contain_text("الماجستير")
             press(STARS, "بلا نجوم")
@@ -165,7 +169,7 @@ def main():
             assert style() == FIRST
             button("افتح ملف إعدادات").click()
             found = page.locator(".settings-found")
-            expect(found.locator("li")).to_have_count(5)
+            expect(found.locator("li")).to_have_count(6)
             found.scroll_into_view_if_needed()
             shot("5-file")
             button("استخدم هذه الإعدادات").click()
@@ -180,6 +184,32 @@ def main():
             for size in ((1024, 680), (1280, 860)):
                 page.set_viewport_size({"width": size[0], "height": size[1]})
                 assert page.evaluate("(() => { const w = document.querySelector('.work-area'); return w.scrollWidth <= w.clientWidth; })()"), size
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), size
+                # The stage that is open stays in sight when the letters or the window change.
+                page.wait_for_timeout(300)
+                assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"), size
+                # And every other stage can be seen without sliding the row.
+                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"), size
+                # The box of Ask or change stays in the window too.
+                page.locator(".rq-top > button").click()
+                box = page.locator(".rq-pop").bounding_box()
+                assert box["x"] >= 0 and box["x"] + box["width"] <= size[0], (size, box)
+                page.keyboard.press("Escape")
+                expect(page.locator(".rq-pop")).to_have_count(0)
+                # The four looks of the tables stand in one row, or two and two.
+                rows = page.evaluate("(() => { const n = {}; for (const e of document.querySelector('.look-choices').children) { const y = Math.round(e.getBoundingClientRect().top); n[y] = (n[y] || 0) + 1; } return Object.values(n); })()")
+                assert rows in ([4], [2, 2]), (size, rows)
+                # English titles are said in the serif made for Latin letters.
+                assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"Source Serif'), size
+                # In the high contrast of Windows the open stage still stands out.
+                page.emulate_media(forced_colors="active")
+                fill = "s => getComputedStyle(document.querySelector(s)).backgroundColor"
+                assert page.evaluate(fill, ".nav-item[aria-current=page]") != page.evaluate(fill, ".nav-item:not([aria-current=page])"), size
+                assert page.evaluate("(() => { const e = document.createElement('i'); e.style.cssText = 'background:Highlight;forced-color-adjust:none'; document.body.append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c === getComputedStyle(document.querySelector('.nav-item[aria-current=page]')).backgroundColor; })()"), size
+                page.emulate_media(forced_colors="none")
+                # Every stage can be reached: the row slides inside itself, and the last entry comes into sight and is pressed.
+                page.locator("[data-menu=settings]").scroll_into_view_if_needed()
+                page.locator("[data-menu=settings]").click()
             shot("6-english")
 
             # 7. Nothing in the top bar lies on something else in a small window.
@@ -188,13 +218,20 @@ def main():
             page.evaluate("(f) => window.dropped('drop', [f])", str(data))
             button("Use this file").click()
             page.locator(".top-save").wait_for()
-            touching = page.evaluate("""() => {
-              const parts = [...document.querySelectorAll('.top-menu, .top-thesis bdi, .top-state, .top-save, .top-file, .find, .top-language')];
+            touches = """() => {
+              const parts = [...document.querySelectorAll('.top-menu, .top-thesis bdi, .top-state, .top-save, .top-file, .find, .top-theme, .top-language')];
               const boxes = parts.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.left - b.left);
-              return boxes.length < 6 || boxes.at(-1).right > innerWidth || boxes.some((r, i) => i > 0 && r.left < boxes[i - 1].right + 4);
-            }""")
+              return boxes.length < 5 || boxes.at(-1).right > innerWidth || boxes[0].left < 0 || boxes.some((r, i) => i > 0 && r.left < boxes[i - 1].right + 4);
+            }"""
             shot("7-top-bar")
-            assert not touching
+            # A saved thesis still says so in the smallest window, to the eye or at least to a screen reader.
+            assert page.locator(".top-state").evaluate("e => getComputedStyle(e).display") != "none"
+            assert not page.evaluate(touches)
+            # A long name of a thesis gives way, in both languages.
+            for _ in range(2):
+                page.evaluate("() => document.querySelectorAll('.top-thesis bdi, .top-file bdi').forEach((e) => { e.textContent = 'رسالة بعنوان طويل جدا عن أثر جودة المحتوى في رضا الطلاب'; })")
+                assert not page.evaluate(touches), page.evaluate("document.documentElement.lang")
+                page.locator("[data-language-switch]").click()
             assert not errors, errors
             print("ok")
     finally:

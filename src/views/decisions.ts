@@ -1,11 +1,12 @@
-import type { Axis, Construct, DataAnalysisRequest, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, Axis, Construct, DataAnalysisRequest, DataAnalysisResult, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_PREPARATION, inOrder, sameContents, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { withMend } from "./mends";
 import { keysOf } from "./repeat";
+import { GUESSES, NEEDS } from "./studyDesign";
 
 /** Something that was decided in another way when a result was calculated. */
 export interface Changed {
-  what: "words" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs";
+  what: "words" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs" | "design";
   name: string;
 }
 
@@ -33,6 +34,14 @@ function byName({ columns, choices, preparation = NO_PREPARATION }: Pick<SavedSe
     axis: ({ items, reversed, min, max, minAnswered }: Axis) => ({ items: items.map(nameOf), reversed: sorted(reversed.map(nameOf)), min, max, minAnswered }),
     people: (rows: boolean) => sorted((preparation.excluded ?? []).flatMap((e): Exclusion[] => (e.type !== "rows" ? [{ ...e, column: nameOf(e.column) }] : rows && e.rows.length > 0 ? [{ ...e, rows: sorted(e.rows) }] : []))),
     pairs: preparation.joined && { ...preparation.joined, unit: nameOf(preparation.joined.unit), role: nameOf(preparation.joined.role) },
+    /** How the answers were collected, where a result of this analysis has something to say about it. */
+    design: (analysis: AnalysisKind, group: string | null) => {
+      const { design, joined } = preparation;
+      if (!design || design.rows === "apart" || (joined && design.rows !== "places")) return null;
+      const { rows, level } = NEEDS[analysis];
+      const isSilent = rows === "own" || (rows === "shared" && group !== null && group === (design.unit && nameOf(design.unit))) || (rows === "counted" && !level && !group && design.rows === "places");
+      return isSilent ? null : { rows: design.rows, unit: design.unit && nameOf(design.unit) };
+    },
   };
 }
 
@@ -91,8 +100,11 @@ export const requestToday = (request: DataAnalysisRequest, axes: AxisToday[]): D
 });
 export const choicesToday = (choices: Choices, axes: AxisToday[]): Choices => ({ ...modelToday(choices, axes), chosen: checkToday(axes) ?? choices.chosen });
 
-/** What was decided in another way since a result was calculated, as far as it touches the result. `now`: the same data as they are prepared today. */
-export function changedSince(made: Made, now: SavedSession): Changed[] {
+/**
+ * What was decided in another way since a result was calculated, as far as it touches the result. `now`: the same data as
+ * they are prepared today. `notes`: what the result says; without them, nobody is told that a guess in it was answered.
+ */
+export function changedSince(made: Made, now: SavedSession, notes: DataAnalysisResult["notes"] = []): Changed[] {
   const [then, today] = [byName(made.work), byName(now)];
   const keys = [...keysOf(made.request, then.preparation)];
   const axes = then.preparation.axes.filter((a) => keys.includes(a.key));
@@ -112,7 +124,12 @@ export function changedSince(made: Made, now: SavedSession): Changed[] {
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });
+  // By its name: the same column can stand in another place of another saving of the file.
+  const { analysis } = made.request;
+  const group = made.request.group && then.nameOf(made.request.group);
   if (text(then.pairs ?? null) !== text(today.pairs ?? null)) found.push({ what: "pairs", name: "" });
+  // The file looked as if its rows go together, and the person has said since that they do not.
+  else if (text(then.design(analysis, group)) !== text(today.design(analysis, group)) || (now.preparation?.design?.rows === "apart" && notes.some((n) => GUESSES.includes(n.code)))) found.push({ what: "design", name: "" });
   return found;
 }
 
@@ -121,7 +138,8 @@ export const isOwnOnly = (changed: Changed[]) => changed.some((c) => c.what === 
 
 /**
  * What words mean, and how an answer is written, is no choice of one analysis: what was mended since counts for every
- * result. Which answers were put together in a group is one, so a result keeps its own groups.
+ * result. Which answers were put together in a group is one, so a result keeps its own groups. How the answers were
+ * collected is a fact about the data too.
  */
 export function withMendsOf(own: Preparation, today: Preparation): Preparation {
   const mends = (today.mends ?? []).filter((m) => !isGroup(m));
@@ -131,5 +149,5 @@ export function withMendsOf(own: Preparation, today: Preparation): Preparation {
   const now = (column: string, answer: string) => mends.reduce((said, m) => (m.type === "same" && m.column === column && m.texts.includes(said) ? m.to : said), answer);
   const groups = (own.mends ?? []).flatMap((m) => (m.type === "same" && isGroup(m) ? [{ ...m, texts: [...new Set(m.texts.map((x) => now(m.column, x)))] }] : []));
   const start = mends.reduce(withMend, { ...own, mends: others });
-  return { ...start, mends: [...(start.mends ?? []), ...groups] };
+  return { ...start, mends: [...(start.mends ?? []), ...groups], design: today.design };
 }

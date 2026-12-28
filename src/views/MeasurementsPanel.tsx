@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
+import { CircleCheck, CircleX, FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
+import { ChangesNote } from "../components/FileNotes";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainMeasuring, measurementsText, type MeasurementsText } from "../i18n/measurements";
@@ -11,7 +12,8 @@ import type { Preparation } from "../types/dataAnalysis";
 import type { Combined, Combining, SharedColumn, Time } from "../types/measurements";
 import { entryFor, isFar, isPrepared, nameOf, type DataEntry } from "./dataShelf";
 import { useDataToday } from "./filesNow";
-import { MOST_TIMES, firstPair, nextName, placeFor, withBy, withTimes } from "./measurements";
+import { MOST_TIMES, firstPair, nextName, placeFor, whoLeft, withBy, withTimes } from "./measurements";
+import { bareName } from "./studyMove";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import "../styles/measurements.css";
@@ -166,9 +168,14 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
   const byHand = Boolean(into && open && open.sha256 !== into.sha256);
   const save = async () => {
     if (!found) return;
-    const place = into && !byHand && into.path.toLowerCase().endsWith(`.${found.extension}`) ? into.path : await pickSaveFileDialog(t.saveTitle, placeFor(how, found.extension), found.extension, found.extension === "sav" ? "SPSS" : "Excel");
+    const { extension } = found;
+    const again = into && into.path.toLowerCase().endsWith(`.${extension}`) ? into.path : null;
+    // A file that stayed on another computer has only its name here.
+    const hasFolder = again !== null && again !== bareName(again);
+    const first = again !== null && !hasFolder ? placeFor(how, extension).replace(/[^\\/]+$/, () => again) : placeFor(how, extension);
+    const place = hasFolder && !byHand ? again : await pickSaveFileDialog(t.saveTitle, first, extension, extension === "sav" ? "SPSS" : "Excel");
     if (!place) return;
-    const done = await combine(how, place, found.times.map((f) => f.sha256), (data, made) => firstPair(data, made.columns, names));
+    const done = await combine(how, place, found.times.map((f) => f.sha256), (data, made) => ({ pair: firstPair(data, made.columns, names), left: how.keepApart ? whoLeft(data, made, names) : null }));
     // One of the files may have changed, and the numbers on the page are from before that.
     if (!done) setAgain((n) => n + 1);
   };
@@ -207,6 +214,7 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
                   <X size={14} aria-hidden="true" />
                 </button>
               )}
+              <ChangesNote quiet changes={facts?.[i].changes} />
             </li>
           ))}
         </ol>
@@ -340,7 +348,10 @@ const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: 
     <div className="stack ms-part">
       <h3>{t.found}</h3>
       <ul className="ms-counts">
-        <li className={found.matched > 0 ? "is-ok" : "is-bad"}>{t.matched(found.matched)}</li>
+        <li className={found.matched > 0 ? "is-ok" : "is-bad"}>
+          {found.matched > 0 ? <CircleCheck size={15} aria-hidden="true" /> : <CircleX size={15} aria-hidden="true" />}
+          {t.matched(found.matched)}
+        </li>
         {facts.map((f, i) => f.missing > 0 && <li key={i}>{t.missing(iso(names[i]), f.missing)}</li>)}
         {nameless > 0 && <li>{t.namelessAll(nameless)}</li>}
       </ul>

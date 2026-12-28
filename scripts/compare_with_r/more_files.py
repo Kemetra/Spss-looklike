@@ -1,9 +1,10 @@
 """Made-up files of other shapes, for the analyses that cannot read a questionnaire of one row for each person."""
-import csv, re
+import csv, hashlib, re
+from statistics import NormalDist
 
 import numpy as np
 
-KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "made")
+KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "order", "title", "again", "made")
 EACH = 8
 FILES = [f"{kind}{i}" for kind in KINDS for i in range(1, EACH + 1)]
 # Half of the files have gaps.
@@ -114,6 +115,50 @@ def make_offer(r, i):
     return ["person", "question", "price", "speed", "seal", "chosen"], rows
 
 
+# The same offers as a questionnaire asks them: one column for each question, whose title says what the options were. The
+# options stand in the same places for everybody. The first one shows the first answer of every part.
+def make_title(r, i):
+    n, k, asked = [15, 30, 45, 60, 80, 120, 160, 200][i - 1], 2 + i % 2, 5 + i % 4
+    price, speed, place = [0, -.5, -1.2], [.6, 0], [.3, 0, -.2]
+    titles, seen = [], []
+    for q in range(asked):
+        shown = [(0, 0)] if q == 0 else []
+        while len(shown) < k:
+            one = (int(r.integers(3)), int(r.integers(2)))
+            if one not in shown: shown.append(one)
+        seen.append(shown)
+        said = [f"{'ABC'[o]}: price = {(a + 1) * 10} coins; speed = {['fast', 'slow'][b]}" for o, (a, b) in enumerate(shown)]
+        titles.append(" | ".join(said + ([f"{'ABCD'[k]}: none of these"] if i % 2 == 0 else [])))
+    rows = []
+    for p in range(n):
+        own = r.normal(size=3) * .4
+        rows.append([])
+        for shown in seen:
+            worth = [price[a] * (1 + own[0]) + speed[b] * (1 + own[1]) + place[o] + r.gumbel() for o, (a, b) in enumerate(shown)]
+            if i % 2 == 0: worth.append(-.8 + own[2] + r.gumbel())
+            rows[-1].append("ABCD"[int(np.argmax(worth))])
+    # One person always takes what stands first.
+    rows[1] = ["A"] * asked
+    return titles, gaps(r, rows, .06 * (i % 3 == 0))
+
+
+# The same question before and after a course, and what each person wrote about it. Some wrote about several things, some
+# about none of them, and one of the remarks was not read.
+SAID = ("late", "costly", "friendly")
+REMARKS = {"it was fine": [], "the bus came late": [0], "it was costly": [1], "friendly people": [2], "late and costly": [0, 1], "late, but friendly people": [0, 2], "late, costly, friendly": [0, 1, 2]}
+UNREAD = "I will write more"
+
+
+def make_again(r, i):
+    n = [8, 15, 30, 50, 80, 140, 220, 300][i - 1]
+    before = r.random(n) < [.5, .3, .6, .2][i % 4]
+    # The more people, the more of them change their answer: few and many changes are tested in another way.
+    after = np.where(r.random(n) < .35, r.random(n) < .75, before)
+    before[:2], after[:2] = [True, False], [False, True]
+    rows = [["yes" if b else "no", "yes" if a else "no", UNREAD if p == 3 else list(REMARKS)[int(r.integers(len(REMARKS)))]] for p, (b, a) in enumerate(zip(before, after))]
+    return ["before", "after", "remark"], rows[:4] + gaps(r, rows[4:], .08 * (i % 2 == 0))
+
+
 def make_period(r, i):
     n, phi = [16, 24, 30, 48, 60, 72, 100, 160][i - 1], [0, .3, .6, -.4, .5, .2, .7, .4][i - 1]
     at, e, rows = int(n * .55), 0.0, []
@@ -147,6 +192,32 @@ def make_couple(r, i):
     return ["branch", "role", "trust", "care", "amount"], gaps(r, rows, .06 * (i % 2 == 0), 2)
 
 
+# How many answers the questions of each axis have, and how strongly people lean to one end of them.
+STEPS = [(5, 3, 2), (4, 4, 5), (7, 5, 3), (2, 2, 2), (3, 5, 4), (6, 7, 10), (5, 5, 5), (5, 2, 7)]
+
+
+# Three axes whose answers are an order: a leads to b, and both lead to c. The first questions of a and b share something more.
+def make_order(r, i):
+    n, lean = [220, 150, 300, 260, 420, 500, 900, 120][i - 1], [1.6, 0, 3, .8, 1.6, 0, 3, 1.6][i - 1]
+    a = r.normal(size=n); b = .5 * a + r.normal(size=n) * .75 ** .5; c = .2 * a + .4 * b + r.normal(size=n) * .7
+    more, columns = r.normal(size=n), {}
+    for axis, view, steps, each in zip("abc", (a, b, c / c.std()), STEPS[i - 1], (4, 4, 3)):
+        # Where a feeling turns into the next answer: with a lean of 0 every answer is chosen equally often.
+        chosen = np.arange(steps, 0, -1.) ** lean; ends = np.cumsum(chosen / chosen.sum())[:-1]
+        for q in range(each):
+            strong = (.8, .7, .6, .75)[q]
+            shared = .35 * more if q == 0 and axis in "ab" else 0
+            felt = strong * view + shared + r.normal(size=n) * (1 - strong**2 - .35**2 * (q == 0 and axis in "ab")) ** .5
+            # The cut points stand where they would for all people, not only for those of this file.
+            x = 1 + np.searchsorted([NormalDist().inv_cdf(float(e)) for e in ends], felt)
+            columns[f"{axis}{q + 1}"] = x
+    # A question that says the opposite, which is the first of its axis in some files; and an answer that nobody chose.
+    if i % 4 == 1: columns["a1" if i == 5 else "b4"] = STEPS[i - 1][0 if i == 5 else 1] + 1 - columns["a1" if i == 5 else "b4"]
+    if i == 3: columns["a2"] = np.where(columns["a2"] == 3, 4, columns["a2"])
+    rows = [[int(x) for x in row] for row in zip(*columns.values())]
+    return list(columns), gaps(r, rows, .02 * (i % 2 == 0))
+
+
 # One axis (h) that is made of others (a, b, c, d), what leads to it (x) and what it leads to (y).
 def parts_of(i):
     return "abcd"[:[3, 3, 4, 2, 3, 4, 2, 3][i - 1]]
@@ -158,7 +229,7 @@ def make_made(r, i):
     h = .5 * x + r.normal(size=n) * .87
     y = .6 * h + r.normal(size=n) * .8
     names, columns = [], []
-    for name, axis, share, items in [("x", x, 1, 2 + i % 2), *((p, h, .85 - .08 * k, 3 + (i + k) % 2) for k, p in enumerate(parts)), ("y", y, 1, 3)]:
+    for name, axis, share, items in [*((p, h, .85 - .08 * k, 3 + (i + k) % 2) for k, p in enumerate(parts)), ("x", x, 1, 2 + i % 2), ("y", y, 1, 3)]:
         own = share * axis + np.sqrt(1 - share ** 2) * r.normal(size=n)
         for q in range(items):
             load = .85 - .07 * q
@@ -167,20 +238,13 @@ def make_made(r, i):
     return names, gaps(r, [list(row) for row in zip(*columns)], .01 * (i % 2 == 0))
 
 
-def made_model(i, names, outside, makes_up=False):
-    """The axes in the order of the form; the one that is made of others has no items."""
-    items = lambda axis: ["@" + n for n in names if n[0] == axis]
-    parts = parts_of(i)
-    axes = [dict(name=p.upper(), items=items(p)) for p in parts] + [dict(name="H", items=[], parts=list(range(len(parts))), formative=makes_up)]
-    if not outside: return dict(constructs=axes, paths=[])
-    k = len(parts)
-    return dict(constructs=axes + [dict(name="X", items=items("x")), dict(name="Y", items=items("y"))], paths=[[k + 1, k], [k, k + 2]] + ([[k + 1, k + 2]] if i % 2 else []))
-
-
 def preparation(name):
     """What is done to the file before the analyses, or None."""
     kind, i = kind_of(name)
     if kind == "couple": return dict(excluded=[], missing=[], codings=[], themes=[], axes=[], joined=dict(unit="V1", role="V2", first="head", second="deputy"))
+    if kind == "again":
+        read = {hashlib.sha256(text.encode()).hexdigest()[:12]: [a + 1 for a in about] for text, about in REMARKS.items()}
+        return dict(excluded=[], missing=[], codings=[], axes=[], themes=[dict(column="V3", codes=[dict(id=a + 1, name=name) for a, name in enumerate(SAID)], answers=read)])
     if kind != "scale": return None
     top = 3 if i % 3 == 0 else 5
     columns = [f"V{j}" for j in range(1, 13)]
@@ -203,13 +267,24 @@ def cases(name, code, names):
         return dict(pair=("preferences", dict(variables=V, more=dict(task="pairs"))))
     if kind == "offer":
         return dict(offer=("choices", dict(outcome="@chosen", event=code("chosen", "yes"), group="@person", categories=["@person", "@question"], variables=V[2:5], further=dict(others=["@question"]), more=dict(task="rows"))))
+    if kind == "again":
+        return dict(twoq=("association", dict(outcome="@before", group="@after", paired=True)), said=("descriptives", dict(variables=["T3x1", "T3x2", "T3x3"])))
+    if kind == "title":
+        return dict(offer=("choices", dict(variables=V, more=dict(task="titles"))))
+    if kind == "order":
+        axes = [dict(name=a.upper(), items=[v for v in V if v[1] == a]) for a in "abc"]
+        return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),
+            wlsa=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2], [1, 2]], errors=[["@a1", "@b1"]]), details=dict(ordered=True, level=90))),
+            wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))),
+            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))))
     if kind == "made":
-        # Two parts and nothing else is a question without an answer.
-        alone = {} if len(parts_of(i)) == 2 else dict(made=("sem", dict(structure=made_model(i, names, False))))
-        # PLS-SEM: H as what its parts have in common, and in every second file as what they make up.
-        ways = dict(alone, madeway=("sem", dict(structure=made_model(i, names, True))), madepls=("pls", dict(structure=made_model(i, names, True))))
-        if i % 2 == 0: ways["madeplsf"] = ("pls", dict(structure=made_model(i, names, True, True)))
-        return ways
+        # H stands behind its parts and has no items. Two parts and nothing else is a question without an answer.
+        parts = parts_of(i); k = len(parts)
+        axes = [dict(name=p.upper(), items=[v for v in V if v[1] == p]) for p in parts] + [dict(name="H", items=[], parts=list(range(k)))]
+        around = [dict(name=p.upper(), items=[v for v in V if v[1] == p]) for p in "xy"]
+        whole = ("sem", dict(structure=dict(constructs=axes + around, paths=[[k + 1, k], [k, k + 2]] + [[k + 1, k + 2]] * (i % 2))))
+        alone = {} if k == 2 else dict(cfah=("sem", dict(structure=dict(constructs=axes, paths=[]))))
+        return alone | dict(cfahw=whole) | (dict(cfahwb=whole) if i == 3 else {})
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))

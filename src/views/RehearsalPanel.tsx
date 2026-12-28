@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Plus, X } from "lucide-react";
+import { Columns2, Play, Plus, X } from "lucide-react";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
-import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
-import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, followsFrom, newAxis, readRehearsal, rehearsalReport, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
+import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, explainRehearsal, followsFrom, newAxis, readRehearsal, rehearsalReport, twoDesigns, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
 import { NameOption } from "../components/Mixed";
+import { DesignColumns } from "./DesignColumns";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial<T>): T[] => list.map((x) => (x.id === id ? { ...x, ...patch } : x));
 
@@ -15,7 +16,7 @@ const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial
 export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].rehearsal;
-  const { study, setStudy, rehearsed, rehearse, busy, failed, library } = planning;
+  const { study, setStudy, rehearsed, rehearse, busy, stop, stopped, failed, library } = planning;
   const [tried, setTried] = useState(false);
   const report = useMemo(() => (rehearsed ? rehearsalReport(rehearsed.study, rehearsed.tested, rehearsed.result, locale) : null), [rehearsed, locale]);
   // The result opens below the form, so it comes into view; an old one does not when the tab opens again.
@@ -293,20 +294,33 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
         )}
       </section>
 
-      <section className="sheet stack">
-        <label className="row-wrap">
-          <span className="sheet-title">{t.people}</span>
-          <input className="input pl-number" inputMode="numeric" dir="ltr" value={study.people} onChange={(e) => change({ people: e.target.value })} />
-        </label>
+      <section className="sheet stack" aria-label={study.designs && t.designs.title}>
+        {study.designs ? (
+          <DesignColumns study={study} designs={study.designs} onChange={change} />
+        ) : (
+          <>
+            <label className="row-wrap">
+              <span className="sheet-title">{t.people}</span>
+              <input className="input pl-number" inputMode="numeric" dir="ltr" value={study.people} onChange={(e) => change({ people: e.target.value })} />
+            </label>
+            <div className="row-wrap">
+              <button type="button" className="btn btn-sm" onClick={() => change({ designs: twoDesigns(study.people) })}>
+                <Columns2 size={15} aria-hidden="true" />
+                {t.designs.compare}
+              </button>
+              <span className="sheet-meta">{t.designs.compareHint}</span>
+            </div>
+          </>
+        )}
         {tried && problem && (
           <p className="callout callout-warn" role="alert">
             {t.problems[problem.code]}
-            {problem.name ? ` ${problem.name}` : ""}
+            {problem.design !== undefined ? ` ${t.designs.name(problem.design)}` : problem.name ? ` ${problem.name}` : ""}
           </p>
         )}
         {failed?.on === "rehearsal" && (
           <p className="callout callout-err" role="alert">
-            {explainError(failed.error, locale)}
+            {explainRehearsal(failed.error, locale)}
           </p>
         )}
         <div className="row-wrap">
@@ -323,6 +337,8 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
             {busy === "rehearsal" ? t.running : rehearsed && !stale ? t.again : t.run}
           </button>
         </div>
+        {busy === "rehearsal" && <StopCalculation onStop={stop} />}
+        {stopped === "rehearsal" && <StoppedNote />}
       </section>
 
       {report && (

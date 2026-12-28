@@ -240,6 +240,36 @@ describe("PLS-SEM report", () => {
     expect(words(0.95, 0.72)).not.toContain("are different from one another: every");
   });
 
+  it("says why a limit of the fit in samples is missing", () => {
+    const words = (high: number | null, locale: "ar" | "en") => {
+      const fit = table("pls_fit_boot", "d_g", ["b", "boot_mean", "high_95"], [cells("saturated", [], [1.0, 1.4, high as number])]);
+      return buildReport({ ...pls(0.8, 0.5), printout: [fit] }, locale, true).printout!.notes.join(" ");
+    };
+    expect(words(null, "en")).toContain("an average or a limit that rests on these samples is left out");
+    expect(words(null, "ar")).toContain("لا نهاية لقيمة d_G");
+    expect(words(2.1, "en")).not.toContain("is left out");
+  });
+
+  it("lets HTMT2 speak where it says something else than HTMT", () => {
+    const none = null as unknown as number;
+    const report = (first: number, second: number | null, high: number | null) => {
+      const base = pls(0.8, first);
+      const more = table("htmt2", null, ["htmt2", "boot_low", "boot_high"], [cells("L2|L3", ["M", "Y"], [second ?? none, 0.4, high ?? none])]);
+      return buildReport({ ...base, tables: [...base.tables, more] }, "en");
+    };
+    const words = (...of: Parameters<typeof report>) => report(...of).paragraphs.join("\n");
+    expect(words(0.5, 0.52, 0.7)).toContain("every HTMT and HTMT2 is at most 0.90");
+    expect(words(0.88, 0.93, 0.97)).toContain("is above 0.90 for: “M” and “Y”.");
+    expect(words(0.88, 0.89, 0.97)).toContain("The interval of HTMT2 goes above 0.90 for: “M” and “Y”.");
+    for (const second of [0.93, 0.89]) expect(words(0.88, second, 0.97)).not.toContain("are different from one another: every");
+    // Said once for a pair that HTMT names already.
+    expect(words(0.95, 0.96, 0.99)).not.toContain("HTMT2");
+    // A pair without the number did not pass it, and the page says why it is missing.
+    expect(words(0.5, null, null)).toContain("every HTMT is at most 0.90");
+    expect(report(0.5, null, null).footnotes.join(" ")).toContain("HTMT2 is missing where");
+    expect(report(0.5, 0.52, 0.7).footnotes.join(" ")).not.toContain("HTMT2 is missing where");
+  });
+
   it("reads the measures first, then only the relationships with enough evidence", () => {
     const report = buildReport(pls(0.8, 0.5), "en");
     const text = report.paragraphs.join("\n");

@@ -136,17 +136,19 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.cs-list > li {
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .cs-common {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   column-gap: var(--sp-8);
+}
+
+/* Beside each other, every command has its own name on a line below. */
+.cs-common .cs-command {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 
 .cs-saved {
@@ -163,8 +165,9 @@
   align-items: baseline;
   width: 100%;
   min-height: 44px;
-  padding: var(--sp-2) var(--sp-1);
+  padding: var(--sp-2) 10px;
   border: 0;
+  border-radius: var(--r-md);
   background: none;
   color: var(--text-primary);
   font: inherit;
@@ -193,7 +196,6 @@
   gap: var(--sp-2);
   align-items: flex-start;
   padding-bottom: var(--sp-4);
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .cs-field > .select,
@@ -260,4 +262,59 @@
 
 .cs-flip {
   transform: scaleX(-1);
+}
+
+/* A method that the person added: what stands behind it, and its example with a known answer. */
+.cs-method {
+  display: block;
+}
+
+.cs-method p {
+  margin: 0;
+}
+
+.cs-method p + p {
+  margin-top: var(--sp-1);
+}
+
+.cs-doubt {
+  font-weight: 600;
+}
+
+/* Code that nobody on this computer has read yet: all of it can be seen before it may run. */
+.cs-strange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Nothing of it may stand outside the page, neither to the side nor below. */
+.cs-strange .rs-output {
+  max-height: none;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cs-own .textarea {
+  max-width: 80ch;
+}
+
+.cs-own .textarea.mono {
+  font-family: var(--font-mono);
+}
+
+.cs-expected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-bottom: var(--sp-2);
+}
+
+.cs-expected .select {
+  width: min(100%, 46ch);
+}
+
+.cs-expected .input {
+  width: 12ch;
 }

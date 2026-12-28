@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from data_analysis import ROOT, SHOTS, wait
 
-BRIDGE, UI = 14497, 14498
+BRIDGE, UI = 14901, 14902
 
 
 def main():
@@ -124,7 +124,7 @@ def main():
             button("احفظ هذه الشاشة").click()
             page.get_by_label("اسم الشاشة").fill("ثبات المقياس الأول")
             button("احفظ").click()
-            page.get_by_text("حُفظت في شاشاتك.").wait_for()
+            page.get_by_text("حُفظت مع هذه الرسالة وفي شاشاتك على هذا الجهاز.").wait_for()
             page.reload()
             nav("التحليل")
             button("أكمل من حيث توقفت").click()

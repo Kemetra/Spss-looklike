@@ -21,7 +21,7 @@ import shell
 from comments_studies import DIALOGS
 from data_analysis import ROOT, SHOTS, wait
 
-BRIDGE, UI = 14711, 14712
+BRIDGE, UI = 14929, 14930
 AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"]
 CLIMATE = ["أجواء المدرسة تشجع على العمل", "تتعامل الإدارة معي باحترام", "تُحل الخلافات في المدرسة بالحوار", "أشارك في قرارات المدرسة"]
 COMMITMENT = ["أشعر أنني جزء من مدرستي", "أفخر بعملي في هذه المدرسة", "تهمني سمعة المدرسة"]
@@ -237,7 +237,8 @@ def main():
             number.click()
             expect(number).to_have_attribute("aria-pressed", "true")
             expect(trace.get_by_role("heading")).to_contain_text(text)
-            expect(trace.locator("li")).to_have_count(4)
+            expect(trace.locator("li")).to_have_count(5)
+            expect(trace).to_contain_text("خطة التحليل: كما في الخطة")
             shot("6-trace")
             button("احفظ الفصل في Word").click()
             page.get_by_text("تم الحفظ").wait_for()

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
+import { saveTheme } from "../theme";
 import { AppShell, menuOf } from "./AppShell";
 import { FindBox } from "./FindBox";
 
@@ -18,26 +19,53 @@ describe("the menu", () => {
   ] as const)("shows %s (analysing: %s) under %s", (section, analysing, menu) => expect(menuOf(section, analysing)).toBe(menu));
 });
 
-describe("the folded menu", () => {
-  const shell = () =>
+describe("the frame", () => {
+  const shell = (rAvailable: boolean | null = true) =>
     render(
       <I18nProvider initialLocale="ar">
-        <AppShell activeSection="home" analysing={false} onOpenMenu={vi.fn()} file={null} results={2} find={null} onSelectSection={vi.fn()} onNavigate={vi.fn()} focusTarget={null} workspaces={[]} overview={null} onSelectWorkspace={vi.fn()} activeRun={null} rAvailable onOpenMonitor={vi.fn()}>
+        <AppShell activeSection="home" analysing={false} onOpenMenu={vi.fn()} file={null} results={2} find={null} onSelectSection={vi.fn()} onNavigate={vi.fn()} focusTarget={null} workspaces={[]} overview={null} onSelectWorkspace={vi.fn()} activeRun={null} rAvailable={rAvailable} onOpenMonitor={vi.fn()}>
           <h1>صفحة</h1>
         </AppShell>
       </I18nProvider>,
     );
+  afterEach(() => saveTheme("light"));
 
-  it("keeps the names for a screen reader, shows them on pointing, and is remembered", () => {
-    const { unmount } = shell();
-    const fold = screen.getByRole("button", { name: "أسماء القائمة" });
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(fold);
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByRole("button", { name: "بياناتي" }).title).toBe("بياناتي");
-    unmount();
+  it("shows every stage by its name, and which one is open", () => {
     shell();
-    expect(screen.getByRole("button", { name: "أسماء القائمة" }).getAttribute("aria-expanded")).toBe("false");
+    for (const name of ["البداية", "بياناتي", "التحليل", "الرسالة", "الإعدادات"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "البداية" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("button", { name: "أسماء القائمة" })).toBeNull();
+  });
+
+  it("says on which side of the row there are more stages than can be seen", () => {
+    const { container } = shell();
+    const row = container.querySelector<HTMLElement>(".nav-list")!;
+    const slide = (to: number) => {
+      Object.defineProperties(row, { scrollWidth: { value: 900, configurable: true }, clientWidth: { value: 600, configurable: true }, scrollLeft: { value: to, configurable: true } });
+      fireEvent.scroll(row);
+      return ["data-before", "data-after"].filter((side) => row.hasAttribute(side));
+    };
+    // In Arabic the row slides to numbers below zero.
+    expect(slide(0)).toEqual(["data-after"]);
+    expect(slide(-120)).toEqual(["data-before", "data-after"]);
+    expect(slide(-300)).toEqual(["data-before"]);
+  });
+
+  it("speaks of R only while it is missing", () => {
+    const { unmount } = shell(true);
+    expect(screen.queryByRole("status")).toBeNull();
+    unmount();
+    shell(false);
+    expect(within(screen.getByRole("status")).getByRole("button", { name: "إعداد R" })).toBeTruthy();
+  });
+
+  it("changes the theme with one press, and follows a change made elsewhere", () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "الشكل الداكن" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByRole("button", { name: "الشكل الفاتح" })).toBeTruthy();
+    act(() => saveTheme("light"));
+    expect(screen.getByRole("button", { name: "الشكل الداكن" })).toBeTruthy();
   });
 });
 
@@ -76,6 +104,19 @@ describe("the box that finds everything", () => {
     fireEvent.change(box, { target: { value: "الاعدادات" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(page.open).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the keyboard to a dialog that holds the page, and not to a box that leaves it free", () => {
+    const { box } = setup();
+    const pressed = (role: string, modal: boolean) => {
+      box.blur();
+      const shown = document.body.appendChild(Object.assign(document.createElement("div"), { role }));
+      if (modal) shown.setAttribute("aria-modal", "true");
+      fireEvent.keyDown(window, { code: "KeyK", ctrlKey: true });
+      shown.remove();
+      return document.activeElement === box;
+    };
+    expect([pressed("dialog", true), pressed("dialog", false)]).toEqual([false, true]);
   });
 
   it("says when there is nothing", () => {

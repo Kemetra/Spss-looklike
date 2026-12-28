@@ -4,6 +4,7 @@ import { api, pickSaveFileDialog, pickScriptDialog } from "../api/client";
 import { CommandScreens } from "../components/CommandScreens";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { RCodeEditor, type RCodeEditorHandle } from "../components/RCodeEditor";
 import { RJobProgress } from "../components/RJobProgress";
@@ -13,6 +14,7 @@ import { useI18n } from "../i18n";
 import { STARTERS, explainScriptError, scriptText } from "../i18n/scripts";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptSession } from "./useScripts";
+import "../styles/blocks.css";
 import "../styles/data-analysis.css";
 import "../styles/scripts.css";
 import { isolated } from "../i18n/direction";
@@ -95,12 +97,7 @@ export const ScriptsView: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+      <PageHeader title={t.title} subtitle={t.subtitle} />
 
       <PageTabs
         label={t.title}
@@ -112,7 +109,7 @@ export const ScriptsView: React.FC<{
         current={tab}
         onSelect={setTab}
       >
-        <div className="stack">
+        <div className="stack blocks">
           {error !== null && (
             <p className="callout callout-err" role="alert">
               {explainScriptError(error, locale)}
@@ -184,7 +181,7 @@ export const ScriptsView: React.FC<{
               <div ref={output}>
               {running && <RJobProgress job={job} />}
 
-              {shown && !running && (shown.code !== session.commands.ranCode || shown.code === code) && (
+              {shown && !running && !shown.isCase && (shown.code !== session.commands.ranCode || shown.code === code) && (
                 <ScriptOutput
                   onShowOutputs={onShowOutputs}
                   key={shown.jobId}

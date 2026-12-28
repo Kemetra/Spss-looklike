@@ -1,0 +1,21 @@
+name: The pages and a browser
+description: Node, the built pages, and the browser of Playwright; after the action "app"
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+
+    - name: Install the frontend, build the pages and get the browser
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm build
+        python -m playwright install --with-deps chromium

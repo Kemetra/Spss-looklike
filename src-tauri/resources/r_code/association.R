@@ -33,8 +33,11 @@ if (length(counts) > 4) {
   result("residuals", "<<أي الخانات تختلف عن المتوقع (بعيد عن 0)|Which cells differ from what is expected (far from 0)>>",
     unclass(suppressWarnings(chisq.test(counts))$stdres))
 }
+#use cramer_v_ci
+most <- n * (min(dim(counts)) - 1)
+v_ci <- cramer_v_ci(chi2, df, most)
 result("effect_size", "<<قوة العلاقة|Strength of the relationship>>",
-  data.frame(value = sqrt(chi2 / (n * (min(dim(counts)) - 1))), row.names = "Cramer's V"))
+  data.frame(value = sqrt(chi2 / most), ci_low = v_ci[[1]], ci_high = v_ci[[2]], row.names = "Cramer's V"))
 
 if (length(counts) == 4) {
   # <<الفرق بين النسبتين وحدوده بطريقة Newcombe|The difference between the two shares, with Newcombe's interval>>

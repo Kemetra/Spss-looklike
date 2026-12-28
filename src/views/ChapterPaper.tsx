@@ -11,6 +11,7 @@ import { fileNowText } from "../i18n/fileNow";
 import { isLinked, type Chapter } from "./chapter";
 import { BEFORE, placesOf } from "./chapterEntries";
 import { chapterReport, type useChapterFile } from "./chapterFile";
+import { usePlansNow } from "./plansNow";
 import { useDataToday } from "./filesNow";
 import type { OutputItem } from "./outputs";
 import { blocksOnPaper } from "./paper";
@@ -27,23 +28,26 @@ export const ChapterPaper: React.FC<{
   /** "Hypothesis 2", in the language of the screen. */
   nameOf: (id: string) => string;
   onPart: (id: string) => void;
-}> = ({ chapter, items, file: { files, save, saving, saved }, part, nameOf, onPart }) => {
+  /** Results wait to be linked, which comes before saving. */
+  later: boolean;
+}> = ({ chapter, items, file: { files, save, saving, saved }, part, nameOf, onPart, later }) => {
   const { locale } = useI18n();
   const t = chapterText[locale];
   const look = useLook();
+  const { standing } = usePlansNow();
   const { unfold } = useFocus();
   // The page may follow a little later, so that typing never waits for it.
   const [own, results] = [useDeferredValue(chapter), useDeferredValue(items)];
   const { shown, words } = files;
   const said = useMemo(() => itemsIn(results, words, shown), [results, words, shown]);
   const { report, parts } = useMemo(() => {
-    const made = chapterReport(own, results, words, look, shown, said);
+    const made = chapterReport(own, results, words, look, shown, standing, said);
     const blocks = made.blocks ?? [];
     return {
       report: blocksOnPaper(made, shown),
       parts: placesOf(blocks, own.hypotheses.map((h) => h.id), documentText(shown, own.feminine)),
     };
-  }, [own, results, words, look, shown, said]);
+  }, [own, results, words, look, shown, standing, said]);
   const open = (id: string) => {
     unfold();
     onPart(id);
@@ -61,6 +65,7 @@ export const ChapterPaper: React.FC<{
         saving={saving && t.saving}
         saved={saved}
         hint={t.inWord}
+        later={later}
       />
       {untested > 0 && <p className="sheet-meta cw-note">{t.untested(untested)}</p>}
       {old.length > 0 && (

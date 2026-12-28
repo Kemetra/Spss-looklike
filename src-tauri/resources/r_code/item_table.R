@@ -1,8 +1,8 @@
 #use on_paper
-# <<مستوى الموافقة: فترات متساوية، بعدد المستويات المطلوب أو بعدد الإجابات إذا كانت 3 أو 5|Level of agreement: bands of equal width, as many as asked for, or else as the answers when there are 3 or 5>>
+# <<مستوى الموافقة: فترات متساوية، بعدد المستويات المطلوب أو بعدد الإجابات إذا كانت من 3 إلى 7|Level of agreement: bands of equal width, as many as asked for, or else as the answers when there are 3 to 7>>
 level_of <- function(m, low, high) {
   k <- if (is.na(levels_wanted)) high - low + 1 else levels_wanted
-  if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
+  if (!k %in% 3:7) return(rep(NA_real_, length(m)))
   edges <- on_paper(low + seq_len(k - 1) * (high - low) / k)
   sapply(on_paper(m), function(v) 1 + sum(v > edges))
 }

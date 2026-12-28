@@ -1,0 +1,143 @@
+/* Two areas, told apart by tone alone: the page holds the claim, the ground holds what belongs to it. No line divides them. */
+.work-area {
+  background: var(--surface-canvas);
+}
+
+/* The head of a page stands on the page tone, across the whole width. */
+#page-tabpanel > * > .page-header:first-child,
+.main-content > * > .page-header:first-child,
+.main-content > .page-header {
+  margin-bottom: var(--sp-6);
+  padding-bottom: 24px;
+  background: var(--surface-paper);
+  box-shadow: 0 0 0 100vmax var(--surface-paper);
+  clip-path: inset(-100vmax -100vmax 0);
+}
+
+/* A notice before the head of a page stands on the same tone, and the tone must not cover it. It counts for nothing
+   (:where), so a notice that stays in view and a dialog over the whole window keep their own place. */
+:where(:is(.main-content, .main-content > *) > :has(~ .page-header), .main-content > :has(~ * > .page-header:first-child)) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Where the tabs stand above the head, as in a study, they are part of it. */
+.main-content > .stack > :has(+ #page-tabpanel > * > .page-header:first-child) {
+  position: relative;
+  z-index: 1;
+}
+
+.main-content .page-header .page-title {
+  font-family: var(--font-say);
+  font-size: calc(2rem * var(--say-scale));
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.main-content {
+  padding-inline: 56px;
+}
+
+.main-content > * {
+  max-width: 1328px;
+}
+
+@media (max-width: 1024px) {
+  .main-content {
+    padding-inline: 24px;
+  }
+}
+
+/* Panels beside a page are a tone, not a box. */
+.sidepanel,
+.cat-guide,
+.xp-inspector,
+.publish-desk {
+  background: var(--surface-subtle);
+}
+
+/* Blocks on the ground. */
+.gate-item,
+.ms-part,
+.look-choice,
+.disclosure {
+  background: var(--surface-paper);
+  border-radius: var(--r-md);
+}
+
+/* Buttons are flat. */
+.btn,
+.btn:hover:not(:disabled),
+.btn:disabled,
+.btn-primary,
+.btn-danger {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn {
+  font-weight: 600;
+}
+
+/* Switches of a view and tabs of a page. */
+.page-tabs,
+.tabs,
+.page-tab,
+.tab-btn {
+  border-radius: var(--r-md);
+}
+
+.page-tab[aria-selected="true"],
+.tab-btn[aria-selected="true"],
+.tab-btn[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.index button {
+  border-radius: var(--r-md);
+}
+
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+/* A list of things, one under another: told apart by their height and by the tone under the pointer. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 4px var(--sp-4);
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+}
+
+.rows > li:hover {
+  background: var(--surface-subtle);
+}
+
+/* A list beside what is read or written, such as the parts of a chapter. */
+.side-list {
+  padding: var(--sp-4);
+  background: var(--surface-subtle);
+  border-radius: var(--r-md);
+}
+
+.index li > button {
+  min-height: 44px;
+}
+
+@media (forced-colors: active) {
+  .btn {
+    border-color: ButtonText;
+  }
+}

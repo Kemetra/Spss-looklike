@@ -78,6 +78,8 @@ export const TEST_WORDS: Record<string, Pair> = {
   cohen_dz: ["Cohen's d of the differences", "كوهين د للفروق (d)"],
   cramer_v: ["Cramér's V", "معامل كرامر (V)"],
   rank_r: ["Rank-biserial correlation", "معامل الارتباط الثنائي للرتب"],
+  effect_low: ["Effect size, 95% CI, Lower", "حجم الأثر، فترة الثقة 95%: من"],
+  effect_high: ["Effect size, 95% CI, Upper", "حجم الأثر، فترة الثقة 95%: إلى"],
   epsilon: ["Epsilon", "إبسيلون"],
   greenhouse_geisser: ["Greenhouse-Geisser", "جرينهاوس-جيسر"],
   huynh_feldt: ["Huynh-Feldt", "هيون-فيلدت"],

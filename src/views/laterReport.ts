@@ -427,7 +427,7 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
   if (changing.length > 0) {
     const which = changing.map((c) => c.name).filter(Boolean);
     const least = Math.min(...changing.map((c) => c.p));
-    say(
+    warn(
       `The relationship changes as time passes (Grambsch-Therneau, ${pText(least)})${which.length > 0 ? `, for ${list(which)}` : ""}. The ratio is then only an average over the whole time, so the curves tell more.`,
       `العلاقة تتغير مع مرور الوقت (Grambsch-Therneau، ${pText(least)})${which.length > 0 ? `، في ${list(which)}` : ""}. فالنسبة هنا مجرد متوسط عبر المدة كلها، والمنحنيات توضح أكثر.`,
     );

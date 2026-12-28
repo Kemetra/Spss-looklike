@@ -148,6 +148,16 @@ fn preferences_know_the_direction_of_the_places_and_read_paired_questions_by_the
     let first_n: Vec<_> = t.rows.iter().map(|row| row.cells[1].unwrap()).collect();
     assert_eq!(first_n, [3.0, 4.0, 4.0]);
     assert_eq!(names(&result, "worths").len(), 3);
+
+    // Eight people who agree so much that the spread between them cannot carry a test of all options together.
+    // Everything else is still there.
+    let agree = open(
+        "a,b,c,d,e,f\ncar,walk,bike,walk,bike,bike\nbus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bus,walk,car,walk\n\
+         bus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bus,car,car,walk\nbus,bus,bike,car,car,walk\n",
+    );
+    let result = run(&agree, json!({"analysis": "preferences", "variables": ["V1", "V2", "V3", "V4", "V5", "V6"], "more": {"task": "pairs"}}), &r).unwrap();
+    assert_eq!(names(&result, "worths").len(), 4);
+    assert!(!result.tables.iter().any(|t| t.id == "prefer_test"));
     let three = open("a,b\nx,x\ny,y\nz,x\nx,y\n");
     let answer = run(
         &three,
@@ -209,6 +219,34 @@ fn a_map_has_the_chi_square_of_the_table_and_names_the_cells_that_stand_out() {
         &r,
     );
     assert_eq!(code(answer), ("three_answers_needed".into(), "a".into()));
+}
+
+/// Two answers with the same shares leave one axis. The second holds nothing, so nobody has a part in it.
+#[test]
+fn an_axis_that_holds_nothing_has_no_parts() {
+    let Some(r) = rscript() else { return };
+    let mut text = "place,sport\n".to_string();
+    for (place, counts) in [("x", [12, 4, 2]), ("y", [3, 6, 9]), ("z", [6, 12, 18])] {
+        for (sport, n) in ["p", "q", "r"].iter().zip(counts) {
+            text += &format!("{place},{sport}\n").repeat(n);
+        }
+    }
+    let result = run(
+        &open(&text),
+        json!({"analysis": "answer_map", "outcome": "V1", "group": "V2", "variables": []}),
+        &r,
+    )
+    .unwrap();
+    for id in ["crossmap_rows", "crossmap_columns"] {
+        let t = table(&result, id);
+        let column = |key| t.columns.iter().position(|c| c.key == key).unwrap();
+        let (first, second) = (column("part1"), column("part2"));
+        assert_eq!(t.rows.len(), 3);
+        for row in &t.rows {
+            assert!(row.cells[first].is_some(), "{id}");
+            assert_eq!(row.cells[second], None, "{id}");
+        }
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import type { CommentsFile, ThesisFile, WordComment } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
-import { findingsFor, findingsOf, fitting } from "./findings";
+import { findingsFor, findingsOf, fitting, saidWithNumbers } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readReading, type Reading } from "./commentReading";
 import type { CheckedTable } from "./thesisCheck";
@@ -156,7 +156,7 @@ export const suggestedFor = (card: CommentCard, items: OutputItem[], count = 2):
 
 /** The numbers of a result that belong to a comment, one to a line. */
 export const numbersFor = (card: CommentCard, item: AnalysisItem, locale: "ar" | "en"): string[] =>
-  findingsFor(findingsOf(item.result, locale), about(card)).map((f) => `${f.label}: ${f.stat}`);
+  findingsFor(findingsOf(item.result, locale), about(card)).map((f) => saidWithNumbers(f, locale));
 
 /** Where in the app help may be found. */
 export type HintPlace = "data" | "plan" | "papers" | "thesis" | "prior" | "chapter";

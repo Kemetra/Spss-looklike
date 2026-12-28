@@ -25,7 +25,7 @@ from data_analysis import ROOT, wait
 from pack_rehearsal import ALL, OPEN, SAVE, agree, clean_r, unpack
 from two_languages import WINDOW
 
-BRIDGE, UI = 14841, 14842
+BRIDGE, UI = 15821, 15822
 SAMPLE = ROOT / "src-tauri/resources/sample/questionnaire_ar.csv"
 SEX, SEX_NOW = "النوع", "الجنس"
 EASE, TEACHER, LIKING = "سهولة الاستخدام", "التفاعل مع المعلم", "الرضا عن المنصة"
@@ -203,11 +203,10 @@ def main():
             shot("3-model")
             # Another version of it: the platform and the teacher are sides of one experience, and that leads to liking.
             page.get_by_label("حدّث النتيجة وحدها عندما أغيّر اختيارًا").uncheck()
-            button("أضف محورًا").click()
+            button("أضف محورًا مكوَّنًا من محاور").click()
             whole = page.locator(".da-construct").last
             whole.get_by_role("textbox").fill(WHOLE)
             whole.get_by_role("textbox").press("Enter")
-            whole.get_by_label(re.compile("^هذا المحور يتكوّن من محاور أخرى")).check()
             for part in (EASE, TEACHER):
                 whole.get_by_role("checkbox", name=part, exact=True).check()
                 choose(f"{WHOLE} is made of {part}")

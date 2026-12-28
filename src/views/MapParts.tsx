@@ -2,12 +2,12 @@ import React, { useState } from "react";
 import { Check } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
-import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { AnalysisKind, DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { PLANNED_KINDS, needsOf } from "./assistantPlan";
+import { partNames } from "./PlanPanel";
 import { readForm, type StepForm } from "./thesisMap";
 
 /** Yes or no, as two buttons of which one is chosen. */
@@ -30,7 +30,6 @@ export const Answer: React.FC<{ question: React.ReactNode; name: string; value: 
 export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: StepForm | null; onKeep: (choices: Choices) => void; onCancel: () => void; onRemove?: () => void }> = ({ data, text, from, onKeep, onCancel, onRemove }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].map;
-  const plan = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
   const [form, setForm] = useState<StepForm>(from ?? { analysis: "correlation", outcome: "", group: "", variables: [] });
   const { analysis: kind } = form;
@@ -38,7 +37,7 @@ export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: St
   const columns = data.columns.filter((c) => c.valid > 0 && c.distinct > 1);
   // The axes and scores stand first: hypotheses are about them more than about single items.
   const options = [...columns.filter((c) => c.origin?.type === "score"), ...columns.filter((c) => c.origin?.type !== "score")];
-  const model = kind === "mediation" || kind === "moderation";
+  const names = partNames(kind, locale, t);
   const choices = readForm(data, form);
   const begun = (!needs?.needsOutcome || form.outcome) && (!needs?.needsGroup || form.group) && form.variables.length >= (needs?.minVariables ?? 0);
   const single = (label: string, key: "outcome" | "group") => (
@@ -67,11 +66,11 @@ export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: St
           <span className="sheet-meta">{kinds[kind][1]}</span>
         </label>
         {needs?.needsOutcome && single(t.outcome, "outcome")}
-        {needs?.needsGroup && single(model ? t.factor : t.group, "group")}
+        {needs?.needsGroup && single(names.group, "group")}
       </div>
       {needs && needs.minVariables > 0 && (
         <fieldset className="da-field">
-          <legend>{kind === "mediation" ? plan.mediators : kind === "moderation" ? plan.moderator : kind === "factorial" ? plan.second : t.variables}</legend>
+          <legend>{names.variables}</legend>
           <div className="tm-columns">
             {options
               .filter((c) => c.key !== form.outcome && !(needs.needsGroup && c.key === form.group))

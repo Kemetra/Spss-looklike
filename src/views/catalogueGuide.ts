@@ -40,6 +40,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["One map of the answers that go together, with its table", "خريطة واحدة للإجابات التي تسير معًا، مع جدولها"],
     mind: ["Look at how much of the table the two directions show.", "انظر إلى نسبة ما يعرضه المحوران من الجدول."],
   },
+  who_missing: {
+    method: ["Attrition and non-response analysis", "تحليل التسرب وعدم الاستجابة"],
+    needs: ["Columns that the missing people answered too, or when each person answered, or how many people were asked, or the percentages of the population", "أعمدة أجاب عنها الغائبون أيضًا، أو وقت إجابة كل شخص، أو عدد من وصلهم الاستبيان، أو نسب المجتمع"],
+    gives: ["How the missing people differ from the others, with intervals, the response rate, and what cannot be judged", "كيف يختلف الغائبون عن غيرهم مع فترات الثقة، ونسبة الاستجابة، وما لا يمكن الحكم عليه"],
+    mind: ["It never proves that their absence changes nothing. What the missing people did not answer stays unknown.", "لا يثبت أبدًا أن الغياب بلا أثر. فما لم يجب عنه الغائبون يبقى غير معروف."],
+  },
   weighted: {
     method: ["Survey weighting (post-stratification and raking)", "ترجيح العينة (Raking)"],
     needs: ["The real shares of the population, or a column of weights", "النسب الحقيقية في المجتمع، أو عمود للأوزان"],
@@ -75,6 +81,12 @@ export const GUIDE: Record<Kind, Guide> = {
     needs: ["Axes with two items or more, and a column of groups", "محاور لكل منها فقرتان أو أكثر، وعمود مجموعات"],
     gives: ["Whether the items work alike in the groups, step by step", "هل تعمل الفقرات بالطريقة نفسها في كل مجموعة، خطوة بخطوة"],
     mind: ["About 100 people or more in each group are better.", "الأفضل نحو 100 شخص أو أكثر في كل مجموعة."],
+  },
+  method_bias: {
+    method: ["Harman's test and full collinearity", "اختبار هارمان والتداخل الكامل"],
+    needs: ["Two axes or more, answered by the same people in one questionnaire", "محوران أو أكثر أجاب عنهما نفس الأشخاص في استبيان واحد"],
+    gives: ["The share of one factor, the overlap of the axes, and how strong the bias would have to be", "نصيب العامل الواحد، وتداخل المحاور، وقوة التحيز التي تكفي لتفسير كل علاقة"],
+    mind: ["Passing these checks does not show that there is no bias.", "اجتياز هذه الفحوص لا يثبت عدم وجود تحيز."],
   },
   test_items: {
     method: ["Classical item analysis: difficulty, discrimination, KR-20", "تحليل أسئلة الاختبار: الصعوبة والتمييز وKR-20"],
@@ -129,6 +141,12 @@ export const GUIDE: Record<Kind, Guide> = {
     needs: ["The same measure at two times or more, and a column of groups", "القياس نفسه مرتين أو أكثر، وعمود مجموعات"],
     gives: ["Whether one group changed more than another", "هل تغيرت مجموعة أكثر من الأخرى"],
     mind: ["Without random assignment, the groups may differ from the start.", "من غير توزيع عشوائي قد تختلف المجموعات من البداية."],
+  },
+  manova: {
+    method: ["Multivariate analysis of variance (MANOVA and MANCOVA), with discriminant functions", "تحليل التباين المتعدد (MANOVA وMANCOVA) مع الدوال التمييزية"],
+    needs: ["Two to ten results that belong together, one or two columns of groups, and more people in each group than results", "من نتيجتين إلى عشر تنتمي إلى بعضها، وعمود مجموعات أو اثنان، وعدد أشخاص في كل مجموعة أكبر من عدد النتائج"],
+    gives: ["Whether the groups differ in the results taken together, in which of them, and in what mix", "هل تختلف المجموعات في النتائج معًا، وفي أي منها، وفي أي تركيبة"],
+    mind: ["If your hypotheses are about each result, test each result with a correction instead.", "إذا كانت فرضياتك عن كل نتيجة وحدها، فاختبر كل نتيجة مع التصحيح بدلًا من ذلك."],
   },
   outcomes: {
     method: ["One comparison for many results, with Holm's correction", "مقارنة واحدة لنتائج كثيرة مع تصحيح هولم"],
@@ -251,7 +269,7 @@ export const GUIDE: Record<Kind, Guide> = {
     mind: ["It predicts well, but has no exact test of the whole model.", "قوي في التنبؤ، لكن ليس له اختبار دقيق للنموذج كله."],
   },
   sem: {
-    method: ["Confirmatory factor analysis and covariance-based SEM", "التحليل العاملي التوكيدي والنمذجة البنائية (CB-SEM)"],
+    method: ["Confirmatory factor analysis and covariance-based SEM, by maximum likelihood or for ordered answers (WLSMV)", "التحليل العاملي التوكيدي والنمذجة البنائية (CB-SEM)، بالأرجحية العظمى أو للإجابات المرتبة (WLSMV)"],
     needs: ["Axes with their items, arrows if you wish, and about 200 people", "محاور بفقراتها، وأسهم إن أردت، ونحو 200 شخص"],
     gives: ["Fit of the model, loadings, validity and paths, on a drawing to explore", "مطابقة النموذج والتشبعات والصدق والمسارات، على رسم تستكشفه"],
     mind: ["A model that fits is possible, not proved.", "النموذج المطابق ممكن، وليس مثبتًا."],

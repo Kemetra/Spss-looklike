@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import { ChartSpline, Check, CircleHelp, ClipboardList, Compass, Grid3x3, Group, MessageSquareText, PenLine, RotateCcw, Ruler, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { ChartSpline, Check, CircleHelp, ClipboardList, Compass, Grid3x3, Group, MessageSquareText, PenLine, RotateCcw, Ruler, SlidersHorizontal, Split, Users, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { mapChangeText } from "../i18n/mapChange";
@@ -7,7 +7,8 @@ import { quoted } from "../i18n/mends";
 import type { ChapterChange, Hypothesis } from "../views/chapter";
 import { DESCRIBING_KINDS, type Describing, type DescribingKind, type Yours } from "../views/chapterNeeds";
 import { methodName, plannedMethodsText } from "../i18n/plannedMethods";
-import type { MethodId } from "../views/plannedMethods";
+import { sayAbsent } from "../views/notHere";
+import { isAbsent, type MethodId } from "../views/plannedMethods";
 import { PlanSays } from "./PlannedMethods";
 import { ChangeLine } from "./ChangeLine";
 
@@ -69,7 +70,7 @@ const Reason: React.FC<{ change: ChapterChange; onSave: (why: string) => void }>
 };
 
 /** How many lines the list has. */
-export const countNeeds = (found: Describing[], { untested, direction, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + Number(direction.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
+export const countNeeds = (found: Describing[], { untested, unfit, direction, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + unfit.length + Number(direction.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
 
 /** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
 export const ChapterNeeds: React.FC<{
@@ -98,8 +99,8 @@ export const ChapterNeeds: React.FC<{
   const t = chapterNeedsText[locale];
   const title = useId();
   const lines = describingLines(found ?? [], locale);
-  const { untested, direction, reread, reasons, words, methods } = yours;
-  const mine = untested.length + direction.length + reread.length + reasons.length + words.length + methods.length > 0;
+  const { untested, unfit, direction, reread, reasons, words, methods } = yours;
+  const mine = untested.length + unfit.length + direction.length + reread.length + reasons.length + words.length + methods.length > 0;
   const unknown = found === null && !old;
   if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
@@ -165,6 +166,15 @@ export const ChapterNeeds: React.FC<{
                   </span>
                 </ChangeLine>
               ))}
+              {unfit.map((h) => (
+                <ChangeLine key={h.id} icon={Split} title={t.unfit(nameOf(h))} more={[t.unfitMore]}>
+                  <span>
+                    <button type="button" className="link" disabled={busy} aria-label={`${t.chooseOther}: ${nameOf(h)}`} onClick={() => onChoose(h)}>
+                      {t.chooseOther}
+                    </button>
+                  </span>
+                </ChangeLine>
+              ))}
               {direction.length > 0 && (
                 <ChangeLine icon={Compass} title={t.direction(names(direction))} more={[t.directionMore]}>
                   <span>
@@ -187,7 +197,7 @@ export const ChapterNeeds: React.FC<{
                 <Reason key={c.id} change={c} onSave={(why) => onReason(c.id, why)} />
               ))}
               {methods.map((m) => (
-                <ChangeLine key={m.id} icon={ClipboardList} title={plannedMethodsText[locale].left(methodName(m.id, locale))} more={[plannedMethodsText[locale].leftMore]}>
+                <ChangeLine key={m.id} icon={ClipboardList} title={plannedMethodsText[locale].left(methodName(m.id, locale))} more={[...(isAbsent(m.id) ? [sayAbsent(m.id, locale)] : []), plannedMethodsText[locale].leftMore]}>
                   <PlanSays text={m.text} section={m.section} />
                   <span>
                     <button type="button" className="link" aria-label={`${plannedMethodsText[locale].notNeeded}: ${methodName(m.id, locale)}`} onClick={() => onNotNeeded(m.id)}>

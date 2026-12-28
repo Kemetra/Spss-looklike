@@ -63,7 +63,7 @@ def main():
             wide = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
 
             def pick(*wanted):
-                boxes = page.locator(".da-columns")
+                boxes = page.locator(".da-columns").first
                 names = boxes.locator("bdi").all_inner_texts()
                 for i, name in enumerate(names):
                     boxes.locator("input").nth(i).set_checked(name in wanted)

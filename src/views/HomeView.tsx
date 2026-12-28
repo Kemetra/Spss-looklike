@@ -3,6 +3,7 @@ import { BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, 
 import { api } from "../api/client";
 import type { MenuId } from "../components/AppShell";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageIndex, type IndexEntry } from "../components/PageIndex";
 import { ThesisList } from "../components/ThesisList";
 import { useI18n } from "../i18n";
@@ -68,33 +69,43 @@ export const HomeView: React.FC<{
     { id: "writing", icon: BookOpenText, name: tx("Thesis", "الرسالة"), what: tx("Write the chapter, check the numbers, prepare for the viva", "اكتب الفصل وراجع الأرقام واستعد للمناقشة"), state: outputs.chapter ? tx("Chapter started", "بدأت فصل النتائج") : tx("Not started yet", "لم تبدأ بعد") },
   ];
 
+  const openButton = (
+    <button type="button" className={file ? "btn" : "btn btn-primary"} onClick={chooseFile} disabled={busy !== null}>
+      <FolderOpen size={16} aria-hidden="true" />
+      {file ? t.openAnother : t.openFile}
+    </button>
+  );
+
   return (
     <div className="stack home">
-      <div>
-        <h1 className="page-title">{file ? tx("Continue where you stopped", "أكمل من حيث توقفت") : tx("Start with your data file", "ابدأ بملف بياناتك")}</h1>
-        <p className="page-subtitle">{file ? t.work.saved : t.subtitle}</p>
-      </div>
-
-      <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
-        <FileSpreadsheet size={24} aria-hidden="true" />
-        <div>
-          <strong>{file ? <Mixed>{file}</Mixed> : tx("Excel, CSV or SPSS, or a thesis that you saved", "Excel أو CSV أو SPSS، أو رسالة حفظتها من قبل")}</strong>
-          <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.subtitle) : t.sample.hint}</p>
-        </div>
-        <div className="row-wrap">
-          {file && (
-            <button type="button" className="btn btn-primary" onClick={resume} disabled={busy !== null}>
-              {tx("Continue the analysis", "أكمل التحليل")}
-            </button>
-          )}
-          <button type="button" className={file ? "btn" : "btn btn-primary"} onClick={chooseFile} disabled={busy !== null}>
-            <FolderOpen size={16} aria-hidden="true" />
-            {file ? t.openAnother : t.openFile}
-          </button>
-          {!file && (
+      {file ? (
+        <>
+          <PageHeader title={tx("Continue where you stopped", "أكمل من حيث توقفت")} subtitle={t.work.saved} />
+          <section className="home-file" aria-label={tx("Your file", "ملفك")}>
+            <FileSpreadsheet size={24} aria-hidden="true" />
+            <div>
+              <strong>
+                <Mixed>{file}</Mixed>
+              </strong>
+              <p>{last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.subtitle}</p>
+            </div>
+            <div className="row-wrap">
+              <button type="button" className="btn btn-primary" onClick={resume} disabled={busy !== null}>
+                {tx("Continue the analysis", "أكمل التحليل")}
+              </button>
+              {openButton}
+            </div>
+          </section>
+        </>
+      ) : (
+        // Nothing stands between the title and the one thing to do.
+        <PageHeader title={tx("Start with your data file", "ابدأ بملف بياناتك")} subtitle={t.subtitle}>
+          <section className="home-file home-first" aria-label={t.openFile}>
+            {openButton}
             <button
               type="button"
               className="btn"
+              title={t.sample.hint}
               disabled={busy !== null}
               onClick={() => {
                 onOpen("analyse");
@@ -104,9 +115,10 @@ export const HomeView: React.FC<{
               <FlaskConical size={16} aria-hidden="true" />
               {t.sample.open}
             </button>
-          )}
-        </div>
-      </section>
+            <p>{tx("Excel, CSV or SPSS, or a thesis that you saved", "Excel أو CSV أو SPSS، أو رسالة حفظتها من قبل")}</p>
+          </section>
+        </PageHeader>
+      )}
 
       {rSetup}
       {template}

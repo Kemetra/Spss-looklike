@@ -12,7 +12,7 @@ import { useTerms } from "../views/thesisFiles";
 import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
-import { ForestFigure } from "./ForestFigure";
+import { ForestFigure, dotsOf } from "./ForestFigure";
 import { LargeDrawing } from "./LargeDrawing";
 import { SaveDrawing } from "./SaveDrawing";
 import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
@@ -24,6 +24,7 @@ import { Words, widthOf } from "./Words";
 import { namePlaces } from "./namePlaces";
 import { ticks } from "./ticks";
 import { useRoom } from "./useRoom";
+import { DotsOnScreen } from "../views/groupDots";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
@@ -36,14 +37,18 @@ type Point = readonly [x: number, y: number];
 const BOX = { w: 164, h: 58 };
 
 /** Centres of the boxes: the factor, the mediators in their order, the result. Read from the left. */
-function placeBoxes({ mediators, serial }: PathModel, wide: number): { at: Point[]; height: number } {
+function placeBoxes({ mediators, serial, moderator }: PathModel, wide: number): { at: Point[]; height: number } {
   const k = mediators.length;
   const [left, right] = [BOX.w / 2 + 2, wide - BOX.w / 2 - 2];
   if (!serial) {
     // One above another, over the direct arrow.
     const at = mediators.map((_, i): Point => [wide / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
-    const base = k * (BOX.h + 26) + BOX.h;
-    return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
+    const only = moderator?.arrows.length === 1 ? moderator.arrows[0] : undefined;
+    const over = only === "first" || only === "last";
+    const base = k * (BOX.h + 26) + BOX.h + (over ? 40 : 0);
+    // What changes one end of the route stands over that end, and otherwise under the direct arrow.
+    const by: Point[] = !moderator ? [] : over ? [[only === "first" ? left : right, BOX.h / 2 + 2]] : [[wide / 2, base + BOX.h + 44]];
+    return { at: [[left, base], ...at, [right, base], ...by], height: (moderator && !over ? base + BOX.h + 44 : base) + BOX.h / 2 + 4 };
   }
   // On an arc: a straight line between two of its points never runs through a third one.
   const top = BOX.h / 2 + 2;
@@ -74,7 +79,7 @@ function placeNumbers(boxes: Point[], arrows: { from: number; to: number }[]): P
 }
 
 /** Boxes and arrows of a mediation model. Without `paths` it shows only what will be estimated. */
-export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; label: string }> = ({ model, paths, label }) => {
+export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; changes?: Paths["changes"]; label: string }> = ({ model, paths, changes, label }) => {
   const { locale } = useI18n();
   const id = useId();
   // Between two boxes stays room for an arrow and its number.
@@ -82,14 +87,32 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
   const { at, height } = placeBoxes(model, wide);
   // Arabic reads the model from the right.
   const boxes = at.map(([x, y]): Point => [locale === "ar" ? wide - x : x, y]);
-  const last = boxes.length - 1;
-  const names = [model.focal, ...model.mediators, model.outcome];
+  const last = model.mediators.length + 1;
+  const names = [model.focal, ...model.mediators, model.outcome, ...(model.moderator ? [model.moderator.name] : [])];
   const all =
     paths ??
-    boxes.flatMap((_, to) =>
+    boxes.slice(0, last + 1).flatMap((_, to) =>
       Array.from({ length: to === last || model.serial ? to : Math.min(to, 1) }, (_, from) => ({ from, to, text: "", clear: true })),
     );
-  const numbers = placeNumbers(boxes, all);
+  const kindOf = (from: number, to: number) => (from > 0 ? "last" : to === last ? "direct" : "first");
+  /** Where the moderator meets an arrow, as a share of its length, and where the number of that arrow stands instead of the middle. */
+  const meets = (a: { from: number; to: number }) => (kindOf(a.from, a.to) === "direct" ? [0.38, 0.56] : [0.26, 0.68]);
+  const isChanged = (a: { from: number; to: number }) => model.moderator?.arrows.includes(kindOf(a.from, a.to)) ?? false;
+  const bent = (changes ?? all.filter(isChanged)).map((a) => {
+    const [p, q] = [edge(boxes[a.from], boxes[a.to], 2), edge(boxes[a.to], boxes[a.from], 3)];
+    const [share] = meets(a);
+    const end: Point = [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share];
+    const start = edge(boxes[last + 1], end, 2);
+    const middle: Point = [start[0] + (end[0] - start[0]) * 0.32, start[1] + (end[1] - start[1]) * 0.32];
+    return { ...a, start, end, middle };
+  });
+  const free = placeNumbers(boxes, all);
+  const numbers = all.map((a, i): Point => {
+    if (!isChanged(a)) return free[i];
+    const [p, q] = [edge(boxes[a.from], boxes[a.to], 2), edge(boxes[a.to], boxes[a.from], 3)];
+    const share = meets(a)[1];
+    return [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share];
+  });
   return (
     <svg className="path-diagram" viewBox={`0 0 ${wide} ${height}`} role="img" aria-label={label}>
       <defs>
@@ -111,6 +134,16 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
             </text>
           ),
       )}
+      {bent.map(({ from, to, start, end, middle, clear, text }) => (
+        <g key={`by-${from}-${to}`}>
+          <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="var(--accent)" strokeWidth={1.25} strokeDasharray={!changes || clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+          {changes && text && (
+            <text className="path-number" x={middle[0]} y={middle[1] + 5} direction="ltr">
+              {text}
+            </text>
+          )}
+        </g>
+      ))}
       {boxes.map(([x, y], i) => (
         <g key={i} className="path-box">
           <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={10} />
@@ -368,7 +401,7 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
               {b.name}
             </text>
             <rect x={side(names, long)} y={top} width={long} height={22} fill="var(--surface-subtle)" />
-            <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--accent)"} />
+            <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--mark)"} />
             <text className="chart-value" x={side(names + length + 8)} y={top + 16} textAnchor={ar ? "end" : "start"} direction="ltr">
               {b.text}
             </text>
@@ -397,11 +430,11 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
         </g>
       ))}
       <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-      <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 5" />
+      <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--mark)" strokeWidth={2} strokeDasharray="6 5" />
       {points.map((p, i) => (
-        <g key={i} stroke="var(--accent)" strokeWidth={2.5}>
+        <g key={i} stroke="var(--mark)" strokeWidth={2.5}>
           <path d={`M${x(i)} ${y(p.low)}V${y(p.high)}M${x(i) - 9} ${y(p.low)}h18M${x(i) - 9} ${y(p.high)}h18`} fill="none" />
-          <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--accent)" />
+          <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--mark)" />
           <text className="change-number" x={x(i) + (i === 0 ? -18 : 18)} y={y(p.value) + 5} textAnchor={i === 0 ? "end" : "start"} direction="ltr">
             {p.value.toFixed(2)}
           </text>
@@ -448,8 +481,8 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
       <line x1={x(x0)} y1={y(x0)} x2={x(x1)} y2={y(x1)} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" clipPath={`url(#${id})`} />
       {groups.map((g) => (
         <g key={g.text}>
-          {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--accent)" strokeWidth={2} opacity={0.45} />}
-          <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--accent)" />
+          {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--mark)" strokeWidth={2} opacity={0.45} />}
+          <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--mark)" />
           <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
             <title>{g.text}</title>
           </circle>
@@ -537,7 +570,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
       {places.map((at, i) => at.line && <line key={i} x1={at.x} x2={at.x} y1={y(points[i].performance)} y2={at.y > y(points[i].performance) ? at.y - 12 : at.y + 4} stroke="var(--text-secondary)" />)}
       {named.map((p, i) => (
         <g key={p.name}>
-          <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+          <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
           {/* The page may read from the right; the side of a name must not turn with it. */}
           <text className="priority-name" x={places[i].x} y={places[i].y} textAnchor={places[i].anchor} direction="ltr">
             {p.cut}
@@ -606,7 +639,7 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
   const y = (v: number) => area.bottom + (v / ys[ys.length - 1]) * (area.top - area.bottom);
   const x = (i: number) => area.left + 14 + ((area.right - area.left - 28) * i) / Math.max(1, points.length - 1);
   const every = Math.ceil(points.length / 15);
-  const colours = ["var(--accent)", "var(--line-other)"];
+  const colours = ["var(--mark)", "var(--line-other)"];
   const path = (key: "found" | "random") => points.map((p, i) => `${x(i)},${y(p[key])}`).join(" ");
   return (
     <Chart w={w} h={h} label={caption} x={about} y={strength} keys={keys.map((name, i) => ({ name, colour: colours[i], dash: DASHES[i] }))}>
@@ -699,7 +732,7 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
             </text>
           </g>
         ))}
-        {ways[0].estimate !== null && <line x1={x(ways[0].estimate)} x2={x(ways[0].estimate)} y1={top} y2={bottom} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 5" />}
+        {ways[0].estimate !== null && <line x1={x(ways[0].estimate)} x2={x(ways[0].estimate)} y1={top} y2={bottom} stroke="var(--mark)" strokeWidth={1.5} strokeDasharray="5 5" />}
         {rows.map((v, i) => (
           <g key={i}>
             {v.heading !== null && (
@@ -717,8 +750,8 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
               </text>
             ) : (
               <>
-                {v.low !== null && v.high !== null && <line x1={x(v.low)} x2={x(v.high)} y1={v.middle} y2={v.middle} stroke="var(--accent)" strokeWidth={2.5} />}
-                <circle cx={x(v.estimate)} cy={v.middle} r={5.5} fill={v.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+                {v.low !== null && v.high !== null && <line x1={x(v.low)} x2={x(v.high)} y1={v.middle} y2={v.middle} stroke="var(--mark)" strokeWidth={2.5} />}
+                <circle cx={x(v.estimate)} cy={v.middle} r={5.5} fill={v.clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
               </>
             )}
           </g>
@@ -735,12 +768,12 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
 const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
     case "paths":
-      return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+      return <PathDiagram model={figure.model} paths={figure.paths} changes={figure.changes} label={figure.caption} />;
     case "measurement":
       return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} onPage={figure.onPage} label={figure.caption} />;
     case "structure":
-      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} label={figure.caption} />;
-      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} wide={figure.wide} narrow={figure.narrow} places={figure.places} label={figure.caption} />;
+      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} moderations={figure.moderations} label={figure.caption} />;
+      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} moderations={figure.moderations} wide={figure.wide} narrow={figure.narrow} places={figure.places} label={figure.caption} />;
     case "map":
       return <DiagramCanvas nodes={figure.nodes} arrows={figure.arrows} label={figure.caption} />;
     case "shares":
@@ -818,6 +851,7 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     [measure],
   );
   const [full, setFull] = useState(false);
+  const dots = useContext(DotsOnScreen);
   const atFull = <T,>(read: (svg: SVGSVGElement) => T): T => {
     // Both changes come before the window is painted again, and the drawing is copied between them.
     flushSync(() => setFull(true));
@@ -835,7 +869,9 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
       <Titled title={title} figure={figure} atFull={atFull} />
       <div ref={hold}>
         <DrawingRoom.Provider value={full || !room?.w ? null : unitsIn(room.w, scale)}>
-          <Drawing figure={figure} />
+          <DotsOnScreen.Provider value={full ? null : dots}>
+            <Drawing figure={figure} />
+          </DotsOnScreen.Provider>
         </DrawingRoom.Provider>
       </div>
     </>
@@ -848,10 +884,12 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; 
   const terms = useTerms(locale);
   // A page that is shown as it will be saved has no buttons either.
   const onScreen = useContext(DrawingRoom) !== "paper" && tools;
+  const dots = useContext(DotsOnScreen);
   return (
     <>
       {figures.map((f, i) => {
-        const { title, reading } = withTerms(figureWords(f, locale), terms);
+        const { title, reading: known } = withTerms(figureWords(f, locale), terms);
+        const reading = dotsOf(f, dots) ? [locale === "ar" ? "كل نقطة صغيرة شخص واحد." : "Each small dot is one person.", ...known] : known;
         const figure = withTerms(f, terms);
         const heading = listInOrder(name ? `${name}: ${title}` : title, locale);
         return (

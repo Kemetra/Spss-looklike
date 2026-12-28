@@ -1,9 +1,8 @@
 /* The next steps under a result, the columns to drag, the last theses, and a file held over the window. */
-.next-steps { padding-top: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.next-steps { padding-top: var(--sp-4); }
 .next-steps h3 { font-size: var(--text-md); font-weight: 650; }
 .next-steps ol { margin: var(--sp-3) 0 0; padding: 0; list-style: none; counter-reset: step; }
 .next-steps li { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) 0; counter-increment: step; }
-.next-steps li + li { border-top: 1px solid var(--border-subtle); }
 .next-steps li::before { content: counter(step); flex: none; width: 1.5rem; color: var(--accent); font-weight: 650; }
 .next-steps li > div { flex: 1; min-width: 0; }
 .next-steps li p { max-width: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
@@ -62,7 +61,7 @@
   padding: 0;
   list-style: none;
 }
-.recent li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); align-items: center; min-height: 56px; padding: 8px 0; border-block-end: 1px solid var(--border-subtle); }
+.recent li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); align-items: center; min-height: 56px; padding: 8px 0; }
 .recent li > svg { flex: none; color: var(--text-muted); }
 .recent li[aria-current] > svg { color: var(--accent); }
 .recent li > strong, .recent-open { flex: 1 1 11rem; min-width: 0; line-height: 1.7; overflow-wrap: anywhere; text-align: start; }

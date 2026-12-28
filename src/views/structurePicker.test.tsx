@@ -185,63 +185,22 @@ describe("the model on its drawing", () => {
 
 describe("an axis that is made of axes, on its drawing", () => {
   const items = (i: number) => ({ name: AXES[i], items: [`V${i * 3 + 1}`, `V${i * 3 + 2}`], formative: false });
-  const WHOLE = { name: "Service", items: [], formative: false };
   /** Support, Trust and Ease; Service is the fourth and Loyalty the fifth. */
-  const model = (parts: number[] | undefined, paths: Choices["paths"] = []): Partial<Choices> => ({ kind: "sem", constructs: [items(0), items(1), items(2), { ...WHOLE, ...(parts && { parts }) }, items(4)], paths });
-  const axis = (name: string) => screen.getByRole("button", { name: `Axis “${name}”` });
-  const thin = (name: string) => screen.queryByRole("button", { name: `Thin arrow: “Service” is made of “${name}”` });
+  const model = (parts: number[], paths: Choices["paths"] = []): Partial<Choices> => ({ kind: "sem", constructs: [items(0), items(1), items(2), { name: "Service", items: [], formative: false, parts }, items(4)], paths });
+  const axes = () => screen.getAllByRole("button", { name: /^(Axis|محور) / }).map((b) => b.getAttribute("aria-label"));
   const button = (name: string) => screen.getByRole("button", { name });
-  const widthOf = (e: Element) => e.querySelector("path[marker-end]")!.getAttribute("stroke-width");
-  const draw = (from: string, to: string) => {
-    fireEvent.click(axis(from));
-    fireEvent.click(button("Arrow to..."));
-    fireEvent.click(axis(to));
-  };
 
-  it("has thin arrows that say what they are, and are neither turned nor taken away", () => {
-    render(<Page start={model([0, 1, 2], [[3, 4]])} />);
-    expect(screen.getByText(/A thin arrow goes from an axis to one that it is made of\.$/)).toBeTruthy();
-    expect([widthOf(thin("Trust")!), widthOf(button("Arrow from “Service” to “Loyalty”"))]).toEqual(["1.2", "2"]);
-    const before = JSON.stringify(now);
-    fireEvent.click(thin("Trust")!);
-    expect(screen.getByText(/^“Trust” is one of the axes that “Service” is made of\. This thin arrow is no hypothesis/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Turn it" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Take it away" })).toBeNull();
-    // It stays as thin as it was, so that nobody takes it for a hypothesis.
-    expect(widthOf(thin("Trust")!)).toBe("1.2");
-    thin("Trust")!.focus();
-    fireEvent.keyDown(document.activeElement!, { key: "Delete" });
-    expect(screen.getByText(/cannot be turned or taken away here/)).toBeTruthy();
-    expect(JSON.stringify(now)).toBe(before);
-    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
-    expect(document.activeElement).toBe(button("Choose its axes"));
-    fireEvent.click(document.activeElement!);
-    expect(document.activeElement).toHaveTextContent("The axes that it is made of (3 chosen)");
-    expect(document.activeElement!.closest("details")).toHaveProperty("open", true);
-  });
-
-  it("refuses an arrow to or from an axis inside it at once, with the reason", () => {
+  it("stands there alone, and the arrows are drawn with it", () => {
     render(<Page start={model([0, 1, 2])} />);
-    draw("Loyalty", "Trust");
-    expect(screen.getByText("“Trust” is inside “Service”, so no arrow can start or end at it. Draw the arrow with “Service”.")).toBeTruthy();
-    draw("Service", "Ease");
-    expect(screen.getByText(/^“Ease” is one of the axes that “Service” is made of\. The thin arrow between them says so/)).toBeTruthy();
-    // From such an axis nothing is aimed at all.
-    fireEvent.click(axis("Support"));
-    expect(screen.getByText(/^“Support” is inside “Service”/)).toBeTruthy();
+    expect(axes()).toEqual(["Axis “Service”", "Axis “Loyalty”"]);
+    fireEvent.click(button("Axis “Service”"));
     fireEvent.click(button("Arrow to..."));
-    expect(button("Arrow to...")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(axis("Loyalty"));
-    expect(now.paths).toEqual([]);
-    draw("Service", "Loyalty");
+    fireEvent.click(button("Axis “Loyalty”"));
     expect(now.paths).toEqual([[3, 4]]);
-  });
-
-  it("shows while aiming which axes cannot be reached", () => {
-    render(<Page start={model([0, 1, 2])} />);
-    fireEvent.click(axis("Loyalty"));
-    fireEvent.click(button("Arrow to..."));
-    expect(["Support", "Trust", "Ease", "Service"].map((n) => axis(n).getAttribute("aria-disabled"))).toEqual(["true", "true", "true", null]);
+    fireEvent.click(button("Arrow from “Service” to “Loyalty”"));
+    fireEvent.click(button("Turn it"));
+    expect(now.paths).toEqual([[4, 3]]);
+    expect(readChoices(data, now).request!.structure).toMatchObject({ constructs: [{}, {}, {}, { parts: [0, 1, 2] }, {}], paths: [[4, 3]] });
   });
 
   it("counts as having what it needs with two axes, and says what is missing before", () => {
@@ -249,27 +208,19 @@ describe("an axis that is made of axes, on its drawing", () => {
     fireEvent.click(button("Axis “Service”, needs two axes"));
     expect(screen.getByText(/^“Service” is to be made of other axes and needs at least two of them/)).toBeTruthy();
     fireEvent.click(button("Choose its axes"));
-    fireEvent.click(within(screen.getByRole("group", { name: "The axes that it is made of" })).getByLabelText("Ease"));
-    expect(axis("Service")).toBeTruthy();
-    expect(thin("Ease")).toBeTruthy();
+    const parts = screen.getByRole("group", { name: /^The axes that it is made of/ });
+    expect(parts.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(parts).getByLabelText("Ease"));
+    expect(axes()).toEqual(["Axis “Trust”", "Axis “Service”", "Axis “Loyalty”"]);
   });
 
   it("is taken back in one step, with the arrows that ended at the axes inside it", () => {
     render(<Page start={model([1, 2], [[0, 4], [3, 4]])} />);
-    const list = screen.getByRole("group", { name: "The axes that it is made of" });
-    fireEvent.click(within(list).getByLabelText("Support"));
-    expect([now.constructs[3].parts, now.paths]).toEqual([[0, 1, 2], [[3, 4]]]);
+    fireEvent.click(within(screen.getByRole("group", { name: /^The axes that it is made of/ })).getByLabelText("Support"));
+    expect([now.constructs[3].parts, now.paths]).toEqual([[1, 2, 0], [[3, 4]]]);
     fireEvent.click(button("Undo"));
     expect([now.constructs[3].parts, now.paths]).toEqual([[1, 2], [[0, 4], [3, 4]]]);
-    expect(thin("Support")).toBeNull();
-  });
-
-  it("gives an axis its items back, when the choice that took them away is taken back", () => {
-    render(<Page start={model(undefined)} />);
-    fireEvent.click(screen.getAllByLabelText(/This axis is made of other axes/).at(-1)!);
-    expect(now.constructs[4]).toMatchObject({ items: [], parts: [] });
-    fireEvent.click(button("Undo"));
-    expect(now.constructs[4]).toEqual(items(4));
+    expect(axes()).toContain("Axis “Support”");
   });
 
   it("keeps the arrows of another analysis that end at an axis inside it, and does not draw them", () => {
@@ -281,64 +232,27 @@ describe("an axis that is made of axes, on its drawing", () => {
     expect(readChoices(data, now).request!.structure!.paths).toEqual([[4, 0]]);
   });
 
-  /** The axes whose boxes are nearest to where a line begins and ends. */
-  const endsOf = (line: Element) => {
-    const [x, y, , , toX, toY] = line.querySelector("path[marker-end]")!.getAttribute("d")!.match(/-?[\d.]+/g)!.map(Number);
-    const boxes = [...document.querySelectorAll(".model-axis rect")].map((r) => ["x", "y", "width", "height"].map((k) => Number(r.getAttribute(k))));
-    const far = (i: number, [a, b]: number[]) => Math.hypot(boxes[i][0] + boxes[i][2] / 2 - a, boxes[i][1] + boxes[i][3] / 2 - b);
-    return [[x, y], [toX, toY]].map((end) => now.constructs[boxes.map((_, i) => i).sort((i, j) => far(i, end) - far(j, end))[0]].name);
-  };
-
-  it("points its thin arrows the other way in PLS-SEM where these axes make it up, and says so", () => {
-    render(<Page start={{ ...model([0, 1, 2], [[3, 4]]), kind: "pls" }} />);
-    expect(endsOf(thin("Trust")!)).toEqual(["Service", "Trust"]);
-    fireEvent.click(thin("Trust")!);
-    expect(screen.getByText(/^“Trust” is one of the axes that “Service” is made of\. .* What an axis is made of, and whether its axes make it up, is chosen in the list above\.$/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/These axes make it up/));
-    expect(thin("Trust")).toBeNull();
-    const up = button("Thin arrow: “Trust” helps to make up “Service”");
-    expect(endsOf(up)).toEqual(["Trust", "Service"]);
-    expect(endsOf(button("Arrow from “Service” to “Loyalty”"))).toEqual(["Service", "Loyalty"]);
-    fireEvent.click(up);
-    expect(screen.getByText(/^“Trust” is one of the axes that make up “Service”\. This thin arrow is no hypothesis/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Turn it" })).toBeNull();
-    fireEvent.click(document.querySelector("svg.path-diagram")!);
-    expect(screen.getByText(/A thin arrow goes to an axis from one that helps to make it up\.$/)).toBeTruthy();
-    draw("Service", "Trust");
-    expect(screen.getByText(/^“Trust” is one of the axes that make up “Service”\. The thin arrow between them says so/)).toBeTruthy();
-    // The tick is a change of the model like any other.
-    fireEvent.click(button("Undo"));
-    expect(now.constructs[3].formative).toBe(false);
-    expect(endsOf(thin("Trust")!)).toEqual(["Service", "Trust"]);
-  });
-
-  it("says what PLS-SEM leaves out for such a model, whatever is changed on the drawing", () => {
-    render(<Page start={{ ...model([0, 1], [[3, 4]]), kind: "pls" }} />);
-    const said = () => screen.queryByText(/the app does not compare two groups, predict new people, or rate importance and performance/);
-    draw("Ease", "Service");
-    expect([now.paths, said() !== null]).toEqual([[[3, 4], [2, 3]], true]);
-    fireEvent.click(button("Arrow from “Ease” to “Service”"));
-    fireEvent.click(button("Turn it"));
-    fireEvent.click(button("Take it away"));
-    expect([now.paths, said() !== null, now.constructs[3].parts]).toEqual([[[3, 4]], true, [0, 1]]);
-    // A thin arrow is the reason for the sentence, and no key and no button of the drawing takes it away.
-    fireEvent.click(thin("Trust")!);
-    thin("Trust")!.focus();
-    fireEvent.keyDown(document.activeElement!, { key: "Delete" });
-    expect([now.constructs[3].parts, said() !== null]).toEqual([[0, 1], true]);
-    fireEvent.click(screen.getAllByLabelText(/This axis is made of other axes/).find((e) => (e as HTMLInputElement).checked)!);
-    expect(said()).toBeNull();
-    fireEvent.click(button("Undo"));
-    expect(said()).toBeTruthy();
-  });
-
   it("speaks Arabic too", () => {
-    render(<Page start={model([0, 1, 2])} locale="ar" />);
-    fireEvent.click(screen.getByRole("button", { name: "سهم رفيع: «Service» يتكوّن من «Trust»" }));
-    expect(screen.getByText(/هذا السهم الرفيع ليس فرضية/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "اختر محاوره" })).toBeTruthy();
-    act(() => put({ kind: "pls", constructs: now.constructs.map((c) => (c.parts ? { ...c, formative: true } : c)) }));
-    fireEvent.click(screen.getByRole("button", { name: "سهم رفيع: «Trust» يساهم في تكوين «Service»" }));
-    expect(screen.getByText(/^«Trust» من المحاور التي تكوّن «Service»\. .* وهل محاوره هي التي تكوّنه، من القائمة بالأعلى\.$/)).toBeTruthy();
+    render(<Page start={model([0])} locale="ar" />);
+    fireEvent.click(button("محور «Service»، يحتاج إلى محورين"));
+    expect(screen.getByText(/^«Service» يتكوّن من محاور أخرى ويحتاج إلى محورين على الأقل/)).toBeTruthy();
+    expect(button("اختر محاوره")).toBeTruthy();
+  });
+});
+
+describe("an axis that changes an arrow (a moderator), on the drawing", () => {
+  const constructs = [0, 1, 2].map((i) => ({ name: AXES[i], items: [`V${i * 3 + 1}`, `V${i * 3 + 2}`], formative: false }));
+  const asked = () => readChoices(data, now).request?.structure?.moderations;
+
+  it("is drawn to the arrow that it changes, and goes and comes back with that arrow", () => {
+    const { container } = render(<Page start={{ constructs, paths: [[0, 2], [1, 2]], moderations: [[0, 1, 2]] }} />);
+    const lines = () => container.querySelectorAll(".path-change").length;
+    expect([lines(), asked()]).toEqual([1, [[0, 1, 2]]]);
+    fireEvent.click(screen.getByRole("button", { name: "Arrow from “Support” to “Ease”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn it" }));
+    // No arrow of that direction is left for it to change.
+    expect([lines(), asked()]).toEqual([0, undefined]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect([lines(), asked()]).toEqual([1, [[0, 1, 2]]]);
   });
 });

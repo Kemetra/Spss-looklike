@@ -16,6 +16,7 @@ const NEW: Option<Reading> = Some(Reading {
     short_names: false,
     arabic_letters: false,
     label_names: true,
+    as_written: true,
     answer_order: thesis_studio_core::order::LATEST,
     turned: false,
     two_rows: false,
@@ -168,7 +169,8 @@ fn words_stand_in_their_own_order_in_a_new_file_only() {
     let ordered = ["بكالوريوس", "ماجستير", "دكتوراه"];
     assert_eq!(texts(&new).2, ordered);
     let kept = new.reading.unwrap();
-    assert_eq!(kept.answer_order, thesis_studio_core::order::LATEST);
+    // The first way that gives this order.
+    assert_eq!(kept.answer_order, 1);
     let again = read("المؤهل", &answers, words, Some(kept)).summary;
     assert_eq!(texts(&again).2, ordered);
     // Earlier results were made with the numbers of the alphabet.

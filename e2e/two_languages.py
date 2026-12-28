@@ -27,7 +27,7 @@ WINDOW = """([url]) => { let next = 1; const heard = {}, calls = {};
     transformCallback: (f) => { calls[next] = f; return next++; },
     invoke: async (command, args) => {
       if (command === 'plugin:dialog|save') return window.pick.save;
-      if (command === 'plugin:dialog|open') return window.pick.open;
+      if (command === 'plugin:dialog|open') return args.options?.directory ? window.pick.folder : window.pick.open;
       if (command === 'plugin:event|listen') { (heard[args.event] ??= []).push(args.handler); return args.handler; }
       // React starts the page twice while it is developed. Without this, each file would be dropped twice.
       if (command === 'plugin:event|unlisten') { heard[args.event] = heard[args.event].filter((id) => id !== args.eventId); return null; }
@@ -225,7 +225,7 @@ def main():
             # 7. A thesis whose data moved still opens, and says so. A broken file leaves this one alone.
             two.rename(work / "moved.csv")
             drag_files("drop", second)
-            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            expect(page.locator(".thesis-notice")).to_contain_text("تعذر العثور على ملف بياناتها")
             shot("moved")
             broken = work / "broken.tsout"
             broken.write_text("{}", encoding="utf-8")

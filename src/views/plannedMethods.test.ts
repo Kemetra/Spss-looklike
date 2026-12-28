@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, type Choices } from "./analysisChoices";
-import { compareMethods, extrasOf, keysOfChoices, keysOfResult, methodsIn, readNamed, type MethodId } from "./plannedMethods";
+import { askedFor, compareMethods, extrasOf, keysOfChoices, keysOfResult, methodsIn, readNamed, type MethodId } from "./plannedMethods";
 import type { PlanSection } from "./planText";
 import sample from "./testData/sampleResults.json";
 
@@ -51,6 +51,33 @@ describe("the methods that a plan names", () => {
     ["Cronbach's alpha and McDonald's omega", ["alpha", "omega"]],
     ["The Shapiro-Wilk test, skewness and kurtosis", ["shape"]],
     ["An exploratory factor analysis of the items", ["factors"]],
+    ["Common method biases will be assessed", ["bias"]],
+    ["تحليل التباين المتعدد (MANOVA)", ["manova"]],
+    ["تحليل التباين متعدد المتغيرات", ["manova"]],
+    ["تحليل التباين المصاحب المتعدد", ["manova"]],
+    ["A one-way MANOVA, then a univariate ANOVA for each result", ["anova", "manova"]],
+    ["Multivariate analysis of covariance (MANCOVA)", ["manova"]],
+    ["Multivariate ANOVA", ["manova"]],
+    ["Multivariate ANCOVA", ["manova"]],
+    ["اختبار مانوفا", ["manova"]],
+    ["تحليل التباين الثنائي متعدد المتغيرات", ["manova"]],
+    ["تحليل التباين الأحادي المتعدد المتغيرات", ["manova"]],
+    ["تحليل التباين متعدد الاتجاهات", []],
+    ["اختبار أنوفا ومانوفا", ["manova"]],
+    ["تحليل التباين المتعدد ذو الاتجاهين", []],
+    ["Multivariate analyses of variance", ["manova"]],
+    ["تحليل التباين الأحادي متعدد المقارنات", ["anova"]],
+    ["تحليل التباين الأحادي", ["anova"]],
+    ["فحص تباين الطريقة المشتركة", ["bias"]],
+    ["فحص تحيز الطرق المشتركة", ["bias"]],
+    ["اختبار هارمان بالتحليل العاملي الاستكشافي", ["bias"]],
+    ["اختبار هارمان للعامل الواحد باستخدام التحليل العاملي الاستكشافي", ["bias"]],
+    ["Harman single factor test through exploratory factor analysis", ["bias"]],
+    ["The full collinearity test uses VIF", ["bias"]],
+    ["تباين الطرق التدريسية بين المجموعات", []],
+    ["CMB is assessed with the full collinearity VIF", ["bias"]],
+    ["Harman's one-factor test, an exploratory factor analysis", ["bias"]],
+    ["Harman's test, and an exploratory factor analysis of the items", ["factors", "bias"]],
     ["A confirmatory factor analysis", ["cfa"]],
     ["The Pearson correlation of the two axes", ["pearson"]],
     ["Corrected correlations of the items with their axis", ["items"]],
@@ -65,12 +92,80 @@ describe("the methods that a plan names", () => {
     ["The chi-square test of independence", ["chi_square"]],
     ["Multiple linear regression, with the VIF of each factor", ["multiple", "vif"]],
     ["Stepwise multiple regression", ["stepwise"]],
+    ["الانحدار المتعدد بطريقة Stepwise", ["stepwise"]],
+    ["الانحدار الخطي المتعدد بأسلوب (Stepwise)", ["stepwise"]],
+    ["Multiple regression will be run with the stepwise method", ["stepwise"]],
+    ["The stepwise method is used", ["stepwise"]],
+    ["Stepwise", ["stepwise"]],
+    ["All variables will be entered stepwise into the model", ["stepwise"]],
+    ["SPSS (2019) and AMOS (2019)", ["sem"]],
+    ["باستخدام برنامجي SPSS وAMOS", ["sem"]],
+    ["سيتم اختبار النموذج في AMOS", ["sem"]],
+    ["يُستخدم AMOS لاختبار النموذج", ["sem"]],
+    ["بالاعتماد على AMOS", ["sem"]],
+    ["AMOS is used to test the model", ["sem"]],
+    ["AMOS v24", ["sem"]],
+    ["AMOS", ["sem"]],
+    ["Reliability: omega 6", ["omega"]],
+    ["Omega, 3 items per axis", ["omega"]],
+    ["معامل أوميجا 3 محاور", ["omega"]],
+    ["منهج الفروق في الفروق بين المجموعة التجريبية والضابطة", ["before_after"]],
+    ["A difference-in-differences between the treated and the control group", ["before_after"]],
+    ["Use machine learning to predict dropout", ["learning"]],
+    ["شبكة عصبية للتنبؤ بالدرجات", ["learning"]],
+    ["A random forest to predict the quality of teaching", ["learning"]],
+    ["اختبار دونيت", ["dunnett"]],
+    ["أسلوب التحليل الهرمي لترتيب البدائل", ["weighing"]],
+    ["Multiple regression with stepwise selection", ["stepwise"]],
+    ["The model is estimated using AMOS", ["sem"]],
+    ["يُختبر النموذج باستخدام برنامج AMOS 26", ["sem"]],
     ["Hierarchical multiple regression", ["blocks"]],
     ["Binary logistic regression", ["logistic"]],
     ["A mediation analysis with bootstrap intervals", ["mediation"]],
     ["Structural equation modelling in AMOS", ["sem"]],
     ["يُستخدم تصحيح بونفيروني لمستوى الدلالة", ["correction"]],
     ["A Bonferroni correction of the level", ["correction"]],
+    ["اختبار كوكران للعينات المرتبطة", ["cochran"]],
+    ["Cochran's Q test", ["cochran"]],
+    ["اختبار أقل فرق معنوي (LSD) للمقارنات البعدية", ["loose_pairs"]],
+    ["اختبار دنكان للمقارنات المتعددة", ["loose_pairs"]],
+    ["المقارنات البعدية باختباري شيفيه ودنكن", ["loose_pairs"]],
+    ["Duncan's multiple range test", ["loose_pairs"]],
+    ["The Student-Newman-Keuls test (SNK)", ["loose_pairs"]],
+    ["اختبار دانيت للمقارنة مع المجموعة الضابطة", ["dunnett"]],
+    ["Dunnett's test against the control group", ["dunnett"]],
+    ["تحليل التباين الثلاثي", ["anova_three"]],
+    ["A three-way ANOVA", ["anova_three"]],
+    ["منهج الفروق في الفروق", ["before_after"]],
+    ["A difference-in-differences model", ["before_after"]],
+    ["المطابقة بدرجات الميل", ["matching"]],
+    ["Propensity score matching", ["matching"]],
+    ["نموذج راش لتدريج الفقرات", ["item_response"]],
+    ["نظرية الاستجابة للفقرة", ["item_response"]],
+    ["نظرية الاستجابة للمفردة", ["item_response"]],
+    ["Item response theory (IRT)", ["item_response"]],
+    ["نموذج بروبيت", ["probit"]],
+    ["A probit model", ["probit"]],
+    ["نموذج بوكس جنكنز", ["forecast"]],
+    ["An ARIMA model of the series", ["forecast"]],
+    ["اختبار التكامل المشترك وسببية جرانجر", ["long_series"]],
+    ["Granger causality and co-integration", ["long_series"]],
+    ["نماذج البيانات اللوحية واختبار هوسمان", ["panel"]],
+    ["Panel data regression with the Hausman test", ["panel"]],
+    ["المتغيرات الأداتية", ["instruments"]],
+    ["Two-stage least squares (2SLS)", ["instruments"]],
+    ["الشبكات العصبية الاصطناعية وأشجار القرار", ["learning"]],
+    ["خوارزمية شجرة القرار", ["learning"]],
+    ["The decision tree algorithm and logistic regression", ["logistic", "learning"]],
+    ["A random forest and a neural network", ["learning"]],
+    ["عملية التحليل الهرمي", ["weighing"]],
+    ["The analytic hierarchy process (AHP) and TOPSIS", ["weighing"]],
+    ["تحليل مغلف البيانات", ["envelopment"]],
+    ["Data envelopment analysis", ["envelopment"]],
+    ["الانحدار الكميني", ["quantile"]],
+    ["Quantile regression", ["quantile"]],
+    ["تحليل الارتباط القانوني", ["canonical"]],
+    ["Canonical correlation of the two sets", ["canonical"]],
   ];
   it.each(each)("%s", (text, expected) => expect(ids(text)).toEqual(expected));
 
@@ -139,8 +234,22 @@ describe("the methods that a plan names", () => {
     expect(ids("Cronbach's alpha of .70 or more is accepted.")).toEqual(["alpha"]);
   });
 
-  it("are not mistaken for words that only look alike", () => {
-    for (const text of ["The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model"]) expect(ids(text)).toEqual([]);
+  const alike = [
+    "The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model", "The LSD that the patients took as a drug", "The difference in the averages of the two groups", "قائمة الأدوات والمتغيرات", "The panel of experts judged the items", "نموذج راشد للقيادة",
+    // His formula for the size of a sample, his other test, and his name.
+    "حُدد حجم العينة وفق معادلة كوكران", "حُسب حجم العينة باختبار كوكران Q ومعادلته", "The sample size follows Cochran's formula", "Trust is measured as in Duncan (2001)", "Duncan's socioeconomic index", "Cite Duncan (1955)", "اذكر مرجع دنكان", "Dunnett (1955) and others", "Dunnett's T3 for groups that differ in spread", "دانت له السوق", "The scale follows Rasch (1960)",
+    // A tendency towards something.
+    "توجد علاقة بين درجة الميل نحو المخاطرة والتحصيل", "درجة النزعة الاستهلاكية", "درجات النزعة إلى الكمالية", "درجة ميل الطلاب نحو مهنة التدريس", "Risk propensity scores go with age",
+    // Ways of teaching, subjects of study and the brain.
+    "Teaching with decision trees raises critical thinking", "استراتيجية شجرة القرار", "وحدة عن الشبكات العصبية في مقرر الأحياء", "Neural networks in the brain", "اتجاهات المعلمين نحو تعلم الآلة", "التعلم العميق لدى الطلاب",
+    "التكامل المشترك بين الأسرة والمدرسة", "نوع الارتباط القانوني بالمؤسسة", "Infrared thermography (IRT)", "تعليمات الاستجابة للفقرات", "تغليف بيانات المنتج", "الفروق في الفروق الفردية", "Is there a difference in difference scores", "طريقة التحليل الهرمي للانحدار",
+    "Does omega-3 help memory", "أثر أوميغا 3 في الذاكرة", "تحليل المسار الوظيفي للمعلمين", "The pupils of a school called Amos", "A stepwise approach to collect the data", "The body mass index of Granger",
+    "أثر نموذج شجرة القرار في تنمية مهارات حل المشكلات", "تحليل محتوى وحدة الشبكات العصبية في كتاب الأحياء", "نموذج التكامل المشترك بين الأسرة والمدرسة", "مطابقة الميل المهني للتخصص", "تعاطي LSD بين الطلاب", "Career path analysis of teachers", "Allied health professionals (AHP)",
+    "أثر أحماض أوميغا الدهنية", "Does omega three help", "Omega-3s in fish", "شركة أوميغا", "Amos and his team",
+  ];
+  it.each(alike)("are not mistaken for words that only look alike: %s", (text) => {
+    expect(ids(text).filter((id) => id !== "blocks")).toEqual([]);
+    expect(askedFor(text).filter((id) => id !== "blocks")).toEqual([]);
   });
 });
 
@@ -168,6 +277,13 @@ describe("the analyses that are there", () => {
     const results = sample as unknown as Record<string, DataAnalysisResult>;
     const found = Object.values(results).flatMap(keysOfResult);
     for (const key of ["welch", "welch_anova", "pearson", "multiple", "vif", "reliability"]) expect(found).toContain(key);
+  });
+
+  it("count the analysis of variance inside a MANOVA, where one sentence of the plan names both", () => {
+    const states = (text: string, key: string) => compareMethods(named("anova", "ancova").map((n) => ({ ...n, text })), new Set([key])).map((m) => m.state);
+    expect(states("A one-way MANOVA, then a univariate ANOVA for each result", "manova_unequal")).toEqual(["there", "missing"]);
+    expect(states("MANCOVA, then ANCOVA for each result", "mancova")).toEqual(["missing", "there"]);
+    expect(states("One-way ANOVA compares the age groups on income", "manova")).toEqual(["missing", "missing"]);
   });
 
   it("stand beside the plan: there, in another way, or missing", () => {

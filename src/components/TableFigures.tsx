@@ -191,9 +191,9 @@ export const BoxesFigure: React.FC<{ figure: Boxes }> = ({ figure: { caption, x:
           return (
             <g key={i}>
               <Words className="chart-word" text={r.name} x={ar ? wide : 0} y={y} room={names} side={ar ? "right" : "left"} />
-              {r.low !== null && r.high !== null && <path d={`M${x(r.low)} ${y - 6}v12M${x(r.low)} ${y}H${x(r.q1)}M${x(r.q3)} ${y}H${x(r.high)}M${x(r.high)} ${y - 6}v12`} stroke="var(--accent)" strokeWidth={1.5} fill="none" />}
-              <rect x={x(r.q1)} y={y - 11} width={Math.max(1, x(r.q3) - x(r.q1))} height={22} rx={2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.5} />
-              <line x1={x(r.median)} x2={x(r.median)} y1={y - 11} y2={y + 11} stroke="var(--accent)" strokeWidth={3} />
+              {r.low !== null && r.high !== null && <path d={`M${x(r.low)} ${y - 6}v12M${x(r.low)} ${y}H${x(r.q1)}M${x(r.q3)} ${y}H${x(r.high)}M${x(r.high)} ${y - 6}v12`} stroke="var(--mark)" strokeWidth={1.5} fill="none" />}
+              <rect x={x(r.q1)} y={y - 11} width={Math.max(1, x(r.q3) - x(r.q1))} height={22} rx={2} fill="var(--mark-soft)" stroke="var(--mark)" strokeWidth={1.5} />
+              <line x1={x(r.median)} x2={x(r.median)} y1={y - 11} y2={y + 11} stroke="var(--mark)" strokeWidth={3} />
               {r.mean !== null && <path d={`M${x(r.mean)} ${y - 5}l5 5l-5 5l-5 -5Z`} fill="var(--surface-paper)" stroke="var(--text-primary)" strokeWidth={1.5} />}
               <text className="chart-word" x={beside} y={y + 4.5} textAnchor="middle" direction="ltr">
                 {r.text}

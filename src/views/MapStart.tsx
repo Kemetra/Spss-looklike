@@ -4,6 +4,7 @@ import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainThesisError } from "../i18n/thesis";
@@ -14,7 +15,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import { fileColumnNames } from "./analysisChoices";
-import { analysesForAi, columnsForAi } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi } from "./assistantPlan";
 import type { Chapter } from "./chapter";
 import { scoresToTake } from "./foundScores";
 import { hypothesesIn, type PlanSection } from "./planText";
@@ -110,6 +111,7 @@ export const MapStart: React.FC<{
             questionnaire: questionnaire?.lines ?? [],
             columns: columnsForAi(data),
             analyses: analysesForAi(data, dataAnalysisText[locale].kinds),
+            by_hand: byHandForAi(dataAnalysisText[locale].kinds),
           }
         : null,
     [data, plan, questionnaire, ai.on, locale],
@@ -119,15 +121,7 @@ export const MapStart: React.FC<{
 
   return (
     <div className="stack stack-page tm-start">
-      <div className="tm-hero">
-        <h1 className="page-title">{t.title}</h1>
-        <p className="page-subtitle">{t.subtitle}</p>
-        {onBack && (
-          <button type="button" className="link" onClick={onBack}>
-            {t.back}
-          </button>
-        )}
-      </div>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={onBack ? { label: t.back, onClick: onBack } : undefined} />
 
       <div className="tm-files">
         <FileCard icon={FileText} name={plan ? plan.fileName || t.pasted : null} label={t.plan} hint={t.planHint} facts={plan ? t.words(plan.words) : ""} ready={t.planReady} disabled={busy} onPick={pickPlan} onRemove={map.dropPlan} removeLabel={t.remove(t.plan)} />
@@ -146,7 +140,7 @@ export const MapStart: React.FC<{
       )}
 
       {data?.weightedBy && <p className="callout callout-warn">{dataAnalysisText[locale].work.weighted(data.weightedBy)}</p>}
-      {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepare({ ...session.preparation, excluded }).then(setNotPrepared)} />}
+      {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepareWith(() => ({ excluded })).then(setNotPrepared)} />}
 
       <FileFindings session={session} busy={busy} onCheck={onCheck} />
       {waiting.length > 0 && (
@@ -272,7 +266,7 @@ export const MapStart: React.FC<{
             data &&
             chosen.length > 0 && (
               <>
-                {task && <AiSend settings={ai} task={task} onReply={(reply) => void map.receive(reply, words)} own={{ exact: t.readAll, send: t.send, icon: Waypoints, disabled: busy || letters > MOST_LETTERS }} />}
+                {task && <AiSend settings={ai} task={task} onReply={(reply, by) => void map.receive(reply, words, by)} own={{ exact: t.readAll, send: t.send, icon: Waypoints, disabled: busy || letters > MOST_LETTERS }} />}
                 <div>
                   <button type="button" className="link" disabled={busy} onClick={() => map.drawAlone(words)}>
                     {t.alone}

@@ -5,6 +5,7 @@ import { dataFilesText } from "../i18n/dataFiles";
 import { measurementsText } from "../i18n/measurements";
 import { thesesText } from "../i18n/theses";
 import { copyName, nameOf, openEntry, type DataEntry } from "../views/dataShelf";
+import type { Left } from "../views/measurements";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
 import "../styles/ease.css";
@@ -89,7 +90,7 @@ export function takeOut(session: Session, outputs: Outputs, id?: string) {
 }
 
 /** The data files of the thesis and their copies, each with its own preparation, and the way from one to another. */
-export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: ReturnType<typeof useDataActs>["ask"]; onCompare: (columns: string[]) => void }> = ({ session, outputs, onAsk, onCompare }) => {
+export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: ReturnType<typeof useDataActs>["ask"]; onCompare: (columns: string[]) => void; onLeft: (left: Left) => void }> = ({ session, outputs, onAsk, onCompare, onLeft }) => {
   const { locale } = useI18n();
   const t = dataFilesText[locale];
   const m = measurementsText[locale];
@@ -116,6 +117,11 @@ export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: Re
           {switched.pair && switched.pair.length > 1 && (
             <button type="button" className="btn btn-sm btn-primary" onClick={() => onCompare(switched.pair!)} disabled={busy !== null}>
               {m.compare}
+            </button>
+          )}
+          {switched.left && (
+            <button type="button" className="btn btn-sm" onClick={() => onLeft(switched.left!)} disabled={busy !== null}>
+              {m.whoLeft}
             </button>
           )}
           {original && (

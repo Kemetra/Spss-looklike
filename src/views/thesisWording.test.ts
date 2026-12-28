@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { reasonOf } from "../i18n/thesisWording";
 import type { Look } from "../look";
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { ChanceRecord, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { Made } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -204,6 +205,56 @@ describe("the text of a thesis beside its results", () => {
     const cause = CLEAN.en.replace("Ease of use may influence", "Ease of use influences");
     expect(run("en", cause).remarks).toHaveLength(1);
     expect(run("en", cause, { chapter, items: [...items, robust] }).remarks).toEqual([]);
+    // "Causes" is one beside a regression too: a model holds other things constant, and does not find out what comes first.
+    const plainly = CLEAN.en.replace("Ease of use may influence", "Ease of use causes");
+    expect(run("en", plainly, { chapter, items: [...items, robust] }).remarks).toMatchObject([{ state: "wide", itemId: "m", about: { kind: "cause", link: "model" } }]);
+  });
+
+  it("lets an experiment with groups by lot speak of causes, and asks where the method does not say how the groups were made", () => {
+    const { items } = study("en");
+    const made: OutputItem[] = items.map((i) => (i.kind === "analysis" ? { ...i, made: { request: { analysis: i.result.analysis }, work: {}, followUp: null } as unknown as Made } : i));
+    const speaks = (method: string, sentence = "The study year leads to a difference in satisfaction with the site.", items = made) =>
+      run("en", CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", sentence), { items });
+    const found = (method: string) => speaks(method).remarks.map((r) => [r.state, r.about.kind, r.itemId]);
+    expect(found("The students were randomly assigned to two groups.")).toEqual([]);
+    expect(found("There was a control group.")).toEqual([["unknown", "cause", "f"]]);
+    expect(found("")).toEqual([["wide", "cause", "f"]]);
+    // What the person said of chance counts before the method.
+    const answered = (chance: ChanceRecord, method: string) => {
+      const those = items.map((i) => (i.kind === "analysis" ? { ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } } : i));
+      const text = CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", "The study year leads to a difference in satisfaction with the site.");
+      return run("en", text, { items: those }).remarks.map((r) => [r.state, reasonOf(r.state, r.about, true, "en"), reasonOf(r.state, r.about, true, "ar")]);
+    };
+    expect(answered({ decided: true, groups: ["Study year"], here: ["Study year"] }, "")).toEqual([]);
+    const [[state, no, noAr]] = answered({ decided: false, groups: null, here: [] }, "The students were randomly assigned to two groups.");
+    expect(state).toBe("wide");
+    expect(no).toContain("You said in “Prepare the questionnaire” that chance did not decide who came into which group");
+    expect(noAr).toContain("وذكرت في «جهّز الاستبيان» أن التوزيع على المجموعات لم يكن عشوائيًا");
+    const [[, other, otherAr]] = answered({ decided: true, groups: ["Method", "Lesson"], here: [] }, "");
+    expect(other).toContain("that chance formed only the groups of “Method” and “Lesson”, so the result does not show what causes this difference.");
+    expect(otherAr).toContain("أن التوزيع العشوائي كان على مجموعات «Method» و«Lesson» فقط");
+    // Where nobody said it, the reason tells where to say it.
+    const [unsaid] = speaks("").remarks;
+    for (const [shown, place] of [["en", "say so at the top of “Prepare the questionnaire”"], ["ar", "فاذكر ذلك في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(unsaid.state, unsaid.about, true, shown)).toContain(place);
+    const [asked] = speaks("There was a control group.").remarks;
+    // An answer does not reach a result that kept nothing of how it was made, so that remark sends nobody there.
+    for (const method of ["", "There was a control group."]) {
+      const [{ state: how, about }] = speaks(method, undefined, items).remarks;
+      expect(reasonOf(how, about, true, "en")).not.toContain("Prepare the questionnaire");
+    }
+    for (const [shown, place] of [["en", "Say which it was at the top of “Prepare the questionnaire”"], ["ar", "حدد أيهما كان في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toContain(place);
+    for (const shown of ["ar", "en"] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toMatch(/chance decided|عشوائيًا/);
+    // Where the test found no difference, there is none to explain, however the groups were made.
+    const [none] = speaks("There was a control group.", "Gender leads to a difference in satisfaction with the site.").remarks;
+    expect(none).toMatchObject({ state: "wide", itemId: "t", about: { clear: false } });
+    for (const shown of ["ar", "en"] as const) expect(reasonOf(none.state, none.about, true, shown)).toMatch(/not give enough evidence of a difference|لا تعطي النتيجة أدلة كافية على فرق/);
+  });
+
+  it("does not call two columns related when the result has no test of them alone", () => {
+    const about = { kind: "cause" as const, names: ["A", "B"], link: "model" as const, clear: null, reached: true };
+    expect(reasonOf("wide", about, true, "en")).toMatch(/^The result looks at several columns together and has no test of “A” and “B” alone\. (?!.*is related to)/);
+    expect(reasonOf("wide", about, true, "ar")).toMatch(/^تنظر النتيجة إلى عدة أعمدة معًا(?!.*يرتبط)/);
+    expect(reasonOf("wide", { ...about, clear: true }, true, "en")).toContain("is related to");
   });
 
   /** Every fault that the rules claim to find: the sentence of the clean thesis, the same with the fault, and what is said. */
@@ -225,8 +276,11 @@ describe("the text of a thesis beside its results", () => {
     ["another test", "ar", "استُخدم معامل ارتباط بيرسون، واختبار ت", "استُخدم معامل ارتباط سبيرمان، واختبار ت", { state: "differs", heading: "الأساليب الإحصائية", itemId: "r", about: { kind: "test", method: "spearman", instead: ["pearson"] } }],
     ["another test", "en", "one-way ANOVA", "the Kruskal-Wallis test", { state: "differs", heading: "Statistical analysis", itemId: "f", about: { kind: "test", method: "kruskal", instead: ["welch_anova"] } }],
     ["a test without a result", "en", "one-way ANOVA", "one-way ANOVA and logistic regression", { state: "missing", itemId: null, about: { kind: "test", method: "logistic" } }],
-    ["a cause", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع", "تؤدي سهولة الاستخدام إلى زيادة الرضا عن الموقع", { state: "differs", heading: "مناقشة النتائج", itemId: "r", about: { kind: "cause", names: ["سهولة الاستخدام", "الرضا عن الموقع"] } }],
-    ["a cause", "en", "Ease of use may influence satisfaction with the site", "Ease of use leads to more satisfaction with the site", { state: "differs", itemId: "r", about: { kind: "cause", names: ["Ease of use", "Satisfaction with the site"] } }],
+    ["a cause", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع", "تؤدي سهولة الاستخدام إلى زيادة الرضا عن الموقع", { state: "wide", heading: "مناقشة النتائج", itemId: "r", about: { kind: "cause", link: "relation", names: ["سهولة الاستخدام", "الرضا عن الموقع"] } }],
+    ["a cause", "en", "Ease of use may influence satisfaction with the site", "Ease of use leads to more satisfaction with the site", { state: "wide", itemId: "r", about: { kind: "cause", link: "relation", names: ["Ease of use", "Satisfaction with the site"] } }],
+    ["a result for everybody", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع، ويحتاج ذلك إلى تجربة.", "تنطبق هذه النتائج على كل طالب في الدولة.", { state: "wide", heading: "مناقشة النتائج", about: { kind: "everyone", people: 120 } }],
+    ["a result for everybody", "en", "Ease of use may influence satisfaction with the site, and an experiment would tell.", "These results apply to every student in the country.", { state: "wide", heading: "Chapter 5: Discussion", about: { kind: "everyone", people: 120 } }],
+    ["a difference for everybody", "ar", "وبذلك تُقبل الفرضية.", "وبذلك تُقبل الفرضية، وتنطبق النتيجة على جميع الطلاب في كل مكان.", { state: "wide", itemId: "r", about: { kind: "everyone" } }],
     ["a number of the earlier data", "ar", "ر(118) = 0.505", "ر = 0.47", { state: "old", heading: "نتائج الفرضية الأولى", itemId: "r", about: { kind: "number", said: "ر = 0.47", now: expect.stringContaining("0.505") } }],
     ["a number of the earlier data", "en", "t(111.71) = -0.21", "t(128.4) = 2.46", { state: "old", itemId: "t", about: { kind: "number", said: "t(128.4) = 2.46" } }],
     ["another number of the same test", "ar", "ر(118) = 0.505", "ر(118) = 0.550", { state: "differs", itemId: "r", about: { kind: "number", said: "ر(118) = 0.550", now: expect.stringContaining("0.505") } }],

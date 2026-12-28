@@ -80,7 +80,6 @@
   overflow-y: auto;
   margin-top: var(--sp-2);
   padding: var(--sp-3);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -234,6 +233,14 @@
 
 .ai-reply {
   white-space: pre-wrap;
+}
+
+.ai-owners {
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-owners p {
+  margin: 0;
 }
 
 .ai-reply mark,
@@ -399,7 +406,6 @@
   max-width: 640px;
   margin-top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
-  border-inline-start: 3px solid var(--accent-tint);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -413,7 +419,6 @@
 /* Models of constructs */
 .da-construct {
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
 }
 
@@ -428,7 +433,6 @@
   gap: var(--sp-1) var(--sp-4);
 }
 
-.da-leading { border-bottom: 1px solid var(--border-subtle); }
 .da-leading > summary { padding: 7px 0; cursor: pointer; font-size: var(--text-sm); }
 .da-leading > .da-role { padding: 2px 0 12px; }
 
@@ -502,10 +506,13 @@
 .ask-number {
   width: 6.5rem;
 }
+/* A day needs room for the year and for the button of the calendar. */
+.ask-number[type="date"] {
+  width: 9.5rem;
+}
 
 .ask-answer {
   padding-top: var(--sp-4);
-  border-top: 1px solid var(--border-subtle);
 }
 
 .line-figure .change-number {
@@ -566,7 +573,6 @@
 }
 
 .published-arrows fieldset {
-  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   margin: 0;
   min-width: 0;
@@ -690,7 +696,6 @@
   gap: var(--sp-4);
   align-items: flex-start;
   padding-block: var(--sp-3);
-  border-top: 1px solid var(--border-subtle);
 }
 
 .hist-step > time {
@@ -757,10 +762,15 @@
 
 .share-line {
   display: grid;
-  grid-template-columns: minmax(100px, 16rem) auto 1fr;
-  gap: var(--sp-3);
+  grid-template-columns: minmax(0, 16rem) auto;
+  column-gap: var(--sp-3);
   align-items: center;
-  padding: 3px 0;
+  padding: var(--sp-2) 0;
+}
+
+.share-line > .ask-part {
+  flex-wrap: nowrap;
+  grid-area: 1 / 2 / span 2;
 }
 
 /* ---------- One analysis: the choices, and the result beside them ---------- */
@@ -769,7 +779,7 @@
 .main-content > .an-page > .cat { flex: 1; }
 .an-answer .page-tabs { flex-wrap: wrap; }
 .an-answer .sheet { border-top: 0; padding-top: 4px; }
-.an-answer > .sheet + .sheet { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
+.an-answer > .sheet + .sheet { padding-top: 18px; }
 .an-answer [hidden] { display: none; }
 html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-title { font-size: var(--text-lg); }
@@ -777,17 +787,17 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-result-head { display: grid; gap: var(--sp-2); }
 /* The answer itself comes first, so it reads as the headline of the result. */
 .da-summary.has-answer > p:first-child { font-size: 1.125em; font-weight: 600; line-height: 1.7; }
-.an-empty { padding: 12vh var(--sp-4); color: var(--text-muted); text-align: center; }
 .an-form .da-columns { grid-template-columns: 1fr; max-height: 330px; }
 .an-form .da-role { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
 .an-form .da-question { padding: 0; background: none; }
 .an-form .da-question legend { font-size: var(--text-sm); }
-.an-form .da-run { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--border-subtle); background: var(--pane); }
+.an-form .da-run { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px 12px; background: var(--pane); }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }
 .an-more[open] summary { margin-bottom: var(--sp-2); }
+.an-more > * + :is(.da-field, .da-question) { margin-top: var(--sp-4); }
 
 .da-try summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .da-try { margin-bottom: var(--sp-3); }
@@ -797,8 +807,10 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .da-next {
   margin-top: 14px;
 }
+#qn-design,
 #qn-coding,
-#qn-axes {
+#qn-axes,
+#qn-join {
   scroll-margin-top: 28px;
   outline: none;
 }

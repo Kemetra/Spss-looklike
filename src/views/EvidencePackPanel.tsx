@@ -11,6 +11,8 @@ import { keepPlace } from "../keepPlace";
 import type { Chapter } from "./chapter";
 import { analysesIn, packFiles, whyFailed, whyNoCode, type CodeOf } from "./evidencePack";
 import { titleOf } from "./outputExport";
+import { fingerprintOf, standingOf } from "./planRecord";
+import { usePlansNow } from "./plansNow";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { askFor } from "./RCodePanel";
 
@@ -41,6 +43,7 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
   const [done, setDone] = useState<{ dest: string; codes: { item: AnalysisItem; why: NoCode | null }[] } | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const run = useRef<object | null>(null);
+  const { plans, old } = usePlansNow();
   const analyses = analysesIn(items);
 
   const stop = () => {
@@ -64,7 +67,10 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
         codes.set(item.id, await codeOf(item, answers, locale));
         if (run.current !== mine) return;
       }
-      await api.saveEvidencePack(dest, packFiles({ items, chapter, codes, answers, locale }), locale);
+      const prints = await Promise.all(plans.map(({ text }) => fingerprintOf(text)));
+      const broken = new Set(plans.filter((plan, i) => prints[i] !== plan.fingerprint).map((plan) => plan.id));
+      const same = new Set(plans.map((plan) => plan.id).filter((id) => !broken.has(id)));
+      await api.saveEvidencePack(dest, packFiles({ items, chapter, codes, answers, locale, plans: { plans, old, standing: (item) => standingOf(item, plans, old, broken), same } }), locale);
       if (run.current !== mine) return;
       setDone({
         dest,

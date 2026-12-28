@@ -15,7 +15,7 @@ export interface Touched {
 export const touchedBy = (items: OutputItem[], nowOf: (made: Made) => SavedSession | null): Touched[] =>
   items.filter(isStep).flatMap((step) => {
     const now = nowOf(step.made);
-    const changed = now ? changedSince(step.made, now) : [];
+    const changed = now ? changedSince(step.made, now, step.result.notes) : [];
     return changed.length > 0 ? [{ step, changed }] : [];
   });
 

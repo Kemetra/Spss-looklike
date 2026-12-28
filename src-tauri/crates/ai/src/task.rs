@@ -35,9 +35,19 @@ pub struct AnalysisInfo {
     pub needs_group: bool,
     /// The fewest columns to choose under "variables"; 0 when the analysis has no such list.
     pub min_variables: usize,
+    /// The most columns that the analysis takes there. Without it, as many as a step can hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_variables: Option<usize>,
     /// What each field means for this analysis, where the names of the fields do not say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<String>,
+}
+
+/// An analysis that the app has and that no step can name. The person opens it, so nobody says that it is missing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OtherAnalysis {
+    pub id: String,
+    pub name: String,
 }
 
 /// A result exactly as the screen shows it, so the assistant and the person read the same numbers.
@@ -75,6 +85,8 @@ pub enum Task {
         hypotheses: Vec<String>,
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
+        #[serde(default)]
+        by_hand: Vec<OtherAnalysis>,
     },
     /// The hypotheses of a research plan, the axes that they need and an analysis for each.
     Map {
@@ -86,6 +98,8 @@ pub enum Task {
         questionnaire: Vec<String>,
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
+        #[serde(default)]
+        by_hand: Vec<OtherAnalysis>,
     },
     /// Changes to a study that has results already, for a request in the person's own words.
     Change {
@@ -101,6 +115,8 @@ pub enum Task {
         left_out: Vec<String>,
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
+        #[serde(default)]
+        by_hand: Vec<OtherAnalysis>,
     },
     /// The comments of a supervisor in one request. Each becomes changes of its own.
     Comments {
@@ -114,6 +130,8 @@ pub enum Task {
         left_out: Vec<String>,
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
+        #[serde(default)]
+        by_hand: Vec<OtherAnalysis>,
     },
     Explain {
         language: Language,
@@ -234,6 +252,8 @@ pub enum Reply {
         dropped: usize,
         /// What the assistant could not plan, in its own words.
         note: String,
+        /// Analyses that the request asks for and the person opens, by their ids in the list that was sent.
+        by_hand: Vec<String>,
     },
     Map {
         hypotheses: Vec<PlanHypothesis>,
@@ -389,6 +409,8 @@ pub struct Topic {
 /// More steps than this are not read before they are approved.
 const MAX_STEPS: usize = 12;
 const MAX_VARIABLES: usize = 30;
+/// More than this is a list of the program and no answer.
+const MAX_BY_HAND: usize = 3;
 /// A thesis with more hypotheses than this is drawn in two maps.
 const MAX_HYPOTHESES: usize = 24;
 const MAX_AXES: usize = 20;
@@ -422,7 +444,14 @@ numeric unless the analysis says otherwise. Never put the same column twice in o
 measured twice, use only an analysis that says it is for that. In aim, say first in one short \
 sentence what is asked and why the analysis fits it, using column names and not keys. If something asked for does not fit any listed \
 analysis or column, leave it out of the steps and say so in note in one sentence; otherwise use an \
-empty string for note.";
+empty string for note. When the text names a method that is not listed, say in note that no step can hold it. Put another \
+analysis in its place only when that answers the same question, and then say in aim that it is not the method that was named.";
+
+/// The program has more than a step can name, and a model that is not told so says that it is missing.
+const BY_HAND_RULES: &str = "The analyses in by_hand are in the program too, but no step can name them: \
+the student opens them in its list of analyses. When what is asked needs one of them, name it in note by its name and say that. \
+Never say that the program lacks one of them.";
+const BY_HAND_LIST: &str = "In by_hand, list the ids of those that the request needs, 3 at most, otherwise use an empty list.";
 
 const MAP_RULES: &str = "The JSON holds parts of a student's research plan as numbered paragraphs, \
 the columns of the data file, sometimes the questionnaire, and the analyses of the program. \
@@ -486,7 +515,21 @@ suggestion, write one short request to the program, in the words of the student 
 they are listed, only when the results do not answer the question and one of the listed analyses \
 of the listed columns would. Otherwise use an empty string.";
 
+/// A request to try tests until one is significant gets the analysis that fits, and the reason in its note.
+const ONE_ANSWER: &str = "Choose each analysis by what is asked and by the kind of the columns, and never by \
+what might come out. If the text asks to try analyses, columns or groups until something is significant, \
+propose only the one analysis that fits the question best, and say in note in one short sentence that \
+whoever tries on until a result is significant finds one by chance.";
+
 const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
+
+/// Nothing is said about a list that is not sent.
+fn more_rules(by_hand: &[OtherAnalysis]) -> String {
+    match by_hand.is_empty() {
+        true => String::new(),
+        false => format!(" {BY_HAND_RULES}"),
+    }
+}
 
 fn language_rule(language: Language) -> &'static str {
     match language {
@@ -504,6 +547,7 @@ impl Task {
                 hypotheses,
                 columns,
                 analyses,
+                by_hand,
             } => {
                 let request = request.trim();
                 if (request.is_empty() && hypotheses.is_empty())
@@ -513,15 +557,22 @@ impl Task {
                     return Err(AiError::NothingToSend);
                 }
                 let rules = if hypotheses.is_empty() {
-                    format!("{PLAN_RULES} {STEP_RULES} Put 0 in hypothesis.")
+                    format!("{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} Put 0 in hypothesis.")
                 } else {
-                    format!("{PLAN_RULES} {STEP_RULES} {HYPOTHESIS_RULES} {NO_RESULTS}")
+                    format!(
+                        "{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} {HYPOTHESIS_RULES} {NO_RESULTS}"
+                    )
+                };
+                let rules = match by_hand.is_empty() {
+                    true => rules,
+                    false => format!("{rules} {BY_HAND_RULES} {BY_HAND_LIST}"),
                 };
                 let content = pretty(&PlanContent {
                     request,
                     hypotheses: numbered(hypotheses),
                     columns,
                     analyses,
+                    by_hand,
                 })?;
                 (rules, *language, content)
             }
@@ -531,6 +582,7 @@ impl Task {
                 questionnaire,
                 columns,
                 analyses,
+                by_hand,
             } => {
                 let empty = sections
                     .iter()
@@ -543,9 +595,13 @@ impl Task {
                     questionnaire,
                     columns,
                     analyses,
+                    by_hand,
                 })?;
                 (
-                    format!("{MAP_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{MAP_RULES} {STEP_RULES}{} {NO_RESULTS}",
+                        more_rules(by_hand)
+                    ),
                     *language,
                     content,
                 )
@@ -558,6 +614,7 @@ impl Task {
                 left_out,
                 columns,
                 analyses,
+                by_hand,
             } => {
                 let request = request.trim();
                 if request.is_empty() || columns.is_empty() || analyses.is_empty() {
@@ -565,10 +622,15 @@ impl Task {
                 }
                 let content = pretty(&ChangeContent {
                     request,
-                    study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
+                    study: StudyContent::of(
+                        hypotheses, scales, left_out, columns, analyses, by_hand,
+                    ),
                 })?;
                 (
-                    format!("{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES}{} {ONE_ANSWER} {NO_RESULTS}",
+                        more_rules(by_hand)
+                    ),
                     *language,
                     content,
                 )
@@ -581,6 +643,7 @@ impl Task {
                 left_out,
                 columns,
                 analyses,
+                by_hand,
             } => {
                 if comments.iter().all(|c| c.text.trim().is_empty())
                     || columns.is_empty()
@@ -597,10 +660,15 @@ impl Task {
                             comment,
                         })
                         .collect(),
-                    study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
+                    study: StudyContent::of(
+                        hypotheses, scales, left_out, columns, analyses, by_hand,
+                    ),
                 })?;
                 (
-                    format!("{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES}{} {ONE_ANSWER} {NO_RESULTS}",
+                        more_rules(by_hand)
+                    ),
                     *language,
                     content,
                 )
@@ -820,8 +888,12 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
         };
         Some(match self {
             Self::Explain { .. } | Self::Draft { .. } => return None,
-            Self::Plan { .. } => {
-                object(&[("steps", between(0, MAX_STEPS, step())), ("note", text())])
+            Self::Plan { by_hand, .. } => {
+                let mut fields = vec![("note", text()), ("steps", between(0, MAX_STEPS, step()))];
+                if !by_hand.is_empty() {
+                    fields.insert(0, ("by_hand", between(0, MAX_BY_HAND, text())));
+                }
+                object(&fields)
             }
             Self::Map { .. } => object(&[
                 (
@@ -902,8 +974,9 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 hypotheses,
                 columns,
                 analyses,
+                by_hand,
                 ..
-            } => read_plan(text, hypotheses.len(), columns, analyses),
+            } => read_plan(text, hypotheses.len(), columns, analyses, by_hand),
             Self::Map {
                 sections,
                 columns,
@@ -1096,6 +1169,8 @@ struct PlanContent<'a> {
     hypotheses: Vec<Numbered<'a>>,
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
+    #[serde(skip_serializing_if = "<[OtherAnalysis]>::is_empty")]
+    by_hand: &'a [OtherAnalysis],
 }
 
 #[derive(Serialize)]
@@ -1105,6 +1180,8 @@ struct MapContent<'a> {
     questionnaire: &'a [String],
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
+    #[serde(skip_serializing_if = "<[OtherAnalysis]>::is_empty")]
+    by_hand: &'a [OtherAnalysis],
 }
 
 #[derive(Serialize)]
@@ -1125,6 +1202,8 @@ struct StudyContent<'a> {
     left_out: &'a [String],
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
+    #[serde(skip_serializing_if = "<[OtherAnalysis]>::is_empty")]
+    by_hand: &'a [OtherAnalysis],
 }
 
 impl<'a> StudyContent<'a> {
@@ -1134,6 +1213,7 @@ impl<'a> StudyContent<'a> {
         left_out: &'a [String],
         columns: &'a [ColumnInfo],
         analyses: &'a [AnalysisInfo],
+        by_hand: &'a [OtherAnalysis],
     ) -> Self {
         let hypotheses = (hypotheses.iter().enumerate())
             .map(|(i, hypothesis)| NumberedHypothesis {
@@ -1147,6 +1227,7 @@ impl<'a> StudyContent<'a> {
             left_out,
             columns,
             analyses,
+            by_hand,
         }
     }
 }
@@ -1238,6 +1319,9 @@ fn read_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, AiError> {
 
 #[derive(Deserialize)]
 struct RawPlan {
+    /// Whatever stands here, the steps still count.
+    #[serde(default)]
+    by_hand: serde_json::Value,
     steps: Vec<RawStep>,
     #[serde(default)]
     note: String,
@@ -1263,23 +1347,68 @@ fn read_plan(
     hypotheses: usize,
     columns: &[ColumnInfo],
     analyses: &[AnalysisInfo],
+    by_hand: &[OtherAnalysis],
 ) -> Result<Reply, AiError> {
     let raw: RawPlan = read_json(text)?;
-    let asked = raw.steps.len();
-    // A step that does not fit the form is dropped, not repaired.
-    let mut steps: Vec<Step> = Vec::new();
-    for step in raw.steps {
-        if let Some(step) = read_step(step, hypotheses, columns, analyses) {
-            if steps.len() < MAX_STEPS {
-                steps.push(step);
-            }
+    // A small model writes the name as often as the id, and only what was sent counts.
+    let mut opened: Vec<String> = Vec::new();
+    let listed = match &raw.by_hand {
+        serde_json::Value::Array(all) => all.as_slice(),
+        one => std::slice::from_ref(one),
+    };
+    for said in listed {
+        let said = said.as_str().or_else(|| said["id"].as_str());
+        let said = said.unwrap_or_default().trim();
+        let other = by_hand.iter().find(|o| o.id == said || o.name == said);
+        if let Some(other) = other.filter(|o| !opened.contains(&o.id)) {
+            opened.push(other.id.clone());
         }
     }
+    opened.truncate(MAX_BY_HAND);
+    // A step that does not fit the form is dropped, not repaired.
+    let (steps, dropped) = different(
+        (raw.steps.into_iter()).map(|step| read_step(step, hypotheses, columns, analyses)),
+        MAX_STEPS,
+    );
     Ok(Reply::Plan {
-        dropped: asked - steps.len(),
+        dropped,
         steps,
         note: raw.note.trim().to_string(),
+        by_hand: opened,
     })
+}
+
+/// The steps without repetitions, and how many were dropped because they do not fit or are too many. The
+/// same analysis of the same columns comes out the same way, so a repetition is left out without a word.
+fn different(steps: impl Iterator<Item = Option<Step>>, most: usize) -> (Vec<Step>, usize) {
+    let mut kept: Vec<Step> = Vec::new();
+    let mut dropped = 0;
+    for step in steps {
+        match step {
+            Some(step) if kept.iter().any(|k| is_same(k, &step)) => {}
+            Some(step) => kept.push(step),
+            None => dropped += 1,
+        }
+    }
+    dropped += kept.len().saturating_sub(most);
+    kept.truncate(most);
+    (kept, dropped)
+}
+
+fn is_same(a: &Step, b: &Step) -> bool {
+    let columns = |s: &Step| {
+        let (outcome, group) = (s.outcome.clone(), s.group.clone());
+        let (mut alike, apart): (Vec<String>, _) = match s.analysis.as_str() {
+            // Two columns of categories, and two factors: it is the same whichever comes first.
+            "association" => (outcome.into_iter().chain(group).collect(), (None, None)),
+            "factorial" => (group.into_iter().collect(), (outcome, None)),
+            _ => (Vec::new(), (outcome, group)),
+        };
+        alike.extend(s.variables.iter().cloned());
+        alike.sort();
+        (alike, apart)
+    };
+    (a.hypothesis, &a.analysis) == (b.hypothesis, &b.analysis) && columns(a) == columns(b)
 }
 
 /// Small models often write the name of a column. That is as good as its key when only one column has it.
@@ -1318,6 +1447,9 @@ fn read_step(
     if chosen.len() < total
         || !chosen.into_iter().all(known)
         || variables.len() < analysis.min_variables
+        || analysis
+            .max_variables
+            .is_some_and(|most| variables.len() > most)
     {
         return None;
     }
@@ -1441,26 +1573,19 @@ fn read_map(
         kind: "numeric".to_string(),
         distinct: 0,
     }));
-    let proposed = raw.steps.len();
-    let mut steps: Vec<Step> = Vec::new();
-    for mut step in raw.steps {
-        let place = step
-            .hypothesis
-            .checked_sub(1)
-            .and_then(|i| places.get(i).copied().flatten());
-        let Some(place) = place else { continue };
-        step.hypothesis = place;
-        if let Some(step) = read_step(step, hypotheses.len(), &known, analyses) {
-            if steps.len() < MAX_HYPOTHESES {
-                steps.push(step);
-            }
-        }
-    }
+    let (steps, dropped) = different(
+        raw.steps.into_iter().map(|mut step| {
+            let at = step.hypothesis.checked_sub(1)?;
+            step.hypothesis = places.get(at).copied().flatten()?;
+            read_step(step, hypotheses.len(), &known, analyses)
+        }),
+        MAX_HYPOTHESES,
+    );
     Ok(Reply::Map {
         lost: asked - twice - hypotheses.len(),
         hypotheses,
         axes,
-        dropped: proposed - steps.len(),
+        dropped,
         steps,
         note: raw.note.trim().to_string(),
     })
@@ -1580,8 +1705,7 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         + raw.cannot.len()
         + raw.join.len()
         + raw.leave_out.len()
-        + raw.scales.len()
-        + raw.steps.len();
+        + raw.scales.len();
     let column = |said: String| {
         let key = key_of(known.columns, said);
         known.columns.iter().find(|c| c.key == key)
@@ -1669,10 +1793,11 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         }
     }
 
-    let steps: Vec<Step> = (raw.steps.into_iter())
-        .filter_map(|step| read_step(step, known.hypotheses, known.columns, known.analyses))
-        .take(MAX_STEPS)
-        .collect();
+    let (steps, unfit) = different(
+        (raw.steps.into_iter())
+            .map(|step| read_step(step, known.hypotheses, known.columns, known.analyses)),
+        MAX_STEPS,
+    );
     let cannot: Vec<String> = (raw.cannot.iter())
         // "And" is part of the next word in Arabic, and a quote may leave it out.
         .filter_map(|words| {
@@ -1680,10 +1805,9 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         })
         .map(str::to_string)
         .collect();
-    let kept =
-        bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len() + steps.len();
+    let kept = bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len();
     Changes {
-        dropped: asked - kept,
+        dropped: asked - kept + unfit,
         leave_out,
         bring_back,
         join,

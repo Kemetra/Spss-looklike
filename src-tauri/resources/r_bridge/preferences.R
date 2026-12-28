@@ -16,19 +16,14 @@ preferences <- function(data) {
   }
   fit <- worth_fit(stages)
   worth <- exp(fit$b) / sum(exp(fit$b))
-  half <- qt(0.975, stages$people - 1) * fit$se
+  half <- qt(ENDS[[2L]], stages$people - 1) * fit$se
   for (i in order(-signif(worth, 12L))) {
     put("worths", refs[[i]], worth_percent = 100 * worth[[i]], strength = fit$b[[i]], se = fit$se[[i]], ci_low = fit$b[[i]] - half[[i]], ci_high = fit$b[[i]] + half[[i]])
   }
   # People who answer several questions are not independent rows, so the test uses the spread between people.
   if (opts$task == "pairs") {
-    df <- k - 1L
-    n <- stages$people
-    if (n > df + 1L) {
-      size <- sum(fit$b[-k] * solve(fit$V[-k, -k, drop = FALSE], fit$b[-k]))
-      f <- size * (n - df) / (df * (n - 1))
-      put("prefer_test", "all_equal", f = f, df1 = df, df2 = n - df, p = pf(f, df, n - df, lower.tail = FALSE))
-    }
+    together <- people_test(fit$b[-k], fit$V[-k, -k, drop = FALSE], stages$people)
+    if (!is.na(together$f)) do.call(put, c(list("prefer_test", "all_equal"), together))
   }
 }
 

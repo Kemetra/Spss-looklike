@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
+import { repeatText } from "../i18n/repeat";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
 import { columnsOf, placeOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
@@ -212,6 +213,36 @@ describe("repeating one result", () => {
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
   });
 
+  it("says that what was told of the rows of one file was taken for another", async () => {
+    const pairs = { ...NO_PREPARATION, design: { rows: "pairs" as const, unit: "V1" } };
+    now = old;
+    expect((await again(step({}, pairs))).notices).toEqual([]);
+    now = file(["age", "score"], "new");
+    const there = await again(step({}, pairs));
+    expect(there.notices).toEqual([{ code: "design_pairs", detail: "age" }]);
+    expect(there.made.work.preparation?.design).toEqual(pairs.design);
+    expect((await again(step({}, { ...NO_PREPARATION, design: { rows: "apart", unit: null } }))).notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // That chance formed the groups opens the way to speak of effects, so that is told too. A no opens nothing.
+    const lots = (groups: string[] | null) => ({ ...NO_PREPARATION, design: { rows: "apart" as const, unit: null, chance: { decided: true, groups } } });
+    expect((await again(step({}, lots(["V1"])))).notices).toEqual([{ code: "design_apart", detail: "" }, { code: "by_chance", detail: "age" }]);
+    expect((await again(step({}, lots(null)))).notices[1]).toEqual({ code: "by_chance", detail: "" });
+    expect((await again(step({}, { ...NO_PREPARATION, design: { rows: "apart", unit: null, chance: { decided: false, groups: null } } }))).notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // The column that named the pairs is gone, so nobody knows anything of the rows.
+    now = file(["score", "extra"], "new");
+    const ungrouped = await again(step({ chosen: ["V2", "V3"] }, lots(["V1"])));
+    expect(ungrouped.notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // Of two columns only the one that is there goes along, and only that one is told.
+    const one = await again(step({ chosen: ["V2", "V3"] }, lots(["V1", "V2", "V3"])));
+    expect(one.notices[1]).toEqual({ code: "by_chance", detail: "score\nextra" });
+    expect(one.made.work.preparation?.design?.chance?.groups).toHaveLength(2);
+    expect(repeatText.en.notices.by_chance("score\nextra")).toContain("“score”, “extra”");
+    expect(repeatText.ar.notices.by_chance("score\nextra")).toContain("«score»، «extra»");
+    expect(ungrouped.made.work.preparation?.design).toEqual({ rows: "apart", unit: null });
+    const gone = await again(step({ chosen: ["V2", "V3"] }, pairs));
+    expect(gone.notices).toEqual([{ code: "design_gone", detail: "age" }]);
+    expect(gone.made.work.preparation?.design).toBeUndefined();
+  });
+
   it("leaves out only the mended answer that nobody gives in the new file", async () => {
     now = file(["age", "score", "extra", "unused"], "new", { extra: { kind: "text" }, unused: { kind: "text" } });
     const same = (column: string) => ({ type: "same" as const, column, texts: ["Yes", "yes"], to: "Yes" });
@@ -316,6 +347,22 @@ it("calculates at once what was asked for so, as everything is decided today, an
   now = file(["Age", "score"], "new");
   await act(async () => void (await r.current.show(steps, (s) => s.id)));
   expect([r.current.state, r.current.job, r.current.file?.summary.sha256, run.mock.calls.length]).toEqual(["idle", null, "new", 2]);
+});
+
+it("goes through the results of several files one file after the other", async () => {
+  now = file(["age", "score", "extra", "unused"], "new");
+  const { result: r } = renderHook(() => useRepeat(() => {}));
+  const from = (id: string, path: string): Step => {
+    const s = step({});
+    return { ...s, id, made: { ...s.made, work: { ...s.made.work, source: { type: "file", path } } } };
+  };
+  const all = [from("a", "/one.csv"), from("b", "/two.csv"), from("c", "/one.csv"), from("d", "/three.csv")];
+  await act(async () => void (await r.current.show(all)));
+  expect([r.current.asked, r.current.rest]).toEqual([["a", "c"], ["b", "d"]]);
+  await act(async () => void (await r.current.show(all.filter((s) => r.current.rest.includes(s.id)))));
+  expect([r.current.asked, r.current.rest]).toEqual([["b"], ["d"]]);
+  act(() => r.current.close());
+  expect(r.current.rest).toEqual([]);
 });
 
 it("knows the columns behind a score", () => {

@@ -9,13 +9,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 /// The way of ordering that new files get. 0 is the alphabet, as every earlier version did it.
-pub const LATEST: u8 = 1;
+/// 2 also knows six and seven answers about satisfaction.
+pub const LATEST: u8 = 2;
 /// A column with more different answers holds names or free text.
 const MOST: usize = 30;
 
 /// The answers from the first to the last, or `None` where the alphabet is all there is to go by.
-pub(crate) fn in_order<'a>(answers: &BTreeSet<&'a str>) -> Option<Vec<&'a str>> {
-    if !(2..=MOST).contains(&answers.len()) {
+pub(crate) fn in_order<'a>(answers: &BTreeSet<&'a str>, way: u8) -> Option<Vec<&'a str>> {
+    if way == 0 || !(2..=MOST).contains(&answers.len()) {
         return None;
     }
     let known: Vec<(&str, Vec<Token>)> = answers.iter().map(|t| (*t, tokens(t))).collect();
@@ -26,7 +27,7 @@ pub(crate) fn in_order<'a>(answers: &BTreeSet<&'a str>) -> Option<Vec<&'a str>> 
         .iter()
         .any(|t| t.iter().any(|t| matches!(t, Token::Number(_))));
     // The numbers that a form wrote beside its answers say more than the words.
-    let by_words = |now: bool| now.then(|| scale(&texts)).flatten();
+    let by_words = |now: bool| now.then(|| scale(&texts, way)).flatten();
     let keys = by_words(!digits)
         .or_else(|| bands(&words))
         .or_else(|| own_numbers(&words))
@@ -54,15 +55,22 @@ pub(crate) fn in_order<'a>(answers: &BTreeSet<&'a str>) -> Option<Vec<&'a str>> 
     (known || !ordered.iter().eq(answers.iter())).then_some(ordered)
 }
 
-/// Whether the answers of a column, by their codes, have an order that the app knows.
-pub(crate) fn has_order(labels: &BTreeMap<i64, String>) -> bool {
-    in_order(&labels.values().map(String::as_str).collect()).is_some()
+/// The first way up to `way` that puts the answers of a column, by their codes, in the same order.
+/// 0 when they have no order that the app knows.
+pub(crate) fn first_way(labels: &BTreeMap<i64, String>, way: u8) -> u8 {
+    let answers = labels.values().map(String::as_str).collect();
+    let now = in_order(&answers, way);
+    if now.is_none() {
+        return 0;
+    }
+    (1..way)
+        .find(|earlier| in_order(&answers, *earlier) == now)
+        .unwrap_or(way)
 }
 
 /// The codes 1, 2, 3 of the answers of a column.
 pub(crate) fn numbered(answers: &BTreeSet<&str>, way: u8) -> BTreeMap<String, i64> {
-    let ordered = (way > 0).then(|| in_order(answers)).flatten();
-    let ordered = ordered.unwrap_or_else(|| answers.iter().copied().collect());
+    let ordered = in_order(answers, way).unwrap_or_else(|| answers.iter().copied().collect());
     ordered.into_iter().map(str::to_string).zip(1..).collect()
 }
 
@@ -560,7 +568,7 @@ fn own_numbers(answers: &[&[Token]]) -> Option<Vec<Key>> {
 }
 
 /// Words that have an order, from the lowest to the highest. `|` stands between ways to write one place.
-const SCALES: [&[&str]; 24] = [
+const SCALES: [&[&str]; 25] = [
     // Agreement.
     &[
         "لا أوافق بشدة|غير موافق بشدة|غير موافق على الإطلاق|لا أوافق إطلاقا|لا أوافق على الإطلاق|لا أوافق مطلقا|أعارض بشدة|معارض بشدة|غير موافق تماما|strongly disagree|completely disagree|totally disagree",
@@ -667,7 +675,19 @@ const SCALES: [&[&str]; 24] = [
     &["أسوأ بكثير|much worse", "أسوأ|worse", "كما هو|لم يتغير|بدون تغيير|same|no change|the same|unchanged", "أفضل|better", "أفضل بكثير|much better"],
     // Speed of agreement about likelihood.
     &["غير محتمل إطلاقا|مستبعد جدا|very unlikely", "غير محتمل|مستبعد|unlikely", "محايد|neutral|ممكن|possible", "محتمل|مرجح|likely", "محتمل جدا|مرجح جدا|very likely"],
+    // Satisfaction with "somewhat" on both sides, from way 2 on.
+    &[
+        "غير راض تماما|غير راضي تماما|غير راض بشدة|غير راض على الإطلاق|غير راضي على الإطلاق|غير راض إطلاقا|غير راض جدا|very dissatisfied|completely dissatisfied",
+        "غير راض|غير راضي|dissatisfied|unsatisfied",
+        "غير راض إلى حد ما|غير راضي إلى حد ما|somewhat dissatisfied|slightly dissatisfied",
+        "محايد|neutral|neither satisfied nor dissatisfied",
+        "راض إلى حد ما|راضي إلى حد ما|somewhat satisfied|slightly satisfied",
+        "راض|راضي|satisfied",
+        "راض جدا|راضي جدا|راض تماما|راضي تماما|راض بشدة|very satisfied|completely satisfied",
+    ],
 ];
+/// How many of the scales the first way knows.
+const FIRST_SCALES: usize = 24;
 
 static PLACES: LazyLock<Vec<HashMap<String, usize>>> = LazyLock::new(|| {
     let place = |(i, ways): (usize, &&'static str)| {
@@ -700,34 +720,38 @@ fn ways_to_read(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Answers that are words of one scale.
-fn scale(texts: &[&str]) -> Option<Vec<Key>> {
+fn scale(texts: &[&str], way: u8) -> Option<Vec<Key>> {
     let ways: Vec<Vec<Vec<String>>> = texts.iter().map(|t| ways_to_read(t)).collect();
     // "A low income" and "a high income" share a word that says nothing about the order.
     let shared: BTreeSet<&String> = (ways.iter())
         .map(|w| w[0].iter().collect::<BTreeSet<_>>())
         .reduce(|a, b| &a & &b)
         .unwrap_or_default();
+    let known = if way > 1 { SCALES.len() } else { FIRST_SCALES };
     let best = |without: bool| {
-        let found = PLACES.iter().enumerate().filter_map(|(i, places)| {
-            let place = |ways: &Vec<Vec<String>>| {
-                let of = |words: &Vec<String>| {
-                    let words = words.iter().filter(|w| !without || !shared.contains(w));
-                    places
-                        .get(&words.map(String::as_str).collect::<Vec<_>>().join(" "))
-                        .copied()
+        let found = PLACES[..known]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, places)| {
+                let place = |ways: &Vec<Vec<String>>| {
+                    let of = |words: &Vec<String>| {
+                        let words = words.iter().filter(|w| !without || !shared.contains(w));
+                        places
+                            .get(&words.map(String::as_str).collect::<Vec<_>>().join(" "))
+                            .copied()
+                    };
+                    if let Some(whole) = of(&ways[0]) {
+                        return Some(whole);
+                    }
+                    let parts: BTreeSet<usize> = ways[1..].iter().filter_map(of).collect();
+                    parts.first().copied().filter(|_| parts.len() == 1)
                 };
-                if let Some(whole) = of(&ways[0]) {
-                    return Some(whole);
-                }
-                let parts: BTreeSet<usize> = ways[1..].iter().filter_map(of).collect();
-                parts.first().copied().filter(|_| parts.len() == 1)
-            };
-            let found: Vec<usize> = ways.iter().map(place).collect::<Option<_>>()?;
-            let different = found.iter().collect::<BTreeSet<_>>().len();
-            // "Yes" and "no" are two answers and not a scale.
-            let enough = different > 1 && (different > 2 || i != YES_NO);
-            enough.then_some((different, found))
-        });
+                let found: Vec<usize> = ways.iter().map(place).collect::<Option<_>>()?;
+                let different = found.iter().collect::<BTreeSet<_>>().len();
+                // "Yes" and "no" are two answers and not a scale.
+                let enough = different > 1 && (different > 2 || i != YES_NO);
+                enough.then_some((different, found))
+            });
         // The first of the scales that tell most answers apart.
         found.reduce(|best, next| if next.0 > best.0 { next } else { best })
     };
@@ -815,7 +839,7 @@ mod tests {
     fn stands(answers: &[&str]) {
         let set: BTreeSet<&str> = answers.iter().copied().collect();
         assert_eq!(set.len(), answers.len());
-        let ordered = in_order(&set).unwrap_or_else(|| set.iter().copied().collect());
+        let ordered = in_order(&set, LATEST).unwrap_or_else(|| set.iter().copied().collect());
         assert_eq!(ordered, answers);
     }
 
@@ -984,7 +1008,7 @@ mod tests {
             &["ثانوي أزهري", "قاهرة"],
         ] {
             let set: BTreeSet<&str> = answers.iter().copied().collect();
-            assert_eq!(in_order(&set), None, "{answers:?}");
+            assert_eq!(in_order(&set, LATEST), None, "{answers:?}");
         }
     }
 
@@ -1008,5 +1032,26 @@ mod tests {
         let codes = numbered(&set, 0);
         assert_eq!(codes["30 - 40"], 1);
         assert_eq!(numbered(&set, LATEST)["أقل من 30"], 1);
+    }
+
+    #[test]
+    fn a_file_keeps_the_way_that_it_was_read_with() {
+        let six = [
+            "Very dissatisfied",
+            "Dissatisfied",
+            "Somewhat dissatisfied",
+            "Somewhat satisfied",
+            "Satisfied",
+            "Very satisfied",
+        ];
+        stands(&six);
+        let labels = |texts: &[&str]| (1..).zip(texts.iter().map(ToString::to_string)).collect();
+        let set = BTreeSet::from(six);
+        assert_eq!(numbered(&set, 1)["Dissatisfied"], 1);
+        assert_eq!(first_way(&labels(&six), 1), 0);
+        assert_eq!(first_way(&labels(&six), 2), 2);
+        // What the first way knew keeps its number, so that the same file is not another one.
+        assert_eq!(first_way(&labels(&["Never", "Rarely", "Always"]), 2), 1);
+        assert_eq!(first_way(&labels(&["Female", "Male"]), 2), 0);
     }
 }

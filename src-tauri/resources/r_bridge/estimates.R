@@ -54,6 +54,26 @@ standardise <- function(X, parts) {
     Z = sweep(sweep(X, 2L, middle), 2L, size, "/"))
 }
 
+# Columns as they are, without the factors that they come from.
+in_one <- function(X) standardise(X, list(all = X))
+
+# Does one person decide a coefficient of such a model? `pull` holds about how far each of them goes without each person,
+# `fits(f, rows)` finds the model again and `chance(model, i)` says how likely a model makes the result of person i.
+check_people <- function(f, fit, pull, fits, chance) {
+  names <- colnames(f$X)
+  tests <- function(m) {
+    se <- sqrt(diag(m$V))[match(names, colnames(m$V))]
+    list(b = m$b[names], se = setNames(se, names), p = setNames(2 * pnorm(-abs(m$b[names] / se)), names))
+  }
+  now <- tests(fit)
+  moves <- pull[, match(names, colnames(fit$V)), drop = FALSE] / rep(now$se, each = nrow(pull))
+  colnames(moves) <- names
+  warn_about_one_person(f$X, now, moves, function(i) {
+    others <- fits(in_one(f$X[-i, , drop = FALSE]), -i)
+    if (!is.null(others)) c(tests(others), chance = chance(others, i))
+  }, answer = function(i, keep) !is.null(fits(in_one(f$X[-i, keep, drop = FALSE]), -i)))
+}
+
 without_factor <- function(f, i) {
   if (length(f$parts) == 1L) return(NULL)
   parts <- f$parts[-i]
@@ -73,7 +93,7 @@ put_estimates <- function(table, f, b, V, ratio, more = function(name) list()) {
   line <- function(row, name) {
     se <- sqrt(V[name, name])
     w <- (b[[name]] / se)^2
-    half <- qnorm(0.975) * se
+    half <- qnorm(ENDS[[2L]]) * se
     cells <- c(list(table, row, b = b[[name]], se = se, wald = w, df = 1, p = pchisq(w, 1, lower.tail = FALSE)),
       setNames(as.list(if (name == "constant") c(exp(b[[name]]), NA, NA) else exp(b[[name]] + c(0, -half, half))), ratio), more(name))
     do.call(put, cells)

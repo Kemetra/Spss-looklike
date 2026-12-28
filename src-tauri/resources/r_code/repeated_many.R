@@ -36,8 +36,11 @@ if (is.finite(w) && w > 0 && n > k) {
   result("repeated_mauchly", "<<اختبار ماوكلي للكروية|Mauchly's test of sphericity>>",
     data.frame(mauchly_w = w, chi2 = chi2, df = df, p = min(1, above(df) + extra * (above(df + 4) - above(df))), row.names = "Mauchly"))
 }
+#use partial_eta_ci
+# <<حدوده بتصحيح جرين هاوس جايسر|Its interval, with the Greenhouse-Geisser correction>>
+eta_ci <- partial_eta_ci(f, gg * df1, gg * df2)
 result("effect_size", "<<حجم التأثير|Size of the effect>>",
-  data.frame(value = ss_time / (ss_time + ss_error), row.names = "<<مربع إيتا الجزئي|Partial eta squared>>"))
+  data.frame(value = ss_time / (ss_time + ss_error), ci_low = eta_ci[[1]], ci_high = eta_ci[[2]], row.names = "<<مربع إيتا الجزئي|Partial eta squared>>"))
 
 # <<كل قياسين معًا|Every two measurements>>
 pairs <- combn(k, 2)
@@ -46,7 +49,7 @@ gap <- colMeans(change)
 se <- apply(change, 2, sd) / sqrt(n)
 t <- ifelse(se > 0, gap / se, NA)
 p <- ifelse(se > 0, 2 * pt(-abs(t), n - 1), ifelse(gap == 0, 1, NA))
-half <- qt(0.975, n - 1) * se
+half <- qt(ENDS[[2]], n - 1) * se
 result("repeated_pairs", "<<كل قياسين معًا|Every two measurements>>", data.frame(
   diff = gap, se = se, ci_low = gap - half, ci_high = gap + half, t = t, p = p,
   p_holm = p.adjust(p, "holm", n = length(p)), p_bonferroni = pmin(1, p * length(p)),

@@ -36,11 +36,10 @@ describe("the drawings of tables", () => {
     expect(strange).toEqual([]);
   });
 
-  it("can be drawn in both languages, without a part that other programs cannot read", () => {
-    for (const { name, report } of all) {
-      const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(ReportFigures, { figures: report.figures })));
-      expect(html, name).not.toMatch(/NaN|Infinity|undefined|<foreignObject/);
-    }
+  // Each has a test, and so a time limit, of its own: all of them together can be too much for a slow computer.
+  it.each(all)("can be drawn without a part that other programs cannot read: $name, $locale", ({ report }) => {
+    const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(ReportFigures, { figures: report.figures })));
+    expect(html).not.toMatch(/NaN|Infinity|undefined|<foreignObject/);
   });
 
   it("exist for the analyses that had only tables", () => {

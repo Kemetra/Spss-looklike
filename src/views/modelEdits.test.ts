@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nextTo, placeForEditing } from "../components/model/ModelEditor";
 import { BOX } from "../components/StructureDiagram";
-import { changed, historyFor, modelOf, turned, undone, wayBetween, whyNoArrow, whyNoEnd, whyNoTurn, withoutArrow } from "./modelEdits";
+import { changed, historyFor, modelOf, turned, undone, wayBetween, whyNoArrow, whyNoTurn, withoutArrow } from "./modelEdits";
 
 type Paths = [number, number][];
 const chain: Paths = [[0, 1], [1, 2], [2, 3]];
@@ -14,14 +14,6 @@ describe("an arrow that the method cannot calculate", () => {
     expect(whyNoArrow(chain, 1, 0)).toEqual({ why: "back" });
     expect(whyNoArrow(chain, 3, 0)).toEqual({ why: "circle", way: [0, 1, 2, 3] });
     expect(wayBetween([...chain, [0, 3]], 0, 3)).toEqual([0, 3]);
-  });
-  it("never starts or ends at an axis that is inside another one", () => {
-    const parts: [number, number][] = [[3, 0], [3, 1]];
-    expect(whyNoArrow([], 0, 2, parts)).toEqual({ why: "inside", axis: 0, of: 3 });
-    expect(whyNoArrow([], 2, 1, parts)).toEqual({ why: "inside", axis: 1, of: 3 });
-    expect(whyNoArrow([], 3, 0, parts)).toEqual({ why: "inside", axis: 0, of: 3 });
-    expect(whyNoArrow([], 2, 3, parts)).toBeNull();
-    expect([whyNoEnd(parts, 3), whyNoEnd(parts, 1)]).toEqual([null, { why: "inside", axis: 1, of: 3 }]);
   });
   it("can be turned where no other way joins its axes", () => {
     expect(whyNoTurn(chain, 0, 1)).toBeNull();
@@ -47,7 +39,7 @@ describe("an arrow that the method cannot calculate", () => {
 });
 
 describe("taking a change back", () => {
-  const start = { constructs: [{ name: "A", items: ["V1"], formative: false }, { name: "B", items: ["V2"], formative: false }], paths: [] as Paths, errors: [], released: [] };
+  const start = { constructs: [{ name: "A", items: ["V1"], formative: false }, { name: "B", items: ["V2"], formative: false }], paths: [] as Paths, moderations: [], errors: [], released: [] };
   it("goes back one change at a time, and nowhere from the beginning", () => {
     let h = historyFor({ now: modelOf(start), past: [] }, start);
     h = changed(h, { paths: [[0, 1]] });

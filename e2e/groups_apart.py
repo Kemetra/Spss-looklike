@@ -17,7 +17,7 @@ import shell
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14591, 14592
+BRIDGE, UI = 14907, 14908
 WORDS = {
     "ar": {"title": "لكل مجموعة على حدة", "column": "أي عمود فيه المجموعات؟", "run": "شغّل التحليل لكل مجموعة (العدد 2)", "done": "النتائج التي حُسبت: 2 من 2",
            "small": "لن تُحسب، لأن فيها أقل من شخصين: سوق.", "show": "اعرض النتائج", "alone": "وحدها", "place": "المكان", "names": ["ميناء", "تل", "سوق"]},
@@ -73,7 +73,7 @@ def main():
                 page.locator("section.sheet .btn-primary", has_text="استخدم هذا الملف" if language == "ar" else "Use this file").click()
                 shell.pick(page, "correlation")
                 for name in ("age", "calm"):
-                    page.locator(".an-form").get_by_label(name).check()
+                    page.locator(".an-form").get_by_role("checkbox", name=name, exact=True).check()
                 apart = page.locator("details", has=page.locator("summary", has_text=w["title"]))
                 apart.locator("summary").click()
                 apart.get_by_label(w["column"]).select_option(label=w["place"])

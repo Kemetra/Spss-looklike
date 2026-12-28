@@ -1,11 +1,11 @@
 import { api } from "../api/client";
 import type { AiChanges, AiTask } from "../types/ai";
-import type { DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
 import { isSameData, type Choices, type Made } from "./analysisChoices";
-import type { PlannedKind } from "./assistantPlan";
-import { analysesForAi, columnsForAi } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi, needsOf } from "./assistantPlan";
 import type { Chapter, Hypothesis } from "./chapter";
 import { chosenWords, followWords } from "./followWords";
+import { titleOfResult } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { groupable, isJoin, joinOf, nameOfJoin, withMend } from "./mends";
 import { itemColumns, plainText } from "./questionnaire";
@@ -314,13 +314,17 @@ export const isThere = (steps: Step[], choices: Choices) => steps.some((s) => sa
 export const fileKey = (data: DatasetSummary | null, entry: string | null): string | null => (data ? `${data.sha256}|${data.sheet}|${entry}` : null);
 
 /** What the study is made of, for a service. No result and no answer of a participant. */
-export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetSummary, preparation: Preparation, kinds: Record<PlannedKind, readonly [string, string]>, language: "ar" | "en") {
+export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetSummary, preparation: Preparation, kinds: Record<AnalysisKind, readonly [string, string]>, language: "ar" | "en") {
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
   const said = (itemId: string) => {
     const item = items.find((i) => i.id === itemId);
     if (!item || !isStep(item)) return [];
     const { choices } = item.made.work;
-    return [`${kinds[choices.kind as PlannedKind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(language === "ar" ? "، " : ", ")}`];
+    if (!needsOf(choices.kind)) {
+      // Which group or which people it is about would be an answer of the participants, and stays here.
+      return [titleOfResult({ ...item.result, only: undefined, leftOut: undefined }, language)];
+    }
+    return [`${kinds[choices.kind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(language === "ar" ? "، " : ", ")}`];
   };
   return {
     language,
@@ -329,6 +333,7 @@ export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetS
     left_out: [...new Set((preparation.excluded ?? []).flatMap((e) => (e.type === "rows" ? [] : [e.column])))],
     columns: columnsForAi(data),
     analyses: analysesForAi(data, kinds),
+    by_hand: byHandForAi(kinds),
   };
 }
 type StudyForAi = ReturnType<typeof studyForAi>;

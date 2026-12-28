@@ -1,6 +1,11 @@
+import { isClear } from "./chosenSettings";
+import { MANOVA_TABLES, MANOVA_TITLE, MANOVA_WORDS, describeManova, manovaRow } from "./manovaReport";
 import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
+import { leftOutSamples } from "./lostSamples";
+import { AGAIN, FEW_FOR_AGAIN, aboutAgain } from "./ratersReport";
 import { forScale, scaleOf } from "./scaleName";
+import { WHO_MISSING_COUNTS, WHO_MISSING_TABLES, WHO_MISSING_TITLE, describeWhoMissing, whoMissingRow, whoMissingWords } from "./whoMissingReport";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the analyses of `moreChoices.ts`. */
@@ -14,6 +19,8 @@ export const MORE_TITLES: Record<string, Pair> = {
   partial: ["A relationship with something held constant", "علاقة مع تثبيت شيء آخر"],
   known_number: ["Comparison with a known number", "المقارنة برقم معروف"],
   many_choices: ["Questions with several answers", "أسئلة متعددة الإجابات"],
+  manova: MANOVA_TITLE,
+  who_missing: WHO_MISSING_TITLE,
 };
 
 export const MORE_TABLES: Record<string, Pair> = {
@@ -44,9 +51,11 @@ export const MORE_TABLES: Record<string, Pair> = {
   choice_sizes: ["How many choices each person made", "كم اختيارًا لكل شخص"],
   choice_groups: ["The choices in each group", "الاختيارات في كل مجموعة"],
   choice_tests: ["Does each choice differ between the groups?", "هل يختلف كل اختيار بين المجموعات؟"],
+  ...MANOVA_TABLES,
+  ...WHO_MISSING_TABLES,
 };
-export const MORE_COUNTS = ["items_first", "items_second", "answered"];
-export const MORE_PROBABILITIES = ["p_change", "p_plain"];
+export const MORE_COUNTS = ["items_first", "items_second", "answered", ...WHO_MISSING_COUNTS];
+export const MORE_PROBABILITIES = ["p_change", "p_plain", "p_welch", "p_welch_holm", "p_median"];
 
 const PEOPLE_PERCENT: Pair = ["Of the people %", "من الأشخاص %"];
 const EFFECT: Record<string, Pair> = {
@@ -86,6 +95,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     sem: ["Standard error of measurement", "الخطأ المعياري للقياس"],
     smallest_change: ["Smallest real change", "أصغر تغير حقيقي"],
     icc: ["ICC", "ICC"],
+    ...AGAIN,
     exact_single: ["The same score, one time", "نفس الدرجة، مرة واحدة"],
     exact_average: ["The same score, average of the two", "نفس الدرجة، متوسط المرتين"],
     alike_single: ["The same order, one time", "نفس الترتيب، مرة واحدة"],
@@ -95,6 +105,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     limit_high: ["95% of the differences, to", "95% من الفروق: إلى"],
   },
   mixed_design: {
+    ...EFFECT,
     partial_eta2: ["Partial eta squared", "مربع إيتا الجزئي"],
     epsilon: ["Epsilon", "إبسيلون"],
     mauchly: ["Mauchly", "ماوكلي"],
@@ -138,13 +149,14 @@ const WORDS: Record<string, Record<string, Pair>> = {
     chi2: ["Chi-square", "مربع كاي"],
     p_exact: ["Exact P (Fisher)", "القيمة الدقيقة (فيشر)"],
   },
+  manova: MANOVA_WORDS,
 };
 
 export const isMoreResult = (r: DataAnalysisResult) => r.analysis in MORE_TITLES;
 const pick = (pair: Pair, locale: Locale) => pair[locale === "ar" ? 1 : 0];
 
 export const moreWords = (result: DataAnalysisResult, locale: Locale): Record<string, string> =>
-  Object.fromEntries(Object.entries(WORDS[result.analysis] ?? {}).map(([k, pair]) => [k, pick(pair, locale)]));
+  result.analysis === "who_missing" ? whoMissingWords(result, locale) : Object.fromEntries(Object.entries(WORDS[result.analysis] ?? {}).map(([k, pair]) => [k, pick(pair, locale)]));
 
 /** Rows whose name joins a step, a group or a time with something else. */
 export function moreRow(id: string, l: ResultLabel, locale: Locale): string | null {
@@ -161,6 +173,8 @@ export function moreRow(id: string, l: ResultLabel, locale: Locale): string | nu
     const name = TESTS[how ? l.key.slice(0, -how[0].length - 1) : l.key];
     return name ? pick(name, locale) + (how ? `${ar ? "، " : ", "}${pick(how[1], locale)}` : "") : null;
   }
+  if (id.startsWith("manova_")) return manovaRow(id, l, locale);
+  if (id.startsWith("gone_") || id.startsWith("asked_")) return whoMissingRow(id, l, locale);
   if (id === "choice_sizes") {
     const n = Number(l.key.replace("chose", ""));
     return ar ? (n === 1 ? "اختيار واحد" : n === 2 ? "اختياران" : `${n} ${n <= 10 ? "اختيارات" : "اختيارًا"}`) : n === 1 ? "1 choice" : `${n} choices`;
@@ -224,6 +238,8 @@ export function describeMore(result: DataAnalysisResult, { locale, label, num, p
   };
   if (result.analysis === "steadiness") (parts.find("twice") ? describeTwice : describeOnce)(parts);
   else if (result.analysis === "mixed_design") describeMixed(parts);
+  else if (result.analysis === "manova") describeManova(result, parts);
+  else if (result.analysis === "who_missing") describeWhoMissing(result, parts);
   else if (result.analysis === "blocks") describeBlocks(parts);
   else if (result.analysis === "partial") describePartial(parts);
   else if (result.analysis === "known_number") (parts.find("known_share") ? describeShare : describeKnown)(parts);
@@ -269,7 +285,7 @@ function describeOnce({ result, say, warn, foot, quote, list, find, notes, num, 
   } else if (alpha !== null) {
     say(`Cronbach's alpha${forIt} is ${num("alpha", alpha)}.`, `معامل ألفا كرونباخ${ofIt} هو ${num("alpha", alpha)}.`);
     if (notes("omega_three_items").length > 0) say("Omega needs three items or more.", "معامل أوميغا يحتاج إلى ثلاث فقرات أو أكثر.");
-    if (notes("omega_unavailable").length > 0) say("Omega could not be calculated, because one axis does not describe these answers well enough.", "تعذر حساب معامل أوميغا، لأن محورًا واحدًا لا يصف هذه الإجابات بشكل كافٍ.");
+    if (notes("omega_unavailable").length > 0) say("Omega could not be calculated: some items repeat others exactly, or there are too few people for so many items.", "تعذر حساب معامل أوميغا: بعض الفقرات تكرر غيرها تمامًا، أو عدد الأشخاص قليل مقارنة بعدد الفقرات.");
   }
   if (lead !== null) {
     if (lead < ENOUGH) say("This is below .70, the value that is usually asked for.", "وهذا أقل من 0.70، وهي القيمة المطلوبة عادة.");
@@ -292,7 +308,7 @@ function describeOnce({ result, say, warn, foot, quote, list, find, notes, num, 
   foot("Lambda 3 is Cronbach's alpha. Lambda 4 is for the first half of the items against the second.", "لامدا 3 هي ألفا كرونباخ. ولامدا 4 للنصف الأول من الفقرات مقابل الثاني.");
 }
 
-function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
+function describeTwice({ result, say, warn, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
   const [t, icc, gap] = [find("twice"), find("twice_icc"), find("twice_gap")];
   const [first = "", second = ""] = t?.rows[0]?.label.names ?? [];
   const r = at(t, 0, "r") ?? 0;
@@ -310,8 +326,21 @@ function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range,
       `وللبقاء على نفس الدرجة، وليس نفس الترتيب فقط، معامل ICC هو ${num("icc", exact)}${interval ? ` (فترة الثقة 95%: ${interval})` : ""}، وهو ${name[1]} حسب الإرشادات الشائعة.`,
     );
   }
+  const again = range(icc, 0, "boot_low", "boot_high", "icc");
+  if (again) {
+    say(
+      `Drawing the people again at random (bootstrap) gives a second 95% interval for it: ${again}. It is about these two times only, while the first interval also allows for other times. Report one of the two intervals and name its method.`,
+      `إعادة المعاينة من الأشخاص (Bootstrap) تعطي له فترة ثقة 95% ثانية: ${again}. وهي تخص هاتين المرتين فقط، أما الأولى فتراعي أيضًا مرات أخرى. اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.`,
+    );
+    if (result.rowsUsed < FEW_FOR_AGAIN) {
+      warn(
+        `With fewer than ${FEW_FOR_AGAIN} people, the bootstrap interval is often too narrow, so the first interval is the safer one.`,
+        `عندما يقل عدد الأشخاص عن ${FEW_FOR_AGAIN}، تكون فترة إعادة المعاينة في الغالب أضيق من اللازم، لذلك الفترة الأولى أكثر أمانًا.`,
+      );
+    }
+  }
   const [diff, low, high] = ["diff", "ci_low", "ci_high"].map((c) => at(gap, 0, c) ?? 0);
-  if (gap && (low > 0 || high < 0)) {
+  if (gap && isClear(result, low, high, at(gap, 0, "p"))) {
     say(
       `Everyone together moved: the average of ${quote(second)} is ${diff < 0 ? "higher" : "lower"} by ${num("diff", Math.abs(diff))}. A correlation alone does not show this.`,
       `تحرك الجميع معًا: متوسط ${quote(second)} ${diff < 0 ? "أعلى" : "أقل"} بمقدار ${num("diff", Math.abs(diff))}. ومعامل الارتباط وحده لا يُظهر ذلك.`,
@@ -324,6 +353,12 @@ function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range,
   if (notes("few_twice").length > 0) warn("Fewer than 30 people answered both times, so these numbers are uncertain.", "عدد من أجابوا في المرتين أقل من 30، لذلك هذه الأرقام غير مؤكدة.");
   foot("The standard error of measurement and the smallest real change (1.96 × √2 × the error) count a steady shift between the times as error too.", "الخطأ المعياري للقياس وأصغر تغير حقيقي (1.96 × √2 × الخطأ) يحسبان التحرك العام بين المرتين ضمن الخطأ.");
   foot("ICC: two-way model. “The same score” is absolute agreement, and “the same order” is consistency.", "معامل ICC من نموذج ثنائي الاتجاه. «نفس الدرجة» تعني الاتفاق التام، و«نفس الترتيب» تعني الاتساق.");
+  const [[samples], [seed]] = [notes("boot_samples"), notes("boot_seed")];
+  if (again && samples && seed) {
+    foot(...aboutAgain(samples, seed, ltr, ["times other than these two", "مرات أخرى غير هاتين المرتين"]));
+    const lost = leftOutSamples(result, ltr);
+    if (lost) foot(...lost);
+  }
 }
 
 function describeMixed({ result, report, say, foot, quote, list, find, num, plain, pText, ltr, range, ar }: Parts) {

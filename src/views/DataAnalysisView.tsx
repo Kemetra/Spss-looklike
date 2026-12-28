@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, ChevronDown, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
+import type { Opened } from "./notHere";
 import { AiPlanForm, PlanCard } from "./PlanPanel";
 import type { PlanSession } from "./usePlan";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
@@ -17,7 +18,7 @@ import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
-import { asHandedIn, withoutPeople } from "./publication";
+import { asHandedIn, withPlanLine, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -39,21 +40,29 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
 import { ColumnList } from "../components/ColumnList";
+import { DotColumn } from "../components/DotColumn";
+import { QuestionSentence } from "../components/QuestionSentence";
 import { ColumnOptions } from "../components/ColumnOptions";
 import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
-import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
+import { DesignFit, DesignQuestion } from "../components/DesignQuestion";
+import { ChangesNote, FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
 import { OtherNamesPanel } from "../components/OtherNamesPanel";
 import { measurementsText } from "../i18n/measurements";
+import type { Left } from "./measurements";
+import { MOST_GROUPS } from "./moreChoices";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
 import { isLinked } from "./chapter";
+import { planLine } from "./chapterPlan";
+import { entryOf } from "./outputs";
+import { usePlansNow } from "./plansNow";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
@@ -65,12 +74,13 @@ import { AcceptedAnswers, RatingTaskChoice } from "./RatersPicker";
 import { classicText } from "../i18n/classicAnalyses";
 import { furtherText } from "../i18n/further";
 import { sixQuestionsText } from "../i18n/sixQuestions";
+import { studyDesignText } from "../i18n/studyDesign";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import { useDataToday } from "./filesNow";
@@ -91,11 +101,15 @@ import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
 import { tickQuestions } from "./tickQuestions";
-import { useReport, useThesisFiles } from "./thesisFiles";
+import type { AnalysisItem } from "./outputs";
+import { useItemsShown, useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
+import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
+import { fitOf } from "./studyDesign";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
+import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -200,9 +214,18 @@ const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; on
   );
 };
 
-/** The place of the result, before there is one: what the analysis needs, gives and assumes. */
-const BeforeResult: React.FC<{ kind: Choices["kind"] }> = ({ kind }) => {
+/** The place of the result, before there is one: the answers of the columns in the question, or what the analysis needs, gives and assumes. */
+const BeforeResult: React.FC<{ kind: Choices["kind"]; /** The columns that stand in the question already. */ asked: DataColumn[] }> = ({ kind, asked }) => {
   const { tx } = useI18n();
+  if (asked.length > 0) {
+    return (
+      <section className="before-dots" aria-label={tx("The answers before the analysis", "الإجابات قبل التحليل")}>
+        {asked.map((c) => (
+          <DotColumn key={c.key} column={c} />
+        ))}
+      </section>
+    );
+  }
   return (
     <div className="an-before">
       {kind in GUIDE && <GuideFacts kind={kind as Kind} />}
@@ -224,10 +247,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, turnRound, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
-    preparation, prepare, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepareWith, lostSteps, tab, setTab, picking, setPicking,
   } = session;
-  const { kind, method, completeRows, robust, paired } = choices;
-  const { items, chapter } = outputs;
+  const { kind, method, completeRows, robust } = choices;
+  const paired = form ? form.paired : choices.paired;
+  const { items, chapter, liveId } = outputs;
   const load = importText[locale];
   const before = oldFileText[locale];
   /** The column whose words the person wants to give a meaning. */
@@ -264,7 +288,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
+  const plans = usePlansNow();
   const report = useReport(result);
+  /** The result with the names of the screen, as the list keeps one. */
+  const asItem = useItemsShown(useMemo((): AnalysisItem[] => (result ? [{ id: "", kind: "analysis", title: null, addedAt: "", result, aiDraft: null, made: null }] : []), [result])) as AnalysisItem[];
   const files = useThesisFiles();
 
   const chooseFile = async () => {
@@ -278,6 +305,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
+  const halves = useMemo(() => (data ? halvesOf(data) : []), [data]);
   const ticks = useMemo(() => tickQuestions(data?.columns ?? []), [data]);
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
@@ -298,7 +326,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   }, [part]);
   const goPrepare = () => {
     setTab("prepare");
-    setPart({ id: wordColumns > 0 ? "qn-coding" : "qn-axes" });
+    // The right analysis depends on how the answers were collected, so nobody is led past that question.
+    setPart({ id: !preparation.design ? "qn-design" : wordColumns > 0 ? "qn-coding" : "qn-axes" });
   };
   const axes = columns.flatMap((c) => {
     const o = c.origin;
@@ -356,6 +385,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {explainError(error, locale)}
     </p>
   );
+  const { stopped } = session;
+  /** R works on something that belongs to this page. */
+  const calculating = busy !== null && busy !== "open" && busy !== "prepare" && busy !== "save" && busy !== "published";
   /** The names of the example's constructs, in the language of the page. */
   const named = (example: Choices): Choices => ({ ...example, constructs: example.constructs.map((c, i) => ({ ...c, name: t.sample.constructs[i] })) });
   const offering = offer !== null && !data && !look;
@@ -372,7 +404,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ext: "docx",
         write: (dest, l, say) => {
           const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
-          return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
+          const whole = aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown;
+          return saveReports(dest, [made ? withPlanLine(whole, planLine(made, plans.standing, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
         },
       });
       if (written) setSaved(written);
@@ -388,6 +421,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     startOver();
     change({ ...step, others: [] });
     setAdvice(reason);
+  };
+
+  /** Only the analysis, with nothing chosen in it. */
+  const openKind = ({ kind, set }: Opened) => {
+    setAdvice(null);
+    rememberKind(kind);
+    session.askNew({ ...set, kind });
   };
 
   const toggle = (key: string) =>
@@ -406,7 +446,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   );
 
   /** The result on the page, and everything that can be asked about it. */
-  const made = result && items.find((i) => i.kind === "analysis" && i.result.ranAt === result.ranAt && i.result.analysis === result.analysis);
+  const made = useMemo(() => entryOf(items, result, liveId), [items, result, liveId]);
   const tools: ResultTool<ToolTab>[] = result
     ? [
         ...(result.analysis === "regression" && result.factors && result.factors.length > 0
@@ -421,7 +461,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ...(canShake(result) ? [{ id: "shake" as const, label: tx("Shake the result", "رج النتيجة"), about: tx("The same question answered in other reasonable ways", "السؤال نفسه بطرق أخرى معقولة"), check: true, panel: <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} /> }] : []),
         ...(result.analysis === "find_factors" ? [{ id: "axes" as const, label: tx("Make the axes", "كوّن المحاور"), about: "", check: false, panel: <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} /> }] : []),
         ...(result.analysis === "answer_signs" ? [{ id: "without" as const, label: tx("Without them", "من دونهم"), about: "", check: false, panel: <SignsPanel key={result.ranAt} result={result} session={session} /> }] : []),
-        ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, about: tx("The same numbers again, in R alone", "الأرقام نفسها مرة أخرى في برنامج R وحده"), check: true, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("evidence")} /> }] : []),
+        ...(made ? [{ id: "code" as const, label: rCodeText[locale].open, about: tx("The same numbers again, in R alone", "الأرقام نفسها مرة أخرى في برنامج R وحده"), check: true, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("evidence")} /> }] : []),
       ]
     : [];
   const done = useMemo(() => new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result.analysis] : []))), [items]);
@@ -456,20 +496,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {wordColumns > 0 && (
         <div className="callout callout-info qn-hint">
           <span>{q.wordsFound(wordColumns)}</span>
-          <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+          <button type="button" className="btn btn-sm" onClick={goPrepare}>
             {q.goPrepare}
           </button>
         </div>
       )}
-      {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onShowResult={onShowResult} />}
-      {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} />}
+      {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onOther={openKind} onShowResult={onShowResult} />}
+      {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} onOpen={openKind} />}
 
       <CataloguePanel
-        onPick={(next) => {
-          setAdvice(null);
-          rememberKind(next);
-          change({ kind: next, others: [] });
-        }}
+        onPick={(kind, set) => openKind({ kind, set })}
         actions={
           <button type="button" className="btn" onClick={() => setShowPublished(true)}>
             <BookOpen size={15} aria-hidden="true" />
@@ -479,11 +515,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         chooser={
           <Chooser
             start={startChooser}
-            onUse={({ kind: next, set }) => {
-              setAdvice(null);
-              rememberKind(next);
-              change({ others: [], ...set, kind: next });
-            }}
+            onUse={openKind}
           />
         }
         examples={examples}
@@ -502,6 +534,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ...(form.many && !(kind === "item_table" && axes.length === 0) && { chosen: form.options }),
       }
     : {};
+  /** Why some columns of words are not in the list. Where a few groups are welcome, only those with many answers are missing. */
+  const notListed = columns.filter((c) => c.kind === "text" && form && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c));
+  const takesGroups = form?.listed.some((c) => c.kind === "text");
+  const hiddenWords = takesGroups ? notListed.some((c) => c.distinct > MOST_GROUPS) && t.wordsHidden : notListed.length > 0 && t.textHidden;
   const drop = (place: DropPlace, key: string) => {
     if (place !== "chosen") change({ [place]: key });
     else if (form && !form.variables.includes(key)) toggle(key);
@@ -511,6 +547,113 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const groupLabel = kind === "association" ? t.pick.second : kind === "outcomes" ? judge.by : kind === "nested" ? more.place : t.pick.group;
   const still = form && stillToDo(form, choices, { outcome: outcomeLabel, group: groupLabel }, t);
 
+  /** The question as a sentence, for the analyses that have one. The form keeps every other choice. */
+  const sentence = sentenceOf(kind, locale);
+  const adviceNote = advice !== null && (
+    <div className="callout callout-info" role="status">
+      <div>
+        {advice && <p dir="auto">{advice}</p>}
+        <p>{aiText[locale].filled}</p>
+      </div>
+    </div>
+  );
+  const noNumbers = form?.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>;
+  const backLink = (
+    <button type="button" className="link an-back" onClick={() => setPicking(true)}>
+      <ArrowRight size={15} aria-hidden="true" />
+      {tx("All analyses", "كل التحليلات")}
+    </button>
+  );
+  const goJoin = () => {
+    setTab("prepare");
+    setPart({ id: "qn-join" });
+  };
+  const fit = data && form ? fitOf(data, preparation.design, { kind, group: form.group, second: form.second }) : null;
+  /** What is wrong between this analysis and the way the answers were collected. It stands above the Run button. */
+  const fitNote = data && form && (
+    <DesignFit
+      data={data}
+      preparation={preparation}
+      asked={{ kind, group: form.group, second: form.second }}
+      onJoin={goJoin}
+      onNested={(unit) => {
+        rememberKind("nested");
+        change({ kind: "nested", others: [], ...(unit && { group: unit }) });
+      }}
+    />
+  );
+  /** The one answer about the whole file. While nobody gave it and the file shows a sign, it is open. */
+  const collected = data && fit !== null && (
+    <details key={`${data.fileName} ${fit === "unsaid"}`} className="an-more" open={fit === "unsaid" && data.designSign !== undefined && data.designSign !== null}>
+      <summary>
+        {studyDesignText[locale].title} {fit === "unsaid" && <span className="sheet-meta">{studyDesignText[locale].unsaid}</span>}
+      </summary>
+      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} onSave={(design) => prepareWith(() => ({ design, words: q.words }))} onJoin={goJoin} />
+    </details>
+  );
+  /** Whether the groups are the same people. It decides the test, so it stands with the question until it is answered. */
+  const whoQuestion = form && (
+    <>
+      {form.asGroups && form.outcome && form.group && !data?.design && (
+        <PairedQuestion name="da-paired" paired={paired} change={change}>
+          <div className="callout callout-info qn-hint">
+            <span>{t.pairedStop}</span>
+            <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
+              {t.pairedGo}
+            </button>
+          </div>
+        </PairedQuestion>
+      )}
+      {form.maybeTwice && <TwiceQuestion name="da-twice" askedTwice={choices.askedTwice} change={change} />}
+    </>
+  );
+  const askedAbove = sentence !== null && (!report || (form?.asGroups ? paired !== false : choices.askedTwice === null));
+  const runButton = (panes?: { open: boolean; toggle: () => void }) => form && (
+    <div className="row-wrap da-run">
+      <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request} aria-describedby={still ? "da-still" : undefined}>
+        <Play size={15} aria-hidden="true" />
+        {busy === "run" ? t.running : t.run}
+      </button>
+      {still && <p id="da-still" className="sheet-meta">{still}</p>}
+      {sentence && (
+        <button type="button" className="btn question-choices" aria-expanded={panes?.open ?? false} onClick={panes?.toggle}>
+          {tx("Choices", "الاختيارات")}
+          <ChevronDown size={15} aria-hidden="true" />
+        </button>
+      )}
+      {(report || !still) && (
+        <label className="da-check">
+          <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
+          <span>{t.auto.label}</span>
+        </label>
+      )}
+    </div>
+  );
+  const question = sentence && form && ((panes: { open: boolean; toggle: () => void }) => (
+    <section className="question" data-answered={report ? "" : undefined} aria-label={tx("The question", "السؤال")}>
+      <div className="question-head">
+        {backLink}
+        <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
+      </div>
+      <QuestionSentence
+        key={kind}
+        words={sentence}
+        places={{
+          outcome: { label: outcomeLabel, options: madeFirst(holds(form.outcomes)), value: form.outcome ? [form.outcome] : [], onChange: ([outcome]) => change({ outcome }) },
+          group: { label: groupLabel, options: madeFirst(holds(groupList)), value: form.group ? [form.group] : [], onChange: ([group]) => change({ group }) },
+          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, before: session.columnsBefore, onChange: (chosen) => change({ chosen }) },
+        }}
+      />
+      {adviceNote}
+      {!report && fitNote}
+      {noNumbers}
+      {askedAbove && whoQuestion}
+      {runButton(panes)}
+    </section>
+  ));
+  const inPlace = form && { outcome: [form.outcome], group: [form.group], chosen: form.variables };
+  const inQuestion = (inPlace && sentence?.flatMap((w) => ("slot" in w ? inPlace[w.slot] : [])) || []).flatMap((key) => columns.find((c) => c.key === key) ?? []);
+
   const workPanel = form && (
     <WorkPanes
       wide={wide}
@@ -518,33 +661,28 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       done={report !== null}
       setupLabel={t.step2}
       strip={t.kinds[kind][0]}
+      top={question || undefined}
+      needed={sentence !== null && (form.matters === "wrong" || form.askRole.some((c) => !choices.roles[c.key]))}
       setup={
           <section className="stack an-form" aria-label={t.step2}>
-            <div>
-              <button type="button" className="link an-back" onClick={() => setPicking(true)}>
-                <ArrowRight size={15} aria-hidden="true" />
-                {tx("All analyses", "كل التحليلات")}
-              </button>
-              <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
-              <p className="sheet-meta">{t.kinds[kind][1]}</p>
-            </div>
-            {advice !== null && (
-              <div className="callout callout-info" role="status">
-                <div>
-                  {advice && <p dir="auto">{advice}</p>}
-                  <p>{aiText[locale].filled}</p>
-                </div>
+            {!sentence && (
+              <div>
+                {backLink}
+                <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
+                <p className="sheet-meta">{t.kinds[kind][1]}</p>
               </div>
             )}
+            {!sentence && adviceNote}
             {kind === "item_table" && axes.length === 0 && (
               <div className="row-wrap">
                 <span>{q.noAxes}</span>
-                <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+                <button type="button" className="btn btn-sm" onClick={goPrepare}>
                   {q.goPrepare}
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {(!sentence || report) && fitNote}
+            {!sentence && noNumbers}
             {Object.keys(places).length > 0 && !places.chosen && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", outcomeLabel, form.outcome, form.outcomes, "outcome")}
@@ -610,6 +748,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     ))}
                   </div>
                 )}
+                {kind === "repeated" && halves.length > 0 && (
+                  <div className="row-wrap sheet-meta">
+                    <span>{q.pickPair}</span>
+                    {halves.map((h) => (
+                      <button key={h.name} type="button" className="btn btn-sm" onClick={() => change({ chosen: h.keys })}>
+                        <Mixed>{h.name}</Mixed>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {form.more?.task === "ticks" && ticks.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{moreText[locale].pickQuestion}</span>
@@ -624,6 +772,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   key={kind}
                   columns={madeFirst(form.options)}
                   chosen={form.variables}
+                  before={session.columnsBefore}
                   onToggle={toggle}
                   onChosen={(keys) => change({ chosen: keys })}
                   ordered={kind === "repeated" || kind === "growth" || kind === "mixed_design" || form.more?.task === "twice"}
@@ -631,7 +780,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   places={places}
                   onDrop={drop}
                 />
-                {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
+                {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && hiddenWords && <p className="sheet-meta">{hiddenWords}</p>}
               </fieldset>
             )}
 
@@ -675,18 +824,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
-            {form.asGroups && form.outcome && form.group && (
-              <PairedQuestion name="da-paired" paired={paired} change={change}>
-                <div className="callout callout-info qn-hint">
-                  <span>{t.pairedStop}</span>
-                  <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
-                    {t.pairedGo}
-                  </button>
-                </div>
-              </PairedQuestion>
-            )}
-
-            {form.maybeTwice && <TwiceQuestion name="da-twice" askedTwice={choices.askedTwice} change={change} />}
+            {!askedAbove && whoQuestion}
 
             {((kind === "compare_groups" && form.group && !paired) || kind === "repeated") && (
               <fieldset className="da-question">
@@ -723,25 +861,15 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </details>
             )}
 
-            <DetailsPicker key={kind} choices={choices} change={change} />
+            {collected}
+
+            <DetailsPicker key={kind} choices={choices} model={form.model} change={change} sides={form.hasSides} />
 
             <NumberQuestions name="da" form={form} choices={choices} change={change} />
 
             {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
 
-            <div className="row-wrap da-run">
-              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request} aria-describedby={still ? "da-still" : undefined}>
-                <Play size={15} aria-hidden="true" />
-                {busy === "run" ? t.running : t.run}
-              </button>
-              {still && <p id="da-still" className="sheet-meta">{still}</p>}
-              {(report || !still) && (
-                <label className="da-check">
-                  <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
-                  <span>{t.auto.label}</span>
-                </label>
-              )}
-            </div>
+            {!sentence && runButton()}
 
             {kind !== "answer_signs" && <ApartPicker key={`${kind}${data?.token}`} session={session} onShowOutputs={onShowOutputs} />}
           </section>
@@ -750,8 +878,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <div className="an-answer">
             <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
             {rSetup}
+            {calculating && <StopCalculation onStop={session.stop} progress={session.progress} atOnce={!report} />}
+            {stopped !== null && stopped !== "published" && <StoppedNote text={stopped === "groups" ? t.stoppedGroups : undefined} />}
 
-            {!report && error === null && (busy === "run" ? <p className="an-empty">{t.running}</p> : <BeforeResult kind={kind} />)}
+            {!report && error === null && busy !== "run" && <BeforeResult kind={kind} asked={inQuestion} />}
             {report && result && (
               <ResultWorkspace<ToolTab>
                 report={report}
@@ -778,7 +908,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 next={
                   <NextSteps
                     result={result}
-                    around={{ inChapter: made !== undefined && made !== null && isLinked(chapter, made.id), done, tabs: new Set(tools.map((x) => x.id)) }}
+                    around={{ inChapter: made !== null && isLinked(chapter, made.id), done, tabs: new Set(tools.map((x) => x.id)) }}
                     onGo={follow}
                     busy={busy !== null || !fresh}
                   />
@@ -789,15 +919,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       key={`${result.ranAt}:${locale}`}
                       settings={ai}
                       result={resultForAi(report, result.fileName)}
+                      source={asItem}
                       included={aiDraft}
-                      onInclude={(text) => {
-                        setAiDraft(text);
+                      onInclude={(text, by) => {
+                        setAiDraft(text, by);
                         setSaved(false);
                       }}
                     />
                   ) : null
                 }
                 draft={aiDraft}
+                item={made}
                 onSaved={() => setSaved(true)}
               />
             )}
@@ -812,6 +944,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   /** The first score of each measurement, side by side in the comparison of the same people. */
   const compareTimes = (columns: string[]) => {
     change({ kind: "repeated", chosen: columns });
+    setTab("analyse");
+  };
+  const compareLeft = ({ empty, known }: Left) => {
+    change({ kind: "who_missing", task: "left", others: empty, chosen: known });
     setTab("analyse");
   };
   const notices = (
@@ -834,7 +970,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
       {session.otherNamed && <OtherNamesPanel key={session.otherNamed.gone.join("|")} names={session.otherNamed} busy={busy !== null} onNames={(names) => void session.nameColumns(names)} onNone={() => void session.nameColumns(null)} />}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
-      {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepare({ ...preparation, excluded }).then(setError)} />}
+      {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepareWith(() => ({ excluded })).then(setError)} />}
       {doubtful.length > 0 && (
         <div className="callout callout-warn row-wrap">
           <span>{before.doubt(shortList(doubtful.map((s) => quoted(s.column.name, locale)), locale))}</span>
@@ -1076,6 +1212,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             </p>
           )}
+          {source?.type === "file" && <ChangesNote quiet changes={data.changes} />}
           {source?.type === "file" && <PracticeNotice outputs={outputs} />}
           {toPrepare && (
             <p className="row-wrap">
@@ -1102,7 +1239,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} />}
+      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} onLeft={compareLeft} />}
       {acts.dialog}
 
       {data && !look && (
@@ -1113,7 +1250,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           onSelect={setTab}
         >
           {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} />}
-          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
+          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onDesign={() => { setTab("prepare"); setPart({ id: "qn-design" }); }} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">

@@ -4,21 +4,43 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Pull requests run only the checks that their files need, so everything runs once more every night.
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit of a pull request makes the older run useless. Runs of main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  linux-verify:
+  # Which of these jobs a pull request needs. A job that it does not need counts as passed on GitHub.
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.choose.outputs.pages }}
+      pages_windows: ${{ steps.choose.outputs.pages_windows }}
+      rust: ${{ steps.choose.outputs.rust }}
+      windows: ${{ steps.choose.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: The rules choose what they should
+        run: python3 .github/scripts/test_what_to_check.py
+      - uses: ./.github/actions/choose
+        id: choose
+
+  pages:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.pages != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Linux Tauri system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
 
       - uses: pnpm/action-setup@v4
         with:
@@ -39,15 +61,101 @@ jobs:
           pnpm test
           pnpm build
 
-      - name: Rust format, clippy, tests & preview_bridge build
+  # The same on Windows, only on main, every night, and when this file changes.
+  pages-windows:
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.pages_windows != 'false' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        # PowerShell ignores every failure in a step except the last command's.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck, lint, test & build
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
+
+  linux-verify:
+    name: linux-verify ${{ matrix.part }} of 3
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.rust != 'false' }}
+    runs-on: ubuntu-latest
+    # Each machine runs a share of the test files (.github/scripts/test_share.py), and all of them together every one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # Nobody opens these programs in a debugger, and without its data they are built and stored much faster.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install R and the Linux Tauri system libraries
+        run: .github/scripts/apt.sh r-base-core libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          # The first machine also keeps what clippy needs.
+          key: ${{ matrix.part == 1 && 'first' || 'others' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: A place for the pages, which the window of the app asks for and these tests do not open
+        run: mkdir -p dist
+
+      - name: Rust format, clippy & preview_bridge build
+        if: matrix.part == 1
         run: |
           cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
           cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --workspace
           cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace --doc
+
+      - name: Rust tests
+        env:
+          # Without this the tests that need R are skipped without a word.
+          THESIS_STUDIO_REQUIRE_R: 1
+        run: |
+          share=$(python .github/scripts/test_share.py ${{ matrix.part }}/3)
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace $share
 
   windows-verify:
+    name: windows-verify ${{ matrix.part }} of 3
+    needs: choose
+    if: ${{ !cancelled() && needs.choose.outputs.windows != 'false' }}
     runs-on: windows-latest
+    # Each machine runs a share of the test files (.github/scripts/test_share.py), and all of them together every one.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # Nobody opens these programs in a debugger, and without its data they are built and stored much faster.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     defaults:
       run:
         # PowerShell ignores every failure in a step except the last command's.
@@ -59,29 +167,39 @@ jobs:
         with:
           components: clippy
 
-      - uses: pnpm/action-setup@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          version: 12
+          workspaces: src-tauri
+          # The first machine also keeps what clippy needs.
+          key: ${{ matrix.part == 1 && 'first' || 'others' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+      - name: A place for the pages, which the window of the app asks for and these tests do not open
+        run: mkdir -p dist
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Frontend typecheck, lint, test & build
+      - name: Rust clippy (Windows MSVC)
+        if: matrix.part == 1
         run: |
-          pnpm typecheck
-          pnpm lint
-          pnpm test
-          pnpm build
+          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace --doc
 
-      - name: Rust clippy & tests (Windows MSVC + Job Object cfg(windows))
+      - name: Rust tests (Windows MSVC + Job Object cfg(windows))
         env:
           # GitHub's Windows image has R, so skipping the R tests would hide a problem.
           THESIS_STUDIO_REQUIRE_R: 1
         run: |
-          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --workspace
+          share=$(python .github/scripts/test_share.py ${{ matrix.part }}/3)
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace $share
+
+  # GitHub asks for this one before a merge into main. It always runs, so a check that is not needed keeps nobody waiting.
+  passed:
+    name: CI passed
+    needs: [choose, pages, pages-windows, linux-verify, windows-verify]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every check that this change needs has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/passed.py

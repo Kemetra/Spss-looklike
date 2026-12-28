@@ -1,6 +1,7 @@
 import type { CardState, HintId } from "../views/comments";
 import { thesisText } from "./thesis";
 import { arabicCount } from "./thesisMap";
+import { unknownError } from "./unknownError";
 
 const ended = (title: string) => (/[?؟]$/.test(title) ? title : `${title}.`);
 
@@ -229,5 +230,5 @@ export function explainCommentsError(error: unknown, locale: "ar" | "en"): strin
   const raw = error instanceof Error ? error.message : String(error);
   const [marker, code] = raw.split("|");
   const t = commentsText[locale];
-  return (marker === "data_error" && t.errors[code]) || raw;
+  return (marker === "data_error" && t.errors[code]) || unknownError(error, locale);
 }

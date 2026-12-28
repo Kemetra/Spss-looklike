@@ -1,4 +1,6 @@
+import { isClear } from "./chosenSettings";
 import { OTHERS } from "./factorWords";
+import { leftOutSamples } from "./lostSamples";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the agreement of raters, and for one question asked of many results. */
@@ -35,6 +37,17 @@ const EFFECT: Record<string, Pair> = {
   effect_low: ["Effect size, 95% CI, Lower", "حجم الأثر، فترة الثقة 95%: من"],
   effect_high: ["Effect size, 95% CI, Upper", "حجم الأثر، فترة الثقة 95%: إلى"],
 };
+/** The second interval of an ICC, beside the one from the F distribution. */
+export const AGAIN: Record<string, Pair> = {
+  boot_low: ["Bootstrap 95% CI, Lower", "فترة الثقة 95% بإعادة المعاينة: من"],
+  boot_high: ["Bootstrap 95% CI, Upper", "فترة الثقة 95% بإعادة المعاينة: إلى"],
+};
+/** Below this many rows a percentile interval of an ICC is clearly too narrow (docs/VERIFICATION-MATRIX.md). */
+export const FEW_FOR_AGAIN = 30;
+export const aboutAgain = (samples: string, seed: string, ltr: (s: string) => string, [others, othersArabic]: Pair): Pair => [
+  `The bootstrap interval is the percentile one: ${samples} samples of whole rows, seed ${seed}. It does not assume that the values follow the normal curve. The first interval comes from the F distribution and does assume it. For absolute agreement it also allows for ${others}, so it can be much wider.`,
+  `فترة الثقة بإعادة المعاينة (Percentile bootstrap) من ${ltr(samples)} عينة من الصفوف الكاملة، ببداية ثابتة ${ltr(seed)}. وهي لا تفترض أن القيم تتبع التوزيع الطبيعي، أما الفترة الأولى فمن توزيع F وتفترض ذلك. وفي الاتفاق المطلق تراعي الأولى أيضًا ${othersArabic}، لذلك قد تكون أوسع بكثير.`,
+];
 const WORDS: Record<string, Record<string, Pair>> = {
   raters: {
     plain: ["Cohen's kappa", "كابا كوهين"],
@@ -55,6 +68,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     alike_single: ["The same order, one rater", "نفس الترتيب، محكم واحد"],
     alike_average: ["The same order, average of the raters", "نفس الترتيب، متوسط المحكمين"],
     icc: ["ICC", "ICC"],
+    ...AGAIN,
     diff: ["First minus second", "الأول ناقص الثاني"],
     limit_low: ["95% of the differences, from", "95% من الفروق: من"],
     limit_high: ["95% of the differences, to", "95% من الفروق: إلى"],
@@ -174,7 +188,7 @@ interface Parts extends Omit<Tools, "locale"> {
   support: (t: ResultTable | undefined, i: number, key: string) => string;
 }
 
-function describeJudges({ result, say, foot, quote, list, share, find, notes, range, support, num, pText, ltr }: Parts) {
+function describeJudges({ result, say, warn, foot, quote, list, share, find, notes, range, support, num, pText, ltr }: Parts) {
   const team = notes("judge");
   const [first = "", second = ""] = team;
   const total = result.rowsUsed;
@@ -284,6 +298,20 @@ function describeJudges({ result, say, foot, quote, list, share, find, notes, ra
       `For the average of the ${team.length} raters, it is ${num("icc", average)}${range(icc, 1, "icc") ? ` (95% interval ${range(icc, 1, "icc")})` : ""}. This number fits a study that uses that average, and the first one fits a study that uses the mark of one rater.`,
       `ولمتوسط المحكمين (عددهم ${team.length}) هو ${num("icc", average)}${range(icc, 1, "icc") ? ` (فترة الثقة 95% ${range(icc, 1, "icc")})` : ""}. هذا الرقم يناسب دراسة تستخدم المتوسط، والأول يناسب دراسة تستخدم درجة محكم واحد.`,
     );
+    const again = range(icc, 0, "icc", "boot_low", "boot_high");
+    if (again) {
+      const both = range(icc, 1, "icc", "boot_low", "boot_high");
+      say(
+        `Drawing the rows again at random (bootstrap) gives a second 95% interval: ${again} for one rater${both ? `, and ${both} for the average` : ""}. It is about these raters only, while the first interval also allows for other raters like them. Report one of the two intervals and name its method.`,
+        `إعادة المعاينة من الصفوف (Bootstrap) تعطي فترة ثقة 95% ثانية: ${again} لمحكم واحد${both ? `، و${both} للمتوسط` : ""}. وهي تخص هؤلاء المحكمين فقط، أما الأولى فتراعي أيضًا محكمين آخرين مثلهم. اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.`,
+      );
+      if (total < FEW_FOR_AGAIN) {
+        warn(
+          `With fewer than ${FEW_FOR_AGAIN} rows, the bootstrap interval is often too narrow, so the first interval is the safer one.`,
+          `عندما يقل عدد الصفوف عن ${FEW_FOR_AGAIN}، تكون فترة إعادة المعاينة في الغالب أضيق من اللازم، لذلك الفترة الأولى أكثر أمانًا.`,
+        );
+      }
+    }
     if (alike - single >= STRICTER) {
       const stats = find("judge_stats");
       const means = stats?.rows.map((r, i) => ({ name: r.label.names[0], mean: at(stats, i, "mean") ?? 0 })).sort((a, b) => a.mean - b.mean) ?? [];
@@ -298,7 +326,7 @@ function describeJudges({ result, say, foot, quote, list, share, find, notes, ra
       const d = at(gap, 0, "diff") ?? 0;
       const [low, high] = [at(gap, 0, "ci_low") ?? 0, at(gap, 0, "ci_high") ?? 0];
       const limits = range(gap, 0, "diff", "limit_low", "limit_high") ?? "";
-      if (low > 0 || high < 0) {
+      if (isClear(result, low, high, at(gap, 0, "p"))) {
         const [more, less] = d > 0 ? [first, second] : [second, first];
         say(
           `${quote(more)} gives ${num("diff", Math.abs(d))} more than ${quote(less)} on average (95% interval of the difference ${range(gap, 0, "diff")}).`,
@@ -340,6 +368,12 @@ function describeJudges({ result, say, foot, quote, list, share, find, notes, ra
       `Two-way model with the same team for every row. “The same mark” is absolute agreement, ${ltr("ICC(A,1)")} and ${ltr("ICC(A,k)")}; “the same order” is consistency, ${ltr("ICC(C,1)")} and ${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
       `نموذج ثنائي الاتجاه، ونفس المحكمين لكل الصفوف. «نفس الدرجة» هو الاتفاق المطلق ${ltr("ICC(A,1)")} و${ltr("ICC(A,k)")}، و«نفس الترتيب» هو الاتساق ${ltr("ICC(C,1)")} و${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
     );
+    const [[samples], [seed]] = [notes("boot_samples"), notes("boot_seed")];
+    if (samples && seed) {
+      foot(...aboutAgain(samples, seed, ltr, ["raters other than these", "محكمين غير هؤلاء"]));
+      const lost = leftOutSamples(result, ltr);
+      if (lost) foot(...lost);
+    }
   }
 }
 

@@ -1,7 +1,8 @@
+import type { AiWriter } from "../ai";
 import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
-import { needsOf, partsOf, stepChoices } from "./assistantPlan";
+import { needsOf, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { allOf, axesInText, fitted, freeName, isScale, meaningOf, withoutPart, type FoundAxis, type Unfit } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
@@ -16,6 +17,8 @@ import { statedSign } from "./statedDirection";
 /** What came of reading a plan, by the assistant or by the app alone. Its columns are those of the open file. */
 export interface MapSource {
   from: "ai" | "app";
+  /** Which assistant drew it. */
+  by?: AiWriter;
   /** The name of the plan file; empty for text that was pasted. */
   file: string;
   hypotheses: { text: string; kind: HypothesisKind; section: string; lacks: string }[];
@@ -106,10 +109,11 @@ export interface Drawing {
 export const sectionsForAi = (sections: PlanSection[]): AiPlanSection[] => sections.map((s) => ({ title: s.title, paragraphs: s.lines }));
 
 /** The reply about these sections. A hypothesis is always the plan's own words. */
-export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string): MapSource {
+export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string, by?: AiWriter): MapSource {
   const titles = sections.flatMap((s) => s.lines.map((_, i) => headingOf(s, i)));
   return {
     from: "ai",
+    ...(by && { by }),
     file,
     hypotheses: reply.hypotheses.map(({ paragraph, quote, lacks }) => {
       const [own] = parseHypotheses(quote.replace(/\s+/g, " "));
@@ -136,7 +140,7 @@ export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: cry
 export const newStep = (choices: Choices, reason = "", why?: Why): MapStep => ({ choices, reason, ...(why && { why }), state: "waiting", itemId: null, error: null });
 
 export function toAxis(data: DatasetSummary, { key, name, items, turn }: MapAxis): Axis {
-  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)));
+  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)), itemColumns(data));
   return { key, name, items, reversed: items.filter((k) => turn[k] === true), min, max, minAnswered: 0.8 };
 }
 
@@ -151,7 +155,7 @@ export function fitStep(data: DatasetSummary, step: AiStep, own: (key: string) =
   const as = (change: (key: string) => string) => ({ analysis: step.analysis, outcome: step.outcome === null ? null : change(step.outcome), group: step.group === null ? null : change(step.group), variables: step.variables.map(change) });
   const numbered = (key: string) => codedOf(data, own(key)) ?? own(key);
   // The groups stay in words. An outcome or a factor in words is read as numbers where the analysis needs them.
-  return stepChoices(data, as(own)) ?? stepChoices(data, { ...as(numbered), group: step.group === null ? null : own(step.group) }) ?? stepChoices(data, as(numbered));
+  return proposedChoices(data, as(own)) ?? proposedChoices(data, { ...as(numbered), group: step.group === null ? null : own(step.group) }) ?? proposedChoices(data, as(numbered));
 }
 
 export const asStep = ({ why: _, ...s }: ReadStep): AiStep => ({ ...s, hypothesis: 1, outcome: s.outcome || null, group: s.group || null, reason: "" });
@@ -392,7 +396,7 @@ export function preparationOf(base: Preparation, map: Drawing, words: Preparatio
   return preparationWith(base, { data: map.data, codings, axes }, words);
 }
 
-const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation"];
+const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation", "nested"];
 
 /** The direction that a hypothesis states in words. Where they leave a doubt, the person says it in the chapter. */
 export function directionOf(text: string, kind: AnalysisKind): 1 | -1 | null {

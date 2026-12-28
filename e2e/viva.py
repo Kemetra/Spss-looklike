@@ -18,7 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
-BRIDGE, UI = 14535, 14536
+BRIDGE, UI = 14935, 14936
 MARKS = re.compile("[\u200e\u200f]")
 
 

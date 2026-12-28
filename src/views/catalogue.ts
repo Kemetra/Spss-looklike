@@ -41,6 +41,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   many_choices: { group: "describe", name: ["Choose all that apply", "اختر كل ما ينطبق"], term: ["multiple response", "استجابات متعددة"], also: "multiple response متعدد الاختيارات" },
   preferences: { group: "describe", name: ["What do people prefer?", "ماذا يفضل الناس؟"], term: ["ranking", "ترتيب"], also: "ranking paired comparisons ترتيب تفضيل" },
   answer_map: { group: "describe", name: ["A map of the answers", "خريطة الإجابات"], term: ["correspondence", "التناظر"], also: "correspondence analysis تحليل التناظر" },
+  who_missing: { group: "describe", name: ["Who is missing?", "من الغائب؟"], term: ["non-response", "عدم الاستجابة"], also: "attrition dropout nonresponse response rate late respondents armstrong overton goodness of fit غياب تسرب فاقد نسبة الاستجابة تحيز عدم الاستجابة المتأخرون" },
   weighted: { group: "describe", name: ["Correct the sample", "تصحيح العينة"], term: ["weights", "الأوزان"], also: "raking weighting ترجيح" },
 
   choices: { group: "describe", name: ["How do people choose?", "كيف يختار الناس؟"], term: ["conjoint", "المفاضلة"], also: "choice experiment dce conditional logit تجارب الاختيار" },
@@ -49,6 +50,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   steadiness: { group: "survey", name: ["More reliability checks", "طرق أكثر للثبات"], term: ["omega", "أوميغا"], also: "split half guttman test retest تجزئة نصفية جتمان إعادة الاختبار" },
   find_factors: { group: "survey", name: ["Find the axes", "اكتشف المحاور"], term: ["EFA", "استكشافي"], also: "exploratory factor analysis pca kmo التحليل العاملي الاستكشافي" },
   fairness: { group: "survey", name: ["Is the comparison fair?", "هل المقارنة عادلة؟"], term: ["invariance", "تكافؤ القياس"], also: "measurement invariance تكافؤ القياس" },
+  method_bias: { group: "survey", name: ["One way of answering?", "هل أثرت طريقة القياس الواحدة؟"], term: ["Harman", "هارمان"], also: "common method bias variance cmb cmv harman single factor full collinearity vif تحيز الطريقة المشتركة العامل الواحد" },
   test_items: { group: "survey", name: ["The items of a test", "أسئلة الاختبار"], term: ["KR-20", "KR-20"], also: "difficulty discrimination kr-20 صعوبة تمييز كودر" },
   answer_signs: { group: "survey", name: ["Who really answered?", "من أجاب بجدية؟"], term: ["careless", "إجابة عشوائية"], also: "careless responding إجابة عشوائية" },
   raters: { group: "survey", name: ["Do the raters agree?", "هل المحكمون متفقون؟"], term: ["ICC, kappa", "ICC، كابا"], also: "icc fleiss kappa content validity cvi صدق المحتوى محكمين" },
@@ -60,6 +62,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   known_number: { group: "differences", name: ["Compare with a known number", "مقارنة برقم معروف"], term: ["one-sample t", "ت لعينة واحدة"], also: "one-sample t test binomial اختبار ت لعينة واحدة" },
   mixed_design: { group: "differences", name: ["Groups before and after", "مجموعات قبل وبعد"], term: ["mixed ANOVA", "تباين مختلط"], also: "mixed anova control experimental تجريبية ضابطة قبلي بعدي" },
   outcomes: { group: "differences", name: ["Many results in one table", "نتائج كثيرة في جدول"], term: ["Holm", "هولم"], also: "bonferroni holm multiple comparisons بونفيروني" },
+  manova: { group: "differences", name: ["Groups on several results at once", "مجموعات في عدة نتائج معًا"], term: ["MANOVA", "MANOVA"], also: "mancova multivariate analysis of variance discriminant pillai wilks hotelling تحليل التباين المتعدد المتغيرات بيلاي ويلكس مانوفا" },
 
   repeated: { group: "time", name: ["Same people, more than once", "نفس الأشخاص أكثر من مرة"], term: ["paired t", "ت المترابطة"], also: "paired t-test repeated measures wilcoxon friedman عينات مرتبطة قياسات متكررة ويلكوكسون فريدمان قبلي بعدي" },
   growth: { group: "time", name: ["Three times or more", "ثلاث مرات أو أكثر"], term: ["growth model", "نموذج النمو"], also: "growth curve longitudinal منحنى النمو تتبعي" },

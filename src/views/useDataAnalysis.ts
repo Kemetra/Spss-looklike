@@ -18,6 +18,7 @@ import {
   moveChoices,
   isBlank,
   movePreparation,
+  LOST,
   readAsBefore,
   readChoices,
   readDetails,
@@ -31,9 +32,11 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
-import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
+import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
+import type { DraftWriter } from "./outputs";
+import { withoutToken, type Asked } from "./planRecord";
 import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import { chosenWords, followWords, moveWords } from "./followWords";
@@ -41,15 +44,18 @@ import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
 import { ofRun } from "./repeat";
 import { applyEach, replay, type Decided } from "./replay";
+import { isStopped, useStopper } from "./stopping";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
+/** What was chosen for one question, so another analysis begins without it. */
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
 /** Whether a new table needs no word from the person about how it is read. */
-const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide, withoutResult } }: DatasetLook) =>
-  namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide && !withoutResult?.length;
+const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide, withoutResult }, changes }: DatasetLook) =>
+  namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide && !withoutResult?.length && !changes?.some((c) => LOST.includes(c.what));
 
 /** Moving a box of a drawing changes no number, so it does not ask for a new calculation. */
 const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request, (k, v) => (k === "x" || k === "y" ? undefined : v)) : null);
@@ -73,7 +79,7 @@ interface MainRun {
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. An answer is the id of its entry. */
   onResult: (result: DataAnalysisResult, how: "new" | "again" | "update" | "beside", made: Made | null) => unknown;
-  onDraft: (text: string | null) => void;
+  onDraft: (text: string | null, by?: DraftWriter) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
   /** Changes the list of the data files of the thesis, and gives the new one. */
@@ -85,7 +91,7 @@ export interface ResultSink {
   /** The same data were found in another place, so what was made from them belongs to it there. */
   onMoved?: (from: string, to: string, sha256: string) => void;
   /** A newer file took the place of an older one. `move` gives what was made from the older one its new place. */
-  onNewer?: (move: (work: SavedSession) => SavedSession) => void;
+  onNewer?: (move: (work: SavedSession) => SavedSession, to: string) => void;
   /** Another table of the same file was opened after this entry. */
   onLeft?: (id: string) => void;
 }
@@ -96,6 +102,8 @@ export interface Switched {
   name: string;
   /** What a comparison of the measurements begins with. */
   pair?: string[];
+  /** What a comparison of those who left with those who stayed begins with, if the file has both. */
+  left?: Left | null;
   /** The entry that a copy was made of. */
   original: string | null;
 }
@@ -141,6 +149,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
+  const { begin, stop, progress } = useStopper();
+  /** What the person stopped last, until something else is asked for. */
+  const [stopped, setStopped] = useState<typeof busy>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
   const [saved, setSaved] = useState<boolean | string[]>(false);
   /** An AI draft that the person chose to put in the Word file. */
@@ -172,6 +183,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     [data, source, choices, preparation, showResult, autoUpdate],
   );
 
+  const choicesNow = useRef(choices);
+  choicesNow.current = choices;
   const latestKey = useRef(key);
   latestKey.current = key;
   // Goes up when results asked for earlier no longer belong on the page.
@@ -189,7 +202,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const dataName = nameNow();
   const named = (result: DataAnalysisResult): DataAnalysisResult => (nameNow() ? { ...result, dataName: nameNow() } : result);
   /** The place of data that the person did not choose on this computer, and that would mean a sign-in to another one. */
-  const farPlace = (saved: SavedSession | null | undefined) => (saved?.source.type === "file" && isFar(saved.source) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
+  const farPlace = (saved: SavedSession | null | undefined, thesis = sink.current?.thesis) => (saved?.source.type === "file" && isFar(saved.source, thesis) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
 
   /** What is open goes to its place in the list before something else is opened, so nothing done in it is lost. */
   const park = () => {
@@ -214,6 +227,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const next = { ...choices };
     if (choices.levels === begun.current.levels) next.levels = start.levels;
     if (choices.manySamples === begun.current.manySamples) next.manySamples = start.manySamples;
+    if (choices.level === begun.current.level) next.level = start.level;
     const same = patch.kind === choices.kind;
     const another = patch.kind !== undefined && (!same || JSON.stringify(readDetails(next)) !== JSON.stringify(readDetails(choices)));
     if (another) {
@@ -223,23 +237,35 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (patch.kind) setPicking(false);
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples } : start)), ...patch }));
+    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples, level: next.level } : { ...OF_ONE_QUESTION, ...start })), ...patch }));
     setAiDraft(null);
     setError(null);
+    setStopped(null);
     setFailed(null);
     setSaved(false);
+  };
+
+  /** The columns of the question before, for whoever wants them again. */
+  const [before, setBefore] = useState<{ file: string; keys: string[] } | null>(null);
+  /** Another analysis from a list. Once the question before has its answer, its columns are not taken along without a word. */
+  const askNew = (patch: Partial<Choices> & Pick<Choices, "kind">) => {
+    const isAnswered = shown !== null && patch.kind !== choices.kind;
+    if (isAnswered && data && choices.chosen.length > 0) setBefore({ file: data.sha256, keys: choices.chosen });
+    change({ others: [], ...(isAnswered && { chosen: [] }), ...patch });
   };
 
   const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
     const back = keepPlace();
+    const name = begin();
     setBusy("run");
     setError(null);
+    setStopped(null);
     setAiDraft(null);
     setSaved(false);
     try {
-      const raw = await api.runDataAnalysis(request);
+      const raw = await api.runDataAnalysis(request, name);
       if (mine !== round.current) return;
       const result = naming.current(raw);
       setShown({ key: asked, result });
@@ -248,6 +274,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (work) sink.current?.onStep?.("run", work, { request, result });
       sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
+      if (isStopped(e)) {
+        setStopped("run");
+        // An automatic update waits for the next change, also when the choices changed since.
+        return setFailed(latestKey.current);
+      }
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
       setFailed(asked);
@@ -256,7 +287,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setBusy(null);
       back();
     }
-  }, []);
+  }, [begin]);
 
   const request = form?.request ?? null;
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
@@ -272,17 +303,20 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const mine = round.current;
     const work = snapshot();
     const settle = (outcome: Partial<FollowUp>) => setFollowUps((all) => ({ ...all, [kind]: { about: key, key: asked, result: null, error: null, ...outcome } }));
+    const name = begin();
     setBusy(kind);
+    setStopped(null);
     setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
     try {
-      const raw = await api.runDataAnalysis(wanted);
+      const raw = await api.runDataAnalysis(wanted, name);
       const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return false;
       settle({ result });
       sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null, ...(shake && { shake }) } });
       return true;
     } catch (error) {
-      if (mine === round.current) settle({ error });
+      if (isStopped(error)) setStopped(kind);
+      else if (mine === round.current) settle({ error });
       return false;
     } finally {
       setBusy(null);
@@ -300,16 +334,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const compareWithout = async (rows: number[]) => {
     if (!main || !key || !fresh) return;
     const mine = round.current;
+    const name = begin();
     setBusy("without");
+    setStopped(null);
     setApart(null);
     try {
-      const raw = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
+      const raw = await api.runDataAnalysis({ ...main.request, leaveOut: rows }, name);
       const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return;
       setApart({ main, about: key, result, error: null });
       sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
     } catch (error) {
-      if (mine === round.current) setApart({ main, about: key, result: null, error });
+      if (isStopped(error)) setStopped("without");
+      else if (mine === round.current) setApart({ main, about: key, result: null, error });
     } finally {
       setBusy(null);
     }
@@ -318,16 +355,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const runGroups = async (column: string, texts: string[], onDone: (text: string, error: unknown) => void) => {
     if (!request) return;
     const [mine, work] = [round.current, snapshot()];
+    const name = begin();
     setBusy("groups");
+    setStopped(null);
     try {
       for (const text of texts) {
         const wanted: DataAnalysisRequest = { ...request, only: { column, text, groups: texts.length } };
         try {
-          const result = named(await api.runDataAnalysis(wanted));
+          const result = named(await api.runDataAnalysis(wanted, name));
           if (mine !== round.current) return;
           sink.current?.onResult(result, "beside", work && { work, ...ofRun(wanted, result), followUp: null });
           onDone(text, null);
         } catch (error) {
+          if (isStopped(error)) return setStopped("groups");
           if (mine !== round.current) return;
           onDone(text, error);
         }
@@ -340,15 +380,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const analysePublished = async (request: PublishedRequest) => {
     const mine = typed.current;
+    const name = begin();
     setBusy("published");
+    setStopped(null);
     setPublishedError(null);
     try {
-      const result = await api.analysePublished(request);
+      const result = await api.analysePublished(request, name);
       if (mine !== typed.current) return;
       setPublishedResult(result);
       // No file stands behind typed numbers.
       sink.current?.onResult(result, "beside", null);
     } catch (e) {
+      if (isStopped(e)) return setStopped("published");
       if (mine !== typed.current) return;
       setPublishedResult(null);
       setPublishedError(e);
@@ -379,7 +422,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setData(opened);
     setSource(from);
     setChoices(next);
-    begun.current = { levels: next.levels, manySamples: next.manySamples };
+    begun.current = { levels: next.levels, manySamples: next.manySamples, level: next.level };
     setPreparation(prepared);
     setLostSteps([]);
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
@@ -470,7 +513,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (!now) return;
       const move = movedTo(entry.work, now, summary.sheets);
       shelf((s) => ({ ...s, all: s.all.map((e) => (move(e.work) === e.work ? e : { ...e, work: { ...move(e.work), fileName: now.fileName } })) }));
-      sink.current?.onNewer?.(move);
+      sink.current?.onNewer?.(move, path);
     }, true);
 
   /** Opens a file at once. One with several sheets, or with something that only the person can decide, waits to be looked at first. */
@@ -531,7 +574,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }, true);
 
   /** Writes the new file and opens it. What was decided about the answers of one measurement goes on for all of them. */
-  const combine = (how: Combining, dest: string, seen: string[], pairOf: (data: DatasetSummary, combined: Combined) => string[]) =>
+  const combine = (how: Combining, dest: string, seen: string[], starts: (data: DatasetSummary, combined: Combined) => Pick<Switched, "pair" | "left">) =>
     opening(async () => {
       const into = measuring?.into ?? null;
       const { sha256, combined } = await api.combineMeasurements(how, dest, seen);
@@ -542,7 +585,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (known) {
         await resume({ ...known.work, source, showResult: false }, { path: dest, into: known });
         const work = openOf(shelf())?.work;
-        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []));
+        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []), dest);
       } else {
         // The questions of SPSS files stand in the new one too, each with the name of its measurement.
         const labelNames = how.times.some((t) => t.reading?.labelNames);
@@ -557,7 +600,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const entry = openOf(shelf());
       if (!entry) return;
       shelf((s) => withCombined(s, entry.id, keptOf(how, combined, sha256)));
-      setSwitched({ what: "combined", name: nameOf(entry), original: null, pair: open.current.data ? pairOf(open.current.data, combined) : [] });
+      setSwitched({ what: "combined", name: nameOf(entry), original: null, ...(open.current.data && starts(open.current.data, combined)) });
     }, true);
 
   const openSheet = (sheet: string) =>
@@ -578,14 +621,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
       adopt(await api.openSampleDataset(locale), { type: "sample", locale });
     });
 
-  /** Applies the person's decisions about the answers. Returns the problem, or null when it worked. */
-  const prepare = async (wanted: Preparation): Promise<unknown> => {
+  /** Applies the person's decisions about the answers. */
+  const applied = async (wanted: Preparation): Promise<unknown> => {
+    // This save may have waited for another one, so the page that asked for it can be older than the data.
+    const { data, source, preparation, token, file } = open.current;
     if (!data) return null;
     setBusy("prepare");
     try {
-      const first = await api.prepareDataset(open.current.token, wanted);
+      const first = await api.prepareDataset(token, wanted);
       const waiting = lostSteps.filter((s) => !s.isSettled(wanted));
       const { data: prepared, preparation: next, lost } = await applyEach(first, wanted, waiting);
+      // Another file was opened while the core worked. These are not its answers.
+      if (open.current.file !== file) return null;
       setLostSteps(lost);
       open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
       // Words that were mended, and another order, give the answers of their column new numbers.
@@ -595,7 +642,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setMain(null);
       setPreparation(next);
       setChoices(follow);
-      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, follow(choices), next, false, autoUpdate));
+      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, follow(choicesNow.current), next, false, autoUpdate));
       setAiDraft(null);
       setError(null);
       setFailed(null);
@@ -608,17 +655,32 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
   };
 
-  /** Saves the codes of written answers, one save after another. An empty set removes them. */
-  const saveThemes = (set: ThemeSet, words: Preparation["words"]): Promise<unknown> => {
+  /** One save after another. Returns the problem, or null when it worked. */
+  const inTurn = (wanted: (now: Preparation) => Preparation): Promise<unknown> => {
     const { file } = open.current;
-    const job = saving.current.then(() => {
+    const job = saving.current.then(async () => {
       const { preparation: now, file: still } = open.current;
       // Another file may have been opened while an earlier save was running.
-      return still === file ? prepare({ ...now, themes: placeSet(now.themes ?? [], set), words }) : null;
+      if (still !== file) return null;
+      try {
+        return await applied(wanted(now));
+      } catch (e) {
+        // The saves after this one go on.
+        return e;
+      }
     });
     saving.current = job;
     return job;
   };
+  /** Puts all decisions in place of the ones that are there. */
+  const prepare = (wanted: Preparation) => inTurn(() => wanted);
+  /**
+   * Changes one part of the decisions. Some saves come late, because R looks at the answers first, and what the person
+   * decided meanwhile stays.
+   */
+  const prepareWith = (part: (now: Preparation) => Partial<Preparation>) => inTurn((now) => ({ ...now, ...part(now) }));
+  /** Saves the codes of written answers. An empty set removes them. */
+  const saveThemes = (set: ThemeSet, words: Preparation["words"]) => prepareWith((now) => ({ themes: placeSet(now.themes ?? [], set), words }));
 
   /** Fills the form with a complete example and runs it, as one press of a button. */
   const runExample = (example: Choices) => {
@@ -629,6 +691,17 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (next) execute(next, "new", source && sessionOf(data, source, { ...choices, ...example }, preparation, true, autoUpdate));
   };
 
+  /** What a plan of these analyses fixes: the data as they are prepared now, and what R will be asked. null for one that is not ready. */
+  const planned = (steps: Choices[]): { work: SavedSession; asked: (Asked | null)[] } | null => {
+    const { data, source, preparation } = open.current;
+    if (!data || !source) return null;
+    const asked = steps.map((step) => {
+      const { request } = readChoices(data, step);
+      return request && withoutToken(request);
+    });
+    return { work: sessionOf(data, source, NO_CHOICES, preparation, true, autoUpdate), asked };
+  };
+
   /** Runs several analyses one after another. Each result is an entry of its own, and the form stays as it is. */
   const runSteps = async (steps: Choices[], on: { start: (place: number) => void; end: (place: number, outcome: { itemId: string | null } | { error: unknown }) => void; stopped: () => boolean }) => {
     // The data may have been prepared a moment ago, before the page was drawn again.
@@ -636,6 +709,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (!data || !source) return;
     // Another file, or no file, was opened while R worked.
     const left = () => open.current.file !== file;
+    const name = begin();
     setBusy("run");
     try {
       for (const [place, step] of steps.entries()) {
@@ -644,7 +718,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
         if (!wanted) continue;
         on.start(place);
         try {
-          const raw = await api.runDataAnalysis(wanted);
+          const raw = await api.runDataAnalysis(wanted, name);
           if (left()) break;
           const result = named(raw);
           const work = sessionOf(data, source, step, preparation, true, autoUpdate);
@@ -653,6 +727,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
           on.end(place, { itemId: typeof entry === "string" ? entry : null });
         } catch (error) {
           on.end(place, { error });
+          if (isStopped(error)) break;
         }
       }
     } finally {
@@ -736,11 +811,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
   };
 
-  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
-  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false) => {
+  /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. `thesis`: the file that was opened a moment ago. */
+  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false, thesis?: string) => {
     wait(saved, id);
     // The page shows the place, and the person decides.
-    if (farPlace(saved)) return false;
+    if (farPlace(saved, thesis)) return false;
     return opening(() => resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) }), stay);
   };
 
@@ -819,7 +894,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setLook(null);
     setMeasuring(null);
     setChoices(NO_CHOICES);
-    begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples };
+    begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples, level: NO_CHOICES.level };
     setPreparation(NO_PREPARATION);
     setLostSteps([]);
     setPicking(true);
@@ -854,16 +929,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
     keep(session, setAutosaved);
   }, [snapshot, offer, keep]);
 
-  const acceptDraft = (text: string | null) => {
+  const acceptDraft = (text: string | null, by?: DraftWriter) => {
     setAiDraft(text);
-    sink.current?.onDraft(text);
+    sink.current?.onDraft(text, by);
   };
 
   return {
     data,
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
-    source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
+    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.sha256 ? before.keys : [], error, setError, busy, setBusy, stop, progress, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
@@ -875,11 +950,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setPublished: (next: PublishedDraft) => {
       typed.current += 1;
       setPublished(next);
+      setStopped(null);
       setPublishedResult(null);
       setPublishedError(null);
     },
-    runExample, runSteps, startOver,
+    runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

@@ -21,6 +21,14 @@ pub struct KnownFile {
     pub known: Vec<String>,
 }
 
+/// A table as it was read from a file before.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TableThen {
+    #[serde(flatten)]
+    pub read: FileVersion,
+    pub contents: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FileNow {
     pub sha256: String,
@@ -65,7 +73,40 @@ impl Seen {
         Some(FileNow { sha256, table })
     }
 
+    /// The fingerprint of the file at `path`, and whether it holds what was read from it before. A program
+    /// that saves a file again can change its bytes and nothing in its tables.
+    pub fn compare(
+        &mut self,
+        path: &Path,
+        known: &[String],
+        tables: &[TableThen],
+        read: impl Fn(&FileVersion) -> CoreResult<Dataset>,
+    ) -> Option<(String, bool)> {
+        let sha256 = self.fingerprint(path)?;
+        let mut holds = |then: &TableThen| {
+            let path = Some(path.to_string_lossy().into_owned());
+            let file = FileVersion {
+                path,
+                ..then.read.clone()
+            };
+            let now = self.now(
+                &KnownFile {
+                    file,
+                    known: vec![],
+                },
+                &read,
+            );
+            (now.and_then(|n| n.table)).is_some_and(|table| table.contents == then.contents)
+        };
+        let same = known.contains(&sha256) || (!tables.is_empty() && tables.iter().all(&mut holds));
+        Some((sha256, same))
+    }
+
     fn fingerprint(&mut self, path: &Path) -> Option<String> {
+        // A bare name would be looked for in whatever folder the app was started from.
+        if !path.is_absolute() {
+            return None;
+        }
         let about = std::fs::metadata(path).ok()?;
         let (changed, size) = (about.modified().ok()?, about.len());
         if let Some((then, length, sha256)) = self.files.get(path) {

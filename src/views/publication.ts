@@ -112,6 +112,10 @@ export function publication(report: AnalysisReport, choice: PublishChoice): Anal
   };
 }
 
+/** The report with what a file says of its result beside the locked plan. It stands before the last note, which says where the numbers come from, and no choice about the file takes it out. */
+export const withPlanLine = (report: AnalysisReport, line: string): AnalysisReport =>
+  line ? { ...report, footnotes: [...report.footnotes.slice(0, -1), line, ...report.footnotes.slice(-1)] } : report;
+
 /** The report as a file may hold it when nobody was asked about the people in it. It says what it leaves out. */
 export function withoutPeople(report: AnalysisReport): AnalysisReport {
   const keep = (tables: ReportTable[]) => tables.filter((t) => !t.people);

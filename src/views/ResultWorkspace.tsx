@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
+import { ClaimMark } from "../components/ClaimMark";
 import { LookFrame } from "../components/LookFrame";
 import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
@@ -10,10 +11,13 @@ import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
+import { claimInterval } from "./claim";
+import { DotsOnScreen, groupDots } from "./groupDots";
 import { modelView } from "./modelView";
 import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
 import { reportWith, sayIn, translated } from "./thesisWords";
+import type { OutputItem } from "./outputs";
 import { PublishView } from "./PublishView";
 import { usePublishChoice } from "./usePublishChoice";
 import "../styles/result.css";
@@ -147,6 +151,8 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   // The first words stay first, also when they warn.
   const said = report.paragraphs.filter((p, i) => i === 0 || !cautions.includes(p));
   const lead = isAnswer(report.paragraphs) && said.length > 0;
+  const claim = useMemo(() => (lead ? claimInterval(result, report) : null), [lead, result, report]);
+  const dots = useMemo(() => groupDots(result), [result]);
   const rest = lead ? said.slice(1) : said;
   const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
   // The drawing of the model stands in its own space, with every number that belongs to it.
@@ -154,13 +160,20 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const drawn = figures.length > 0;
   const beside = drawn && !model && (
     <div className="summary-figures">
-      <ReportFigures figures={figures} />
+      <DotsOnScreen.Provider value={dots}>
+        <ReportFigures figures={figures} />
+      </DotsOnScreen.Provider>
     </div>
   );
   return (
     <LookFrame>
       <div className="summary">
-        {lead && <div className="summary-lead">{say(said[0])}</div>}
+        {lead && (
+          <div className="summary-claim">
+            <div className="summary-lead">{say(said[0])}</div>
+            {claim && <ClaimMark claim={claim} />}
+          </div>
+        )}
         {model}
         <KeyStrip keys={keys} />
         <div className={beside ? "summary-body has-figure" : "summary-body"}>
@@ -379,6 +392,7 @@ export function ResultWorkspace<T extends string>({
   next,
   under,
   draft,
+  item,
   onSaved,
 }: {
   report: AnalysisReport;
@@ -394,6 +408,8 @@ export function ResultWorkspace<T extends string>({
   next: React.ReactNode;
   under?: React.ReactNode;
   draft?: string | null;
+  /** The entry of the list that holds this result. */
+  item?: OutputItem | null;
   onSaved?: () => void;
 }) {
   const { locale, tx } = useI18n();
@@ -463,7 +479,7 @@ export function ResultWorkspace<T extends string>({
             {under}
           </div>
           {shown === "details" && <DetailsView report={report} parts={parts} at={card} />}
-          {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} onSaved={onSaved} />}
+          {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} item={item} onSaved={onSaved} />}
           <HowCalculated report={report} />
         </section>
         <div hidden={shown !== "evidence"}>

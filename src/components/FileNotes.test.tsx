@@ -2,17 +2,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
-import type { DatasetSummary, Noticed, Reading } from "../types/dataAnalysis";
-import { FileNotes, NamesNote, NamesRow, columnLetters } from "./FileNotes";
+import type { Change, DatasetSummary, Noticed, Reading } from "../types/dataAnalysis";
+import { ChangesNote, FileNotes, NamesNote, NamesRow, columnLetters } from "./FileNotes";
 
 afterEach(cleanup);
 
 const lookAt = vi.fn();
 const turnRound = vi.fn();
 const top = [{ number: 1, cells: ["Survey"] }, { number: 3, cells: ["age", "rate"] }, { number: 4, cells: ["20", "60,5"] }];
-function show(noticed: Partial<Noticed>, reading: Reading | null = null, questions: string[] = []) {
+function show(noticed: Partial<Noticed>, reading: Reading | null = null, questions: string[] = [], changes?: Change[]) {
   lookAt.mockClear();
-  const summary = { sheet: "S", encoding: null, reading, columns: questions.map((question) => ({ question })), noticed: { top, namesRow: 1, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0, ...noticed } };
+  const summary = { sheet: "S", encoding: null, reading, changes, columns: questions.map((question) => ({ question })), noticed: { top, namesRow: 1, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0, ...noticed } };
   const session = { look: { path: "/f.xlsx", summary }, busy: null, lookAt, turnRound } as never;
   render(
     <I18nProvider>
@@ -156,4 +156,67 @@ it("names the cells that Excel could not calculate, and reads the file again", (
 
 it("calls columns as a spreadsheet does", () => {
   expect([1, 5, 26, 27, 52, 53, 702, 703].map(columnLetters)).toEqual(["A", "E", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]);
+});
+
+it("says what is read in another way than it stands in the file, a line for each kind, with what is lost first", () => {
+  const codes = ["id", "phone", "card", "room"].map((column) => ({ what: "codes" as const, column, example: "007", cells: 9 }));
+  const merged = { what: "merged" as const, column: "city", example: "A2:A9", cells: 7 };
+  show({}, null, [], [...codes, merged]);
+  const lines = [...document.querySelectorAll("li")].map((li) => li.textContent!);
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/city.*A2:A9.*7/);
+  // Long lists end in how many more there are.
+  expect(lines[1]).toMatch(/id.*007.*phone.*card/);
+  expect(lines[1]).not.toContain("room");
+  expect(lines[1]).toContain("1");
+  expect(document.querySelector("li")!.closest(".callout")!.classList).toContain("callout-warn");
+  cleanup();
+  // Nothing is lost here, so it is no warning.
+  show({}, null, [], codes);
+  expect(document.querySelector("li")!.closest(".callout")!.classList).not.toContain("callout-warn");
+  cleanup();
+  show({}, null, [], []);
+  expect(document.querySelector("li")).toBeNull();
+  // A table on its side has other columns once it is turned round.
+  cleanup();
+  show({ onItsSide: true }, null, [], codes);
+  expect(document.querySelector("li")).toBeNull();
+});
+
+it("says the same under the open data in one line, which is open when something is lost", () => {
+  const note = (changes?: Change[]) => {
+    cleanup();
+    render(
+      <I18nProvider>
+        <ChangesNote quiet changes={changes} />
+      </I18nProvider>,
+    );
+    return document.querySelector("details");
+  };
+  const empty: Change = { what: "empty", column: "town", example: "NA", cells: 2 };
+  const codes: Change = { what: "codes", column: "id", example: "007", cells: 9 };
+  const quiet = note([codes, empty, { ...empty, column: "age" }])!;
+  expect(quiet.open).toBe(false);
+  expect(quiet.querySelector("summary")!.textContent).toContain("2");
+  expect(quiet.textContent).toContain("town");
+  // The codes stand among the things to check, with a way to make numbers of them.
+  expect(quiet.textContent).not.toContain("007");
+  expect(note([empty, { what: "digits", column: "n", example: "12345678901234567", cells: 1 }])!.open).toBe(true);
+  // Each column that loses something is named, however many there are.
+  const lost = ["n1", "n2", "n3", "n4", "n5"].map((column): Change => ({ what: "digits", column, example: "12345678901234567", cells: 1 }));
+  for (const { column } of lost) expect(note(lost)!.textContent).toContain(column);
+  expect(note([codes])).toBeNull();
+  expect(note()).toBeNull();
+});
+
+it("has words for every kind of change in both languages", () => {
+  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers", "one_answer", "old_times"] as const;
+  for (const locale of ["ar", "en"]) {
+    localStorage.setItem("thesis-studio-locale", locale);
+    show({}, null, [], kinds.map((what) => ({ what, column: `c_${what}`, example: "1", cells: 1 })));
+    expect(document.querySelectorAll("li")).toHaveLength(kinds.length);
+    for (const what of kinds) expect(document.body.textContent).toContain(`c_${what}`);
+    cleanup();
+  }
+  localStorage.removeItem("thesis-studio-locale");
 });

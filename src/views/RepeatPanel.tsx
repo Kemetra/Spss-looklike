@@ -29,7 +29,7 @@ const NO_NAMES: Renames = {};
 export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapter: Chapter | null; /** New names of columns that the person has given already. */ calledNow?: Renames; onData: () => void; onChapter: () => void }> = ({ items, repeat, chapter, calledNow = NO_NAMES, onData, onChapter }) => {
   const { locale } = useI18n();
   const t = repeatText[locale];
-  const { file, job, done, at, state, error, asked } = repeat;
+  const { file, job, done, at, state, error, asked, rest } = repeat;
   const groups = useMemo(() => byFile(items.filter(isStep)), [items]);
   const [place, setPlace] = useState("");
   const [off, setOff] = useState<string[]>([]);
@@ -44,6 +44,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
     }
   }
   const [path, setPath] = useState("");
+  const next = items.filter(isStep).filter((s) => rest.includes(s.id));
   const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i) && !isTable(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
   const busy = state === "opening" || state === "running";
@@ -133,6 +134,13 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
                 </div>
               )}
               {chapter && job.inPlace && <InChapter chapter={chapter} items={items} done={done} isAll={state === "finished"} />}
+              {state === "finished" && next.length > 0 && (
+                <div>
+                  <button type="button" className="btn btn-sm" onClick={() => void repeat.show(next)}>
+                    {t.next(byFile(next)[0][0].made.work.fileName)}
+                  </button>
+                </div>
+              )}
               {state === "finished" && chapter && done.some((r) => isLinked(chapter, r.id)) && (
                 <div>
                   <button type="button" className="btn btn-sm btn-primary" onClick={onChapter}>
@@ -292,7 +300,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat; calledNo
   const changed = useMemo(() => {
     const all = own ? steps.flatMap((s) => {
       const now = repeat.todayOf(s.made);
-      return now ? changedSince({ ...s.made, work: calledAs(s.made.work, renames) }, now).filter((c) => c.what !== "words") : [];
+      return now ? changedSince({ ...s.made, work: calledAs(s.made.work, renames) }, now, s.result.notes).filter((c) => c.what !== "words") : [];
     }) : [];
     return all.filter((c, i) => all.findIndex((x) => x.what === c.what && x.name === c.name) === i);
   }, [own, steps, repeat, renames]);

@@ -1,8 +1,10 @@
-// Tries first_journey.cjs on Linux before a round on GitHub's Windows machine, which takes 40 minutes: a wrong name of a
+// Tries first_journey.cjs and update_journey.cjs on Linux before a round on GitHub's Windows machine, which takes 40 minutes: a wrong name of a
 // command, a button or a place shows here in a minute. The page and R are real; the installer, the windows of Windows
 // and the programs of Windows are only played, so this proves nothing about Windows.
 //
 // node e2e/windows/on_linux.cjs [SHOTS]      Needs R, vite, Playwright for Python and a debug build of preview_bridge.
+// OLDER: the folder of an older version with its own node_modules and debug build of preview_bridge. Without it, this
+// version plays the older one too, which only shows that the steps still find their buttons.
 // PYTHON: the Python with openpyxl, python-docx and playwright. CHROMIUM: the browser. As root it goes on as "nobody",
 // because root may write in every folder.
 const Module = require("node:module");
@@ -12,18 +14,28 @@ const os = require("node:os");
 const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
+const OLDER = process.env.OLDER ? path.resolve(process.env.OLDER) : ROOT;
 const [BRIDGE, UI] = [14895, 14896];
+const OLDER_UI = 14897;
 const python = process.env.PYTHON ?? "python3";
 const driver = real.execFileSync(python, ["-c", "import os, playwright; print(os.path.join(os.path.dirname(playwright.__file__), 'driver', 'package'))"], { encoding: "utf8" }).trim();
-const home = process.env.JOURNEY_HOME ?? fs.mkdtempSync(path.join(os.tmpdir(), "journey-"));
-if (!process.env.JOURNEY_HOME) {
-  const vite = real.spawn(path.join(ROOT, "node_modules/.bin/vite"), ["--port", String(UI), "--strictPort", "--host", "127.0.0.1"], { cwd: ROOT, stdio: "ignore" });
+const home = process.env.JOURNEY_HOME;
+if (!home) {
+  const pages = (root, port) => real.spawn(path.join(root, "node_modules/.bin/vite"), ["--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: root, stdio: "ignore" });
+  const started = [pages(ROOT, UI), ...(OLDER === ROOT ? [] : [pages(OLDER, OLDER_UI)])];
   const nobody = process.getuid() === 0 ? { uid: 65534, gid: 65534 } : {};
-  if (nobody.uid) fs.chownSync(home, nobody.uid, nobody.gid);
-  const run = real.spawnSync(process.execPath, [__filename, ...process.argv.slice(2)], { env: { ...process.env, JOURNEY_HOME: home }, stdio: "inherit", ...nobody });
-  vite.kill();
-  console.log(`Pictures: ${process.argv[2] ?? path.join(home, "pictures")}`);
-  process.exit(run.status ?? 1);
+  let code = 0;
+  for (const journey of ["first_journey", "update_journey"]) {
+    const own = fs.mkdtempSync(path.join(os.tmpdir(), "journey-"));
+    const pictures = process.argv[2] ? path.resolve(process.argv[2], journey) : path.join(own, "pictures");
+    fs.mkdirSync(pictures, { recursive: true });
+    if (nobody.uid) for (const folder of [own, pictures]) fs.chownSync(folder, nobody.uid, nobody.gid);
+    const run = real.spawnSync(process.execPath, [__filename, pictures], { env: { ...process.env, JOURNEY_HOME: own, JOURNEY: journey }, stdio: "inherit", ...nobody });
+    console.log(`Pictures: ${pictures}`);
+    code ||= run.status ?? 1;
+  }
+  for (const s of started) s.kill();
+  process.exit(code);
 }
 process.env.HOME = home;
 process.env.LOCALAPPDATA = path.join(home, "AppData", "Local");
@@ -41,6 +53,9 @@ const write = (file) => {
   else written.push(file);
 };
 
+/** The version that is installed. */
+let root = ROOT;
+let version = "new";
 let bridge = null;
 function start(env = {}) {
   if (bridge) return;
@@ -51,7 +66,7 @@ function start(env = {}) {
     fs.symlinkSync(env.TEMP, temporary);
   }
   const own = { TMPDIR: temporary, THESIS_STUDIO_BRIDGE_PORT: String(BRIDGE), THESIS_STUDIO_DB_PATH: path.join(home, "db.sqlite") };
-  bridge = real.spawn(path.join(ROOT, "src-tauri/target/debug/preview_bridge"), { env: { ...process.env, ...own }, stdio: "ignore" });
+  bridge = real.spawn(path.join(root, "src-tauri/target/debug/preview_bridge"), { env: { ...process.env, ...own }, stdio: "ignore" });
 }
 const stop = () => {
   bridge?.kill();
@@ -61,13 +76,16 @@ process.on("exit", stop);
 
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const hands = {
-  wizard: () => {
+  wizard: (args) => {
+    version = path.basename(args[args.indexOf("-Program") + 1]).startsWith("older") ? "older" : "new";
+    root = version === "older" ? OLDER : ROOT;
     fs.writeFileSync(path.join(made(installed), "thesis-studio.exe"), "");
     fs.writeFileSync(path.join(made(home, "Desktop"), "Thesis Studio.lnk"), "");
     start();
   },
   file: (args) => write(args[args.indexOf("-Path") + 1]),
   message: () => "already open",
+  version: () => version,
   shot: () => {},
 };
 const windows = {
@@ -103,6 +121,12 @@ const playwright = {
       const context = await require(driver).chromium.launchPersistentContext(path.join(home, "profile"), { executablePath: process.env.CHROMIUM, args: ["--no-sandbox"], viewport: { width: 1280, height: 800 } });
       await context.exposeFunction("written", () => new Promise((done) => (written.length ? done(written.shift()) : waiting.push(done))));
       await context.addInitScript(`(${page})(['http://127.0.0.1:${BRIDGE}'])`);
+      // Both versions have one address, as in the real app, because the settings belong to it.
+      if (root !== ROOT) {
+        await context.route(`http://127.0.0.1:${UI}/**`, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(`:${UI}/`, `:${OLDER_UI}/`) }) }));
+        // The browser cannot tell that such a page came from this computer, and asks before it may reach the bridge.
+        await context.grantPermissions(["local-network-access"]);
+      }
       await context.pages()[0].goto(`http://127.0.0.1:${UI}/?bridge=http://127.0.0.1:${BRIDGE}`, { timeout: 90000 });
       return { contexts: () => [context], close: () => context.close() };
     },
@@ -113,7 +137,8 @@ Module._load = function (name, ...rest) {
   return { "playwright-core": playwright, "node:child_process": child }[name] ?? load.call(this, name, ...rest);
 };
 
-const journey = path.join(__dirname, "first_journey.cjs");
+const isFirst = process.env.JOURNEY === "first_journey";
+const journey = path.join(__dirname, `${process.env.JOURNEY}.cjs`);
 let text = fs.readFileSync(journey, "utf8");
 const commands = fs.readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8");
 for (const [, name] of text.matchAll(/invoke\("(\w+)"/g)) if (!commands.includes(`fn ${name}(`)) throw new Error(`The app has no command ${name}`);
@@ -122,14 +147,19 @@ const without = (from, to) => {
   if (a < 0 || b < a) throw new Error(`The journey has no "${from}" before "${to}"`);
   text = text.slice(0, a) + text.slice(b);
 };
+/** Where the steps of a journey end. */
+const END = "})().catch(";
 // Libraries that came with the app, a damaged R, WebView2 and removing the app are only on Windows.
-without("  // 6. The libraries", "  // 7. The next day");
-without("  // 11. An antivirus", "})().catch((e)");
+if (isFirst) {
+  without("  // 6. The libraries", "  // 7. The next day");
+  without("  // 11. An antivirus", END);
+}
+if (!text.includes(END)) throw new Error(`The journey has no "${END}"`);
 text = text
   // The app writes its draft a moment later. Its own window waits for that when it closes, and this browser does not.
   .replaceAll("  await browser.close();", "  await sleep(3000);\n  await browser.close();")
-  .replace("})().catch((e)", `  say("steps 1 to 5 and 7 to 10 passed");\n  process.exit(0);\n})().catch((e)`);
-process.argv = [process.argv[0], journey, "setup.exe", process.argv[2] ?? path.join(home, "pictures")];
+  .replace(END, `  say("${isFirst ? "steps 1 to 5 and 7 to 10" : "all steps"} passed");\n  process.exit(0);\n${END}`);
+process.argv = [process.argv[0], journey, ...(isFirst ? ["setup.exe"] : ["older-setup.exe", "setup.exe"]), process.argv[2]];
 const run = new Module(journey, module);
 run.filename = journey;
 run.paths = Module._nodeModulePaths(__dirname);

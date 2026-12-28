@@ -4,12 +4,14 @@ import { vivaText } from "../i18n/viva";
 import { wordsText } from "../i18n/words";
 import type { Chapter } from "./chapter";
 import { CLOSED } from "./comments";
+import type { PlanLine } from "../types/dataAnalysis";
 import type { OutputItem } from "./outputs";
-import { chosenIn, onSlides } from "./papers";
+import { analysesIn, chosenIn, onSlides } from "./papers";
 import { testedIn } from "./slides";
 import { chapterIn, itemsIn, missingIn, type FoundName, type Locale } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { vivaQuestions } from "./viva";
+import { wideClaimsIn } from "./wideClaims";
 
 export type ThesisPart = "chapter" | "papers" | "prior" | "words" | "comments" | "viva" | "slides";
 type Work = Pick<ReturnType<typeof useOutputs>, "items" | "chapter" | "papers" | "prior" | "words" | "comments" | "viva">;
@@ -18,8 +20,8 @@ type Work = Pick<ReturnType<typeof useOutputs>, "items" | "chapter" | "papers" |
 export const testedCount = (chapter: Chapter | null, items: OutputItem[]) =>
   chapter?.hypotheses.filter((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))).length ?? 0;
 
-/** How far each part of the thesis is, in the words of its own page. A part that nobody has begun says nothing. */
-export function thesisProgress({ items, chapter, papers, prior, words, comments, viva }: Work, found: FoundName[], locale: Locale): Partial<Record<ThesisPart, string>> {
+/** How far each part of the thesis is, in the words of its own page. A part that nobody has begun says nothing. `lines`: the written thesis, while it is open. */
+export function thesisProgress({ items, chapter, papers, prior, words, comments, viva }: Work, found: FoundName[], locale: Locale, lines: PlanLine[] | null = null): Partial<Record<ThesisPart, string>> {
   const say = (en: string, ar: string) => (locale === "ar" ? ar : en);
   const chosen = chosenIn(items, papers);
   const slides = onSlides(chosen, papers, testedIn(chapter)).length;
@@ -27,7 +29,8 @@ export function thesisProgress({ items, chapter, papers, prior, words, comments,
     const n = missingIn(found, words, l).length;
     return n > 0 ? [wordsText[locale].missing[l](n)] : [];
   });
-  const questions = chosen.length > 0 ? vivaQuestions(itemsIn(items, words, locale), chapter && chapterIn(chapter, items, words, locale), locale) : [];
+  const claims = wideClaimsIn(lines, chapter, analysesIn(items));
+  const questions = chosen.length > 0 ? vivaQuestions(itemsIn(items, words, locale), chapter && chapterIn(chapter, items, words, locale), locale, claims) : [];
   const all: Record<ThesisPart, string | false> = {
     chapter: chapter !== null && chapter.hypotheses.length > 0 && chapterText[locale].progress(testedCount(chapter, items), chapter.hypotheses.length),
     papers: chosen.length > 0 && say(`From your results: ${chosen.length}`, `من نتائجك: ${chosen.length}`),

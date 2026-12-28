@@ -4,8 +4,12 @@ kruskal <- kruskal.test(outcome, group)
 h <- kruskal$statistic[[1]]
 result("kruskal", "<<اختبار كروسكال واليس|Kruskal-Wallis test>>",
   data.frame(h = h, df = kruskal$parameter[[1]], p = kruskal$p.value, row.names = "Kruskal-Wallis"))
+#use partial_eta_ci
+share <- h / (total - 1)
+between <- length(n) - 1
+size_ci <- partial_eta_ci(share / between / ((1 - share) / (total - length(n))), between, total - length(n))
 result("effect_size", "<<حجم التأثير|Size of the effect>>",
-  data.frame(value = h / (total - 1), row.names = "<<مربع إبسيلون|Epsilon squared>>"))
+  data.frame(value = share, ci_low = size_ci[[1]], ci_high = size_ci[[2]], row.names = "<<مربع إبسيلون|Epsilon squared>>"))
 
 # <<كل مجموعتين معًا بطريقة Dunn|Every two groups, with Dunn's comparisons>>
 pairs <- combn(length(n), 2)

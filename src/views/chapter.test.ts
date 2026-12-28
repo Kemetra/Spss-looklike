@@ -77,14 +77,16 @@ describe("the number of a hypothesis", () => {
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);
-    expect(without.sort()).toEqual(["answer_signs", "checkup", "choices_list", "descriptives", "factors_oblimin", "factors_spss", "find_factors", "prediction", "raters_experts", "reliability", "shakeGroups", "shakeRegression", "shape", "steady_once", "test_items", "theories", "three_levels", "unfair", "waiting_alone", "weighted_column"]);
+    expect(without.sort()).toEqual(["answer_signs", "checkup", "choices_list", "descriptives", "factors_oblimin", "factors_spss", "find_factors", "method_bias", "prediction", "raters_experts", "reliability", "shakeGroups", "shakeRegression", "shape", "steady_once", "test_items", "theories", "three_levels", "unfair", "waiting_alone", "weighted_column", "who_asked", "who_asked_total", "who_late", "who_left", "who_population"]);
     for (const [name, r] of Object.entries(results)) {
       const p = findingsOf(r, "en").find((f) => f.main && (f.clear || !["correlation", "outcomes"].includes(r.analysis)))?.stat.match(/p [<=>] [.\d]+/)?.[0];
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
       // Correlations between the axes stand in a table and a drawing, without a sentence for each.
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
-      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table.
-      if (r.analysis === "sem") {
+      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table. Answers taken as an
+      // order have a p for everything, and so the page gives that one.
+      if (name === "cfa_ordered") continue;
+      if (r.analysis === "sem" && !r.details?.ordered) {
         const paths = r.tables.find((t) => t.id === "sem_paths")!;
         const [b, low, high] = ["beta", "boot_low", "boot_high"].map((k) => paths.columns.findIndex((c) => c.key === k));
         const clear = paths.rows.filter(({ cells }) => cells[low]! * cells[high]! > 0);
@@ -195,6 +197,17 @@ describe("suggesting results", () => {
     expect(ids("Satisfaction differs between study years")).toEqual(expect.arrayContaining(["anova", "kruskal"]));
     expect(ids("Satisfaction differs between study years", [link("anova")])).not.toContain("anova");
     expect(ids("Income is related to sleep")).toEqual([]);
+  });
+
+  it("knows a word that ends in -y in its plural", () => {
+    const paired = item("paired", { result: JSON.parse(JSON.stringify(results.paired).replaceAll("Mean ease", "Trust (Manager)").replaceAll("Mean interaction", "Trust (Deputy)")) });
+    const ids = (text: string) => suggest(text, [], [paired]).map((i) => i.id);
+    expect(ids("Managers and deputies differ in trust")).toEqual(["paired"]);
+    expect(ids("A manager and a deputy differ in trust")).toEqual(["paired"]);
+    expect(ids("Managers and teachers differ in trust")).toEqual([]);
+    const hours = item("hours", { result: JSON.parse(JSON.stringify(results.correlation).replaceAll("Mean ease", "Study hours").replaceAll("Mean satisfaction", "Stress")) });
+    expect(suggest("Studies show that stress is related to sleep", [], [hours])).toEqual([]);
+    expect(suggest("Stress is related to study hours", [], [hours])).toEqual([hours]);
   });
 
   it("puts the kind of analysis that the words ask for first", () => {

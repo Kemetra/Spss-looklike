@@ -40,8 +40,8 @@ readers <- function(data) {
     known <- !is.na(r$se) && r$se > 0
     put("readers", a, n = r$n, agreed = 100 * r$same, kappa = r$kappa,
       se = if (known) r$se else NA_real_,
-      ci_low = if (known) max(-1, r$kappa - qnorm(0.975) * r$se) else NA_real_,
-      ci_high = if (known) min(1, r$kappa + qnorm(0.975) * r$se) else NA_real_)
+      ci_low = if (known) max(-1, r$kappa - qnorm(ENDS[[2L]]) * r$se) else NA_real_,
+      ci_high = if (known) min(1, r$kappa + qnorm(ENDS[[2L]]) * r$se) else NA_real_)
     if (is.na(r$kappa)) note("one_answer_only", a)
     else if (r$same >= 0.8 && r$kappa < 0.6) note("uneven_answers", a)
 

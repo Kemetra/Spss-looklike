@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useContext } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
+import { DotsOnScreen, type Dots } from "../views/groupDots";
 import { FULL, useWidth } from "./drawingRoom";
 import { ticks } from "./ticks";
 import { Words, inLines, widthOf } from "./Words";
@@ -28,8 +29,26 @@ const SCALE = 180;
 /** The least that a long name needs, in two lines. In a narrow place it has a little less. */
 const [ROOMY, TIGHT] = [150, 116];
 
+/** The largest and the smallest dot, and how high a pile may stand. */
+const [DOT, SMALL, PILE] = [7, 2, 52];
+
+/** The dots over the averages of groups. They belong to no other drawing with intervals. */
+export const dotsOf = (figure: ReportFigure, dots: Dots[] | null) => (figure.type === "forest" && figure.none === null && dots?.length === figure.rows.length ? dots : null);
+
+/** How large a dot is, and how many stand side by side, so that the piles of two values never touch and none is too high. */
+function pileOf(dots: Dots[], gap: number) {
+  const most = Math.max(...dots.flat().map((d) => d.people));
+  for (let size = DOT; ; size -= 0.5) {
+    const across = Math.max(1, Math.floor((gap * 0.8) / size));
+    const high = Math.ceil(most / across) * size;
+    if ((high <= PILE && size <= gap) || size <= SMALL) return { size, across, high };
+  }
+}
+
 /** One row for each estimate: its name, its place with the 95% interval around it, and its numbers in columns, as journals print it. */
-export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, title, none, ratio, heads = [], rows } }) => {
+export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure }) => {
+  const { caption, x: about, title, none, ratio, heads = [], rows } = figure;
+  const dots = dotsOf(figure, useContext(DotsOnScreen));
   const { locale } = useI18n();
   const ar = locale === "ar";
   // The text begins with the name, which stands at the start of the row already.
@@ -42,16 +61,19 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
   const names = Math.min(longest, Math.max(wide < FULL ? TIGHT : ROOMY, Math.min(250, wide - numbers - 260)));
   const plot = { from: names + GAP, to: wide - numbers - GAP / 2 };
   const lines = Math.max(...rows.map((r) => inLines(r.name, names, LINES, NAME, weightOf(r)).length));
-  const tall = 34 + 13 * (lines - 1);
+  const own = 34 + 13 * (lines - 1);
   const head = heads.length > 0 ? 28 : 4;
-  const bottom = head + rows.length * tall + 4;
   // In Arabic the names stand on the right. The scale of numbers runs from left to right in both languages.
   const side = (v: number) => (ar ? wide - v : v);
   const [left, right] = [Math.min(side(plot.from), side(plot.to)) + 10, Math.max(side(plot.from), side(plot.to)) - 10];
-  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]);
+  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]).concat(dots?.flat().map((d) => d.value) ?? []);
   const xs = (ratio ? ratioTicks : ticks)(Math.min(none ?? Infinity, ...ends), Math.max(none ?? -Infinity, ...ends));
   const place = (v: number) => (ratio ? Math.log(v) : v);
   const x = (v: number) => left + ((place(v) - place(xs[0])) / (place(xs[xs.length - 1]) - place(xs[0]))) * (right - left);
+  const places = [...new Set(dots?.flat().map((d) => d.value))].sort((a, b) => a - b).map(x);
+  const pile = dots && pileOf(dots, Math.min(right - left, ...places.slice(1).map((p, i) => p - places[i])));
+  const tall = own + (pile ? pile.high + 4 : 0);
+  const bottom = head + rows.length * tall + 4;
   // Where the numbers of the scale would touch, every other one is written, and the one of no difference stays.
   const gaps = xs.slice(1).map((v, i) => x(v) - x(xs[i]));
   const every = Math.min(...gaps) < Math.max(...xs.map((v) => widthOf(String(v), NAME))) + 8 ? 2 : 1;
@@ -77,17 +99,30 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
       ))}
       <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="var(--border-strong)" />
       {rows.map((r, i) => {
-        const y = head + i * tall + tall / 2;
+        const top = head + i * tall;
+        const y = top + tall - own / 2;
         const [low, high] = [r.low ?? r.value, r.high ?? r.value];
         const size = r.weight === undefined ? 5 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
         // Without a line of no difference there is nothing to be unsure about.
-        const fill = r.clear || none === null ? "var(--accent)" : "var(--surface-paper)";
+        const fill = r.clear || none === null ? "var(--mark)" : "var(--surface-paper)";
         return (
           <g key={i} className="forest-row">
-            <rect x={0} y={y - tall / 2} width={wide} height={tall} fill="transparent">
+            <rect x={0} y={top} width={wide} height={tall} fill="transparent">
               <title>{r.text}</title>
             </rect>
-            {i > 0 && <line x1={0} x2={wide} y1={y - tall / 2} y2={y - tall / 2} stroke="var(--border-subtle)" />}
+            {i > 0 && <line x1={0} x2={wide} y1={top} y2={top} stroke="var(--border-subtle)" />}
+            {pile && (
+              <g className="forest-dots">
+                {dots?.[i].flatMap(({ value, people }) =>
+                  Array.from({ length: people }, (_, n) => {
+                    const line = Math.floor(n / pile.across);
+                    // The last line of a pile stands in its middle too.
+                    const beside = Math.min(pile.across, people - line * pile.across);
+                    return <circle key={`${value}-${n}`} cx={x(value) + ((n % pile.across) - (beside - 1) / 2) * pile.size} cy={y - 11 - pile.size * (line + 0.5)} r={pile.size * 0.45} fill="var(--step-2)" />;
+                  }),
+                )}
+              </g>
+            )}
             <Words className="forest-name" text={r.name} x={side(0)} y={y} room={names} most={LINES} size={NAME} weight={weightOf(r)} side={ar ? "right" : "left"} />
             {cells[i].map((text, c) => (
               <text key={c} className="forest-cell" x={centre[c]} y={y + 4.5} textAnchor="middle" direction="ltr" style={{ fontSize: NAME, fontWeight: weightOf(r) }}>
@@ -96,14 +131,14 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
             ))}
             {r.total ? (
               <>
-                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
-                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 8}L${x(high)} ${y}L${x(r.value)} ${y + 8}Z`} fill={fill} stroke="var(--accent)" strokeWidth={2} />
+                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--mark)" strokeWidth={1.5} />}
+                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 8}L${x(high)} ${y}L${x(r.value)} ${y + 8}Z`} fill={fill} stroke="var(--mark)" strokeWidth={2} />
               </>
             ) : (
               <>
-                {r.low !== null && r.high !== null && <path d={`M${x(low)} ${y}H${x(high)}M${x(low)} ${y - 5}v10M${x(high)} ${y - 5}v10`} stroke="var(--accent)" strokeWidth={2} fill="none" />}
+                {r.low !== null && r.high !== null && <path d={`M${x(low)} ${y}H${x(high)}M${x(low)} ${y - 5}v10M${x(high)} ${y - 5}v10`} stroke="var(--mark)" strokeWidth={2} fill="none" />}
                 <circle cx={x(r.value)} cy={y} r={size + 2} fill="var(--surface-paper)" />
-                <circle cx={x(r.value)} cy={y} r={size} fill={fill} stroke="var(--accent)" strokeWidth={2} />
+                <circle cx={x(r.value)} cy={y} r={size} fill={fill} stroke="var(--mark)" strokeWidth={2} />
               </>
             )}
           </g>

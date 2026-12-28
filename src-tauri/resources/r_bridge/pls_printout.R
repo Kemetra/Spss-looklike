@@ -19,6 +19,8 @@ put_full <- function(.table, .row, ...) put(paste0("full/", .table), .row, ...)
 
 # A whole matrix at once: put() for each number would be slow.
 put_grid <- function(table, M, rows = rownames(M), cols = colnames(M)) {
+  # No axis has a score from 0 to 100 where each has an item with a negative weight.
+  if (length(M) == 0L) return(invisible())
   text <- sprintf("%.7g", t(M))
   text[is.na(t(M))] <- ""
   out[[length(out) + 1L]] <<- cbind(paste0("full/", table), rep(rows, each = ncol(M)), rep(cols, nrow(M)), text)
@@ -85,6 +87,7 @@ pls_printout <- function(X, data, R, s, m) {
     describe_columns("pls_item_left_seen", left)
   }
   left <- scores[, m$explained, drop = FALSE] - scores %*% s$B[, m$explained, drop = FALSE]
+  if (!is.null(s$beyond)) left <- left - s$beyond * sqrt(n / (n - 1))
   colnames(left) <- m$explained
   rows("pls_result_left", left)
   if (!is.null(square <- correlate(left))) put_grid("pls_result_left_joined", square)
@@ -142,11 +145,12 @@ pls_fit_boot <- function(drawn, n, R, s, m) {
       }
       value <- pls_distance(R, implied, n)[MEASURES]
       for (k in MEASURES) {
-        x <- found[is.finite(found[, k]), k]
+        # A distance without an end counts among the highest, as an endless HTMT does.
+        x <- found[!is.na(found[, k]), k]
         if (length(x) < FIT_SAMPLES / 2) next
         ends <- quantile(x, c(0.95, 0.99), type = 6, names = FALSE)
         for (as in if (one_model) c("saturated", "estimated") else model) {
-          put_full(paste0("pls_fit_boot:", k), paste0(as, if (factors) "_factors" else ""), b = value[[k]], boot_mean = mean(x), high_95 = ends[[1L]], high_99 = ends[[2L]])
+          put_full(paste0("pls_fit_boot:", k), paste0(as, if (factors) "_factors" else ""), b = value[[k]], boot_mean = finite_or_na(mean(x)), high_95 = finite_or_na(ends[[1L]]), high_99 = finite_or_na(ends[[2L]]))
         }
       }
     }

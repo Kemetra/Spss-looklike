@@ -23,7 +23,7 @@ scores
 summary(lm(`الدرجة` ~ hours, scores))
 plot(scores$hours, scores$`الدرجة`)
 """
-BRIDGE, UI = 14493, 14494
+BRIDGE, UI = 14911, 14912
 
 
 def main():
@@ -188,7 +188,7 @@ def main():
             nav("المخرجات")
             shell.file_menu(page, "open")
             button("أكمل دون حفظ").click()
-            page.get_by_text("ملف بياناتها ليس في مكانه").wait_for()
+            page.get_by_text("تعذر العثور على ملف بياناتها").wait_for()
             entries.first.click()
             assert numbers() == before
             saved.write_text("{}")

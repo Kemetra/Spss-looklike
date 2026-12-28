@@ -51,14 +51,14 @@
 
 .pp-bar-track {
   block-size: 1.1rem;
-  background: var(--border-subtle);
+  background: var(--mark-soft);
   forced-color-adjust: none;
 }
 
 .pp-bar-track > span {
   display: block;
   block-size: 100%;
-  background: var(--accent);
+  background: var(--mark);
 }
 
 .pp-slides {
@@ -162,8 +162,8 @@
 .pp-chooser {
   margin-top: var(--sp-3);
   padding: var(--sp-4);
-  border: 1px solid var(--accent);
   border-radius: var(--r-md);
+  background: var(--surface-subtle);
 }
 
 .pp-trail {
@@ -191,15 +191,15 @@
   flex-direction: column;
   min-height: 44px;
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: var(--r-md);
-  background: none;
+  background: var(--surface-paper);
   text-align: start;
   cursor: pointer;
 }
 
 .pp-option:hover {
-  border-color: var(--accent);
+  background: var(--surface-hover);
 }
 
 .pp-definitions .result-table th:first-child {
@@ -207,3 +207,17 @@
 }
 
 .sheet > .field-over { max-width: 28rem; }
+
+.pp-meanings {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-meanings > li {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}

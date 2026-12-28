@@ -5,6 +5,7 @@ import { getLook, type Look } from "../look";
 import { decide, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
 import { testName, type Finding } from "./findings";
 import { buildReport } from "./analysisReport";
+import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { isCorrected, plannedInstead } from "./plannedMethods";
 
@@ -22,7 +23,7 @@ const sameWay = (a: Finding, b: Finding) => !a.directions || !b.directions || a.
 export function disagreeing(linked: Linked[], d: ChapterWords, locale: Locale): string[] {
   const about = new Map<string, Told[]>();
   for (const { item, chosen } of linked)
-    for (const f of chosen) {
+    for (const f of chosen.filter((x) => !x.withheld)) {
       const key = [...f.names].sort().join("|");
       about.set(key, [...(about.get(key) ?? []), { item, f }]);
     }
@@ -66,21 +67,27 @@ export interface Reread {
 
 /** Notes of a calculation that take weight from its answer: rows that are no separate people, sides that share answers, or too few people. */
 const WEAKENING = [
-  ...["matched_rows", "part_of_whole", "same_answers", "nearly_exact", "impossible_table", "scales_look_different"],
-  ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "theory_small_groups"],
+  ...["rows_not_apart", "same_for_place", "places_ignored", "rows_counted", "rows_may_share", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "nearly_exact", "impossible_table", "scales_look_different"],
+  ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "few_missing", "theory_small_groups"],
   ...["few_rows_per_predictor", "few_people", "few_in_answer", "few_events", "few_people_for_model", "small_model_group", "small_fair_group", "small_for_turn", "short_side", "few_studies"],
-  ...["high_vif", "far_value", "many_left_out", "file_weight", "negative_variance", "constructs_not_apart", "negative_loading", "no_brant", "no_intervals"],
+  ...["high_vif", "far_value", "many_left_out", "pair_left_out", "many_filled", "file_weight", "negative_variance", "constructs_not_apart", "axes_impossible_together", "loading_unknown", "narrow_links", "negative_loading", "no_brant", "no_intervals"],
+  ...MODEL_DOUBTS,
+  ...["bent_pair", "groups_apart", "uneven_groups", "far_people"],
 ];
 
+/** Tables that test what an analysis takes for granted. What a report warns of because of them limits its answer. */
+const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards", "manova_slopes"];
+
 /** How a report begins when its model or its answer does not hold yet. */
-const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة)/;
+const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة)/;
 
 function readLimits(result: DataAnalysisResult, locale: Locale): string[] {
   const { cautions = [], paragraphs, footnotes } = buildReport(result, locale);
   const isWeak = (n: { code: string }) => WEAKENING.includes(n.code);
   const without = result.notes.some(isWeak) ? new Set(buildReport({ ...result, notes: result.notes.filter((n) => !isWeak(n)) }, locale).paragraphs) : null;
+  const conditions = result.tables.some((t) => CONDITIONS.includes(t.id)) ? new Set(buildReport({ ...result, tables: result.tables.filter((t) => !CONDITIONS.includes(t.id)) }, locale).cautions) : null;
   // Rows that were left out are counted in a footnote.
-  const others = cautions.filter((c) => footnotes.includes(c) || NOT_DEPENDABLE.test(c));
+  const others = cautions.filter((c) => footnotes.includes(c) || NOT_DEPENDABLE.test(c) || (conditions && !conditions.has(c)));
   return [...new Set([...(without ? paragraphs.filter((p) => !without.has(p)) : []), ...others])];
 }
 

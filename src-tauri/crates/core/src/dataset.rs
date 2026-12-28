@@ -1,28 +1,31 @@
 //! Reads a person's own data file (Excel or CSV) into memory. The file is never modified and its
 //! contents are never written to app storage.
 
+use crate::as_written::{self, Change, What};
+use crate::design::{DesignRecord, DesignSign};
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::Found;
 use crate::reply;
 use crate::table_heads::in_two_rows;
 use crate::table_side;
-use calamine::{open_workbook_auto_from_rs, Data, Range, Reader};
+use calamine::{Data, Range, Reader, SheetType};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
-use std::io::Cursor;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::join::Joined;
 use crate::mend::{Mended, Mixed, Stray};
-use crate::order::{has_order, numbered};
+use crate::order::{first_way, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
+use crate::spss_file::FromSpss;
 use crate::table_file::{
-    content, first_rows, hidden_rows, names_below, notice, short_names, split, unmarked_utf16,
-    without_result, Content, Noticed, Reading, Table,
+    content, first_rows, names_below, notice, short_names, split, unmarked_utf16, without_result,
+    Content, Noticed, Reading, Table,
 };
-use crate::written_numbers::{loses_digits, with_unit, Commas, DoubtfulNumber, Writing};
+use crate::workbook_limits::{cells, formulas, layout, merged_cells, open, NoCells};
+use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -55,6 +58,9 @@ pub struct ColumnSummary {
     /// What the SPSS file calls the column, such as `a1`, when its question stands as the name here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// What its numbers are counted in, such as years, when the person said it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     pub kind: ColumnKind,
     pub valid: usize,
     pub missing: usize,
@@ -79,11 +85,21 @@ pub struct ColumnSummary {
     pub usual: Option<[f64; 3]>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
+    /// Every name that a number of this column has, also of the ones that nobody chose. For a column of the file and
+    /// for an item that was turned round.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub all_names: Vec<NamedValue>,
+    /// What its SPSS file declares as no answer. Such cells are empty here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub no_answer: Vec<NoAnswer>,
     /// How the app made this column; `None` for the columns of the file.
     pub origin: Option<Origin>,
     /// A survey program wrote it about the reply itself, such as its number or its time.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub about_reply: bool,
+    /// One of its cells, when they are codes such as 007 that were left as words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codes: Option<String>,
 }
 
 impl ColumnSummary {
@@ -94,17 +110,41 @@ impl ColumnSummary {
 
     /// The same column for one of two people, or for the gap between them.
     pub(crate) fn end_with(&mut self, word: &str) {
-        for name in std::iter::once(&mut self.name).chain(self.code.as_mut()) {
-            *name = format!("{name} ({word})");
+        let words = [self.code.as_mut(), self.description.as_mut()];
+        for text in std::iter::once(&mut self.name).chain(words.into_iter().flatten()) {
+            *text = format!("{text} ({word})");
         }
     }
 
-    /// Goes back to the name of the file, with the question beside it.
+    /// Goes back to the name of the file, with the question beside it, unless the person said what it means.
     pub(crate) fn go_by_code(&mut self) {
         if let Some(code) = self.code.take() {
-            self.description = Some(std::mem::replace(&mut self.name, code));
+            let question = std::mem::replace(&mut self.name, code);
+            self.description.get_or_insert(question);
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NamedValue {
+    pub value: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum NoAnswer {
+    Number(f64),
+    /// All numbers or days from one to another. `None`: there is no end on that side.
+    Between {
+        from: Option<String>,
+        to: Option<String>,
+    },
+    /// Among words or days, with the name that the file gives to it.
+    Text {
+        text: String,
+        name: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -131,6 +171,9 @@ pub struct DatasetSummary {
     pub weighted_by: Option<String>,
     /// Set when the ordinary way to read the table did not fit.
     pub reading: Option<Reading>,
+    /// What is read in another way than it stands in the file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     /// Rows under the table that are not people, and that were left out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_below: Vec<usize>,
@@ -141,6 +184,11 @@ pub struct DatasetSummary {
     pub columns: Vec<ColumnSummary>,
     /// Set when a row stands for a unit with two people instead of one person.
     pub joined: Option<Joined>,
+    /// What the person said about how the rows go together, and what the file shows as long as nobody has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design: Option<DesignRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design_sign: Option<DesignSign>,
     /// People whom the person left out of every analysis.
     pub excluded: Option<ExcludedPeople>,
     /// Scores that somebody calculated before, and items that stand in the file twice.
@@ -177,6 +225,8 @@ pub struct Dataset {
     /// The rows of `base` behind each row: twice the same, or those of the two people in it.
     /// `None` when every row of `base` is still in its place.
     pub rows_in_base: Option<Vec<[usize; 2]>>,
+    /// What an SPSS file says beyond the table. `None` for other files.
+    pub spss: Option<Arc<FromSpss>>,
 }
 
 impl Dataset {
@@ -210,6 +260,18 @@ impl Dataset {
                 _ => vec![],
             };
             let numbers = self.summary.columns[i].kind == ColumnKind::Numeric;
+            // An item that was turned round takes its names from the answers in words, also the ones that nobody chose.
+            let origin = &self.summary.columns[i].origin;
+            let is_answer = matches!(origin, None | Some(Origin::Reversed { .. }));
+            let names = self.columns[i]
+                .labels
+                .iter()
+                .filter(|_| numbers && is_answer);
+            let names = names.map(|(value, text)| NamedValue {
+                value: *value,
+                text: text.clone(),
+            });
+            let names = names.collect();
             let ends = |c: Option<&(f64, usize)>| c.filter(|_| numbers).map(|c| c.0);
             let col = &mut self.summary.columns[i];
             col.low = ends(counts.first());
@@ -230,6 +292,7 @@ impl Dataset {
             col.missing = self.summary.rows - valid;
             col.distinct = counts.len();
             col.answers = answers;
+            col.all_names = names;
             col.suspect_codes = suspects;
             let categorical = self.is_categorical(i);
             self.summary.columns[i].categorical = categorical;
@@ -306,6 +369,8 @@ impl Dataset {
 pub struct SpssLabels {
     pub descriptions: Vec<Option<String>>,
     pub values: Vec<BTreeMap<i64, String>>,
+    /// The numbers of the column are names of other codes, such as 2019 for "a", so they stay words.
+    pub named: Vec<bool>,
 }
 
 pub fn extension(path: &Path) -> String {
@@ -335,15 +400,14 @@ pub fn look_at_table_file(
     read_table_file(path, sheet, encoding, reading, true)
 }
 
-/// The order that is kept with the work: 0 when no answers in words have one by themselves.
+/// The way of ordering that is kept with the work: the first one that gives these codes, and 0 when no
+/// answers in words have an order by themselves.
 pub(crate) fn order_kept(data: &Dataset, order: u8) -> u8 {
     let columns = data.summary.columns.iter().zip(&data.columns);
-    let mut words = columns.filter(|(about, _)| about.kind == ColumnKind::Text);
-    if order > 0 && words.any(|(_, c)| has_order(&c.labels)) {
-        order
-    } else {
-        0
-    }
+    (columns.filter(|(about, _)| about.kind == ColumnKind::Text))
+        .map(|(_, c)| first_way(&c.labels, order))
+        .max()
+        .unwrap_or(0)
 }
 
 fn read_table_file(
@@ -359,15 +423,15 @@ fn read_table_file(
     // These two say something about SPSS files only.
     (reading.arabic_letters, reading.label_names) = (false, false);
     let ending = extension(path);
-    let mut cells = read_cells(
-        &ending, &bytes, sheet, encoding, propose, looking, cell_text,
-    )?;
+    let times = match reading.as_written {
+        true => Times::AsWritten,
+        false => Times::DaysOnly,
+    };
+    let mut cells = read_cells(&ending, &bytes, sheet, encoding, propose, looking, times)?;
     let on_its_side = looking && !reading.turned && table_side::on_its_side(&cells.grid);
-    if reading.turned {
-        cells.no_result = table_side::turned_places(&cells);
-        cells.grid = table_side::turn(&cells.grid, cells.first_column);
-        // The rows of the file are questions now, and an empty question shows by itself.
-        cells.hidden.clear();
+    let turned = reading.turned.then(|| table_side::turned_rows(&cells.grid));
+    if let Some(columns) = &turned {
+        table_side::turn_cells(&mut cells, columns);
     }
     // The person can have said that there are no names.
     if propose && reading.header != Some(0) {
@@ -404,13 +468,17 @@ fn read_table_file(
     if looking {
         noticed.without_result = without_result(&cells.no_result, &table);
     }
+    let first = cells.first_column;
+    table.noted = as_written::merged(&cells.merged, first, turned.as_ref(), &table);
+    let odd = as_written::odd_cells(&cells.odd, &table);
+    table.noted.extend(odd);
     let mut dataset = build_dataset(
         table,
         file_name(path),
         crate::security::sha256_bytes(&bytes),
         commas,
         SpssLabels::default(),
-        reading.answer_order,
+        reading,
     )?;
     reading.answer_order = order_kept(&dataset, reading.answer_order);
     let whole = dataset.summary.columns.iter().map(|c| c.name.as_str());
@@ -419,6 +487,8 @@ fn read_table_file(
     reading.short_names &= !short.is_empty();
     for (i, question, name) in short.into_iter().filter(|_| reading.short_names) {
         let about = &mut dataset.summary.columns[i];
+        let changes = dataset.summary.changes.iter_mut();
+        (changes.filter(|c| c.column == about.name)).for_each(|c| c.column.clone_from(&name));
         (about.name, about.question) = (name, Some(question));
     }
     let shown = |row: &usize| cells.hidden.binary_search(row).is_err();
@@ -448,7 +518,7 @@ pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
             agreed: false,
         },
         SpssLabels::default(),
-        0,
+        Reading::default(),
     )
 }
 
@@ -482,7 +552,17 @@ struct Sheet {
     /// How many empty columns stand before the first one.
     first_column: usize,
     no_result: Vec<NoResult>,
+    odd: Vec<Odd>,
+    /// Kept by the reader of old Excel files. Those of the others are read with the hidden rows.
+    merged: Vec<Region>,
 }
+
+/// The first row and column of cells that were merged, and the last ones, as the file counts them from 0.
+pub(crate) type Region = [u32; 4];
+
+/// A cell that is read in another way than Excel holds it: its row, its place in the row of the grid, what is
+/// another way, and the number.
+pub(crate) type Odd = (usize, usize, What, f64);
 
 /// A cell with a formula and no result. It is read as empty.
 pub(crate) struct NoResult {
@@ -508,11 +588,19 @@ fn errors(range: &Range<Data>) -> impl Iterator<Item = NoResult> + '_ {
     })
 }
 
+fn odd_cells(range: &Range<Data>, whole_times: bool) -> impl Iterator<Item = Odd> + '_ {
+    let first = range.start().map_or(1, |(row, _)| row as usize + 1);
+    range.used_cells().filter_map(move |(row, column, cell)| {
+        let (what, number) = as_written::odd(cell, whole_times)?;
+        Some((first + row, column, what, number))
+    })
+}
+
 /// Formulas that no program calculated yet, as in a file that a script wrote. The whole column looks empty
 /// then, so the formulas are only read when there is such a column.
 fn never_calculated(
     range: &Range<Data>,
-    formulas: impl FnOnce() -> Option<Range<String>>,
+    formulas: impl FnOnce(&HashSet<u32>) -> Option<HashSet<(u32, u32)>>,
 ) -> Vec<NoResult> {
     let has_values = |c: &usize| {
         range
@@ -526,13 +614,12 @@ fn never_calculated(
     else {
         return vec![];
     };
-    let Some(formulas) = formulas() else {
+    let places = columns.iter().map(|c| left + *c as u32).collect();
+    let Some(formulas) = formulas(&places) else {
         return vec![];
     };
-    let is_open = |row: usize, column: usize| {
-        let at = (top + row as u32, left + column as u32);
-        formulas.get_value(at).is_some_and(|f| !f.is_empty())
-    };
+    let is_open =
+        |row: usize, column: usize| formulas.contains(&(top + row as u32, left + column as u32));
     let rows = range.rows().enumerate();
     rows.flat_map(|(row, cells)| {
         let columns = columns.iter().copied();
@@ -547,19 +634,34 @@ fn never_calculated(
     .collect()
 }
 
+/// Why a sheet cannot be read whose cells stand further apart than the app has room for. Often one cell far
+/// from the table does that, and without the empty rows and columns between them there is room.
+pub(crate) fn too_far_apart(filled: impl Iterator<Item = (u32, u32)>, name: &str) -> CoreError {
+    let (rows, columns): (HashSet<u32>, HashSet<u32>) = filled.unzip();
+    match fits(rows.len(), columns.len()) {
+        true => CoreError::data("far_cell", name),
+        false => CoreError::data("too_many_cells", ""),
+    }
+}
+
+pub(crate) fn fits(rows: usize, columns: usize) -> bool {
+    rows <= MAX_ROWS + 1 && columns <= MAX_COLUMNS && rows * columns <= MAX_CELLS
+}
+
 fn read_workbook(
     bytes: &[u8],
     sheet: Option<&str>,
     skip_covers: bool,
     looking: bool,
-    cell_text: fn(&Data) -> String,
+    times: Times,
 ) -> CoreResult<(Sheet, Vec<String>)> {
-    let refused = |e: calamine::Error| match e.to_string().to_lowercase() {
-        e if e.contains("password") => CoreError::data("file_password", ""),
-        e => CoreError::data("file_damaged", e),
-    };
-    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(refused)?;
+    let mut book = open(bytes)?;
     let sheets = book.sheet_names().to_vec();
+    // Chart sheets are listed too, but have no cells.
+    let without_cells: Vec<String> = (book.sheets_metadata().iter())
+        .filter(|s| s.typ != SheetType::WorkSheet)
+        .map(|s| s.name.clone())
+        .collect();
     if let Some(wanted) = sheet {
         if !sheets.iter().any(|s| s == wanted) {
             return Err(CoreError::data("file_unreadable", wanted));
@@ -573,20 +675,17 @@ fn read_workbook(
         None => sheets.clone(),
     };
     for name in candidates {
-        // Chart sheets are listed too, but have no cells.
-        let Ok(range) = book.worksheet_range(&name) else {
-            continue;
+        let range = match cells(&mut book, &name) {
+            Ok(range) => range,
+            Err(NoCells::Refused(e)) => return Err(e),
+            Err(NoCells::Unreadable) if without_cells.contains(&name) => continue,
+            // Another sheet in its place would look like the one that the person meant.
+            Err(NoCells::Unreadable) => return Err(CoreError::data("sheet_unreadable", name)),
         };
-        if range.height() > MAX_ROWS + 1
-            || range.width() > MAX_COLUMNS
-            || range.height() * range.width() > MAX_CELLS
-        {
-            return Err(CoreError::data("too_many_cells", ""));
-        }
         let (first, column) = range.start().unwrap_or_default();
         let grid: Grid = (first as usize + 1..)
             .zip(range.rows())
-            .map(|(number, row)| (number, row.iter().map(cell_text).collect()))
+            .map(|(number, row)| (number, row.iter().map(|c| times.text(c)).collect()))
             .collect();
         let filled = |least: usize| {
             let wide = |row: &&(usize, Vec<String>)| {
@@ -602,11 +701,13 @@ fn read_workbook(
         let mut no_result = vec![];
         if looking {
             no_result.extend(errors(&range));
-            no_result.extend(never_calculated(&range, || {
-                book.worksheet_formula(&name).ok()
+            no_result.extend(never_calculated(&range, |columns| {
+                formulas(&mut book, &name, columns)
             }));
         }
         let sheet = Sheet {
+            odd: odd_cells(&range, times != Times::DaysOnly).collect(),
+            merged: merged_cells(&book, &name),
             no_result,
             first_column: column as usize,
             grid,
@@ -630,7 +731,28 @@ fn read_workbook(
     ))
 }
 
-fn cell_text(cell: &Data) -> String {
+/// How cells that hold a day or a time are written.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Times {
+    /// Without the time that stands beside a day, as earlier versions read them.
+    DaysOnly,
+    /// With the time, for the list of responses.
+    WithTime,
+    /// The same, and in an OpenDocument file as in all others.
+    AsWritten,
+}
+
+impl Times {
+    fn text(self, cell: &Data) -> String {
+        match self {
+            Times::DaysOnly => cell_text(cell),
+            Times::WithTime => cell_text_with_time(cell),
+            Times::AsWritten => as_written::time_text(cell).unwrap_or_else(|| cell_text(cell)),
+        }
+    }
+}
+
+pub(crate) fn cell_text(cell: &Data) -> String {
     match cell {
         Data::Empty | Data::Error(_) => String::new(),
         Data::Float(f) => format!("{f}"),
@@ -648,19 +770,37 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
+/// How many cells each row of a CSV file has, without keeping any of them. Empty lines are not rows.
+fn widths(text: &str, delimiter: u8) -> impl Iterator<Item = usize> + '_ {
+    let mut reader = csv_core::ReaderBuilder::new().delimiter(delimiter).build();
+    let mut left = text.as_bytes();
+    let mut done = false;
+    std::iter::from_fn(move || {
+        use csv_core::ReadFieldResult::{End, Field, InputEmpty, OutputFull};
+        let (mut cells, mut letters) = (0, [0; 1024]);
+        while !done {
+            let (read, taken, _) = reader.read_field(left, &mut letters);
+            left = &left[taken..];
+            match read {
+                // An empty input tells the reader that the text ends here.
+                InputEmpty | OutputFull => {}
+                Field { record_end } => {
+                    cells += 1;
+                    if record_end {
+                        return Some(cells);
+                    }
+                }
+                End => done = true,
+            }
+        }
+        None
+    })
+}
+
 /// What separates the columns: the mark that cuts the rows into as many cells as the header has. A
 /// question may hold the other marks in its title, so counting them there is not enough.
 fn delimiter_of(text: &str) -> u8 {
-    let cells = |delimiter: u8| -> Vec<usize> {
-        (csv::ReaderBuilder::new().has_headers(false).flexible(true))
-            .delimiter(delimiter)
-            .from_reader(text.as_bytes())
-            .records()
-            .take(21)
-            .map_while(Result::ok)
-            .map(|r| r.len())
-            .collect()
-    };
+    let cells = |delimiter: u8| -> Vec<usize> { widths(text, delimiter).take(21).collect() };
     let fit = |marks: &[u8]| {
         (marks.iter().copied())
             .filter_map(|d| {
@@ -703,6 +843,8 @@ pub(crate) struct Cells {
     pub first_column: usize,
     /// Looked for only when the person looks at the file.
     pub no_result: Vec<NoResult>,
+    pub odd: Vec<Odd>,
+    pub merged: Vec<Region>,
 }
 
 pub(crate) fn read_cells(
@@ -712,13 +854,23 @@ pub(crate) fn read_cells(
     encoding: Option<&str>,
     skip_covers: bool,
     looking: bool,
-    cell_text: fn(&Data) -> String,
+    times: Times,
 ) -> CoreResult<Cells> {
     Ok(match content(extension, bytes)? {
         Content::Workbook(bytes) => {
-            let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, cell_text)?;
+            // A damaged file must not close the app, whatever the reader makes of it.
+            let read = std::panic::catch_unwind(|| {
+                let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, times)?;
+                let layout = layout(&bytes, &read.name).unwrap_or_default();
+                CoreResult::Ok((read, sheets, layout))
+            });
+            let (read, sheets, mut layout) =
+                read.map_err(|_| CoreError::data("file_damaged", ""))??;
+            layout.merged.extend(read.merged);
             Cells {
-                hidden: hidden_rows(&bytes, &read.name),
+                hidden: layout.hidden,
+                merged: layout.merged,
+                odd: read.odd,
                 first_column: read.first_column,
                 no_result: read.no_result,
                 grid: read.grid,
@@ -734,6 +886,8 @@ pub(crate) fn read_cells(
                 hidden: vec![],
                 first_column: 0,
                 no_result: vec![],
+                odd: vec![],
+                merged: vec![],
                 grid,
                 sheet: None,
                 sheets: vec![],
@@ -770,8 +924,15 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         None => (None, &text[..]),
     };
     let delimiter = told.unwrap_or_else(|| delimiter_of(text));
+    // Counted before a row is read: a comma takes one byte in the file and 24 in memory.
+    let (mut rows, mut cells) = (0, 0);
+    for width in widths(text, delimiter) {
+        (rows, cells) = (rows + 1, cells + width);
+        if width > MAX_COLUMNS || rows > MAX_ROWS + 1 || cells > MAX_CELLS {
+            return Err(CoreError::data("too_many_cells", ""));
+        }
+    }
     let mut grid = Vec::new();
-    let mut cells = 0;
     // A cell with several lines takes several lines of the file but one row of a spreadsheet.
     let mut extra_lines = 0;
     for record in csv::ReaderBuilder::new()
@@ -795,10 +956,6 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
             .map(|c| c.matches('\n').count())
             .sum::<usize>();
         let row: Vec<String> = record.iter().map(|c| c.trim().to_string()).collect();
-        cells += row.len();
-        if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS || cells > MAX_CELLS {
-            return Err(CoreError::data("too_many_cells", ""));
-        }
         grid.push((number, row));
     }
     Ok((grid, delimiter == b';', encoding.name()))
@@ -810,12 +967,13 @@ pub(crate) fn is_missing(cell: &str) -> bool {
 
 /// Words for "no answer" that count as such only among numbers, because elsewhere they may be an
 /// answer. A dash is not one of them: Excel also writes it for zero.
-fn is_no_number(cell: &str) -> bool {
-    ["na", "n/a", "null", "nan"].contains(&cell.to_lowercase().as_str())
+pub(crate) fn is_no_number(cell: &str) -> bool {
+    let words = ["na", "n/a", "null", "nan"];
+    words.iter().any(|word| word.eq_ignore_ascii_case(cell))
 }
 
 /// Marks that only tell the direction of the writing. Two answers that look the same would count as two.
-fn without_marks(cell: &str) -> String {
+pub(crate) fn without_marks(cell: &str) -> String {
     let mark = |c| matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
     if cell.contains(mark) {
         cell.replace(mark, "").trim().to_string()
@@ -940,14 +1098,14 @@ fn contents_of(
     all.done()
 }
 
-/// Turns a table into typed columns.
+/// Turns a table into typed columns, and says what is read in another way than it stands there.
 pub(crate) fn build_dataset(
     table: Table,
     file_name: String,
     sha256: String,
     commas: Commas,
     spss: SpssLabels,
-    answer_order: u8,
+    reading: Reading,
 ) -> CoreResult<Dataset> {
     let header = table.names;
     let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = table.rows.into_iter().unzip();
@@ -976,9 +1134,10 @@ pub(crate) fn build_dataset(
     let mut summaries = Vec::new();
     let mut columns = Vec::new();
     let mut mixed = BTreeMap::new();
+    let mut changes = vec![];
     for i in 0..width {
         let heading = header.get(i).map(|h| h.trim()).unwrap_or_default();
-        let cells: Vec<String> = grid.iter().map(|r| cell(r, i)).collect();
+        let mut cells: Vec<String> = grid.iter().map(|r| cell(r, i)).collect();
         if heading.is_empty() && cells.iter().all(|c| is_missing(c)) {
             continue;
         }
@@ -1007,15 +1166,48 @@ pub(crate) fn build_dataset(
         } else {
             cells.iter().filter(|c| !is_missing(c)).count()
         };
-        let too_long = cells.iter().any(|c| loses_digits(c));
-        let kind = if valid > 0 && numeric == valid && !too_long {
-            ColumnKind::Numeric
+        let mut note = |(what, example, cells): (What, String, usize)| {
+            let column = name.clone();
+            changes.push(Change {
+                what,
+                column,
+                example,
+                cells,
+            });
+        };
+        let noted = table.noted.iter().filter(|(column, ..)| *column == i);
+        noted.for_each(|(_, what, example, cells)| note((*what, example.clone(), *cells)));
+        let mut codes = None;
+        let kind = if valid > 0 && numeric == valid {
+            if spss.named.get(i) == Some(&true) {
+                codes = cells.iter().find(|c| !empty(c)).cloned();
+            } else {
+                let digits = as_written::digits(&cells, &numbers, reading.as_written);
+                codes = (digits.codes).then(|| digits.changes[0].1.clone());
+                digits.changes.into_iter().for_each(&mut note);
+            }
+            match codes {
+                Some(_) => ColumnKind::Text,
+                None => ColumnKind::Numeric,
+            }
         } else {
             ColumnKind::Text
         };
+        // Among numbers and codes more words mean that nobody answered.
+        let is_empty = |c: &str| is_missing(c) || (only_numbers && is_no_number(c));
+        as_written::words_for_empty(&cells, is_empty)
+            .into_iter()
+            .for_each(&mut note);
+        if codes.is_some() {
+            for cell in cells.iter_mut().filter(|c| is_no_number(c)) {
+                cell.clear();
+            }
+        }
         let filled = cells.iter().filter(|c| !is_missing(c));
-        let about_reply =
-            reply::is_about(&base, kind, &filled.map(|c| c.trim()).collect::<Vec<_>>());
+        let filled: Vec<&str> = filled.map(|c| c.trim()).collect();
+        // A code of the person is written like a number, whether it stays a word or not.
+        let about_reply = reply::is_about(&base, kind, &filled)
+            || (codes.is_some() && reply::is_about(&base, ColumnKind::Numeric, &filled));
         let key = format!("V{}", summaries.len() + 1);
         let (values, labels) = if kind == ColumnKind::Numeric {
             (numbers, spss.values.get(i).cloned().unwrap_or_default())
@@ -1023,11 +1215,11 @@ pub(crate) fn build_dataset(
             let texts = || cells.iter().filter(|c| !is_missing(c));
             let united = |c: &&String| with_unit(c).is_some();
             let like_numbers = numeric + texts().filter(united).count();
-            if like_numbers * 10 >= valid * 8 && like_numbers > 0 && !too_long {
+            if like_numbers * 10 >= valid * 8 && like_numbers > 0 {
                 let doubtful = doubtful.clone();
                 mixed.insert(key.clone(), Mixed { numbers, doubtful });
             }
-            let codes = numbered(&texts().map(String::as_str).collect(), answer_order);
+            let codes = numbered(&texts().map(String::as_str).collect(), reading.answer_order);
             let values = cells
                 .iter()
                 .map(|c| codes.get(c).map(|code| *code as f64))
@@ -1055,8 +1247,12 @@ pub(crate) fn build_dataset(
             high: None,
             usual: None,
             answers: vec![],
+            all_names: vec![],
+            no_answer: vec![],
+            unit: None,
             origin: None,
             about_reply,
+            codes,
         });
         columns.push(Column { values, labels });
     }
@@ -1070,12 +1266,15 @@ pub(crate) fn build_dataset(
             encoding: None,
             weighted_by: None,
             reading: None,
+            changes,
             left_below: vec![],
             sha256: sha256.clone(),
             contents,
             rows: grid.len(),
             columns: summaries,
             joined: None,
+            design: None,
+            design_sign: None,
             excluded: None,
             found: Found::default(),
             preview: vec![],
@@ -1090,9 +1289,11 @@ pub(crate) fn build_dataset(
         mended: None,
         mixed: Arc::new(mixed),
         rows_in_base: None,
+        spss: None,
     };
     dataset.refresh();
     (0..dataset.columns.len()).for_each(|i| dataset.note_strays(i));
     dataset.summary.found = crate::file_scores::look(&dataset);
+    dataset.look_at_design();
     Ok(dataset)
 }

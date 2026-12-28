@@ -2,12 +2,15 @@ import React, { useMemo, useState } from "react";
 import type { AiSettingsValue } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { CopyButton } from "../components/CopyButton";
+import { NumberOwners } from "../components/NumberOwners";
 import { Segments, UnverifiedNumbers, plainText } from "../components/Segments";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
-import type { AiReply, AiResultText, AiTask } from "../types/ai";
+import type { AiReply, AiResultText, AiSegment, AiTask } from "../types/ai";
 import type { AnalysisReport } from "../types/dataAnalysis";
+import { ownersIn } from "./numbersInAiText";
+import type { AnalysisItem } from "./outputs";
 import "../styles/assistant.css";
 
 /** The sentences of a chapter as it will be written, one paragraph after another. */
@@ -20,9 +23,11 @@ export const ReviewPanel: React.FC<{
   /** The chapter that the app would write; null while it has nothing in it. */
   report: AnalysisReport | null;
   results: AiResultText[];
+  /** The same results as they were calculated, to see whose each number is. */
+  sources: AnalysisItem[];
   /** The place where it stands has its title already. */
   bare?: boolean;
-}> = ({ settings, report, results, bare = false }) => {
+}> = ({ settings, report, results, sources, bare = false }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].review;
   const own = useMemo(() => (report ? paragraphsOf(report) : []), [report]);
@@ -32,6 +37,17 @@ export const ReviewPanel: React.FC<{
   const [found, setFound] = useState<{ reply: Extract<AiReply, { type: "review" }>; text: string } | null>(null);
   const paragraphs = mode === "chapter" ? own : pasted.split("\n").map((p) => p.trim()).filter(Boolean);
   const text = paragraphs.join("\n");
+  /** Whose the numbers of each finding are, read after what stands before the sentence. */
+  const owners = useMemo(
+    () =>
+      (found?.reply.findings ?? []).map((f) => {
+        const paragraph = found!.text.split("\n")[f.paragraph - 1] ?? "";
+        const before = paragraph.slice(0, Math.max(0, paragraph.indexOf(f.quote)));
+        const said = (of: AiSegment[]) => of.map((s) => s.text).join("");
+        return { why: ownersIn(said(f.why), sources, locale, `${before} ${f.quote}`), better: ownersIn(said(f.better), sources, locale, before) };
+      }),
+    [found, sources, locale],
+  );
 
   const receive = (reply: AiReply) => {
     if (reply.type === "review" && task) setFound({ reply, text: task.paragraphs.join("\n") });
@@ -86,6 +102,7 @@ export const ReviewPanel: React.FC<{
                   <Segments of={f.why} />
                 </p>
                 <UnverifiedNumbers numbers={f.why.filter((s) => s.unverified).map((s) => s.text)} />
+                <NumberOwners found={owners[i].why} marked={f.why.filter((s) => s.unverified).map((s) => s.text)} retold />
                 {f.better.length > 0 && (
                   <>
                     <p className="sheet-meta">{t.better}</p>
@@ -93,6 +110,7 @@ export const ReviewPanel: React.FC<{
                       <Segments of={f.better} />
                     </p>
                     <UnverifiedNumbers numbers={f.better.filter((s) => s.unverified).map((s) => s.text)} />
+                    <NumberOwners found={owners[i].better} marked={f.better.filter((s) => s.unverified).map((s) => s.text)} />
                     <div className="row-wrap">
                       <CopyButton text={plainText(f.better)} />
                     </div>

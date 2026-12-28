@@ -21,10 +21,13 @@ sem_curvature <- function(x, S, a) {
     M <- sem_matrices(x, a)
     sem_slope(M, S, chol2inv(chol(M$S)), a$columns)
   }
-  J <- vapply(seq_along(x), function(i) {
-    step <- 1e-5 * max(1, abs(x[[i]]))
-    slope(replace(x, i, x[[i]] + step)) - slope(replace(x, i, x[[i]] - step))
-  }, x) / rep(2e-5 * pmax(1, abs(x)), each = length(x))
+  # Two sizes of step, and from both what a step of no size would give (Richardson, 1911): the variance of an axis can be
+  # so small that one step is already a large part of it.
+  near <- function(size) {
+    step <- size * pmax(1, abs(x))
+    vapply(seq_along(x), function(i) (slope(replace(x, i, x[[i]] + step[[i]])) - slope(replace(x, i, x[[i]] - step[[i]]))) / (2 * step[[i]]), x)
+  }
+  J <- (4 * near(5e-6) - near(1e-5)) / 3
   (J + t(J)) / 2
 }
 
@@ -230,7 +233,8 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
   # Everything that could be added, not only the largest.
   standard <- list(
     L = function(g) g$change * sqrt(diag(M$C))[g$j] / sqrt(diag(M$S))[g$i],
-    T = function(g) g$change / suppressWarnings(sqrt(diag(M$E)[g$i] * diag(M$E)[g$j])),
+    # Beside an error below zero there is no standardised number, also when both are below zero.
+    T = function(g) g$change / suppressWarnings(sqrt(diag(M$E)[g$i]) * sqrt(diag(M$E)[g$j])),
     B = function(g) g$change * sqrt(diag(M$C))[g$j] / sqrt(diag(M$C))[g$i]
   )
   for (table in names(open)) {
@@ -257,6 +261,11 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
   grid("sem_unknowns", cbind(kinds, start * units, value), named, c("matrix", "start", "b"))
   seen <- list()
   none <- as.numeric(determinant(R)$modulus) + p
+  if (!is.null(fit$slowly)) {
+    put_full("sem_settings", "most_rounds", value = SEM_SLOW_ROUNDS)
+    put_full("sem_settings", "rounds", value = fit$slowly)
+    return(put_full("sem_settings", "slowly", value = 1))
+  }
   sem_fit(R, a, start, track = function(now, part, g) seen[[length(seen) + 1L]] <<- c(part, max(now$f - none, 0), sqrt(sum(now$x^2)), sqrt(sum(g^2))))
   if (length(seen) > 0L) grid("sem_rounds", do.call(rbind, seen), paste0("round", seq_along(seen)), c("step_part", "distance", "size_numbers", "size_slope"))
   put_full("sem_settings", "most_rounds", value = SEM_ROUNDS)

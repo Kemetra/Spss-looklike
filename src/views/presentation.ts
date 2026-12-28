@@ -1,4 +1,5 @@
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
+import { sayLevelIn } from "./chosenSettings";
 import { findingsOf, pairCounts, peopleOf, SIZES } from "./findings";
 
 /**
@@ -47,6 +48,8 @@ interface Wanted {
   beside?: [name: string, column: string, row?: string][];
   /** Another table that takes its place where the report has it. */
   unless?: string;
+  /** The same for another row of its own table. */
+  unlessRow?: string;
 }
 
 const R2: Pair = ["Variance explained", "التباين المفسَّر"];
@@ -54,7 +57,9 @@ const FIT: Wanted[] = [
   { table: "sem_fit", column: "value", row: "cfi", name: ["Comparative fit", "المطابقة المقارنة"], term: "CFI" },
   { table: "sem_fit", column: "value", row: "tli", name: ["Tucker-Lewis index", "مؤشر تاكر لويس"], term: "TLI" },
   { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
-  { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
+  // Only for answers taken as an order, where it is the one that is judged.
+  { table: "sem_fit", column: "value", row: "usrmr", name: ["Average misfit, unbiased", "متوسط البواقي غير المتحيز"], term: "SRMR", range: ["ci_low", "ci_high"], level: 90 },
+  { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR", unlessRow: "usrmr" },
 ];
 /** The size of the effect. A report has one of these tables, by the test that it belongs to. */
 const D = ["effect_size", "anova_effect_size", "test_effect_size"].map((table): Wanted => ({ table, column: "value", name: ["Size of the effect", "حجم الأثر"], terms: SIZES, range: ["ci_low", "ci_high"] }));
@@ -102,6 +107,8 @@ export const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
     { table: "effects", column: "b", row: "total_effect", name: ["Total effect", "الأثر الكلي"], range: ["ci_low", "ci_high"] },
     { table: "effects", column: "b", row: "direct_effect", name: ["Direct effect", "الأثر المباشر"], range: ["ci_low", "ci_high"] },
     { table: "indirect", column: "b", name: ["Indirect effect", "الأثر غير المباشر"], range: ["boot_low", "boot_high"] },
+    { table: "mediation_index", column: "b", name: ["Index of moderated mediation", "مؤشر الوساطة المشروطة"], range: ["boot_low", "boot_high"] },
+    { table: "indirect_change", column: "b", name: ["Change of the indirect effect", "تغير الأثر غير المباشر"], range: ["boot_low", "boot_high"] },
   ],
   moderation: [
     { table: "interaction", column: "r2_change", name: ["Added by the interaction", "ما يضيفه التفاعل"], term: "ΔR²", beside: [["p", "p"]] },
@@ -110,6 +117,10 @@ export const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
   find_factors: [
     { table: "kmo", column: "kmo", name: ["Fit for factoring", "ملاءمة البيانات للتحليل"], term: "KMO" },
     { table: "kmo", column: "chi2", name: ["Bartlett's test", "اختبار بارتليت"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
+  ],
+  method_bias: [
+    { table: "one_factor", column: "percent", row: "one_component", name: ["Held by one factor, %", "ما يفسره عامل واحد %"] },
+    { table: "one_factor", column: "percent", row: "one_axis", name: ["As a common factor, %", "كعامل مشترك %"] },
   ],
   factorial: [
     { table: "factorial_fit", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
@@ -137,7 +148,7 @@ const equals = (name: string, value: string) => (/^[<>]/.test(value) ? `${name} 
 function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): KeyNumber[] {
   const cell = (column: string, row = w.row) => cellOf(report, w.table, column, row);
   const value = cell(w.column);
-  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless)) return [];
+  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless) || (w.unlessRow && cell(w.column, w.unlessRow) !== null)) return [];
   const [low, high] = w.range?.map((c) => cell(c)) ?? [null, null];
   const parts: string[] = [];
   for (const [name, column, row] of w.beside ?? []) {
@@ -198,7 +209,7 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
   }
   const beside = pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L(result.only ? [`of ${result.rowsTotal} in this group`, `من ${result.rowsTotal} في هذه المجموعة`] : [`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
   const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(pairCounts(result) ? ["People in each pair", "عدد المشاركين في كل ارتباط"] : ["People in it", "عدد المشاركين"]), term: "N", value: peopleOf(result, report.locale), beside }] : [];
-  return [...keys.slice(0, MOST_KEYS), ...people];
+  return sayLevelIn([...keys.slice(0, MOST_KEYS), ...people], result);
 }
 
 /** The model of a result in lines of names: what is explained, and by what. Empty for a result that explains nothing. */

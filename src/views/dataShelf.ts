@@ -26,14 +26,16 @@ export interface DataShelf {
 }
 export const NO_SHELF: DataShelf = { open: null, all: [] };
 
-/** A place on another computer of a network. Windows signs in to a computer that a path names, and a thesis from someone else could name any. */
-export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2}/.test(source.path);
+/** The computer of the network that a place names. `\\\\?\\` and `\\\\.\\` only begin other ways to write a place. */
+const serverOf = (path: string) => /^[\\/]{2}([^\\/?.][^\\/]*)/.exec(path)?.[1].toLowerCase() ?? null;
+/** A place on another computer of a network. Windows signs in to a computer that a path names, and a thesis from someone else could name any. The one that `thesis` was opened from is no stranger. */
+export const isFar = (source: DataSource, thesis: string | null = null) => source.type === "file" && /^[\\/]{2}/.test(source.path) && (serverOf(source.path) === null || serverOf(source.path) !== serverOf(thesis ?? ""));
 
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
 /** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder", "asWritten"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
@@ -97,12 +99,12 @@ export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): st
   }
 }
 
-export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.mends, p.orders, p.excluded, p.missing, p.codings, p.themes, p.axes].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined));
+export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.mends, p.orders, p.excluded, p.missing, p.codings, p.themes, p.axes, p.meanings].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined ?? p.design));
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work, combined }: DataEntry) => name !== null || from !== null || combined !== undefined || isPrepared(work);
-/** The order of the answers is no decision of the person. */
-const isOrdinary = ({ answerOrder: _, ...reading }: Reading) => sameReading(reading, null);
+/** The order of the answers is no decision of the person, and neither is that codes stay as they are written. */
+const isOrdinary = ({ answerOrder: _, asWritten: __, ...reading }: Reading) => sameReading(reading, null);
 /** Only opened, with nothing done in it and nothing decided about how it is read. */
 export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && (!entry.work.reading || isOrdinary(entry.work.reading)) && isBlank(entry.work.choices);
 /** Whether `now` holds preparation that `before` does not. */

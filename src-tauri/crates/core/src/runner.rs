@@ -305,6 +305,17 @@ pub fn terminate_verified_process_group(
     windows_job::terminate(pid)
 }
 
+/// Ends what a program from `spawn_contained` left running, right after it has ended itself.
+pub(crate) fn end_what_it_left(child: &std::process::Child) {
+    // SAFETY: the group is the program's own, see `spawn_contained`. It has no members when nothing is left.
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    let _ = windows_job::terminate(child.id());
+}
+
 #[derive(Clone)]
 pub struct ActiveCancelFlag {
     pub cancelled: Arc<Mutex<bool>>,

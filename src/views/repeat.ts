@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Mend, OnlyGroup, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Design, Mend, OnlyGroup, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -19,6 +19,7 @@ import {
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
 import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday, withMendsOf, type AxisToday } from "./decisions";
+import { NEEDS } from "./studyDesign";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
@@ -35,7 +36,7 @@ export interface Asked {
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
 export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
-  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading && !sameReading(reading, null) ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.turned ? ["turned"] : []), ...(reading.arabicLetters ? ["arabic letters"] : []), ...(reading.answerOrder ? [reading.answerOrder] : [])] : [])] : [source.locale]);
+  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading && !sameReading(reading, null) ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.turned ? ["turned"] : []), ...(reading.arabicLetters ? ["arabic letters"] : []), ...(reading.answerOrder ? [reading.answerOrder] : []), ...(reading.asWritten ? ["as written"] : [])] : [])] : [source.locale]);
 
 /** Column names of the old file, and what the same columns are called in the new one. */
 export type Renames = Record<string, string>;
@@ -51,7 +52,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions"; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | "by_chance" | `design_${Design["rows"]}`; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -299,9 +300,11 @@ export interface RepeatOptions {
   next?: Preparation;
   /** The same data with the decisions of today. `whole`: all of them take the place of those behind the result, and not only the mended answers. */
   today?: { work: SavedSession; whole: boolean } | null;
+  /** The name by which the calculation can be stopped. */
+  run?: string;
 }
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Pick<Asked, "made" | "result">, file: Reopened, renames: Renames, { next, today }: RepeatOptions = {}) {
+export async function repeatStep({ made, result: before }: Pick<Asked, "made" | "result">, file: Reopened, renames: Renames, { next, today, run }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -322,6 +325,14 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
+  }
+  // How another file was collected is a new question. The answer goes along, and the person hears of it.
+  const collected = work.preparation?.design;
+  if (!same && collected && NEEDS[made.request.analysis].rows !== "own") {
+    const nameOf = (key: string) => work.columns[Number(numberOf(key)) - 1];
+    const column = collected.unit === null ? "" : nameOf(collected.unit);
+    notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
+    if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
   }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};
@@ -372,7 +383,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     for (const [question, n] of unread) notices.push({ code: "unread_answers", detail: `${question}: ${n}` });
   }
 
-  const result = await api.runDataAnalysis(request);
+  const result = await api.runDataAnalysis(request, run);
   if (before && !saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
@@ -385,7 +396,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
 /** Whether every number is the same, to the last digit. */
 export const sameNumbers = (a: DataAnalysisResult, b: DataAnalysisResult) => {
   // Drawn from the averages that are compared anyway. Entries of older versions do not have it.
-  const numbers = (r: DataAnalysisResult) => JSON.stringify([r.rowsUsed, r.tables.filter((t) => t.id !== "group_ranges").map((t) => [t.id, t.rows.map((row) => row.cells)])]);
+  const numbers = (r: DataAnalysisResult) => JSON.stringify([r.rowsUsed, r.tables.filter((t) => t.id !== "group_ranges" && t.id !== "group_dots").map((t) => [t.id, t.rows.map((row) => row.cells)])]);
   return numbers(a) === numbers(b);
 };
 

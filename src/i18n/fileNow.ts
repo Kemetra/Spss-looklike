@@ -19,6 +19,9 @@ const en = {
   since: (what: string) => `Since this result you decided in another way about: ${what}.`,
   sinceHint: "Its numbers are from before that.",
   mark: "Its numbers are old. Calculate it again.",
+  /** `had`, `now`: the number of the rules in the app. */
+  otherRules: (had: number, now: number) => `An older version of the app calculated this by other rules (rules ${had}, today ${now}). Calculated again, its numbers can come out a little different.`,
+  sameRules: (had: number, now: number) => `An older version of the app calculated this (rules ${had}, today ${now}). What changed in the rules since then changes none of these numbers.`,
   touched: {
     what: (what: string) => `You decided in another way about: ${what}.`,
     count: (n: number, all: number) => (n === all ? (all === 1 ? "Your saved result is from before that." : `All your saved results are from before that: ${all}.`) : `Saved results from before that: ${n} of ${all}. The others stay as they are.`),
@@ -68,6 +71,8 @@ const ar: Texts = {
   since: (what) => `بعد هذه النتيجة غيّرت قرارك في: ${what}.`,
   sinceHint: "أرقامها من قبل هذا التغيير.",
   mark: "أرقامها قديمة. أعد حسابها.",
+  otherRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). إعادة الحساب قد تعطي أرقامًا مختلفة قليلًا.`,
+  sameRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج (قواعد رقم ${had}، واليوم رقم ${now}). وما تغيّر في القواعد بعدها لا يغيّر أي رقم هنا.`,
   touched: {
     what: (what) => `غيّرت قرارك في: ${what}.`,
     count: (n, all) => (n === all ? (all === 1 ? "نتيجتك المحفوظة من قبل هذا التغيير." : `كل نتائجك المحفوظة من قبل هذا التغيير، وعددها ${all}.`) : `نتائج محفوظة من قبل هذا التغيير: ${n} من ${all}. والباقي كما هو.`),
@@ -118,6 +123,8 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
     case "written": return isArabic ? `أفكار الإجابات المكتوبة في ${where}` : `the ideas in the written answers of ${where}`;
     case "axis": return isArabic ? `محور ${where}` : `the axis ${where}`;
     case "pairs": return isArabic ? "جمع كل شخصين في صف واحد" : "two people in one row";
+    case "design": return isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected";
+    case "meaning": return isArabic ? `ما كتبته عن معنى ${where}` : `what you wrote about the meaning of ${where}`;
   }
 }
 
@@ -137,5 +144,6 @@ export function sayChanged(changed: Changed[], locale: Locale, called: (name: st
   const said = parts.filter(([names]) => names.length > 0).map(([names, inArabic, inEnglish]) => `${isArabic ? inArabic : inEnglish} ${list(names, locale)}`);
   if (changed.some((c) => c.what === "people")) said.push(isArabic ? "من استبعدتهم" : "the people you left out");
   if (changed.some((c) => c.what === "pairs")) said.push(isArabic ? "جمع كل شخصين في صف" : "two people in one row");
+  if (changed.some((c) => c.what === "design")) said.push(isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected");
   return said.join(isArabic ? "، و" : "; ");
 }

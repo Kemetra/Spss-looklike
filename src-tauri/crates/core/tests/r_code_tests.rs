@@ -8,7 +8,7 @@ use thesis_studio_core::data_analysis::{
 };
 use thesis_studio_core::dataset::{load_built_in_csv, Column, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
-use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest, ROW_TABLES};
+use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest, DOTS, ROW_TABLES};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::themes::written_answers;
 use thesis_studio_core::AppService;
@@ -50,7 +50,8 @@ fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bo
         println!("{}", code.code);
     }
     assert_eq!(code.same, code.numbers, "{request}");
-    let cells = (code.result.tables.iter())
+    assert!(!code.code.contains("\ngroup_dots:"));
+    let cells = (code.result.tables.iter().filter(|t| t.id != DOTS))
         .flat_map(|t| t.rows.iter().flat_map(|r| &r.cells))
         .flatten()
         .count();
@@ -244,6 +245,22 @@ fn larger_models_carry_the_functions_of_the_app() {
     let pls = json!({"analysis": "pls", "variables": [], "structure": structure});
     let code = repeats(&data, nothing(), pls, false);
     assert!(code.code.contains("السهولة"));
+    let of_axes = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"]), construct("الرضا", &["V12", "V13", "V14"]), json!({"name": "التجربة", "items": [], "parts": [0, 1]})],
+        "paths": [[3, 2]],
+    });
+    let of_axes = json!({"analysis": "pls", "variables": [], "structure": of_axes});
+    repeats(&data, nothing(), of_axes, false);
+    let moderated = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"]), construct("الرضا", &["V12", "V13", "V14"])],
+        "paths": [[0, 2], [1, 2]], "moderations": [[0, 1, 2]],
+    });
+    let moderated = json!({"analysis": "pls", "variables": [], "structure": moderated});
+    repeats(&data, nothing(), moderated, false);
+    let routes = json!({"focal": "V17", "mediators": ["V18"], "moderator": "V2", "moderates": ["first", "direct"]});
+    let routes =
+        json!({"analysis": "mediation", "outcome": "V19", "variables": [], "model": routes});
+    repeats(&data, nothing(), routes, false);
     let claim = |target: &str, place: u8| json!({"target": target, "sign": 1, "place": place});
     let theory = |a: u8, b: u8| json!({"name": "", "claims": [claim("V17", a), claim("V18", b)], "tiedEqual": false});
     let theories = json!({"analysis": "theories", "outcome": "V19", "variables": ["V17", "V18"], "theories": [theory(1, 2), theory(2, 1)]});
@@ -270,6 +287,109 @@ fn larger_models_carry_the_functions_of_the_app() {
     );
 }
 
+/// The script draws and cuts as the person asked the app to.
+#[test]
+fn a_model_with_settings_of_its_own() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let details =
+        json!({"level": 99, "corrected": true, "seed": 7, "oneSided": true, "factorScheme": true});
+    let model = |mediators: Value, moderator: Value| json!({"focal": "V17", "mediators": mediators, "moderator": moderator, "serial": false});
+    let mediation = json!({"analysis": "mediation", "outcome": "V19", "variables": [], "model": model(json!(["V18"]), Value::Null), "details": details});
+    let code = repeats(&data, nothing(), mediation, true);
+    assert!(code.code.contains("set.seed(") && code.code.contains("0.995"));
+    let moderation = json!({"analysis": "moderation", "outcome": "V19", "variables": [], "model": model(json!([]), json!("V18")), "details": {"level": 90}});
+    repeats(&data, nothing(), moderation, true);
+    let structure = json!({
+        "constructs": [{"name": "A", "items": ["V4", "V5", "V6"]}, {"name": "B", "items": ["V9", "V10", "V11"]}],
+        "paths": [[0, 1]],
+    });
+    let pls =
+        json!({"analysis": "pls", "variables": [], "structure": structure, "details": details});
+    repeats(&data, nothing(), pls.clone(), false);
+    let mut filled = pls;
+    filled["details"] = json!({"fillMeans": true});
+    let code = repeats(&data, nothing(), filled, false);
+    assert!(code.code.contains("MANY_FILLED"));
+}
+
+/// The usual analyses with another level, and to one side.
+#[test]
+fn usual_analyses_with_settings_of_their_own() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let sure = json!({"level": 99});
+    let one = json!({"level": 90, "oneSided": true});
+    for (mut request, details) in [
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V1"}),
+            &one,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V1", "ranks": true}),
+            &one,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V3", "scheffe": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "compare_groups", "outcome": "V19", "group": "V3", "ranks": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "correlation", "variables": ["V17", "V18", "V19"]}),
+            &one,
+        ),
+        (
+            json!({"analysis": "correlation", "variables": ["V17", "V18"], "method": "kendall"}),
+            &one,
+        ),
+        (
+            json!({"analysis": "regression", "outcome": "V19", "variables": ["V17", "V18"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "regression", "outcome": "V19", "variables": ["V2", "V9", "V3"]}),
+            &json!({"fillMeans": true}),
+        ),
+        (
+            json!({"analysis": "reliability", "variables": ["V4", "V5", "V6"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18"]}),
+            &one,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18"], "ranks": true}),
+            &one,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18", "V19"]}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "repeated", "variables": ["V17", "V18", "V19"], "ranks": true}),
+            &sure,
+        ),
+        (
+            json!({"analysis": "association", "outcome": "V3", "group": "V1"}),
+            &sure,
+        ),
+    ] {
+        if request.get("variables").is_none() {
+            request["variables"] = json!([]);
+        }
+        request["details"] = details.clone();
+        repeats(&data, nothing(), request, true);
+    }
+}
+
 /// People left out of one run only, and analyses added later.
 #[test]
 fn newer_questions() {
@@ -283,7 +403,16 @@ fn newer_questions() {
         "paths": [[0, 1]],
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
-    repeats(&data, nothing(), sem, false);
+    repeats(&data, nothing(), sem.clone(), false);
+    let mut ordered = sem;
+    ordered["details"] = json!({"ordered": true, "level": 99});
+    repeats(&data, nothing(), ordered, false);
+    let axes = json!([
+        construct("السهولة", &["V4", "V5", "V6"]),
+        construct("الرضا", &["V13"])
+    ]);
+    let bias = json!({"analysis": "method_bias", "variables": [], "structure": {"constructs": axes, "paths": []}});
+    repeats(&data, nothing(), bias, false);
     // An axis without items, because it is made of the two before it.
     let mut whole = json!({
         "constructs": [
@@ -326,6 +455,8 @@ fn newer_questions() {
         json!({"analysis": "steadiness", "variables": ["V9", "V10", "V11", "V12"], "more": {"task": "once"}}),
         json!({"analysis": "steadiness", "variables": ["V17", "V18"], "more": {"task": "twice"}}),
         json!({"analysis": "mixed_design", "group": "V1", "variables": ["V17", "V18", "V19"]}),
+        json!({"analysis": "manova", "group": "V3", "variables": ["V17", "V18", "V19"]}),
+        json!({"analysis": "manova", "group": "V1", "variables": ["V17", "V18"], "further": {"others": ["V3", "V2"]}, "categories": ["V3"]}),
         json!({"analysis": "blocks", "outcome": "V19", "variables": ["V1", "V17"], "more": {"steps": [1, 2]}}),
         json!({"analysis": "partial", "variables": ["V17", "V19"], "further": {"others": ["V18", "V1"]}}),
         json!({"analysis": "known_number", "variables": ["V17", "V18"], "more": {"task": "mean", "number": 3}}),
@@ -337,6 +468,11 @@ fn newer_questions() {
         json!({"analysis": "waiting", "outcome": "V2", "group": "V3", "event": 1, "variables": ["V17"], "further": {"others": ["V1"]}}),
         json!({"analysis": "weighted", "group": "V1", "variables": ["V19", "V3"], "more": {"task": "shares", "shares": [{"column": "V1", "value": 1, "percent": 50}, {"column": "V1", "value": 2, "percent": 50}]}, "further": {"others": ["V1"]}}),
         json!({"analysis": "weighted", "variables": ["V19"], "more": {"task": "column"}, "further": {"others": ["V2"]}}),
+        json!({"analysis": "who_missing", "variables": ["V17", "V3"], "more": {"task": "late"}, "categories": ["V3"]}),
+        json!({"analysis": "who_missing", "variables": ["V17", "V3"], "group": "V2", "more": {"task": "late", "number": 22}}),
+        json!({"analysis": "who_missing", "variables": [], "more": {"task": "asked", "number": 900, "shares": [{"column": "V1", "value": 1, "percent": 300}, {"column": "V1", "value": 2, "percent": 400}, {"column": "V1", "nobody": true, "percent": 200}]}, "further": {"others": ["V1"]}}),
+        json!({"analysis": "who_missing", "variables": [], "more": {"task": "asked", "number": 900}}),
+        json!({"analysis": "who_missing", "variables": [], "more": {"task": "population", "shares": [{"column": "V1", "value": 1, "percent": 45}, {"column": "V1", "value": 2, "percent": 55}]}, "further": {"others": ["V1"]}}),
         json!({"analysis": "test_items", "variables": ["V4", "V5", "V6"], "more": {"task": "wrong", "right": [5, 4, 5]}}),
         json!({"analysis": "answer_map", "outcome": "V3", "group": "V7", "variables": []}),
         json!({"analysis": "trend_change", "outcome": "V19", "variables": [], "more": {"task": "quarters", "number": 61}}),
@@ -484,6 +620,25 @@ fn a_prepared_questionnaire() {
     );
     // Only the columns that this analysis needs go with the script.
     assert!(!code.data.lines().next().unwrap().contains("العمر.."));
+}
+
+/// Four and seven answers get a level each, in the app and in the script alike.
+#[test]
+fn scales_of_four_and_seven_answers() {
+    if rscript().is_none() {
+        return;
+    }
+    let mut text = String::from("a,b,c,d\n");
+    for i in 0..60usize {
+        text += &format!("{},{},", 1 + (i * 3) % 4, 1 + (i * i) % 4);
+        text += &format!("{},{}\n", 1 + (i * 5) % 7, 1 + (i * i + i) % 7);
+    }
+    let data = Arc::new(load_built_in_csv("scales.csv", text.as_bytes()).unwrap());
+    let axis = |key: &str, items: Value, max: u8| json!({"key": key, "name": key, "items": items, "reversed": [], "min": 1, "max": max, "minAnswered": 0.5});
+    let axes =
+        json!({"axes": [axis("S1", json!(["V1", "V2"]), 4), axis("S2", json!(["V3", "V4"]), 7)]});
+    let table = json!({"analysis": "item_table", "variables": ["S1", "S2"]});
+    repeats(&data, axes, table, true);
 }
 
 #[test]

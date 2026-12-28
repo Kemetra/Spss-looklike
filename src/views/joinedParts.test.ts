@@ -74,19 +74,13 @@ describe("two versions of a model with an axis that is made of axes", () => {
     expect(tables[0].rows[0][0]).not.toContain("†");
   });
 
-  it("have thin arrows with their loadings, and say in words which of them stand in one drawing alone", () => {
-    const [one, two] = drawingsOf(joined([model({ parts: PARTS }), model({ parts: PARTS.slice(0, 2), turned: true, by: 0.03 })]));
-    expect(arrowOf(one, WHOLE, "Ease")).toEqual({ from: 3, to: 0, text: "0.612 †", clear: true, part: true });
-    expect(arrowOf(two, WHOLE, "Ease")).toMatchObject({ text: "0.642 †", part: true });
-    expect(arrowOf(one, WHOLE, "Satisfaction")).toMatchObject({ text: "0.812", part: true });
-    expect(arrowOf(one, WHOLE, "Satisfaction")!.only).toBeUndefined();
-    expect(arrowOf(two, WHOLE, "Satisfaction")).toMatchObject({ text: "", part: true, only: "there" });
-    expect(clean(one.caption)).toContain("Thin arrows only in this version: “Experience” → “Satisfaction”.");
-    expect(one.caption).toContain("A thin arrow goes from an axis to one that it is made of");
-    expect(one.caption).not.toContain("A thick arrow");
-    expect(two.caption).toContain("Dotted: only in the other version.");
-    expect(two.caption).not.toContain("Thin arrows only in this version");
+  it("have only the axis that holds the others in their drawings, at one place in both", () => {
+    const [one, two] = drawingsOf(joined([model({ parts: PARTS }), model({ parts: PARTS.slice(0, 2), axes: [ease, interaction], turned: true, by: 0.03 })]));
+    for (const d of [one, two]) expect(d.constructs.map((c) => [c.name, "gone" in c])).toEqual([[WHOLE, false], ["Loyalty", false]]);
+    expect(arrowOf(one, WHOLE, "Loyalty")).toEqual({ from: 0, to: 1, text: "0.487 †", clear: true });
+    expect(arrowOf(two, WHOLE, "Loyalty")).toMatchObject({ text: "0.517 †" });
     expect(one.places).toEqual(two.places);
+    expect(one.caption).not.toMatch(/Dotted|only in this version/);
   });
 
   it("differ too when an axis inside it has other items", () => {
@@ -97,7 +91,6 @@ describe("two versions of a model with an axis that is made of axes", () => {
     expect(paragraphs.join()).not.toContain("not made of the same axes");
     expect(tables[0].rows[0][0]).toContain("†");
     expect(tables[0].note).toContain("measures “Ease”, “Experience” in its own way");
-    expect([PARTS[0], PARTS[1]].map((p) => arrowOf(drawingsOf(r)[0], WHOLE, p)!.text)).toEqual(["0.612 †", "0.712 †"]);
   });
 
   it("are told apart when the axis has items of its own in one of them", () => {
@@ -106,22 +99,25 @@ describe("two versions of a model with an axis that is made of axes", () => {
     expect(buildReport(r, "ar").paragraphs).toContain("«Experience» يتكوّن من محاور في «النموذج 1» («Ease»، «Interaction»، «Satisfaction»)، وله فقرات خاصة به في «النموذج 2».");
   });
 
-  it("never lay a dotted arrow over a thin one", () => {
+  it("show where an axis went that has arrows of its own in the other version", () => {
     const hypothesis = model({ by: 0.03 });
-    hypothesis.structure!.paths.push([3, 0], [1, 3]);
-    const [one] = drawingsOf(joined([model({ parts: PARTS }), hypothesis]));
-    const ends = one.paths.map((p) => [p.from, p.to].sort().join());
-    expect(new Set(ends).size).toBe(ends.length);
-    expect(buildReport(joined([model({ parts: PARTS }), hypothesis]), "en").paragraphs.map(clean)).toContain("Arrows only in “Model 2”: “Experience” → “Ease”, “Interaction” → “Experience”.");
+    hypothesis.structure!.paths.push([1, 3]);
+    const r = joined([model({ parts: PARTS }), hypothesis]);
+    const [one, two] = drawingsOf(r);
+    expect(one.constructs.find((c) => c.name === "Interaction")).toEqual({ name: "Interaction", note: "inside “Experience”", gone: true });
+    expect(drawingsOf(r, "ar")[0].constructs.find((c) => c.name === "Interaction")).toMatchObject({ note: "داخل «Experience»" });
+    expect(arrowOf(one, "Interaction", WHOLE)).toMatchObject({ text: "", only: "there" });
+    expect(arrowOf(two, "Interaction", WHOLE)).toMatchObject({ only: "here" });
+    expect(two.constructs.some((c) => "gone" in c)).toBe(false);
+    expect(buildReport(r, "en").paragraphs.map(clean)).toContain("Arrows only in “Model 2”: “Interaction” → “Experience”.");
   });
 
-  it("write the thin arrows with the decimals of the table", () => {
+  it("write the arrows with the decimals of the table", () => {
     const both = [model({ parts: PARTS }), model({ parts: PARTS, by: 0.03 })];
     const report = buildReport(joined(both, loadings, 2), "en");
     expect(report.tables[0].rows.map((r) => r.slice(1))).toEqual([["0.61", "0.64"], ["0.71", "0.74"], ["0.81", "0.84"]]);
-    const drawn = report.figures as Drawn[];
-    expect(drawn.map((d) => PARTS.map((p) => arrowOf(d, WHOLE, p)!.text))).toEqual([["0.61", "0.71", "0.81"], ["0.64", "0.74", "0.84"]]);
-    expect(drawingsOf(joined(both))[0].paths.find((p) => p.part)!.text).toBe("0.612");
+    expect((report.figures as Drawn[]).map((d) => arrowOf(d, WHOLE, "Loyalty")!.text)).toEqual(["0.49", "0.52"]);
+    expect(arrowOf(drawingsOf(joined(both))[0], WHOLE, "Loyalty")!.text).toBe("0.487");
   });
 });
 
@@ -173,7 +169,7 @@ describe("a joined table about an axis that is made of axes", () => {
     const [shown] = itemsIn([itemOf(r, "t")], names, "ar") as AnalysisItem[];
     const report = buildReport(shown.result, "ar");
     expect(clean(report.tables[0].rows[0][0])).toBe("السهولة †");
-    expect((report.figures as Drawn[]).map((d) => clean(arrowOf(d, "التجربة", "السهولة")!.text))).toEqual(["0.612 †", "0.642 †"]);
+    for (const d of report.figures as Drawn[]) expect(d.constructs.map((c) => c.name)).toContain("التجربة");
     expect(report.paragraphs.map(clean)).toContain("«التجربة» لا يتكوّن من نفس المحاور. في «النموذج 1» فقط: «Satisfaction».");
   });
 });
@@ -202,35 +198,14 @@ function inStages(of: Of, makes: boolean): DataAnalysisResult {
 }
 
 describe("two versions of a PLS model with an axis that is made of axes", () => {
-  it("draw the thin arrows from the axis with loadings, or towards it with weights", () => {
-    const shares = drawingsOf(joined([inStages({ parts: PARTS }, false), inStages({ parts: PARTS.slice(0, 2), turned: true, by: 0.03 }, false)]));
-    expect(arrowOf(shares[0], WHOLE, "Ease")).toMatchObject({ text: "0.612 †", part: true });
-    expect(arrowOf(shares[1], WHOLE, "Satisfaction")).toMatchObject({ text: "", part: true, only: "there" });
-    expect(shares[0].caption).toContain("A thin arrow goes from an axis to one that it is made of, with its loading.");
-
-    const makes = drawingsOf(joined([inStages({ parts: PARTS }, true), inStages({ parts: PARTS.slice(0, 2), turned: true, by: 0.03 }, true)]));
-    expect(arrowOf(makes[0], "Ease", WHOLE)).toMatchObject({ text: "0.200 †", part: true });
-    expect(arrowOf(makes[1], "Ease", WHOLE)).toMatchObject({ text: "0.230 †", part: true });
-    expect(arrowOf(makes[0], WHOLE, "Ease")).toBeUndefined();
-    expect(arrowOf(makes[1], "Satisfaction", WHOLE)).toMatchObject({ text: "", part: true, only: "there" });
-    expect(makes[0].caption).toContain("A thin arrow goes from an axis to the one that it helps to make up, with its weight.");
-    expect(clean(makes[0].caption)).toContain("Thin arrows only in this version: “Satisfaction” → “Experience”.");
-    expect(makes[0].caption).not.toContain("with its loading");
-  });
-
   it("differ when the same axes are sides of it in one and make it up in the other", () => {
     const r = joined([inStages({ parts: PARTS }, false), inStages({ parts: PARTS, by: 0.03 }, true)]);
     const { paragraphs, tables } = buildReport(r, "en");
     expect(paragraphs).toContain("“Experience” is made up by its axes in one version, and is what they have in common in the other.");
     expect(buildReport(r, "ar").paragraphs).toContain("«Experience» تكوّنه محاوره في نسخة، وهو ما تشترك فيه في الأخرى.");
     expect(tables[0].rows[0][0]).toContain("†");
-    // A loading and a weight between the same two axes are not one number, and each drawing has its own way of the arrow.
     const [one, two] = drawingsOf(r);
-    expect([arrowOf(one, WHOLE, "Ease")!.text, arrowOf(two, "Ease", WHOLE)!.text]).toEqual(["0.612 †", "0.230 †"]);
-    for (const d of [one, two]) {
-      expect(d.paths.filter((p) => p.part)).toHaveLength(3);
-      expect(d.caption).not.toMatch(/Dotted|only in this version/);
-    }
+    expect([arrowOf(one, WHOLE, "Loyalty")!.text, arrowOf(two, WHOLE, "Loyalty")!.text]).toEqual(["0.487 †", "0.517 †"]);
     expect(one.places).toEqual(two.places);
   });
 
@@ -244,7 +219,6 @@ describe("two versions of a PLS model with an axis that is made of axes", () => 
     const beside = (id: string, makes: boolean) => joined([inStages({ parts: PARTS }, makes), inStages({ parts: PARTS.slice(1), turned: true, by: 0.03 }, makes)], { layout: "beside", table: id, columns: [makes ? "weight_b" : "loading"] }, 2);
     const [t] = buildReport(beside("pls_weights", true), "en").tables;
     expect(t.rows.map((x) => x.map(clean))).toEqual([["Ease", "0.20", ""], ["Interaction †", "0.30", "0.23"], ["Satisfaction †", "0.40", "0.33"]]);
-    expect(drawingsOf(beside("pls_weights", true)).map((d) => arrowOf(d, "Interaction", WHOLE)!.text)).toEqual(["0.30 †", "0.23 †"]);
     // The first of the tables of loadings is that of Experience, and the one of Loyalty stands apart from it.
     expect(buildReport(beside("pls_loadings#0", false), "en").tables[0].rows.map((x) => x.map(clean))).toEqual([["Ease", "0.61", ""], ["Interaction †", "0.71", "0.74"], ["Satisfaction †", "0.81", "0.84"]]);
 

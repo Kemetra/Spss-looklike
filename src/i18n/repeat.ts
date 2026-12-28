@@ -1,4 +1,12 @@
+import { isolated } from "./direction";
+
 /** Texts for repeating the entries of the output list on another data file. */
+/** What to do when another file was collected in another way. */
+const other = "If it was collected in another way, open it and say so at the top of “Prepare the questionnaire”.";
+const otherAr = "إذا جُمع بطريقة أخرى، فافتحه واذكر ذلك في أول «جهّز الاستبيان».";
+const by = (column: string) => (column ? `, by “${column}”` : "");
+const byAr = (column: string) => (column ? `، حسب «${column}»` : "");
+
 const en = {
   open: "Repeat on another file",
   title: "Repeat these analyses",
@@ -40,13 +48,14 @@ const en = {
   start: (n: number) => (n === 1 ? "Repeat 1 result" : `Repeat ${n} results`),
   startAgain: (n: number) => (n === 1 ? "Calculate 1 result again" : `Calculate ${n} results again`),
   running: (i: number, n: number, title: string) => `${i} of ${n}: ${title}`,
-  stop: "Stop after this one",
+  stop: "Stop",
   stoppedByYou: (n: number) => `Stopped. Finished so far: ${n}. They are in the list.`,
   stopped: (title: string) => `Stopped at “${title}”.`,
   keptSoFar: (n: number) => (n === 0 ? "Nothing in the list was changed." : `The ${n} before it are finished and in the list.`),
   again: "Try it again",
   goOn: "Go on",
   skip: "Leave it out and go on",
+  next: (file: string) => `Go on with the results of “${isolated(file, "en")}”`,
   toData: "Look at the answers",
   toDataHint: "Mend them there, then come back and try again.",
   toChapter: "To the results chapter",
@@ -82,6 +91,12 @@ const en = {
   notices: {
     rows_kept: () => "People left out by row number were not left out here, because row numbers mean nothing in another file.",
     unread_answers: (detail: string) => `Written answers that nobody has read yet (${detail}). They count as missing until you read them in “Prepare the questionnaire”.`,
+    design_apart: () => `You said that every row of the first file is another person, and the same was taken for this one. ${other}`,
+    design_pairs: (detail: string) => `You said that the rows of the first file are pairs${by(detail)}, and the same was taken for this one. ${other}`,
+    design_times: (detail: string) => `You said that the rows of the first file are the same people at different times${by(detail)}, and the same was taken for this one. ${other}`,
+    design_places: (detail: string) => `You said that the people of the first file stand in places${by(detail)}, and the same was taken for this one. ${other}`,
+    design_gone: (detail: string) => `You said of the first file that its rows go together by “${detail}”. This file has no such column, so nothing is known of its rows. Say at the top of “Prepare the questionnaire” how its answers were collected.`,
+    by_chance: (detail: string) => `You said that chance decided who came into which group in the first file${by(detail.split("\n").join("”, “"))}, and the same was taken for this one. ${other}`,
     mend_absent: (detail: string) => `You made several ways of writing “${detail}” one answer. None of them is in this file.`,
     answer_absent: (detail: string) => `You left out people who answered “${detail}”. Nobody in this file did.`,
     own_decisions: (detail: string) => (detail ? `The axis “${detail}” is no longer in your data, so this was calculated with your decisions as they were.` : "The people were joined in another way then, so this was calculated with your decisions as they were."),
@@ -128,13 +143,14 @@ const ar: typeof en = {
   start: (n) => (n === 2 ? "كرّر النتيجتين" : `كرّر ${ar.entries(n)}`),
   startAgain: (n) => (n === 1 ? "أعد حساب النتيجة" : n === 2 ? "أعد حساب النتيجتين" : `أعد حساب ${ar.entries(n)}`),
   running: (i, n, title) => `${i} من ${n}: ${title}`,
-  stop: "توقف بعد هذه",
+  stop: "أوقف",
   stoppedByYou: (n) => `توقف التكرار. ما انتهى حتى الآن: ${n}، وهو في القائمة.`,
   stopped: (title) => `توقف عند «${title}».`,
   keptSoFar: (n) => (n === 0 ? "لم يتغير شيء في القائمة." : `ما قبلها انتهى وهو في القائمة: ${ar.entries(n)}.`),
   again: "حاول مرة أخرى",
   goOn: "أكمل",
   skip: "اتركها وأكمل الباقي",
+  next: (file) => `أكمل بنتائج «${isolated(file, "ar")}»`,
   toData: "راجع الإجابات",
   toDataHint: "صحّحها هناك، ثم ارجع وحاول مرة أخرى.",
   toChapter: "إلى فصل النتائج",
@@ -170,6 +186,12 @@ const ar: typeof en = {
   notices: {
     rows_kept: () => "من استبعدتهم برقم الصف لم يُستبعدوا هنا، لأن أرقام الصفوف لا معنى لها في ملف آخر.",
     unread_answers: (detail) => `إجابات مكتوبة لم يقرأها أحد بعد (${detail}). تُحسب ناقصة حتى تقرأها في «جهّز الاستبيان».`,
+    design_apart: () => `ذكرت أن كل صف في الملف الأول لشخص مختلف، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_pairs: (detail) => `ذكرت أن صفوف الملف الأول أزواج${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_times: (detail) => `ذكرت أن صفوف الملف الأول لنفس الأشخاص في أوقات مختلفة${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_places: (detail) => `ذكرت أن أشخاص الملف الأول موزعون على أماكن${byAr(detail)}، واعتُبر هذا الملف مثله. ${otherAr}`,
+    design_gone: (detail) => `ذكرت أن صفوف الملف الأول مرتبطة ببعضها حسب «${detail}». لا يوجد هذا العمود في هذا الملف، لذلك لا يُعرف شيء عن صفوفه. اذكر في أول «جهّز الاستبيان» كيف جُمعت إجاباته.`,
+    by_chance: (detail) => `ذكرت أن التوزيع على المجموعات في الملف الأول كان عشوائيًا${byAr(detail.split("\n").join("»، «"))}، واعتُبر هذا الملف مثله. ${otherAr}`,
     mend_absent: (detail) => `كنت قد جعلت أشكال كتابة «${detail}» إجابة واحدة، ولا يوجد أي منها في هذا الملف.`,
     answer_absent: (detail) => `كنت قد استبعدت من أجاب «${detail}». لا أحد في هذا الملف أجاب بذلك.`,
     own_decisions: (detail) => (detail ? `محور «${detail}» لم يعد موجودًا في بياناتك، فحُسبت هذه النتيجة بقراراتك كما كانت.` : "كان جمع الأشخاص في صف واحد مختلفًا وقتها، فحُسبت هذه النتيجة بقراراتك كما كانت."),

@@ -6,7 +6,8 @@
 #   - Writes result.csv: table,row,col,value. Row and column names are either words that the
 #     screen translates, or references to the data: "V3", "V3=2", "V3=2|V3=1".
 #   - A problem the person can fix is reported as fail(code, reference), never as an R message.
-#   - Uses only packages that ship with R. No eval(parse()), no system(), no installs.
+#   - Uses only packages that ship with R. No eval(parse()), no installs. The only program it
+#     starts is R itself, to share long work (share.R).
 
 args <- commandArgs(trailingOnly = TRUE)
 mode <- args[[1L]]
@@ -15,6 +16,15 @@ for (a in args[-1L]) {
   # The value may hold an equals sign of its own, as in focal=V3=2.
   opts[[sub("=.*", "", a)]] <- strsplit(sub("^[^=]*=", "", a), ",", fixed = TRUE)[[1L]]
 }
+
+# How sure an interval is meant to be, and to how many sides a test looks. A test to one side goes with
+# the interval that leaves its 5% on each side, as in SmartPLS: 90% instead of 95%.
+SIDES <- if (is.null(opts[["one_sided"]])) 2L else 1L
+ENDS <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) c(0.025, 0.975) else {
+  outside <- 1 - if (is.null(opts[["ci_level"]])) 0.95 else as.numeric(opts[["ci_level"]])
+  c(outside / SIDES, 1 - outside / SIDES)
+}
+LEVEL <- if (is.null(opts[["ci_level"]]) && SIDES == 2L) 0.95 else ENDS[[2L]] - ENDS[[1L]]
 
 out <- list()
 # The dots stop a statistic such as t = ... from partially matching an argument name.
@@ -80,6 +90,27 @@ complete_rows <- function(data) {
   put("_n", "used", value = sum(keep))
   data[keep, , drop = FALSE]
 }
+
+# More missing answers than this in one column, and their mean says little: SmartPLS advises against it from 5%.
+MANY_FILLED <- 0.05
+# The same, unless the person asked for the mean of a column in the place of its missing answers, as SPSS
+# and SmartPLS offer. Groups and categories have no mean, and who answered nothing stays out.
+complete_or_means <- function(data, held = character()) {
+  if (is.null(opts$fill_means)) return(complete_rows(data))
+  asked <- setdiff(names(data), held)
+  keep <- rowSums(!is.na(data[asked])) > 0 & stats::complete.cases(data[held])
+  data[!keep, ] <- NA
+  gaps <- colSums(is.na(data[keep, asked, drop = FALSE]))
+  if (sum(gaps) > 0) {
+    note("means_filled", sum(gaps))
+    if (max(gaps) > MANY_FILLED * sum(keep)) note("many_filled", asked[[which.max(gaps)]])
+  }
+  for (v in asked) data[[v]][keep & is.na(data[[v]])] <- mean(data[[v]], na.rm = TRUE)
+  complete_rows(data)
+}
+
+# The answers as people gave them: a mean among them would hide that there are only two.
+as_answered <- function(y, given) if (is.null(opts$fill_means)) y else given[!is.na(given)]
 
 # How many people mention each thing in their written answers. One person can mention several.
 theme_counts <- function(data) {
@@ -183,6 +214,7 @@ compare_groups <- function(data) {
   k <- length(levels)
   if (k < 2L) fail("need_two_groups", gv)
   if (k > 20L) fail("too_many_groups", gv)
+  if (SIDES == 1L && k > 2L) fail("one_side_needs_two", gv)
   g <- factor(data[[gv]], levels = levels)
   refs <- vapply(levels, function(l) level_ref(gv, l), "")
   n <- as.numeric(tapply(y, g, length))
@@ -194,7 +226,7 @@ compare_groups <- function(data) {
   describe <- function(row, x) {
     cells <- list("group_stats", row, n = length(x), mean = mean(x), sd = sd(x), se = sd(x) / sqrt(length(x)))
     if (k > 2L) {
-      half <- qt(0.975, length(x) - 1) * cells$se
+      half <- qt(ENDS[[2L]], length(x) - 1) * cells$se
       cells <- c(cells, ci_low = cells$mean - half, ci_high = cells$mean + half, min = min(x), max = max(x))
     }
     do.call(put, cells)
@@ -210,9 +242,9 @@ compare_groups <- function(data) {
 
   if (k == 2L) {
     for (kind in c("welch", "equal")) {
-      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal")
+      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal", conf.level = LEVEL)
       put("t_test", kind,
-        t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
+        t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value * SIDES / 2,
         diff = m[[1L]] - m[[2L]], se_diff = tt$stderr, ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
       )
     }
@@ -244,10 +276,19 @@ compare_groups <- function(data) {
     put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss), ci_low = ci[[1L]], ci_high = ci[[2L]])
   }
   put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
+  if (isTRUE(attempt(uneven_by_group(y, as.integer(g))))) note("uneven_by_group", yv)
+  if (isTRUE(attempt(leans_in_small_group(y, as.integer(g))))) note("leaning_small_group", yv)
   # SPSS prints no interval for each of two groups. The app only draws these, so they come last.
   if (k == 2L) for (i in 1:2) {
-    half <- qt(0.975, n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
+    half <- qt(ENDS[[2L]], n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
     put("group_ranges", refs[[i]], mean = m[[i]], ci_low = m[[i]] - half, ci_high = m[[i]] + half)
+  }
+  # How many people of each group gave each value, for one dot for each person on the screen. A count of 1 points at
+  # one person, so no saved file, script or picture has it.
+  if (length(y) <= 400L && length(unique(y)) <= 30L) for (i in seq_len(k)) {
+    own <- y[g == levels[[i]]]
+    values <- sort(unique(own))
+    for (j in seq_along(values)) put(paste0("group_dots:", refs[[i]]), as.character(j), value = values[[j]], people = sum(own == values[[j]]))
   }
 }
 
@@ -270,7 +311,7 @@ t_noncentrality_ci <- function(t, df) {
       error = function(e) NA_real_
     )
   }
-  c(bound(0.975), bound(0.025))
+  c(bound(ENDS[[2L]]), bound(ENDS[[1L]]))
 }
 
 
@@ -287,7 +328,7 @@ eta_squared_ci <- function(f, df1, df2, n) {
       error = function(e) NA_real_
     )
   }
-  c(bound(0.975), bound(0.025))
+  c(bound(ENDS[[2L]]), bound(ENDS[[1L]]))
 }
 
 # Every pair of groups; se_df(i, j) gives the standard error for ptukey and its df.
@@ -298,7 +339,7 @@ pairwise <- function(table_id, refs, m, se_df) {
       sd <- se_df(i, j)
       if (!is.finite(sd[[2L]]) || sd[[1L]] == 0) next
       d <- m[[i]] - m[[j]]
-      half <- qtukey(0.95, k, sd[[2L]]) * sd[[1L]]
+      half <- qtukey(LEVEL, k, sd[[2L]]) * sd[[1L]]
       put(table_id, paste(refs[[i]], refs[[j]], sep = "|"),
         # ptukey works with the standard error divided by the square root of 2.
         diff = d, se_diff = sd[[1L]] * sqrt(2), p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
@@ -333,7 +374,7 @@ tau_b <- function(x, y) {
   v <- (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5)) - sum(u * (u - 1) * (2 * u + 5))) / 18 +
     sum(t * (t - 1) * (t - 2)) * sum(u * (u - 1) * (u - 2)) / (9 * n * (n - 1) * (n - 2)) +
     sum(t * (t - 1)) * sum(u * (u - 1)) / (2 * n * (n - 1))
-  list(r = s / size, p = 2 * pnorm(-abs(s) / sqrt(v)))
+  list(r = s / size, p = SIDES * pnorm(-abs(s) / sqrt(v)))
 }
 
 # One correlation of at least three people, its p-value and its 95% interval on Fisher's scale. The
@@ -349,19 +390,19 @@ relation_of <- function(x, y, method) {
       y <- rank(signif(y, 12L))
     }
     ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
-    found <- list(r = ct$estimate[[1L]], p = ct$p.value)
+    found <- list(r = ct$estimate[[1L]], p = ct$p.value * SIDES / 2)
   }
   r <- max(-1, min(1, found$r))
   if (1 - abs(r) < 1e-12) return(list(r = r, p = if (method == "pearson") 0 else perfect_order(x), ci = c(NA_real_, NA_real_)))
   se <- switch(method, pearson = 1 / sqrt(max(n - 3, 0)), spearman = sqrt((1 + r^2 / 2) / max(n - 3, 0)), kendall = sqrt(0.437 / max(n - 4, 0)))
-  list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se) else c(NA_real_, NA_real_))
+  list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(ENDS[[2L]]) * se) else c(NA_real_, NA_real_))
 }
 
 # The chance that two columns without a relationship stand in the same order, or in exactly the opposite
-# one: 2 of the n! orders there are, and more when people share a place.
+# one (to one side only the order that was seen): 2 of the n! orders there are, and more when people share a place.
 perfect_order <- function(x) {
   shared <- tabulate(match(x, unique(x)))
-  min(1, exp(log(2) + sum(lgamma(shared + 1)) - lgamma(length(x) + 1)))
+  min(1, exp(log(SIDES) + sum(lgamma(shared + 1)) - lgamma(length(x) + 1)))
 }
 
 correlation <- function(data) {
@@ -376,6 +417,14 @@ correlation <- function(data) {
     put("correlation_descriptives", v, mean = mean(x), sd = sd(x), n = length(x))
   }
   r <- diag(length(vars))
+  tests <- length(vars) * (length(vars) - 1)
+  bent <- function(x, y) is_bent(bend_of(x, y, wary = TRUE), tests)
+  spread <- function(x, y, p) {
+    if (length(x) < 20L || length(unique(y)) < 3L) return(NULL)
+    if (isFALSE(matters_to_a_pair(larger_error(x, y), p, length(x)))) return(character())
+    uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
+  }
+  looked <- c(spread = FALSE, bends = FALSE)
   pairs <- list()
   for (i in seq_len(length(vars) - 1L)) {
     for (j in seq(i + 1L, length(vars))) {
@@ -387,6 +436,18 @@ correlation <- function(data) {
       if (is_constant(x)) fail("constant_column", vars[[i]])
       if (is_constant(y)) fail("constant_column", vars[[j]])
       found <- relation_of(x, y, opts$method)
+      # Ranks turn every rise into a line, so by ranks only a relationship that turns round is bent.
+      if (opts$method != "pearson") {
+        x <- rank(signif(x, 12L))
+        y <- rank(signif(y, 12L))
+      }
+      ref <- paste(vars[[i]], vars[[j]], sep = "|")
+      # Neither column is the result here, so each of them is taken for it once.
+      is_curve <- isTRUE(attempt(bent(x, y) || bent(y, x)))
+      wider <- attempt(list(spread(x, y, found$p), spread(y, x, found$p)))
+      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x))
+      if (is_curve) note("bent_pair", ref) else if (is.list(wider) && any(lengths(wider) > 0L)) note("uneven_pair", ref)
+      if (length(vars) > 2L && n < (1 - MANY_LEFT_OUT) * nrow(data)) note("pair_left_out", ref)
       r[i, j] <- r[j, i] <- found$r
       pairs[[length(pairs) + 1L]] <- list(ref = paste(vars[[i]], vars[[j]], sep = "|"), r = found$r, ci = found$ci, p = found$p, n = n)
     }
@@ -396,6 +457,8 @@ correlation <- function(data) {
       do.call(put, c(list("correlation_matrix", vars[[i]]), stats::setNames(as.list(r[i, ]), vars)))
     }
   }
+  looked_at(spread = looked[["spread"]], bends = looked[["bends"]])
+  if (length(vars) == 2L && pairs[[1L]]$n < nrow(data)) note("excluded_rows", nrow(data) - pairs[[1L]]$n)
   holm <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
   for (i in seq_along(pairs)) {
     q <- pairs[[i]]
@@ -405,8 +468,55 @@ correlation <- function(data) {
   }
 }
 
-# The factor that a column of a model belongs to: a category has a column for each group after the first.
-factor_of <- function(X) sub("=.*", "", colnames(X))
+# One spread for all groups is too small for the small ones when these are the widely spread ones. The usual error of
+# the averages is then smaller than Welch's, and Cohen's d, the usual tests and tests on ranks find too much. Around the
+# median the spreads are compared without being misled by answers that lean to one side.
+uneven_by_group <- function(y, g) {
+  n <- tabulate(g)
+  v <- as.numeric(tapply(y, g, var))
+  k <- length(n)
+  pooled <- sum((n - 1) * v) / (sum(n) - k) * sum(1 / n)
+  if (pooled == 0 || sqrt(sum(v / n) / pooled) < TOO_SMALL_ERRORS) return(FALSE)
+  away <- abs(y - ave(y, g, FUN = median))
+  p <- suppressWarnings(anova(lm(away ~ factor(g))))[["Pr(>F)"]][[1L]]
+  isTRUE(p < 0.05)
+}
+
+# How far the difference of two averages leans, from how far the answers lean in all groups together. With groups of the
+# same size it cancels out. A small group rarely holds one of the few high answers, so its average and its spread come out
+# too low, and Welch's test finds too much.
+LEANS <- 0.3
+leans_in_small_group <- function(y, g) {
+  s <- as.numeric(tapply(y, g, sd))
+  there <- s[g] > 0
+  if (!any(there)) return(FALSE)
+  z <- ((y - ave(y, g)) / s[g])[there]
+  n <- range(tabulate(g))
+  size <- (1 / n[[1L]]^2 - 1 / n[[2L]]^2) / sum(1 / n)^1.5
+  leans <- function(z) isTRUE(abs(mean((z - mean(z))^3)) / mean((z - mean(z))^2)^1.5 * size > LEANS)
+  # One person far out does not make the answers of everybody lean.
+  leans(z) && leans(z[-which.max(abs(z))])
+}
+
+# How many times as large the error of the slope of y on x is when the errors need not be alike (HC3).
+larger_error <- function(x, y) {
+  x <- x - mean(x)
+  s <- sum(x^2)
+  e <- y - mean(y) - x * sum(x * y) / s
+  free <- 1 - 1 / length(x) - x^2 / s
+  sqrt(sum((x * e / free)^2) * (length(x) - 2) / (s * sum(e^2)))
+}
+# A table of correlations holds many pairs, and answers near the end of a scale are always a little uneven. So a pair is
+# named only where that matters: with the larger error p is no longer below .05, or the error is half as large again.
+HALF_AS_LARGE_AGAIN <- 1.5
+matters_to_a_pair <- function(larger, p, n) {
+  larger >= HALF_AS_LARGE_AGAIN || (larger >= TOO_SMALL_ERRORS && p < 0.05 && 2 * pt(qt(p / 2, n - 2) / larger, n - 2) >= 0.05)
+}
+
+# The factor that a column of a model belongs to: a category has a column for each group after the first, and an
+# interaction with it a column for each of these.
+factor_of <- function(X) without_groups(colnames(X))
+without_groups <- function(names) gsub("=[^|]*", "", names)
 
 # HC3 takes the errors from the people themselves. Where everyone in a group has the same result, some
 # of them come out as zero, and every test on them would be rounding error.
@@ -434,6 +544,315 @@ overlap_of <- function(X) {
 warn_about_overlap <- function(X) {
   vif <- overlap_of(X)
   if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", names(vif)[[which.max(vif)]])
+}
+
+# The checks below look at what a test takes for granted. They change no number. A small p alone is not enough for
+# them, because in a large file everything is significant: what is wrong also has to be large enough to matter.
+SURE_OF_IT <- 0.01
+
+# The columns with a shape: groups have none, and a product of two factors has a question of its own.
+is_amount <- function(X) !grepl("[=|]", colnames(X))
+
+# Who is far from the others in these: such a place would hardly come up in a file of this size (a chance below .01,
+# counted over everybody, against a bell shape). A column of groups or of two values has no such shape, and nobody is
+# far in it.
+far_in <- function(X) {
+  n <- nrow(X)
+  q <- qr(cbind(1, scale(X[, is_amount(X) & apply(X, 2L, function(x) length(unique(x)) > 2L), drop = FALSE])))
+  k <- q$rank - 1L
+  if (k < 1L || n < k + 2L) return(logical(n))
+  own <- rowSums(qr.Q(q)[, seq_len(q$rank)]^2) - 1 / n
+  n * pbeta(pmin(own * n / (n - 1), 1), k / 2, (n - k - 1) / 2, lower.tail = FALSE) < SURE_OF_IT
+}
+
+# The chance of so large a distance from the line that the others make, from what is left over (e) and how free it is.
+chance_beside <- function(e, free, df) {
+  spread <- pmax(sum(e^2) - e^2 / free, 0) / (df - 1L)
+  2 * pt(-abs(e) / sqrt(free * spread), df - 1L)
+}
+
+# The usual errors take the results to be spread alike around the line for everyone. Two things together say that
+# they are not safe: the squared residuals follow the factors or their squares (Breusch and Pagan; Koenker, 1981),
+# and errors without that assumption (HC3) are clearly larger for a factor. At 1.15 times the size, a test at 5%
+# is wrong in about 9 of 100 cases.
+TOO_SMALL_ERRORS <- 1.15
+warn_about_spread <- function(X, y, say = function(v) note("uneven_spread", v)) {
+  # Robust errors allow for it, and a result with two values has another word of caution.
+  if (!is.null(opts$errors) || length(unique(y)) < 3L) return(NA)
+  uneven <- uneven_for_all(X, y)
+  for (v in uneven) say(v)
+  !is.null(uneven)
+}
+
+# The factors with too small errors, NULL when it cannot be looked at. One person far out is no uneven spread of
+# everybody, so it also has to be there without them.
+uneven_for_all <- function(X, y, sure = SURE_OF_IT) {
+  all <- uneven_in(X, y, sure)
+  if (is.null(all) || length(all$factors) == 0L || !all$far) return(all$factors)
+  others <- uneven_in(X[-all$heaviest, , drop = FALSE], y[-all$heaviest], sure)
+  if (!is.null(others)) intersect(all$factors, others$factors)
+}
+
+# The factors whose errors are too small, who weighs most (Cook) and whether that person is far from the others. NULL when
+# it cannot be looked at.
+uneven_in <- function(X, y, sure = SURE_OF_IT) {
+  n <- length(y)
+  if (any(apply(X, 2L, is_constant))) return(NULL)
+  out <- far_in(X)
+  X <- scale(X)
+  quantity <- apply(X, 2L, function(x) length(unique(x)) > 2L)
+  squares <- X[, quantity, drop = FALSE]^2
+  if (n < 20L || n < 3L * (ncol(X) + ncol(squares) + 1L)) return(NULL)
+  D <- cbind(1, X)
+  q <- qr(D)
+  if (q$rank < ncol(D)) return(NULL)
+  e <- qr.resid(q, y)
+  free <- 1 - rowSums(qr.Q(q)^2)
+  if (any(free < 1e-8) || is_constant(e^2)) return(NULL)
+  i <- which.max(e^2 * (1 - free) / free^2)
+  far <- out[[i]] || isTRUE(n * chance_beside(e, free, n - ncol(D))[[i]] < SURE_OF_IT)
+  found <- function(factors) list(factors = factors, heaviest = i, far = far)
+  spread <- lm.fit(cbind(D, squares), e^2)
+  chi2 <- n * (1 - sum(spread$residuals^2) / sum((e^2 - mean(e^2))^2))
+  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= sure) return(found(character()))
+  B <- chol2inv(qr.R(q))
+  usual <- sqrt(diag(B) * sum(e^2) / (n - ncol(D)))
+  own <- sqrt(rowSums((B %*% t(D * (e / free)))^2))
+  larger <- (own / usual)[-1L]
+  found(unique(factor_of(X)[larger >= TOO_SMALL_ERRORS]))
+}
+
+# Does the result bend with x, where a straight line is drawn? How much more a curve explains, and its p-value. Where the
+# errors are uneven the usual test finds curves that are not there, because whoever is far out decides the curve and is
+# guessed worst. `wary` asks for the larger of the usual p-value and that with HC3 errors.
+room_for_curve <- function(x, y, others = 0L) length(unique(x)) >= 5L && length(unique(y)) >= 3L && length(x) >= 20L + others
+bend_of <- function(x, y, Z = NULL, wary = FALSE) {
+  if (!room_for_curve(x, y, NCOL(Z))) return(c(more = 0, p = 1))
+  x <- as.vector(scale(x))
+  D <- qr(cbind(1, Z, x))
+  line <- qr.resid(D, y)
+  curve <- qr.resid(D, x^2)
+  if (sum(curve^2) < 1e-8 * length(x) || is_constant(line)) return(c(more = 0, p = 1))
+  bent <- sum(curve * line)^2 / sum(curve^2)
+  df <- length(x) - D$rank - 1L
+  left <- max(sum(line^2) - bent, 0)
+  p <- pf(bent / (left / df), 1, df, lower.tail = FALSE)
+  if (wary && p < SURE_OF_IT) {
+    rest <- line - curve * sum(curve * line) / sum(curve^2)
+    free <- pmax(1 - rowSums(qr.Q(D)[, seq_len(D$rank), drop = FALSE]^2) - curve^2 / sum(curve^2), 1e-8)
+    robust <- sum(curve * line) / sqrt(sum((curve * rest / free)^2))
+    p <- max(p, 2 * pt(-abs(robust), df))
+  }
+  c(more = bent / sum((y - mean(y))^2), p = p)
+}
+BENDS_ENOUGH <- 0.05
+is_bent <- function(bend, tests = 1L) bend[["p"]] < SURE_OF_IT / tests && bend[["more"]] >= BENDS_ENOUGH
+
+# One person far out can look like a curve of everybody, so it also has to be there without the one who stands where it
+# bends most.
+end_of_curve <- function(X, i) which.max(abs(qr.resid(qr(cbind(1, X)), X[, i]^2)))
+
+# Four answers or fewer say little of a curve.
+can_bend <- function(X) which(is_amount(X) & apply(X, 2L, function(x) length(unique(x)) > 4L))
+
+warn_about_bends <- function(X, y, say = function(v) note("bent_relation", v), tests = NULL) {
+  if (length(can_bend(X)) == 0L || length(unique(y)) < 3L) return(NA)
+  n <- length(y)
+  # As many people as `bend_of` asks for.
+  enough <- 19L + ncol(X)
+  if (n < enough) return(FALSE)
+  far <- far_in(X)
+  X <- scale(X)
+  quantity <- which(is_amount(X))
+  if (is.null(tests)) tests <- length(quantity)
+  bent <- function(i, rows, wary) is_bent(bend_of(X[rows, i], y[rows], X[rows, -i, drop = FALSE], wary), tests)
+  line <- qr(cbind(1, X))
+  chance <- chance_beside(qr.resid(line, y), pmax(1 - rowSums(qr.Q(line)^2), 1e-8), n - line$rank)
+  ran <- TRUE
+  for (i in quantity) if (bent(i, seq_len(n), FALSE)) {
+    end <- end_of_curve(X, i)
+    alone <- far[[end]] || isTRUE(n * chance[[end]] < SURE_OF_IT)
+    if (alone && n == enough) ran <- FALSE else if (bent(i, if (alone) -end else seq_len(n), TRUE)) say(colnames(X)[[i]])
+  }
+  ran
+}
+
+# One person can decide a number alone. Two things together say so. The person is far from the others: their values, or
+# their result, would hardly come up in a file of this size (a chance below .01, counted over everybody). And without
+# them a coefficient moves by a whole error of the others (DFBETAS; Belsley, Kuh and Welsch, 1980) and that matters: the
+# answer turns, a clear relationship changes by a third of its size, or it moves by two errors. In a small file somebody
+# always moves a number that much, so the second alone would warn of the size of the file and not of a person.
+ONE_ERROR <- 1
+TWO_ERRORS <- 2
+OTHER_SIZE <- 1 / 3
+# Who is left out in earnest: the three who weigh most by the quick guess, if it comes to half an error.
+MOST_TRIED <- 3L
+WORTH_TRYING <- 0.5
+# The factors in which one of these people is the only one of their group. The columns of a factor are the same for
+# everybody in a group.
+alone_in_group <- function(X, people) {
+  of <- factor_of(X)
+  groups <- unique(of[grepl("=", colnames(X), fixed = TRUE) & !grepl("|", colnames(X), fixed = TRUE)])
+  groups[vapply(groups, function(v) {
+    own <- t(X[, of == v, drop = FALSE])
+    any(vapply(people, function(i) sum(colSums(own != own[, i]) == 0) == 1L, NA))
+  }, NA)]
+}
+
+# From what weighs most to what weighs least. A number gets one of them.
+ONE_PERSON <- c("one_person_holds", "one_person_turns", "one_person_pulls")
+heaviest_first <- function(say) {
+  found <- integer()
+  list(
+    add = function(code, v) found[[v]] <<- min(match(code, ONE_PERSON), if (v %in% names(found)) found[[v]]),
+    say = function() for (v in names(found)) say(ONE_PERSON[[found[[v]]]], v))
+}
+
+# `moves` has a row for each person and a column for each coefficient: about how many errors it moves without them. Whoever
+# may matter is then left out in earnest: `again(i)` gives b, se and p of the others, and the chance that they leave to
+# this person's result, or NULL when they have no answer. Where they need other errors than `now` has, it brings `now` too.
+# A factor with several numbers has a column of them. `answer(i, keep)` says whether the others have one with these columns
+# alone. The notes name the factor and never its group, which would be an answer of this person.
+warn_about_one_person <- function(X, now, moves, again, say = note, answer = NULL) {
+  of <- function(x, v) if (is.matrix(x)) x[, v] else x[[v]]
+  names <- colnames(X)
+  n <- nrow(X)
+  q <- qr(cbind(1, scale(X)))
+  if (q$rank < ncol(X) + 1L) return(FALSE)
+  own <- rowSums(qr.Q(q)^2)
+  far <- far_in(X)
+  told <- heaviest_first(say)
+  # Without some people there is no number for a column at all: whoever is alone in a group, the only one who has some
+  # amount, and one of two in a group that gets a line of its own.
+  gone <- character()
+  needed <- which(own > 1 - 1e-8)
+  for (i in needed) gone <- c(gone, names[abs(qr.coef(q, as.numeric(seq_len(n) == i))[-1L]) > 1e-6])
+  groups <- alone_in_group(X, needed)
+  for (v in groups) say("one_person_group", v)
+  for (v in setdiff(without_groups(gone), groups)) told$add("one_person_holds", v)
+  moves[needed, ] <- NA
+  # The factor without which the others do have an answer, beginning with the one that this person moves most.
+  reason <- function(i) {
+    of <- unique(without_groups(names[order(-abs(moves[i, ]))]))
+    for (v in of) if (length(of) == 1L || isTRUE(answer(i, without_groups(names) != v))) return(v)
+    of[[1L]]
+  }
+  left <- reasons <- list()
+  for (v in setdiff(names, gone)) {
+    size <- abs(moves[, v])
+    tried <- head(order(-size), MOST_TRIED)
+    for (i in tried[which(size[tried] >= WORTH_TRYING)]) {
+      key <- as.character(i)
+      if (is.null(left[[key]])) left[[key]] <- list(again(i))
+      others <- left[[key]][[1L]]
+      # Only this person stands between the model and a complete separation, wherever they stand.
+      if (is.null(others)) {
+        if (is.null(reasons[[key]])) reasons[[key]] <- reason(i)
+        told$add("one_person_holds", reasons[[key]])
+        next
+      }
+      if (!far[[i]] && !isTRUE(n * others$chance < SURE_OF_IT)) next
+      all <- if (is.null(others$now)) now else others$now
+      by <- abs(of(all$b, v) - of(others$b, v))
+      moved <- by / of(others$se, v)
+      clear <- list(all = of(all$p, v) < 0.05, others = of(others$p, v) < 0.05)
+      other_way <- clear$all != clear$others | (clear$all & sign(of(all$b, v)) != sign(of(others$b, v)))
+      other_size <- clear$others & by >= OTHER_SIZE * abs(of(others$b, v))
+      if (any(moved >= ONE_ERROR & other_way, na.rm = TRUE)) told$add("one_person_turns", without_groups(v))
+      else if (any(moved >= TWO_ERRORS | (moved >= ONE_ERROR & other_size), na.rm = TRUE)) told$add("one_person_pulls", without_groups(v))
+    }
+  }
+  told$say()
+  TRUE
+}
+
+# The same for a line through a quantity, where what one person moves is known exactly.
+warn_about_pull <- function(X, y, say = note) {
+  n <- length(y)
+  k <- ncol(X)
+  if (n < k + 5L) return(FALSE)
+  robust <- !is.null(opts$errors)
+  fit <- function(rows) {
+    D <- cbind(1, X[rows, , drop = FALSE])
+    q <- qr(D)
+    if (q$rank < k + 1L) return(NULL)
+    e <- qr.resid(q, y[rows])
+    free <- 1 - rowSums(qr.Q(q)^2)
+    inverse <- chol2inv(qr.R(q))
+    df <- length(rows) - k - 1L
+    b <- qr.coef(q, y[rows])
+    tests <- function(se) lapply(list(b = b, se = se, p = 2 * pt(-abs(b / se), df)), function(x) setNames(x[-1L], colnames(X)))
+    usual <- sqrt(diag(inverse) * sum(e^2) / df)
+    # Without this person somebody else can be alone in a group, and then there are no such errors.
+    hc3 <- if (robust && all(free > 1e-8)) sqrt(rowSums((inverse %*% t(D * (e / free)))^2))
+    c(tests(if (is.null(hc3)) usual else hc3), list(usual = tests(usual), same = robust == !is.null(hc3), D = D, e = e, free = free, inverse = inverse, df = df))
+  }
+  all <- fit(seq_len(n))
+  if (is.null(all) || !all$same) return(FALSE)
+  can <- all$free > 1e-8
+  free <- ifelse(can, all$free, NA_real_)
+  rows <- all$D %*% all$inverse
+  # The spread and the errors of the others, without a new regression for each person (as in the check-up).
+  spread <- pmax(sum(all$e^2) - all$e^2 / free, 0) / (all$df - 1L)
+  grown <- sweep(rows^2 / free, 2L, diag(all$inverse), "+")
+  moves <- (rows * (all$e / free) / sqrt(grown * spread))[, -1L, drop = FALSE]
+  colnames(moves) <- colnames(X)
+  chance <- chance_beside(all$e, free, all$df)
+  again <- function(i) {
+    others <- fit(seq_len(n)[-i])
+    if (is.null(others)) return(list(b = all$b * NA, se = all$se, p = all$p, chance = 1))
+    if (!others$same) others$now <- all$usual
+    # HC3 errors of two or three people can come out near zero by chance.
+    others$se <- pmax(others$se, others$usual$se)
+    c(others, chance = chance[[i]])
+  }
+  warn_about_one_person(X, all, moves, again, say)
+}
+
+# Does a relationship bend in a model that is found by its likelihood? `highest(X, rows)` gives the likelihood at its top
+# for these columns and people, and `answers` is how many numbers a column gets there.
+warn_about_curves <- function(X, highest, answers = 1L) {
+  quantity <- can_bend(X)
+  if (length(quantity) == 0L) return(NA)
+  everybody <- seq_len(nrow(X))
+  if (nrow(X) < 20L + ncol(X)) return(FALSE)
+  far <- far_in(X)
+  X <- scale(X)
+  ran <- TRUE
+  straight <- highest(X, everybody)
+  bent <- function(i, rows) {
+    line <- X[rows, , drop = FALSE]
+    wide <- cbind(line, bend = line[, i]^2)
+    # With few different values, or without the one person at the end, nothing may be left that could bend.
+    if (any(apply(wide, 2L, is_constant)) || qr(scale(wide))$rank < ncol(wide)) return(FALSE)
+    values <- list(if (length(rows) == nrow(X)) straight else highest(line, rows), highest(wide, rows))
+    if (any(vapply(values, is.null, NA))) return(NA)
+    gain <- max(0, 2 * (values[[2L]] - values[[1L]]))
+    is_bent(c(more = 1 - exp(-gain / nrow(wide)), p = pchisq(gain, answers, lower.tail = FALSE)), length(quantity))
+  }
+  for (i in quantity) {
+    all <- bent(i, everybody)
+    end <- end_of_curve(X, i)
+    others <- if (isTRUE(all)) bent(i, everybody[-end])
+    # Without that person an answer can be gone, and with it the model. Then it counts unless they are far out.
+    if (is.na(all) || (isTRUE(all) && is.na(others) && far[[end]])) ran <- FALSE
+    else if (all && !isFALSE(others)) note("bent_relation", colnames(X)[[i]])
+  }
+  ran
+}
+
+# A check may never take the result away: where one stops, nothing was looked at.
+attempt <- function(check) tryCatch(check, error = function(e) FALSE)
+
+# What was looked at and what could not be. A result that warns of nothing should not look like one that passed.
+looked_at <- function(spread = NA, bends = NA, person = NA) {
+  found <- c(spread = attempt(spread), bends = attempt(bends), person = attempt(person))
+  for (what in names(found)) if (!is.na(found[[what]])) note(if (found[[what]]) "looked_at" else "not_looked_at", what)
+}
+
+# All three for one regression.
+check_line <- function(X, y) {
+  looked_at(spread = warn_about_spread(X, y), bends = warn_about_bends(X, y), person = warn_about_pull(X, y))
 }
 
 # Two factors that say nearly the same can look like a complete separation: their coefficients grow
@@ -469,11 +888,12 @@ each_factor <- function(table, X, y, b, V, df) {
 regression <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
-  data <- complete_rows(data[c(yv, xs)])
+  given <- data[[yv]]
+  data <- complete_or_means(data[c(yv, xs)], opts$categorical)
   if (nrow(data) < 3L) fail("too_few_rows")
   if (is_constant(data[[yv]])) fail("constant_column", yv)
   y <- data[[yv]]
-  if (length(unique(y)) == 2L) note("two_answers_only", yv)
+  if (length(unique(as_answered(y, given))) == 2L) note("two_answers_only", yv)
   X <- list()
   for (v in xs) {
     x <- data[[v]]
@@ -501,7 +921,7 @@ regression <- function(data) {
   sm <- suppressWarnings(summary(fit))
   estimates <- sm$coefficients
   V <- vcov(fit)
-  ci <- confint(fit)
+  ci <- confint(fit, level = LEVEL)
   if (!is.null(opts$errors)) {
     # HC3: each residual is divided by one minus its leverage before the usual sandwich.
     # Leverage of one means that a single row fixes a coefficient, so its error is unknown.
@@ -515,7 +935,7 @@ regression <- function(data) {
     estimates[, 2L] <- se
     estimates[, 3L] <- estimates[, 1L] / se
     estimates[, 4L] <- 2 * pt(abs(estimates[, 3L]), n - p - 1L, lower.tail = FALSE)
-    ci <- estimates[, 1L] + outer(se * qt(0.975, n - p - 1L), c(-1, 1))
+    ci <- estimates[, 1L] + outer(se * qt(ENDS[[2L]], n - p - 1L), c(-1, 1))
   }
   put("model", "model", r = sqrt(sm$r.squared), r2 = sm$r.squared, adj_r2 = sm$adj.r.squared, see = sm$sigma, n = n)
   ss_total <- sum((y - mean(y))^2)
@@ -546,6 +966,7 @@ regression <- function(data) {
   each_factor("factor_shares", X, y, estimates[-1L, 1L], V[-1L, -1L, drop = FALSE], n - p - 1L)
   warn_about_exact(sm$r.squared, yv)
   warn_about_overlap(X)
+  check_line(X, y)
   if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
@@ -601,7 +1022,7 @@ reliability <- function(data) {
   alpha <- alpha_of(X)
   n <- nrow(X)
   # Feldt's interval.
-  ci <- 1 - (1 - alpha) * qf(c(0.975, 0.025), n - 1, (n - 1) * (k - 1))
+  ci <- 1 - (1 - alpha) * qf(rev(ENDS), n - 1, (n - 1) * (k - 1))
   put("reliability", "scale", alpha = alpha, ci_low = ci[[1L]], ci_high = ci[[2L]], alpha_std = k * mean_r / (1 + (k - 1) * mean_r), items = k)
   for (i in seq_len(k)) {
     rest <- rowSums(X[, -i, drop = FALSE])
@@ -625,11 +1046,11 @@ item_table <- function(data) {
   ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
   # Averages that are equal on paper must share a rank and a level.
   on_paper <- function(x) signif(x, 12L)
-  # Bands of equal width, a convention for scales of 3 and 5 options: 1 to 1.80, up to 2.60 ... The
-  # person can ask for 3 or 5 levels on any scale, or for none.
+  # Bands of equal width, one for each option of a scale of 3 to 7: with five, 1 to 1.80, up to 2.60 ...
+  # The person can ask for 3, 5 or 7 levels on any scale, or for none.
   level_of <- function(m, lo, hi) {
     k <- if (is.null(opts$levels)) hi - lo + 1 else as.numeric(opts$levels)
-    if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
+    if (!k %in% 3:7) return(rep(NA_real_, length(m)))
     edges <- on_paper(lo + seq_len(k - 1) * (hi - lo) / k)
     vapply(on_paper(m), function(v) 1 + sum(v > edges), 0)
   }
@@ -689,10 +1110,23 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
   "small_known", "tiny_outcome", "small_outcome", "few_shared_cases", "few_twice", "few_places", "people_per_factor", "theory_small_groups",
   "few_in_answer", "small_choice")
 # Analyses that use distances between values, so that one far value can decide them.
-USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem",
+USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
-  "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "blocks", "partial", "known_number",
-  "many_answers", "counts", "waiting", "weighted", "clusters", "must_have")
+  "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "blocks", "partial", "known_number",
+  "many_answers", "counts", "waiting", "weighted", "who_missing", "clusters", "must_have", "method_bias")
+# The one value that is further from the next one than three times the width of all the others.
+FAR_ALONE <- 3
+alone_of <- function(x) {
+  values <- sort(unique(x))
+  k <- length(values)
+  if (length(x) < 20L || k < 3L) return(NULL)
+  steps <- diff(values)
+  above <- steps[[k - 1L]] > FAR_ALONE * (values[[k - 1L]] - values[[1L]])
+  below <- steps[[1L]] > FAR_ALONE * (values[[k]] - values[[2L]])
+  end <- if (above) values[[k]] else if (below) values[[1L]] else return(NULL)
+  # Many people with the same far answer are no typing mistake.
+  if (sum(x == end) <= max(1, 0.02 * length(x))) end
+}
 about_the_people <- function(data) {
   written <- do.call(rbind, out)
   said <- function(code) written[written[, 1L] == "_note" & written[, 2L] == code, 4L]
@@ -707,6 +1141,14 @@ about_the_people <- function(data) {
   }
   if (mode %in% USES_DISTANCES && !any(c("spearman", "kendall") == opts$method)) for (v in names(data)) {
     x <- data[[v]][!is.na(data[[v]])]
+    if (!v %in% c(opts$group, opts$second, opts$categorical)) {
+      # Where most answers are equal the middle half has no width. Then 44 for 4 shows by its distance to all the others.
+      far <- alone_of(x)
+      if (!is.null(far)) {
+        note("far_value", paste(v, level_ref(v, far), sep = "|"))
+        next
+      }
+    }
     if (length(unique(x)) < 5L) next
     box <- quantile(x, c(0.25, 0.75), type = 6, names = FALSE)
     beyond <- pmax(box[[1L]] - x, x - box[[2L]])
@@ -714,15 +1156,19 @@ about_the_people <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
+if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation")) for (part in c("estimates.R", "answers.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
-if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
+if (mode == "profiles") for (part in c("share.R", "profiles.R")) source(part, encoding = "UTF-8")
 if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
-if (mode == "pls") for (part in c("pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R")) source(part, encoding = "UTF-8")
-if (mode == "sem") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
+if (mode == "pls") for (part in c("share.R", "pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
+if (mode == "sem") for (part in c("share.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
+if (mode == "sem_ordered") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")
+if (mode == "method_bias") for (part in c("factors.R", "method_bias.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
 if (mode == "cause_map") source("cause_map.R", encoding = "UTF-8")
 source("tests.R", encoding = "UTF-8")
@@ -733,14 +1179,16 @@ if (mode == "shake") source("shake.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
 if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
 if (mode %in% c("find_factors", "reliability", "steadiness")) source("factors.R", encoding = "UTF-8")
+if (mode %in% c("raters", "steadiness")) source("models.R", encoding = "UTF-8")
 if (mode %in% c("raters", "outcomes")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, encoding = "UTF-8")
-if (mode == "mixed_design") for (part in c("models.R", "factorial.R", "mixed_design.R")) source(part, encoding = "UTF-8")
+if (mode %in% c("mixed_design", "manova")) for (part in c("models.R", "factorial.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
 if (mode %in% c("blocks", "partial")) for (part in c("models.R", "blocks.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding = "UTF-8")
 later <- c("many_answers", "counts", "waiting")
 if (mode %in% later) for (part in c("models.R", "estimates.R", paste0(sub("many_", "", mode), ".R"))) source(part, encoding = "UTF-8")
 if (mode == "weighted") source("weighted.R", encoding = "UTF-8")
+if (mode == "who_missing") for (part in c("models.R", "logistic.R", "who_missing.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("test_items", "preferences", "answer_map", "trend_change", "clusters")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "published_studies") source("studies.R", encoding = "UTF-8")
 if (mode %in% c("must_have", "recipes", "choices")) source(paste0(mode, ".R"), encoding = "UTF-8")
@@ -763,6 +1211,7 @@ switch(mode,
   moderation = moderation(data),
   pls = pls(data),
   sem = sem(data),
+  sem_ordered = sem_ordered(data),
   theories = theories(data),
   cause_map = cause_map(data),
   ask = ask(data),
@@ -773,6 +1222,7 @@ switch(mode,
   profiles = profiles(data),
   readers = readers(data),
   fairness = fairness(data),
+  method_bias = method_bias(data),
   agreement = agreement(data),
   importance = importance(data),
   turning = turning(data),
@@ -788,6 +1238,7 @@ switch(mode,
   outcomes = outcomes(data),
   steadiness = steadiness(data),
   mixed_design = mixed_design(data),
+  manova = manova(data),
   blocks = blocks(data),
   partial = partial(data),
   known_number = known_number(data),
@@ -796,6 +1247,7 @@ switch(mode,
   counts = counts(data),
   waiting = waiting(data),
   weighted = weighted(data),
+  who_missing = who_missing(data),
   test_items = test_items(data),
   preferences = preferences(data),
   answer_map = answer_map(data),

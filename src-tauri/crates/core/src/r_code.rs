@@ -5,12 +5,12 @@
 //! numbers itself. Common analyses have a script written to be read (`resources/r_code`); the others,
 //! and a readable script that misses a number, carry the app's own functions.
 
+use crate::analysis_run::{run_for_file, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT};
 use crate::data_analysis::{
-    axis, is_left_out, is_reversed, is_total, run_analysis, run_for_file, script_args,
-    AnalysisKind, DataAnalysisRequest, DataAnalysisResult, WorkDir, PARTS, RUN_PREFIX, SCRIPT,
-    SEM_TIME_LIMIT,
+    axis, is_left_out, is_reversed, is_total, run_analysis, script_args, AnalysisKind,
+    DataAnalysisRequest, DataAnalysisResult, PARTS, SCRIPT,
 };
-use crate::dataset::{ColumnKind, Dataset};
+use crate::dataset::{ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::mend::{codes_of, Mend};
 use crate::output_file::replace;
@@ -55,6 +55,7 @@ templates!(
     "signed.part",
     "counts.part",
     "models.part",
+    "fill_means.part",
 );
 /// The data in the script until it is saved under a name of its own.
 const DATA_NAME: &str = "data.csv";
@@ -111,12 +112,14 @@ pub struct Packed {
     pub data_sha256: String,
     /// Columns of free writing, such as names, whose words stand in the script itself.
     pub written: Vec<String>,
+    /// All columns, with one person in each row, as this result had them.
+    pub columns: Vec<ColumnSummary>,
 }
 
 /// Tables where a row tells what one row of the file holds. Their numbers stay out of a pack without
 /// answers. `src/views/evidencePack.ts` has the same list for the tables of the pack, and a test
 /// compares the two.
-pub const ROW_TABLES: [&str; 9] = [
+pub const ROW_TABLES: [&str; 10] = [
     "growth_up",
     "growth_down",
     "pulling_people",
@@ -126,7 +129,11 @@ pub const ROW_TABLES: [&str; 9] = [
     "must_steps",
     "must_cells",
     "waiting_curve",
+    "group_dots",
 ];
+
+/// How many people of a group gave each value. It is only drawn on the screen, so no script has it, with or without answers.
+pub const DOTS: &str = "group_dots";
 
 pub fn template(name: &str) -> Option<&'static str> {
     TEMPLATES
@@ -174,6 +181,7 @@ pub fn scripts(
             data: answers.then(|| writer.csv.clone()),
             data_sha256: sha256_bytes(writer.csv.as_bytes()),
             written: writer.written_in(&code),
+            columns: writer.people.summary.columns.clone(),
         });
         Ok::<_, CoreError>(RCode {
             pack,
@@ -224,7 +232,7 @@ impl RCode {
         if self.same < self.numbers || self.numbers == 0 {
             return Err(CoreError::data("code_differs", ""));
         }
-        let failed = |e: std::io::Error| CoreError::data("code_save_failed", e.to_string());
+        let failed = |e: std::io::Error| CoreError::not_saved("code_save_failed", e);
         let stem = dest
             .file_stem()
             .map_or("analysis".into(), |s| s.to_string_lossy().into_owned());
@@ -610,6 +618,31 @@ impl<'a> Writer<'a> {
             }
             let key = &m.column;
             out += &format!("data${key}[data${key} %in% {}] <- NA\n", number(m.value));
+        }
+        // The file still needs a column, so that its rows can be counted.
+        if needed.is_empty() {
+            used.insert(0);
+            out += &format!(
+                "data$row <- seq_len(nrow(data))  # {}\n",
+                self.tr("عدد الأشخاص وحده", "The number of people alone")
+            );
+        }
+        if let Some((column, at)) = crate::more::moments(self.data, self.request)? {
+            let about = &self.data.summary.columns[column];
+            let last = self.data.columns[column].labels.len();
+            let seconds = (1..=last).map(|code| {
+                let of_code = at.get(&(code as f64).to_bits());
+                of_code.map_or("NA".to_string(), i64::to_string)
+            });
+            out += &format!(
+                "# {}\ndata${key} <- {}[data${key}]\n",
+                self.tr(
+                    "لحظة كل تاريخ مكتوب، بالثواني منذ 1970",
+                    "The moment of each written date, in seconds since 1970"
+                ),
+                vector(seconds),
+                key = about.key
+            );
         }
         Ok(self.mended(used) + &out)
     }
@@ -1016,7 +1049,15 @@ impl<'a> Writer<'a> {
             "regression" => (
                 self.single("outcome", &outcome, false)?
                     + &self.table("predictors", self.option("predictors"), None)?
-                    + &flag("robust", !self.option("errors").is_empty()),
+                    + &flag("robust", !self.option("errors").is_empty())
+                    + &if self.option("fill_means").is_empty() {
+                        String::new()
+                    } else {
+                        self.expand(
+                            template("fill_means.part").unwrap_or_default(),
+                            &mut BTreeSet::new(),
+                        )?
+                    },
                 "regression.R",
             ),
             "reliability" => (
@@ -1031,6 +1072,8 @@ impl<'a> Writer<'a> {
                     ),
                 "item_table.R",
             ),
+            // Where a moderator changes the routes, the script carries the functions of the app.
+            "mediation" if !self.option("moderator").is_empty() => return Ok(None),
             "mediation" | "moderation" => {
                 let mediation = self.mode == "mediation";
                 let focal = &self.option("focal")[0];
@@ -1057,6 +1100,11 @@ impl<'a> Writer<'a> {
                         "samples_wanted <- {}\n",
                         (self.option("samples").first()).map_or("5000", String::as_str)
                     );
+                    columns += &format!(
+                        "start <- {}\n",
+                        (self.option("seed").first()).map_or("20251225", String::as_str)
+                    );
+                    columns += &flag("corrected", !self.option("corrected").is_empty());
                 } else {
                     columns += &flag("around_mean", !self.option("around_mean").is_empty());
                 }
@@ -1066,11 +1114,42 @@ impl<'a> Writer<'a> {
             _ => return Ok(None),
         };
         let heading = self.tr("أعمدة هذا التحليل", "The columns of this analysis");
-        let analysis = self.expand(template(name).unwrap_or_default(), &mut BTreeSet::new())?;
+        let mut given = BTreeSet::from(["SIDES", "ENDS", "LEVEL"].map(String::from));
+        let analysis = self.expand(template(name).unwrap_or_default(), &mut given)?;
+        let certainty = self.certainty(&words(&analysis));
         Ok(Some(format!(
-            "# {heading}\n{columns}\n{}\n{analysis}",
+            "# {heading}\n{columns}{certainty}\n{}\n{analysis}",
             self.section(self.tr("التحليل", "The analysis"))
         )))
+    }
+
+    /// How sure the intervals are and to how many sides the tests look, as far as the script asks for it.
+    fn certainty(&self, used: &[&str]) -> String {
+        let one = !self.option("one_sided").is_empty();
+        let level = self.option("ci_level").first().map(String::as_str);
+        let (ends, share) = match (level, one) {
+            (Some("0.9"), false) => ("0.05, 0.95", "0.9"),
+            (Some("0.9"), true) => ("0.1, 0.9", "0.8"),
+            (Some(_), false) => ("0.005, 0.995", "0.99"),
+            (Some(_), true) => ("0.01, 0.99", "0.98"),
+            (None, false) => ("0.025, 0.975", "0.95"),
+            (None, true) => ("0.05, 0.95", "0.9"),
+        };
+        let mut out = String::new();
+        if used.contains(&"SIDES") {
+            let what = self.tr(
+                "الاختبار من طرفين (2) أو من طرف واحد (1)",
+                "Tests to both sides (2) or to one side (1)",
+            );
+            out += &format!("# {what}\nSIDES <- {}\n", if one { 1 } else { 2 });
+        }
+        let intervals = self.tr("مستوى فترات الثقة", "How sure the intervals are");
+        for (name, value) in [("ENDS", format!("c({ends})")), ("LEVEL", share.to_string())] {
+            if used.contains(&name) {
+                out += &format!("# {intervals}\n{name} <- {value}\n");
+            }
+        }
+        out
     }
 
     /// The axes of an item table: their items as they enter the score, and the score.
@@ -1211,7 +1290,7 @@ impl<'a> Writer<'a> {
         let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
         let private = self.ask.answers == Some(false);
         for table in &self.result.tables {
-            if private && ROW_TABLES.contains(&table.id.as_str()) {
+            if table.id == DOTS || private && ROW_TABLES.contains(&table.id.as_str()) {
                 continue;
             }
             let id = if table.subject.is_some() {

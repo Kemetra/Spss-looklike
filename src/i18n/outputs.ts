@@ -1,4 +1,5 @@
 import { spssFileError } from "./spssFiles";
+import { unknownError } from "./unknownError";
 
 /** Texts of the Output page. */
 const en = {
@@ -51,6 +52,7 @@ const en = {
   exportTitle: "Save the results",
   errors: {
     save_failed: "The file could not be saved here. If it is open in another program, close it and try again. If not, choose another folder, such as Documents.",
+    save_over_source: "This is your data file, and the app never changes it. Choose another name.",
     output_unreadable: "This is not an output file of this app, or it is damaged.",
     output_newer: "This file was saved by a newer version of the app. Update the app to open it.",
     output_too_large: "The list is larger than 100 MB, so it was not saved. Delete entries with many plots and try again.",
@@ -59,12 +61,11 @@ const en = {
     file_not_found: "The file was not found.",
     file_too_large: "The file is larger than 100 MB.",
   } as Record<string, string>,
-  unknownError: "Something went wrong:",
   effects: {
     open: "All the effects in one picture",
     title: "All the effects in one picture",
     close: "Close",
-    hint: "Each line is a saved result with its 95% interval. The dashed line means no effect. A hollow mark: the interval includes no effect.",
+    hint: "Each line is a saved result with its 95% interval; a result with another level says it beside its name. The dashed line means no effect. A hollow mark: not enough evidence of an effect.",
     caution: "Each kind of effect size has its own drawing, because their numbers do not mean the same thing. With many results, some can look clear by chance alone.",
     none: "None of the saved results has an effect size with an interval yet. Compare groups or calculate correlations, and they appear here.",
     without: "Not in the picture, because these have no effect size with an interval:",
@@ -121,6 +122,7 @@ const ar: typeof en = {
   exportTitle: "احفظ النتائج",
   errors: {
     save_failed: "تعذر حفظ الملف هنا. إذا كان مفتوحًا في برنامج آخر فأغلقه ثم حاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
+    save_over_source: "هذا ملف بياناتك، والبرنامج لا يغيّره أبدًا. اختر اسمًا آخر.",
     output_unreadable: "هذا ليس ملف مخرجات من هذا البرنامج، أو أنه تالف.",
     output_newer: "هذا الملف محفوظ بإصدار أحدث من البرنامج. حدّث البرنامج لتفتحه.",
     output_too_large: "حجم القائمة أكبر من 100 ميجابايت، فلم تُحفظ. احذف منها ما فيه رسوم كثيرة ثم حاول مرة أخرى.",
@@ -129,12 +131,11 @@ const ar: typeof en = {
     file_not_found: "الملف غير موجود.",
     file_too_large: "حجم الملف أكبر من 100 ميجابايت.",
   },
-  unknownError: "حدث خطأ:",
   effects: {
     open: "كل النتائج في صورة واحدة",
     title: "كل النتائج في صورة واحدة",
     close: "إغلاق",
-    hint: "كل خط هو نتيجة محفوظة مع فترة الثقة 95%. والخط المتقطع معناه عدم وجود أثر. والعلامة المفرغة: الفترة تشمل عدم وجود أثر.",
+    hint: "كل خط هو نتيجة محفوظة مع فترة الثقة 95%، وإذا كان للنتيجة مستوى آخر فهو مكتوب بجانب اسمها. والخط المتقطع معناه عدم وجود أثر. والعلامة المفرغة: لا توجد أدلة كافية على وجود أثر.",
     caution: "لكل نوع من أحجام الأثر رسم خاص به، لأن أرقامها ليس لها نفس المعنى. ومع كثرة النتائج قد يبدو بعضها واضحًا بالصدفة وحدها.",
     none: "لا توجد بعد نتيجة محفوظة لها حجم أثر مع فترة ثقة. قارن مجموعات أو احسب ارتباطات، وستظهر هنا.",
     without: "غير موجودة في الصورة، لأنها بلا حجم أثر مع فترة ثقة:",
@@ -147,5 +148,5 @@ export function explainOutputError(error: unknown, locale: "ar" | "en"): string 
   const raw = error instanceof Error ? error.message : String(error);
   const t = outputsText[locale];
   const [marker, code] = raw.split("|");
-  return (marker === "data_error" && (t.errors[code] ?? spssFileError(code, locale))) || `${t.unknownError} ${raw}`;
+  return (marker === "data_error" && (t.errors[code] ?? spssFileError(code, locale))) || unknownError(error, locale);
 }

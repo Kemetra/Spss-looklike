@@ -1,0 +1,50 @@
+name: All browser scripts
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/browser-nightly.yml"
+      - ".github/actions/**"
+      - ".github/requirements.txt"
+      - ".github/scripts/apt.sh"
+      - "e2e/run_all.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: browser ${{ matrix.part }} of 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # On a pull request that changes how they run, they show the result and do not stop it.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/app
+      - uses: ./.github/actions/pages
+
+      - name: Install what single scripts need beside the app, such as pdftotext
+        run: .github/scripts/apt.sh --no-install-recommends r-cran-psych r-cran-broom r-cran-foreign poppler-utils
+
+      - name: Go through the app
+        run: python e2e/run_all.py --part ${{ matrix.part }}/4 --keep "$RUNNER_TEMP/pages"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-pictures-${{ matrix.part }}
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: ignore
+          retention-days: 14

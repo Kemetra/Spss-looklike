@@ -1,3 +1,4 @@
+import { codebookText } from "../i18n/codebook";
 import { evidencePackText } from "../i18n/evidencePack";
 import { directionOn } from "../i18n/direction";
 import type { DataAnalysisResult, ReportTable } from "../types/dataAnalysis";
@@ -54,7 +55,7 @@ summary{cursor:pointer}
 const unique = (texts: string[]) => [...new Set(texts)];
 
 /** The page to start from: what the pack holds, how to check it, and what it does not hold. */
-export function packPage({ answers, results, hypotheses, changes, left }: PackFacts, locale: Locale): string {
+export function packPage({ answers, results, hypotheses, changes, codebooks, methods, assistant, plans, left }: PackFacts, locale: Locale): string {
   const { page: t, why } = evidencePackText[locale];
   const [own, said] = [nameIn(locale), sentenceIn(locale)];
   const comma = locale === "ar" ? "، " : ", ";
@@ -69,6 +70,12 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
   const people = (r: DataAnalysisResult) => unique((r.joined?.sources.map((s) => s.result) ?? [r]).map((x) => t.of(x.rowsUsed, x.rowsTotal))).join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
+  const hasPlans = plans.list.length > 0 || plans.old || plans.unread + plans.lost > 0;
+  /** Which columns say something else than in the version before, and what. */
+  const different = ({ different: all }: PackFacts["codebooks"][number]) =>
+    list(all.map((d) => `${own(d.name)}: ${plain(d.what.map((w) => codebookText[locale].different[w]).join(comma))}`));
+  const linked = (folders: string[]) => folders.map((n) => link(`#r${n}`, name({ n }))).join(comma);
+  const planned = ({ plan }: PackedResult) => (plan ? `${plain(plan.state)}${plan.plan === null ? "" : ` (${link(`#p${plan.plan}`, t.planN(plan.plan))})`}` : "");
   const parts = [
     `<h1>${plain(t.title)}</h1>`,
     p(t.lead),
@@ -82,16 +89,76 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
           [t.hypothesis, t.decision, t.restsOn],
           hypotheses.map((h) => [`<strong>${plain(h.name)}</strong><br>${own(h.text)}${h.note ? `<br><em>${plain(h.note)}</em>` : ""}`, plain(h.decision), h.found.length > 0 ? h.found.map(found).join("<br>") : plain(t.noResult)]),
         ),
+    ...(hasPlans
+      ? [
+          `<h2>${plain(t.plans)}</h2>`,
+          plans.list.length > 0 ? p(t.plansLead) + p(t.plansTime) : "",
+          plans.old ? p(t.planOld) : "",
+          plans.unread > 0 ? p(t.planUnread(plans.unread)) : "",
+          plans.lost > 0 ? p(t.planLost(plans.lost)) : "",
+          ...plans.list.map((x, i) =>
+            [
+              `<section id="p${i + 1}"><h3>${plain(t.planN(i + 1))}: ${said(t.approved(x.when))}</h3>`,
+              x.isSame ? "" : `<p class="note"><strong>${plain(t.planChanged)}</strong></p>`,
+              `<p>${said(x.who)} ${said(x.seen)}</p>`,
+              table(
+                [t.planned, t.hypothesis, t.came],
+                x.analyses.map((a) => [said(a.what), a.hypotheses ? own(a.hypotheses) : "", a.found.length > 0 ? a.found.map((f) => `${link(`#r${f.n}`, name(f))}${f.state && `: ${plain(f.state)}`}`).join("<br>") : plain(t.noCame)]),
+              ),
+              `<p>${plain(t.print)} <code>${plain(x.fingerprint)}</code></p>`,
+              x.file ? `<p>${plain(t.exact)} ${link(x.file, x.file)}</p>` : p(t.noExact),
+              "</section>",
+            ].join(""),
+          ),
+        ]
+      : []),
+    ...(methods
+      ? [
+          `<h2>${plain(t.methods)}</h2>`,
+          p(methods.list.length > 0 ? t.methodsLead : t.methodsNone),
+          methods.list.length > 0
+            ? table(
+                [t.method, t.came],
+                methods.list.map((m) => [plain(m.name), [`${plain(m.came)}${m.results.length > 0 ? `: ${linked(m.results)}` : ""}`, ...(m.others.length > 0 ? [`${plain(t.methodState.other)}: ${linked(m.others)}`] : []), ...(m.notNeeded ? [`<em>${plain(t.notNeeded)}</em>`] : [])].join("<br>")]),
+              )
+            : "",
+          methods.unnamed.length > 0 ? `<p>${plain(t.unnamed)} ${linked(methods.unnamed)}</p>` : "",
+          methods.unread.length > 0 ? `<p>${plain(t.unread)} ${linked(methods.unread)}</p>` : "",
+        ]
+      : []),
     changes.length > 0 ? `<h2>${plain(t.changes)}</h2>${list(changes.map((c) => `${own(c.day)}: ${c.sentences.map(said).join(" ")}`))}` : "",
+    `<h2>${plain(t.assistant)}</h2>`,
+    ...(assistant.plans.length + assistant.drafts.length + assistant.earlier > 0
+      ? [
+          p(t.assistantLead),
+          assistant.plans.length + assistant.drafts.length > 0
+            ? table(
+                [t.assistantPart, t.assistantDid],
+                [...assistant.plans.map((x) => [link(`#p${x.number}`, t.planN(x.number)), said(x.said)]), ...assistant.drafts.map((x) => [linked([x.result]), said(x.said)])],
+              )
+            : "",
+          assistant.earlier > 0 ? p(t.assistantEarlier(assistant.earlier)) : "",
+        ]
+      : assistant.unknown
+        ? []
+        : [p(t.assistantNone)]),
+    assistant.unknown ? p(t.assistantUnknown) : "",
+    p(t.assistantLimit),
+    codebooks.length > 0
+      ? `<h2>${plain(t.codebook)}</h2>${p(t.codebookLead)}${codebooks.length > 1 ? p(t.codebookSeveral) : ""}${list(codebooks.map((b) => `${link(b.file, b.version)}: ${b.results.map((n) => link(`#r${n}`, name({ n }))).join(comma)}${different(b)}`))}`
+      : "",
     `<h2>${plain(t.results)}</h2>`,
     table(
-      [t.result, t.about, t.people, t.numbers, t.files],
-      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(people(r.item.result)), numbers(r), files(r)]),
+      [t.result, t.about, t.people, t.numbers, ...(hasPlans ? [t.besidePlan] : []), t.files],
+      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(people(r.item.result)), numbers(r), ...(hasPlans ? [planned(r)] : []), files(r)]),
     ),
     ...results.map((r) =>
       [
         `<section id="r${r.n}"><h3>${plain(name(r))}: ${said(r.title)}</h3>`,
         "why" in r.code ? p(`${t.noCode}. ${why[r.code.why]}`) : "",
+        r.plan && r.plan.differences.length > 0 ? `<p><strong>${plain(t.besidePlan)}</strong>: ${plain(r.plan.state)}</p>${list(r.plan.differences.map(said))}` : "",
+        r.instead.length > 0 ? p(t.insteadOf(r.instead.join(comma))) : "",
+        r.codebook && codebooks.every((b) => b.version !== r.codebook) ? p(t.codebookOnly(r.codebook)) : r.codebookThen && r.codebook && r.codebookThen !== r.codebook ? p(t.codebookOther(r.codebookThen, r.codebook)) : "",
         r.cautions.length > 0 ? `<p><strong>${plain(t.cautions)}</strong></p>${list(r.cautions.map(said))}` : "",
         r.report.tables.length > 0 ? `<details><summary>${plain(t.tablesOf(r.report.tables.length))}</summary>${r.report.tables.map((x) => resultTable(x, locale)).join("")}</details>` : "",
         "</section>",
@@ -104,7 +171,7 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
     `<h2>${plain(t.left)}</h2>`,
     list(left.map(said)),
     `<h2>${plain(t.all)}</h2>`,
-    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : [])].map(words)),
+    list([t.fileIndex, t.fileStudy, t.fileTables, ...(checkedWith ? [t.fileCode] : []), t.fileSettings, ...(answers ? [t.fileData] : []), ...(plans.list.some((x) => x.file) ? [t.filePlans] : []), ...(codebooks.length > 0 ? [t.fileCodebook] : [])].map(words)),
   ];
   return `<!doctype html>
 <html lang="${locale}" dir="${DIR[locale]}">

@@ -6,7 +6,7 @@ use crate::models::{
 use crate::security::{is_executable_extension, sha256_bytes, validate_relative_safe_path};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -112,8 +112,8 @@ pub fn export_archive(
     }
 
     let ws_root = Path::new(&workspace.root_path);
-    let file = File::create(destination_zip)?;
-    let mut zip = ZipWriter::new(file);
+    // Whole in memory first, so that an older copy in the same place stays when this one cannot be written.
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     let local_paths = LocalPaths::new(workspace, runs);
@@ -127,7 +127,7 @@ pub fn export_archive(
     let mut files_sha = BTreeMap::new();
     let mut omissions = Vec::new();
     let mut add_bytes =
-        |zip_writer: &mut ZipWriter<File>, rel: &str, bytes: &[u8]| -> CoreResult<()> {
+        |zip_writer: &mut ZipWriter<Cursor<Vec<u8>>>, rel: &str, bytes: &[u8]| -> CoreResult<()> {
             zip_writer.start_file(rel, opts)?;
             zip_writer.write_all(bytes)?;
             files_sha.insert(rel.to_string(), sha256_bytes(bytes));
@@ -267,7 +267,8 @@ pub fn export_archive(
 
     zip.start_file("archive_manifest.json", opts)?;
     zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
-    zip.finish()?;
+    let bytes = zip.finish()?.into_inner();
+    crate::output_file::replace(destination_zip, &bytes)?;
 
     Ok(manifest)
 }
@@ -344,12 +345,26 @@ pub fn import_archive(zip_path: &Path, target_dir: &Path) -> CoreResult<ArchiveI
         ));
     }
 
+    // The sizes above are what the archive says of itself. This counts what really comes out.
+    let mut left = MAX_ARCHIVE_TOTAL_BYTES;
+    let mut unpacked = |entry: &mut dyn Read, name: &str| -> CoreResult<Vec<u8>> {
+        let limit_bytes = left.min(MAX_ARCHIVE_ENTRY_BYTES);
+        let mut bytes = Vec::new();
+        entry.take(limit_bytes + 1).read_to_end(&mut bytes)?;
+        left = left.saturating_sub(bytes.len() as u64);
+        match bytes.len() as u64 > limit_bytes {
+            true => Err(CoreError::FileTooLarge {
+                path: name.to_string(),
+                limit_bytes,
+            }),
+            false => Ok(bytes),
+        }
+    };
+
     // Read manifest first
     let manifest: ExportManifest = {
-        let mut mf = archive.by_name("archive_manifest.json")?;
-        let mut buf = String::new();
-        mf.read_to_string(&mut buf)?;
-        serde_json::from_str(&buf)?
+        let name = "archive_manifest.json";
+        serde_json::from_slice(&unpacked(&mut archive.by_name(name)?, name)?)?
     };
     if manifest.schema_version != "1.0" {
         return Err(CoreError::UnsupportedFormat(format!(
@@ -367,8 +382,7 @@ pub fn import_archive(zip_path: &Path, target_dir: &Path) -> CoreResult<ArchiveI
                 "Manifest-listed file missing from archive: '{rel}'"
             ))
         })?;
-        let mut bytes = Vec::new();
-        zf.read_to_end(&mut bytes)?;
+        let bytes = unpacked(&mut zf, rel)?;
         let actual = sha256_bytes(&bytes);
         if actual != *expected_sha {
             return Err(CoreError::ChecksumMismatch {

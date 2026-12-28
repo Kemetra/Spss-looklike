@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AiReply, AiStep } from "../types/ai";
 import type { ColumnOrigin, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_PREPARATION } from "./analysisChoices";
-import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, newStep, preparationOf, questionsOf, readForm, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
+import { NO_CHOICES, NO_PREPARATION } from "./analysisChoices";
+import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
 const words = { coded: "بالأرقام", reversed: "معكوسة" };
@@ -275,7 +275,30 @@ it("reads a direction only when the hypothesis states one", () => {
   expect(directionOf("يوجد أثر إيجابي للتدريب في خفض القلق", "regression")).toBeNull();
   expect(directionOf("يوجد أثر إيجابي للتدريب على الرضا", "regression")).toBe(1);
   expect(directionOf("يؤثر التدريب إيجابًا في الرضا", "regression")).toBe(1);
+  // People inside places: the same question as a regression.
+  expect(directionOf("يؤثر التدريب إيجابًا في الرضا", "nested")).toBe(1);
   expect(directionOf("There is a positive effect of training on the reduction of anxiety", "regression")).toBeNull();
   expect(directionOf("Positive thinking is related to satisfaction", "correlation")).toBeNull();
   expect(directionOf("Training has a positive effect on satisfaction", "regression")).toBe(1);
+});
+
+describe("an analysis after another one in the same form", () => {
+  const before = { outcome: "C1", group: "C2", second: "C7", focal: "C8", mediators: ["C9"], chosen: ["C3", "C4"] };
+
+  it("has only the columns of its own places", () => {
+    const keys = (kind: "correlation" | "compare_groups" | "regression" | "outcomes" | "association" | "mediation") => keysOf({ ...NO_CHOICES, ...before, kind });
+    expect(keys("correlation")).toEqual(["C3", "C4"]);
+    expect(keys("compare_groups")).toEqual(["C1", "C2"]);
+    expect(keys("association")).toEqual(["C1", "C2"]);
+    expect(keys("regression")).toEqual(["C1", "C3", "C4"]);
+    expect(keys("outcomes")).toEqual(["C2", "C3", "C4"]);
+    expect(keys("mediation")).toEqual(["C1", "C8", "C9"]);
+    // An analysis that no step can name keeps all, because nothing here knows its places.
+    expect(keysOf({ ...NO_CHOICES, ...before, kind: "nested" })).toEqual(["C1", "C2", "C3", "C4"]);
+  });
+
+  it("is the same analysis as one from an empty form", () => {
+    expect(sameChoices({ ...NO_CHOICES, ...before, kind: "correlation" }, { ...NO_CHOICES, kind: "correlation", chosen: ["C4", "C3"] })).toBe(true);
+    expect(sameChoices({ ...NO_CHOICES, ...before, kind: "correlation" }, { ...NO_CHOICES, kind: "correlation", chosen: ["C4", "C5"] })).toBe(false);
+  });
 });

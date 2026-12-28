@@ -21,10 +21,20 @@ export function savedTheme(): Theme {
 const systemDark = () => (typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 
 /** Colours the screen. What is saved stays as on white paper: it is drawn on a page of its own. */
+const listeners = new Set<() => void>();
+export function subscribeTheme(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** What the screen shows now, whatever was chosen to get there. */
+export const isDark = () => document.documentElement.dataset.theme === "dark";
+
 export function applyTheme(theme: Theme) {
   const dark = theme === "dark" || (theme === "system" && Boolean(systemDark()?.matches));
   if (dark) document.documentElement.dataset.theme = "dark";
   else delete document.documentElement.dataset.theme;
+  listeners.forEach((f) => f());
   // The bar with the name of the window belongs to Windows. Without it, only that bar keeps its colour.
   if (api.isTauri()) void Promise.resolve().then(() => getCurrentWindow().setTheme(theme === "system" ? null : theme)).catch(() => {});
 }

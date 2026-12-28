@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { foundAxesText } from "../i18n/foundAxes";
 import { questionnaireText } from "../i18n/questionnaire";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { Axis, DataAnalysisResult } from "../types/dataAnalysis";
 import { foundAxes, withFoundAxes } from "./foundAxes";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -13,7 +13,7 @@ import type { useDataAnalysis } from "./useDataAnalysis";
 export const FoundAxesPanel: React.FC<{ result: DataAnalysisResult; session: ReturnType<typeof useDataAnalysis> }> = ({ result, session }) => {
   const { locale } = useI18n();
   const t = foundAxesText[locale];
-  const { data, preparation, prepare, busy, fresh, change } = session;
+  const { data, preparation, prepareWith, busy, fresh, change } = session;
   const [names, setNames] = useState<Record<number, string>>({});
   const [out, setOut] = useState<Record<string, boolean>>({});
   const [made, setMade] = useState<{ name: string; items: string[] }[] | null>(null);
@@ -28,10 +28,14 @@ export const FoundAxesPanel: React.FC<{ result: DataAnalysisResult; session: Ret
   const twice = !made && new Set(all).size < all.length;
   const used = !made && chosen.some((c) => c.items.some((i) => preparation.axes.some((a) => a.items.includes(i.key))));
   const make = async () => {
-    const next = withFoundAxes(preparation, data, chosen, questionnaireText[locale].words);
-    const problem = await prepare(next);
+    let added: Axis[] = [];
+    const problem = await prepareWith((now) => {
+      const next = withFoundAxes(now, data, chosen, questionnaireText[locale].words);
+      added = next.axes.slice(now.axes.length);
+      return next;
+    });
     setError(problem);
-    if (problem === null) setMade(next.axes.slice(preparation.axes.length).map(({ name, items }) => ({ name, items })));
+    if (problem === null) setMade(added.map(({ name, items }) => ({ name, items })));
   };
   return (
     <section className="sheet stack" aria-label={t.title}>

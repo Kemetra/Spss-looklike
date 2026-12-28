@@ -3,7 +3,10 @@ import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 import type { Kind } from "./catalogue";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
+import { MODEL_DOUBTS } from "./modelChecks";
 import { asksForLimit } from "./sixReport";
+import { NEEDS, isWithheld } from "./studyDesign";
+import { missingGaps } from "./whoMissingReport";
 
 export type StepTab = "ask" | "checkup" | "shake" | "axes" | "without";
 export type StepPage = "chapter" | "prior" | "papers";
@@ -20,6 +23,7 @@ const GOALS: Partial<Record<StepId, StepGoal>> = {
   chapter: { page: "chapter" },
   prior: { page: "prior" },
   method: { page: "papers" },
+  sample: { page: "papers" },
   shake: { tab: "shake" },
   checkup: { tab: "checkup" },
   ask: { tab: "ask" },
@@ -28,6 +32,8 @@ const GOALS: Partial<Record<StepId, StepGoal>> = {
   reliability: { kind: "reliability" },
   together: { kind: "regression" },
   fairYes: { kind: "compare_groups" },
+  whatIf: { kind: "missing_answers" },
+  realShares: { kind: "weighted" },
 };
 
 interface Rule {
@@ -37,6 +43,8 @@ interface Rule {
   tests?: true;
   /** It is about the tool of the study, not about a hypothesis. */
   tool?: true;
+  /** It is about the people behind the numbers, not about a hypothesis. */
+  sample?: true;
 }
 
 /** The usual way on from each analysis. A new kind does not compile until it has a rule here.
@@ -47,6 +55,7 @@ export const RULES: Record<Kind, Rule> = {
   reliability: { steps: ["items"], tool: true },
   steadiness: { steps: ["halves"], tool: true },
   find_factors: { steps: ["axes", "reliability"], tool: true },
+  method_bias: { steps: ["reliability"], tool: true },
   fairness: { steps: ["fairYes", "fairNo"], tool: true },
   test_items: { steps: ["weak"], tool: true },
   answer_signs: { steps: ["without"], tool: true },
@@ -58,6 +67,7 @@ export const RULES: Record<Kind, Rule> = {
   known_number: { steps: ["known", "size"], tests: true },
   factorial: { steps: ["crossing", "size"], tests: true },
   outcomes: { steps: ["corrected", "size"], tests: true },
+  manova: { steps: ["corrected", "size"], tests: true },
   association: { steps: ["cells", "size"], tests: true },
   correlation: { steps: ["notCause", "together", "size"], tests: true },
   partial: { steps: ["held", "notCause"], tests: true },
@@ -86,6 +96,7 @@ export const RULES: Record<Kind, Rule> = {
   profiles: { steps: ["names"] },
   many_choices: { steps: ["ticks"] },
   weighted: { steps: ["weights"] },
+  who_missing: { steps: ["unlike", "whatIf", "realShares"], sample: true },
   answer_map: { steps: ["map"] },
   preferences: { steps: ["gaps"] },
   choices: { steps: ["gaps"] },
@@ -106,6 +117,11 @@ export interface Around {
 export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }: Around): NextStep[] {
   const rule: Rule = (RULES as Partial<Record<AnalysisKind, Rule>>)[result.analysis] ?? { steps: [] };
   const main = rule.tests ? findingsOf(result, "en").filter((f) => f.main) : [];
+  // Nothing about a result that is no evidence is worth reading further. Another analysis answers the question.
+  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld))) {
+    const inside = NEEDS[result.analysis].nested && result.preparation.design?.rows === "places";
+    return [{ id: "rows", ...(inside && tabs && !done.has("nested") && { go: { kind: "nested" } }) }];
+  }
   const clear = main.some((f) => f.clear);
   const unclear = main.length > 0 && !clear;
   const fair = result.analysis === "fairness" && fairSteps(result).averages;
@@ -136,6 +152,11 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
       case "crossing":
         // With only one column of groups there is nothing to cross.
         return Boolean(result.second);
+      case "whatIf":
+        return result.more?.task === "left";
+      case "realShares":
+        // Nobody can stand for a group that has nobody here, and the correction needs every group of its columns.
+        return missingGaps(result).some((g) => g.table === "asked_tests" && g.clear) && !result.tables.some((t) => t.id === "asked_groups" && t.rows.some((r) => r.label.key.endsWith("|nobody")));
       case "fairYes":
         return fair;
       case "fairNo":
@@ -144,9 +165,11 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
         return true;
     }
   };
-  const last: StepId = rule.tool ? "method" : inChapter ? "prior" : "chapter";
+  const last: StepId = rule.tool ? "method" : rule.sample ? "sample" : inChapter ? "prior" : "chapter";
   const limit = asksForLimit(result) ? (["limit"] as const) : [];
   // Where nothing is clear, it is the one thing that can still tell. Elsewhere the clear part comes first.
-  const own = [...(unclear ? (["unclear", ...limit] as const) : []), ...rule.steps.filter(fits), ...(unclear ? [] : limit)].slice(0, MOST_STEPS - 1);
+  // What the model does not hold for changes how everything after it is read.
+  const doubt = result.notes.some((n) => MODEL_DOUBTS.includes(n.code)) ? (["doubt"] as const) : [];
+  const own = [...doubt, ...(unclear ? (["unclear", ...limit] as const) : []), ...rule.steps.filter(fits), ...(unclear ? [] : limit)].slice(0, MOST_STEPS - 1);
   return [...own, last].map((id) => ({ id, ...(GOALS[id] && { go: GOALS[id] }) }));
 }

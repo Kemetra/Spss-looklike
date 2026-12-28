@@ -1,3 +1,4 @@
+import { studyDesignText } from "./studyDesign";
 import type { Decision } from "../views/chapter";
 import type { Changed } from "../views/decisions";
 import { arabicCount } from "./thesisMap";
@@ -69,7 +70,7 @@ const en = {
   linkedDisagree: "The decision counts all of them. Say in your interpretation which one was planned, or which one fits your data, and why. The reason is never that its answer is the better one.",
   planned: (names: string) => `Your plan names this method: ${names}. Another one was used here, and the chapter says so. Write the reason beside the result in Output.`,
   lacks: (what: string) => `The data have no measure of this: ${what}. Without one, the hypothesis cannot be tested with this file.`,
-  oldOnes: (n: number) => (n === 1 ? "One result in this chapter is from before the data, or your decisions about them, changed." : `${n} results in this chapter are from before the data, or your decisions about them, changed.`),
+  oldOnes: (n: number) => (n === 1 ? "One result in this chapter is from before the data, your decisions about them, or the rules of the calculation changed." : `${n} results in this chapter are from before the data, your decisions about them, or the rules of the calculation changed.`),
   up: "Move up",
   down: "Move down",
   remove: "Delete",
@@ -153,7 +154,7 @@ const ar: typeof en = {
   linkedDisagree: "القرار يحسبها كلها. اذكر في تفسيرك أيها كان في خطتك أو أيها يناسب بياناتك، ولماذا. ولا يكون السبب أبدًا أن إجابته أفضل.",
   planned: (names) => `تذكر خطتك هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر، ويذكر الفصل ذلك. اكتب السبب مع النتيجة في صفحة المخرجات.`,
   lacks: (what) => `ليس في البيانات ما يقيس هذا: ${what}. وبدونه لا يمكن اختبار الفرض بهذا الملف.`,
-  oldOnes: (n) => `نتائج في هذا الفصل من قبل أن تتغير البيانات أو قراراتك فيها، وعددها ${n}.`,
+  oldOnes: (n) => `نتائج في هذا الفصل من قبل أن تتغير البيانات أو قراراتك فيها أو قواعد الحساب، وعددها ${n}.`,
   up: "انقل لأعلى",
   down: "انقل لأسفل",
   remove: "احذف",
@@ -255,6 +256,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         missing: L(`which values mean no answer in ${names}`, `القيم التي تعني «بلا إجابة» في ${names}`),
         written: L(`the ideas in the written answers of ${names}`, `الأفكار في الإجابات المكتوبة في ${names}`),
         pairs: L("two people in one row", "جمع كل شخصين في صف واحد"),
+        design: L("which rows belong together", "الصفوف المرتبطة ببعضها"),
       })[what],
     addedLater: (kind: "hypothesis" | "question") =>
       kind === "question"
@@ -264,6 +266,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     result: L("Test result", "نتيجة الاختبار"),
     clear: L("statistically significant", "دالة إحصائيًا"),
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),
+    /** Beside the numbers of a test that takes rows which go together for people who have nothing to do with each other. */
+    withheld: studyDesignText[locale].noEvidence,
     interpretation: L("Interpretation", "التفسير"),
     decisionLabel: L("Decision", "القرار"),
     /** Several results about the same columns that do not say the same. Each is a test with its numbers. */
@@ -312,6 +316,11 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
         case "untested":
           return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
+        case "withheld":
+          return L(
+            "No decision: the test takes rows that go together for people who have nothing to do with each other, so its result is no evidence for or against the hypothesis.",
+            `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
+          );
         case "question":
           return "";
       }
@@ -327,6 +336,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
         untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+        withheld: L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
         question: "",
       })[d.kind],
   };

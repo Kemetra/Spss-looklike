@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
-import { ArrowLeft, ArrowRight, Check, FileDown, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, FileDown, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { directionOn } from "../i18n/direction";
 import { explainThesisError, thesisText } from "../i18n/thesis";
@@ -196,18 +197,9 @@ export const ThesisView: React.FC<{
       </section>
     );
 
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   return (
-    <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <button type="button" className="link th-back" onClick={onBack}>
-            <Back size={15} aria-hidden="true" /> {t.back}
-          </button>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+    <div className="stack stack-page th-page">
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
 
       {error !== null && (
         <p className="callout callout-err" role="alert">
@@ -225,7 +217,7 @@ export const ThesisView: React.FC<{
             </button>
           )}
           {thesis && path && (
-            <button type="button" className="btn btn-primary" onClick={() => read(path)} disabled={busy}>
+            <button type="button" className={edits.length > 0 ? "btn" : "btn btn-primary"} onClick={() => read(path)} disabled={busy}>
               <RefreshCw size={15} aria-hidden="true" />
               {t.again}
             </button>
@@ -351,7 +343,7 @@ export const ThesisView: React.FC<{
           )}
           {api.isTauri() && (
             <div>
-              <button type="button" className="btn btn-primary" onClick={save} disabled={busy || edits.length === 0}>
+              <button type="button" className={edits.length > 0 ? "btn btn-primary" : "btn"} onClick={save} disabled={busy || edits.length === 0}>
                 <FileDown size={15} aria-hidden="true" />
                 {busy ? t.saving : t.saveCopy(edits.length)}
               </button>

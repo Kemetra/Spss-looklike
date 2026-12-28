@@ -1,3 +1,4 @@
+import { isModeratedMediation } from "./moderatedMediation";
 import type { AnalysisReport, Bars, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
 import { apartName, peopleOfStudy } from "./apartReport";
@@ -5,6 +6,7 @@ import { limitsOf } from "./chapterCautions";
 import { cell, find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
+import { placeColumns } from "./studyDesign";
 import { inOneRow } from "./testsReport";
 
 type Locale = "ar" | "en";
@@ -40,8 +42,12 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
   const comma = L(", ", "، ");
   const { analysis, outcome } = result;
   const number = (v: number) => fixed(v, 2).replace(/\.?0+$/, "") || "0";
-  const main = findingsOf(result, locale).filter((f) => f.main);
-  const clear = main.length > 0 ? main.some((f) => f.clear) : null;
+  const all = findingsOf(result, locale);
+  /** What is evidence. The rest only gives the question its words. */
+  const sound = all.filter((f) => !f.withheld);
+  const main = (sound.some((f) => f.main) ? sound : all).filter((f) => f.main);
+  const judged = main.some((f) => f.withheld) ? sound : main;
+  const clear = judged.length > 0 ? judged.some((f) => f.clear) : null;
   const say: string[] = [];
   let silent = false;
   let bars: Bars | null = null;
@@ -134,7 +140,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     }
     say.push(...(clear ? [L("The answers are divided differently from one group to another.", "تتوزع الإجابات بشكل مختلف من مجموعة إلى أخرى."), chance, together] : [unclear]));
   } else if (analysis === "regression") {
-    const factors = findingsOf(result, locale).filter((f) => !f.main);
+    const factors = (sound.length > 0 ? sound : all).filter((f) => !f.main);
     const names = factors.map((f) => quote(f.names[0])).join(comma);
     ask = L(`What goes together with ${quote(outcome ?? "")}?`, `ما الذي يرتبط بـ${quote(outcome ?? "")}؟`);
     const share = cell(find(result, "model"), 0, "r2");
@@ -185,6 +191,15 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     const names = [...new Set(main.flatMap((f) => f.names))].map(quote).join(comma);
     ask = names ? L(`Do ${names} agree?`, `هل يتفق ${names}؟`) : ask;
     say.push(...(clear && main[0].sign >= 0 ? [L("They agree more often than chance alone would give.", "يتفقون أكثر مما تعطيه المصادفة وحدها."), L("That alone does not mean that they agree well.", "وهذا وحده لا يعني أن اتفاقهم كبير.")] : [unclear]));
+  } else if (isModeratedMediation(result) && main.length > 0) {
+    const by = quote(result.model?.moderator ?? "");
+    const [from, to] = [quote(main[0].names[0]), quote(outcome ?? "")];
+    ask = L(`Does the way from ${from} to ${to} change with ${by}?`, `هل يتغير المسار من ${from} إلى ${to} حسب ${by}؟`);
+    for (const f of main.slice(0, MOST)) {
+      const way = quote(f.names[1]);
+      say.push(f.clear ? L(`The way through ${way} changes with ${by}.`, `المسار من خلال ${way} يتغير حسب ${by}.`) : L(`The answers show no clear change in the way through ${way}.`, `لا تُظهر الإجابات تغيرًا واضحًا في المسار من خلال ${way}.`));
+    }
+    say.push(together);
   } else if (analysis === "mediation" && main.length > 0) {
     const and = L(" and ", " و");
     const between = [...new Set(main.flatMap((f) => f.names.slice(1, -1)))].map(quote);
@@ -227,6 +242,13 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     silent = true;
     say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
   }
+  // Nothing is left, or what the sentences above are about is no evidence.
+  if (all.length > 0 && (sound.length === 0 || (main.some((f) => f.withheld) && analysis !== "regression"))) {
+    say.splice(0, say.length, L("This result cannot answer the question. Some of these people belong together, and the calculation took them for people who have nothing to do with each other.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال. فبعض هؤلاء الأشخاص مرتبطون ببعضهم، والحساب اعتبرهم أشخاصًا لا علاقة بينهم."));
+    return { ask, bars, say, clear: null, silent: false };
+  }
+  const places = placeColumns(result).map(quote).join(comma);
+  if (places) say.push(L(`Nothing can be said here about ${places}, because everybody in one place has the same value there.`, `ولا يمكن قول شيء هنا عن ${places}، لأن كل أفراد المكان الواحد لهم القيمة نفسها فيه.`));
   const { only } = result;
   if (only) {
     if (!ask.endsWith(apartName(result))) ask += apartName(result);

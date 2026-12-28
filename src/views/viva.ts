@@ -1,12 +1,20 @@
+import { biasChecks } from "./biasReport";
+import { intervalDecides, sayLevel } from "./chosenSettings";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, saidWithNumbers, testName, type Finding } from "./findings";
+import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { GUESSES, ROW_NOTES } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
+import { cutAround } from "./planText";
+import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
+import { effectsIn, type CauseClaim, type EveryoneClaim, type WideClaim } from "./wideClaims";
+import { quotedNames } from "../i18n/thesisWording";
 
 type Locale = "ar" | "en";
 export type Topic = "study" | "questionnaire" | "method" | "hypothesis" | "limits";
@@ -46,6 +54,8 @@ export function readViva(raw: unknown): Viva {
 /** More pieces than this are a table, not a reminder. */
 const MOST_EVIDENCE = 12;
 const USUAL_ALPHA = 0.7;
+/** A sentence of the thesis inside a question. */
+const LONGEST_SENTENCE = 180;
 
 /** The analyses that the questions are about: those of the chapter, or all of them while it links none. */
 export function vivaItems(items: OutputItem[], chapter: Chapter | null): AnalysisItem[] {
@@ -55,7 +65,8 @@ export function vivaItems(items: OutputItem[], chapter: Chapter | null): Analysi
   return inChapter.length > 0 ? inChapter : analyses;
 }
 
-export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale): VivaQuestion[] {
+/** `claims`: sentences of the thesis that say more than the study shows. They are read once, in the language they are written in. */
+export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const ltr = (s: string) => (ar && !s.startsWith("\u200e") ? `\u200e${s}\u200e` : s);
@@ -99,10 +110,10 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     }
     out.push({ id, topic, ask, evidence, cover });
   };
-  const from = (item: AnalysisItem, text: string): Piece => ({ item, text });
-  const said = (f: Finding) => `${f.label}: ${f.stat}`;
+  const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
+  const said = (f: Finding) => saidWithNumbers(f, locale);
   /** The person's own reason stands before the numbers of the entry. */
-  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [from(i, L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`))] : []);
+  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
   const main = (i: AnalysisItem) => findingsOf(i.result, locale).filter((f) => f.main);
 
   /** One question about a choice, with evidence from every entry that made it. */
@@ -115,11 +126,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const has = (...ids: string[]) => (r: DataAnalysisResult) => ids.some((id) => find(r, id));
   const kind = (...kinds: string[]) => (r: DataAnalysisResult) => kinds.includes(r.analysis);
   const stats = (i: AnalysisItem) => main(i).map(said);
+  const ofTheFile = ({ result: { only, rowsUsed, rowsTotal } }: AnalysisItem) =>
+    only ? L(`${rowsUsed} of the ${rowsTotal} people of one group`, `${rowsUsed} من ${rowsTotal} في مجموعة واحدة`) : L(`${rowsUsed} of the ${rowsTotal} rows of the file`, `${rowsUsed} من ${rowsTotal} صفًا في الملف`);
 
   // The study. Numbers typed from another study say nothing about this sample.
   const own = used.filter((i) => i.result.analysis !== "published" && i.result.rowsTotal > 0);
   if (own.length > 0) {
-    const counted = (i: AnalysisItem) => from(i, i.result.only ? L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} people of one group`, `${i.result.rowsUsed} من ${i.result.rowsTotal} في مجموعة واحدة`) : L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} rows of the file`, `${i.result.rowsUsed} من ${i.result.rowsTotal} صفًا في الملف`));
+    const counted = (i: AnalysisItem) => from(i, ofTheFile(i));
     const most = Math.max(...own.map((i) => i.result.rowsUsed));
     add("study", "sample", L(`Your results rest on ${most} cases. Is that enough, and whom do they represent?`, `نتائجك مبنية على ${most} حالة. هل هذا العدد كافٍ؟ ومن الذين تمثلهم؟`), own.map(counted), [
       L("The population, and how the participants were chosen from it.", "مجتمع الدراسة، وكيف تم اختيار المشاركين منه."),
@@ -269,6 +282,17 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Between two times, other things may have changed too.", "بين وقتين، قد تتغير أشياء أخرى أيضًا."),
     ],
   );
+  method(
+    "rows_together",
+    (r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)),
+    L("Some of your rows go together. How did your analysis allow for that?", "بعض صفوف بياناتك مرتبطة ببعضها. كيف راعى تحليلك ذلك؟"),
+    // An analysis that tests nothing has no such line.
+    (i) => (main(i).length > 0 ? stats(i) : [ofTheFile(i)]),
+    [
+      L("How the answers were collected: which people belong together, and by what.", "كيف جُمعت الإجابات: أي الأشخاص مرتبطون ببعضهم، وبماذا."),
+      L("Which results do not allow for it, and that they are not used as evidence.", "أي النتائج لا تراعي ذلك، وأنها لا تُستخدم كدليل."),
+    ],
+  );
   const PAIRS: [id: string, p: string][] = [["games_howell", "p"], ["dunn", "p_holm"], ["repeated_pairs", "p_holm"], ["signed_rank_pairs", "p_holm"]];
   method(
     "pairs",
@@ -414,15 +438,32 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     stats,
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],
   );
+  const throughOthers = (r: DataAnalysisResult) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r);
+  // PLS-SEM has a p for each route, and it decides when the interval has another level. For answers taken as an order it is all there is.
+  const routes = used.map((i) => i.result).filter(throughOthers);
+  const drawn = routes.filter((r) => !isOrdered(r));
+  const byP = drawn.map((r) => r.analysis === "pls" && !intervalDecides(r));
   method(
     "indirect",
-    (r) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r),
+    throughOthers,
     L("How did you test the indirect relationship, and can one round of answers show it?", "كيف اختبرت العلاقة غير المباشرة؟ وهل تكفي إجابات جُمعت مرة واحدة لإظهارها؟"),
     (i) => findingsOf(i.result, locale).filter((f) => f.key.startsWith("indirect:")).map(said),
     [
-      L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي."),
-      L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار."),
+      ...(drawn.length < routes.length ? [L("For answers taken as an order, the errors come from the formula and p below .05 is the evidence of the route. The formula treats an indirect value as normally distributed, which is only roughly true.", `للإجابات المأخوذة كترتيب تأتي الأخطاء المعيارية من المعادلة، والدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}. وتفترض المعادلة أن القيمة غير المباشرة تتبع التوزيع الطبيعي، وهذا صحيح تقريبًا فقط.`)] : []),
+      ...(drawn.length > 0 ? [L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي.")] : []),
+      ...(byP.every(Boolean) ? [] : [L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار.")]),
+      ...(byP.some(Boolean) ? [L("In PLS-SEM the interval has another level than the test, so p below .05 is the evidence of the route.", `في ${ltr("PLS-SEM")} مستوى فترة الثقة مختلف عن مستوى الاختبار، لذلك فالدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}.`)] : []),
       L("The order of the variables comes from theory. Answers collected once cannot show what comes first.", "ترتيب المتغيرات مصدره النظرية، والإجابات التي جُمعت مرة واحدة لا تبين أيها يأتي أولًا."),
+    ],
+  );
+  method(
+    "routes",
+    has("conditional_indirect"),
+    L("How do you know that the indirect relationship changes, and not only that it is clear in one group and not in another?", "كيف عرفت أن العلاقة غير المباشرة تتغير، وليس فقط أنها واضحة عند بعض الناس وغير واضحة عند غيرهم؟"),
+    stats,
+    [
+      L("One test compares the values with each other. An interval without zero beside one with zero is no such test.", "اختبار واحد يقارن القيم ببعضها. أما وجود فترة ثقة خالية من الصفر بجانب فترة تشمله فليس اختبارًا لذلك."),
+      L("The reason in theory for this moderator and for the arrows that it changes, decided before the analysis.", "السبب النظري لاختيار هذا المتغير المعدِّل والأسهم التي يغيّرها، قبل إجراء التحليل."),
     ],
   );
   method(
@@ -446,17 +487,34 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("A small sample alone is not a good reason.", "صغر العينة وحده ليس سببًا كافيًا."),
     ],
   );
+  method(
+    "method_bias",
+    kind("method_bias"),
+    L("The same people answered everything at one time. Could that alone explain your relationships?", "نفس الأشخاص أجابوا عن كل شيء في وقت واحد. هل يمكن أن يفسر هذا وحده العلاقات؟"),
+    ({ result }) => {
+      const { share, overlap } = biasChecks(result);
+      return [named(L("Held by one factor", "ما يفسره عامل واحد"), share === null ? null : `${num("percent", share)}%`), overlap ? is("VIF", "vif", overlap.value) : null];
+    },
+    [
+      L("What was done in the design: another source, time between the parts, different forms of answer.", "ما تم في التصميم: مصدر آخر، أو وقت بين الأجزاء، أو أشكال مختلفة للإجابة."),
+      L("These checks can pass while the bias is strong.", "قد تمر النتيجة من هذه الفحوص مع وجود تحيز قوي."),
+      L("How strong the bias would have to be to explain the weakest relationship.", "قوة التحيز التي تكفي لتفسير أضعف علاقة."),
+    ],
+  );
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
+  const isModelled = (r: DataAnalysisResult) => r.analysis === "sem" && has("sem_test")(r);
+  const modelled = used.map((i) => i.result).filter(isModelled);
   method(
     "fit",
-    (r) => r.analysis === "sem" && has("sem_test")(r),
+    isModelled,
     L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
     ({ result }) => {
       const [test, fit] = [find(result, "sem_test"), find(result, "sem_fit")];
-      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value"))))];
+      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value")))), isOrdered(result) ? named(L("Unbiased SRMR", "SRMR غير المتحيز"), num("cfi", cell(fit, "usrmr", "value"))) : null];
     },
     [
-      L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين."),
+      ...(modelled.every(isOrdered) ? [] : [L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين.")]),
+      ...(modelled.some(isOrdered) ? [L("For answers taken as an order, only the guide of SRMR holds, and it is read from the unbiased one. Those of CFI, TLI and RMSEA come from maximum likelihood (Xia and Yang, 2019).", `للإجابات المأخوذة كترتيب يصلح حد ${ltr("SRMR")} وحده، ويُقرأ من المؤشر غير المتحيز، أما حدود ${ltr("CFI")} و${ltr("TLI")} و${ltr("RMSEA")} فوُضعت لطريقة الأرجحية العظمى ${ltr("(Xia & Yang, 2019)")}.`)] : []),
       L("Every change made to the model after seeing the data.", "كل تعديل تم على النموذج بعد رؤية البيانات."),
       L("A good fit does not show that the arrows point the right way.", "المطابقة الجيدة لا تدل على أن اتجاه الأسهم صحيح."),
     ],
@@ -467,12 +525,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     L("How do you know that each axis measures one thing, and not the same thing as another axis?", "كيف تعرف أن كل محور يقيس شيئًا واحدًا، ولا يقيس نفس ما يقيسه محور آخر؟"),
     ({ result }) => {
       const [q, htmt] = [find(result, "pls_quality") ?? find(result, "sem_quality"), find(result, "htmt")];
+      const htmt2 = find(result, "htmt2");
       return [
         ...rows(q, (i) => facts(is("CR", "rho_c", cell(q, i, "rho_c")), is("AVE", "ave", cell(q, i, "ave")))),
-        ...(htmt?.rows.map((_, i) => `${rowName(htmt, i)}: ${facts(is("HTMT", "htmt", cell(htmt, i, "htmt")))}`) ?? []),
+        ...(htmt?.rows.map((_, i) => `${rowName(htmt, i)}: ${facts(is("HTMT", "htmt", cell(htmt, i, "htmt")), ...(htmt2 ? [is("HTMT2", "htmt2", cell(htmt2, i, "htmt2"))] : []))}`) ?? []),
       ];
     },
-    [L("Within an axis: composite reliability from 0.70 and AVE from 0.50 are the usual guides.", "داخل المحور: الحدود المعتادة هي 0.70 للثبات المركب و0.50 لمتوسط التباين المستخلص."), L("Between axes: HTMT up to 0.90, or 0.85 when they must be clearly apart.", "بين المحاور: HTMT حتى 0.90، أو 0.85 إذا كان يجب أن تكون متمايزة بوضوح.")],
+    [L("Within an axis: composite reliability from 0.70 and AVE from 0.50 are the usual guides.", "داخل المحور: الحدود المعتادة هي 0.70 للثبات المركب و0.50 لمتوسط التباين المستخلص."), L("Between axes: HTMT and HTMT2 up to 0.90, or 0.85 when they must be clearly apart.", "بين المحاور: HTMT وHTMT2 حتى 0.90، أو 0.85 إذا كان يجب أن تكون متمايزة بوضوح.")],
   );
   method(
     "theories",
@@ -800,6 +859,18 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   method(
+    "manova",
+    kind("manova"),
+    L("Why did you test the results together, and not each on its own?", "لماذا اختبرت النتائج معًا، وليس كل نتيجة وحدها؟"),
+    ({ result }) => findingsOf(result, locale).filter((f) => f.main || f.clear).map(said),
+    [
+      L("The results are sides of one thing, and the hypothesis is about that thing.", "النتائج جوانب لشيء واحد، والفرضية تسأل عن هذا الشيء."),
+      L("Which of the tests was used, and why that one.", "أي الاختبارات استُخدم، ولماذا هذا الاختبار."),
+      L("The groups are compared as they are: their sizes and how equally the results are spread in them.", "حجم كل مجموعة، ومدى تساوي انتشار النتائج في المجموعات."),
+      L("A clear result together does not say in which result, or between which groups.", "وضوح النتيجة معًا لا يحدد في أي نتيجة، ولا بين أي مجموعات."),
+    ],
+  );
+  method(
     "mixed_design",
     kind("mixed_design"),
     L("How do you know that the change comes from what was done with the group?", "كيف تعرف أن التغير سببه ما حدث مع المجموعة؟"),
@@ -911,6 +982,27 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("They stay in the calculation up to the last time they were seen. Leaving them out would make the time look shorter.", "يبقون في الحساب حتى آخر وقت لمتابعتهم. واستبعادهم يجعل المدة تبدو أقصر."),
       L("Why people left the follow-up, and whether that has to do with what was waited for.", "لماذا خرج بعض الأشخاص من المتابعة، وهل لذلك علاقة بالأمر المنتظر."),
       L("One hazard ratio describes the whole time only when it does not change with time.", "نسبة خطر واحدة تصف المدة كلها فقط إذا كانت لا تتغير مع الوقت."),
+    ],
+  );
+  method(
+    "who_missing",
+    kind("who_missing"),
+    L("Who is missing from your data, and could that have changed your results?", "من الغائب عن بياناتك؟ وهل كان ذلك سيغيّر نتائجك؟"),
+    ({ result }) => {
+      const [people, asked] = ["gone_people", "asked_people"].map((id) => find(result, id));
+      const words = whoMissingWords(result, locale);
+      const gaps = missingGaps(result);
+      return [
+        ...(people?.rows.map((r, row) => named(words[r.label.key] ?? r.label.key, `${num("n", cell(people, row, "n"))} (${num("percent", cell(people, row, "percent"))}%)`)) ?? []),
+        asked ? named(words.rate_percent, `${num("percent", cell(asked, 0, "rate_percent"))}%`) : null,
+        ...gaps.map((g) => named(g.name, facts(missingTest(result, g, num), pIs(g.p)))),
+      ];
+    },
+    [
+      L("Whom your results describe, and whom they do not.", "من الذين تصفهم نتائجك، ومن الذين لا تصفهم."),
+      L("What nobody can judge from the file: how the missing people would have answered.", "ما لا يمكن الحكم عليه من الملف: كيف كان الغائبون سيجيبون."),
+      L("What you did to reach everyone, such as reminders.", "ما فعلته للوصول إلى الجميع، مثل رسائل التذكير."),
+      L("That no difference was found does not prove that their absence changes nothing.", "عدم ظهور فرق لا يثبت أن الغياب بلا أثر."),
     ],
   );
   method(
@@ -1125,18 +1217,30 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     return t ? [`${L("The difference", "الفرق")}: ${facts(num("diff", cell(t, 0, "diff")), range(t, 0, "diff"))}`] : [];
   };
   /** What another result says about the same question, when it is the opposite. */
-  const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && g.clear !== f.clear);
+  const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && !g.withheld && !f.withheld && g.clear !== f.clear);
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
     const linked = resolve(h.results, items, h.text, locale);
     const { kind: decision } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
+    /** The level that the results behind this hypothesis have. With two different ones no number is named. */
+    const shown = (words: string) => {
+      const said = [...new Set(linked.map((l) => sayLevel(words, l.item.result)))];
+      return said.length > 1 ? L("Which values are still possible: the confidence interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة تعرضها.") : (said[0] ?? words);
+    };
     const numbers = linked.flatMap((l) => l.chosen.map((f) => from(l.item, said(f))));
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => from(l.item, s)));
     tests += numbers.length;
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
+      continue;
+    }
+    if (decision === "withheld") {
+      add("hypothesis", `${id}:rows`, L(`The test of ${text} takes every row for another person. Does that suit your data?`, `اختبار ${text} يعتبر كل صف شخصًا مختلفًا. هل يناسب ذلك بياناتك؟`), [...numbers, ...size], [
+        L("No. Say which rows go together, and that this result is no evidence for or against the hypothesis.", "لا. اذكر أي الصفوف مرتبطة ببعضها، وأن هذه النتيجة ليست دليلًا معه أو ضده."),
+        L("Better: answer the question with an analysis that allows for it, before the defence.", "والأفضل أن تجيب عن السؤال قبل المناقشة بتحليل يراعي ذلك."),
+      ]);
       continue;
     }
     if (decision === "undecided") {
@@ -1154,7 +1258,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     if (decision === "unsupported" || decision === "not_rejected") {
       add("hypothesis", `${id}:nothing`, L(`There was no sufficient evidence in the test of ${text}. Does that mean that there is nothing there?`, `لم توجد أدلة كافية عند اختبار ${text}. هل يعني هذا أنه لا يوجد شيء؟`), [...numbers, ...size], [
         L("No. Lack of evidence is not evidence of absence.", "لا. عدم كفاية الأدلة ليس دليلًا على عدم الوجود."),
-        L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها."),
+        shown(L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها.")),
         L("Possible reasons: the size of the sample, the measurement, or a small or absent difference.", "أسباب محتملة: حجم العينة، أو القياس، أو أن الفرق صغير أو غير موجود."),
       ]);
     }
@@ -1177,11 +1281,73 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     }
   }
 
-  // The limits of the whole.
-  const related = used.flatMap((i) => main(i).filter((f) => f.clear).map((f) => from(i, said(f))));
+  // The limits of the whole. First the person's own sentences that go further than the study.
+  const inWords = ({ said: { text }, at }: WideClaim) => quote(cutAround(text, Math.round(at * text.length), LONGEST_SENTENCE));
+  const alsoIn = (rest: WideClaim[]): Piece[] => rest.map((c) => ({ item: null, text: L(`You also write: ${inWords(c)}`, `وكتبت أيضًا: ${inWords(c)}`) }));
+  const itemOf = (c: WideClaim) => items.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === c.item.id) ?? c.item;
+  const causes = claims.filter((c): c is CauseClaim => c.kind === "cause");
+  const idOf = (c: CauseClaim) => `${c.item.id}:${c.key}`;
+  for (const id of new Set(causes.map(idOf))) {
+    const [first, ...rest] = causes.filter((c) => idOf(c) === id);
+    const item = itemOf(first);
+    const names = quotedNames(first.names, locale);
+    add("limits", `wide:cause:${id}`, L(`You write: ${inWords(first)} Does your study show that one causes the other?`, `كتبت: ${inWords(first)} هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟`), [
+      ...findingsOf(item.result, locale).filter((f) => f.key === first.key).map((f) => from(item, said(f))),
+      ...alsoIn(rest),
+    ], [
+      first.clear === false
+        ? L(`That the result does not give enough evidence about ${names}, so there is nothing yet whose cause could be asked for.`, `أن النتيجة لا تعطي أدلة كافية عن ${names}، فلا يوجد بعد ما يمكن السؤال عن سببه.`)
+        : first.link === "groups"
+        ? first.chance
+          ? L("That chance did not form these groups, as you said in “Prepare the questionnaire”. So they can differ in other things too.", "أن التوزيع على هذه المجموعات لم يكن عشوائيًا، كما ذكرت في «جهّز الاستبيان». ولذلك قد تختلف في أشياء أخرى أيضًا.")
+          : L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
+        : first.clear === null
+        ? L(`That the result looks at several columns together and has no test of ${names} alone.`, `أن النتيجة تنظر إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما.`)
+        : L("That the result shows the two going together. Which one comes first is your reasoning, and not a finding.", "أن النتيجة تُظهر أن الأمرين يتغيران معًا. أما أيهما يأتي أولًا فهو تفسيرك، وليس نتيجة."),
+      L("What else could be behind this result.", "ما الذي قد يكون وراء هذه النتيجة غير ذلك."),
+      first.clear
+        ? L("The words that you would use instead, such as “is related to”.", "الكلمات التي ستستخدمها بدلًا من ذلك، مثل «يرتبط بـ».")
+        : L("The words that you would use instead, so that they say what the result says.", "الكلمات التي ستستخدمها بدلًا من ذلك، بحيث تقول ما تقوله النتيجة."),
+    ]);
+  }
+  const [widest, ...alsoWide] = claims.filter((c): c is EveryoneClaim => c.kind === "everyone");
+  if (widest) {
+    const item = itemOf(widest);
+    const people = widest.people === null ? L("a sample", "عينة") : L(`${widest.people} people`, `عينة عددها ${widest.people}`);
+    const about = findingsOf(item.result, locale).filter((f) => (widest.key ? f.key === widest.key : f.main));
+    add("limits", "wide:everyone", L(`You write: ${inWords(widest)} Your results come from ${people}. What lets you say it of everybody?`, `كتبت: ${inWords(widest)} ونتائجك مأخوذة من ${people}. ما الذي يسمح لك بقول ذلك عن الجميع؟`), [
+      from(item, ofTheFile(item)),
+      ...about.map((f) => from(item, said(f))),
+      ...alsoIn(alsoWide),
+    ], [
+      L("Who could be chosen for the sample, and whether chance chose them.", "من كان يمكن اختياره في العينة، وهل كان الاختيار عشوائيًا."),
+      L("Who could not be chosen: other places, and other kinds of people.", "من لم يكن يمكن اختياره: أماكن أخرى، وفئات أخرى من الناس."),
+      L("The words that you would use instead: for whom the results hold.", "الكلمات التي ستستخدمها بدلًا من ذلك: على من تنطبق النتائج."),
+    ]);
+  }
+  const related = used.flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
   if (related.length > 0) {
-    add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, [
-      L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),
+    const chances = used.flatMap((i) => i.result.preparation.chance ?? []);
+    const decided = chances.some((c) => c.decided);
+    // Without the name of a column every difference between groups can be one that chance formed.
+    const unnamed = chances.some((c) => c.decided && c.groups === null);
+    const formed = [...new Set(used.flatMap(effectsIn))];
+    // A result can be one that the answer does not reach.
+    const all = chances.length === used.length;
+    add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, unnamed || formed.length > 0 ? [
+      unnamed
+        ? L("Only between the groups that chance formed. Everything else is a relationship.", "فقط بين المجموعات التي كان التوزيع عليها عشوائيًا. وكل ما عدا ذلك علاقة.")
+        : all
+        ? L(`Only for ${quotedNames(formed, locale)}, because chance formed these groups. Everything else is a relationship.`, `فقط في ${quotedNames(formed, locale)}، لأن التوزيع على هذه المجموعات كان عشوائيًا. وكل ما عدا ذلك علاقة.`)
+        : L(`For ${quotedNames(formed, locale)}, because chance formed these groups. For the other results only when people were assigned to the groups at random.`, `في ${quotedNames(formed, locale)}، لأن التوزيع على هذه المجموعات كان عشوائيًا. أما النتائج الأخرى فلا، إلا إذا تم توزيع الأشخاص على المجموعات عشوائيًا.`),
+      L("How the lots were drawn, and whether the groups were alike before the study began.", "كيف تم التوزيع العشوائي، وهل كانت المجموعات متشابهة قبل بدء الدراسة."),
+      L("Who left before the end, and whether one group lost more people than the other.", "من ترك الدراسة قبل نهايتها، وهل فقدت مجموعة أشخاصًا أكثر من الأخرى."),
+    ] : [
+      all && decided
+        ? L("No. Chance formed groups in this study, but none of these findings is about them. So they show relationships.", "لا. كان في الدراسة توزيع عشوائي على مجموعات، لكن لا تتعلق به أي نتيجة من هذه النتائج، فهي تُظهر علاقات.")
+        : all
+        ? L("No. The study did not assign people to groups by chance, so it shows a relationship.", "لا. لم يكن في الدراسة توزيع عشوائي على المجموعات، فهي تُظهر علاقة.")
+        : L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),
       L("Other causes that could be behind both.", "أسباب أخرى قد تكون وراء الاثنين."),
       L("The words of the thesis: “is related to”, not “leads to”.", "كلمات الرسالة: «ترتبط بـ» وليس «تؤدي إلى»."),
     ]);

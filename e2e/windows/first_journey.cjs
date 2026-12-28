@@ -4,60 +4,51 @@
 // computer that make trouble, a damaged R, and removing the app. Runs only on a throw-away GitHub Windows machine.
 //
 // node first_journey.cjs SETUP.exe SHOTS
-const { chromium } = require("playwright-core");
-const { execFileSync, spawnSync, spawn } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp, within } = require("./app.cjs");
 
-const [setup, shots] = process.argv.slice(2).map((p) => path.resolve(p));
+const setup = path.resolve(process.argv[2]);
 const work = path.join(os.homedir(), "Documents", "رسالتي");
 const excel = path.join(work, "ردود الاستبيان.xlsx");
 const word = path.join(work, "جدول المقارنة.docx");
 const thesis = path.join(work, "رسالة الماجستير.tsout");
-const installed = path.join(process.env.LOCALAPPDATA, "Thesis Studio");
-const app = path.join(installed, "thesis-studio.exe");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const say = (text) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${text}`);
-const need = (truth, problem) => {
-  if (!truth) throw new Error(problem);
-};
 
-// The machine of GitHub has the folder of its R on PATH, and the installer of R does not do that for a person. Once an R
-// stands there again, the damaged R of the app would take the missing file from it.
-const ofR = (dir) => /[\\/]R[\\/]/i.test(dir);
-const dirs = process.env.PATH.split(path.delimiter);
-say(`taken off PATH: ${dirs.filter(ofR).join(", ") || "nothing"}`);
-process.env.PATH = dirs.filter((dir) => !ofR(dir)).join(path.delimiter);
-
-const hands = (...args) => {
-  const run = spawnSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots], { encoding: "utf8" });
-  if (run.stdout.trim()) console.log(run.stdout.trim());
-  need(run.status === 0, `hands ${args.join(" ")}: ${run.stderr}`);
-  return run.stdout;
-};
-const python = (...args) => execFileSync("python", [path.join(__dirname, "make_excel.py"), ...args], { encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } }).trim();
-const instances = () => spawnSync("tasklist", ["/FI", "IMAGENAME eq thesis-studio.exe"], { encoding: "utf8" }).stdout.split("thesis-studio.exe").length - 1;
-const running = () => instances() > 0;
-const closeApp = async () => {
-  spawnSync("taskkill", ["/IM", "thesis-studio.exe"]);
-  for (let i = 0; i < 40 && running(); i++) await sleep(250);
-  need(!running(), "The app did not close when its window was closed");
-};
-
-async function windowOfApp() {
+/**
+ * What an address of the site of R leads to. The site sometimes breaks a connection off, is down, or refuses GitHub's
+ * machines for a while because they ask too often (429). That says nothing about the app, so it is asked again, for seven
+ * minutes, or ten when it asks for more patience itself or stays silent. Every other answer, such as a page that is not
+ * there, comes back at once.
+ */
+async function download(read, address, ...copies) {
+  const waits = [5, 15, 40, 120, 240];
+  const begin = Date.now();
   for (let i = 0; ; i++) {
-    try {
-      const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
-      const context = browser.contexts()[0];
-      const page = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: 30000 }));
-      page.setDefaultTimeout(20000);
-      await page.locator(".app-shell").waitFor();
-      return { browser, page };
-    } catch (e) {
-      if (i === 45) throw new Error("The window of the app did not open", { cause: e });
-      await sleep(1000);
+    const problems = [];
+    let asked = 0;
+    for (const place of [address, ...copies]) {
+      try {
+        // The limit also holds for reading: a site that accepts the call and stays silent would use up the time of the job.
+        const answer = await fetch(place, { signal: AbortSignal.timeout(120000) });
+        const refused = answer.status === 429 || answer.status >= 500;
+        // A copy may be behind the site; only the site itself says that a file is not there.
+        if (!refused && (place === address || answer.ok)) {
+          const content = await read(answer);
+          if (problems.length) say(`${problems.join("; ")}. Taken from ${place}`);
+          return { answer, content };
+        }
+        problems.push(`${place} answered ${answer.status}`);
+        if (refused) asked = Math.max(asked, Number(answer.headers.get("retry-after")) || 0);
+      } catch (e) {
+        problems.push(`${place}: ${e.cause ?? e}`);
+      }
     }
+    const wait = Math.max(waits[i] ?? 0, Math.min(asked, 120));
+    need(i < waits.length && Date.now() - begin + wait * 1000 < 600000, `The site of R gave no answer for minutes. Unless its address has died, that says nothing about the app: ${problems.join("; ")}`);
+    say(`${problems.join("; ")}. Asked again in ${wait} seconds`);
+    await sleep(wait * 1000);
   }
 }
 
@@ -66,12 +57,19 @@ async function installR() {
   // bare_computer.ps1 closed the way to the site of R.
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
-  spawnSync("ipconfig", ["/flushdns"]);
+  within(1, "ipconfig", ["/flushdns"]);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
-  const next = /url=([^"'\s>]+\.exe)/i.exec(await (await fetch(address)).text());
-  need(next, "The address of R no longer leads to its installer");
+  const { answer, content: text } = await download((page) => page.text(), address);
+  const next = /url=([^"'\s>]+\.exe)/i.exec(text);
+  // What came instead tells a site that is down from a page that has changed.
+  need(next, `The address of R no longer leads to its installer. ${answer.url} answered ${answer.status}: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
   const file = path.join(os.tmpdir(), "R-setup.exe");
-  fs.writeFileSync(file, Buffer.from(await (await fetch(new URL(next[1], address))).arrayBuffer()));
+  const program = new URL(next[1], address);
+  // The same file on two other sites of CRAN. The address above has no copy, because it is the one that the app gives.
+  const copies = ["cran.rstudio.com", "cran.r-project.org"].map((site) => new URL(program.pathname, `https://${site}`).href);
+  const { answer: installer, content } = await download((bytes) => bytes.arrayBuffer(), program.href, ...copies);
+  need(installer.ok, `The installer of R is not at its address: ${installer.url} answered ${installer.status}`);
+  fs.writeFileSync(file, Buffer.from(content));
   say(`R downloaded: ${next[1]}, ${Math.round(fs.statSync(file).size / 1e6)} MB`);
   // Not spawnSync: the app must be watched while R is being copied. "/CURRENTUSER" is what a person without rights gets.
   // On GitHub's machine, where everybody is an administrator, the installer puts R in Program Files all the same.
@@ -95,7 +93,7 @@ async function holdOpen(file) {
 /** Takes the right to write in a folder away from everybody. Returns how to give it back. */
 function lock(folder) {
   const icacls = (...args) => {
-    const run = spawnSync("icacls", [folder, ...args], { encoding: "utf8" });
+    const run = within(1, "icacls", [folder, ...args]);
     need(run.status === 0, `icacls ${args.join(" ")}: ${run.stdout} ${run.stderr}`);
   };
   // Everybody, whatever the language of Windows: new files and new folders.
@@ -109,6 +107,7 @@ function lock(folder) {
   throw new Error("The folder can still be written, so the step would prove nothing");
 }
 
+giveUpAfter(31);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });
@@ -171,6 +170,9 @@ function lock(folder) {
   const pick = async (id, name) => page.locator(id).selectOption(await page.locator(`${id} option`, { hasText: name }).first().getAttribute("value"));
   const compare = async () => {
     await page.locator('.cat-entry[data-kind="compare_groups"]').click();
+    // The question stands as a sentence, and the form is among the choices.
+    await page.locator(".question-choices").waitFor();
+    if ((await page.locator(".question-choices").getAttribute("aria-expanded")) === "false") await page.locator(".question-choices").click();
     await pick("#da-outcome", "الرضا");
     await pick("#da-group", "النوع");
     await page.locator("input[name=da-paired]").first().check();
@@ -330,6 +332,38 @@ function lock(folder) {
   }, [farther, copy]);
   need(readAgain === copy.items.length, `${readAgain} of ${copy.items.length} results came back from a path of ${farther.length} letters`);
   say(`saved and opened with paths of ${far.length} and ${farther.length} letters`);
+
+  // How long three calculations take here, for docs/plans/2026-12-27-speed-baseline.md. The two models share their
+  // samples with other copies of R. They only print: this machine is not a laptop.
+  const axes = Array.from({ length: 6 }, (_, axis) => axis);
+  let seed = 7;
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647 + (seed = (seed * 48271) % 2147483647) / 2147483647 - 1;
+  const people = Array.from({ length: 300 }, () => {
+    const mind = axes.map(chance);
+    mind[5] = 0.6 * mind[0] + 0.4 * mind[1] + 0.6 * chance();
+    return mind.flatMap((m) => [0, 1, 2, 3].map(() => Math.min(5, Math.max(1, Math.round(3 + 2 * m + chance())))));
+  });
+  const answers = path.join(work, "times.csv");
+  fs.writeFileSync(answers, [people[0].map((_, i) => `Q${i + 1}`), ...people].map((row) => row.join(",")).join("\n") + "\n");
+  const structure = { constructs: axes.map((axis) => ({ name: `L${axis + 1}`, items: [1, 2, 3, 4].map((item) => `V${axis * 4 + item}`) })), paths: axes.slice(0, 5).map((axis) => [axis, 5]) };
+  for (const [name, request] of [
+    ["a correlation", { analysis: "correlation", variables: ["V1", "V2"] }],
+    ["PLS-SEM, six axes", { analysis: "pls", variables: [], structure }],
+    ["a covariance model, six axes", { analysis: "sem", variables: [], structure }],
+  ]) {
+    const said = await page.evaluate(async ([path, request]) => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      try {
+        const { token } = await invoke("open_dataset", { path });
+        const start = performance.now();
+        await invoke("run_data_analysis", { request: { token, ...request } });
+        return `${((performance.now() - start) / 1000).toFixed(1)} s`;
+      } catch (e) {
+        return `no time, because ${e}`;
+      }
+    }, [answers, request]);
+    say(`${name}: ${said} with ${os.cpus().length} processors`);
+  }
   await browser.close();
   await closeApp();
 
@@ -343,7 +377,7 @@ function lock(folder) {
   await page.getByText(/برنامج R [\d.]+ جاهز، ويمكنك/).waitFor({ timeout: 120000 });
   const other = await snapshot();
   if (!other.rAvailable || other.rscriptPath.startsWith(installed)) {
-    const damaged = spawnSync(r.rscriptPath, ["--vanilla", "-e", "cat(R.home())"], { encoding: "utf8", timeout: 30000 });
+    const damaged = within(0.5, r.rscriptPath, ["--vanilla", "-e", "cat(R.home())"]);
     throw new Error(`The app uses ${other.rscriptPath}, which ${other.rAvailable ? "starts" : "does not start"}. The damaged R ends with ${damaged.status}: ${damaged.stdout} ${damaged.stderr}`);
   }
   say(`the app found the R of the person by itself: ${other.rscriptPath}`);
@@ -352,23 +386,28 @@ function lock(folder) {
   await closeApp();
 
   // 12. If WebView2 disappears later, the app says so.
-  console.log(execFileSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")], { encoding: "utf8" }));
+  say("removing WebView2");
+  const removed = within(5, "pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")]);
+  need(removed.status === 0, `WebView2 was not removed: ${removed.stdout} ${removed.stderr}`);
+  console.log(removed.stdout);
   spawn(app, { detached: true, stdio: "ignore" }).unref();
   need(hands("-Do", "message", "-Name", "13-without-webview2").includes("WebView2"), "The message does not name WebView2");
   for (let i = 0; i < 20 && running(); i++) await sleep(250);
 
   // 13. Removing the app leaves the person's files alone, and takes its R along.
-  spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
+  say("removing the app");
+  within(3, path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 60 && fs.existsSync(app); i++) await sleep(500);
   need(!fs.existsSync(app), "The app was not removed");
   for (let i = 0; i < 60 && fs.existsSync(path.join(installed, "r-runtime")); i++) await sleep(1000);
   need(!fs.existsSync(path.join(installed, "r-runtime")), "The R of the app was left behind");
   need([excel, word, thesis, far].every((f) => fs.existsSync(f)), "Removing the app touched the person's files");
   say("removed; the person's files are still there");
-})().catch((e) => {
+})().catch(async (e) => {
   console.error(e);
   try {
     hands("-Do", "shot", "-Name", "failed");
   } catch {}
+  console.error(`The app says: ${await lastWords().catch((other) => other.message)}`);
   process.exit(1);
 });

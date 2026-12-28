@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Lock, Send, Waypoints } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { NotHereList } from "../components/NotHere";
 import { useI18n } from "../i18n";
 import { commentsText } from "../i18n/comments";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -14,6 +15,7 @@ import { NEW_CHAPTER } from "./chapter";
 import { MOST_COMMENTS, after, readingOf, toRead, withReadings } from "./commentReading";
 import type { CommentCard, Desk } from "./comments";
 import { commentsTask, studyForAi } from "./mapChange";
+import { absentFrom } from "./notHere";
 import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
 import "../styles/thesis-map.css";
@@ -122,9 +124,9 @@ export const SendComments: React.FC<{
       <AiSend
         settings={ai}
         task={task}
-        onReply={(reply) => {
+        onReply={(reply, by) => {
           if (reply.type !== "comments") return;
-          setComments((all, list) => withReadings(all, now.map((c) => c.id), reply.comments, file, list.chapter ?? NEW_CHAPTER));
+          setComments((all, list) => withReadings(all, now.map((c) => c.id), reply.comments, file, list.chapter ?? NEW_CHAPTER, by));
           onDone();
         }}
         onCancel={onDone}
@@ -168,6 +170,7 @@ export const CommentAsks: React.FC<{ card: CommentCard; change: ChangeSession; o
           )}
         </div>
       )}
+      <NotHereList list={absentFrom(card.text, locale)} />
       <div className="row-wrap">
         <button type="button" className={nothing ? "link" : "btn btn-sm"} onClick={() => onAnswer(card)}>
           {!nothing && <Waypoints size={15} aria-hidden="true" />}

@@ -3,21 +3,26 @@
 
 use crate::data_analysis::{
     answers_of, is_left_out, known_column, numeric_column, AnalysisKind, CorrelationMethod,
-    DataAnalysisRequest, ResultLabel, ResultTable, MOST_HIDDEN_GROUPS,
+    DataAnalysisRequest, ResultLabel, ResultTable,
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::register::{takes, task_of, Limits, Part};
+use crate::responses::{moments_of, start_of, Moments};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Choices that only some of these analyses have.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct More {
-    /// Which form of the analysis; the words are listed in `tasks`.
+    /// Which form of the analysis; the words stand in the register.
     pub task: String,
     /// The number that is known already.
     pub number: Option<f64>,
+    /// Who is missing: the day on which late answers begin, as 2026-03-07, where the times are written dates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day: Option<String>,
     /// A regression in steps: the step of each factor, counting from 1.
     pub steps: Vec<usize>,
     /// The answers, as people read them, that mean "chosen".
@@ -64,53 +69,29 @@ pub struct Share {
     pub column: String,
     pub value: f64,
     pub percent: f64,
+    /// Groups that have nobody in the file, taken together. `value` then says nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nobody: bool,
 }
 
-pub const MOST_STEPS: usize = 5;
-const MOST_TIMES: usize = 10;
-const MOST_PARTS: usize = 40;
-const MOST_ANSWERS: usize = 10;
-const MOST_FACTORS: usize = 30;
-const MOST_RAKED: usize = 6;
 /// The most answers of a column that a map can show.
 const MOST_PLACES: usize = 20;
-const MOST_TEST_ITEMS: usize = 150;
-const MOST_OPTIONS: usize = 12;
-/// Every two of the most options, asked once.
-const MOST_PAIRS: usize = 66;
-const MOST_NEEDED: usize = 10;
-/// Each condition doubles the combinations that people must fill.
-const MOST_CONDITIONS: usize = 7;
-const MOST_CHOICE_QUESTIONS: usize = 30;
 const MOST_CHOICE_OPTIONS: usize = 6;
-const MOST_CHOICE_PARTS: usize = 8;
+/// The choices of a question stand in one cell or in a column each, and there are never more of them.
+fn choices_of_a_question() -> Limits {
+    takes(AnalysisKind::ManyChoices, Part::Columns, "ticks")
+}
 /// Windows takes about 32 000 characters on a command line.
 const LONGEST_ARGUMENTS: usize = 24_000;
 /// What can stand between the choices of one cell. The first one that appears is the one used.
 const SEPARATORS: [&[char]; 4] = [&[';', '؛'], &['|'], &['\n'], &[',', '،']];
-
-/// The forms of an analysis. The first is used when none is named.
-fn tasks(kind: AnalysisKind) -> &'static [&'static str] {
-    match kind {
-        AnalysisKind::Steadiness => &["once", "twice"],
-        AnalysisKind::KnownNumber => &["mean", "share"],
-        AnalysisKind::ManyChoices => &["ticks", "list"],
-        AnalysisKind::ManyAnswers => &["ordered", "unordered"],
-        AnalysisKind::Weighted => &["shares", "column"],
-        AnalysisKind::TestItems => &["wrong", "left_out"],
-        AnalysisKind::Preferences => &["rank", "rank_last", "pairs"],
-        AnalysisKind::TrendChange => &["none", "quarters", "months"],
-        AnalysisKind::MustHave | AnalysisKind::Recipes => &["high", "low"],
-        AnalysisKind::Choices => &["titles", "rows"],
-        _ => &[],
-    }
-}
 
 pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
     matches!(
         kind,
         AnalysisKind::Steadiness
             | AnalysisKind::MixedDesign
+            | AnalysisKind::Manova
             | AnalysisKind::Blocks
             | AnalysisKind::Partial
             | AnalysisKind::KnownNumber
@@ -119,6 +100,7 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
             | AnalysisKind::Counts
             | AnalysisKind::Waiting
             | AnalysisKind::Weighted
+            | AnalysisKind::WhoMissing
             | AnalysisKind::TestItems
             | AnalysisKind::Preferences
             | AnalysisKind::AnswerMap
@@ -219,11 +201,9 @@ impl Asked<'_> {
 
     fn push_order(&mut self, key: &str) -> CoreResult<()> {
         let codes = self.codes(key)?;
-        if codes.len() > MOST_ANSWERS {
-            return Err(CoreError::data(
-                "too_many_answers",
-                MOST_ANSWERS.to_string(),
-            ));
+        let answers = takes(self.req.analysis, Part::Answers, "");
+        if let Some(most) = answers.most_below(codes.len()) {
+            return Err(CoreError::data("too_many_answers", most.to_string()));
         }
         let order = &self.req.more.order;
         let mut sorted = order.clone();
@@ -261,28 +241,38 @@ impl Asked<'_> {
         Ok(())
     }
 
-    fn push_shares(&mut self) -> CoreResult<()> {
+    /// What is known of each group: its percentage of the population, or how many of it were asked.
+    /// Only a question about who is missing knows of groups that have nobody in the file.
+    fn push_shares(&mut self, counted: bool, with_nobody: bool) -> CoreResult<()> {
         let (more, columns) = (&self.req.more, &self.req.further.others);
-        if columns.len() > MOST_RAKED {
-            return Err(CoreError::data("too_many_columns", MOST_RAKED.to_string()));
-        }
         self.push("rake", columns);
         for key in columns {
-            let shares: Vec<&Share> = more.shares.iter().filter(|s| s.column == *key).collect();
+            let own = more.shares.iter().filter(|s| s.column == *key);
+            let (nobody, shares): (Vec<&Share>, Vec<&Share>) = own.partition(|s| s.nobody);
             let mut codes: Vec<f64> = shares.iter().map(|s| s.value).collect();
             codes.sort_by(f64::total_cmp);
-            let whole: f64 = shares.iter().map(|s| s.percent).sum();
-            let positive = (shares.iter()).all(|s| s.percent.is_finite() && s.percent > 0.0);
-            // Rounded percentages may miss 100 by a little.
-            if !positive || (whole - 100.0).abs() > 1.0 || codes != self.codes(key)? {
-                let name = &self.data.summary.columns[known_column(self.data, key)?].name;
-                return Err(CoreError::data("wrong_shares", name));
-            }
-            let text = |f: fn(&Share) -> f64| -> Vec<String> {
-                shares.iter().map(|s| f(s).to_string()).collect()
+            let mut numbers: Vec<f64> = shares.iter().map(|s| s.percent).collect();
+            numbers.extend(nobody.iter().map(|s| s.percent));
+            let whole: f64 = numbers.iter().sum();
+            let positive = numbers.iter().all(|n| n.is_finite() && *n > 0.0);
+            // Rounded percentages may miss 100 by a little. People come in whole numbers.
+            let adds_up = match counted {
+                true => numbers.iter().all(|n| n.fract() == 0.0),
+                false => (whole - 100.0).abs() <= 1.0,
             };
-            self.push(&format!("codes_{key}"), &text(|s| s.value));
-            self.push(&format!("shares_{key}"), &text(|s| s.percent));
+            let known = with_nobody && nobody.len() <= 1 || nobody.is_empty();
+            if !positive || !adds_up || !known || codes != self.codes(key)? {
+                let code = match counted {
+                    true => "wrong_asked",
+                    false => "wrong_shares",
+                };
+                let name = &self.data.summary.columns[known_column(self.data, key)?].name;
+                return Err(CoreError::data(code, name));
+            }
+            let codes: Vec<String> = shares.iter().map(|s| s.value.to_string()).collect();
+            let numbers: Vec<String> = numbers.iter().map(f64::to_string).collect();
+            self.push(&format!("codes_{key}"), &codes);
+            self.push(&format!("shares_{key}"), &numbers);
         }
         Ok(())
     }
@@ -307,55 +297,64 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         seen.push(key);
     }
-    let count = |least: usize, most: usize| match vars.len() {
-        n if n < least => Err(CoreError::data("choose_columns", "")),
-        n if n > most => Err(CoreError::data("too_many_columns", most.to_string())),
-        _ => Ok(()),
-    };
     let mut asked = Asked {
         data,
         req,
         args: vec![req.analysis.mode().to_string()],
     };
-    let task = match tasks(req.analysis) {
-        [] => "",
-        [first, ..] if more.task.is_empty() => first,
-        known => known
-            .iter()
-            .find(|t| **t == more.task)
-            .ok_or_else(|| CoreError::InvalidArgument(format!("Unknown task '{}'", more.task)))?,
-    };
+    let task = task_of(req.analysis, &more.task)?;
     if !task.is_empty() {
         asked.push("task", &[task]);
     }
+    takes(req.analysis, Part::Columns, task).check(vars.len())?;
+    takes(req.analysis, Part::Others, task).check(others.len())?;
     match req.analysis {
         AnalysisKind::Steadiness => {
-            if task == "once" {
-                count(2, 60)?;
-            } else {
-                count(2, 2)?;
-            }
             for v in vars {
                 asked.quantity(v)?;
             }
             asked.push("variables", vars);
         }
         AnalysisKind::MixedDesign => {
-            count(2, MOST_TIMES)?;
             for v in vars {
                 asked.quantity(v)?;
             }
             asked.push("group", &[chosen(&req.group)?]);
             asked.push("variables", vars);
         }
+        AnalysisKind::Manova => {
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("group", &[chosen(&req.group)?]);
+            asked.push("variables", vars);
+            // One category beside the groups is a second way to group the people. The rest is held constant.
+            let mut second: Vec<&String> = vec![];
+            let mut held: Vec<&String> = vec![];
+            for key in others {
+                let place = if asked.is_category(key)? {
+                    &mut second
+                } else {
+                    &mut held
+                };
+                place.push(key);
+            }
+            if second.len() > 1 {
+                return Err(CoreError::data("one_more_grouping", ""));
+            }
+            asked.push("second", &second);
+            asked.push("covariates", &held);
+        }
         AnalysisKind::Blocks => {
-            count(2, 30)?;
             let outcome = chosen(&req.outcome)?;
             asked.quantity(outcome)?;
             let last = more.steps.iter().copied().max().unwrap_or(0);
             // Every step adds something, and there is more than one of them.
             let whole = !more.steps.contains(&0) && (1..=last).all(|s| more.steps.contains(&s));
-            if more.steps.len() != vars.len() || !(2..=MOST_STEPS).contains(&last) || !whole {
+            if more.steps.len() != vars.len()
+                || !takes(req.analysis, Part::Steps, task).hold(last)
+                || !whole
+            {
                 return Err(CoreError::data("wrong_steps", ""));
             }
             asked.push("outcome", &[outcome]);
@@ -368,13 +367,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push_categories(vars.iter())?;
         }
         AnalysisKind::Partial => {
-            count(2, 20)?;
-            if others.is_empty() {
-                return Err(CoreError::data("choose_columns", ""));
-            }
-            if others.len() > 20 {
-                return Err(CoreError::data("too_many_columns", "20"));
-            }
             for v in vars {
                 asked.quantity(v)?;
             }
@@ -403,7 +395,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 asked.push("outcome", &[outcome]);
                 asked.push_event(outcome)?;
             } else {
-                count(1, 60)?;
                 for v in vars {
                     asked.quantity(v)?;
                 }
@@ -422,7 +413,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     return Err(CoreError::data("too_many_parts", ""));
                 }
             } else {
-                count(2, MOST_PARTS)?;
                 asked.push("variables", vars);
                 for (key, codes) in ticks(data, req)? {
                     let codes: Vec<String> = codes.iter().map(f64::to_string).collect();
@@ -431,7 +421,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::ManyAnswers => {
-            count(1, MOST_FACTORS)?;
             let outcome = chosen(&req.outcome)?;
             asked.push("outcome", &[outcome]);
             asked.push_order(outcome)?;
@@ -439,7 +428,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push_categories(vars.iter())?;
         }
         AnalysisKind::Counts => {
-            count(1, MOST_FACTORS)?;
             let outcome = chosen(&req.outcome)?;
             asked.quantity(outcome)?;
             asked.push("outcome", &[outcome]);
@@ -451,7 +439,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Waiting => {
-            count(0, MOST_FACTORS)?;
             let outcome = chosen(&req.outcome)?;
             asked.quantity(outcome)?;
             let [status] = &others[..] else {
@@ -471,15 +458,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("categorical", &categories);
         }
         AnalysisKind::Weighted => {
-            count(1, 60)?;
-            if others.is_empty() {
-                return Err(CoreError::data("choose_columns", ""));
-            }
             if task == "column" {
                 asked.quantity(&others[0])?;
                 asked.push("weight", &[&others[0]]);
             } else {
-                asked.push_shares()?;
+                asked.push_shares(false, false)?;
             }
             let (mut amounts, mut categories) = (vec![], vec![]);
             for v in vars {
@@ -493,8 +476,52 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("category", &categories);
             asked.push("group", &req.group.iter().collect::<Vec<_>>());
         }
+        AnalysisKind::WhoMissing if matches!(task, "asked" | "population") => {
+            if task == "asked" {
+                let total = more.number;
+                if total.is_some_and(|n| !(n.is_finite() && n >= 1.0 && n.fract() == 0.0)) {
+                    return Err(CoreError::data("wrong_asked", ""));
+                }
+                if total.is_none() && others.is_empty() {
+                    return Err(CoreError::data("wrong_asked", ""));
+                }
+                asked.push(
+                    "number",
+                    &total.iter().map(f64::to_string).collect::<Vec<_>>(),
+                );
+            }
+            asked.push_shares(task == "asked", true)?;
+        }
+        AnalysisKind::WhoMissing => {
+            asked.push("variables", vars);
+            asked.push_categories(vars.iter())?;
+            if task == "left" {
+                asked.push("empty", others);
+            } else {
+                if let Some(time) = &req.group {
+                    known_column(data, time)?;
+                    asked.push("group", &[time]);
+                    let written = moments(data, req)?.is_some();
+                    let number = more.number.filter(|n| n.is_finite());
+                    // A limit that does not suit the column would be dropped, while the page still names it.
+                    let first = match (&more.day, number) {
+                        (Some(day), None) if written => {
+                            let start = start_of(day);
+                            let start = start.ok_or_else(|| CoreError::data("wrong_day", day))?;
+                            Some(start.to_string())
+                        }
+                        (None, number) if !written => number.map(|n| n.to_string()),
+                        (None, None) => None,
+                        (Some(day), _) => return Err(CoreError::data("wrong_day", day)),
+                        (None, Some(n)) => return Err(CoreError::data("wrong_day", n.to_string())),
+                    };
+                    if let Some(first) = first {
+                        asked.push("number", &[first]);
+                    }
+                }
+            }
+        }
         AnalysisKind::TestItems => {
-            count(2, MOST_TEST_ITEMS)?;
             if more.right.len() != vars.len() || !more.right.iter().all(|r| r.is_finite()) {
                 return Err(CoreError::data("choose_right", ""));
             }
@@ -506,10 +533,8 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Preferences => {
             if task == "pairs" {
-                count(1, MOST_PAIRS)?;
                 push_pairs(&mut asked)?;
             } else {
-                count(2, MOST_OPTIONS)?;
                 for v in vars {
                     asked.quantity(v)?;
                 }
@@ -544,13 +569,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("number", &[number.to_string()]);
         }
         AnalysisKind::Clusters => {
-            count(2, 30)?;
             for v in vars {
                 asked.quantity(v)?;
             }
             asked.push("variables", vars);
             if let Some(count) = req.further.count {
-                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                if !takes(req.analysis, Part::Kinds, task).hold(count.into()) {
                     return Err(CoreError::InvalidArgument(
                         "Unknown number of groups".into(),
                     ));
@@ -559,7 +583,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::MustHave => {
-            count(1, MOST_NEEDED)?;
             let outcome = chosen(&req.outcome)?;
             for v in std::iter::once(outcome).chain(vars) {
                 asked.quantity(v)?;
@@ -568,7 +591,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("predictors", vars);
         }
         AnalysisKind::Recipes => {
-            count(2, MOST_CONDITIONS)?;
             let outcome = chosen(&req.outcome)?;
             asked.push("outcome", &[outcome]);
             asked.push("variables", vars);
@@ -588,7 +610,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("least", &[more.least.unwrap_or(1).max(1).to_string()]);
         }
         AnalysisKind::Choices if task == "rows" => {
-            count(1, MOST_CHOICE_PARTS)?;
             let picked = chosen(&req.outcome)?;
             let [question] = &others[..] else {
                 return Err(CoreError::data("choose_columns", ""));
@@ -600,12 +621,45 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("variables", vars);
         }
         AnalysisKind::Choices => {
-            count(1, MOST_CHOICE_QUESTIONS)?;
             push_design(&mut asked)?;
         }
         _ => {}
     }
     Ok(asked.args)
+}
+
+/// The column that says when each person answered, when it holds written dates, and the moment behind
+/// each of its codes. R sees numbers only, and the codes of texts say nothing about their order in time.
+/// `None` for a column of numbers, and an error where the texts are no dates.
+pub(crate) fn moments(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+) -> CoreResult<Option<(usize, HashMap<u64, i64>)>> {
+    if req.analysis != AnalysisKind::WhoMissing || req.more.task != "late" {
+        return Ok(None);
+    }
+    let Some(column) = req.group.as_ref().and_then(|g| data.index_of(g)) else {
+        return Ok(None);
+    };
+    let about = &data.summary.columns[column];
+    if about.kind != ColumnKind::Text {
+        return Ok(None);
+    }
+    let codes: Vec<f64> = (data.columns[column].values.iter().flatten().copied())
+        .filter(|v| !is_left_out(data, req, column, *v))
+        .collect();
+    let texts: Vec<String> = codes.iter().map(|v| data.value_text(column, *v)).collect();
+    let read = match moments_of(&texts) {
+        Moments::Read(read) => read,
+        // The later half is the same either way. A day to begin at is not.
+        Moments::OrderOnly(read) if req.more.day.is_none() => read,
+        Moments::OrderOnly(_) | Moments::DayOrMonth => {
+            return Err(CoreError::data("day_or_month", about.name.clone()));
+        }
+        Moments::NoDates => return Err(CoreError::data("no_time", about.name.clone())),
+    };
+    let at = (codes.iter().map(|v| v.to_bits()).zip(read)).filter_map(|(v, at)| Some((v, at?)));
+    Ok(Some((column, at.collect())))
 }
 
 /// The options of every question as its title describes them: the place of each level in the list of
@@ -671,6 +725,21 @@ fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A question that was asked twice got a number behind its title when the file was opened: "... speed = fast (2)". An
+/// option that is really called "fast (2)" is only taken for a copy when the same title without it is there too.
+fn title_as_written<'a>(data: &Dataset, name: &'a str) -> &'a str {
+    let numbered = (name.strip_suffix(')')).and_then(|n| n.rsplit_once(" ("));
+    match numbered {
+        Some((first, copy))
+            if copy.parse::<usize>().is_ok_and(|c| c > 1)
+                && data.summary.columns.iter().any(|c| c.name == first) =>
+        {
+            first
+        }
+        _ => name,
+    }
+}
+
 impl Design {
     fn read(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Self> {
         // First the words, because the levels get their places only when all of them are known.
@@ -678,7 +747,7 @@ impl Design {
         let mut said: Vec<Vec<Said>> = vec![];
         let mut parts: Vec<(String, Vec<String>)> = vec![];
         for v in &req.variables {
-            let title = &data.summary.columns[known_column(data, v)?].name;
+            let title = title_as_written(data, &data.summary.columns[known_column(data, v)?].name);
             let mut options: Vec<Said> = vec![];
             for option in title.split('|') {
                 let head = &option[..option.find('=').unwrap_or(option.len())];
@@ -729,12 +798,8 @@ impl Design {
         if parts.is_empty() {
             return Err(CoreError::data("no_design", ""));
         }
-        if parts.len() > MOST_CHOICE_PARTS {
-            return Err(CoreError::data(
-                "too_many_columns",
-                MOST_CHOICE_PARTS.to_string(),
-            ));
-        }
+        // As many as the other form of the same analysis takes, with a column for each part.
+        takes(AnalysisKind::Choices, Part::Columns, "rows").check(parts.len())?;
         for (_, levels) in &mut parts {
             // Prices and times read best from the lowest to the highest.
             if levels.iter().all(|l| amount(l).is_some()) {
@@ -818,11 +883,10 @@ fn push_pairs(asked: &mut Asked) -> CoreResult<()> {
         asked.push(&format!("codes_{v}"), &codes);
         asked.push(&format!("place_{v}"), &places);
     }
-    if options.len() > MOST_OPTIONS {
-        return Err(CoreError::data(
-            "too_many_options",
-            MOST_OPTIONS.to_string(),
-        ));
+    // As many as can be put in order. The limit of the pairs is what so many make, each two asked once.
+    let ranked = takes(AnalysisKind::Preferences, Part::Columns, "rank");
+    if let Some(most) = ranked.most_below(options.len()) {
+        return Err(CoreError::data("too_many_options", most.to_string()));
     }
     let levels: Vec<&String> = options.iter().map(|(_, r)| r).collect();
     asked.push("levels", &levels);
@@ -882,7 +946,7 @@ pub(crate) fn holds_choices(answers: &[(&str, usize)]) -> bool {
     let named: usize = parts.values().sum();
     several >= 2
         && several * 10 >= people(&|_| true)
-        && (2..=MOST_PARTS).contains(&parts.len())
+        && choices_of_a_question().hold(parts.len())
         && named >= 3 * parts.len()
 }
 
@@ -915,8 +979,8 @@ fn parts_of(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<(String
                 None => parts.push((part, vec![*code])),
             }
         }
-        if parts.len() > MOST_PARTS {
-            return Err(CoreError::data("too_many_parts", MOST_PARTS.to_string()));
+        if let Some(most) = choices_of_a_question().most_below(parts.len()) {
+            return Err(CoreError::data("too_many_parts", most.to_string()));
         }
     }
     Ok(parts)

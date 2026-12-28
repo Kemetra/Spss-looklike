@@ -27,7 +27,8 @@ pub struct PackFile {
 }
 
 pub fn save(dest: &Path, files: &[PackFile], locale: &str) -> CoreResult<()> {
-    replace(dest, &pack(files, locale)?).map_err(|e| CoreError::data("save_failed", e.to_string()))
+    crate::output_file::spare_data(dest)?;
+    replace(dest, &pack(files, locale)?).map_err(|e| CoreError::not_saved("save_failed", e))
 }
 
 pub fn pack(files: &[PackFile], locale: &str) -> CoreResult<Vec<u8>> {

@@ -1,4 +1,5 @@
 import type { DataColumn, Theory } from "../types/dataAnalysis";
+import { takes } from "./register";
 
 /** What the person chose for one theory. Targets are "V3=2" (a group) or "V17" (a factor). */
 export interface TheoryChoice {
@@ -10,8 +11,7 @@ export interface TheoryChoice {
   tiedEqual: boolean;
 }
 export const NO_THEORY: TheoryChoice = { name: "", places: {}, signs: {}, tiedEqual: true };
-/** Mirrors the limit in `data_analysis.rs`. */
-export const MAX_PARTS = 10;
+export const MAX_PARTS = takes("theories", "claims").most;
 
 export interface TheoryChoices {
   theoryAbout: "groups" | "factors";

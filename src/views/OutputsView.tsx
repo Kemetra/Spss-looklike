@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, ClipboardList, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
@@ -8,8 +8,10 @@ import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { RText } from "../components/RText";
 import { SpssOutputBody } from "../components/SpssOutputBody";
+import { MethodNote } from "../components/MethodNote";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
@@ -25,7 +27,7 @@ import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { setName } from "./thesisWords";
 import { tablesBefore, titleOf } from "./outputExport";
-import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import { isOutOfDate, usedOf, type AnalysisItem, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
@@ -39,8 +41,14 @@ import { NextSteps } from "../components/NextSteps";
 import { isLinked } from "./chapter";
 import type { StepPage } from "./nextSteps";
 import type { useTheses } from "./useTheses";
+import "../styles/blocks.css";
 import "../styles/ease.css";
+import { DraftBy } from "../components/DraftBy";
 import { OldMark, OldNumbers } from "../components/OldNumbers";
+import { PlanMark } from "../components/PlanMark";
+import { planRecordText } from "../i18n/planRecord";
+import { PlanRecordPanel } from "./PlanRecordPanel";
+import { usePlansNow } from "./plansNow";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -162,7 +170,10 @@ export const OutputsView: React.FC<{
   code: CodeShown;
   /** Opens a thesis or an SPSS output that was saved before. */
   onOpenFile: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile }) => {
+  /** Counts how often the page of the plans was asked for; 0 when it is closed. */
+  plansAsked?: number;
+  onClosePlans?: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile, plansAsked = 0, onClosePlans = () => {} }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, error, work, unread } = outputs;
@@ -229,8 +240,12 @@ export const OutputsView: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const planned = usePlansNow();
+  const plansOpen = planned.open;
+  const hasPlans = planned.plans.length > 0 || planned.old;
   const more: Entry[] = [
     { id: "joined", label: joinedText[locale].open, icon: Table2, run: () => setJoining({ of: null }) },
+    ...(hasPlans && plansOpen ? [{ id: "plans", label: planRecordText[locale].open, hint: planRecordText[locale].openHint, icon: ClipboardList, run: plansOpen }] : []),
     { id: "effects", label: t.effects.open, icon: ChartNoAxesGantt, run: () => setEffects(true) },
     { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => void repeat.show() },
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
@@ -240,14 +255,9 @@ export const OutputsView: React.FC<{
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
-    <div className="stack stack-page">
+    <div className="stack stack-page blocks">
       {/* The menu names the page already, so with results on it the title is only for a screen reader. */}
-      <div className={items.length > 0 ? "sr-only" : "page-header"}>
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+      {items.length > 0 ? <h1 className="sr-only">{t.title}</h1> : <PageHeader title={t.title} subtitle={t.subtitle} />}
 
       {error !== null && !theses.notice?.failed && (
         <p className="callout callout-err" role="alert">
@@ -316,6 +326,18 @@ export const OutputsView: React.FC<{
         />
       )}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
+      {plansAsked > 0 && hasPlans && items.length > 0 && (
+        <PlanRecordPanel
+          items={items}
+          data={analysis.data}
+          asked={plansAsked}
+          onResult={(id) => {
+            outputs.select(id);
+            setTimeout(() => section.current?.scrollIntoView({ block: "start" }), 0);
+          }}
+          onClose={onClosePlans}
+        />
+      )}
       {repeat.shown && (items.length > 0 || repeat.job !== null) && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
@@ -360,6 +382,7 @@ export const OutputsView: React.FC<{
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <p className="sheet-meta">{scriptText[locale].fromScript}</p>
+              <MethodNote used={usedOf(selected)} result={selected.result} />
               {selected.code && (
                 <details>
                   <summary>{t.scriptCode}</summary>
@@ -376,6 +399,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               <OldNumbers item={selected} data={analysis.data} />
+              {!isTable(selected) && <PlanMark item={selected} data={analysis.data} />}
               {report && isTable(selected) && (
                 <JoinedEntry
                   item={selected}
@@ -411,6 +435,7 @@ export const OutputsView: React.FC<{
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>
+                  <DraftBy by={selected.draftBy} />
                   <p className="ai-text ai-reply">{shown?.kind === "analysis" ? shown.aiDraft : selected.aiDraft}</p>
                 </div>
               )}

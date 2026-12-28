@@ -2,7 +2,7 @@
 #
 # "By hand" means that the published rule is written out here once more, without a line of the app.
 here <- dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))); file_name <- commandArgs(TRUE)[1]; work <- commandArgs(TRUE)[2]
-source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); I <- paste0("i", 1:6); source(file.path(here, "reference_pls.R")); source(file.path(here, "reference_made.R")); suppressPackageStartupMessages({library(survival); library(nlme); library(psych)}); options(warn = -1)
+source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); suppressPackageStartupMessages({library(survival); library(nlme); library(psych)}); options(warn = -1)
 D <- read.csv(file.path(work, paste0("d", file_name, ".csv")), na.strings = "", check.names = FALSE); kind <- sub("[0-9]+$", "", file_name); number <- as.integer(sub("^[a-z]+", "", file_name))
 
 # psych::alpha is KR-20 when the answers are 0 and 1. A question that everybody has right stays one of the k questions;
@@ -31,6 +31,7 @@ signs <- function() try1("signs", {
   whole <- complete.cases(D); far <- rep(FALSE, nrow(D)); if (sum(whole) > 60) far[whole] <- pchisq(mahalanobis(M[whole, ], colMeans(M[whole, ]), cov(M[whole, ])), k, lower.tail = FALSE) < .001
   mid <- (top + 1) / 2; step <- (top - 1) / 4; both <- rep(FALSE, nrow(D)); for (a in 0:2) { s <- rowMeans(M[, 4 * a + 1:3], na.rm = TRUE); r <- M[, 4 * a + 4]; hit <- (s >= mid + step - 1e-9 & r >= mid + step) | (s <= mid - step + 1e-9 & r <= mid - step); both <- both | (judged & !is.na(hit) & hit) }
   count <- function(row, x) put("signs", "sign_counts", row, n = sum(x), percent = 100 * sum(x) / sum(judged)); count("same_answer", same); count("against_itself", both); if (sum(whole) > 60) count("unusual", far); signs <- same + far + both; count("any_sign", signs > 0); count("two_signs", signs > 1)
+  for (i in which(signs > 0)) put("signs", "signed_people", paste0("row", i + 1), signs = signs[[i]], longest = run[[i]], same = as.numeric(same[[i]]), against = as.numeric(both[[i]]), odd = if (sum(whole) > 60) as.numeric(far[[i]]) else NA)
 })
 
 # survival gives the strengths: every choice is a stratum with one event. Errors go by person, times people / (people - 1).
@@ -55,20 +56,38 @@ pair_files <- function() try1("pair", {
 })
 
 # survival again: McFadden's conditional logit with errors by person.
-offer <- function() try1("offer", {
-  d <- D; d$y <- as.numeric(d$chosen == "yes"); d$set <- paste(d$person, d$question); d <- d[ave(d$y, d$set, FUN = sum) == 1, ]; n <- length(unique(d$person)); d$none <- as.numeric(is.na(d$price)); parts <- c("price", "speed", "seal"); X <- NULL; owner <- names_of <- c()
+offer <- function(D, parts) try1("offer", {
+  d <- D; d$y <- as.numeric(d$chosen == "yes"); d$set <- paste(d$person, d$question); d <- d[ave(d$y, d$set, FUN = sum) == 1, ]; n <- length(unique(d$person)); d$none <- as.numeric(is.na(d$price)); X <- NULL; owner <- names_of <- c()
   for (p in parts) for (l in sort(unique(na.omit(d[[p]])))) { at <- !is.na(d[[p]]) & d[[p]] == l; put("offer", "offer_counts", paste(p, l, sep = "|"), shown = sum(at), chosen = sum(d$y[at]), percent = 100 * mean(d$y[at])); if (l != min(d[[p]], na.rm = TRUE)) { X <- cbind(X, as.numeric(at)); owner <- c(owner, p); names_of <- c(names_of, paste(p, l, sep = "|")) } }
   if (any(d$none == 1)) { X <- cbind(X, d$none); owner <- c(owner, "none"); names_of <- c(names_of, "none"); put("offer", "offer_counts", "none", shown = sum(d$none), chosen = sum(d$y[d$none == 1]), percent = 100 * mean(d$y[d$none == 1])) }
-  fit <- function(w = rep(1, nrow(d))) coxph(Surv(rep(1, nrow(d)), d$y) ~ X + strata(d$set) + cluster(d$person), weights = w, subset = w > 0, ties = "breslow", control = coxph.control(eps = 1e-12, iter.max = 50)); m <- fit(); b <- unname(coef(m)); V <- vcov(m) * n / (n - 1); se <- unname(sqrt(diag(V))); z <- qnorm(.975)
-  for (j in seq_along(b)) put("offer", "choice_effects", names_of[j], b = b[j], se = se[j], z = b[j] / se[j], p = 2 * pnorm(-abs(b[j] / se[j])), ratio = exp(b[j]), ci_low = exp(b[j] - z * se[j]), ci_high = exp(b[j] + z * se[j]))
+  fit <- function(w = rep(1, nrow(d))) coxph(Surv(rep(1, nrow(d)), d$y) ~ X + strata(d$set) + cluster(d$person), weights = w, subset = w > 0, ties = "breslow", control = coxph.control(eps = 1e-12, iter.max = 50)); m <- fit(); b <- unname(coef(m)); V <- vcov(m) * n / (n - 1); se <- unname(sqrt(diag(V)))
+  for (j in seq_along(b)) { at <- paste0("choice_effects/", names_of[j], "/"); put("offer", "choice_effects", names_of[j], b = b[j], se = se[j], t = b[j] / se[j], ratio = exp(b[j])); add("offer", paste0(at, "p"), 2 * pt(-abs(b[j] / se[j]), n - 1), 2 * pnorm(-abs(b[j] / se[j]))); add("offer", paste0(at, c("ci_low", "ci_high")), exp(b[j] + c(-1, 1) * qt(.975, n - 1) * se[j]), exp(b[j] + c(-1, 1) * qnorm(.975) * se[j])) }
   weigh <- function(b) { r <- vapply(parts, function(p) diff(range(0, b[owner == p])), 0); 100 * r / sum(r) }; own <- weigh(b)
   # The app takes one step from the full answer for each drawn sample; here every sample is fitted to the end.
   same_draws(20261225); id <- match(d$person, unique(d$person)); draws <- vapply(1:2000, function(i) { times <- tabulate(sample.int(n, replace = TRUE), n); weigh(tryCatch(coxph.fit(X[times[id] > 0, , drop = FALSE], cbind(1, d$y)[times[id] > 0, ], as.integer(factor(d$set[times[id] > 0])), NULL, NULL, coxph.control(), times[id][times[id] > 0], "breslow", NULL)$coefficients, error = function(e) rep(NA, length(b)))) }, own)
-  for (p in parts) { at <- which(owner == p); w <- sum(b[at] * solve(V[at, at], b[at])); put("offer", "choice_importance", p, importance = own[[p]], chi_square = w, df = length(at), p = pchisq(w, length(at), lower.tail = FALSE)); x <- draws[p, ]; q <- quantile(x, c(.025, .975), na.rm = TRUE, names = FALSE)
+  for (p in parts) { at <- which(owner == p); w <- sum(b[at] * solve(V[at, at], b[at])); q <- length(at); f <- w * (n - q) / (q * (n - 1)); put("offer", "choice_importance", p, importance = own[[p]], f = f, df1 = q, df2 = n - q); add("offer", paste0("choice_importance/", p, "/p"), pf(f, q, n - q, lower.tail = FALSE), pchisq(w, q, lower.tail = FALSE)); x <- draws[p, ]; q <- quantile(x, c(.025, .975), na.rm = TRUE, names = FALSE)
     for (e in 1:2) { near <- quantile(x, list(c(.011, .039), c(.961, .989))[[e]], na.rm = TRUE, names = FALSE); add("offer", paste("choice_importance", p, c("ci_low", "ci_high")[e], sep = "/"), q[e], within = diff(near)) } }
   score <- drop(X %*% b); chance <- exp(score) / ave(exp(score), d$set, FUN = sum); best <- chance > ave(chance, d$set, FUN = max) - 1e-9; sets <- length(unique(d$set)); size <- ave(d$y, d$set, FUN = length)
   put("offer", "choice_fit", "model", people = n, choices = sets, r2 = 1 - sum(log(chance[d$y == 1])) / sum(log(1 / size[d$y == 1])), hits = 100 * sum(d$y * best / ave(as.numeric(best), d$set, FUN = sum)) / sets, by_chance = 100 * sum(1 / size[d$y == 1]) / sets)
 })
+
+# The titles say what the options were. Written out as one row for each option they are such a file as well.
+titles <- function() {
+  all <- NULL; for (q in seq_along(D)) { options <- strsplit(names(D)[q], " | ", fixed = TRUE)[[1]]; of <- function(part) ifelse(grepl("=", options), sub(paste0(".*", part, " = ([^;]*).*"), "\\1", options), NA); for (i in which(!is.na(D[[q]]))) all <- rbind(all, data.frame(person = i, question = q, price = of("price"), speed = of("speed"), place = seq_along(options), chosen = ifelse(substr(options, 1, 1) == D[i, q], "yes", "no"))) }
+  offer(all, c("price", "speed")); try1("offer", for (p in unique(all$place)) { x <- all$chosen[all$place == p] == "yes"; put("offer", "choice_places", paste0("place", p), shown = length(x), chosen = sum(x), percent = 100 * mean(x)) })
+}
+
+# The same question twice: mcnemar.test, and binom.test on those who changed. The interval of Bonett and Price (2012) by
+# hand. What people wrote about is counted by looking for the words.
+again <- function() {
+  try1("twoq", { d <- D[complete.cases(D[1:2]), ]; T <- table(factor(d$before, c("no", "yes")), factor(d$after, c("no", "yes"))); n <- nrow(d); up <- T[1, 2]; down <- T[2, 1]
+    for (l in c("no", "yes")) put("twoq", "crosstab", l, setNames(T[l, ], paste0("count|", colnames(T))), setNames(100 * T[l, ] / sum(T[l, ]), paste0("percent|", colnames(T))), n = sum(T[l, ])); put("twoq", "crosstab", "total", setNames(colSums(T), paste0("count|", colnames(T))), setNames(100 * colSums(T) / n, paste0("percent|", colnames(T))), n = n)
+    of <- function(row, correct) { m <- mcnemar.test(T, correct = correct); put("twoq", "mcnemar", row, chi2 = m$statistic[[1]], df = m$parameter[[1]], p = m$p.value) }; of("mcnemar", FALSE); if (up + down > 25) of("mcnemar_corrected", TRUE); put("twoq", "mcnemar", "mcnemar_exact", p = binom.test(up, up + down)$p.value)
+    # Every person is a step down, a step up or none; two people are added, one of each step. The spread of the steps gives the error.
+    steps <- c(rep(1, down + 1), rep(-1, up + 1), rep(0, n - up - down)); far <- qnorm(.975) * spread_n(steps) / sqrt(n + 2)
+    put("twoq", "share_change@yes", "before|after", first_percent = 100 * mean(d$before == "yes"), second_percent = 100 * mean(d$after == "yes"), diff_percent = 100 * (mean(d$before == "yes") - mean(d$after == "yes")), ci_low_percent = 100 * (mean(steps) - far), ci_high_percent = 100 * (mean(steps) + far)) })
+  try1("said", { x <- D$remark[!is.na(D$remark) & D$remark != "I will write more"]; line <- function(row, its) put("said", "theme_counts@remark", row, n = sum(its), percent = 100 * mean(its)); for (w in c("late", "costly", "friendly")) line(w, grepl(w, x)); line("no_theme", !grepl("late|costly|friendly", x)); line("answers_read", !is.na(x)) })
+}
 
 # nlme::gls: one line before and one after, errors that remember the period before, restricted likelihood. The degrees
 # of freedom (Satterthwaite) come from numDeriv on the same likelihood, written out with whole matrices.
@@ -80,14 +99,25 @@ period <- function() try1("period", {
   put("period", "trend_model", "model", before_n = sum(t < 0), after_n = sum(t >= 0), phi = from[1], see = g$sigma)
   line <- function(table, row, L) { s <- numDeriv::grad(size, v, L = L); V <- sum(L * vcov(g) %*% L); df <- min(max(2 * V^2 / sum(s * solve(H, s)), 1), nrow(X) - p); x <- sum(L * b); h <- qt(.975, df) * sqrt(V); put("period", table, row, b = x, se = sqrt(V), t = x / sqrt(V), df_real = df, p = 2 * pt(-abs(x / sqrt(V)), df), ci_low = x - h, ci_high = x + h) }
   L <- function(...) replace(numeric(p), c(...), 1); line("trend_coefficients", "slope_before", L(2)); line("trend_coefficients", "jump", L(3)); line("trend_coefficients", "slope_change", L(4)); line("trend_coefficients", "slope_after", L(2, 4)); end <- replace(numeric(p), 3:4, X[nrow(X), 3:4]); line("trend_gap", "last_period", end); put("period", "trend_gap", "last_period", with_change = sum(X[nrow(X), ] * b), without_change = sum((X[nrow(X), ] - end) * b))
+  first <- X; first[, 3:4] <- 0; for (i in seq_len(nrow(X))) put("period", "trend_points", paste0("period", i), time = D$period[i], value = d$y[i], fitted = sum(X[i, ] * b), expected = if (t[i] >= 0) sum(first[i, ] * b) else NA)
 })
 
 # R's merge puts the two people of a branch in one row. A branch with nobody or with two people in one role stays out.
 couple <- function() {
   one <- function(role) { d <- D[D$role == role, ]; d[!(d$branch %in% d$branch[duplicated(d$branch)]), ] }; both <- merge(one("head"), one("deputy"), by = "branch", suffixes = c("a", "b"))
+  # merge() sorts; the app keeps the order of the file, and the samples of the ICC are drawn from the rows in that order.
+  both <- both[order(match(both$branch, D$branch[D$role %in% c("head", "deputy")])), ]
   two <- function(v) { X <- both[paste0(v, c("a", "b"))]; X <- X[complete.cases(X), ]; names(X) <- paste0(v, c(" (head)", " (deputy)")); X }
   try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount")))
 }
 
-switch(kind, made = made(), couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(), period = period())
+# An axis made of axes in the covariance model. Its parts and their items are what the names of the questions say.
+made <- function() {
+  suppressPackageStartupMessages({library(lavaan)}); source(file.path(here, "reference_sem.R")); blocks <- split(names(D), toupper(substr(names(D), 1, 1))); parts <- setdiff(names(blocks), c("X", "Y")); direct <- if (number %% 2) "X"
+  SEM_MODELS$cfah <<- list(blocks = blocks[parts], parts = list(H = parts), causes = list(), errors = list())
+  SEM_MODELS$cfahw <<- list(blocks = blocks, parts = list(H = parts), causes = list(H = "X", Y = c("H", direct)), errors = list(), route = c("X", "H", "Y"), none = if (is.null(direct)) list(c("X", "Y")))
+  if (length(parts) > 2) try1("cfah", sem_whole("cfah")); try1("cfahw", sem_whole("cfahw")); if (number == 3) try1("cfahwb", sem_samples("cfahw"))
+}
+
+switch(kind, made = made(), couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(D, c("price", "speed", "seal")), title = titles(), period = period(), again = again(), order = {suppressPackageStartupMessages(library(lavaan)); source(file.path(here, "reference_ordered.R")); for (case in names(ORDERED_WAYS)) try1(case, ordered(case))})
 finish(work)

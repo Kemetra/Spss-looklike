@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import type { FocusTarget, LineageGraph, LineageTrace, PassportDiff, WorkspaceOverview } from "../../types/domain";
 import { api } from "../../api/client";
 import { useI18n } from "../../i18n";
+import { PageHeader } from "../../components/PageHeader";
 import { fileLabel, shortNameById } from "../../study/names";
 import { Disclosure } from "../../components/Disclosure";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -140,15 +141,7 @@ export const LineagePanel: React.FC<{ overview: WorkspaceOverview; focusTarget: 
 
   return (
     <div className="stack stack-page">
-      <div>
-        <h1 className="page-title">{tx("Where each result comes from", "من أين جاءت كل نتيجة؟")}</h1>
-        <p className="page-subtitle">
-          {tx(
-            "Pick a hypothesis, a run or a file to see what it came from and what came out of it.",
-            "اختر فرضية أو تشغيلًا أو ملفًا، لترى ما جاء منه وما نتج عنه.",
-          )}
-        </p>
-      </div>
+      <PageHeader title={tx("Where each result comes from", "من أين جاءت كل نتيجة؟")} subtitle={tx("Pick a hypothesis, a run or a file to see what it came from and what came out of it.", "اختر فرضية أو تشغيلًا أو ملفًا، لترى ما جاء منه وما نتج عنه.")} />
 
       {error && (
         <div className="callout callout-err" role="alert">

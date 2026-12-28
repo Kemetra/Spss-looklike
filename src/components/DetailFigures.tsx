@@ -54,7 +54,7 @@ const LyingLevels: React.FC<{ figure: Levels }> = ({ figure: { caption, x: about
         return (
           <g key={i}>
             <Words text={r.name} x={ar ? w : 0} y={middle} room={names} most={MOST_LINES} side={ar ? "right" : "left"} />
-            <rect x={Math.min(start, end)} y={middle - 10} width={Math.max(1, Math.abs(end - start))} height={20} rx={2} fill={r.low ? "var(--surface-paper)" : "var(--accent)"} stroke="var(--accent)" strokeWidth={r.low ? 2 : 0}>
+            <rect x={Math.min(start, end)} y={middle - 10} width={Math.max(1, Math.abs(end - start))} height={20} rx={2} fill={r.low ? "var(--surface-paper)" : "var(--mark)"} stroke="var(--mark)" strokeWidth={r.low ? 2 : 0}>
               <title>{`${r.name}: ${r.text}`}</title>
             </rect>
             <text className="chart-value" x={ar ? after - 8 : after + 8} y={middle + 5} textAnchor={ar ? "end" : "start"} direction="ltr">
@@ -113,8 +113,8 @@ const StandingLevels: React.FC<{ figure: Levels }> = ({ figure: { caption, x: ab
         <path
           key={i}
           d={column(x(i) - bar / 2, bar, y(0), y(r.value))}
-          fill={r.low ? "var(--surface-paper)" : "var(--accent)"}
-          stroke="var(--accent)"
+          fill={r.low ? "var(--surface-paper)" : "var(--mark)"}
+          stroke="var(--mark)"
           strokeWidth={r.low ? 2 : 0}
         >
           <title>{`${r.name}: ${r.text}`}</title>
@@ -169,7 +169,7 @@ export const SpreadFigure: React.FC<{ figure: Spread }> = ({ figure: { caption, 
               {s.bars.map((n, b) => {
                 const [from, to] = [x(s.start + b * s.step), x(s.start + (b + 1) * s.step)];
                 const high = (n / s.step / top) * tall;
-                return high > 0 && <rect key={b} x={from + 0.5} y={tall - high} width={Math.max(0.5, to - from - 1)} height={high} fill="var(--accent)" />;
+                return high > 0 && <rect key={b} x={from + 0.5} y={tall - high} width={Math.max(0.5, to - from - 1)} height={high} fill="var(--mark)" />;
               })}
               <line x1={0} x2={each} y1={tall} y2={tall} stroke="var(--border-strong)" />
               <line x1={x(0)} x2={x(0)} y1={-2} y2={tall} stroke="var(--text-primary)" strokeWidth={1.5} strokeDasharray="6 4" />

@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
+import { readPlan, standingOf } from "./planRecord";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
@@ -13,6 +14,7 @@ import { useOutputs } from "./useOutputs";
 import { typedCards, type CommentCard } from "./comments";
 import { CommentsView } from "./CommentsView";
 import { useMapChange } from "./useMapChange";
+import { usePlan } from "./usePlan";
 import { useThesisMap } from "./useThesisMap";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
@@ -45,16 +47,19 @@ const reply = (steps: AiStep[]): AiReply => ({
 
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
-let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange>; comments: () => void };
+let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; plan: ReturnType<typeof usePlan>; change: ReturnType<typeof useMapChange>; comments: () => void };
 const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
 
+/** Whether the page knows the list of data files, as the app does. */
+let listed = false;
 const Page = () => {
   const outputs = useOutputs();
-  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, ...(listed && { onShelf: outputs.changeShelf }) });
   const map = useThesisMap(session, outputs);
-  const change = useMapChange(session, outputs);
+  const plan = usePlan(session, outputs);
+  const change = useMapChange(session, outputs, (items) => items);
   const [comment, setComment] = useState<string | null | undefined>();
-  now = { session, outputs, map, change, comments: () => setComment(null) };
+  now = { session, outputs, map, plan, change, comments: () => setComment(null) };
   const answer = (card: CommentCard) => {
     change.beginComment(card, () => "There are differences", "en");
     setComment(undefined);
@@ -86,9 +91,12 @@ async function drawn(steps: AiStep[], described = false) {
 const alone = () => void fireEvent.click(screen.getByLabelText("Add it to the chapter"));
 
 beforeEach(() => {
+  listed = false;
   localStorage.clear();
   ask.mockReset();
   Object.values(on).forEach((f) => f.mockReset());
+  // The real one answers after a moment that no test can know. planRecord.test.ts looks at the fingerprint itself.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async () => new ArrayBuffer(32));
   vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
   vi.spyOn(api, "readPlan").mockResolvedValue(plan);
   vi.spyOn(api, "tryPreparation").mockReset().mockResolvedValue(data);
@@ -129,6 +137,106 @@ describe("the start of a map", () => {
     await press("Approve, and run 2 analyses");
     expect(ran()).toEqual(["correlation", "compare_groups"]);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("locks the approved plan before the first analysis runs, and the plan stays when that one fails", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    let fail = (_: unknown) => {};
+    vi.mocked(api.runDataAnalysis)
+      .mockImplementationOnce(() => new Promise((_, no) => (fail = no)))
+      .mockImplementationOnce(async () => ({ ...results.welch, ranAt: new Date().toISOString(), fileSha256: data.sha256, rowsTotal: data.rows }));
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(ran()).toEqual(["correlation"]));
+    // Nothing is known yet, and the plan is in the thesis.
+    expect(now.outputs.items.map((i) => i.kind)).toEqual(["text"]);
+    const [record] = now.outputs.plans;
+    expect(readPlan(record)).toMatchObject({ from: "map", by: null, seen: 0, analyses: [{ hypotheses: [0], request: { analysis: "correlation" } }, { hypotheses: [1], request: { analysis: "compare_groups" } }] });
+    expect(record.text).not.toMatch(/ROW-MARKER|secret-file/);
+    expect(now.outputs.items[0]).toMatchObject({ id: record.note, text: expect.stringContaining(record.fingerprint) });
+    await act(async () => fail(new Error("stopped")));
+    await waitFor(() => expect(now.outputs.items).toHaveLength(2));
+    // It came to its end, so nothing of it is offered again. The plan itself stays word for word.
+    expect(now.outputs.plans).toEqual([{ id: record.id, text: record.text, fingerprint: record.fingerprint, note: record.note }]);
+    expect(standingOf(now.outputs.items[1], now.outputs.plans, false)?.state).toBe("planned");
+  });
+
+  it("can go on after the app was closed in the middle, and gives the chapter that it would have given", async () => {
+    listed = true;
+    const approve = async () => {
+      await begin(null);
+      await press("Draw the map");
+      fireEvent.click(screen.getByLabelText("Yes"));
+      alone();
+      vi.mocked(api.runDataAnalysis).mockImplementation(async (r) => ({ ...results[r.analysis === "correlation" ? "correlation" : "welch"], ranAt: new Date().toISOString(), fileSha256: data.sha256, rowsTotal: data.rows }));
+    };
+    const chapter = () => now.outputs.chapter?.hypotheses.map((h) => [h.text, h.results.map(({ itemId, ...link }) => ({ ...link, at: now.outputs.items.findIndex((i) => i.id === itemId) }))]);
+    await approve();
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(now.outputs.items).toHaveLength(3));
+    const whole = chapter();
+    cleanup();
+
+    await approve();
+    vi.mocked(api.runDataAnalysis).mockClear();
+    const first = { ...results.correlation, ranAt: new Date(Date.now() + 1000).toISOString(), fileSha256: data.sha256, rowsTotal: data.rows };
+    vi.mocked(api.runDataAnalysis).mockImplementationOnce(async () => first).mockImplementationOnce(() => new Promise(() => {}));
+    await press("Approve, and run 2 analyses");
+    await waitFor(() => expect(ran()).toEqual(["correlation", "compare_groups"]));
+    expect(now.plan.unfinished).toBeNull();
+    // What the app had written by then. Nobody wrote anything after it.
+    const { items, plans, chapter: written, shelf } = now.outputs;
+    const kept = JSON.parse(JSON.stringify({ items, plans, chapter: written, shelf, liveId: null, path: null, savedAt: null, unsaved: true, work: null }));
+    cleanup();
+    vi.mocked(api.loadOutputsDraft).mockResolvedValueOnce(kept);
+    render(<Page />);
+    await waitFor(() => expect(now.plan.unfinished?.results).toEqual([items[1].id, null]));
+    const { rest } = now.plan.unfinished!;
+    await act(async () => void (await now.session.openWork(rest.work, rest.entry)));
+    expect(now.plan.plan).toMatchObject({ state: "left", steps: [{ state: "done" }, { state: "waiting", differences: [] }] });
+    await act(() => now.plan.goOn({ record: () => "", title: "" }));
+    expect(ran()).toEqual(["correlation", "compare_groups", "compare_groups"]);
+    expect(chapter()).toEqual(whole);
+    expect(now.outputs.plans).toEqual([{ ...plans[0], rest: undefined }]);
+  });
+
+  it("runs nothing on another file that is opened while the plan is being locked, and waits for its own", async () => {
+    listed = true;
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    let locks = (_: ArrayBuffer) => {};
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(() => new Promise((yes) => (locks = yes)));
+    await press("Approve, and run 2 analyses");
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two", noticed: PLAIN });
+    vi.mocked(api.openPreviewedDataset).mockResolvedValue({ ...data, sha256: "two", fileName: "other.csv" });
+    await act(async () => void (await now.session.openAt("/g.csv")));
+    if (now.session.look) await act(async () => void (await now.session.openLooked()));
+    expect(now.map.map).toBeNull();
+    await act(async () => locks(new ArrayBuffer(32)));
+    await waitFor(() => expect(now.plan.unfinished?.results).toEqual([null, null]));
+    expect(ran()).toEqual([]);
+    expect(now.plan.unfinished!.rest.work.source).toEqual({ type: "file", path: "/f.csv" });
+    expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
+  });
+
+  it("runs nothing when the plan cannot be locked, and says so", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual([]);
+    expect([now.outputs.items, now.outputs.plans]).toEqual([[], []]);
+    expect(now.map.map?.state).toBe("open");
+    expect(now.map.error).not.toBeNull();
+    // Nothing is lost: the second time it runs.
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
   });
 
   it("asks once what a name of the plan is in the file, and completes its hypothesis", async () => {
@@ -716,13 +824,70 @@ describe("a request", () => {
     await press("See the results");
     expect(screen.getByText(/From 40 people to 30/)).toBeInTheDocument();
     expect(screen.getByText("Added after the results were seen")).toBeInTheDocument();
+    // What a column means changes no number: writing it leaves the way back open, and it stays.
+    const meanings = [{ column: "V2", text: "How well they like it", unit: "" }];
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    await act(async () => void (await now.session.prepareWith(() => ({ meanings }))));
+    // Another decision closes it until that one is taken back.
+    const back = () => screen.queryByRole("button", { name: "Go back to before this change" });
+    expect(back()).toBeEnabled();
+    await act(async () => void (await now.session.prepareWith(() => ({ missing: [{ column: "V2", value: 99 }] }))));
+    expect(back()).toBeNull();
+    await act(async () => void (await now.session.prepareWith(() => ({ missing: [] }))));
     vi.mocked(api.prepareDataset).mockResolvedValue(data);
     await press("Go back to before this change");
     await waitFor(() => expect(now.change.going).toBe(false));
+    expect(now.session.preparation.meanings).toEqual(meanings);
     expect(now.outputs.chapter?.changes ?? []).toEqual([]);
     expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
     expect(now.outputs.items[1]).toMatchObject({ id: first.id, result: { analysis: "correlation" } });
     expect(now.session.preparation.excluded ?? []).toEqual([]);
+  });
+
+  it("leaves the way back open when the person says whether chance formed the groups, and keeps the answer", async () => {
+    await asked(wanted);
+    const rows = { rows: "apart", unit: null } as const;
+    await act(async () => void (await now.session.prepareWith(() => ({ design: rows }))));
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    await press("See the results");
+    const back = () => screen.queryByRole("button", { name: "Go back to before this change" });
+    const design = { ...rows, chance: { decided: true, groups: ["V1"] } };
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    await act(async () => void (await now.session.prepareWith(() => ({ design }))));
+    expect(back()).toBeEnabled();
+    // How the rows go together is another matter.
+    await act(async () => void (await now.session.prepareWith(() => ({ design: { ...design, rows: "places", unit: "V1" } }))));
+    expect(back()).toBeNull();
+    await act(async () => void (await now.session.prepareWith(() => ({ design }))));
+    vi.mocked(api.prepareDataset).mockResolvedValue(data);
+    await press("Go back to before this change");
+    await waitFor(() => expect(now.change.going).toBe(false));
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+    expect(now.session.preparation.design).toEqual(design);
+  });
+
+  it("changes nothing when the plan of the change cannot be locked, and does it all the second time", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.prepareDataset).mockResolvedValueOnce(fewer).mockResolvedValueOnce(data);
+    vi.mocked(crypto.subtle.digest).mockRejectedValueOnce(new Error("no digest"));
+    const before = now.outputs.items;
+    await press("I agree, make the changes");
+    await waitFor(() => expect(now.change.draft?.state).toBe("open"));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect([ran(), now.outputs.items, now.outputs.plans.length]).toEqual([[], before, 1]);
+    expect([now.session.preparation.excluded ?? [], now.session.data?.rows]).toEqual([[], 40]);
+    // Data that cannot be prepared are said in the same place.
+    vi.mocked(api.prepareDataset).mockRejectedValueOnce({ kind: "failed", message: "x" });
+    await press("I agree, make the changes");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect([ran(), now.outputs.plans.length]).toEqual([["correlation", "compare_groups"], 2]);
   });
 
   it("keeps the earlier numbers of an analysis that fails, and says so", async () => {

@@ -194,13 +194,17 @@ fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
     let Some((top, _)) = counts.iter().rev().find(|(_, n)| !rare(**n)) else {
         return vec![];
     };
-    if ![3, 5, 7, 10].contains(top) {
+    // With 4 or 6 on top, one more option may be there that hardly anybody chose.
+    let Some(end) = [3, 5, 7, 10].into_iter().find(|end| end >= top) else {
+        return vec![];
+    };
+    if *top < 3 {
         return vec![];
     }
     let mut found = vec![];
     for i in run.iter().filter(numeric) {
         for a in answers(*i) {
-            if a.value > *top as f64 || a.value < 0.0 {
+            if a.value > end as f64 || a.value < 0.0 {
                 found.push((*i, a.value));
             }
         }
@@ -208,7 +212,9 @@ fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
     found
 }
 
-/// Values more than three interquartile ranges away from the middle half.
+/// Values more than three interquartile ranges away from the middle half. Where most answers are equal that
+/// half has no width; then the one value that is further from the next one than three times the width of all
+/// the others, such as 44 for 4.
 fn far_values(values: &[Option<f64>]) -> Vec<f64> {
     let mut sorted: Vec<f64> = values.iter().flatten().copied().collect();
     if sorted.len() < 20 {
@@ -218,11 +224,30 @@ fn far_values(values: &[Option<f64>]) -> Vec<f64> {
     let (q1, q3) = (sorted[sorted.len() / 4], sorted[sorted.len() * 3 / 4]);
     let reach = 3.0 * (q3 - q1);
     if reach == 0.0 {
-        return vec![];
+        return alone(&sorted).into_iter().collect();
     }
     sorted.retain(|v| *v < q1 - reach || *v > q3 + reach);
     sorted.dedup();
     sorted
+}
+
+/// `alone_of()` in `analyze_data.R` does the same for a result. Many people with one far answer are no mistake.
+fn alone(sorted: &[f64]) -> Option<f64> {
+    let mut values = sorted.to_vec();
+    values.dedup();
+    let k = values.len();
+    if k < 3 {
+        return None;
+    }
+    let far = if values[k - 1] - values[k - 2] > 3.0 * (values[k - 2] - values[0]) {
+        values[k - 1]
+    } else if values[1] - values[0] > 3.0 * (values[k - 1] - values[1]) {
+        values[0]
+    } else {
+        return None;
+    };
+    let people = sorted.iter().filter(|v| **v == far).count();
+    (people == 1 || people * 50 <= sorted.len()).then_some(far)
 }
 
 /// People in two rows or more: with the same e-mail address, or with the same cells where one column, such
