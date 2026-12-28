@@ -51,9 +51,12 @@ The same page also reads the sentences under the headings of the file (`thesisSe
 | A decision on a hypothesis (`thesisVerdicts.ts`) | It is not the decision of the results chapter. If the results before the last change gave it, it is called old | The file never writes the number and the text of the hypothesis together; a part such as H1a; two decisions about one hypothesis; "not rejected" about a research hypothesis |
 | The size of the sample | No result has this number of people, and the next two paragraphs do not lead from it to today's number | Pilot samples, populations, groups and shares are not read as samples |
 | The tests that the method names (`plannedMethods.ts`) | A result answers the same question by another test, or no result uses it | - |
-| Words of cause | The sentence names both columns of a correlation, no other analysis covers the two, and it is no doubt, aim, question or denial | - |
+| A cause (`wideClaims.ts`) | The sentence says that one column causes the other, and the result is a relationship, a model or a comparison of groups. It is no doubt, aim, question or denial, and the method does not say that chance decided who came into which group | The method speaks of an experiment without saying how people came into its groups |
+| A result for everybody (`wideClaims.ts`) | The sentence gives a result for all students, everyone or the whole country, and the method does not say that chance drew the sample from them | - |
 | t, F, r, B, d and η² in a sentence | The number is one of an earlier result, or the same test (columns and degrees of freedom) has another number | No saved result gives it: it may come from another program |
 
 Each remark names the heading, the sentence, the result it rests on and the reason. Nothing is changed in the file. A sentence that can be read in two ways stands in a list of its own. `thesisWording.test.ts` holds a thesis without a fault in each language, which gets no remark, the chapter that the app writes itself, which gets none either, and twenty planted faults, which are all found. `e2e/thesis_whole.py` does the same through the page.
 
 Not included: the meaning of a sentence without a hypothesis or a number, p-values in sentences, alpha and means in sentences, footnotes, and changing the words of the thesis.
+
+Which sentences about causes and about everybody are found, and which are not, is in `2026-12-28-claims-wider-than-the-study.md`.

@@ -5,6 +5,8 @@ import { readOutputs, type AnalysisItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import { readViva, vivaItems, vivaQuestions, type VivaQuestion } from "./viva";
 import { buildVivaSheet } from "./vivaReport";
+import { titleOf } from "./outputExport";
+import { wideClaimsIn } from "./wideClaims";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const item = (id: string, patch: Partial<AnalysisItem> = {}): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id], ...patch });
@@ -133,6 +135,43 @@ describe("the questions of a committee", () => {
   it("keep their names when the numbers and the language change", () => {
     const ids = (locale: "ar" | "en") => vivaQuestions(all, null, locale).map((q) => q.id);
     expect(ids("ar")).toEqual(ids("en"));
+  });
+
+  it("ask first about the person's own sentences that go further than the study", () => {
+    const lines = ["Discussion", "Mean ease causes higher Mean satisfaction.", "Ease of use leads to more satisfaction.", "These results apply to every student in the country."].map((text, i) => ({ text, level: i ? null : 1, bold: false, table: false }));
+    const items = [item("welch"), item("regression")];
+    const claims = wideClaimsIn(lines, null, items);
+    const asked = (locale: "ar" | "en") => vivaQuestions(items, null, locale, claims).filter((q) => q.topic === "limits");
+    const [cause, everyone, general] = asked("en");
+    expect(cause.id).toBe("wide:cause:regression:factor:V17");
+    expect(cause.ask).toBe("You write: “Mean ease causes higher Mean satisfaction.” Does your study show that one causes the other?");
+    // The question names the result, with its numbers.
+    expect(cause.evidence[0].source).toEqual({ id: "regression", title: titleOf(items[1], "en") });
+    expect(cause.evidence[0].texts).toEqual([expect.stringMatching(/“Mean ease”.*B = 0\.476/)]);
+    expect(cause.evidence[1]).toEqual({ source: null, texts: ["You also write: “Ease of use leads to more satisfaction.”"] });
+    expect(everyone.id).toBe("wide:everyone");
+    expect(everyone.ask).toContain("Your results come from 120 people. What lets you say it of everybody?");
+    expect(everyone.evidence[0].source).not.toBeNull();
+    expect(everyone.evidence[0].texts[0]).toContain("120 of the 120 rows");
+    expect(general.id).toBe("cause");
+    expect(asked("ar").map((q) => q.id)).toEqual(asked("en").map((q) => q.id));
+    expect(asked("ar")[0].ask).toBe("كتبت: «Mean ease causes higher Mean satisfaction.» هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟");
+    for (const q of [...asked("ar"), ...asked("en")]) for (const text of [q.ask, ...q.cover, ...q.evidence.flatMap((e) => e.texts)]) expect(text).not.toMatch(/undefined|null\b|NaN/);
+    // Without such a sentence, only the general questions stand there.
+    expect(vivaQuestions(items, null, "en").some((q) => q.id.startsWith("wide:"))).toBe(false);
+  });
+
+  it("do not ask what is behind a result that the study did not find", () => {
+    const cover = (text: string, id: string, locale: "ar" | "en") => {
+      const lines = ["Discussion", text].map((t, i) => ({ text: t, level: i ? null : 1, bold: false, table: false }));
+      return vivaQuestions([item(id)], null, locale, wideClaimsIn(lines, null, [item(id)])).find((q) => q.id.startsWith("wide:cause"))!.cover;
+    };
+    const weak = cover("Interaction leads to satisfaction.", "mediation", "en");
+    expect(weak[0]).toBe("That the result does not give enough evidence about “Mean interaction” and “Mean satisfaction”, so there is nothing yet whose cause could be asked for.");
+    expect(weak.join(" ")).not.toContain("is related to");
+    expect(cover("Interaction leads to satisfaction.", "mediation", "ar").join(" ")).not.toContain("يرتبط");
+    expect(cover("Interaction leads to satisfaction.", "importance", "en")[0]).toMatch(/several columns together and has no test of “Mean \w+” and “Mean \w+” alone/);
+    expect(cover("Ease leads to satisfaction.", "mediation", "en").join(" ")).toContain("is related to");
   });
 
   it("have nothing to ask without an analysis", () => {

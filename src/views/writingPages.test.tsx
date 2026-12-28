@@ -25,7 +25,7 @@ const chapterPage = (chapter: Chapter | null, items = ITEMS) => {
 };
 const vivaPage = (items: OutputItem[], at: string | null) => {
   const outputs = { items, chapter: null, viva: {}, setViva: none } as unknown as ReturnType<typeof useOutputs>;
-  return render(<VivaView outputs={outputs} at={at} onGoTo={none} onShowResult={none} onBack={none} />).container;
+  return render(<VivaView outputs={outputs} lines={null} at={at} onGoTo={none} onShowResult={none} onBack={none} />).container;
 };
 const filled = (page: HTMLElement) => [...page.querySelectorAll(".btn-primary")].map((b) => b.textContent);
 
@@ -84,7 +84,7 @@ describe("the pages for writing the thesis", () => {
       const items = [item("regression")];
       const question = vivaQuestions(items, null, "en").find((q) => q.evidence.some((e) => e.source?.id === "regression"))!;
       const outputs = { items, chapter: null, viva: { [question.id]: { text: "Both matter." } }, setViva: none } as unknown as ReturnType<typeof useOutputs>;
-      render(<VivaView outputs={outputs} at={question.id} onGoTo={none} onShowResult={none} onBack={none} />);
+      render(<VivaView outputs={outputs} lines={null} at={question.id} onGoTo={none} onShowResult={none} onBack={none} />);
       await asked("Show my answer to the examiner", { type: "examine", comment: wrong, missing: [], next: [] });
       expect(await screen.findByText(/could not check for sure.*B = 0.476/)).toBeInTheDocument();
     });

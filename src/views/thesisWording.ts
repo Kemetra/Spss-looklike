@@ -1,26 +1,31 @@
 import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
-import { findingsOf, mentioned, pairCounts } from "./findings";
+import { findingsOf, pairCounts } from "./findings";
 import { checkNumbers, type NumberRemark } from "./numbersInText";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
-import { isCited, readSentences, spelled, type PartKind, type Said } from "./thesisSentences";
+import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
+import { wideClaims, type Link } from "./wideClaims";
 
 /**
  * Compares what the sentences of a thesis say with the saved results: the decisions on its hypotheses, the size of its
- * sample, the tests it names, words of cause, and the numbers in its sentences. The file is only read. A sentence that
- * can be read in two ways is listed as one that could not be checked.
+ * sample, the tests it names, what it claims beyond the study, and the numbers in its sentences. The file is only read.
+ * A sentence that can be read in two ways is listed as one that could not be checked.
  */
 
-export type RemarkState = "differs" | "old" | "missing" | "unknown";
+/** "wide": the result is there, and the sentence says more than a study like this can show. */
+export type RemarkState = "differs" | "old" | "wide" | "missing" | "unknown";
 export type About =
   | { kind: "decision"; names: string[]; all: boolean; said: Verdict; now: Decision[] }
   | { kind: "people"; said: number; now: number[] }
   | { kind: "test"; method: MethodId; instead: string[] }
-  | { kind: "cause"; names: string[] }
+  /** `clear`: whether the test found enough evidence that they go together; null without a test of these two alone. */
+  | { kind: "cause"; names: string[]; link: Link; clear: boolean | null }
+  /** `people`: how many the result comes from; null when its rows are not people. */
+  | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
   | { kind: "unread"; why: Doubt };
 export interface Remark {
@@ -166,31 +171,17 @@ function checkTests(lines: PlanLine[], items: AnalysisItem[]): Part {
   };
 }
 
-/* Words of cause */
+/* Claims wider than the study */
 
-const CAUSE = /(?<!\p{L})[وف]?(?:(?:[يت]ؤدي|ادي|ادت)(?!\p{L})[^.؛;]{0,60}?(?<!\p{L})الي|[يت]سبب|سببت|[يت]ؤثر|اثرت?|(?:ال)?(?:اثر|تاثير))(?!\p{L})|\b(?:causes?|caused|leads? to|led to|results? in (?:an? |higher|lower|more|less|better|greater|increas|improv|reduc)|brings? about|affects?|affected|influences?|influenced|(?:effect|impact|influence) (?:of|on))\b/u;
-/** Not said of this result as a fact: aims, questions, doubts and denials. */
-const NOT_CLAIMED = /(?<!\p{L})[وف]?(?:لا|لم|ليس|ليست|لن|قد|ربما|يحتمل|يمكن|هدفت|هدف|يهدف|تهدف|التعرف|معرفه|سؤال|اختبار|فرضيه|الفرضيه|الفرض|اذا|هل)(?!\p{L})|\b(?:not|no|cannot|may|might|could|can|whether|aim(?:s|ed)?|purpose|investigat\w*|examin\w*|explor\w*|question|hypothes[ei]s|if|suggests?)\b|[؟?]\s*$/u;
-const RELATIONS = new Set(["correlation", "partial"]);
-
-function checkCauses(sentences: Said[], items: AnalysisItem[], texts: string[]): Part {
-  const known = items.map((item) => ({ item, findings: findingsOf(item.result, "en") }));
-  const relations = known.flatMap(({ item, findings }) => (RELATIONS.has(item.result.analysis) ? findings.filter((f) => f.names.length === 2).map((f) => ({ item, names: f.names })) : []));
-  const covered = (names: string[]) => known.some(({ item, findings }) => !RELATIONS.has(item.result.analysis) && findings.some((f) => names.every((n) => f.names.includes(n))));
-  const only = relations.filter((r, i) => !covered(r.names) && relations.findIndex((o) => o.names.every((n) => r.names.includes(n))) === i);
-  if (only.length === 0) return none();
-  const all = [...new Set(known.flatMap(({ findings }) => findings.flatMap((f) => f.names)))];
-  const stated = texts.map((t) => spelled(t).replace(/[.،]+$/, ""));
-  return {
-    fits: 0,
-    remarks: sentences.flatMap((said) => {
-      if (said.role === "elsewhere" || said.role === "method" || !CAUSE.test(said.read) || NOT_CLAIMED.test(said.read) || isCited(said.read) || stated.some((t) => said.read.includes(t))) return [];
-      const share = mentioned(said.text, all);
-      const about = only.find((r) => r.names.every((n) => share(n) === 1));
-      return about ? [{ ...at(said), state: "differs", about: { kind: "cause", names: about.names }, itemId: about.item.id }] : [];
-    }),
-  };
-}
+const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null, items: AnalysisItem[]): Part => ({
+  fits: 0,
+  remarks: wideClaims(sentences, lines, chapter, items).map((c) => ({
+    ...at(c.said),
+    state: c.kind === "cause" && c.unclear ? "unknown" : "wide",
+    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link, clear: c.clear } : { kind: "everyone", people: c.people },
+    itemId: c.item.id,
+  })),
+});
 
 /* Numbers in sentences */
 
@@ -200,7 +191,7 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
   return { remarks: remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), fits };
 }
 
-const ORDER: RemarkState[] = ["differs", "old", "missing", "unknown"];
+const ORDER: RemarkState[] = ["differs", "old", "wide", "missing", "unknown"];
 
 /** `stale`: results whose data have changed since. */
 export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: OutputItem[], stale: ReadonlySet<string>, locale: "ar" | "en"): Wording {
@@ -212,7 +203,7 @@ export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: 
     checkDecisions(sentences, lines, chapter, items, names, locale),
     checkPeople(sentences, analyses),
     checkTests(lines, analyses),
-    checkCauses(sentences, analyses, texts),
+    checkWide(sentences, lines, chapter, analyses),
     numbersOf(sentences, lines, analyses, stale, texts),
   ];
   const found = checked.flatMap((c) => c.remarks).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));

@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, History, TriangleAlert } from "lucide-react";
+import { Check, Expand, History, TriangleAlert } from "lucide-react";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
@@ -8,8 +8,8 @@ import { reasonOf, wordingText } from "../i18n/thesisWording";
 import type { Remark, RemarkState, Wording } from "./thesisWording";
 import "../styles/desk.css";
 
-const ICONS = { differs: TriangleAlert, old: History, missing: null, unknown: null, match: Check };
-const STATES: (RemarkState | "match")[] = ["differs", "old", "missing", "match", "unknown"];
+const ICONS = { differs: TriangleAlert, old: History, wide: Expand, missing: null, unknown: null, match: Check };
+const STATES: (RemarkState | "match")[] = ["differs", "old", "wide", "missing", "match", "unknown"];
 
 const State: React.FC<{ state: RemarkState | "match" }> = ({ state }) => {
   const { locale } = useI18n();

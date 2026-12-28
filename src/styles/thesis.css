@@ -27,7 +27,8 @@
   font-weight: 600;
 }
 
-.th-old {
+.th-old,
+.th-wide {
   background: var(--state-warn-bg);
   color: var(--state-warn-fg);
   font-weight: 600;

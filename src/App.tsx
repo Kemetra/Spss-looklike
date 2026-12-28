@@ -637,7 +637,7 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
         {activeSection === "writing" && (
-          <WritingView outputs={told} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+          <WritingView outputs={told} lines={thesis.lines} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "map" && (
           <ThesisMapView
@@ -695,7 +695,7 @@ const WorkspaceApp: React.FC = () => {
             onData={() => openMenu("data")}
           />
         )}
-        {activeSection === "viva" && <VivaView outputs={told} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "viva" && <VivaView outputs={told} lines={thesis.lines} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} choices={dataAnalysis.choices} busy={dataAnalysis.busy !== null} onMeanings={(meanings) => dataAnalysis.prepareWith(() => ({ meanings }))} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
         {activeSection === "comments" && <CommentsView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
