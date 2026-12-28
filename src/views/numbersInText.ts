@@ -694,23 +694,35 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   };
   return idsOf(mentions.filter(isLabelled));
 }
-/** A sentence about one name, "•", that makes it the next outcome: "We then turned to workload", "workload had only one predictor". */
-const NEXT_TOPIC = new RegExp(
-  "\\b(?:turn(?:ed)?|moved|come) (?:on )?to •|\\b(?:analysis|model|regression) was \\p{L}+ for •" +
-    "|•.* (?:was|is|as) (?:the |an? )?(?:\\p{L}+ )?outcome\\b|• was (?:\\p{L}+ly )*(?:explained|predicted|affected)\\b" +
-    "|•.* (?:had|has|have) (?:(?:an?|its|only|no|the same) )*(?:\\p{L}+ )?(?:model|predictors?)\\b|• had an r2 " +
-    "|(?<!\\p{L})وننتقل(?!\\p{L}).*•|• المتغير التابع|• فله نموذج",
-  "u",
+/** A sentence about one name, "•", that has nothing but these words. With any other word in it, its meaning can turn: "workload was not significant" and "workload was not significantly explained". */
+const only = (...sentences: string[]) => new RegExp(`^ (?:however, )?(?:${sentences.join("|")})[.?]? ?$`, "u");
+const STATS = "(?: \\([^()]*\\))?";
+/** It makes the name the next outcome. */
+const NEXT_TOPIC = only(
+  "we (?:then |now )?(?:turn(?:ed)?|moved|come) (?:on )?to •(?: now)?",
+  "(?:the|an?) (?:\\p{L}+ )?(?:analysis|model|regression) was (?:run|fitted) for •",
+  "• (?:was|is) the (?:second|next|other) outcome",
+  "• was (?:\\p{L}+ly )?(?:explained|predicted|affected)(?: as well)?",
+  "• (?:had|has) (?:a model of its own|its own model|only one predictor|the same predictor|no strong predictors)",
+  "• had an r2 of [\\d.]+(?: only)?",
+  "وننتقل (?:الان )?الي •",
+  "وكان • المتغير التابع الثاني",
+  "اما • فله نموذج اخر",
 );
-/** A sentence that can only be about how a predictor did: "The coefficient of workload was small", "workload (B = 0.14) was weaker", "workload added little". */
-const REPORTS = new RegExp(
-  "^(?!.*(?:\\b(?:too|as well)\\b|(?<!\\p{L})(?:ايضا|كذلك))).*(?:\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
-    "|•[\"”»]? (?:\\([^()]*\\) )?(?:" +
-    "(?:was|is) (?:(?:not|much|a little|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ )?predictor|(?:non-?|in)?significant|(?:weak|strong)(?:er)?|negligible|unimportant|less important)\\b" +
-    "|did not (?:contribute|matter|predict|reach)\\b|had (?:no|little|only|an?) (?:\\p{L}+ ){0,2}(?:effect|influence|impact|coefficient)\\b" +
-    "|(?:played|made|added|contributed) (?:no|little|nothing|only)\\b|(?:hardly )?mattered\\b|failed\\b)" +
-    "|(?<!\\p{L})(?:معامل|اثر|تاثير) •|•[,،]? \\(?(?:(?:ف?لم|[يت]كن|غير) )*(?:(?:دال|معنوي|ضعيف|منبئ)[اه]?(?!\\p{L}| واحد)|ب = )|(?<!\\p{L})(?:يكن|يوجد) • (?:اثر|تاثير)|(?<!\\p{L})(?:[يت]سهم|[يت]ؤثر|[يت]ضف) •)",
-  "u",
+/** It only tells how a predictor did. */
+const REPORTS = only(
+  `(?:the |no )(?:coefficient|effect|slope|role|contribution) (?:of|for) •${STATS} was (?:found|(?:not |\\p{L}+ly )*(?:significant|small|weak))${STATS}`,
+  "• (?:had|reached) [bβ] = [-\\d.]+(?:, p [=<>] [\\d.]+)?",
+  `•${STATS} (?:was|is) (?:not |\\p{L}+ly )*(?:(?:non-|in)?significant|negligible|unimportant|less important|(?:no|an?|the) (?:\\p{L}+ )?predictor)${STATS}`,
+  `•${STATS} did not (?:contribute|matter|predict it|reach (?:statistical )?significance)${STATS}`,
+  `•${STATS} had (?:no|little|only a|a) (?:\\p{L}+ )?(?:effect|influence|impact|coefficient)${STATS}`,
+  `•${STATS} (?:hardly mattered|mattered less|played no role|made little difference|added (?:nothing|little)|failed to reach significance)${STATS}`,
+  `وكان (?:معامل|اثر|تاثير) • (?:غير )?(?:دال|ضعيف|صغير)ا?${STATS}`,
+  `(?:و?لم [يت]كن|وكانت?|اما) • (?:فلم [يت]كن )?(?:غير )?(?:دال|معنوي|منبئ)[اه]?${STATS}`,
+  "وبلغت? • ب = [-\\d.]+",
+  `و?ل(?:م يكن|ا يوجد) • (?:اثر|تاثير)${STATS}`,
+  `و?لم [يت](?:سهم|ؤثر) •(?: في ذلك)?${STATS}`,
+  "و?لم [يت]ضف • شيئا",
 );
 /** A sentence before that with the number. */
 interface Heard {
@@ -729,9 +741,8 @@ export function* leadsIn(before: Heard[], acts: (id: string) => boolean, isHeade
     const [ids, own] = [idsOf(pointed), labelledIn(read, words)];
     const [one] = ids;
     const at = ids.size === 1 ? `${beforeOf(read, pointed[0])}•${read.slice(pointed[0].to)}` : "";
-    const [isNext, isReport] = [NEXT_TOPIC, REPORTS].map((form) => at !== "" && form.test(at));
-    if (own.size > 0 || ids.size === 0 || (at && !acts(one)) || (isNext && !isReport)) yield { ids: own.size > 0 ? own : ids, isSure: true };
-    else if (isReport && !isNext) yield { ids: new Set(), isSure: true };
+    if (own.size > 0 || ids.size === 0 || (at && (!acts(one) || NEXT_TOPIC.test(at)))) yield { ids: own.size > 0 ? own : ids, isSure: true };
+    else if (REPORTS.test(at)) yield { ids: new Set(), isSure: true };
     else yield { ids, isSure: !isHeaded && !before.slice(i + 1).some((s) => s.words.mentions.some((m) => !ids.has(m.id))) };
   }
 }
