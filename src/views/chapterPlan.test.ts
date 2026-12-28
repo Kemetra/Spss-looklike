@@ -43,8 +43,15 @@ describe("the plan in the results chapter", () => {
     const lines = (["en", "ar"] as const).map((locale) => said(all, [plan], locale, chapterOf([table])).filter((t) => /exploratory|استكشافية/.test(t)));
     // The plan of the results behind it is named, and what stands beside a result already is not said again for the table.
     expect(said(all, [plan], "en", chapterOf([table])).join()).toContain("The analyses were fixed in a plan on 27 December 2026");
-    const together = { ...chapterOf([not]), hypotheses: chapterOf([not]).hypotheses.map((h) => ({ ...h, results: [...h.results, ...chapterOf([table]).hypotheses[0].results] })) };
-    expect(said(all, [plan], "en", together).filter((t) => t.includes("exploratory"))).toHaveLength(1);
+    // The table keeps the numbers of its day, so an entry that changed since cannot lend it a plan.
+    const since = { ...table, result: { ...table.result, joined: { ...table.result.joined!, changed: [planned.id] } } } as AnalysisItem;
+    expect(said([planned, not, since], [plan], "en", chapterOf([since])).join()).not.toContain("The analyses were fixed");
+    const second = { ...table, id: "second" } as AnalysisItem;
+    for (const shown of [[not, table], [table, not], [table, second]]) {
+      const chapter = chapterOf(shown);
+      const together = { ...chapter, hypotheses: [{ ...chapter.hypotheses[0], results: chapter.hypotheses.flatMap((h) => h.results) }] };
+      expect(said([...all, second], [plan], "en", together).filter((t) => t.includes("exploratory"))).toHaveLength(1);
+    }
     expect(lines).toEqual([["Ease: This analysis was not in the plan of 27 December 2026, so its result is exploratory."], ["Ease: لم يكن هذا التحليل في الخطة المعتمدة بتاريخ 27 ديسمبر 2026، لذلك تُعد نتيجته استكشافية."]]);
   });
 

@@ -34,13 +34,17 @@ a pull request of their own:
 1. A PLS-SEM model with importance and performance kept the old range of answers of an axis when it was calculated again. When only
    the range had changed and no question was turned, the model was not named as old at all (`touched.test.ts`).
 2. An axis made of axes in the covariance model could give no result when its first part ran the other way (`axis_of_axes_tests.rs`). The
-   search begins elsewhere now, so the last digits of such a model can differ, and with few people the limits from the samples. That is
-   `ENGINE` 12, and only a saved model with such an axis is called older.
+   search begins elsewhere now. So the starting values and the rounds in the full output differ, the last digits of the results can, and with
+   few people or weak parts the limits from the samples. That is `ENGINE` 12, and only a saved model with such an axis is called older.
 3. A hypothesis that rested only on a table from several results lost the sentence that its analyses were not in the plan. Now each
-   result behind the table says it (`chapterPlan.test.ts`).
+   result behind the table says it, as long as it is still in the list (`chapterPlan.test.ts`).
 4. A damaged template could blank the page (`template.test.ts`).
 5. So could a saved result that was damaged in one place (`joinedTable.test.ts`).
 6. No file of the version before #186 was kept for the test of older files. Now there is one (`olderFiles.test.ts`).
+
+Left as they are: no made file of the whole comparison with R has a first part that runs the other way, only the test of point 2 has; five weak
+models of the review that were refused as "an axis without variance" are now refused as "no solution"; and a saved result of another kind
+with a broken `structure`, which only a damaged or altered file has, still stops the page.
 
 ## The lines of the program
 

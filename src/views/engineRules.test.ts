@@ -19,6 +19,7 @@ describe("the rules of the calculation", () => {
     // Only a model with an axis made of axes is searched for from another place since 12.
     const whole = (engine: number) => ({ ...by("sem", engine), structure: { constructs: [{ name: "a", items: ["x"] }, { name: "b", items: [], parts: [0] }] } }) as unknown as DataAnalysisResult;
     expect([10, 11, 12].map((n) => canDiffer(whole(n)))).toEqual([true, true, false]);
+    expect(canDiffer({ ...by("regression", 7), structure: {} } as unknown as DataAnalysisResult)).toBe(false);
     expect([3, 4, 9].map((n) => canDiffer(by("steadiness", n)))).toEqual([true, false, false]);
     expect([3, 4].map((n) => canDiffer(by("profiles", n)))).toEqual([true, false]);
     expect([9, 10, 11].map((n) => canDiffer(by("pls", n)))).toEqual([true, true, false]);

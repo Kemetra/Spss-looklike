@@ -33,6 +33,13 @@ function sentences(result: DataAnalysisResult, chosen: string[] | null, locale: 
   return [...some.filter((p) => !ADJUSTED.test(p)), ...all.filter((p) => ADJUSTED.test(p))];
 }
 
+/** The entries behind a table from several results, as far as they are still in the list. `changed`: the entry holds other numbers now than the table. */
+const behind = ({ result }: AnalysisItem, items: OutputItem[]) =>
+  (result.joined?.sources ?? []).flatMap(({ id, name }) => {
+    const own = items.find((i): i is AnalysisItem => i.id === id && i.kind === "analysis");
+    return own ? [{ own, name, changed: result.joined?.changed?.includes(id) === true }] : [];
+  });
+
 /** What a change did to the data, as the chapter tells it. */
 export function changeInWords({ people, out, back, scales, joined }: ChapterChange, feminine: boolean, locale: Locale): string[] {
   const d = documentText(locale, feminine);
@@ -249,7 +256,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     tests.forEach((name) => say(`• ${name}.`));
     const many = testedTogether(parts);
     if (parts.length > 0) say(many > 0 ? `${d.level} ${d.many(many)}` : d.level);
-    lockedOn(parts.flatMap(({ linked }) => linked.flatMap(({ item }) => [item, ...items.filter((i): i is AnalysisItem => i.kind === "analysis" && item.result.joined?.sources.some((s) => s.id === i.id) === true)])), standing, locale).forEach((sentence) => say(sentence));
+    lockedOn(parts.flatMap(({ linked }) => linked.flatMap(({ item }) => [item, ...behind(item, items).filter(({ changed }) => !changed).map(({ own }) => own)])), standing, locale).forEach((sentence) => say(sentence));
   }
 
   if (before.length > 0) {
@@ -301,6 +308,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     else if (other.has(h.id)) say(d.otherAnalysis);
     if (linked.length === 0) say(h.lacks ? d.lacks(h.lacks) : d.toTest);
 
+    // What was said beside the plan already: a result can also stand behind a table, or behind two.
+    const spoken = new Set(linked.map((l) => l.item.id));
     for (const one of linked) {
       const { item, all, chosen } = one;
       const shown = show([one]);
@@ -312,10 +321,11 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       const beside = (one: AnalysisItem) => besidePlan(one, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called, chapter.changes);
       say(beside(item));
       // A table from several results is no analysis of its own, so each result behind it says what it is beside the plan.
-      for (const source of item.result.joined?.sources ?? []) {
-        const own = items.find((i): i is AnalysisItem => i.id === source.id && i.kind === "analysis");
-        const told = own && !linked.some((l) => l.item.id === own.id) && beside(own);
-        if (told) say(`${inThesisVoice(source.name ?? own.title ?? reportOf(own.result).title, locale)}: ${told}`);
+      for (const { own, name } of behind(item, items)) {
+        if (spoken.has(own.id)) continue;
+        spoken.add(own.id);
+        const told = beside(own);
+        if (told) say(`${inThesisVoice(name ?? own.title ?? reportOf(own.result).title, locale)}: ${told}`);
       }
       if (item.why?.trim()) say(d.why(item.why.trim()));
       shown.put();

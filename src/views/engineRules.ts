@@ -50,7 +50,7 @@ export function canDiffer(result: Ruled): boolean {
   if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
-  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (number !== "12" || isMadeOfAxes(result)) && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)));
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (number !== "12" || isMadeOfAxes(result)));
 }
 
 /**
