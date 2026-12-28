@@ -261,14 +261,15 @@ function settingsIn(locale: Locale): Record<Setting, readonly [name: string, say
   };
 }
 
-/** One way in which an analysis is not the one of its plan, as a part of a sentence. `called`: what the page calls a column. */
-export function sayDifference(d: Difference, locale: Locale, called: (name: string) => string = (name) => name): string {
+/** One way in which an analysis is not the one of its plan, as a part of a sentence. `called`: what the page calls a column. `isRun`: it is held against an earlier run of the study, and not against a plan. */
+export function sayDifference(d: Difference, locale: Locale, called: (name: string) => string = (name) => name, isRun = false): string {
   const L = (inEnglish: string, inArabic: string) => (locale === "ar" ? inArabic : inEnglish);
+  const both = (was: string, is: string) => (isRun ? L(`${was} before, ${is} now`, `من قبل ${was}، والآن ${is}`) : L(`${was} in the plan, ${is} here`, `في الخطة ${was}، وهنا ${is}`));
   const list = (names: string[]) => shortList(names.map((n) => quoted(called(n), locale)), locale);
   switch (d.what) {
     case "analysis": {
       const [was, is] = [quoted(kindName(d.planned, locale), locale), quoted(kindName(d.done, locale), locale)];
-      return L(`another analysis: ${was} in the plan, ${is} here`, `تحليل آخر: في الخطة ${was}، وهنا ${is}`);
+      return `${L("another analysis", "تحليل آخر")}: ${both(was, is)}`;
     }
     case "columns":
       return [d.added.length > 0 && L(`added: ${list(d.added)}`, `أُضيف: ${list(d.added)}`), d.gone.length > 0 && L(`left out: ${list(d.gone)}`, `تُرك: ${list(d.gone)}`)].filter(Boolean).join(L("; ", "؛ "));
@@ -276,10 +277,10 @@ export function sayDifference(d: Difference, locale: Locale, called: (name: stri
     case "setting": {
       const [name, say] = settingsIn(locale)[d.setting] ?? [d.setting];
       const [was, is] = say ? [say(d.planned), say(d.done)] : ["", ""];
-      return was === is ? name : L(`${name}: ${was} in the plan, ${is} here`, `${name}: في الخطة ${was}، وهنا ${is}`);
+      return was === is ? name : `${name}: ${both(was, is)}`;
     }
     case "group": return L(`only those who answered ${quoted(d.text, locale)} in ${list([d.name])}`, `فقط من أجاب ${quoted(d.text, locale)} في ${list([d.name])}`);
-    case "without": return d.count > 0 ? L(`people left out of this analysis alone: ${d.count}`, `أشخاص استُبعدوا من هذا التحليل وحده: ${d.count}`) : L("people are in it that the plan left out", "فيه أشخاص تستبعدهم الخطة");
+    case "without": return d.count > 0 ? L(`people left out of this analysis alone: ${d.count}`, `أشخاص استُبعدوا من هذا التحليل وحده: ${d.count}`) : isRun ? L("people are in it that were left out before", "فيه أشخاص كانوا مستبعدين من قبل") : L("people are in it that the plan left out", "فيه أشخاص تستبعدهم الخطة");
     case "prepared": {
       const words = documentText(locale, true);
       const names = new Map<Changed["what"], string[]>();

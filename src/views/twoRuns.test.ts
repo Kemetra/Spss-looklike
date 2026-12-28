@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+import { sayCause } from "../i18n/twoRuns";
+import type { Axis, DataAnalysisRequest, DataAnalysisResult, Preparation, ResultTable, VersionChanges } from "../types/dataAnalysis";
+import { NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { ENGINE } from "./engineRules";
+import type { AnalysisItem, OutputItem } from "./outputs";
+import { GROUPS, LINE, ran, request, work } from "./testData/plans";
+import sample from "./testData/sampleResults.json";
+import { compareRuns, filesToLookAt, gathered, isOther } from "./twoRuns";
+
+/** Made-up numbers that stand in for what R would have given. */
+const table = (id: string, rows: [key: string, names: string[], cells: (number | null)[]][], columns = ["mean", "sd"]): ResultTable => ({
+  id, subject: null, columns: columns.map((key) => ({ key, names: [] })), rows: rows.map(([key, names, cells]) => ({ label: { key, names }, cells })),
+});
+const TABLES = [table("group_stats", [["V2=1", ["Female"], [3.443182, 0.8432942]], ["V2=2", ["Male"], [3.476852, 0.8731699]]])];
+const times = (n: number) => TABLES.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => c! * n) })) }));
+
+const run = (asked: DataAnalysisRequest, preparation: Partial<Preparation> = {}, result: Partial<DataAnalysisResult> = {}, from: Partial<SavedSession> = {}, patch: Partial<AnalysisItem> = {}): AnalysisItem => {
+  const item = ran(asked, "2026-12-27T10:00:00Z", work(from, preparation));
+  return { ...item, ...patch, result: { ...item.result, tables: TABLES, rowsUsed: 40, rVersion: "4.3.3", engine: ENGINE, outcome: "score", group: "gender", ...result } };
+};
+const compare = (before: OutputItem[], after: OutputItem[], changes: VersionChanges[] = []) => compareRuns({ items: before, chapter: null }, { items: after, chapter: null }, changes, "en");
+/** What the page says about the only pair. */
+const said = (before: AnalysisItem, after: AnalysisItem, changes: VersionChanges[] = []) => {
+  const { pairs } = compare([before], [after], changes);
+  expect(pairs).toHaveLength(1);
+  return [...pairs[0].causes.map((c) => sayCause(c, "en")), ...(pairs[0].isUnexplained ? ["UNEXPLAINED"] : [])];
+};
+const other = { tables: times(1.1) };
+const codings = (never: number, columns = ["V4"]) => ({ codings: [{ columns, answers: [{ text: "Never", value: never }, { text: "Often", value: 4 }] }] });
+const TRUST: Axis = { key: "S1", name: "Trust", items: ["V1", "V3", "V4"], reversed: [], min: 1, max: 5, minAnswered: 2 };
+const SCORE = request("compare_groups", { outcome: "S1", group: "V2" });
+
+describe("what was planted between two runs is named", () => {
+  it("says nothing of the same run", () => {
+    const { pairs, gone, added, form, hypotheses } = compare([run(GROUPS), run(LINE)], [run(GROUPS), run(LINE)]);
+    expect(pairs.map((p) => [isOther(p), p.numbers])).toEqual([[false, "same"], [false, "same"]]);
+    expect([gone, added, form, hypotheses]).toEqual([[], [], [], []]);
+  });
+
+  it("names a code, with the number before and now", () => {
+    expect(said(run(GROUPS, codings(1)), run(GROUPS, codings(2), other))).toEqual(["the numbers of the answers in “score”: “Never” was 1, now 2"]);
+    // An answer that counted, and means no answer now.
+    const none = { codings: [{ columns: ["V4"], answers: [{ text: "Never", value: null }, { text: "Often", value: 4 }] }] };
+    expect(said(run(GROUPS, codings(1)), run(GROUPS, none, other))).toEqual(["the numbers of the answers in “score”: “Never” was 1, now no answer"]);
+    // One decision about several columns is said once.
+    expect(said(run(LINE, codings(1, ["V1", "V3", "V4"])), run(LINE, codings(2, ["V1", "V3", "V4"]), other))).toHaveLength(1);
+    // The numbers of a column that the result does not use are not its business.
+    expect(said(run(GROUPS, codings(1, ["V5"])), run(GROUPS, codings(2, ["V5"])))).toEqual([]);
+  });
+
+  it("names a number that means no answer, and is silent about where it was said", () => {
+    const missing = { missing: [{ column: "V4", value: 99 }] };
+    const asked = { ...GROUPS, missingCodes: [{ column: "V4", value: 99 }] };
+    expect(said(run(GROUPS), run(GROUPS, missing, other))).toEqual(["the numbers that mean no answer in “score”: none before, 99 now"]);
+    expect(said(run(asked), run(GROUPS, {}, other))).toEqual(["the numbers that mean no answer in “score”: 99 before, none now"]);
+    expect(said(run(asked), run(GROUPS, missing))).toEqual([]);
+    expect(said(run(asked), run(GROUPS, missing, other))).toEqual(["99 means no answer in “score” in both runs, but was taken out at another step"]);
+  });
+
+  it("names the way of calculating", () => {
+    expect(said(run(GROUPS), run({ ...GROUPS, ranks: true }, {}, other))[0]).toMatch(/^What is compared: .+ before, .+ now$/);
+    expect(said(run(LINE), run({ ...LINE, robust: true }, {}, other))).toEqual(["Robust standard errors (HC3): no before, yes now"]);
+    expect(said(run(LINE), run({ ...LINE, variables: ["V1"] }, {}, other))).toEqual(["left out: “trust”"]);
+    expect(said(run(LINE), run(request("correlation", { variables: ["V4", "V1", "V3"] }), {}, other))[0]).toMatch(/^another analysis: .+ before, .+ now$/);
+    // A choice that moved no number is still another choice.
+    expect(said(run(LINE), run({ ...LINE, robust: true }))).toHaveLength(1);
+  });
+
+  it("names what became of an axis", () => {
+    const axis = (patch: Partial<Axis>) => ({ axes: [{ ...TRUST, ...patch }] });
+    expect(said(run(SCORE, axis({})), run(SCORE, axis({ items: ["V1", "V3", "V5"] }), other))).toEqual(["the axis “Trust”: items added: “stress”; items left out: “score”"]);
+    expect(said(run(SCORE, axis({})), run(SCORE, axis({ reversed: ["V3"] }), other))).toEqual(["the axis “Trust”: turned in one run only: “trust”"]);
+    expect(said(run(SCORE, axis({})), run(SCORE, axis({ minAnswered: 3 }), other))).toEqual(["the axis “Trust”: fewest answered items 2 before, 3 now"]);
+    expect(said(run(SCORE, axis({})), run(SCORE, axis({ max: 7 }), other))).toEqual(["the axis “Trust”: answers from 1-5 before, 1-7 now"]);
+  });
+
+  it("does not blame an axis for a model that kept its own items", () => {
+    const model = request("sem", { structure: { constructs: [{ name: "Trust", items: ["V1", "V3", "V4"] }, { name: "B", items: ["V5", "V2"] }], paths: [[0, 1]] } as never });
+    expect(said(run(model, { axes: [TRUST] }), run(model, { axes: [{ ...TRUST, items: ["V1", "V3"] }] }))).toEqual([]);
+  });
+
+  it("names people who were left out", () => {
+    expect(said(run(GROUPS), run(GROUPS, { excluded: [{ type: "answer", column: "V2", text: "x" }] }, other))).toEqual(["who is left out"]);
+    expect(said(run(GROUPS), run({ ...GROUPS, leaveOut: [3, 4] }, {}, other))).toEqual(["people left out of this analysis alone: 2"]);
+  });
+
+  it("sounds the alarm when numbers differ and nothing says why", () => {
+    expect(said(run(GROUPS), run(GROUPS, {}, other))).toEqual(["UNEXPLAINED"]);
+    expect(said(run(GROUPS), run(GROUPS, {}, { rowsUsed: 39 }))).toEqual(["UNEXPLAINED"]);
+    const { pairs } = compare([run(GROUPS)], [run(GROUPS, {}, { ...other, rVersion: "4.5.1" })]);
+    expect(pairs[0]).toMatchObject({ isUnexplained: true, r: ["4.3.3", "4.5.1"] });
+    // One cell among all others.
+    const one = [table("group_stats", [["V2=1", ["Female"], [3.443182, 0.8432942]], ["V2=2", ["Male"], [3.476852, 0.8731799]]])];
+    expect(said(run(GROUPS), run(GROUPS, {}, { tables: one }))).toEqual(["UNEXPLAINED"]);
+  });
+
+  it("does not take two groups that changed their names for the same numbers", () => {
+    const swapped = [table("group_stats", [["V2=1", ["Male"], [3.443182, 0.8432942]], ["V2=2", ["Female"], [3.476852, 0.8731699]]])];
+    expect(said(run(GROUPS), run(GROUPS, {}, { tables: swapped }))).toEqual(["UNEXPLAINED"]);
+    const renamed = [table("group_stats", [["V2=1", ["Women"], [3.443182, 0.8432942]], ["V2=2", ["Male"], [3.476852, 0.8731699]]])];
+    expect(said(run(GROUPS), run(GROUPS, {}, { tables: renamed }))).toEqual(["another name for the same numbers: “Female” is “Women” now"]);
+  });
+
+  it("names other rules of the app, and only those between the two", () => {
+    const pls = request("pls", { structure: { constructs: [{ name: "A", items: ["V1", "V3"] }, { name: "B", items: ["V4", "V5"] }], paths: [[0, 1]] } as never });
+    expect(said(run(pls, {}, { engine: 10 }), run(pls, {}, other))[0]).toMatch(/rules/);
+    expect(said(run(pls, {}, { engine: 11 }), run(pls, {}, { ...other, engine: 12 }))).toEqual(["UNEXPLAINED"]);
+  });
+});
+
+describe("the data file", () => {
+  const second = { sha256: "two", contents: "other answers" };
+  const facts = { fileName: "f.csv", sheet: null, sheets: [], rows: 40 };
+  const seen = (patch: Partial<VersionChanges>): VersionChanges => ({
+    old: { ...facts, sha256: "one" }, new: { ...facts, sha256: "two" }, keys: [], key: null, matched: 40, reordered: false, rowsAdded: [], rowsAddedTotal: 0, rowsRemoved: [], rowsRemovedTotal: 0, columnsAdded: [], columnsRemoved: [], columnsRenamed: [], changed: [], ...patch,
+  });
+  const cells = (name: string) => ({ changed: [{ name, cells: 1, filled: 0, emptied: 0, examples: [] }] });
+
+  it("names changed answers in the columns of the result, and no others", () => {
+    expect(said(run(GROUPS), run(GROUPS, {}, other, second), [seen(cells("score"))])).toEqual(["answers changed in the data file: “score”"]);
+    expect(said(run(GROUPS), run(GROUPS, {}, {}, second), [seen(cells("stress"))])).toEqual([]);
+    expect(said(run(GROUPS), run(GROUPS, {}, other, second), [seen({ rowsAddedTotal: 2, rowsRemovedTotal: 1 })])).toEqual(["the people in the data file: 2 came, 1 left"]);
+  });
+
+  it("takes another order of the rows for form, also where people were left out by their row", () => {
+    const { pairs, form } = compare([run(GROUPS)], [run(GROUPS, {}, {}, second)], [seen({ reordered: true })]);
+    expect([isOther(pairs[0]), form]).toEqual([false, ["rows"]]);
+    // The alarm stays for a test that draws nothing.
+    expect(said(run(GROUPS), run(GROUPS, {}, other, second), [seen({ reordered: true })])).toEqual(["UNEXPLAINED"]);
+    const road = request("mediation", { outcome: "V4", model: { focal: "V1", mediators: ["V3"], moderator: null, serial: false } });
+    expect(said(run(road), run(road, {}, other, second), [seen({ reordered: true })])[0]).toMatch(/order of the rows/);
+  });
+
+  it("says when it could not look at both files", () => {
+    expect(said(run(GROUPS), run(GROUPS, {}, other, second))[0]).toMatch(/data files are not the same/);
+    const { pairs } = compare([run(GROUPS)], [run(GROUPS, {}, {}, second)]);
+    expect(pairs[0]).toMatchObject({ isUnseen: true, causes: [], isUnexplained: false });
+  });
+
+  it("follows a column with another name", () => {
+    const columns = ["age", "gender", "trust", "marks", "stress"];
+    const renamed = seen({ columnsRenamed: [{ from: "score", to: "marks" }] });
+    const { pairs, form } = compare([run(GROUPS)], [run(GROUPS, {}, { outcome: "marks" }, { ...second, columns })], [renamed]);
+    expect([isOther(pairs[0]), form]).toEqual([false, ["columns"]]);
+  });
+
+  it("looks at files of one name, or at the only two", () => {
+    const at = (path: string, sha256: string, fileName: string) => run(GROUPS, {}, { fileSha256: sha256, fileName }, { source: { type: "file", path }, sha256, contents: sha256, fileName });
+    const files = (b: AnalysisItem[], a: AnalysisItem[]) => filesToLookAt({ items: b, chapter: null }, { items: a, chapter: null }).map((f) => [f.was.path, f.is.path]);
+    expect(files([at("/a/x.csv", "1", "x.csv")], [at("/b/y.csv", "2", "y.csv")])).toEqual([["/a/x.csv", "/b/y.csv"]]);
+    expect(files([at("/a/x.csv", "1", "x.csv"), at("/a/z.csv", "3", "z.csv")], [at("/b/x.csv", "2", "x.csv")])).toEqual([["/a/x.csv", "/b/x.csv"]]);
+    // One place cannot hold both of them any more.
+    expect(files([at("/a/x.csv", "1", "x.csv")], [at("/a/x.csv", "2", "x.csv")])).toEqual([]);
+    expect(files([at("/a/x.csv", "1", "x.csv")], [at("/b/x.csv", "1", "x.csv")])).toEqual([]);
+  });
+});
+
+describe("what only looks different is no difference", () => {
+  const quiet = (before: AnalysisItem[], after: AnalysisItem[]) => {
+    const { pairs, gone, added, form } = compare(before, after);
+    expect([pairs.filter(isOther).map((p) => p.causes), gone, added]).toEqual([[], [], []]);
+    return form;
+  };
+
+  it("the order of the results, their titles, and the last digits", () => {
+    const [a, b] = [run(GROUPS), run(LINE)];
+    expect(quiet([a, b], [run(LINE), run(GROUPS)])).toEqual(["order"]);
+    expect(quiet([a], [run(GROUPS, {}, {}, {}, { title: "Table 4", why: "because" })])).toEqual(["titles", "drafts"]);
+    expect(quiet([a], [run(GROUPS, {}, { tables: times(1 + 2e-7), rVersion: "4.5.1" })])).toEqual(["digits", "r"]);
+  });
+
+  it("the order of the columns in the question, and of the rows in a table", () => {
+    const turned = TABLES.map((t) => ({ ...t, rows: [...t.rows].reverse() }));
+    expect(quiet([run(LINE)], [run({ ...LINE, variables: ["V3", "V1"] }, {}, { tables: turned })])).toEqual([]);
+    // "A and B" is "B and A", with the difference the other way round.
+    const two = (names: string[], cells: number[]) => ({ tables: [table("pairs", [["V1|V3", names, cells]], ["diff", "ci_low", "ci_high"])] });
+    const pair = request("correlation", { variables: ["V1", "V3"] });
+    expect(quiet([run(pair, {}, two(["age", "trust"], [0.5, 0.1, 0.9]))], [run({ ...pair, variables: ["V3", "V1"] }, {}, two(["trust", "age"], [-0.5, -0.9, -0.1]))])).toEqual([]);
+  });
+
+  it("the words that the page adds to a column, and another saving of the file", () => {
+    const words = (coded: string) => ({ words: { ...NO_PREPARATION.words, coded } });
+    const named = (name: string) => ({ tables: [table("m", [["C4", [name], [1, 2]]])] });
+    const asked = request("compare_groups", { outcome: "C4", group: "V2" });
+    expect(quiet([run(asked, { ...codings(1), ...words("number") }, named("score (number)"))], [run(asked, { ...codings(1), ...words("رقم") }, named("score (رقم)"))])).toEqual([]);
+    expect(quiet([run(GROUPS)], [run(GROUPS, {}, {}, { sha256: "two" })])).toEqual(["saved"]);
+    expect(quiet([run(GROUPS)], [run(GROUPS, {}, {}, { source: { type: "file", path: "/else/f.csv" } })])).toEqual(["moved"]);
+  });
+
+  it("another name of an axis, and another place of it in the list", () => {
+    const named = (name: string) => ({ tables: [table("m", [["S1", [name], [1, 2]]])] });
+    const [a, b] = [{ ...TRUST }, { ...TRUST, key: "S2", name: "Stress", items: ["V5", "V1"] }];
+    const before = run(SCORE, { axes: [a, b] }, named("Trust"));
+    expect(quiet([before], [run(SCORE, { axes: [{ ...a, name: "Confidence" }, b] }, named("Confidence"))])).toEqual(["names"]);
+    expect(quiet([before], [run({ ...SCORE, outcome: "S2" }, { axes: [{ ...b, key: "S1" }, { ...a, key: "S2" }] }, named("Trust"))])).toEqual([]);
+  });
+
+  it("real tables whose columns were asked for in another order", () => {
+    const real = (sample as unknown as Record<string, DataAnalysisResult>).correlations;
+    const back = real.tables.map((t) => {
+      const order = t.columns.some((c) => c.names.length > 0) ? t.columns.map((_, i) => t.columns.length - 1 - i) : t.columns.map((_, i) => i);
+      return { ...t, columns: order.map((i) => t.columns[i]), rows: [...t.rows].reverse().map((r) => ({ label: { key: r.label.key.split("|").reverse().join("|"), names: [...r.label.names].reverse() }, cells: order.map((i) => r.cells[i]) })) };
+    });
+    const asked = request("correlation", { variables: ["V1", "V3", "V4"] });
+    expect(quiet([run(asked, {}, { tables: real.tables })], [run({ ...asked, variables: ["V4", "V3", "V1"] }, {}, { tables: back })])).toEqual([]);
+  });
+});
+
+it("says one decision about several columns once, also where a result uses only some of them", () => {
+  const all = ["V1", "V3", "V4"];
+  const { pairs } = compare([run(GROUPS, codings(1, all)), run(LINE, codings(1, all))], [run(GROUPS, codings(2, all), other), run(LINE, { ...codings(2, all) }, other)]);
+  expect(gathered(pairs).map((g) => [g.pairs.length, (g.cause as { names: string[] }).names])).toEqual([[2, ["score", "age", "trust"]]]);
+  // What a result says of itself stays as it is.
+  expect(pairs[0].causes).toMatchObject([{ names: ["score"] }]);
+});
+
+describe("which results belong together", () => {
+  it("takes the nearest one, and says what only one run has", () => {
+    const [plain, ranks] = [run(GROUPS), run({ ...GROUPS, ranks: true })];
+    const { pairs, gone, added } = compare([plain, ranks], [run({ ...GROUPS, ranks: true }), run(GROUPS), run({ ...GROUPS, outcome: "V5" })]);
+    expect(pairs.filter(isOther)).toEqual([]);
+    expect([pairs.length, gone.length, added.length]).toEqual([2, 0, 1]);
+    expect(compare([plain], []).gone).toHaveLength(1);
+  });
+
+  it("compares the numbers of a result without the choices behind it, and says so", () => {
+    const old = { ...run(GROUPS), made: null };
+    expect(compare([old], [run(GROUPS)]).pairs[0]).toMatchObject({ isUnknown: true, numbers: "same", isUnexplained: false });
+    expect(compare([old], [run(GROUPS, {}, other)]).pairs[0]).toMatchObject({ isUnknown: true, numbers: "other" });
+  });
+
+  it("compares scripts by their code and what they gave, and leaves notes to the form", () => {
+    const script = (code: string, out: string): OutputItem => ({ id: "s", kind: "script", title: null, addedAt: "", code, result: { status: "finished", blocks: [{ type: "text", text: out }], rVersion: "4" } }) as never;
+    const pair = (a: OutputItem, b: OutputItem) => compare([a], [b]).pairs.map((p) => [p.causes.map((c) => c.what), p.isUnexplained]);
+    expect(pair(script("1", "1"), script("1", "1"))).toEqual([[[], false]]);
+    expect(pair(script("1", "1"), script("2", "2"))).toEqual([[["code"], false]]);
+    expect(pair(script("1", "1"), script("1", "2"))).toEqual([[[], true]]);
+    const note = (text: string): OutputItem => ({ id: "n", kind: "text", title: null, addedAt: "", text });
+    expect(compare([note("a")], [note("b")])).toMatchObject({ pairs: [], gone: [], added: [], form: ["notes"] });
+  });
+});
+
+describe("the hypotheses", () => {
+  const chapter = (...all: { id: string; text: string }[]) => ({ title: "", number: "", feminine: true, before: [], hypotheses: all.map((h) => ({ ...h, kind: "research", results: [], comment: "" })) }) as never;
+  const of = (a: never, b: never) => compareRuns({ items: [], chapter: a }, { items: [], chapter: b }, [], "en").hypotheses.map((h) => [h.what, h.text]);
+  it("are paired by their words, then by their place in the file", () => {
+    expect(of(chapter({ id: "1", text: "A  leads to B" }), chapter({ id: "9", text: "A leads to B" }))).toEqual([]);
+    expect(of(chapter({ id: "1", text: "A" }, { id: "2", text: "C" }), chapter({ id: "1", text: "B" }, { id: "3", text: "D" }))).toEqual([["words", "B"], ["added", "D"], ["gone", "C"]]);
+  });
+});

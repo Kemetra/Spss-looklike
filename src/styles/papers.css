@@ -154,6 +154,13 @@
   padding-inline-start: var(--sp-5);
 }
 
+.pp-cause {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .pp-list .link {
   text-align: start;
 }

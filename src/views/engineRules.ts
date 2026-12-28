@@ -63,12 +63,12 @@ const ONLY_FOR: Record<number, (result: Ruled) => boolean> = {
   13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && r.tables?.some((t) => t.id === "asked_people") === true && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
 };
 
-/** Whether the same request can give other numbers today only because the rules changed. */
-export function canDiffer(result: Ruled): boolean {
-  if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result));
+/** Whether the same request can give other numbers by the rules of today, or by those of `until`, only because the rules changed. */
+export function canDiffer(result: Ruled, until = ENGINE): boolean {
+  if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result, until));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
-  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (ONLY_FOR[Number(number)]?.(result) ?? true));
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && Number(number) <= until && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (ONLY_FOR[Number(number)]?.(result) ?? true));
 }
 
 /**

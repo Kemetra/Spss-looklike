@@ -1,13 +1,17 @@
 import React, { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, FolderOpen, GitCompare } from "lucide-react";
 import { Mixed } from "../components/Mixed";
+import { PageTabs } from "../components/PageTabs";
 import { api, pickDataFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainVersionError, versionsText } from "../i18n/versions";
+import { twoRunsText } from "../i18n/twoRuns";
 import type { FileVersion, VersionChanges } from "../types/dataAnalysis";
+import type { Chapter } from "./chapter";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { proposed } from "./analysisChoices";
+import { StudyRuns } from "./StudyRuns";
 import { filesBehind, touchedBy } from "./versions";
 import "../styles/papers.css";
 import { isolated } from "../i18n/direction";
@@ -15,8 +19,33 @@ import { isolated } from "../i18n/direction";
 type Which = "old" | "new";
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: string) => void; onBack: () => void }> = ({ items, onShowResult, onBack }) => {
+/** What changed since: in the data file, or in the whole study between two saved runs of it. */
+export const VersionsView: React.FC<{ items: OutputItem[]; chapter: Chapter | null; path: string | null; onShowResult: (id: string) => void; onBack: () => void }> = ({ items, chapter, path, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
+  const [tab, setTab] = useState<"data" | "study">("data");
+  const r = twoRunsText[locale];
+  const t = tab === "data" ? versionsText[locale] : r;
+  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
+  return (
+    <div className="stack stack-page">
+      <div className="page-header">
+        <div>
+          <button type="button" className="link th-back" onClick={onBack}>
+            <Back size={15} aria-hidden="true" /> {versionsText[locale].back}
+          </button>
+          <h1 className="page-title">{t.title}</h1>
+          <p className="page-subtitle">{t.subtitle}</p>
+        </div>
+      </div>
+      <PageTabs label={r.tabs} tabs={[{ id: "data", label: r.dataTab }, { id: "study", label: r.tab }]} current={tab} onSelect={setTab}>
+        {tab === "data" ? <DataVersions items={items} onShowResult={onShowResult} /> : <StudyRuns items={items} chapter={chapter} path={path} onShowResult={onShowResult} />}
+      </PageTabs>
+    </div>
+  );
+};
+
+const DataVersions: React.FC<{ items: OutputItem[]; onShowResult: (id: string) => void }> = ({ items, onShowResult }) => {
+  const { locale } = useI18n();
   const t = versionsText[locale];
   const comma = locale === "ar" ? "، " : ", ";
   const [behind] = useState(() =>
@@ -65,7 +94,6 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
     }
   };
 
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const fileBox = (which: Which) => {
     const file = files[which];
     const facts = changes?.[which];
@@ -116,17 +144,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
   };
 
   return (
-    <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <button type="button" className="link th-back" onClick={onBack}>
-            <Back size={15} aria-hidden="true" /> {t.back}
-          </button>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
-
+    <div className="stack">
       <div className="sheet stack">
         <div className="pp-files">
           {fileBox("old")}
