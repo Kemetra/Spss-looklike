@@ -34,6 +34,7 @@ import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
+import { MODEL_DOUBTS, doubtAbout, doubtNotes, modelChecks } from "./modelChecks";
 import { analysisName } from "../i18n/dataAnalysis";
 import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
@@ -564,7 +565,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && (code !== "curve_or_interaction" || n.detail.names.length > 2) ? doubtAbout(n.detail, result.analysis === "mediation" ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1328,21 +1329,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `The factors explain nearly all of “${x}”, down to the rounding of the numbers. That happens when “${x}” is calculated from them, as a total is from its own axes. The tests above are then no evidence.`,
       `العوامل تفسر «${x}» كله تقريبًا، ولا يبقى إلا تقريب الأرقام. يحدث هذا عندما يكون «${x}» محسوبًا منها، كمجموع محسوب من محاوره. وفي هذه الحالة لا تُعد الاختبارات السابقة دليلًا على شيء.`,
     ],
-    uneven_spread: (x) => [
-      `The results are not spread alike for everyone, so the usual errors are too small here and the p-values are not safe: ${x}. Run it again with “robust standard errors (HC3)”, which allow for that.`,
-      `تشتت النتائج ليس متساويًا عند الجميع، لذلك فالأخطاء المعيارية المعتادة هنا أصغر من اللازم ولا يُعتمد على القيم الاحتمالية: ${x}. أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.`,
-    ],
+    ...doubtNotes(result),
     bent_pair: (x) => [
       `The relationship is bent and not a straight line: ${x}. One coefficient does not describe it, and can be near zero although the two are clearly related. Look at the scatter plot.`,
       `العلاقة منحنية وليست خطًا مستقيمًا: ${x}. معامل واحد لا يصفها، وقد يكون قريبًا من الصفر مع أن الارتباط واضح. راجع مخطط الانتشار.`,
-    ],
-    bent_relation: (x) => [
-      `The relationship with the result is bent and not a straight line: ${x}. One slope does not describe it. The analysis “Turning point” can show where it changes.`,
-      `العلاقة مع النتيجة منحنية وليست خطًا مستقيمًا: ${x}. ميل واحد لا يصفها. ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.`,
-    ],
-    curve_or_interaction: (x) => [
-      `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
-      `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
     ],
     groups_apart: (x) => [
       `Two of the groups hardly share any values here: ${x}. The adjusted averages compare people at a value that hardly anyone in both groups has, so they rest on a guess and not on the answers.`,
@@ -1754,6 +1744,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     }
   }
   footnotes.push(...shaken.footnotes);
+  footnotes.push(...modelChecks(result).map(L));
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);

@@ -40,8 +40,7 @@ blocks <- function(data) {
   warn_about_exact(fit$r2, opts$outcome)
   warn_about_sample(fit)
   warn_about_overlap(X)
-  warn_about_spread(X, y)
-  warn_about_bends(X, y)
+  check_line(X, y)
 }
 
 partial <- function(data) {
