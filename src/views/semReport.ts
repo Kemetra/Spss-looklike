@@ -17,6 +17,8 @@ export const SEM_TABLES: Record<string, Pair> = {
   sem_fit: ["Fit measures", "مؤشرات جودة المطابقة"],
   sem_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   sem_loadings: ["Items (loadings)", "الفقرات (التشبعات)"],
+  sem_made: ["Axes that are made of axes (second-order factors)", "محاور تتكوّن من محاور (عوامل من الدرجة الثانية)"],
+  sem_parts: ["Its axes (second-order loadings)", "محاوره (تشبعات الدرجة الثانية)"],
   sem_r2: ["What the model explains", "ما يفسره النموذج"],
   sem_paths: ["Direct relationships (regression weights)", "العلاقات المباشرة (أوزان الانحدار)"],
   sem_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
@@ -57,6 +59,7 @@ export const SEM_WORDS: Record<string, Pair> = {
 
 const HEADINGS: Record<string, Pair> = {
   value: ["Value", "القيمة"],
+  parts: ["Number of its axes", "عدد محاوره"],
   b: ["Estimate", "التقدير"],
   se: ["S.E.", "الخطأ المعياري (S.E.)"],
   z: ["C.R.", "النسبة الحرجة (C.R.)"],
@@ -270,6 +273,12 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
       `الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. ${leadAr}`,
     );
   }
+  if (note("parts_not_tested")) {
+    say(
+      "The data cannot tell whether an axis that is made of axes is really there: a model in which those axes are only correlated with one another fits exactly as well. The fit says nothing about it, so the reason for it has to come from the theory.",
+      "البيانات لا تستطيع أن تبيّن هل المحور الذي يتكوّن من محاور موجود فعلًا: النموذج الذي ترتبط فيه تلك المحاور ببعضها فقط يطابق البيانات بنفس القدر تمامًا. المطابقة لا تقول شيئًا عنه، فلا بد أن يأتي مبرره من الإطار النظري.",
+    );
+  }
   if (note("no_intervals")) {
     const [solved, tried] = ["samples_solved", "samples_tried"].map((code) => note(code)?.key);
     say(
@@ -296,6 +305,10 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
     ],
     ratio,
+    result.tables.some((t) => t.id === "sem_parts") && [
+      "An axis that is made of axes has no items of its own. The arrow to the first of its axes has an estimate of 1, and its composite reliability and AVE come from the standardised loadings of its axes. The measurement model, HTMT and Fornell-Larcker are about the axes that have items, each correlated with every other.",
+      `المحور الذي يتكوّن من محاور ليست له فقرات خاصة به. تقدير السهم إلى أول محاوره يساوي 1، والثبات المركب ومتوسط التباين المستخلص له محسوبان من التشبعات المعيارية لمحاوره. ونموذج القياس و${ltr("HTMT")} وفورنل-لاركر تخص المحاور التي لها فقرات، وكل منها مرتبط بالآخر.`,
+    ],
     Boolean(samples) && [
       `95% intervals of the standardised values: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
@@ -305,12 +318,70 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       "Guides for a good fit (Hu and Bentler, 1999): CFI and TLI at least 0.95, RMSEA at most 0.06, SRMR at most 0.08. The looser ones: 0.90, 0.90, 0.08 and 0.08. They are guides, not laws.",
       `حدود المطابقة الجيدة (Hu & Bentler, 1999): ${ltr("CFI")} و${ltr("TLI")} لا يقلان عن ${ltr("0.95")}، و${ltr("RMSEA")} لا يزيد عن ${ltr("0.06")}، و${ltr("SRMR")} لا يزيد عن ${ltr("0.08")}. والحدود المتساهلة بنفس الترتيب: ${ltr("0.90")} و${ltr("0.90")} و${ltr("0.08")} و${ltr("0.08")}. وهي إرشادات وليست قوانين.`,
     ],
+    result.tables.some((t) => t.id === "sem_fit" && t.rows.some((r) => r.label.key === "aic")) && [
+      "AIC and BIC say nothing about one model alone. They help to choose between models of the same items and the same people, worked out by the same program: there, the lower number is better. A model with fewer items, or with other people, is not better because its AIC is lower.",
+      `لا يدل ${ltr("AIC")} و${ltr("BIC")} على شيء عند النظر إلى نموذج واحد. فائدتهما في الاختيار بين نماذج لها نفس الفقرات ونفس الأشخاص، ومحسوبة بنفس البرنامج، والأقل هو الأفضل. والنموذج الذي فقراته أقل، أو أشخاصه مختلفون، ليس أفضل لمجرد أن قيمته أقل.`,
+    ],
     result.tables.some((t) => t.id.startsWith("sem_add_")) && [
       "M.I. is how much chi-square would fall if this one thing were added. AMOS shows a lower, more careful number, given in its own column.",
       `M.I. هو مقدار نقص مربع كاي لو أضيف هذا الشيء وحده. ويعرض ${ltr("AMOS")} رقمًا أقل وأكثر تحفظًا، وهو في عمود مستقل.`,
     ],
   ];
   return pairs.filter((p): p is Pair => Boolean(p)).map((p) => p[locale === "ar" ? 1 : 0]);
+}
+
+/** The axes of the second order: what R found about each axis that they are made of. The standardised loading of an axis, and whether it is above or below zero. */
+export function partsOf(result: DataAnalysisResult, format: SemTools["format"]) {
+  const { at } = readers(result);
+  return (result.structure?.constructs ?? []).flatMap((c, made) => {
+    const table = result.tables.find((t) => t.id === "sem_parts" && t.subject?.key === `L${made + 1}`);
+    return (c.parts ?? []).flatMap((inner) => {
+      const row = table?.rows.findIndex((r) => r.label.key === `L${inner + 1}`) ?? -1;
+      if (row < 0) return [];
+      const [value, p, low, high] = ["beta", "p", "boot_low", "boot_high"].map((column) => at(table, row, column));
+      // The first arrow is fixed at 1, so it has no p, and only an interval can say something about it.
+      const clear = low !== null && high !== null ? low > 0 || high < 0 : p === null || p < 0.05;
+      return [{ made, inner, text: format("loading", value), clear }];
+    });
+  });
+}
+
+/** What each axis of axes and its parts have to do with one another, against the same guides as for items. */
+export function madeSentences(result: DataAnalysisResult, { locale, format, ltr }: SemTools): string[] {
+  const { find, at } = readers(result);
+  const constructs = result.structure?.constructs ?? [];
+  const ar = locale === "ar";
+  const quote = (i: number) => (ar ? `«${constructs[i].name}»` : `“${constructs[i].name}”`);
+  const comma = ar ? "، " : ", ";
+  const say = (en: string, arabic: string) => (ar ? arabic : en);
+  const quality = find("sem_made");
+  const parts = partsOf(result, format);
+  return constructs.flatMap((_, made) => {
+    const own = parts.filter((p) => p.made === made);
+    if (own.length === 0) return [];
+    const name = quote(made);
+    const list = own.map((p) => `${quote(p.inner)} ${ltr(p.text)}`).join(comma);
+    const out = [say(`${name} is what its axes have in common. The loading of each axis on it: ${list}.`, `${name} هو ما تشترك فيه محاوره، وتشبع كل محور عليه: ${list}.`)];
+    const row = quality?.rows.findIndex((r) => r.label.key === `L${made + 1}`) ?? -1;
+    if (quality && row >= 0) {
+      const [rho, ave] = ["rho_c", "ave"].map((column) => at(quality, row, column));
+      const [first, second] = [ltr(format("rho_c", rho)), ltr(format("ave", ave))];
+      out.push(
+        (rho ?? 0) >= 0.7 && (ave ?? 0) >= 0.5
+          ? say(
+              `${name} shows clearly in its axes: composite reliability ${first} and AVE ${second}, against the usual guides of 0.70 and 0.50.`,
+              `يظهر ${name} بوضوح في محاوره: الثبات المركب ${first}، ومتوسط التباين المستخلص (AVE) ${second}، والحدود المعتادة ${ltr("0.70")} و${ltr("0.50")}.`,
+            )
+          : say(
+              `The axes of ${name} have little in common: composite reliability ${first} and AVE ${second}, against the usual guides of 0.70 and 0.50. Think again about whether they belong in one axis.`,
+              `محاور ${name} لا تشترك في الكثير: الثبات المركب ${first}، ومتوسط التباين المستخلص (AVE) ${second}، والحدود المعتادة ${ltr("0.70")} و${ltr("0.50")}. راجع هل من المناسب جمعها في محور واحد.`,
+            ),
+      );
+    }
+    const unsure = own.filter((p) => !p.clear).map((p) => quote(p.inner)).join(comma);
+    if (unsure) out.push(say(`There is not enough evidence that these axes belong to ${name}: ${unsure}.`, `لا توجد أدلة كافية على أن هذه المحاور تنتمي إلى ${name}: ${unsure}.`));
+    return out;
+  });
 }
 
 /** More axes than this would hide each other's curves. */
@@ -327,15 +398,17 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
   const joined = find("sem_joined");
   const place = (name: string) => structure.constructs.findIndex((c) => c.name === name);
   const curves = structure.constructs.length <= MOST_CURVES;
+  const parts = partsOf(result, format);
   return {
     type: "measurement",
     caption: (
       [
-        `Numbers beside the items are standardised loadings.${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
-        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
+        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
+        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
       ] as const
     )[locale === "ar" ? 1 : 0],
-    constructs: structure.constructs.map((c) => {
+    constructs: structure.constructs.map((c, made) => {
+      if (c.parts) return { name: c.name, axes: true, items: parts.filter((p) => p.made === made).map((p) => ({ name: structure.constructs[p.inner].name, text: p.text })) };
       const t = result.tables.find((x) => x.id === "sem_loadings" && x.subject !== null && same(x.subject, [c.name]));
       return {
         name: c.name,

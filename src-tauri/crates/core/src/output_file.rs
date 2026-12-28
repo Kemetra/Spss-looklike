@@ -1,5 +1,5 @@
-//! The saved files of the app, as JSON: a thesis with every result the person kept, and their
-//! settings. The screen owns the contents; this module makes sure that a file is ours, and that
+//! The saved files of the app, as JSON: a thesis with every result the person kept, a template of one,
+//! and their settings. The screen owns the contents; this module makes sure that a file is ours, and that
 //! saving never leaves half a file.
 
 use crate::dataset::{extension, read_limited, MAX_FILE_BYTES};
@@ -18,6 +18,11 @@ const VERSION: u64 = 2;
 const SETTINGS_EXTENSION: &str = "tsset";
 const SETTINGS_FORMAT: &str = "thesis-studio-settings";
 const SETTINGS_VERSION: u64 = 1;
+/// What a thesis asks and how it prepares its answers, for other data. No answers and no results are in it,
+/// so it has a name of its own: a version that does not know it says so, and never shows an empty thesis.
+const TEMPLATE_EXTENSION: &str = "tstemplate";
+const TEMPLATE_FORMAT: &str = "thesis-studio-template";
+const TEMPLATE_VERSION: u64 = 1;
 
 /// Objects and values of one file. An object of a few letters takes hundreds of bytes in memory, so a file
 /// of nothing but small ones would take many times its size.
@@ -123,6 +128,7 @@ pub fn to_open(path: &Path) -> CoreResult<()> {
 fn kind_of(path: &Path) -> (&'static str, u64) {
     match extension(path).as_str() {
         SETTINGS_EXTENSION => (SETTINGS_FORMAT, SETTINGS_VERSION),
+        TEMPLATE_EXTENSION => (TEMPLATE_FORMAT, TEMPLATE_VERSION),
         _ => (FORMAT, VERSION),
     }
 }
@@ -132,6 +138,7 @@ fn kind_of(path: &Path) -> (&'static str, u64) {
 pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> {
     let (what, ending) = match doc["format"].as_str() {
         Some(SETTINGS_FORMAT) => ("settings", SETTINGS_EXTENSION),
+        Some(TEMPLATE_FORMAT) => ("template", TEMPLATE_EXTENSION),
         _ => ("output", EXTENSION),
     };
     if extension(path) != ending {

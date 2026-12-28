@@ -86,6 +86,8 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   clusters: [],
   must_have: [],
   recipes: [],
+  // It repeats numbers of other results, each with its own checks.
+  joined: [],
   // Numbers of published studies show no person. The page leaves out each study in turn.
   published: [],
   // Pages of checks themselves.

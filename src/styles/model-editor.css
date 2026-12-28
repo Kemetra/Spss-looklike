@@ -1,0 +1,15 @@
+/* A model that is changed on its drawing. Only what the function needs: what is chosen, what cannot be chosen, and room to hit an arrow. */
+.model-axis, .model-arrow { cursor: pointer; outline: none; scroll-margin-block: 180px 110px; }
+.model-reach { fill: none; stroke: transparent; stroke-width: 18px; }
+.model-arrow:is(.is-on, :hover, :focus-visible) .model-reach { stroke: var(--accent-soft); }
+.model-arrow:focus-visible .model-reach { stroke: var(--accent-tint); }
+.model-axis:is(.is-on, :hover) rect { fill: var(--accent-tint); }
+.model-axis:is(.is-on, :focus-visible) rect { stroke: var(--frame); stroke-width: 3px; }
+.model-axis.is-empty rect { stroke-dasharray: 5 4; }
+.model-axis.is-off { opacity: 0.4; cursor: not-allowed; }
+.model-editor .path-change { pointer-events: none; }
+.model-tools { position: sticky; z-index: 4; top: 0; padding-block: var(--sp-2); background: var(--pane); }
+.model-undo { margin-inline-start: auto; }
+.model-undo[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.model-editor .is-turned { transform: scaleX(-1); }
+.model-editor .path-diagram { align-self: center; }

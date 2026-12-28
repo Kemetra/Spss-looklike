@@ -21,6 +21,7 @@ type Locale = "ar" | "en";
 /** The script of one result, run and compared by the app, or why there is none. */
 async function codeOf(item: AnalysisItem, answers: boolean, locale: Locale): Promise<CodeOf> {
   if (item.result.analysis === "published") return { why: "published" };
+  if (item.result.joined) return { why: "joined" };
   if (!item.made) return { why: "old" };
   try {
     const code = await api.rCode({ ...askFor(item.made, locale), answers });

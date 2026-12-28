@@ -33,7 +33,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1", "title1", "again1"], "slow": ["miss", "missg"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1", "title1", "again1", "made1"], "slow": ["miss", "missg"]}
 # The questionnaires whose samples of people are drawn as well. They take many times as long as the others.
 LONG = [str(s) for s in range(40) if s % 8 == 1 or s == 20]
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"

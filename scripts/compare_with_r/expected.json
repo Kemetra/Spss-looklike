@@ -120,6 +120,14 @@
   "again6": {"sha256": "5ad3c25c3fcdea16fe6b1325efdba29ec615b664453a845880502c378d343226", "people": 139, "seed": 9006},
   "again7": {"sha256": "6ff81177c7084a7257901ce08ac5ff06065cfbfe2bbd1460e62863d5d45f7b82", "people": 220, "seed": 9007},
   "again8": {"sha256": "e35d7312374c60252d4a12082c4d9aada42bea6523ecf38e8faaede6d9a15382", "people": 299, "seed": 9008},
+  "made1": {"sha256": "4636d855ec795e792be646af82aca2f1d80283399495b57664108d2cde1e17fc", "people": 80, "seed": 10001},
+  "made2": {"sha256": "7805c76fc4a07e873eea2e7fe41c28bc939112397984a71f7939a107b8e08540", "people": 150, "seed": 10002},
+  "made3": {"sha256": "65ed5352ef2779101402267b5e110eef454942cb3f1cbab3be14d441afad9503", "people": 200, "seed": 10003},
+  "made4": {"sha256": "0e2e1c04609c2808db12f1d7a0ada24d5f9ee6a759f2f30e52a05e046104bf19", "people": 250, "seed": 10004},
+  "made5": {"sha256": "eaa02a30934412a1c09eb4bdba4d830f1301b05d10693a9e3fc19899177d568a", "people": 300, "seed": 10005},
+  "made6": {"sha256": "54411767d4d7823c80f73e6c4e8e34d7085d76a5e43a35a548257c12e0bfba60", "people": 400, "seed": 10006},
+  "made7": {"sha256": "c381df0fc091127a9fff1fe9a19cb5822f7511d0e55ef3f52aea17c902ad25c5", "people": 500, "seed": 10007},
+  "made8": {"sha256": "c52eae051ce97563ac3e697638b5bb38150012f7fa43c80abd88c40155629f61", "people": 800, "seed": 10008},
   "published": {"sha256": "a7b0a6c25de210d811c7e9e2a1c9db207616a1ee2521fdad6d89c65f993f21eb", "people": 190, "seed": 5},
   "tables": {"sha256": "eec7e1c35e38a1133bbaba0c05e027e3af02083c5a846be004adcbe319d7bf5e", "people": 129, "seed": 7}
  },
@@ -607,6 +615,73 @@
    {
     "files": ["17", "20", "33"],
     "numbers": {"by chance": 16, "interval": 4}
+   }
+  ],
+  "cfah": [
+   {
+    "files": ["made1"],
+    "numbers": {"number": 1568, "count": 5, "p": 141, "interval": 2, "error": 50}
+   },
+   {
+    "files": ["made2"],
+    "numbers": {"number": 1360, "count": 5, "p": 124, "interval": 2, "error": 46}
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 2407, "count": 6, "p": 215, "interval": 2, "error": 64}
+   },
+   {
+    "files": ["made5"],
+    "numbers": {"number": 1583, "count": 5, "p": 141, "interval": 2, "error": 50}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 2413, "count": 6, "p": 215, "interval": 2, "error": 64}
+   },
+   {
+    "files": ["made8"],
+    "numbers": {"number": 1369, "count": 5, "p": 124, "interval": 2, "error": 46}
+   }
+  ],
+  "cfahw": [
+   {
+    "files": ["made1"],
+    "numbers": {"number": 3430, "count": 7, "p": 305, "interval": 2, "error": 80}
+   },
+   {
+    "files": ["made2"],
+    "numbers": {"number": 2778, "count": 7, "p": 254, "interval": 2, "error": 70},
+    "none": ["sem_all_errors/a1|x2/change_std", "sem_all_errors/a2|x2/change_std", "sem_all_errors/a3|x2/change_std", "sem_all_errors/b1|x2/change_std", "sem_all_errors/b2|x2/change_std", "sem_all_errors/b3|x2/change_std", "sem_all_errors/b4|x2/change_std", "sem_all_errors/c1|x2/change_std", "sem_all_errors/c2|x2/change_std", "sem_all_errors/c3|x2/change_std", "sem_all_errors/x2|y1/change_std", "sem_all_errors/x2|y2/change_std", "sem_all_errors/x2|y3/change_std"]
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 4630, "count": 8, "p": 408, "interval": 2, "error": 94}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 1900, "count": 6, "p": 174, "interval": 2, "error": 56}
+   },
+   {
+    "files": ["made5"],
+    "numbers": {"number": 3448, "count": 7, "p": 305, "interval": 2, "error": 80}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 4241, "count": 8, "p": 377, "interval": 2, "error": 88}
+   },
+   {
+    "files": ["made7"],
+    "numbers": {"number": 2170, "count": 6, "p": 196, "interval": 2, "error": 62}
+   },
+   {
+    "files": ["made8"],
+    "numbers": {"number": 2808, "count": 7, "p": 254, "interval": 2, "error": 70}
+   }
+  ],
+  "cfahwb": [
+   {
+    "files": ["made3"],
+    "numbers": {"by chance": 68, "interval": 60}
    }
   ],
   "cfaw": [

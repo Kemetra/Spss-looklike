@@ -23,6 +23,7 @@ describe("the start page", () => {
           onOpen={onOpen}
           onChooser={vi.fn()}
           onOpenFile={vi.fn()}
+          onTemplate={vi.fn()}
         />
       </I18nProvider>,
     );

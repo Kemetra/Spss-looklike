@@ -3,7 +3,7 @@ import type { ReadAs } from "../types/dataAnalysis";
 import type { FileKnown, FoundFile, TableKnown } from "../types/studyMove";
 import type { SavedSession } from "./analysisChoices";
 import { isFar, type DataShelf } from "./dataShelf";
-import { ENGINE } from "./engineRules";
+import { ENGINE, rulesOf } from "./engineRules";
 import { isItem, type AnalysisItem, type OutputFile, type OutputItem } from "./outputs";
 import { fingerprintOf, type PlanRecord } from "./planRecord";
 import { restOf } from "./planRest";
@@ -37,7 +37,7 @@ export interface StudyFile {
 type Parts = { work: SavedSession | null; data?: DataShelf; items: OutputItem[]; plans?: PlanRecord[] };
 
 /** The results that this version can read. An entry that it cannot show stays in the file as it is. */
-const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => isItem(i) && i.kind === "analysis");
+const analyses = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => isItem(i) && i.kind === "analysis" && !i.result.joined);
 export const bareName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const timeOf = (at: string) => Date.parse(at) || 0;
 
@@ -102,7 +102,7 @@ export async function aboutStudy({ savedAt, v, items, plans = [] }: Pick<OutputF
     thesisVersion: v,
     results: analyses(items).map((item) => {
       const { id, result: r } = item;
-      return { id, analysis: r.analysis, at: r.ranAt, app: r.appVersion, engine: r.engine ?? 1, r: r.rVersion, seeds: seedsOf(item), dataSha256: r.fileSha256 };
+      return { id, analysis: r.analysis, at: r.ranAt, app: r.appVersion, engine: rulesOf(r), r: r.rVersion, seeds: seedsOf(item), dataSha256: r.fileSha256 };
     }),
     // A script is only text here. The app runs none of them by itself.
     scripts: await Promise.all(scripts.map(async ({ id, code, result }) => ({ id, sha256: code === null ? result.scriptSha256 : await fingerprintOf(code), r: result.rVersion, libraries: result.libraries, dataSha256: result.fileSha256 }))),

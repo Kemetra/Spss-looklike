@@ -11,6 +11,7 @@ import { rememberThesis, samePlace, thesisName } from "../recentTheses";
 import type { FoundFile } from "../types/studyMove";
 import { hasNewWork, openEntry, parked } from "./dataShelf";
 import { sameState } from "./history";
+import type { SavedSession } from "./analysisChoices";
 import { isItem, type OutputFile } from "./outputs";
 import { isStep, type Step } from "./repeat";
 import { asKnown, environmentOf, filesOf, goneOf, isGone, type MissingFile } from "./studyMove";
@@ -311,6 +312,16 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     }
   };
   const start = () => leave(empty);
+  /** A new thesis with data that are chosen and prepared already. `then` runs once they are open, and never when the person stays. */
+  const begin = (work: SavedSession, from: string, then: () => void) =>
+    leave((before) => async () => {
+      outputs.startEmpty();
+      analysis.close();
+      onSwitched();
+      const found = await analysis.continueWith(work);
+      setNotice({ lines: [...before, (t) => t.fromTemplate(from)], dataMissing: !found });
+      then();
+    });
   /** Where the file of the open thesis is, for copying it to a memory stick or sending it. */
   const showFile = async () => {
     if (!path) return;
@@ -329,5 +340,5 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
 
   /** A dialog about the open thesis is on the page, so no other thesis is opened under it. */
   const inDialog = asked !== null || moving !== null || arriving;
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, arrive, foundAt, arriving, moving, startMoving, stopMoving: () => setMoving(null), packed, start, showFile, duplicate, asking: asked !== null, inDialog, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, arrive, foundAt, arriving, moving, startMoving, stopMoving: () => setMoving(null), packed, start, begin, showFile, duplicate, asking: asked !== null, inDialog, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

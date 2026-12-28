@@ -6,8 +6,8 @@ import { wordsText } from "../i18n/words";
 import type { Chapter } from "./chapter";
 import { CLOSED } from "./comments";
 import type { PlanLine } from "../types/dataAnalysis";
-import type { AnalysisItem, OutputItem } from "./outputs";
-import { chosenIn, onSlides } from "./papers";
+import type { OutputItem } from "./outputs";
+import { analysesIn, chosenIn, onSlides } from "./papers";
 import { testedIn } from "./slides";
 import { openPoints, reportPoints, type Study } from "./toReport";
 import { chapterIn, itemsIn, missingIn, type FoundName, type Locale } from "./thesisWords";
@@ -31,7 +31,7 @@ export function thesisProgress({ items, chapter, papers, prior, words, comments,
     const n = missingIn(found, words, l).length;
     return n > 0 ? [wordsText[locale].missing[l](n)] : [];
   });
-  const claims = wideClaimsIn(lines, chapter, items.filter((i): i is AnalysisItem => i.kind === "analysis"));
+  const claims = wideClaimsIn(lines, chapter, analysesIn(items));
   const questions = chosen.length > 0 ? vivaQuestions(itemsIn(items, words, locale), chapter && chapterIn(chapter, items, words, locale), locale, claims) : [];
   const open = Object.keys(reported).length > 0 ? openPoints(reportPoints({ items, words, chapter, prior, data, plans }, reported, locale)).length : null;
   const all: Record<ThesisPart, string | false> = {

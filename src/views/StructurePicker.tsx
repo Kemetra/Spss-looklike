@@ -1,12 +1,13 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { ItemPairs } from "./ItemPairs";
 import { Moderators } from "./Moderators";
-import { StructureDiagram } from "../components/StructureDiagram";
+import { ModelEditor } from "../components/model/ModelEditor";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Construct } from "../types/dataAnalysis";
+import { historyFor, changed, modelOf, undone, type ModelHistory } from "./modelEdits";
 import { MAX_CONSTRUCTS, besideName, leadsTo, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
 
 /** An axis that can go into the model as it is. */
@@ -90,16 +91,31 @@ const Leading: React.FC<{ name: string; folded: boolean; chosen: string; childre
 export const StructurePicker: React.FC<{
   form: Form;
   choices: Choices;
+  /** Every change of the form. What changes the model itself is remembered here, so that it can be taken back. */
   change: (patch: Partial<Choices>) => void;
   /** Axes from the preparation, so nobody enters them twice. */
   axes: Ready[];
   /** Axes that the names of the columns point to. */
   found: Ready[];
-}> = ({ form, choices, change, axes, found }) => {
+}> = ({ form, choices, change: tell, axes, found }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const s = t.structure;
-  const { constructs, paths } = choices;
+  const { constructs } = choices;
+  /** The arrows of this model. Those that end at an axis inside another one wait beside it, for an analysis that has no such axes. */
+  const { paths } = form;
+  const setPaths = (next: Choices["paths"]) => change({ paths: [...next, ...choices.paths.filter((p) => !paths.includes(p))] });
+  const [kept, setKept] = useState<ModelHistory>(() => ({ now: modelOf(choices), past: [] }));
+  const history = historyFor(kept, choices);
+  const change = (patch: Partial<Choices>) => {
+    setKept(changed(history, patch));
+    tell(patch);
+  };
+  const undo = () => {
+    const back = undone(history);
+    setKept(back);
+    tell(back.now);
+  };
   const nameOf = (i: number) => constructs[i].name.trim() || s.unnamed(i + 1);
   const edit = (i: number, patch: Partial<Construct>) => change({ constructs: constructs.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const owner = (key: string) => constructs.findIndex((c) => c.items.includes(key));
@@ -109,11 +125,27 @@ export const StructurePicker: React.FC<{
   const suggested = found.filter((a) => isNew(a) && a.items.every((k) => !prepared.has(k) && form.options.some((o) => o.key === k)));
   const room = MAX_CONSTRUCTS - constructs.length;
   const put = (list: Ready[]) => change({ constructs: [...constructs, ...list.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) });
+  const places = useRef<(HTMLDivElement | null)[]>([]);
+  const toItems = (i: number) => {
+    const own = places.current[i];
+    const list = own?.querySelector("details");
+    if (list) list.open = true;
+    own?.scrollIntoView?.({ block: "center" });
+    // The list of its items, or the first of the axes that it can be made of.
+    own?.querySelector<HTMLElement>("summary, input[type=checkbox]")?.focus({ preventScroll: true });
+  };
   const comma = locale === "ar" ? "، " : ", ";
   // Arrows join the axes that stand in the model themselves.
   const ends = constructs.flatMap((_, i) => (form.inner.has(i) ? [] : [i]));
   const simple = constructs.flatMap((c, i) => (c.parts ? [] : [i]));
   const sources = (to: number) => paths.filter(([, b]) => b === to).map(([from]) => nameOf(from));
+  /** The place among `ends`, which are all that the drawing shows. */
+  const shown = (i: number) => ends.indexOf(i);
+  const needsOf = (i: number) => {
+    const { items, parts } = form.constructs[i];
+    if (parts) return parts.length < 2 ? "axes" : undefined;
+    return items.length === 0 ? "items" : undefined;
+  };
 
   return (
     <>
@@ -124,7 +156,7 @@ export const StructurePicker: React.FC<{
         {constructs.map((c, i) => {
           const items = form.constructs[i].items;
           return (
-            <div key={i} className="da-construct">
+            <div key={i} className="da-construct" ref={(el) => void (places.current[i] = el)}>
               <div className="row-wrap">
                 {/* Saved when the person leaves the box: every letter would otherwise be a new model. */}
                 <input
@@ -141,7 +173,7 @@ export const StructurePicker: React.FC<{
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              {c.parts && !form.sem ? (
+              {c.parts && form.ofAxes ? (
                 <div className="da-role" role="group" aria-label={`${s.parts}: ${nameOf(i)}`}>
                   <span>{s.parts}</span>
                   <p className="sheet-meta">{s.partsHint}</p>
@@ -155,19 +187,19 @@ export const StructurePicker: React.FC<{
                           onChange={() => {
                             const parts = c.parts!.includes(j) ? c.parts!.filter((k) => k !== j) : [...c.parts!, j];
                             // The arrows of a part go: the axis around it has arrows of its own.
-                            change({ constructs: constructs.map((x, k) => (k === i ? { ...x, parts } : x)), paths: paths.filter((p) => !p.some((k) => parts.includes(k))) });
+                            change({ constructs: constructs.map((x, k) => (k === i ? { ...x, parts } : x)), paths: choices.paths.filter((p) => !p.some((k) => parts.includes(k))) });
                           }}
                         />
                         <Mixed>{nameOf(j)}</Mixed>
                       </label>
                     ))}
-                  <label className="da-check">
+                  {!form.sem && <label className="da-check">
                     <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
                     <span>
                       {s.partsMake}
                       <span className="sheet-meta"> {s.partsMakeHint}</span>
                     </span>
-                  </label>
+                  </label>}
                 </div>
               ) : (
               <ItemList empty={items.length === 0} summary={`${s.items} (${t.selected(items.length)})`}>
@@ -179,7 +211,7 @@ export const StructurePicker: React.FC<{
                         <input
                           type="checkbox"
                           checked={items.includes(o.key)}
-                          onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key] })}
+                          onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key], ...(c.parts && { parts: undefined }) })}
                         />
                         <span>
                           <Mixed>{o.name}</Mixed>
@@ -214,7 +246,7 @@ export const StructurePicker: React.FC<{
             <Plus size={14} aria-hidden="true" />
             {s.add}
           </button>
-          {!form.sem && simple.filter((i) => !form.inner.has(i)).length > 1 && (
+          {form.ofAxes && simple.filter((i) => !form.inner.has(i)).length > 1 && (
             <button
               type="button"
               className="btn btn-sm"
@@ -260,7 +292,7 @@ export const StructurePicker: React.FC<{
                       type="checkbox"
                       checked={at >= 0}
                       disabled={circle}
-                      onChange={() => change({ paths: at >= 0 ? paths.filter((_, i) => i !== at) : [...paths, [from, to]] })}
+                      onChange={() => setPaths(at >= 0 ? paths.filter((_, i) => i !== at) : [...paths, [from, to]])}
                     />
                     <Mixed>{nameOf(from)}</Mixed>
                   </label>
@@ -269,6 +301,19 @@ export const StructurePicker: React.FC<{
             </Leading>
           ))}
         </fieldset>
+      )}
+      {!form.fair && !form.bias && ends.length > 1 && (
+        <figure className="da-figure" aria-label={t.model.preview}>
+          <ModelEditor
+            axes={ends.map((i) => ({ name: nameOf(i), needs: needsOf(i) }))}
+            paths={paths.map(([from, to]) => [shown(from), shown(to)])}
+            moderations={form.moderations.map(([from, by, to]) => ({ from: shown(from), by: shown(by), to: shown(to), text: "", clear: true }))}
+            label={t.model.preview}
+            onChange={(next) => setPaths(next.map(([from, to]) => [ends[from], ends[to]]))}
+            onUndo={history.past.length > 0 ? undo : undefined}
+            onItems={(i) => toItems(ends[i])}
+          />
+        </figure>
       )}
 
       {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
@@ -280,7 +325,7 @@ export const StructurePicker: React.FC<{
           <label className="field-label" htmlFor="da-fair-group">
             {s.fairGroup}
           </label>
-          <select id="da-fair-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
+          <select id="da-fair-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
             <option value="">{t.choose}</option>
             {form.groups.map((c) => (
               <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
@@ -315,7 +360,7 @@ export const StructurePicker: React.FC<{
           <label className="field-label" htmlFor="da-model-group">
             {s.compare}
           </label>
-          <select id="da-model-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
+          <select id="da-model-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
             <option value="">{s.compareNone}</option>
             {form.groups.map((c) => (
               <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
@@ -326,13 +371,10 @@ export const StructurePicker: React.FC<{
       )}
 
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{form.layered ? s.partsUnfinished : s.unfinished}</p>}
+      {form.twoAlone && !form.unfinished && <p className="callout callout-warn">{s.twoAlone(form.twoAlone)}</p>}
+      {form.noOrder && <p className="callout callout-warn">{t.errors.parts_with_order}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
-      {!form.fair && !form.bias && paths.length > 0 && (
-        <figure className="da-figure" aria-label={t.model.preview}>
-          <StructureDiagram constructs={ends.map((i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from: ends.indexOf(from), to: ends.indexOf(to), text: "", clear: true }))} moderations={form.moderations.map((m) => m.map((i) => ends.indexOf(i))).map(([from, by, to]) => ({ from, by, to, text: "", clear: true }))} label={t.model.preview} />
-        </figure>
-      )}
     </>
   );
 };

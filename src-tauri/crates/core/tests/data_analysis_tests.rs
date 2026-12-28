@@ -1161,6 +1161,21 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     std::fs::write(path, settings(1).to_string()).unwrap();
     assert_eq!(code(svc.open_output_file(path)), "output_unreadable");
 
+    // So has a template of a thesis. Under the name of a thesis it is refused in words, also by versions that do not know it.
+    let template = dir.path().join("قالب.tstemplate");
+    let template = template.to_str().unwrap();
+    let steps = |v: u64| json!({ "format": "thesis-studio-template", "v": v, "steps": [] });
+    svc.save_output_file(template, &steps(1), None).unwrap();
+    assert_eq!(svc.open_output_file(template).unwrap(), steps(1));
+    assert!(svc.save_output_file(template, &doc(1.0), None).is_err());
+    assert!(svc.save_output_file(path, &steps(1), None).is_err());
+    svc.save_output_file(template, &steps(2), None).unwrap();
+    assert_eq!(code(svc.open_output_file(template)), "output_newer");
+    std::fs::write(template, doc(1.0).to_string()).unwrap();
+    assert_eq!(code(svc.open_output_file(template)), "output_unreadable");
+    std::fs::write(path, steps(1).to_string()).unwrap();
+    assert_eq!(code(svc.open_output_file(path)), "output_unreadable");
+
     assert_eq!(svc.load_outputs_draft().unwrap(), None);
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));

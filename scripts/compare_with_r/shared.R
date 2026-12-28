@@ -10,6 +10,9 @@ put <- function(.case, .table, .row, ...) { v <- c(...); for (n in names(v)) add
 skipped <- commandArgs(TRUE)[-(1:2)]
 try1 <- function(case, e) invisible(if (!(case %in% skipped)) tryCatch(e, error = function(x) add(case, "_failed", NA, substr(gsub("\\s+", " ", conditionMessage(x)), 1, 80))))
 same_draws <- function(seed) set.seed(seed, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+# The people who answered all of these questions.
+cc <- function(...) { d <- D[c(...)]; droplevels(d[complete.cases(d),]) }
+I <- paste0("i",1:6)
 unit <- function(X) scale(as.matrix(X))[, , drop = FALSE]
 
 # The ends of the interval of an effect, solved from their definition: with an effect of that size, what was seen has

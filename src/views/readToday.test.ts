@@ -58,7 +58,8 @@ describe("a result from before the person said how the answers were collected", 
         const said = read.result.notes.slice(0, read.result.notes.length - results.welch.notes.length).map((n) => `${n.code} ${n.detail.key}`);
         expect(said, `${JSON.stringify(request)}, ${JSON.stringify(design)}`).toEqual(codes[i]);
       });
-    expect(new Set(told.asked.map((a) => a.request.analysis))).toEqual(new Set(Object.keys(NEEDS)));
+    // The engine never makes a table out of results.
+    expect(new Set(told.asked.map((a) => a.request.analysis))).toEqual(new Set(Object.keys(NEEDS).filter((kind) => kind !== "joined")));
   });
 
   it("is still no evidence once the two people stand in one row", () => {

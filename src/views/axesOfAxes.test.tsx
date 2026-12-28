@@ -31,8 +31,8 @@ describe("an axis made of axes", () => {
   it("is asked for with its parts, and its parts need no arrows", () => {
     expect(readChoices(data, model).request?.structure).toMatchObject({ constructs: [{}, {}, {}, { items: [], parts: [0, 1] }], paths: [[3, 2]] });
     expect(readChoices(data, { ...model, constructs: [...constructs.slice(0, 3), { ...constructs[3], parts: [0] }] }).request).toBeNull();
-    // A covariance model does not know such an axis yet.
-    expect(readChoices(data, { ...model, kind: "sem" }).request).toBeNull();
+    // Nor in an analysis that compares groups by the items of each axis.
+    expect(readChoices(data, { ...model, kind: "fairness" }).request).toBeNull();
   });
 
   it("keeps its parts when another axis goes", () => {

@@ -24,6 +24,15 @@ describe("the rules of the calculation", () => {
     // What a newer version calculated is not old.
     expect([olderRules(by("sem", 99)), olderRules(by("sem", ENGINE)), olderRules(by("sem", 7)), olderRules(by("sem"))]).toEqual([null, null, 7, 1]);
   });
+
+  it("are for a table that is put together those of its oldest result", () => {
+    const table = (...results: ReturnType<typeof by>[]) => ({ analysis: "joined", joined: { sources: results.map((result) => ({ result })) } }) as unknown as DataAnalysisResult;
+    const said = (t: DataAnalysisResult) => [olderRules(t), canDiffer(t)];
+    expect(said(table(by("pls", ENGINE), by("pls", ENGINE)))).toEqual([null, false]);
+    expect(said(table(by("pls", ENGINE), by("pls", 10)))).toEqual([10, true]);
+    expect(said(table(by("regression", ENGINE), by("regression", 5)))).toEqual([5, false]);
+    expect(said(table(by("regression", ENGINE), by("regression")))).toEqual([1, true]);
+  });
 });
 
 it("a draft names the model that the app really asks by itself", () => {

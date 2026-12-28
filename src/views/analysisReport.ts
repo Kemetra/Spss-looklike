@@ -6,9 +6,10 @@ import { OTHERS, columnOf, describeFactors } from "./factorWords";
 import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -370,7 +371,7 @@ const DIRECTIONS: Record<string, Pair> = {
 };
 
 const MOST_PEOPLE = 1_000_000;
-const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
+const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "parts", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
 const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL, ...WHO_MISSING_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
@@ -467,8 +468,9 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
   (table === "pls_moderation" && l.names.length === 3 ? productName(l.names, locale) : moreRow(table, l, locale)) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
-export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
-  const report = sayLevelIn(reportOf(given, locale, all), given);
+export function buildReport(given: DataAnalysisResult, locale: Locale, all = false, digits: 2 | 3 | null = null): AnalysisReport {
+  if (given.joined) return joinedReport(given.joined, locale, buildReport);
+  const report = sayLevelIn(reportOf(given, locale, all, digits), given);
   const percent = intervalPercent(given);
   if (percent === 95) return report;
   // A drawing is explained later, in words that do not know the result.
@@ -480,7 +482,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   };
 }
 
-function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): AnalysisReport {
+function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digits: 2 | 3 | null): AnalysisReport {
   /** Numbers typed from a published study, not calculated from a file. */
   const typed = given.analysis === "published";
   // Groups of a published study read like groups of a file.
@@ -935,6 +937,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
         );
       }
     }
+    if (sem) paragraphs.push(...madeSentences(result, semTools));
     const htmt = find("htmt");
     // The same question without the assumption that all items of an axis load equally.
     const second = find("htmt2");
@@ -1065,16 +1068,16 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),
-      constructs: outer.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
+      constructs: outer.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
       paths: outer.paths.map(([from, to]) => {
         const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
-        return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
+        return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
       }),
       ...(outer.moderations.length > 0 && {
         moderations: outer.moderations.map(([from, by, to]) => {
           const changes = find("pls_moderation");
           const i = changes?.rows.findIndex((r) => r.label.key === [from, by, to].map((n) => outer.keys[n]).join("|")) ?? -1;
-          return { from, by, to, text: i < 0 ? "" : formatNumber("b", at(changes, i, "b")), clear: (at(changes, i, "p") ?? 1) < 0.05 };
+          return { from, by, to, text: i < 0 ? "" : formatNumber("b", at(changes, i, "b"), undefined, digits ?? undefined), clear: (at(changes, i, "p") ?? 1) < 0.05 };
         }),
       }),
     });
@@ -1363,6 +1366,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `The first item of an axis gives it its direction. Here it goes against the rest, so another item took its place (axis, first item, the item instead): ${x}.`,
       `أول فقرة في المحور تحدد اتجاهه. هنا تسير الفقرة الأولى عكس الباقي، لذلك حلت محلها فقرة أخرى (المحور، ثم الفقرة الأولى، ثم البديلة): ${x}.`,
     ];
+    NOTES.negative_part = (x) => [
+      `This axis goes against the other axes that stand beside it: ${x}. If it measures the opposite, reverse its items first in “Prepare the questionnaire”.`,
+      `هذا المحور يسير عكس المحاور التي معه: ${x}. إذا كان يقيس العكس، فاعكس درجات فقراته أولًا من «جهّز الاستبيان».`,
+    ];
     NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
   }
   const lostText = aboutLostSamples(result, (s) => ltr(s, locale));
@@ -1437,7 +1444,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
           if (whole[i] && v !== null) return String(v);
           if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
           const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
-          return `${formatNumber(key, v, guideKey(t.id, keys[r][i]))}${starsOf(key, v)}`;
+          return `${formatNumber(key, v, guideKey(t.id, keys[r][i]), digits ?? undefined)}${starsOf(key, v)}`;
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
@@ -1667,7 +1674,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
         footnotes.push(L(["HTMT2 is missing where two items of the same axis have no correlation at all.", "لا تظهر قيمة HTMT2 إذا كانت فقرتان من نفس المحور بلا أي ارتباط."]));
       }
     }
-    for (const { name, formative, parts } of madeOfAxes(structure)) {
+    for (const { name, formative, parts } of result.analysis === "pls" ? madeOfAxes(structure) : []) {
       const names = parts.join(locale === "ar" ? "، " : ", ");
       footnotes.push(
         L([

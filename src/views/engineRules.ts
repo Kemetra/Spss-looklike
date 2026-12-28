@@ -1,6 +1,6 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 
-type Ruled = Pick<DataAnalysisResult, "engine" | "analysis">;
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined">;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
 export const ENGINE = 11;
@@ -34,11 +34,15 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   11: ["pls"],
 };
 
+/** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */
+export const rulesOf = ({ engine, joined }: Pick<Ruled, "engine" | "joined">): number => (joined ? Math.min(...joined.sources.map((s) => s.result.engine ?? 1)) : (engine ?? 1));
+
 /** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */
-export const olderRules = ({ engine = 1 }: Pick<Ruled, "engine">): number | null => (engine < ENGINE ? engine : null);
+export const olderRules = (result: Pick<Ruled, "engine" | "joined">): number | null => (rulesOf(result) < ENGINE ? rulesOf(result) : null);
 
 /** Whether the same request can give other numbers today only because the rules changed. */
 export function canDiffer(result: Ruled): boolean {
+  if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
   return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)));

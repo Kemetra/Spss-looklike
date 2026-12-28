@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DATA_EXTENSIONS, SPSS_OUTPUT, STUDY_PACK, api } from "../api/client";
 
-export type DroppedAs = "data" | "thesis" | "study" | "spss";
+export type DroppedAs = "data" | "thesis" | "study" | "template" | "spss";
 
 /** Files with no table that people try all the same. The page of the data says what to do with each. */
 const NOT_DATA = ["numbers", "pdf", "doc", "docx", "sps", "por"];
@@ -9,7 +9,7 @@ const NOT_DATA = ["numbers", "pdf", "doc", "docx", "sps", "por"];
 /** What a file is, by its name: one that was dropped on the window or chosen in the window for all files. */
 export function droppedAs(path: string): DroppedAs | null {
   const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? "";
-  return extension === "tsout" ? "thesis" : extension === STUDY_PACK ? "study" : SPSS_OUTPUT.includes(extension) ? "spss" : [...DATA_EXTENSIONS, ...NOT_DATA].includes(extension) ? "data" : null;
+  return extension === "tsout" ? "thesis" : extension === STUDY_PACK ? "study" : extension === "tstemplate" ? "template" : SPSS_OUTPUT.includes(extension) ? "spss" : [...DATA_EXTENSIONS, ...NOT_DATA].includes(extension) ? "data" : null;
 }
 
 /** The one to open among several: a questionnaire in Word often comes along with the answers. */

@@ -50,6 +50,11 @@ describe("the voice of a thesis", () => {
     expect(voiced("welch", 0.9, "ar").join("\n")).toContain("لا يوجد فرق بالقدر الذي اعتُبر مهمًا: فترة الثقة 95% من");
   });
 
+  it("keeps the name of an axis that is made of axes, which is no predictor", () => {
+    expect(inThesisVoice("المحاور التي تتكوّن من محاور أخرى (عوامل من الدرجة الثانية)", "ar")).toBe("المحاور التي تتكوّن من محاور أخرى (عوامل من الدرجة الثانية)");
+    expect(inThesisVoice("النموذج فيه عوامل كثيرة", "ar")).toBe("النموذج فيه متغيرات مستقلة كثيرة");
+  });
+
   it("changes no number and no name", () => {
     expect(inThesisVoice("“Your data plan” is 3.21 (p = .031).", "en")).toBe("“Your data plan” is 3.21 (p = .031).");
     expect(inThesisVoice("تؤيد بياناتك «النمو» بقدر 4.20 مرة.", "ar")).toBe("تؤيد البيانات «النمو» بقدر 4.20 مرة.");

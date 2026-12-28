@@ -2,6 +2,7 @@ import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArr
 import { LEVELS } from "../look";
 import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, ChangeKind, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Design, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { DEFAULT_SEED, readSeed } from "./chosenSettings";
+import { mayBeCodes } from "./codedNumbers";
 import { codebookOf } from "./codebook";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
@@ -11,7 +12,7 @@ import { NEEDS } from "./studyDesign";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "who_missing", "answer_map", "preferences", "choices", "correlation", "partial", "outcomes", "manova", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "method_bias", "theories", "cause_map", "nested", "growth", "trend_change", "missing_answers", "clusters", "profiles", "readers", "agreement", "importance", "turning", "must_have", "recipes", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "find_factors", "raters", "answer_signs"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published" | "joined">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "who_missing", "answer_map", "preferences", "choices", "correlation", "partial", "outcomes", "manova", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "method_bias", "theories", "cause_map", "nested", "growth", "trend_change", "missing_answers", "clusters", "profiles", "readers", "agreement", "importance", "turning", "must_have", "recipes", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "find_factors", "raters", "answer_signs"];
 export type FurtherKind = "nested" | "growth" | "missing_answers" | "profiles" | "readers";
 const FURTHER: readonly AnalysisKind[] = ["nested", "growth", "missing_answers", "profiles", "readers"] satisfies FurtherKind[];
 export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.includes(kind);
@@ -341,16 +342,18 @@ export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) 
 };
 
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, released, modelGroup, noAnswer }: Choices) {
+function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, released, modelGroup, noAnswer, ordered }: Choices) {
   const fair = kind === "fairness";
   const bias = kind === "method_bias";
   // These are read from the covariances of the items; only `sem` may have arrows.
   const sem = kind === "sem" || fair || bias;
+  /** Only these two can calculate an axis that is made of axes. */
+  const ofAxes = kind === "pls" || kind === "sem";
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
   const inner = new Set<number>();
   const usable = constructs.map(({ parts, ...c }) => {
-    const made = parts && !sem;
+    const made = parts && ofAxes;
     const items = made ? [] : c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
     const own = made ? parts.filter((i) => constructs[i] && !constructs[i].parts && !inner.has(i)) : [];
@@ -360,6 +363,10 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   // The arrows of an axis inside another one belong to the axis that it is part of.
   const paths = (fair || bias ? [] : arrows).filter((p) => !p.some((i) => inner.has(i)));
   const layered = usable.some((c) => c.parts);
+  /** Two axes have one correlation, which cannot give CB-SEM two loadings unless the axis is tied to another one. */
+  const twoAlone = sem && inner.size === 2 && usable.length === 3 ? (usable.find((c) => c.parts)?.name ?? "") : "";
+  /** The method for answers taken as an order knows no axis that is made of axes. */
+  const noOrder = kind === "sem" && layered && ordered;
   const joins = (from: number, to: number) => paths.some(([a, b]) => a === from && b === to);
   const moderations = sem ? [] : asked.filter(([from, by, to]) => joins(from, to) && joins(by, to));
   // Two groups are compared by their arrows alone.
@@ -379,7 +386,7 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = usable.length >= takes(kind, "axes").least && (bias ? taken.size > 2 : fair ? fewEqual.length === 0 && group !== "" : sem || alone.length === 0);
-  return { sem, fair, bias, layered, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
+  return { sem, fair, bias, ofAxes, layered, twoAlone, noOrder, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName && !twoAlone && !noOrder };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -603,7 +610,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   // Reliability items are scores by definition, and a grouping column is a category by definition.
   // Columns made during preparation are amounts: the person gave their numbers.
   const measured = kind === "growth" || kind === "profiles" ? variables : [];
-  const askRole = kind === "reliability" || judging || kind === "readers" || finding || signs || structure || association ? [] : used.filter((c) => (!more || more.asked.includes(c.key)) && c.kind === "numeric" && c.categorical && !c.origin && !((asGroups || nested) && c.key === group) && c.key !== second && !(logistic && c.key === outcome) && !measured.includes(c.key));
+  const askRole = kind === "reliability" || judging || kind === "readers" || finding || signs || structure || association ? [] : used.filter((c) => (!more || more.asked.includes(c.key)) && mayBeCodes(c) && !c.origin && !((asGroups || nested) && c.key === group) && c.key !== second && !(logistic && c.key === outcome) && !measured.includes(c.key));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
   const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
   const [here, there] = [answersOf(outcome), answersOf(group)];
@@ -1023,9 +1030,9 @@ function moveMap(map: MapChoice, newKey: (old: string) => string): MapChoice {
 const movePairs = (pairs: Choices["errors"], rename: (k: string) => string) =>
   pairs.map(([a, b]): [string, string] => [rename(a), rename(b)]).filter((p) => p.every(Boolean));
 
-export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices {
-  const newKey = keyMover(saved, data);
-  const { choices } = saved;
+export const moveChoices = (saved: SavedSession, data: DatasetSummary): Choices => choicesBy(saved.choices, keyMover(saved, data));
+
+export function choicesBy(choices: Choices, newKey: (old: string) => string): Choices {
   const moved = <T,>(entries: Record<string, T>, rename: (k: string) => string) =>
     Object.fromEntries(Object.entries(entries).map(([k, v]) => [rename(k), v]).filter(([k]) => k !== "")) as Record<string, T>;
   return {

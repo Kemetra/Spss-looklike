@@ -1,13 +1,15 @@
-import React, { useMemo } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import { useI18n } from "../i18n";
 import { directionOn } from "../i18n/direction";
 import { listInOrder, setText } from "../look";
-import type { AnalysisReport } from "../types/dataAnalysis";
+import type { AnalysisReport, CellSource } from "../types/dataAnalysis";
 import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
 import { useTerms } from "../views/thesisFiles";
 import { reportWith } from "../views/thesisWords";
+import { thesisMapText } from "../i18n/thesisMap";
 import { Mixed } from "./Mixed";
+import { PressNumber } from "./NumberRoad";
 import { ReportFigures } from "./ReportFigures";
 import { TableScroll } from "./TableScroll";
 
@@ -114,7 +116,14 @@ const isNumbers = (rows: string[][], column: number) => {
   return cells.filter((cell) => /\d/.test(cell) && !/\p{L}/u.test(cell)).length * 2 > cells.length;
 };
 
+/** On a page that can show where a number came from: which one it shows, and what a press on another one does. */
+export const NumberAt = createContext<{ at: CellSource | null; show: (number: string, at: CellSource) => void } | null>(null);
+
+const isAt = (a: CellSource | null, b: CellSource) => a !== null && a.item === b.item && a.table === b.table && a.row === b.row && a.column === b.column;
+
 export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => {
+  const { locale } = useI18n();
+  const road = useContext(NumberAt);
   const told = table.headers.map((_, column) => isTold(table.rows, column));
   const words = table.headers.map((_, column) => column > 0 && (told[column] || !isNumbers(table.rows, column)));
   return (
@@ -135,7 +144,11 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
                     </th>
                   ) : (
                     <td key={j} className={told[j] ? "told" : words[j] ? undefined : "tabular"}>
-                      <Mixed>{cell}</Mixed>
+                      {road && cell && table.from?.[i]?.[j - 1] ? (
+                        <PressNumber text={<Mixed>{cell}</Mixed>} label={thesisMapText[locale].results.source(cell)} pressed={isAt(road.at, table.from[i][j - 1]!)} onPress={() => road.show(cell, table.from![i][j - 1]!)} />
+                      ) : (
+                        <Mixed>{cell}</Mixed>
+                      )}
                     </td>
                   ),
                 )}

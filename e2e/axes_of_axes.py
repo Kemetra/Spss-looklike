@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An axis made of axes in a PLS-SEM model: the form, the drawing, the tables, and both languages.
+"""An axis made of axes in a PLS-SEM and in a CB-SEM model: the form, the drawing, the tables, and both languages.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
@@ -87,6 +87,45 @@ def main():
             page.get_by_role("heading", name="Discriminant validity of the inner axes: Fornell-Larcker").wait_for()
             expect(result).to_contain_text("is made of axes")
             assert not overflow()
+
+            # The same in CB-SEM. Three axes with nothing beside them fit exactly as well when they are only correlated, and the result says so.
+            page.locator("[data-language-switch]").click()
+            result = page.locator("section[aria-label='النتيجة']")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
+            settled()
+            button("أضف محورًا مكوَّنًا من محاور").click()
+            page.get_by_role("textbox", name="اسم المحور 4").fill("التجربة")
+            page.get_by_role("textbox", name="اسم المحور 4").press("Enter")
+            expect(parts.get_by_role("checkbox")).to_have_count(3)
+            for name in names:
+                parts.get_by_role("checkbox", name=name, exact=True).check()
+            settled()
+            expect(page.get_by_role("group", name="يؤدي إلى")).to_have_count(0)
+            page.get_by_role("heading", name="محاور تتكوّن من محاور (عوامل من الدرجة الثانية)").wait_for()
+            expect(result).to_contain_text("لا تستطيع أن تبيّن هل المحور الذي يتكوّن من محاور موجود فعلًا")
+            # A hypothesis can point at it.
+            button("أضف محورًا").click()
+            page.get_by_role("textbox", name="اسم المحور 5").fill("العمر")
+            page.get_by_role("textbox", name="اسم المحور 5").press("Enter")
+            page.locator(".da-construct").last.get_by_role("checkbox", name="العمر").check()
+            page.get_by_role("group", name="يؤدي إلى «التجربة»").get_by_role("checkbox", name="العمر").check()
+            settled()
+            expect(result.locator("h3", has_text="العلاقات المباشرة").first.locator("..").locator("tbody tr")).to_have_count(1)
+            page.locator(".da-construct").last.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "4-sem-form.png")
+            page.set_viewport_size({"width": 1280, "height": 5600})
+            result.screenshot(path=SHOTS / "5-sem-tables.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            shell.answer(page)
+            expect(result.locator(".xp-axis")).to_have_count(2)
+            result.locator(".xp-switch label").last.click()
+            expect(result.locator(".xp-item")).to_have_count(4)
+            page.screenshot(path=SHOTS / "6-sem-drawing.png", full_page=True)
+            # Answers taken as an order have no such model, and the form says it before anything is calculated.
+            settings = page.locator(".an-more", has_text="الإجابات كأرقام أو كترتيب")
+            settings.locator("summary").click()
+            settings.locator("input[name=da-answers]").last.check()
+            page.get_by_text("أخذ الإجابات كترتيب في نموذج فيه محور مكوَّن من محاور").wait_for()
             assert not errors, errors
         print("Axes made of axes: all checks passed. Screenshots:", SHOTS)
     finally:

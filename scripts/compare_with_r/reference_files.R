@@ -111,5 +111,13 @@ couple <- function() {
   try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount")))
 }
 
-switch(kind, couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(D, c("price", "speed", "seal")), title = titles(), period = period(), again = again(), order = {suppressPackageStartupMessages(library(lavaan)); source(file.path(here, "reference_ordered.R")); for (case in names(ORDERED_WAYS)) try1(case, ordered(case))})
+# An axis made of axes in the covariance model. Its parts and their items are what the names of the questions say.
+made <- function() {
+  suppressPackageStartupMessages({library(lavaan)}); source(file.path(here, "reference_sem.R")); blocks <- split(names(D), toupper(substr(names(D), 1, 1))); parts <- setdiff(names(blocks), c("X", "Y")); direct <- if (number %% 2) "X"
+  SEM_MODELS$cfah <<- list(blocks = blocks[parts], parts = list(H = parts), causes = list(), errors = list())
+  SEM_MODELS$cfahw <<- list(blocks = blocks, parts = list(H = parts), causes = list(H = "X", Y = c("H", direct)), errors = list(), route = c("X", "H", "Y"), none = if (is.null(direct)) list(c("X", "Y")))
+  if (length(parts) > 2) try1("cfah", sem_whole("cfah")); try1("cfahw", sem_whole("cfahw")); if (number == 3) try1("cfahwb", sem_samples("cfahw"))
+}
+
+switch(kind, made = made(), couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(D, c("price", "speed", "seal")), title = titles(), period = period(), again = again(), order = {suppressPackageStartupMessages(library(lavaan)); source(file.path(here, "reference_ordered.R")); for (case in names(ORDERED_WAYS)) try1(case, ordered(case))})
 finish(work)
