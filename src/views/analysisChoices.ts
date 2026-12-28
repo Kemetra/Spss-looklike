@@ -754,9 +754,9 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
 /** `LATEST` in `order.rs`. */
 const ANSWER_ORDER = 2;
 /** A file that was just chosen: the app looks for the first and the last row of the table itself, for names that say what was asked, and for the order of the answers. It keeps codes and times as they are written. */
-export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, asWritten: true, propose: true };
+export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, asWritten: true, namesApart: true, propose: true };
 /** The person decides something about a new file. Its codes and the numbers of its answers have no results behind them yet. */
-export const asNew = (reading: Reading | null): Reading => ({ header: null, decimalComma: false, ...reading, answerOrder: ANSWER_ORDER, asWritten: true });
+export const asNew = (reading: Reading | null): Reading => ({ header: null, decimalComma: false, ...reading, answerOrder: ANSWER_ORDER, asWritten: true, namesApart: true });
 /** Of what is read in another way than it stands in the file: this is gone for good, or was gone before. */
 export const LOST: ChangeKind[] = ["shortened", "digits", "merged"];
 /** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. Its columns are called as they were, so that they are found again. */
@@ -768,6 +768,7 @@ export const proposed = (reading?: Reading | null): Reading => ({
   ...(reading?.labelNames && { labelNames: true }),
   ...(reading?.answerOrder && { answerOrder: reading.answerOrder }),
   ...(reading?.asWritten && { asWritten: true }),
+  ...(reading?.namesApart && { namesApart: true }),
   propose: true,
 });
 

@@ -51,6 +51,10 @@ pub struct Reading {
     /// nothing of this, because a newer one of the same study can.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub as_written: bool,
+    /// Two numbers of an SPSS file with one name stay two answers, as two codes in letters do. Work from earlier
+    /// versions goes on without it, because its decisions name both of them at once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub names_apart: bool,
     /// The file is new here, so the app looks for the first and the last row of the table itself. Never kept.
     #[serde(skip_serializing)]
     pub propose: bool,

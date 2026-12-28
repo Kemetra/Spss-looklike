@@ -35,7 +35,7 @@ export const isFar = (source: DataSource, thesis: string | null = null) => sourc
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
 /** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder", "asWritten"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder", "asWritten", "namesApart"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
@@ -103,8 +103,8 @@ export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined 
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work, combined }: DataEntry) => name !== null || from !== null || combined !== undefined || isPrepared(work);
-/** The order of the answers is no decision of the person, and neither is that codes stay as they are written. */
-const isOrdinary = ({ answerOrder: _, asWritten: __, ...reading }: Reading) => sameReading(reading, null);
+/** The order of the answers is no decision of the person, and neither is that codes stay as they are written and apart. */
+const isOrdinary = ({ answerOrder: _, asWritten: __, namesApart: ___, ...reading }: Reading) => sameReading(reading, null);
 /** Only opened, with nothing done in it and nothing decided about how it is read. */
 export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && (!entry.work.reading || isOrdinary(entry.work.reading)) && isBlank(entry.work.choices);
 /** Whether `now` holds preparation that `before` does not. */

@@ -36,7 +36,7 @@ export interface Asked {
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
 export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
-  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading && !sameReading(reading, null) ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.turned ? ["turned"] : []), ...(reading.arabicLetters ? ["arabic letters"] : []), ...(reading.answerOrder ? [reading.answerOrder] : []), ...(reading.asWritten ? ["as written"] : [])] : [])] : [source.locale]);
+  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading && !sameReading(reading, null) ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.turned ? ["turned"] : []), ...(reading.arabicLetters ? ["arabic letters"] : []), ...(reading.answerOrder ? [reading.answerOrder] : []), ...(reading.asWritten ? ["as written"] : []), ...(reading.namesApart ? ["names apart"] : [])] : [])] : [source.locale]);
 
 /** Column names of the old file, and what the same columns are called in the new one. */
 export type Renames = Record<string, string>;
