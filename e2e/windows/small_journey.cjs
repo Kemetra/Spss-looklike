@@ -38,7 +38,7 @@ giveUpAfter(21);
     beside("hands.ps1", "-Do", "wizard", "-Program", setup, "-Name", "1-install", "-Shots", shots),
     beside("answer_no.ps1", "-Process", path.basename(setup, ".exe")),
   ]);
-  need(pages.includes("Download R and install it"), "The installer does not offer R");
+  need(pages.includes("Download R and install it"), `The installer does not offer R. The pages that were read:\n${pages}`);
   need(question.includes("could not be reached"), "The installer does not say why there is no R");
   need(fs.existsSync(app), "The app is not installed");
   need(!fs.existsSync(path.join(installed, "r-runtime")), "The small installer brought an R");
