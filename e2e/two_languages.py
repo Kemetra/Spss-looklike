@@ -225,7 +225,7 @@ def main():
             # 7. A thesis whose data moved still opens, and says so. A broken file leaves this one alone.
             two.rename(work / "moved.csv")
             drag_files("drop", second)
-            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            expect(page.locator(".thesis-notice")).to_contain_text("تعذر العثور على ملف بياناتها")
             shot("moved")
             broken = work / "broken.tsout"
             broken.write_text("{}", encoding="utf-8")
