@@ -94,13 +94,13 @@ moved_answers <- function(case, q, d, model, terms, m = q$m) {
   # The verdict turns where t crosses its limit. The two sides have to meet between the last amount where it surely has not
   # turned and the first one where it surely has. Without a sure place within two standard deviations nothing is said.
   steps <- seq(-2, 2, by = .1); start <- which(steps == 0)
-  turns <- function(i, who, side) {
+  turns <- function(i, who, whose) {
     each <- lapply(steps, at, who); over <- function(a) abs(a$t[i]) - qt(.975, a$df[i]); far <- vapply(each, over, 0); near <- vapply(each, function(a) a$near_t[i], 0); same <- sign(far) == sign(far[start]); if (abs(far[start]) <= near[start]) return()
     for (way in c("low", "high")) {
       side <- if (way == "low") start:1 else start:length(steps); first <- which(!same[side] & abs(far[side]) > near[side])[1]; if (is.na(first)) next
       doubt <- which(!same[side] | abs(far[side]) <= near[side])[1]; ends <- steps[side[c(doubt - 1, first)]]; turned <- which(!same[side])[1]
       place <- uniroot(function(by) over(at(by, who)), sort(steps[side[c(turned - 1, turned)]]), tol = 1e-6)$root
-      put_near <- function(last, unit) add(case, paste0("missing_tips/", names(terms)[i], side, "/turn_", way, last), place * unit, within = max(abs(ends - place)) * unit); put_near("", size); put_near("_sd", 1)
+      put_near <- function(last, unit) add(case, paste0("missing_tips/", names(terms)[i], whose, "/turn_", way, last), place * unit, within = max(abs(ends - place)) * unit); put_near("", size); put_near("_sd", 1)
     }
   }
   # For a group also where only its own missing people differ, and only those of the group that it is compared with.
