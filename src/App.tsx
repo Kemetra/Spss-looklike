@@ -511,7 +511,8 @@ const WorkspaceApp: React.FC = () => {
     // Something else was opened while the window stood there.
     if (waiting.current.offer !== offer) return;
     // Other files can be missing as well. They are looked for beside the one that was shown, and the notice says what is left.
-    theses.setNotice((now) => (path && now?.missing ? now : null));
+    // Without a window the page asks from here on, so the notice no longer does.
+    theses.setNotice((now) => (now?.missing ? { ...now, dataMissing: path !== null } : null));
     // The page says whether it is the right file.
     openMenu("analyse");
     if (path) await waiting.current.restore(path);
