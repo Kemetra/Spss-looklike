@@ -1,5 +1,5 @@
 # Thesis Studio: groups that are hidden in the answers. Read by analyze_data.R after models.R, and
-# uses the helpers of both.
+# uses the helpers of both and share_work() of share.R.
 #
 # Latent profile analysis: a mixture of normal distributions in which the columns are unrelated
 # inside a group and each column has one spread in all groups, fitted by the EM algorithm. Columns with
@@ -38,6 +38,18 @@ profile_steps <- 0
 # About half a minute, so that a slow computer still ends within the two minutes that the app waits.
 MOST_PROFILE_COST <- 6e9
 
+# The highest value of each row, by one call for each column: a call for each row takes far longer.
+row_tops <- function(e) {
+  top <- e[, 1L]
+  for (j in seq_len(ncol(e))[-1L]) top <- pmax.int(top, e[, j])
+  top
+}
+# Shares of answers as logs. One that is zero would have no log.
+log_shares <- function(q) {
+  q[q < 1e-12] <- 1e-12
+  log(q)
+}
+
 # Densities of each person in each group, as logs, up to the same constant for everyone.
 profile_step <- function(D, fit) {
   profile_cost <<- profile_cost + length(fit$share) * (8 * D$n + D$size)
@@ -45,8 +57,8 @@ profile_step <- function(D, fit) {
   w <- 1 / fit$v
   n <- D$n
   e <- D$X %*% (t(fit$m) * w) + rep(log(fit$share) - as.vector(fit$m^2 %*% w) / 2, each = n)
-  if (ncol(D$A) > 0L) e <- e + D$A %*% t(log(pmax(fit$q, 1e-12)))
-  top <- e[seq_len(n) + n * (max.col(e, ties.method = "first") - 1L)]
+  if (ncol(D$A) > 0L) e <- e + D$A %*% t(log_shares(fit$q))
+  top <- row_tops(e)
   P <- exp(e - top)
   sums <- rowSums(P)
   loglik <- sum(top + log(sums)) - sum(colSums(D$X2) * w) / 2 - n / 2 * sum(log(2 * pi * fit$v))
@@ -64,21 +76,27 @@ profile_lost <- function(D, fit) any(fit$share * D$n < 1) || any(fit$v < pmax(D$
 
 # From the numbers of three steps, further along the same way. Shares and spreads as logs stay above zero.
 profile_further <- function(D, a, b, c) {
-  flat <- function(f) c(log(f$share), f$m, log(f$v), log(pmax(f$q, 1e-12)))
+  flat <- function(f) c(log(f$share), f$m, log(f$v), log_shares(f$q))
   one <- flat(b) - flat(a)
   two <- flat(c) - flat(b) - one
   far <- sqrt(sum(one^2) / sum(two^2))
   if (!is.finite(far) || far <= 1) return(NULL)
   x <- flat(a) + 2 * far * one + far^2 * two
   k <- length(a$share)
-  part <- split(x, factor(rep(1:4, c(k, length(a$m), length(a$v), length(a$q))), 1:4))
-  whole <- function(s) exp(s - max(s)) / sum(exp(s - max(s)))
+  ends <- cumsum(c(k, length(a$m), length(a$v)))
+  part <- function(from, size) x[from + seq_len(size)]
+  share <- exp(part(0L, k) - max(part(0L, k)))
   q <- a$q
   if (length(q) > 0L) {
-    q[] <- part[["4"]]
-    for (j in unique(D$of)) q[, D$of == j] <- t(apply(q[, D$of == j, drop = FALSE], 1L, whole))
+    q[] <- part(ends[[3L]], length(q))
+    # In every group the shares of the answers to one question add up to one.
+    for (j in seq_along(D$answers)) {
+      own <- q[, D$of == j, drop = FALSE]
+      own <- exp(own - row_tops(own))
+      q[, D$of == j] <- own / rowSums(own)
+    }
   }
-  list(share = whole(part[["1"]]), m = matrix(as.numeric(part[["2"]]), k, ncol(a$m)), v = exp(as.numeric(part[["3"]])), q = q)
+  list(share = share / sum(share), m = matrix(part(ends[[1L]], length(a$m)), k, ncol(a$m)), v = exp(part(ends[[2L]], length(a$v))), q = q)
 }
 
 profile_run <- function(D, P, steps, tol) {
@@ -108,6 +126,9 @@ profile_run <- function(D, P, steps, tol) {
   c(fit, now)
 }
 
+# The people around whom each random start gathers its groups: all the random numbers that a search needs.
+profile_starts <- function(n, k, starts = 60L) if (k > 1L) lapply(seq_len(starts), function(i) sample.int(n, k))
+
 # The best of many random starts: short runs first, then the most promising to the end.
 fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 1e-11) {
   n <- D$n
@@ -115,8 +136,8 @@ fit_profiles <- function(D, k, starts = 60L, finish = 12L, steps = 3000L, tol = 
     fit <- profile_update(D, matrix(1, n, 1L))
     return(c(fit, profile_step(D, fit), found = 1L))
   }
-  tries <- lapply(seq_len(starts), function(i) {
-    centres <- D$all[sample.int(n, k), , drop = FALSE]
+  tries <- lapply(profile_starts(n, k, starts), function(around) {
+    centres <- D$all[around, , drop = FALSE]
     away <- outer(rowSums(D$all2), rowSums(centres^2), "+") - 2 * tcrossprod(D$all, centres)
     P <- matrix(0, n, k)
     P[cbind(seq_len(n), max.col(-away, ties.method = "first"))] <- 1
@@ -198,8 +219,8 @@ profile_entropy <- function(P) {
 profile_bootstrap <- function(D, smaller, larger, k) {
   observed <- 2 * (larger$loglik - smaller$loglik)
   n <- D$n
-  gain <- vapply(seq_len(99L), function(i) {
-    if (profile_cost > MOST_PROFILE_COST) return(NA_real_)
+  # People as they would be without one more group.
+  invent <- function() {
     group <- sample.int(k - 1L, n, replace = TRUE, prob = smaller$share)
     Y <- D$all
     Y[, !D$few] <- smaller$m[group, , drop = FALSE] + matrix(rnorm(length(D$X)), n) * rep(sqrt(smaller$v), each = n)
@@ -208,11 +229,28 @@ profile_bootstrap <- function(D, smaller, larger, k) {
       up <- t(apply(smaller$q[, D$of == j, drop = FALSE], 1L, cumsum))
       Y[, which(D$few)[[j]]] <- D$answers[[j]][pmin(1L + rowSums(runif(n) > up[group, , drop = FALSE]), ncol(up))]
     }
-    Y <- profile_data(Y, D$few, D$least)
+    Y
+  }
+  # What the samples cost that this copy of R did, see share.R.
+  begun <- profile_cost
+  cost <- numeric(99L)
+  again <- function(i) {
+    if (begun + sum(cost[seq_len(i - 1L)]) > MOST_PROFILE_COST) return(NULL)
+    before <- profile_cost
+    Y <- profile_data(invent(), D$few, D$least)
     a <- fit_profiles(Y, k - 1L, 8L, 2L, 300L, 1e-3)
     b <- fit_profiles(Y, k, 16L, 3L, 300L, 1e-3)
-    if (is.null(a) || is.null(b)) NA_real_ else 2 * (b$loglik - a$loglik)
-  }, 0)
+    cost[[i]] <<- profile_cost - before
+    list(gain = if (is.null(a) || is.null(b)) NA_real_ else 2 * (b$loglik - a$loglik), cost = cost[[i]])
+  }
+  samples <- share_work(length(cost), again, function(i) {
+    invent()
+    profile_starts(n, k - 1L, 8L)
+    profile_starts(n, k, 16L)
+  })
+  samples <- samples[!vapply(samples, is.null, NA)]
+  before <- begun + cumsum(c(0, vapply(samples, `[[`, 0, "cost")))[seq_along(samples)]
+  gain <- vapply(samples, `[[`, 0, "gain")[before <= MOST_PROFILE_COST]
   gain <- gain[!is.na(gain)]
   # Fewer cannot show a p below .05 with any certainty.
   if (length(gain) < 39L) return(NULL)

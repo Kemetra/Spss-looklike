@@ -7,6 +7,7 @@ import { limitsOf, rereadOf } from "./chapterCautions";
 import { entriesOf, isYes } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { buildChapter } from "./chapterReport";
+import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
 import { buildPlain } from "./plainReport";
@@ -138,7 +139,7 @@ describe("what limits a result", () => {
       expect(told, name).toHaveLength(1);
       expect(told[0].replace(/[\u200e\u200f\u00a0]/g, " "), name).toContain("004");
     }
-    for (const code of ["uneven_spread", "bent_pair", "bent_relation", "curve_or_interaction", "groups_apart"]) {
+    for (const code of [...MODEL_DOUBTS, "bent_pair", "groups_apart"]) {
       expect(limitsOf(changed("correlation", note(code, "Ease", "Trust")), "en"), code).toHaveLength(1);
     }
   });
