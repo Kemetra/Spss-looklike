@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { Hash, Search, Sigma, Tags, X } from "lucide-react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
@@ -40,8 +40,10 @@ export const ColumnList: React.FC<{
   const again = chosen.length === 0 ? before.filter((key) => names.has(key)) : [];
   const elsewhere = Object.keys(places).some((p) => p !== "chosen");
 
+  const box = useRef<HTMLDivElement | null>(null);
+
   return (
-    <div className="col-pick">
+    <div ref={box} className="col-pick">
       <div className="col-head">
         <span className="sheet-meta">{t.selected(chosen.length)}</span>
         {all && (
@@ -50,7 +52,11 @@ export const ColumnList: React.FC<{
           </button>
         )}
         {again.length > 0 && (
-          <button type="button" className="link" onClick={() => onChosen(again)}>
+          <button type="button" className="link" onClick={() => {
+              onChosen(again);
+              // This button goes away, so the keyboard goes on in the list.
+              box.current?.querySelector<HTMLElement>("input")?.focus();
+            }}>
             {t.takeBefore(again.length)}
           </button>
         )}

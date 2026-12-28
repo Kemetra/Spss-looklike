@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { Axis, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
+import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices } from "./analysisChoices";
 import { isAxisName, widestRange } from "./questionnaire";
 
@@ -38,27 +38,35 @@ export async function askDirections(data: DatasetSummary, items: string[]): Prom
   return items.length > 2 && request ? api.runDataAnalysis(request) : null;
 }
 
+/** As many options as an axis can have, from 0 to 10. */
+const MOST_OPTIONS = 11;
+
+/** Whether the answers leave no doubt about the ends of the scale. One item that goes further than the others may hold a slip of the pen. */
+function isScaleKnown(columns: DataColumn[], { min, max }: Axis): boolean {
+  if (max - min >= MOST_OPTIONS || columns.some((c) => c.suspectCodes.length > 0)) return false;
+  // Whoever gave the answers their numbers knew the scale.
+  if (columns.every((c) => c.origin?.type === "coded")) return true;
+  const ends = columns.map((c) => c.answers.map((a) => a.value));
+  return widestRange(columns)[1] === max && ends.every((all) => Math.max(...all) === max && (min === 1 || Math.min(...all) === min));
+}
+
 /**
  * Which suggested axes can be made as they are, and which a person has to look at first. An axis is made only when all of
- * it is known: R looked at the directions and found one axis whose items go the same way, the file marks none as turned,
- * the name is no whole question, and somebody gave the answer at the end of the scale, so its length is no guess.
+ * it is known: R looked at the directions and found one axis whose items go the same way, all of them clearly linked, the
+ * file marks none as turned, the name is no whole question, and the answers show where the scale begins and ends.
  */
 export async function sortSuggested(data: DatasetSummary, axes: Axis[], onLooked: (count: number) => void): Promise<{ ready: Axis[]; open: Axis[] }> {
   const ready: Axis[] = [];
   const open: Axis[] = [];
   for (const [i, axis] of axes.entries()) {
     const columns = data.columns.filter((c) => axis.items.includes(c.key));
-    // Whoever gave the answers their numbers knew the scale.
-    const isCoded = columns.every((c) => c.origin?.type === "coded");
-    const highest = Math.max(...columns.flatMap((c) => c.answers.map((a) => a.value)));
-    const isKnown = widestRange(columns)[1] === axis.max && (isCoded || highest === axis.max);
     const isClear = async () => {
       const result = await askDirections(data, axis.items).catch(() => null);
-      if (!result || codes(result, "several_axes").length > 0) return false;
+      if (!result || codes(result, "several_axes").length + codes(result, "weak_item").length > 0) return false;
       const { against, doubled } = directionsOf(result, axis);
       return against.length + doubled.length === 0;
     };
-    (axis.reversed.length === 0 && isAxisName(axis.name) && isKnown && (await isClear()) ? ready : open).push(axis);
+    (axis.reversed.length === 0 && isAxisName(axis.name) && isScaleKnown(columns, axis) && (await isClear()) ? ready : open).push(axis);
     onLooked(i + 1);
   }
   return { ready, open };

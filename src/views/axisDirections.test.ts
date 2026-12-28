@@ -44,7 +44,8 @@ describe("making all suggested axes at once", () => {
   const data = {
     token: "t",
     rows: 9,
-    columns: [...three(1).map((k) => column(k, 5)), ...three(4).map((k) => column(k, 6)), ...three(7).map((k) => column(k, 4)), ...three(10).map((k) => column(k, 4, coded)), ...three(13).map((k) => column(k, 5))],
+    columns: [...three(1).map((k) => column(k, 5)), ...three(4).map((k) => column(k, 6)), ...three(7).map((k) => column(k, 4)), ...three(10).map((k) => column(k, 4, coded)), ...three(13).map((k) => column(k, 5)),
+      column("V16", 5), column("V17", 5), column("V18", 7), ...three(19).map((k) => ({ ...column(k, 5), suspectCodes: [99] })), ...three(22).map((k) => column(k, 99))],
   } as unknown as DatasetSummary;
   const axis = (name: string, items: string[], more: Partial<Axis> = {}): Axis => ({ key: "S1", name, items, reversed: [], min: 1, max: 5, minAnswered: 0.8, ...more });
   const good = axis("Good", three(1));
@@ -64,7 +65,7 @@ describe("making all suggested axes at once", () => {
 
   it("leaves a scale whose end is a guess, a marked item and a name that is a question", async () => {
     answer(() => []);
-    const unclear = [axis("Somebody answered 6", three(4)), axis("Nobody answered 5", three(7)), axis("Marked in the file", three(1), { reversed: ["V3"] }), axis("How far do you agree with these?", three(1))];
+    const unclear = [axis("Somebody answered 6", three(4)), axis("Nobody answered 5", three(7)), axis("One slip of the pen", three(16), { max: 7 }), axis("A code for no answer", three(19)), axis("Too many options", three(22), { max: 99 }), axis("Marked in the file", three(1), { reversed: ["V3"] }), axis("How far do you agree with these?", three(1))];
     expect((await sort([...unclear, good])).ready).toEqual([good]);
   });
 
@@ -74,6 +75,8 @@ describe("making all suggested axes at once", () => {
     expect((await sort([axis("Two", ["V1", "V2"])])).ready).toEqual([]);
     answer((about13) => (about13 ? [["several_axes", "2"]] : []));
     expect(names((await sort([good, axis("More than one", three(13))])).ready)).toEqual(["Good"]);
+    answer((about13) => (about13 ? [["weak_item", "V14"]] : []));
+    expect(names((await sort([good, axis("Hardly linked", three(13))])).ready)).toEqual(["Good"]);
     vi.spyOn(api, "runDataAnalysis").mockRejectedValue("no R");
     expect((await sort([good])).ready).toEqual([]);
   });
