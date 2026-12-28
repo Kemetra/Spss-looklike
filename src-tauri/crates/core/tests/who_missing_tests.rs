@@ -126,11 +126,20 @@ fn those_who_left_are_compared_with_those_who_stayed() {
 fn somebody_who_joined_later_is_counted_and_not_compared() {
     let mut text = String::from("before,after\n");
     for i in 0..60 {
-        let before = if i % 10 == 9 { String::new() } else { (i % 5).to_string() };
-        let after = if i % 4 == 0 { String::new() } else { (i % 3).to_string() };
+        let before = if i % 10 == 9 {
+            String::new()
+        } else {
+            (i % 5).to_string()
+        };
+        let after = if i % 4 == 0 {
+            String::new()
+        } else {
+            (i % 3).to_string()
+        };
         text += &format!("{before},{after}\n");
     }
-    let asked = json!({"variables": ["V1"], "more": {"task": "left"}, "further": {"others": ["V2"]}});
+    let asked =
+        json!({"variables": ["V1"], "more": {"task": "left"}, "further": {"others": ["V2"]}});
     let Some(result) = ask(&open(&text), &asked) else {
         return;
     };
