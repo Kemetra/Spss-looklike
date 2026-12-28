@@ -6,8 +6,8 @@
 use crate::as_written::{Change, What};
 use crate::dataset::{
     build_dataset, extension, file_name, is_missing, is_no_number, order_kept, read_limited,
-    without_marks, ColumnKind, ColumnSummary, Dataset, SpssLabels, MAX_CELLS, MAX_COLUMNS,
-    MAX_ROWS,
+    without_marks, ColumnKind, ColumnSummary, Dataset, NoAnswer, SpssLabels, MAX_CELLS,
+    MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::mend::Mend;
@@ -367,7 +367,8 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     // Text that holds only numbers was read as numbers.
     for (i, field) in batch.schema().fields().iter().enumerate() {
         let format = spss.meta.format(field.name()).unwrap_or_default();
-        let about = &data.summary.columns[i];
+        let about = &mut data.summary.columns[i];
+        about.no_answer = no_answer(&spss, field.name(), about.kind);
         let told = |c: &Change| c.what == What::Numbers && c.column == about.name;
         let is_numbers = about.kind == ColumnKind::Numeric && about.valid > 0;
         if is_text(format) && is_numbers && !changes.iter().any(told) {
@@ -779,8 +780,53 @@ fn cells<'a>(
 }
 
 const DAY: f64 = 86_400.0;
+/// SPSS writes "and all lower ones" and "and all higher ones" as the last numbers that there are.
+const NO_END: f64 = 1e300;
 const MOMENT: &str = "%Y-%m-%d %H:%M:%S%.f";
 const MINUTE: &str = "%Y-%m-%d %H:%M";
+
+/// What the file declares as no answer in this column, as the cells were read.
+fn no_answer(spss: &FromSpss, name: &str, read_as: ColumnKind) -> Vec<NoAnswer> {
+    let format = spss.meta.format(name).and_then(SpssFormat::from_string);
+    let time = format.and_then(|f| f.format_type.temporal_kind());
+    let specs = spss.meta.variable_missing_values.get(name);
+    // Work from before was done with such days as answers.
+    let counts = time.is_none() || spss.as_written;
+    let shown = |v: f64| time.and_then(|kind| time_text(kind, v));
+    let end = |v: &f64| (v.abs() < NO_END).then(|| shown(*v).unwrap_or_else(|| v.to_string()));
+    let labels = || spss.meta.value_labels(name).into_iter().flatten();
+    let named = |is_it: &dyn Fn(&Value) -> bool| {
+        let label = labels().find(|(value, _)| is_it(value));
+        label.map(|(_, text)| spss.text(text.trim()))
+    };
+    let specs = specs.into_iter().flatten().filter(|_| counts);
+    let told = specs.filter_map(|spec| match spec {
+        MissingSpec::Value(v) if time.is_none() => v.is_finite().then_some(NoAnswer::Number(*v)),
+        MissingSpec::Value(v) => Some(NoAnswer::Text {
+            text: end(v)?,
+            name: named(&|value| matches!(value, Value::Numeric(x) if x == v)),
+        }),
+        MissingSpec::Range { lo, hi } => (lo <= hi).then(|| NoAnswer::Between {
+            from: end(lo),
+            to: end(hi),
+        }),
+        MissingSpec::StringValue(code) => {
+            let code = plain(code, spss.as_written);
+            // "NaN" can be read as a number, and is none.
+            let number = code.trim().parse().ok().filter(|n: &f64| n.is_finite());
+            match number.filter(|_| read_as == ColumnKind::Numeric) {
+                Some(number) => Some(NoAnswer::Number(number)),
+                None => (!code.is_empty()).then(|| NoAnswer::Text {
+                    text: spss.text(code),
+                    name: named(&|value| {
+                        matches!(value, Value::String(x) if plain(x, spss.as_written) == code)
+                    }),
+                }),
+            }
+        }
+    });
+    told.collect()
+}
 
 /// A day or a time as a person writes it. A time that SPSS hides behind a day stands beside it. `None` for a
 /// number that is none.
@@ -1082,6 +1128,24 @@ pub fn save(data: &Dataset, dest: &Path) -> CoreResult<SpssSaved> {
     Ok(saved)
 }
 
+/// Which of two people a column of a row of both is about, as its name ends: ` (mother)`.
+fn who<'a>(data: &Dataset, about: &'a ColumnSummary) -> &'a str {
+    let one = data.summary.joined.is_some() && about.key.ends_with(['a', 'b', 'd', 'g']);
+    (about.name.rfind(" (").filter(|_| one)).map_or("", |at| &about.name[at..])
+}
+
+/// A label has room for 255 bytes. When the text is longer, its end stays: who it is about, and the unit.
+/// Gives back too whether all of it had room.
+fn label_with(text: &str, who: &str, ending: &str) -> (String, bool) {
+    let body = text.strip_suffix(who).unwrap_or(text);
+    let label = match LABEL_BYTES.checked_sub(ending.len()) {
+        Some(room) if room > LABEL_BYTES / 2 => format!("{}{ending}", cut(body, room)),
+        _ => cut(text, LABEL_BYTES).to_string(),
+    };
+    let fits = label.len() == body.len() + ending.len();
+    (label, fits)
+}
+
 pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
     let mut meta = SpssMetadata::default();
     let mut saved = SpssSaved::default();
@@ -1114,9 +1178,18 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
             // The name of an item's number or reversed copy says which item it came from.
             (about.name != *name).then(|| about.name.clone())
         });
+        let unit = about.unit.as_ref();
+        let label = label.or(unit.map(|_| about.name.clone()));
         if let Some(label) = label {
-            let label = short(&label, LABEL_BYTES, &about.name, &mut saved.questions);
-            meta.variable_labels.insert(name.clone(), label.to_string());
+            // A grid already says it with the name of its item.
+            let who = Some(who(data, about)).filter(|w| label.ends_with(w) || !label.contains(w));
+            let who = who.unwrap_or("");
+            let ending = unit.map_or(who.to_string(), |u| format!("{who} [{u}]"));
+            let (label, fits) = label_with(&label, who, &ending);
+            if !fits {
+                saved.questions.push(about.name.clone());
+            }
+            meta.variable_labels.insert(name.clone(), label);
         }
 
         let place = in_file(data, about);

@@ -245,6 +245,11 @@ const en = {
   still: {
     choose: (what: string) => `Still to choose: ${what}`,
     answer: (question: string) => `Still to answer: ${question}`,
+    /** `more`: some are chosen already. */
+    columns: (left: number, more: boolean) => `Still to choose: ${left === 1 ? (more ? "one more column" : "one column") : `${left} ${more ? "more " : ""}columns`} at least`,
+    axes: (left: number, more: boolean) => `Still to make: ${left === 1 ? (more ? "one more axis" : "one axis") : `${left} axes`} at least, ${left === 1 ? "" : "each "}with a name and its items`,
+    arrows: "Still to choose: what leads to what",
+    arrowFor: (axes: string[]) => `Still to choose: an arrow to or from ${axes.join(", ")}`,
     rest: "Complete the choices above this button first.",
   },
   pairedQuestion: "Are these the same people measured twice, such as before and after, or pairs, such as a manager and the deputy?",
@@ -733,6 +738,10 @@ const ar: typeof en = {
   still: {
     choose: (what) => `بقي أن تختار: ${what}`,
     answer: (question) => `بقي أن تجيب: ${question}`,
+    columns: (left, more) => `بقي أن تختار: ${left === 1 ? (more ? "عمودًا آخر" : "عمودًا واحدًا") : left === 2 ? (more ? "عمودين آخرين" : "عمودين") : `${left} أعمدة${more ? " أخرى" : ""}`} على الأقل`,
+    axes: (left, more) => `بقي أن تكوّن: ${left === 1 ? (more ? "محورًا آخر" : "محورًا واحدًا") : "محورين"} على الأقل، بالاسم والفقرات`,
+    arrows: "بقي أن تختار: ما الذي يؤدي إلى ماذا",
+    arrowFor: (axes) => `بقي أن تختار سهمًا من هذه المحاور أو إليها: ${axes.join("، ")}`,
     rest: "أكمل الاختيارات التي فوق هذا الزر أولًا.",
   },
   pairedQuestion: "هل هم نفس الأشخاص وتم قياسهم مرتين، مثل قبل وبعد، أو أزواج، مثل المدير ونائبه؟",

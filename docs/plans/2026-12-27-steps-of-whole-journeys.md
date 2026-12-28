@@ -46,6 +46,8 @@ English / Arabic.
   writing. Scrolling, reading and thinking about the study are not in it, so a real person needs much longer. It is good for
   comparing two versions and not for telling somebody how long it takes.
 
+These are the numbers before any repair. What a repair changed stands beside it below.
+
 **The empty app.** The window that opens a file is one press away on Start, Thesis map, My data and Analysis, and two on
 Output, Thesis and R scripts. The Plan page has no way to a file. It needs none: it is for the time before the data.
 
@@ -61,6 +63,14 @@ Output, Thesis and R scripts. The Plan page has no way to a file. It needs none:
 ## What was found: ten repairs
 
 First what can mislead, then what costs steps. All were seen in both languages, but the eighth only in English. The last column says how to see that a repair worked.
+
+**Done:**
+
+- **1.** Each analysis has only the columns of its own places, also when the app looks whether it was run already. An
+  analysis that no plan can name, such as PLS, is called as its result is. "supervisor" fails if a foreign name comes back.
+- **5.** The page says how many columns or axes are still missing, and which axes have no arrow. "Missing thing not named" is 0 in every journey.
+- **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
+- **10.** The box lies above the notices.
 
 | | Repair | What happens now | Where | How to see that it worked |
 | --- | --- | --- | --- | --- |

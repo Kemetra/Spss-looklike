@@ -54,6 +54,8 @@ const item = (id: string, patch: Partial<AnalysisItem> = {}): AnalysisItem => ({
   earlier: [{ result: { ...results.welch, fileName: "zz-earlier" }, made: made(), aiDraft: "zz-draft", replacedAt: "" }],
   ...patch,
 });
+/** The same result with the version of the codebook that was saved with it. */
+const withVersion = (one: AnalysisItem, codebook: string): AnalysisItem => ({ ...one, made: { ...one.made!, work: { ...one.made!.work, codebook } } });
 const others = [
   { id: "n", kind: "text", title: null, addedAt: "", text: "zz-note" },
   { id: "s", kind: "script", title: "zz-script", addedAt: "", code: "# zz-script", result: { blocks: [{ type: "text", text: "zz-script" }] } },
@@ -218,6 +220,108 @@ describe("a pack of evidence", () => {
     expect(collected({ rows: "pairs", unit: "V5" }, { ...pairs, unit: "Which branch do you work in?" })).toMatchObject({ by: "Which branch do you work in?", said: "before the calculation" });
     expect(collected(undefined, { ...pairs, later: true })).toMatchObject({ rows: "pairs", said: "after the calculation" });
     expect(collected(undefined, undefined)).toBeNull();
+  });
+
+  it("says what the columns meant behind each result, and what changed between two of them", () => {
+    const columns = ["Name", "Age", "I like it"].map((name, i) => ({ key: `V${i + 1}`, name, kind: i ? "numeric" : "text", valid: 2, missing: 0, distinct: 2, answers: i ? [] : [{ value: 1, text: "Zahraa", count: 1 }, { value: 2, text: "Mirfat", count: 1 }], suspectCodes: [] }));
+    const one = (id: string, preparation: object) => item(id, { made: made(preparation, { variables: ["V2"] }) });
+    const axes = [{ name: "Liking", items: ["V3"], reversed: ["V3"], minAnswered: 0.8 }];
+    const items = [one("correlation", { axes }), one("reliability", { axes }), one("welch", { axes, missing: [{ column: "V2", value: 99 }] })];
+    const codes = new Map(items.map((i) => [i.id, ran(i, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]));
+    const files = packFiles(ask(items, { codes }));
+    const books = JSON.parse(file(files, "study.json")).codebooks as { version: string; file: string; results: string[]; different: object[] }[];
+    expect(books.map((b) => [b.results, b.different])).toEqual([[["01", "02"], []], [["03"], [{ name: "Age", what: ["noAnswer"] }]]]);
+    expect(books[0].version).not.toBe(books[1].version);
+    items.forEach((_, i) => expect(JSON.parse(file(files, `results/0${i + 1}/settings.json`)).codebook).toEqual({ version: books[i < 2 ? 0 : 1].version, file: books[i < 2 ? 0 : 1].file, when_calculated: null }));
+    const [heads, ...rows] = file(files, "results.csv").trim().split("\r\n").map((l) => l.split(","));
+    expect(heads.at(-2)).toBe("codebook");
+    expect(rows.map((r) => r.at(-2))).toEqual([books[0].version, books[0].version, books[1].version]);
+    const [first, second] = books.map((b) => file(files, b.file));
+    expect(first).toMatch(/\r\nAge,.*,01 02\r\n/);
+    expect(second).toMatch(/\r\nAge,[^\r]*,99,[^\r]*,03\r\n/);
+    // The item is reversed in both, and no answer of a person is there.
+    for (const text of [first, second]) {
+      expect(text).toContain("Liking (turned round)");
+      expect(text).not.toMatch(/Zahraa|Mirfat/);
+    }
+    const shown = page(files).body.textContent!.replace(/[\u2066-\u2069\u200e\u200f]/g, "");
+    expect(shown).toContain(evidencePackText.en.page.codebookSeveral);
+    expect(shown).toContain(`${books[1].version}: `);
+    expect(shown).toContain("Age: which numbers mean “no answer”");
+    for (const b of books) expect(page(files).querySelector(`a[href="${b.file}"]`)?.textContent).toContain(b.version);
+    // Without a script nothing is said about the columns of a result, only the version that was saved with it, if any.
+    const none = (one: AnalysisItem) => {
+      const files = packFiles(ask([one], { codes: new Map([[one.id, { why: "changed" as const }]]) }));
+      expect(files.some((f) => f.name.startsWith("codebook/"))).toBe(false);
+      expect(page(files).body.textContent).not.toContain(evidencePackText.en.page.codebookLead);
+      return { codebook: JSON.parse(file(files, "results/01/settings.json")).codebook, text: page(files).body.textContent };
+    };
+    expect(none(items[0]).codebook).toEqual({ version: null, file: null, when_calculated: null });
+    const saved = none(withVersion(items[0], "1111-2222"));
+    expect(saved.codebook).toEqual({ version: "1111-2222", file: null, when_calculated: "1111-2222" });
+    expect(saved.text).toContain("Version of the codebook when this was calculated: 1111-2222.");
+    // The app saved one version and the pack finds another one: both are told.
+    const read = (version: string) => page(packFiles(ask([withVersion(items[0], version)], { codes }))).body.textContent;
+    expect(read("1111-2222")).toContain(`the app noted version 1111-2222 of the codebook. The data and the decisions, read again for this pack, give version ${books[0].version}.`);
+    expect(read(books[0].version)).not.toContain("the app noted version");
+    // Another result has a script and the same version, so its codebook is there for both.
+    const two = [items[0], withVersion(items[1], books[0].version)];
+    const both = packFiles(ask(two, { codes: new Map([[two[0].id, codes.get(two[0].id)!], [two[1].id, { why: "changed" as const }]]) }));
+    expect(JSON.parse(file(both, "results/02/settings.json")).codebook).toEqual({ version: books[0].version, file: books[0].file, when_calculated: books[0].version });
+    expect(page(both).body.textContent).not.toContain("The codebook itself is not in this pack");
+    expect(file(both, books[0].file)).toMatch(/\r\nAge,.*,01 02\r\n/);
+  });
+
+  it("compares two versions only where they describe the same file", () => {
+    const column = (name: string) => [{ key: "V1", name, kind: "numeric", valid: 9, missing: 0, distinct: 9, answers: [], suspectCodes: [] }];
+    const names = ["Age", "Pay", "Age"];
+    const items = ["correlation", "reliability", "welch"].map((id, i) => {
+      const own = made(i === 2 ? { missing: [{ column: "V1", value: 99 }] } : {}, { variables: ["V1"] });
+      return item(id, { made: { ...own, work: { ...own.work, fileName: i === 1 ? "other.csv" : "one.csv" } } });
+    });
+    const codes = new Map(items.map((x, i) => [x.id, ran(x, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns: column(names[i]) } } as unknown as Partial<RCode>)]));
+    const books = JSON.parse(file(packFiles(ask(items, { codes })), "study.json")).codebooks as { different: object[] }[];
+    expect(books.map((b) => b.different)).toEqual([[], [], [{ name: "Age", what: ["noAnswer"] }]]);
+  });
+
+  it("leaves out the names that a file gives to numbers where they can be the names of people", () => {
+    const named = (n: number, text: string) => Array.from({ length: n }, (_, i) => ({ value: i + 1, text: `${text} ${i + 1}`, count: 1 }));
+    const about = (key: string, name: string, texts: ReturnType<typeof named>, valid = 60) => ({ key, name, kind: "numeric", valid, missing: 0, distinct: texts.length, labelled: true, answers: texts, allNames: texts, suspectCodes: [] });
+    const columns = [about("V1", "Name", named(40, "Mirfat")), about("V2", "City", named(4, "Governorate")), about("V3", "Column 3", named(9, "Zahraa"), 12), about("V4", "Column 4", named(3, "Family"))];
+    const one = item("correlation", { made: made({ design: { rows: "pairs", unit: "V4" } }, { variables: ["V4"] }) });
+    const book = (answers: boolean) => {
+      const codes = new Map([[one.id, ran(one, answers, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]]);
+      const files = packFiles(ask([one], { answers, codes }));
+      return files.find((f) => f.name.startsWith("codebook/"))!.text;
+    };
+    expect(book(false)).toContain("1 = Governorate 1; 2 = Governorate 2");
+    expect(book(false)).not.toMatch(/Mirfat|Zahraa|Family \d/);
+    for (const text of ["Mirfat 40", "Zahraa 9", "Family 3"]) expect(book(true)).toContain(text);
+    // A result that uses such a column does not make its names less personal, and neither does a teacher with many pupils.
+    const uses = (key: string, request: object = {}) => {
+      const other = item("correlation", { made: made({}, { variables: [key], ...request }) });
+      const codes = new Map([[other.id, ran(other, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]]);
+      return packFiles(ask([other], { codes })).find((f) => f.name.startsWith("codebook/"))!.text;
+    };
+    expect(uses("V1")).not.toContain("Mirfat");
+    expect(uses("V2")).toContain("1 = Governorate 1");
+    expect(uses("V3", { analysis: "nested", group: "V2" })).not.toContain("Governorate");
+    // The person says it after one of the results, or only one result knows it: no version of the codebook tells the names.
+    const unit = { missing: [{ column: "V4", value: 9 }] };
+    const told: [string, object, object, object | undefined][] = [
+      ["an analysis inside places", unit, { analysis: "nested", group: "V2" }, undefined],
+      ["the answer of the person", { ...unit, design: { rows: "places", unit: "V2" } }, {}, undefined],
+      ["an answer that came later", unit, {}, { rows: "places", unit: "City", units: 4, shared: 60, later: true }],
+    ];
+    for (const [how, preparation, request, design] of told) {
+      const early = item("correlation", { made: made({}, { variables: ["V3"] }) });
+      const late = item("welch", { made: made(preparation, { variables: ["V3"], ...request }) });
+      if (design) late.result = { ...late.result, preparation: { ...late.result.preparation, design } } as DataAnalysisResult;
+      const codes = new Map([early, late].map((x) => [x.id, ran(x, false, [], { pack: { data: null, dataSha256: "cd".repeat(32), written: [], columns } } as unknown as Partial<RCode>)]));
+      const books = packFiles(ask([early, late], { codes })).filter((f) => f.name.startsWith("codebook/"));
+      expect(books, how).toHaveLength(2);
+      for (const { text } of books) expect(text, how).not.toContain("Governorate");
+    }
   });
 
   it("lists every result, and why one has no code", () => {

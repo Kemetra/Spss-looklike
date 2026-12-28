@@ -110,6 +110,7 @@ export function carry(work: SavedSession, at: number, places: Place[], names: st
     design: before.design?.rows !== "times" && new Set(sides.map((p) => JSON.stringify(p.design))).size === 1 ? sides[0].design : undefined,
     ...(before.mends && { mends: all((p) => p.mends ?? []) }),
     ...(before.orders && { orders: all((p) => p.orders ?? []) }),
+    ...(sides.some((p) => p.meanings) && { meanings: all((p) => p.meanings ?? []) }),
     // A measurement without the column has nobody to leave out by it.
     excluded: all((p) => (p.excluded ?? []).filter((e) => e.type === "rows" || e.column)),
     missing: all((p) => p.missing),

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { DEFAULT_LOOK } from "../look";
 import type { AiChangeReply } from "../types/ai";
 import type { DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, readChapter, type Chapter, type ChapterChange } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, followAnswers, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange } from "./mapChange";
+import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, followAnswers, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange, studyForAi } from "./mapChange";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_ANSWERS } from "./thesisMap";
 import sample from "./testData/sampleResults.json";
@@ -211,4 +212,10 @@ describe("the chapter after a change", () => {
     expect(was.items[0]).toMatchObject({ result: { analysis: old.analysis } });
     expect(beforeLast(chapter, now)).toBeNull();
   });
+});
+
+it("names an analysis that no plan can name by its own result, without columns that another one left or the group that it is about", () => {
+  const model = { ...made("b", { kind: "pls", outcome: "V1", group: "V2", chosen: ["S1"] }, []), result: { ...results.pls, only: { column: "Illness", text: "Diabetes", groups: 2 } } } as AnalysisItem;
+  const { hypotheses } = studyForAi(chapter, [made("a", { outcome: "V1", group: "V2", chosen: ["S1", "S2"] }, []), model], data, base, dataAnalysisText.en.kinds, "en");
+  expect(hypotheses.map((h) => h.analyses)).toEqual([["Relationship between columns: الرضا, الدعم"], ["Model of axes (PLS-SEM): Ease, Interaction, Satisfaction"], []]);
 });

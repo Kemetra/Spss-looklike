@@ -1416,3 +1416,79 @@ fn a_time_without_seconds_is_one_for_spss() {
     assert_eq!(meta.format("when"), Some("DATETIME17"));
     assert_eq!(cells(&look(&path).0, "when")[1], "2024-03-26 09:05:00");
 }
+
+/// A cell that the file declares as no answer is empty here, so the column says which codes these were.
+#[test]
+fn a_column_says_what_its_file_declares_as_no_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let told = |data: &Dataset, name: &str| json!(about(data, name).no_answer);
+    let path = dir.path().join("numbers.sav");
+    let ages = numbers(&[Some(31.0), Some(99.0), Some(98.5), Some(27.0)]);
+    let columns = vec![
+        ("age", ages.clone()),
+        ("low", ages.clone()),
+        ("high", ages.clone()),
+        ("none", ages),
+        ("as_text", words(&["1", "2", "9", "1"])),
+        ("letters", words(&["1", "2", "NaN", "1"])),
+    ];
+    let mut meta = ambers::SpssMetadata::default();
+    let [lowest, highest] = [
+        ambers::constants::LOWEST_BITS,
+        ambers::constants::HIGHEST_BITS,
+    ];
+    let range = |lo: f64, hi: f64| ambers::MissingSpec::Range { lo, hi };
+    let one = ambers::MissingSpec::Value;
+    let declared = [
+        ("age", vec![range(97.0, 98.5), one(99.0)]),
+        ("low", vec![range(f64::from_bits(lowest), 20.0)]),
+        ("high", vec![range(97.0, f64::from_bits(highest))]),
+        (
+            "as_text",
+            vec![ambers::MissingSpec::StringValue("9".into())],
+        ),
+        (
+            "letters",
+            ["NaN", "inf"]
+                .map(|t| ambers::MissingSpec::StringValue(t.into()))
+                .to_vec(),
+        ),
+        ("none", vec![one(f64::NAN)]),
+    ];
+    (meta.variable_missing_values).extend(declared.map(|(name, specs)| (name.into(), specs)));
+    (meta.variable_formats).insert("as_text".into(), "A1".into());
+    (meta.variable_formats).insert("letters".into(), "A3".into());
+    spss(&path, columns, &[], meta);
+    let (data, _) = look(&path);
+    let both = json!([{ "from": "97", "to": "98.5" }, 99.0]);
+    assert_eq!(told(&data, "age"), both);
+    assert_eq!(told(&data, "low"), json!([{ "from": null, "to": "20" }]));
+    assert_eq!(told(&data, "high"), json!([{ "from": "97", "to": null }]));
+    assert_eq!(told(&data, "none"), json!([]));
+    assert_eq!(told(&data, "as_text"), json!([9.0]));
+    // These read like numbers, and the page could not be told of such ones.
+    let letters = json!([{ "text": "NaN", "name": null }, { "text": "inf", "name": null }]);
+    assert_eq!(about(&data, "letters").kind, ColumnKind::Numeric);
+    assert_eq!(told(&data, "letters"), letters);
+    // The file that is saved from it says the same.
+    let again = dir.path().join("again.sav");
+    save(&data, &again).unwrap();
+    let (data, _) = look(&again);
+    assert_eq!(told(&data, "age"), both);
+    assert_eq!(told(&data, "as_text"), json!([9.0]));
+
+    let path = dir.path().join("letters.sav");
+    answers_in_letters(&path);
+    let (data, _) = look(&path);
+    let refused = json!([{ "text": "X", "name": "Refused" }]);
+    assert_eq!(told(&data, "why"), refused);
+    let two = json!([{ "text": "XX", "name": null }, { "text": "YY", "name": null }]);
+    assert_eq!(told(&data, "town_of_birth"), two);
+
+    let path = dir.path().join("times.sav");
+    times(&path);
+    let refused = json!([{ "text": "99", "name": "Refused" }]);
+    assert_eq!(told(&look(&path).0, "born"), refused);
+    // Earlier versions counted such days as answers, and work from then still does.
+    assert_eq!(told(&open_sav(&path).unwrap(), "born"), json!([]));
+}
