@@ -23,12 +23,13 @@ of_counts <- function(T) {
   v <- vcd::assocstats(T)$cramer; far <- ends_of_chi(w$statistic[[1]], w$parameter[[1]]); far <- if (far[2] == 0) c(NA, NA) else { r <- pmin(1, sqrt(far / n)); c(r[1], max(r[2], sqrt(w$statistic[[1]] / n))) }
   list(cells = c(chi2 = chi, df = w$parameter[[1]], cramer_v = if (four) v else sqrt(w$statistic[[1]] / n), effect_low = far[1], effect_high = far[2]), p = p, drawn = drawn)
 }
-# The chances of several columns, corrected together. A chance that was drawn takes its distance along.
-put_chances <- function(case, tests) {
-  p <- vapply(tests, `[[`, 0, "p"); drawn <- vapply(tests, function(t) if (is.null(t$drawn)) NA_real_ else t$drawn, 0); h <- p.adjust(p, "holm")
+# The chances of several columns, corrected together. A chance that was drawn takes its distance along. `silent` columns were
+# looked at and say nothing: they take part in the correction with a chance of 1.
+put_chances <- function(case, tests, silent = 0) {
+  p <- vapply(tests, `[[`, 0, "p"); drawn <- vapply(tests, function(t) if (is.null(t$drawn)) NA_real_ else t$drawn, 0); h <- p.adjust(c(p, rep(1, silent)), "holm")
   for (i in seq_along(tests)) {
     at <- paste(tests[[i]]$table, tests[[i]]$row, sep = "/"); put(case, tests[[i]]$table, tests[[i]]$row, tests[[i]]$cells); if (!is.null(tests[[i]]$sides)) put(case, tests[[i]]$table, tests[[i]]$row, least_d = least_seen(tests[[i]]$sides, length(p)))
-    add(case, paste0(at, "/p"), p[i], within = drawn[i]); add(case, paste0(at, "/p_holm"), h[i], within = if (all(is.na(drawn))) NA else length(p) * max(drawn, na.rm = TRUE))
+    add(case, paste0(at, "/p"), p[i], within = drawn[i]); add(case, paste0(at, "/p_holm"), h[i], within = if (all(is.na(drawn))) NA else length(h) * max(drawn, na.rm = TRUE))
   }
 }
 
@@ -66,6 +67,7 @@ two_sides_of <- function(case, gone, columns) {
 # so far add when they take t of these people, and each group is tried with every number that it has room for.
 where_answered <- function(v, seen, know, unknown) {
   seen <- as.vector(seen); know <- as.vector(know)
+  if (sum(seen) + unknown >= sum(know)) return(NULL)
   if (unknown > 0) {
     rate <- (sum(seen) + unknown) / sum(know); best <- c(0, rep(Inf, unknown)); ways <- list()
     for (i in seq_along(know)) {
@@ -95,7 +97,7 @@ beside_known <- function(case, known, counted) {
     if (any(w$expected < 1) || mean(w$expected < 5) > .2) { same_draws(77); p <- chisq.test(seen, p = know / sum(know), simulate.p.value = TRUE, B = 200000)$p.value; drawn <- by_chance(p, 200000) }
     tests[[v]] <- list(table = "asked_tests", row = v, p = p, drawn = drawn, cells = c(chi2 = w$statistic[[1]], df = length(know) - 1, cohen_w = sqrt(w$statistic[[1]] / n)))
   }
-  put_chances(case, tests)
+  put_chances(case, tests, length(known) - length(tests))
 }
 # The same numbers as in compare.py.
 known_of <- function(v, first, step, nobody) { l <- levels(D[[v]]); k <- setNames(first + step * (seq_along(l) - 1), l); if (s %% 2 == 1) c(k, nobody = nobody) else k }

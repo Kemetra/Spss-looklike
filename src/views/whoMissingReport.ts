@@ -423,5 +423,6 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     foot("The intervals are Wilson's, for the share of each group in the sample.", "فترات الثقة بطريقة ويلسون (Wilson) لنسبة كل مجموعة في العينة.");
   }
   shareNotes({ foot, notes, named }, Boolean(groups));
-  if (gaps.length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");
+  // A column of which nothing can be said was compared too, and counts in the correction.
+  if (gaps.length > 0 && gaps.length + notes("group_unknown_open").length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");
 }

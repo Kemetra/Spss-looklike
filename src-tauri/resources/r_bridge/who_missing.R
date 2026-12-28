@@ -205,9 +205,11 @@ against_the_list <- function(data) {
     }
     tests[[j]] <- if (length(know) < 2L) NULL else if (counted) answered_or_not(v, seen, know, n - length(x)) else like_the_population(v, seen, know / sum(know))
   }
-  found <- !vapply(tests, is.null, TRUE)
+  # A column whose test is not shown was looked at too. Without it the others would get a smaller p for its silence.
+  looked <- sum(!vapply(tests, is.null, TRUE))
+  found <- vapply(tests, function(t) !is.null(t$p), TRUE)
   if (!any(found)) return(invisible())
-  holm <- p.adjust(vapply(tests[found], `[[`, 0, "p"), "holm")
+  holm <- p.adjust(vapply(tests[found], `[[`, 0, "p"), "holm", n = looked)
   for (i in seq_along(holm)) {
     cells <- tests[found][[i]]
     at <- match("p", names(cells))
@@ -219,7 +221,7 @@ against_the_list <- function(data) {
 # never answered they would make a difference by themselves. So each of them goes where chi-square falls the most, which is
 # where (seen + 1/2) / asked is lowest. The sum has one part for each group, and each part is a parabola, so this finds the
 # smallest chi-square of all divisions: a difference that is still there holds however these people are divided. That is
-# not shown for the exact test of small groups, so nothing is said there.
+# not shown for the exact test of small groups, so nothing is said there. A test that is not shown is an empty list.
 answered_or_not <- function(v, seen, know, unknown = 0) {
   for (i in seq_len(unknown)) {
     room <- which(seen < know)
@@ -228,12 +230,12 @@ answered_or_not <- function(v, seen, know, unknown = 0) {
     seen[[lowest]] <- seen[[lowest]] + 1
   }
   counts <- unname(cbind(seen, know - seen))
-  if (any(colSums(counts) == 0)) return(NULL)
+  if (any(colSums(counts) == 0)) return(if (unknown > 0) list())
   if (unknown > 0) {
     found <- table_test(counts)
     if (found$exact_leads || counts_p(found, counts) >= 0.05) {
       note("group_unknown_open", v)
-      return(NULL)
+      return(list())
     }
     note("group_unknown_even", v)
   }

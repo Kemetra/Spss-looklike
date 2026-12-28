@@ -766,3 +766,36 @@ fn people_without_a_group_are_divided_so_that_the_difference_is_the_smallest() {
     let chi2 = cell(&found, "asked_tests", "V3", "chi2").unwrap();
     assert!((chi2 - smallest).abs() < 1e-9, "{chi2} {smallest}");
 }
+
+#[test]
+fn a_column_that_stays_silent_still_counts_in_the_correction_of_the_others() {
+    // Of 100 people asked in each group 50 and 65 answered in V2; in V3 the groups answered alike.
+    let result = |blank: usize| {
+        let mut text = String::from("trust,sex,way\n");
+        for i in 0..115 {
+            let way = if i < blank { "" } else { ["c", "d"][i % 2] };
+            text += &format!("{},{},{way}\n", 1 + i % 5, ["a", "b"][usize::from(i >= 50)]);
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let of =
+            |column: &str, value: u32| json!({"column": column, "value": value, "percent": 100});
+        let mut parts = beside(
+            "asked",
+            json!(200),
+            json!([of("V2", 1), of("V2", 2), of("V3", 1), of("V3", 2)]),
+        );
+        parts["further"]["others"] = json!(["V2", "V3"]);
+        Some(ask(&data, &parts)?.unwrap())
+    };
+    let Some(whole) = result(0) else {
+        return;
+    };
+    let blanks = result(3).unwrap();
+    assert_eq!(cell(&blanks, "asked_tests", "V3", "p"), None);
+    let p = cell(&blanks, "asked_tests", "V2", "p").unwrap();
+    assert!((0.03..0.035).contains(&p), "{p}");
+    for r in [&whole, &blanks] {
+        let holm = cell(r, "asked_tests", "V2", "p_holm").unwrap();
+        assert!((holm - 2.0 * p).abs() < 1e-12, "{holm}");
+    }
+}
