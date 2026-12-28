@@ -55,6 +55,8 @@ describe("the look of the tables", () => {
 
   it("keeps a bracket of numbers in one piece from left to right, and leaves brackets of words alone", () => {
     expect(setText("موجبة (\u200eB = 0.480\u200e، \u200ep < .001\u200e).")).toBe("موجبة \u2066(B\u00a0=\u00a00.480,\u00a0p\u00a0<\u00a0.001)\u2069.");
+    // A line of code is longer than a line of the page, so it has to break.
+    expect(setText("في R: \u200esem(model, data, ordered = TRUE)\u200e")).toBe("في R: \u200esem(model, data, ordered = TRUE)\u200e");
     expect(setText("صف «دون افتراض تساوي التباين (ولش)»")).toBe("صف «دون افتراض تساوي التباين (ولش)»");
     expect(setText("من \u200e-0.346\u200e إلى \u200e0.279\u200e")).toBe("من\u00a0\u200e-0.346\u200e إلى\u00a0\u200e0.279\u200e");
   });

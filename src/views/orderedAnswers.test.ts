@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { effectForests } from "./effectForest";
+import { findingsOf, testName } from "./findings";
+import { modelView } from "./modelView";
+import type { OutputItem } from "./outputs";
 import { asHandedIn } from "./publication";
+import { SOURCES, partsOf, sourcesOf } from "./references";
 import sample from "./testData/sampleResults.json";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
@@ -21,9 +26,99 @@ describe("ordered answers in a model of axes", () => {
       for (const place of [three.paragraphs, three.cautions ?? []]) expect(place.join("\n"), name).toContain("only 3 different answers");
       expect(buildReport(withNote(name, "answers_as_numbers", "3"), "ar").paragraphs.join("\n"), name).toContain("ومع أقل من خمس إجابات");
       // Which program to use instead is advice for the person, and not a sentence of the thesis.
-      const handed = asHandedIn(three).paragraphs.join("\n");
-      expect(handed).toContain("suits such items better.");
-      expect(handed).not.toContain("This app");
+      const [handed, handedAr] = [three, buildReport(withNote(name, "answers_as_numbers", "3"), "ar")].map((r) => asHandedIn(r).paragraphs.join("\n"));
+      expect(handed).toContain("the test of fit is less sure.");
+      expect(handedAr).toContain("ويقلل الثقة في اختبار المطابقة.");
+      for (const text of [handed, handedAr]) expect(text).not.toMatch(/“As an order”|«كترتيب»|can take the answers|أن يأخذ الإجابات/);
+    }
+  });
+
+  it("offers the order in the model of one group, and does not promise it for a comparison of groups", () => {
+    const one = buildReport(withNote("cfa", "answers_as_numbers", "3"), "en").paragraphs.join("\n");
+    expect(one).toContain("choose “As an order” in the settings of this analysis. It needs at least 200 people.");
+    expect(buildReport(withNote("cfa", "answers_as_numbers", "3"), "ar").paragraphs.join("\n")).toContain("اختر «كترتيب» من إعدادات هذا التحليل");
+    const lonely = withNote("cfa", "answers_as_numbers", "3");
+    lonely.structure!.constructs[0].items = lonely.structure!.constructs[0].items.slice(0, 1);
+    expect(buildReport(lonely, "en").paragraphs.join("\n")).toContain("at least 200 people and two items for every axis.");
+    const groups = buildReport(withNote("unfair", "answers_as_numbers", "3"), "en").paragraphs.join("\n");
+    expect(groups).toContain("this comparison cannot");
+    expect(groups).not.toContain("choose “As an order”");
+  });
+
+  it("warns with five answers too where nearly everybody stands at one end", () => {
+    const leaning = (skewness: (number | null)[]): DataAnalysisResult => ({
+      ...withNote("cfa", "answers_as_numbers", "5"),
+      printout: [{ id: "sem_items_seen", subject: null, columns: [{ key: "mean", names: [] }, { key: "skewness", names: [] }], rows: skewness.map((v, i) => ({ label: { key: `V${i}`, names: [`Q${i}`] }, cells: [3, v] })) }],
+    });
+    const said = (skewness: (number | null)[]) => buildReport(leaning(skewness), "en").paragraphs.join("\n").includes("nearly everyone chose the same end of the scale");
+    expect([said([-1.9, -1.5, -0.2]), said([1.9, 1.5, 0.2]), said([-1.9, -0.5, 0.2]), said([-1.2, -0.9]), said([-1.1, -0.8]), said([null])]).toEqual([true, true, false, true, false, false]);
+  });
+
+  it("judges a model of ordered answers by SRMR alone, and says why", () => {
+    for (const name of ["cfa_ordered", "sem_ordered"]) {
+      const [en, ar] = (["en", "ar"] as const).map((l) => buildReport(results[name], l));
+      const [verdict, others] = en.paragraphs.map((p) => p.replace(/\u00a0/g, " "));
+      expect(verdict, name).toMatch(/^The model fits the data by the usual guide for SRMR, at most 0\.08: SRMR = 0\.\d{3}\.$/);
+      expect(others).toMatch(/^CFI = .*, TLI = .*, RMSEA = .*: these stand here without a verdict/);
+      expect(ar.paragraphs[1]).toContain("بدون حكم");
+      expect(en.footnotes.join("\n")).toContain("The usual limits for CFI, TLI and RMSEA come from maximum likelihood and do not carry over");
+      expect(ar.footnotes.join("\n")).toContain("وُضعت لطريقة الأرجحية العظمى، ولا تنتقل إلى الإجابات المأخوذة كترتيب");
+      for (const report of [en, ar]) {
+        const fit = report.tables.find((t) => t.of?.id === "sem_fit")!;
+        // Only the row of SRMR has a colour, and the line under the table names no other limit.
+        expect(fit.marks!.map((row) => row.some(Boolean))).toEqual([false, false, false, false, true]);
+        expect(fit.legend).not.toMatch(/CFI|RMSEA|TLI/);
+        const text = JSON.stringify([report, buildReport(results[name], report === en ? "en" : "ar", true)]);
+        expect(text).toContain("auto.cov.lv.x = TRUE, auto.cov.y = FALSE");
+        expect(text.match(/.{60}(?:[Bb]ootstrap|Huber|undefined|NaN|Method: maximum likelihood).{20}/g)).toBeNull();
+        expect(asHandedIn(report).footnotes.join("\n")).not.toContain("auto.cov");
+      }
+      expect(testName(results[name], "en")).toContain("for ordered answers, by WLSMV");
+      const cited = [...(sourcesOf(results[name]) ?? []), ...partsOf(results[name]).flatMap((p) => p.sources)].map((id) => SOURCES[id]).join("\n");
+      for (const author of ["Muthén", "Shi", "Xia", "Green"]) expect(cited).toContain(`${author}, `);
+    }
+  });
+
+  it("says when a model of ordered answers does not fit", () => {
+    const poor = structuredClone(results.cfa_ordered);
+    const fit = poor.tables.find((t) => t.id === "sem_fit")!;
+    fit.rows.find((r) => r.label.key === "srmr")!.cells[0] = 0.12;
+    const report = buildReport(poor, "en");
+    expect(report.paragraphs[0]).toMatch(/does not fit/);
+    expect(report.paragraphs.join("\n")).toContain("without a verdict");
+  });
+
+  it("goes by p for the arrows and the routes of ordered answers, in the report, the drawing and the thesis", () => {
+    const clear = structuredClone(results.sem_ordered);
+    const routes = clear.tables.find((t) => t.id === "sem_indirect")!;
+    const at = (key: string) => routes.columns.findIndex((c) => c.key === key);
+    // Near the limit the interval of the standardised value and p can point two ways. The p is the one that is read.
+    routes.rows[0].cells[at("p")] = 0.04;
+    routes.rows[0].cells[at("ci_low")] = -0.001;
+    const seen = (r: DataAnalysisResult) => {
+      const report = buildReport(r, "en");
+      return [report.paragraphs.some((p) => p.startsWith("There is no sufficient evidence of an indirect relationship")), findingsOf(r, "en").find((f) => f.key.startsWith("indirect:"))?.clear, modelView(r, report)?.routes[0].clear];
+    };
+    expect(seen(results.sem_ordered)).toEqual([true, false, false]);
+    expect(seen(clear)).toEqual([false, true, true]);
+    const view = modelView(results.sem_ordered, buildReport(results.sem_ordered, "en"))!;
+    expect(view.byP).toBe(true);
+    expect(view.fit.filter((f) => f.guide).map((f) => f.label)).toEqual(["SRMR"]);
+    const item = { id: "a", kind: "analysis", title: null, addedAt: "", result: clear } as unknown as OutputItem;
+    expect(effectForests([item], "en").figures.flatMap((g) => g.rows.map((r) => [r.low !== null, r.clear]))).toEqual([[true, true], [true, true], [true, false]]);
+    expect(findingsOf(results.sem_ordered, "en")[0]).toMatchObject({ stat: "β = 0.332, C.R. = 2.894, p = .004", interval: "95% CI [0.128, 0.535]" });
+  });
+
+  it("names what limits the numbers of ordered answers", () => {
+    const limited = structuredClone(results.sem_ordered);
+    limited.notes.push(
+      { code: "narrow_links", detail: { key: "400", names: [] } },
+      { code: "loading_unknown", detail: { key: "V2", names: ["Ease 2"] } },
+      { code: "axes_impossible_together", detail: { key: "", names: [] } },
+    );
+    for (const [locale, ...said] of [["en", "fewer than 400 people", "The loading of “Ease 2” is so uncertain", "At least 200 people are advised"], ["ar", "أقل من 400", "تشبع الفقرة «Ease 2» غير مؤكد", "200 شخص على الأقل"]] as const) {
+      const report = buildReport(limited, locale);
+      for (const text of said) expect(report.cautions?.join("\n")).toContain(text);
     }
   });
 

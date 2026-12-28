@@ -12,7 +12,9 @@ const ENGLISH: Rule[] = [
   [/ Use “People inside places \(multilevel\)” instead, .*$/, ""],
   [" The app has no form of this analysis for pairs.", ""],
   [" Keep only one of them.", ""],
-  [" This app does not have it; lavaan (in R) and Mplus do.", ""],
+  [/ To use it, choose “As an order” .*$/, ""],
+  [/ The model of one group can take the answers as an order .*$/, ""],
+  [/^For whoever wants to check it, this line of lavaan .*$/, ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -139,7 +141,9 @@ const ARABIC: Rule[] = [
   [/ استخدم بدلًا منه «أشخاص داخل أماكن .*$/, ""],
   [" ولا توجد في التطبيق صورة من هذا التحليل للأزواج.", ""],
   [" استخدم واحدًا منها فقط.", ""],
-  [/ وهي غير موجودة في هذا التطبيق، لكنها متاحة في .*$/, ""],
+  [/ لاستخدامها اختر «كترتيب» .*$/, ""],
+  [/ يمكن لنموذج المجموعة الواحدة أن يأخذ الإجابات كترتيب .*$/, ""],
+  [/^لمن يريد المراجعة، هذا السطر من .*$/, ""],
   // Is the comparison fair?
   ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
   [" راجع نموذج المحاور أولًا.", ""],

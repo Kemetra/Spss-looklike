@@ -1,17 +1,28 @@
 /**
- * Answers such as 1 to 5 in a model of axes. The app takes them for numbers with equal steps, as AMOS does; it has no
- * method for ordered answers. The reader has to know that, and more so when an item has fewer than five answers
- * (docs/plans/2026-12-26-ordered-answers.md shows on made-up data what it does to the loadings and to the fit).
+ * Answers such as 1 to 5 in a model of axes. The app takes them for numbers with equal steps, as AMOS does, unless the person
+ * asks for their order (WLSMV). The reader has to know which of the two it was, and what the choice costs
+ * (docs/plans/2026-12-26-ordered-answers.md shows on made-up data what each does to the loadings and to the fit).
  */
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 
 type Pair = readonly [en: string, ar: string];
+type Ltr = (s: string) => string;
 const ENOUGH_ANSWERS = 5;
+/**
+ * The skewness of the middle item from which nearly everybody stands at one end. In the trials with five to seven answers those
+ * shapes have 1.15 to 1.25, and the ones that only lean have 0.8.
+ */
+const ONE_END = 1;
+/** Fewer people than this are too few for the order. The R code warns below the same number. */
+const ORDER_NEEDS = 200;
+
+/** Whether a covariance model took the answers as an order. */
+export const isOrdered = ({ analysis, details }: Pick<DataAnalysisResult, "analysis" | "details">) => analysis === "sem" && details?.ordered === true;
 
 const fewest = ({ notes }: DataAnalysisResult) => Number(notes.find((n) => n.code === "answers_as_numbers")?.detail.key ?? 0);
 
 /** For the method, under every model of axes with such items. */
-export const answersAsNumbers = (result: DataAnalysisResult, ltr: (s: string) => string): Pair | null =>
+export const answersAsNumbers = (result: DataAnalysisResult, ltr: Ltr): Pair | null =>
   fewest(result) > 0
     ? [
         "The answers to the items are taken as numbers with equal steps between them, as AMOS does, and not as ordered answers (WLSMV).",
@@ -19,11 +30,108 @@ export const answersAsNumbers = (result: DataAnalysisResult, ltr: (s: string) =>
       ]
     : null;
 
-export function tooFewAnswers(result: DataAnalysisResult, ltr: (s: string) => string): Pair | null {
+/** Whether nearly everybody chose the same end of the scale in at least half of the items. */
+function standAtOneEnd({ printout }: DataAnalysisResult): boolean {
+  const seen = printout?.find((t) => t.id === "sem_items_seen");
+  const at = seen?.columns.findIndex((c) => c.key === "skewness") ?? -1;
+  const sizes = (at < 0 ? [] : seen!.rows.flatMap((r) => r.cells[at] ?? [])).map(Math.abs).sort((a, b) => a - b);
+  const middle = sizes.length / 2;
+  return sizes.length > 0 && (sizes[Math.floor(middle)] + sizes[Math.ceil(middle) - 1]) / 2 >= ONE_END;
+}
+
+/** Too few answers, or answers that nearly all stand at one end: as numbers, the loadings then come out too low. */
+export function tooFewAnswers(result: DataAnalysisResult, ltr: Ltr): Pair | null {
   const answers = fewest(result);
-  if (answers === 0 || answers >= ENOUGH_ANSWERS) return null;
+  if (answers === 0) return null;
+  const few = answers < ENOUGH_ANSWERS;
+  if (!few && !standAtOneEnd(result)) return null;
+  const [why, whyAr]: Pair = few
+    ? [
+        `One item or more has only ${answers} different answers. With fewer than five, taking the answers as numbers makes the loadings too low, and the test of fit is less sure.`,
+        `توجد فقرة أو أكثر عدد إجاباتها المختلفة ${ltr(String(answers))} فقط. ومع أقل من خمس إجابات، فإن أخذ الإجابات كأرقام يجعل التشبعات أقل من حقيقتها، ويقلل الثقة في اختبار المطابقة.`,
+      ]
+    : [
+        "In half of the items or more, nearly everyone chose the same end of the scale. Taking such answers as numbers makes the loadings too low, and the test of fit is less sure.",
+        "في نصف الفقرات أو أكثر اختار الجميع تقريبًا الطرف نفسه من المقياس. وأخذ هذه الإجابات كأرقام يجعل التشبعات أقل من حقيقتها، ويقلل الثقة في اختبار المطابقة.",
+      ];
+  if (result.analysis !== "sem") {
+    return [
+      `${why} The model of one group can take the answers as an order (WLSMV), and this comparison cannot. On made-up data that way was no better at comparing groups.`,
+      `${whyAr} يمكن لنموذج المجموعة الواحدة أن يأخذ الإجابات كترتيب (${ltr("WLSMV")})، أما هذه المقارنة فلا يمكنها ذلك. وفي بيانات تجريبية لم تكن تلك الطريقة أفضل في مقارنة المجموعات.`,
+    ];
+  }
+  const lonely = result.structure?.constructs.some((c) => c.items.length < 2) ?? false;
   return [
-    `One item or more has only ${answers} different answers. With fewer than five, taking the answers as numbers makes the loadings too low, and the test of fit is less sure. A method for ordered answers, such as WLSMV, suits such items better. This app does not have it; lavaan (in R) and Mplus do.`,
-    `توجد فقرة أو أكثر عدد إجاباتها المختلفة ${ltr(String(answers))} فقط. ومع أقل من خمس إجابات، فإن أخذ الإجابات كأرقام يجعل التشبعات أقل من حقيقتها، ويقلل الثقة في اختبار المطابقة. والأنسب لهذه الفقرات طريقة للإجابات المرتبة مثل ${ltr("WLSMV")}. وهي غير موجودة في هذا التطبيق، لكنها متاحة في ${ltr("lavaan")} (داخل ${ltr("R")}) و${ltr("Mplus")}.`,
+    `${why} A method for ordered answers (WLSMV) suits such items better. To use it, choose “As an order” in the settings of this analysis. It needs at least ${ORDER_NEEDS} people${lonely ? " and two items for every axis" : ""}.`,
+    `${whyAr} والأنسب لهذه الفقرات طريقة للإجابات المرتبة (${ltr("WLSMV")}). لاستخدامها اختر «كترتيب» من إعدادات هذا التحليل. وهي تحتاج إلى ${ORDER_NEEDS} شخص على الأقل${lonely ? "، وإلى فقرتين لكل محور" : ""}.`,
   ];
 }
+
+/** The limit of SRMR, which is the only one of the usual four that is the same for every way to estimate. */
+export const ORDERED_SRMR = 0.08;
+
+/** Why CFI, TLI and RMSEA stand without a verdict. */
+const NO_LIMITS: Pair = [
+  "The usual limits for CFI, TLI and RMSEA come from maximum likelihood and do not carry over to answers taken as an order: with them, a model with faults passes too easily (Xia and Yang, 2019). So these three are shown without a verdict. For whole populations, the limit for SRMR is the same with every method (Shi and Maydeu-Olivares, 2020), so it is the one used here.",
+  "الحدود المعتادة لمؤشرات \u200eCFI\u200e و\u200eTLI\u200e و\u200eRMSEA\u200e وُضعت لطريقة الأرجحية العظمى، ولا تنتقل إلى الإجابات المأخوذة كترتيب: فمعها ينجح النموذج الذي فيه أخطاء بسهولة أكثر من اللازم \u200e(Xia & Yang, 2019)\u200e. لذلك تُعرض هذه المؤشرات الثلاثة بدون حكم. أما حد \u200eSRMR\u200e فهو نفسه مع كل الطرق على مستوى المجتمع كله \u200e(Shi & Maydeu-Olivares, 2020)\u200e، ولذلك فهو المستخدم هنا.",
+];
+
+/** What limits the numbers of a model of ordered answers. */
+export function orderedLimits(result: DataAnalysisResult): Pair[] {
+  const names = (code: string) => result.notes.filter((n) => n.code === code).map((n) => n.detail);
+  const [people] = names("few_people_for_model");
+  const [narrow] = names("narrow_links");
+  const unknown = names("loading_unknown").flatMap((d) => d.names);
+  const out: Pair[] = [];
+  if (people) {
+    out.push([
+      `The sample is small for answers taken as an order. At least ${people.key} people are advised for this model. With fewer, the intervals are too narrow and impossible values are more frequent.`,
+      `العينة صغيرة لأخذ الإجابات كترتيب. العدد المقترح لهذا النموذج ${people.key} شخص على الأقل. ومع عدد أقل تكون فترات الثقة أضيق من اللازم وتزيد القيم غير الممكنة.`,
+    ]);
+  }
+  if (narrow) {
+    out.push([
+      `Many answers lean to one end of the scale, and there are fewer than ${narrow.key} people. The intervals of the links between the axes and of the arrows can then be a little too narrow, so a p-value just below 0.05 is uncertain.`,
+      `إجابات كثيرة تميل إلى أحد طرفي المقياس، وعدد الأشخاص أقل من ${narrow.key}. وفي هذه الحالة قد تكون فترات الثقة لارتباطات المحاور وللأسهم أضيق قليلًا من اللازم، فالقيمة الاحتمالية التي تقل عن 0.05 بقليل غير مؤكدة.`,
+    ]);
+  }
+  if (unknown.length > 0) {
+    out.push([
+      `The loading of ${unknown.map((n) => `“${n}”`).join(", ")} is so uncertain that it could be almost anything between −1 and 1. The answers do not say how this item belongs to its axis.`,
+      `تشبع الفقرة ${unknown.map((n) => `«${n}»`).join("، ")} غير مؤكد إلى درجة أنه قد يكون أي قيمة تقريبًا بين \u200e−1\u200e و\u200e1\u200e. فالإجابات لا توضح مدى انتماء هذه الفقرة إلى محورها.`,
+    ]);
+  }
+  return out;
+}
+
+/** The line of lavaan that gives the same numbers. Without the last two words it joins results that no arrow connects. */
+export const LAVAAN_LINE = 'sem(model, data, ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, auto.cov.y = FALSE)';
+
+/** How the numbers were made, under the tables. */
+export const orderedMethod = (result: DataAnalysisResult, ltr: Ltr): Pair[] => [
+  [
+    "Method: the answers are taken as an order (WLSMV). Behind the answers to an item, the method sees a continuous opinion that cut points divide into these answers. The model is fitted to the correlations behind the answers (polychoric) by diagonally weighted least squares (Muthén, 1984), with a chi-square that is scaled and shifted. The first item of each axis has an estimate of 1.",
+    `الطريقة: تُؤخذ الإجابات كترتيب (${ltr("WLSMV")}). تفترض الطريقة أن خلف إجابات كل فقرة رأيًا متصلًا تقسمه نقاط فاصلة إلى هذه الإجابات. ويُحسب النموذج من الارتباطات التي خلف الإجابات (${ltr("Polychoric")}) بالمربعات الصغرى الموزونة قطريًا (${ltr("Muthén, 1984")})، مع مربع كاي مصحح بالقياس والإزاحة (${ltr("Scaled and shifted")}). وتقدير أول فقرة في كل محور يساوي 1.`,
+  ],
+  [
+    "The standard errors and the intervals of the standardised values come from the formula and not from repeated samples. The errors are those of lavaan since version 0.7-3. Mplus and older versions of lavaan give slightly different ones.",
+    `الأخطاء المعيارية وفترات الثقة للقيم المعيارية من المعادلة، وليست من إعادة المعاينة. والأخطاء المعيارية هي نفسها في ${ltr("lavaan")} منذ الإصدار ${ltr("0.7-3")}، وتختلف عنها قليلًا في ${ltr("Mplus")} وفي إصدارات ${ltr("lavaan")} الأقدم.`,
+  ],
+  ...(result.tables.some((t) => t.id === "sem_quality")
+    ? ([
+        [
+          "Composite reliability and AVE belong to what stands behind the answers. The reliability of the sum belongs to the sum of the answers as they are (Green and Yang, 2009), so it is the one for a score made from them. Alpha takes the answers as numbers.",
+          `الثبات المركب و${ltr("AVE")} يخصان ما خلف الإجابات. أما ثبات المجموع فيخص مجموع الإجابات كما هي (${ltr("Green & Yang, 2009")})، فهو المناسب للدرجة المحسوبة منها. وألفا تأخذ الإجابات كأرقام.`,
+        ],
+      ] satisfies Pair[])
+    : []),
+  ...(result.tables.some((t) => t.id === "sem_fit")
+    ? ([
+        [
+          `Guide for a good fit: SRMR at most ${ORDERED_SRMR.toFixed(2)}. ${NO_LIMITS[0]}`,
+          `حد المطابقة الجيدة: ${ltr("SRMR")} لا يزيد عن ${ltr(ORDERED_SRMR.toFixed(2))}. ${NO_LIMITS[1]}`,
+        ],
+      ] satisfies Pair[])
+    : []),
+  [`For whoever wants to check it, this line of lavaan (0.7-3 or later) gives the same numbers in R: ${LAVAAN_LINE}`, `لمن يريد المراجعة، هذا السطر من ${ltr("lavaan")} (الإصدار ${ltr("0.7-3")} أو أحدث) يعطي نفس الأرقام في ${ltr("R")}: ${ltr(LAVAAN_LINE)}`],
+];

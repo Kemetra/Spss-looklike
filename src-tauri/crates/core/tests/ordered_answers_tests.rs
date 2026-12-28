@@ -345,7 +345,7 @@ fn each_file_that_cannot_be_calculated_is_refused_with_its_reason() {
             why(&usual, &model(&[&[1, 2, 3], &[4]], &[], &[])),
         ),
         (
-            "too_many_unknowns",
+            "too_many_unknowns|4/3",
             why(&usual, &model(&THREE[..1], &[], &[[1, 2]])),
         ),
         (

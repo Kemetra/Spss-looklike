@@ -31,7 +31,7 @@ import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, 
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
-import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
+import { answersAsNumbers, isOrdered, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
 import { analysisName } from "../i18n/dataAnalysis";
@@ -1031,17 +1031,18 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     }
     paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
-    // PLS-SEM has a p for each route, and it decides when the interval has another level.
-    const chance = (key: string) => (sem ? null : chanceIn(result, "pls_indirect_boot", key));
-    const byChance = !intervalDecides(result) && indirect?.rows.some((r) => chance(r.label.key) !== null);
-    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(r.label.key))) ?? [];
+    // PLS-SEM has a p for each route, and it decides when the interval has another level. Of maximum likelihood only the intervals hold.
+    const ordered = isOrdered(result);
+    const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
+    const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
+    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
     if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
         `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
         `${byChance ? "مسارات غير مباشرة قيمتها الاحتمالية أقل من \u200e.05\u200e" : "مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر"}: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
       );
-    } else if (indirect?.rows.some((_, i) => at(indirect, i, "boot_low") !== null)) {
+    } else if (indirect?.rows.some((_, i) => at(indirect, i, ordered ? "p" : "boot_low") !== null)) {
       say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));
     }
     if (structure.paths.length > 0) {
@@ -1424,6 +1425,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
     const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
+    // The usual limits of the other measures come from maximum likelihood, so they judge nothing about answers taken as an order.
+    const judged = isOrdered(result) && t.id === "sem_fit" ? keys.map((row) => row.map((k) => (k === "srmr" ? k : ""))) : keys;
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
@@ -1447,7 +1450,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       numbers,
       place: placeOf(result.analysis, t.id, shortName(t.id), locale),
       ...(t.subject ? { about: label(t.subject) } : {}),
-      ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
+      ...marksOf(t.id, numbers, judged, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
       of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key), kinds: keys },
     };

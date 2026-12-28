@@ -1717,7 +1717,8 @@ fn sem_explains_models_that_cannot_work() {
     }
     let Some(r) = rscript() else { return };
     let two = sem_request(&data, &[], &[&["a1", "a2"]], &[]);
-    assert_eq!(code(&two, &r), "too_many_unknowns");
+    let why = String::from(run_analysis(&data, &two, &r).expect_err("four asked"));
+    assert_eq!(why, "data_error|too_many_unknowns|4/3");
     let circle = sem_request(&data, &[[0, 1], [1, 0]], &THREE_EACH, &[]);
     assert_eq!(code(&circle, &r), "model_circle");
 }

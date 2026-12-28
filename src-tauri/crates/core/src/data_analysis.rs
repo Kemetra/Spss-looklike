@@ -2632,7 +2632,12 @@ pub fn run_analysis(
             "_error" => {
                 let names = more::part_names(data, req, &value)
                     .unwrap_or_else(|| resolve(data, constructs, &value).names);
-                let detail = names.join(" - ");
+                // A reason can carry numbers and no name, such as 4/3: four asked, three available.
+                let numbers = value.split('/').all(|n| n.parse::<f64>().is_ok());
+                let detail = match names.is_empty() && numbers {
+                    true => value,
+                    false => names.join(" - "),
+                };
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {

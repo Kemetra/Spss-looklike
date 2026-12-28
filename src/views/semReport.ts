@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
 import { bootstrapOf, intervalDecides } from "./chosenSettings";
 import { leftOutSamples } from "./lostSamples";
+import { ORDERED_SRMR, isOrdered, orderedLimits, orderedMethod } from "./orderedAnswers";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
@@ -34,6 +35,7 @@ export const SEM_TABLES: Record<string, Pair> = {
 export const SEM_WORDS: Record<string, Pair> = {
   chi2_df: ["Chi-square / df", "مربع كاي ÷ درجات الحرية"],
   unknowns: ["Numbers estimated", "عدد القيم المقدَّرة"],
+  measurement: ["Measurement model", "نموذج القياس"],
   cfi: ["CFI", "CFI"],
   tli: ["TLI", "TLI"],
   rmsea: ["RMSEA", "RMSEA"],
@@ -62,6 +64,11 @@ const HEADINGS: Record<string, Pair> = {
   change: ["Expected value (Par Change)", "القيمة المتوقعة (Par Change)"],
   boot_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
   boot_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+  // Of answers taken as an order: the interval comes from the formula.
+  std_se: ["S.E. of the standardised value", "الخطأ المعياري للقيمة المعيارية"],
+  ci_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
+  ci_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+  rho_sum: ["Reliability of the sum", "ثبات مجموع الفقرات"],
 };
 const RMSEA_CI: Record<string, Pair> = {
   ci_low: ["90% CI, Lower", "فترة الثقة 90%: من"],
@@ -122,6 +129,12 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
       `لا تعتمد على هذه النتيجة بعد: ${a} و${b} خرجا مرتبطين ارتباطًا كاملًا، فقد يكونان محورًا واحدًا.`,
     );
   }
+  if (note("axes_impossible_together")) {
+    say(
+      "Do not rely on this solution yet: the relationships between the axes came out so that they cannot all be true at once. It often comes from a small sample, or from axes that say nearly the same.",
+      "لا تعتمد على هذه النتيجة بعد: ارتباطات المحاور خرجت بحيث لا يمكن أن تكون كلها صحيحة معًا. السبب في العادة عينة صغيرة، أو محاور تقول الشيء نفسه تقريبًا.",
+    );
+  }
 
   const test = find("sem_test");
   const [chi, df, p] = ["chi2", "df", "p"].map((c) => at(test, 0, c));
@@ -141,7 +154,22 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   };
   const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, value(k))}`)).join(locale === "ar" ? "، " : ", ");
   const outside = GUIDES.filter((k) => !passes(FAIR, k));
-  if (GUIDES.every((k) => passes(GOOD, k))) {
+  const srmr = value("srmr");
+  if (isOrdered(result)) {
+    const limit = ltr(ORDERED_SRMR.toFixed(2));
+    if (srmr !== null && srmr <= ORDERED_SRMR) {
+      say(`The model fits the data by the usual guide for SRMR, at most ${limit}: ${list(["srmr"])}.`, `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: ${list(["srmr"])}.`);
+    } else if (srmr !== null) {
+      say(
+        `The model does not fit well enough. Outside the usual guide of at most ${limit}: ${list(["srmr"])}. Read the relationships with care until the model fits.`,
+        `النموذج لا يطابق البيانات بقدر كافٍ. خارج الحد المعتاد، وهو ${limit} على الأكثر: ${list(["srmr"])}. اقرأ العلاقات بحذر حتى تتحسن المطابقة.`,
+      );
+    }
+    say(
+      `${list(["cfi", "tli", "rmsea"])}: these stand here without a verdict, because their usual limits do not carry over to answers taken as an order.`,
+      `${list(["cfi", "tli", "rmsea"])}: تُعرض هذه المؤشرات هنا بدون حكم، لأن حدودها المعتادة لا تنتقل إلى الإجابات المأخوذة كترتيب.`,
+    );
+  } else if (GUIDES.every((k) => passes(GOOD, k))) {
     say(`The model fits the data well by the usual guides: ${list(GUIDES)}.`, `النموذج يطابق البيانات جيدًا حسب الحدود الإرشادية المعتادة: ${list(GUIDES)}.`);
   } else if (outside.length === 0) {
     say(
@@ -194,6 +222,7 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
 
 /** What limits the numbers. It stands beside the tables also where the sentences are left out. */
 export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
+  if (isOrdered(result)) return orderedLimits(result).map((p) => p[locale === "ar" ? 1 : 0]);
   const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
   const out: string[] = [];
   const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
@@ -223,12 +252,17 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
 export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
   const note = (code: string) => result.notes.find((n) => n.code === code)?.detail.key;
   const [samples, seed] = ["boot_samples", "boot_seed"].map(note);
+  const ratio: Pair = ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."];
+  if (isOrdered(result)) {
+    const [method, ...rest] = orderedMethod(result, ltr);
+    return [method, ratio, ...rest].map((p) => p[locale === "ar" ? 1 : 0]);
+  }
   const pairs: (Pair | false | undefined)[] = [
     [
       "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",
       `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
     ],
-    ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."],
+    ratio,
     Boolean(samples) && [
       `95% intervals of the standardised values: ${bootstrapOf(result)[0]}, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,

@@ -1,6 +1,6 @@
 # Ordered answers in a model of axes: a study, and what was built
 
-**The study led to a choice in the covariance model, never the default. The engine has it; the page still has to offer it. See "What was built".**
+**The study led to a choice in the covariance model, never the default. The engine and the page have it. See "What was built" and "What the page says".**
 
 An answer from 1 to 5 is an order: "agree" stands above "neutral", and nobody knows by how much. The covariance model (CFA and SEM) and the comparison of a scale between groups take such answers as numbers with equal steps, by maximum likelihood, as AMOS does. Mplus and `lavaan` also have a method for ordered answers (WLSMV), and an examiner may ask for it. This page compares two ways to have it, `lavaan` and own code in base R, on scales of two to seven answers.
 
@@ -145,12 +145,14 @@ The last two words matter. The app joins only the axes that no arrow reaches. Wi
 
 All lines are in `scripts/ordered_study/errors.csv` (`_new` for the newer errors).
 
-### What the page still has to do
+### What the page says
 
-1. Offer the choice in the form of the covariance model, name it in the caution about few answers, and let that caution look at how far the answers lean as well.
-2. Say the reasons and cautions above in both languages.
-3. Say that the usual limits for CFI and RMSEA come from maximum likelihood and do not carry over. A model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)).
-4. Show the line of `lavaan` with the result.
+1. **The choice** stands in the settings of the covariance model: "As numbers with equal steps", which is the usual one, or "As an order (WLSMV)". With the order, the settings of repeated samples go away, because nothing is drawn again. A plan that is locked holds the choice by name.
+2. **The caution about few answers** names the choice, and says what it needs. It also comes with five answers or more when the middle item of the model has a skewness of 1 or more, to either side. With five to seven answers the shape "strong" of the study has 1.15 to 1.25, and there the loadings are 7% to 10% too low; "leaning" has 0.8. The app looks at this only where the result has the table of the answers. A comparison of groups gets the caution without the choice, because it does not have it.
+3. **Fit.** The verdict goes by SRMR alone (at most 0.08). CFI, TLI and RMSEA stand without a colour and without a verdict, and the page says why: their usual limits come from maximum likelihood and do not carry over, and a model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)).
+4. **Arrows and routes** go by their p. The intervals come from the formula and belong to the standardised values, so close to the limit the two can point two ways.
+5. **The line of `lavaan`** stands under the tables for whoever wants to check. It is left out of what is handed in.
+6. All reasons and cautions above are said in both languages, and so are the names of the method in the thesis, the sources and the questions of an examiner.
 
 ## The decision
 
