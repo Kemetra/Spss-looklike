@@ -1066,8 +1066,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       if (way && signed.length > 0 && signed.every((p) => (way === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], way);
       const interval = intervalIn(said.read);
       const measured = one.places.filter((p) => ["b", "r", "t"].includes(p.statistic));
-      const saved = measured.flatMap((p) => intervalsOf(p).map((ends) => ({ p, ends })));
-      if (interval && saved.length > 0 && !saved.some(({ p, ends }) => isInterval(interval, ends, p.statistic === "t"))) {
+      const saved = measured.flatMap((p) => intervalsOf(p).mine.map((ends) => ({ p, ends })));
+      if (interval && saved.length > 0 && !measured.some((p) => intervalsOf(p).others.some((ends) => isInterval(interval, ends, p.statistic === "t")))) {
         const [{ p, ends }] = saved;
         return remarkOf(from, interval.text, { ...p, shown: `${p.shown}, 95% CI [${ends.map((x) => formatNumber("b", x)).join(", ")}]` });
       }
@@ -1138,7 +1138,7 @@ function otherDf(block: Equation[], fits: ReadonlyMap<Equation, Owned[]>, now: O
   for (const e of block) {
     if (e.df.length === 0) continue;
     const known = fits.get(e)!.filter((p) => p.df.length > 0);
-    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051));
+    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === Math.floor(p.df[i])));
     if (known.length > 0 && !known.some(isSame) && !now.some((p) => p.statistic === e.statistic && isNumber(e, p.value) && isSame(p))) return { e, now: known[0] };
   }
   return null;

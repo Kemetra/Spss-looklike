@@ -14,7 +14,7 @@ function listing(answers: string[], preparation: object = {}): AnalysisItem {
   const table = {
     id: "frequencies",
     subject: { key: "V1", names: ["Comment"] },
-    columns: [{ key: "count", names: [] }, { key: "percent", names: [] }],
+    columns: [{ key: "n", names: [] }, { key: "percent", names: [] }],
     rows: answers.map((name, i) => ({ label: { key: `V1=${i + 1}`, names: [name] }, cells: [1, 100 / answers.length] })),
   };
   const result = { ...results.descriptives, rowsUsed: answers.length, tables: [...results.descriptives.tables, table] } as unknown as DataAnalysisResult;
@@ -32,6 +32,15 @@ it("keeps the words that people wrote away from the assistant, and says that som
     // The rest of the result still goes.
     expect(resultsForAi([listing(words)], locale)[0].text.tables.length).toBeGreaterThan(0);
   }
+});
+
+it("counts the people who answered, and not all in the file", () => {
+  const some = listing(Array.from({ length: 12 }, (_, i) => `the manager of branch ${i} shouts`));
+  expect(sent({ ...some, result: { ...some.result, rowsUsed: 60 } }, "en")).not.toContain("shouts");
+  // Three answers that many people gave are choices.
+  const many = listing(["Agree", "Neutral", "Disagree"]);
+  const tables = many.result.tables.map((t) => (t.id === "frequencies" ? { ...t, rows: t.rows.map((r) => ({ ...r, cells: [20, 33.3] })) } : t));
+  expect(sent({ ...many, result: { ...many.result, rowsUsed: 60, tables } }, "en")).toContain("Disagree");
 });
 
 it("keeps numbers of persons away too", () => {

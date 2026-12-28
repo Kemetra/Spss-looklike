@@ -1271,7 +1271,19 @@ fn people_in_places_need_something_left_to_compare_inside_them() {
             "{refused}"
         );
     }
-    // A factor that is the same for everyone in a place takes nothing away inside the places.
+    // A factor that is the same for everyone in a place takes nothing away inside the places, whatever rounding leaves of it.
+    let whole = file("y,place,a,b,c", 14, |i, bell| {
+        let place = i % 12;
+        let of_place = |k: usize| ((place * k) % 7) as f64 / 10.0 + 0.1;
+        vec![
+            bell.next(),
+            place as f64,
+            of_place(3),
+            of_place(5),
+            bell.next(),
+        ]
+    });
+    ask(&whole, &["V3", "V4", "V5"], false).unwrap();
     let result = ask(&people(9), &["V3", "V4", "V5"], false).unwrap();
     let table = result
         .tables

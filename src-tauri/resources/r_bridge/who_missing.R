@@ -216,19 +216,22 @@ against_the_list <- function(data) {
 }
 
 # Did some groups answer more often than others? `unknown` people answered and did not say their group. Counted as people who
-# never answered they would make a difference by themselves. So each of them goes where the rate is lowest so far, which
-# makes the groups as alike as they can have been: a difference that is still there holds however these people are divided.
+# never answered they would make a difference by themselves. So each of them goes where chi-square falls the most, which is
+# where (seen + 1/2) / asked is lowest. The sum has one part for each group, and each part is a parabola, so this finds the
+# smallest chi-square of all divisions: a difference that is still there holds however these people are divided. That is
+# not shown for the exact test of small groups, so nothing is said there.
 answered_or_not <- function(v, seen, know, unknown = 0) {
   for (i in seq_len(unknown)) {
     room <- which(seen < know)
     if (length(room) == 0L) break
-    lowest <- room[[which.min((seen / know)[room])]]
+    lowest <- room[[which.min(((seen + 0.5) / know)[room])]]
     seen[[lowest]] <- seen[[lowest]] + 1
   }
   counts <- unname(cbind(seen, know - seen))
   if (any(colSums(counts) == 0)) return(NULL)
   if (unknown > 0) {
-    if (counts_p(table_test(counts), counts) >= 0.05) {
+    found <- table_test(counts)
+    if (found$exact_leads || counts_p(found, counts) >= 0.05) {
       note("group_unknown_open", v)
       return(NULL)
     }

@@ -30,7 +30,9 @@ describe("the rules of the calculation", () => {
     const past = { preparation: { excluded: { total: 1, rows: [], answers: [{ column: "age", text: "55", count: 1, side: "above" }] } } };
     expect([12, 13].map((n) => canDiffer(more("regression", n, past)))).toEqual([true, false]);
     expect(canDiffer(more("regression", 12, { preparation: { excluded: { total: 1, rows: [], answers: [{ column: "sex", text: "x", count: 1 }] } } }))).toBe(false);
-    expect(["group_unknown", "exact_used"].map((code) => canDiffer(more("who_missing", 12, { notes: [{ code, detail: { key: "V2", names: [] } }] })))).toEqual([true, false]);
+    expect(["group_unknown", "exact_used"].map((code) => canDiffer(more("who_missing", 12, { tables: [{ id: "asked_people" }], notes: [{ code, detail: { key: "V2", names: [] } }] })))).toEqual([true, false]);
+    // Compared with the population, nothing changed.
+    expect(canDiffer(more("who_missing", 12, { tables: [], notes: [{ code: "group_unknown", detail: { key: "V2", names: [] } }] }))).toBe(false);
     const places = (terms: number) => ({ tables: [{ id: "places", columns: [{ key: "n" }, { key: "places" }], rows: [{ cells: [60, 57] }] }, { id: "nested_coefficients", columns: [], rows: Array(terms + 1).fill({ cells: [] }) }] });
     expect([2, 3].map((terms) => canDiffer(more("nested", 12, places(terms))))).toEqual([false, true]);
     // What a newer version calculated is not old.

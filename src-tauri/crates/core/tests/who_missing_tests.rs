@@ -712,3 +712,57 @@ fn people_who_did_not_name_their_group_make_no_difference_between_the_groups() {
     assert!((chi2(&far) - chi2(&known)).abs() < 1e-9);
     assert!(!told(&known, "group_unknown"));
 }
+
+#[test]
+fn people_without_a_group_are_divided_so_that_the_difference_is_the_smallest() {
+    // Three groups of unlike size; the last number of `seen` are people who answered and named no group.
+    let ask_with = |asked: [usize; 3], seen: [usize; 3], blank: usize| {
+        let mut text = String::from("trust,age,way\n");
+        let mut i = 0;
+        for (way, n) in ["a", "b", "c", ""].iter().zip(seen.iter().chain([&blank])) {
+            for _ in 0..*n {
+                text += &format!("{},{},{way}\n", 1 + i % 5, 20 + i % 30);
+                i += 1;
+            }
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let list = json!([
+            share(1, asked[0] as f64),
+            share(2, asked[1] as f64),
+            share(3, asked[2] as f64)
+        ]);
+        Some(
+            ask(
+                &data,
+                &beside("asked", json!(asked.iter().sum::<usize>()), list),
+            )?
+            .unwrap(),
+        )
+    };
+    let told = |r: &DataAnalysisResult, code: &str| r.notes.iter().any(|n| n.code == code);
+    // Another division has a P-value of .063, so nothing can be said.
+    let Some(open) = ask_with([300, 10, 8], [94, 1, 6], 7) else {
+        return;
+    };
+    assert!(told(&open, "group_unknown_open") && !told(&open, "group_unknown_even"));
+    let asked = [400usize, 60, 45];
+    let (seen, blank) = ([300usize, 20, 14], 6usize);
+    let found = ask_with(asked, seen, blank).unwrap();
+    assert!(told(&found, "group_unknown_even"));
+    let all = (seen.iter().sum::<usize>() + blank) as f64 / asked.iter().sum::<usize>() as f64;
+    let mut smallest = f64::INFINITY;
+    for i in 0..=blank {
+        for j in 0..=blank - i {
+            let added = [i, j, blank - i - j];
+            let chi2: f64 = (0..3)
+                .map(|g| {
+                    let n = asked[g] as f64;
+                    ((seen[g] + added[g]) as f64 - n * all).powi(2) / (n * all * (1.0 - all))
+                })
+                .sum();
+            smallest = smallest.min(chi2);
+        }
+    }
+    let chi2 = cell(&found, "asked_tests", "V3", "chi2").unwrap();
+    assert!((chi2 - smallest).abs() < 1e-9, "{chi2} {smallest}");
+}

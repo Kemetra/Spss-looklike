@@ -22,6 +22,8 @@ describe("what a sentence says of a right number", () => {
     ["negative", "correlation", "توجد علاقة سالبة (عكسية) بين الثقة والالتزام، حيث بلغ معامل الارتباط (0.505)."],
     ["negative", "regression", "Trust had a significant negative effect on commitment (B = 0.476, p < .001)."],
     ["negative", "correlation", "Trust was negatively correlated with commitment, r(118) = .505."],
+    ["not", "regression", "لم يكن أثر الثقة في الالتزام دالا إحصائيا عند مستوى دلالة (0.05) (ب = 0.476)."],
+    ["not", "regression", "Trust did not have a statistically significant effect on commitment at the .05 level (B = 0.476)."],
     ["higher", "welch", "كان متوسط الالتزام لدى الإناث (3.44) أعلى من الذكور (3.48)."],
     ["higher", "welch", "Women (M = 3.44, SD = 0.84) scored higher in commitment than men (M = 3.48, SD = 0.87)."],
   ])("goes against it (%s), %s: %s", (claim, ids, text) => {
@@ -56,6 +58,27 @@ describe("what a sentence says of a right number", () => {
     ["regression", "لم يكن أثر عبء العمل في الالتزام دالا إحصائيا (ب = 0.137، الدلالة = 0.126)."],
     ["regression", "The effect of trust on commitment was not negative (B = 0.476)."],
     ["regression", "Trust was the only predictor of commitment, B = .476, whereas the others were not significant."],
+    // One strange word can turn a sentence round.
+    ["regression", "The effect of workload on commitment was far from significant (B = 0.137, p = .126)."],
+    ["regression", "The effect of workload on commitment would be significant in a larger sample (B = 0.137, p = .126)."],
+    ["regression", "No variable other than trust was significant (B = 0.476, p < .001)."],
+    ["regression", "Low trust had a negative effect on commitment (B = 0.476, p < .001)."],
+    ["regression", "معامل انحدار الثقة غير المعياري دال إحصائيا (ب = 0.476)."],
+    ["regression", "لم يكن أي متغير دالا إحصائيا سوى الثقة (ب = 0.476)."],
+    ["regression", "لانخفاض الثقة أثر سلبي في الالتزام (ب = 0.476)."],
+    ["regression", "أثر عبء العمل في الالتزام أصغر من أن يكون دالا إحصائيا (ب = 0.137)."],
+    ["correlation", "توجد بين الثقة والالتزام علاقة غير قوية ذات دلالة إحصائية (ر = 0.505)."],
+    ["correlation", "Trust and commitment had a not very strong significant relationship (r = .505)."],
+    ["anova", "At the Bonferroni-corrected level of .017, second and third years did not differ significantly (p = .020)."],
+    ["anova", "The mean of the first year was 3.24 and the third year scored higher than the first year (3.82)."],
+    ["anova", "Commitment differed by study year, F(2, 76) = 6.96."],
+    ["welch", "The mean commitment of women was 3.44, and that of men was higher than this (3.48)."],
+    ["welch", "In contrast to women (M = 3.44), men scored higher than average in commitment (M = 3.48)."],
+    ["welch", "Women (M = 3.44) were more alike in their commitment than men (M = 3.48)."],
+    ["welch", "بلغ متوسط الالتزام لدى الإناث (3.44) وكان لدى الذكور أعلى من ذلك (3.48)."],
+    ["welch", "Women and men did not differ in commitment, t(118) = -0.21, p = .831, d = -0.04, 95% CI [-0.40, 0.32]."],
+    ["welch", "Women and men did not differ in commitment, t(118) = -0.21, 95% CI [-0.40, 0.32]."],
+    ["regression", "Trust predicted commitment, B = 0.476, β = .48, p < .001, 95% CI for β [0.32, 0.64]."],
   ])("blames no right sentence, %s: %s", (ids, text) => {
     expect(read(ids, text)).toEqual([]);
   });

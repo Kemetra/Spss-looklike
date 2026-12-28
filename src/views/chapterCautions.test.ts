@@ -7,7 +7,7 @@ import { limitsOf, rereadOf } from "./chapterCautions";
 import { entriesOf, isYes } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { buildChapter, decisionRow } from "./chapterReport";
-import { findingsOf } from "./findings";
+import { findingsNamed, findingsOf } from "./findings";
 import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
@@ -224,6 +224,9 @@ describe("tests that the person took out of a decision", () => {
     const some = chapter([first.key]);
     expect(textsOf(some, [item("correlations")]).filter((t) => /does not count every test/.test(t))).toHaveLength(1);
     expect(row(some)).toContain("Supported (counting 1 of the 3 tests it names)");
+    // The hypothesis names one test, and the person counts another one.
+    const other = findingsOf(results.correlations, "en").find((f) => !findingsNamed(findingsOf(results.correlations, "en"), "Ease is related to satisfaction").includes(f))!;
+    expect(row(chapterOf([hypothesis("Ease is related to satisfaction", [link("correlations", { findings: [other.key], expected: 0 })])]))).toContain("(counting 0 of the 1 tests it names)");
     expect(textsOf(some, [item("correlations")], "ar").filter((t) => /والمستبعد منه/.test(t))).toHaveLength(1);
   });
   it("leave no word where all of them count, where the text names none of them, and for a question", () => {

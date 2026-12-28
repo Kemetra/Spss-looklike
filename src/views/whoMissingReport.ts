@@ -379,8 +379,8 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
   const open = named("group_unknown_open");
   if (open) {
     say(
-      `Whether the groups answered equally often cannot be said for ${open}. The people who left it empty can account for the whole difference.`,
-      `لا يمكن القول هل تساوت المجموعات في نسبة الاستجابة في ${open}، فمن تركوه فارغًا يمكن أن يفسروا الفرق كله.`,
+      `Whether the groups answered equally often cannot be said for ${open}. Some people left it empty, and which group they belong to may decide it.`,
+      `لا يمكن القول هل تساوت المجموعات في نسبة الاستجابة في ${open}، فبعض الأشخاص تركوه فارغًا، وقد تتوقف الإجابة على المجموعات التي ينتمون إليها.`,
     );
   }
   const even = named("group_unknown_even");

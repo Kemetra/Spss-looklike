@@ -6,7 +6,7 @@ import { buildReport } from "./analysisReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { withoutPeople } from "./ownWords";
 
-/** A result as the assistant reads it: what the screen shows, without the name of the file, without tables of persons and without answers that only one or two people gave. */
+/** A result as the assistant reads it: what the screen shows, without the name of the file, without tables of persons and without answers in people's own words (`ownWords.ts`). */
 export function resultForAi(shown: AnalysisReport, item: Pick<AnalysisItem, "result" | "made">, locale: "ar" | "en"): AiResultText {
   const { report, hidden } = withoutPeople(shown, item);
   const text = plainly(report, item.result.fileName);

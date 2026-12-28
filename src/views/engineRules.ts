@@ -60,7 +60,7 @@ const isFull = ({ tables }: Ruled) => {
 /** Rules that changed the numbers of some requests only. */
 const ONLY_FOR: Record<number, (result: Ruled) => boolean> = {
   12: isMadeOfAxes,
-  13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
+  13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && r.tables?.some((t) => t.id === "asked_people") === true && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
 };
 
 /** Whether the same request can give other numbers today only because the rules changed. */

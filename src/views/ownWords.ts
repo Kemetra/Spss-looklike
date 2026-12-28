@@ -32,8 +32,18 @@ export interface Known {
   written: ReadonlySet<string>;
 }
 
-/** So many different answers, or nearly one for each person, are words of single people. */
+/** So many different answers, or nearly one for each person who answered, are words of single people. */
 export const isMany = (answers: number, people: number) => answers > MOST_ANSWERS || answers * 2 > people;
+
+/** How many people gave the answers of a column: fewer than the result has, when the question could be left empty. */
+function answeredBy(result: DataAnalysisResult, n: string): number {
+  const counts = result.tables.flatMap((t) => {
+    const at = t.columns.findIndex((c) => c.key === "n");
+    const rows = t.rows.filter((r) => numberOf(/^([^=]*)=/.exec(r.label.key)?.[1] ?? "") === n);
+    return at >= 0 && rows.length > 0 ? [rows.reduce((sum, r) => sum + (r.cells[at] ?? 0), 0)] : [];
+  });
+  return Math.min(result.rowsUsed, ...counts);
+}
 
 /** The words of single people in a result, and the columns that they come from: by number, and by name where it is known. */
 export function wordsOf({ result, made }: Pick<AnalysisItem, "result" | "made">, { clear, written }: Known): { numbers: string[]; columns: string[]; words: string[] } {
@@ -42,7 +52,7 @@ export function wordsOf({ result, made }: Pick<AnalysisItem, "result" | "made">,
   const words: string[] = [];
   for (const [n, answers] of answersIn(result)) {
     const name = made?.work.columns[Number(n) - 1] ?? result.tables.find((t) => t.subject && numberOf(t.subject.key) === n)?.subject?.names[0] ?? "";
-    const own = written.has(name) || (!clear.has(name) && isMany(answers.size, result.rowsUsed));
+    const own = written.has(name) || (!clear.has(name) && isMany(answers.size, answeredBy(result, n)));
     if (!own) continue;
     numbers.push(n);
     if (name) columns.push(name);
