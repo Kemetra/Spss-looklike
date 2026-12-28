@@ -71,7 +71,7 @@ check_people <- function(f, fit, pull, fits, chance) {
   warn_about_one_person(f$X, now, moves, function(i) {
     others <- fits(in_one(f$X[-i, , drop = FALSE]), -i)
     if (!is.null(others)) c(tests(others), chance = chance(others, i))
-  })
+  }, answer = function(i, keep) !is.null(fits(in_one(f$X[-i, keep, drop = FALSE]), -i)))
 }
 
 without_factor <- function(f, i) {

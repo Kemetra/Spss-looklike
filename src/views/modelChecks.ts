@@ -14,6 +14,12 @@ const LOOKS = {
   person: ["one person who decides a number alone (the model again without whoever weighs most)", "شخص واحد يحسم رقمًا وحده (بإعادة النموذج من دون صاحب أكبر وزن)"],
 } satisfies Record<string, Pair>;
 type Look = keyof typeof LOOKS;
+/** The same where the rows are months or years and not people. */
+const OF_PERIODS: Record<Look, Pair> = {
+  spread: ["errors that are larger in some periods than in others", "أخطاء أكبر في بعض الفترات من غيرها"],
+  bends: ["bent lines before or after the change", "خطوط منحنية قبل التغير أو بعده"],
+  person: ["one period that decides a number alone", "فترة واحدة تحسم رقمًا وحدها"],
+};
 const ALL = Object.keys(LOOKS) as Look[];
 
 /** What the app does not look for in each kind of analysis. Saying nothing would look as if the model had passed.
@@ -35,60 +41,65 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   importance: ALL,
   partial: ALL,
   nested: ALL,
+  prediction: ALL,
+  trend_change: ALL,
   agreement: ["spread", "person"],
   turning: ["spread", "person"],
-  // These have a test of their own for the line over time.
+  // It has a test of its own for the line over time.
   growth: ["spread", "person"],
-  prediction: ["bends", "person"],
   waiting: ["bends", "person"],
   pls: ["bends", "person"],
   sem: ["bends", "person"],
-  // The people here are months or years.
-  trend_change: ["spread", "bends"],
   // Levene's or Box's test stands in their tables. A curve needs a number that is held.
   factorial: ["bends", "person"],
   manova: ["bends", "person"],
   mixed_design: ["person"],
   fairness: ["person"],
   choices: ["person"],
-  // No model with factors that lead to a result, or one with its own page of checks.
+  // Comparisons and correlations of amounts: a curve between two columns is looked for, and Levene's test is there.
+  correlation: ["spread", "person"],
+  compare_groups: ["person"],
+  repeated: ["person"],
+  outcomes: ["person"],
+  weighted: ["person"],
+  known_number: ["person"],
+  // These describe, count or sort. No test in them takes a line or an even spread for granted.
   descriptives: [],
-  compare_groups: [],
-  correlation: [],
   reliability: [],
   item_table: [],
   method_bias: [],
-  repeated: [],
   association: [],
   profiles: [],
   readers: [],
   answer_signs: [],
   find_factors: [],
   raters: [],
-  outcomes: [],
   steadiness: [],
-  known_number: [],
   many_choices: [],
-  weighted: [],
   test_items: [],
   preferences: [],
   answer_map: [],
   clusters: [],
   must_have: [],
   recipes: [],
+  // Numbers of published studies show no person. The page leaves out each study in turn.
   published: [],
+  // Pages of checks themselves.
   checkup: [],
   shake: [],
 };
+
+/** Tests on ranks and shares: one far value has no more weight there than any other. */
+const BY_RANKS = ["group_ranks", "repeated_medians", "known_share"];
 
 const never = (result: DataAnalysisResult): readonly Look[] => {
   const looks = NEVER[result.analysis];
   const has = (...ids: string[]) => result.tables.some((t) => ids.includes(t.id));
   // Curves of waiting alone have no factor.
-  if (result.analysis === "waiting" && !has("cox_coefficients")) return [];
+  if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS) || (result.analysis === "correlation" && result.method !== "pearson")) return [];
   // Axes without arrows, and groups without a number that is held, have no relationship that could bend.
   const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.structure?.paths.length === 0;
-  return straight ? looks.filter((l) => l !== "bends") : looks;
+  return looks.filter((l) => !(straight && l === "bends") && !(result.robust && l === "spread"));
 };
 
 /** Which checks were made, which could not be, and which do not exist. A result of an older version says nothing. */
@@ -96,6 +107,7 @@ export function modelChecks(result: DataAnalysisResult): Pair[] {
   const noted = (code: string) => ALL.filter((l) => result.notes.some((n) => n.code === code && n.detail.key === l));
   const en = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][0]).join("; ");
   const ar = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][1]).join("؛ ");
+  const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
   const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result)];
   return [
     ...(looked.length > 0 ? [[
@@ -107,8 +119,8 @@ export function modelChecks(result: DataAnalysisResult): Pair[] {
       `تعذر البحث في هذه البيانات عن: ${ar(could)}. لذلك لا تقول النتيجة شيئًا عن ذلك.`,
     ] as const] : []),
     ...(not.length > 0 ? [[
-      `This analysis has no check for: ${not.map((l) => LOOKS[l][0].replace(/ \(.*/, "")).join("; ")}. Look at drawings of your data before you rely on the result.`,
-      `لا يوجد في هذا التحليل فحص لما يلي: ${not.map((l) => LOOKS[l][1].replace(/ \(.*/, "")).join("؛ ")}. انظر إلى رسوم بياناتك قبل الاعتماد على النتيجة.`,
+      `This analysis has no check for: ${not.map((l) => words[l][0].replace(/ \(.*/, "")).join("; ")}. Look at drawings of your data before you rely on the result.`,
+      `لا يوجد في هذا التحليل فحص لما يلي: ${not.map((l) => words[l][1].replace(/ \(.*/, "")).join("؛ ")}. انظر إلى رسوم بياناتك قبل الاعتماد على النتيجة.`,
     ] as const] : []),
   ];
 }
@@ -143,13 +155,20 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
   ];
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
   return {
-    one_person_group: (x) => [
+    one_person_group: (x) => several("one_person_group") ? [
+      `Each of these has a group with only one person in it: ${x}. The number of such a group is the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
+      `في كل مما يلي مجموعة ليس فيها إلا شخص واحد: ${x}. ورقم مجموعة كهذه هو إجابة هذا الشخص وحده، ولا يقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
+    ] : [
       `A group has only one person in it: ${x}. The number of that group is the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
       `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. ورقم هذه المجموعة هو إجابة هذا الشخص وحده، ولا يقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
     ],
-    one_person_holds: (x) => [
-      `One person alone makes this number possible: ${x}. Without this person the answers of the others allow no number at all. Do not draw a conclusion from it. More people would help, or fewer factors, or small groups joined together.`,
-      `شخص واحد وحده يجعل هذا الرقم ممكنًا: ${x}. ومن دونه لا تسمح إجابات الآخرين بأي رقم. فلا يصح بناء استنتاج عليه. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
+    // Also where it takes two: each of them alone is enough.
+    one_person_holds: (x) => several("one_person_holds") ? [
+      `Leaving out one person is enough to lose each of these numbers: ${x}. The answers of the others then allow no such number. No conclusion can rest on them. More people would help, or fewer factors, or small groups joined together.`,
+      `يكفي استبعاد شخص واحد حتى يضيع كل رقم من هذه الأرقام: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليها. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
+    ] : [
+      `Leaving out one person is enough to lose this number: ${x}. The answers of the others then allow no such number. No conclusion can rest on it. More people would help, or fewer factors, or small groups joined together.`,
+      `يكفي استبعاد شخص واحد حتى يضيع هذا الرقم: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليه. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
     ],
     one_person_turns: (x) => several("one_person_turns") ? [
       `One person alone decides the answer about each of these, and it can be another person each time: ${x}. Without that person the test says something else, so do not take it for the answer of everybody. ${who[0]} ${then[0]}`,

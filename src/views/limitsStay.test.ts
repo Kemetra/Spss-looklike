@@ -30,7 +30,7 @@ const LIMITS: [name: string, code: string, en: string, ar: string][] = [
   ["logistic", "one_person_turns", "One person alone decides the answer about", "شخص واحد وحده يحسم الإجابة"],
   ["counts_wide", "one_person_pulls", "One person weighs far more than anyone else", "شخص واحد وزنه أكبر بكثير من أي شخص آخر"],
   ["regression", "one_person_group", "A group has only one person in it", "توجد مجموعة ليس فيها إلا شخص واحد"],
-  ["logistic", "one_person_holds", "One person alone makes this number possible", "شخص واحد وحده يجعل هذا الرقم ممكنًا"],
+  ["logistic", "one_person_holds", "Leaving out one person is enough to lose this number", "يكفي استبعاد شخص واحد حتى يضيع هذا الرقم"],
   ["moderation", "curve_or_interaction", "This interaction may be only a curve", "قد يكون هذا التفاعل مجرد علاقة منحنية"],
   ["ancova", "groups_apart", "hardly share any values", "لا تكادان تشتركان في أي قيم"],
   ["sem", "few_people_for_model", "The sample is small for this model", "العينة صغيرة بالنسبة إلى هذا النموذج"],

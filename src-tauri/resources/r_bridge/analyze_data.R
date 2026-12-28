@@ -450,8 +450,10 @@ correlation <- function(data) {
   }
 }
 
-# The factor that a column of a model belongs to: a category has a column for each group after the first.
-factor_of <- function(X) sub("=.*", "", colnames(X))
+# The factor that a column of a model belongs to: a category has a column for each group after the first, and an
+# interaction with it a column for each of these.
+factor_of <- function(X) without_groups(colnames(X))
+without_groups <- function(names) gsub("=[^|]*", "", names)
 
 # HC3 takes the errors from the people themselves. Where everyone in a group has the same result, some
 # of them come out as zero, and every test on them would be rounding error.
@@ -609,6 +611,17 @@ OTHER_SIZE <- 1 / 3
 # Who is left out in earnest: the three who weigh most by the quick guess, if it comes to half an error.
 MOST_TRIED <- 3L
 WORTH_TRYING <- 0.5
+# The factors in which one of these people is the only one of their group. The columns of a factor are the same for
+# everybody in a group.
+alone_in_group <- function(X, people) {
+  of <- factor_of(X)
+  groups <- unique(of[grepl("=", colnames(X), fixed = TRUE) & !grepl("|", colnames(X), fixed = TRUE)])
+  groups[vapply(groups, function(v) {
+    own <- t(X[, of == v, drop = FALSE])
+    any(vapply(people, function(i) sum(colSums(own != own[, i]) == 0) == 1L, NA))
+  }, NA)]
+}
+
 # From what weighs most to what weighs least. A number gets one of them.
 ONE_PERSON <- c("one_person_holds", "one_person_turns", "one_person_pulls")
 heaviest_first <- function(say) {
@@ -621,35 +634,44 @@ heaviest_first <- function(say) {
 # `moves` has a row for each person and a column for each coefficient: about how many errors it moves without them. Whoever
 # may matter is then left out in earnest: `again(i)` gives b, se and p of the others, and the chance that they leave to
 # this person's result, or NULL when they have no answer. Where they need other errors than `now` has, it brings `now` too.
-# A factor with several numbers has a column of them. The notes name the factor and never its group, which would be an
-# answer of this person.
-warn_about_one_person <- function(X, now, moves, again, say = note) {
+# A factor with several numbers has a column of them. `answer(i, keep)` says whether the others have one with these columns
+# alone. The notes name the factor and never its group, which would be an answer of this person.
+warn_about_one_person <- function(X, now, moves, again, say = note, answer = NULL) {
   of <- function(x, v) if (is.matrix(x)) x[, v] else x[[v]]
   names <- colnames(X)
-  about <- function(v) gsub("=[^|]*", "", v)
   n <- nrow(X)
   q <- qr(cbind(1, scale(X)))
   if (q$rank < ncol(X) + 1L) return(FALSE)
   own <- rowSums(qr.Q(q)^2)
   far <- far_in(X)
-  # Someone who is alone in a group: without them there is no number for it at all.
-  alone <- character()
-  for (i in which(own > 1 - 1e-8)) alone <- c(alone, names[abs(qr.coef(q, as.numeric(seq_len(n) == i))[-1L]) > 1e-6])
-  for (v in unique(about(alone))) say("one_person_group", v)
-  moves[own > 1 - 1e-8, ] <- NA
   told <- heaviest_first(say)
-  left <- list()
-  for (v in setdiff(names, alone)) {
+  # Without some people there is no number for a column at all: whoever is alone in a group, the only one who has some
+  # amount, and one of two in a group that gets a line of its own.
+  gone <- character()
+  needed <- which(own > 1 - 1e-8)
+  for (i in needed) gone <- c(gone, names[abs(qr.coef(q, as.numeric(seq_len(n) == i))[-1L]) > 1e-6])
+  groups <- alone_in_group(X, needed)
+  for (v in groups) say("one_person_group", v)
+  for (v in setdiff(without_groups(gone), groups)) told$add("one_person_holds", v)
+  moves[needed, ] <- NA
+  # The factor without which the others do have an answer, beginning with the one that this person moves most.
+  reason <- function(i) {
+    of <- unique(without_groups(names[order(-abs(moves[i, ]))]))
+    for (v in of) if (length(of) == 1L || isTRUE(answer(i, without_groups(names) != v))) return(v)
+    of[[1L]]
+  }
+  left <- reasons <- list()
+  for (v in setdiff(names, gone)) {
     size <- abs(moves[, v])
     tried <- head(order(-size), MOST_TRIED)
     for (i in tried[which(size[tried] >= WORTH_TRYING)]) {
       key <- as.character(i)
       if (is.null(left[[key]])) left[[key]] <- list(again(i))
       others <- left[[key]][[1L]]
-      # Only this person stands between the model and a complete separation, wherever they stand. It is about the number
-      # that they move most.
+      # Only this person stands between the model and a complete separation, wherever they stand.
       if (is.null(others)) {
-        told$add("one_person_holds", about(names[[which.max(abs(moves[i, ]))]]))
+        if (is.null(reasons[[key]])) reasons[[key]] <- reason(i)
+        told$add("one_person_holds", reasons[[key]])
         next
       }
       if (!far[[i]] && !isTRUE(n * others$chance < SURE_OF_IT)) next
@@ -659,8 +681,8 @@ warn_about_one_person <- function(X, now, moves, again, say = note) {
       clear <- list(all = of(all$p, v) < 0.05, others = of(others$p, v) < 0.05)
       other_way <- clear$all != clear$others | (clear$all & sign(of(all$b, v)) != sign(of(others$b, v)))
       other_size <- clear$others & by >= OTHER_SIZE * abs(of(others$b, v))
-      if (any(moved >= ONE_ERROR & other_way, na.rm = TRUE)) told$add("one_person_turns", about(v))
-      else if (any(moved >= TWO_ERRORS | (moved >= ONE_ERROR & other_size), na.rm = TRUE)) told$add("one_person_pulls", about(v))
+      if (any(moved >= ONE_ERROR & other_way, na.rm = TRUE)) told$add("one_person_turns", without_groups(v))
+      else if (any(moved >= TWO_ERRORS | (moved >= ONE_ERROR & other_size), na.rm = TRUE)) told$add("one_person_pulls", without_groups(v))
     }
   }
   told$say()

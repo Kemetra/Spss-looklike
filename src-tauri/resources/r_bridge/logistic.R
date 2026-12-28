@@ -199,6 +199,6 @@ logistic <- function(data) {
     if (is.null(others)) return(NULL)
     e <- sqrt(diag(others$V))[-1L]
     list(b = others$b[-1L], se = e, p = 2 * pnorm(-abs(others$b[-1L] / e)), chance = plogis((2 * y[[i]] - 1) * sum(fit$D[i, ] * others$b)))
-  })
+  }, answer = function(i, keep) !is.null(fit_logit(y[-i], X[-i, keep, drop = FALSE])))
   looked_at(person = person(), bends = warn_about_curves(X, function(X, rows) fit_logit(y[rows], X)$logLik))
 }

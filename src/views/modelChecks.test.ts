@@ -49,6 +49,9 @@ describe("a doubt about a model", () => {
       expect(two, code).toContain("it can be another person each time: Trust, Age.");
       expect(plain(buildReport(noted("regression", [code, "V2", "Trust"], [code, "V3", "Age"]), "ar").cautions), code).toContain("وقد يكون شخصًا مختلفًا في كل مرة");
     }
+    const both = (code: string) => plain(buildReport(noted("logistic", [code, "V2", "City"], [code, "V3", "Job"]), "en").cautions);
+    expect(both("one_person_group")).toContain("Each of these has a group with only one person in it: City, Job.");
+    expect(both("one_person_holds")).toContain("enough to lose each of these numbers: City, Job.");
     const arrows = plain(buildReport(noted("mediation", ["bent_arrow", "V1|V3", "Sales", "Trust"], ["bent_arrow", "V4|V3", "Ease", "Trust"]), "en").cautions);
     expect(arrows).toContain("These arrows are bent and not straight lines: Trust → Sales, Trust → Ease.");
   });
@@ -110,7 +113,7 @@ describe("the checks of a model", () => {
   });
 
   it("are missed aloud where an analysis has none", () => {
-    for (const name of ["theories", "cause_map", "missing_answers", "agreement", "turning", "importance", "partial", "waiting_groups", "nested", "two_way", "ancova", "growth", "pls", "sem", "manova", "manova_two", "before_after_groups", "choices", "unfair", "prediction"]) {
+    for (const name of ["theories", "cause_map", "missing_answers", "agreement", "turning", "importance", "partial", "waiting_groups", "nested", "two_way", "ancova", "growth", "pls", "sem", "manova", "manova_two", "before_after_groups", "choices", "unfair", "prediction", "correlation", "welch", "anova", "paired", "three_times", "outcomes_two", "weighted_groups", "known_mean"]) {
       const said = notes(results[name]).filter((f) => f.startsWith(NO_CHECK));
       expect(said, name).toHaveLength(1);
       expect(said[0], name).toContain("one person who decides a number alone");
@@ -121,9 +124,15 @@ describe("the checks of a model", () => {
     for (const name of ["cfa", "two_way", "manova"]) expect(missing(name), name).not.toContain("bent");
     for (const name of ["sem", "ancova", "manova_two"]) expect(missing(name), name).toContain("bent");
     // Months are no people.
-    expect(missing("trend_change")).not.toContain("person");
-    for (const name of ["importance", "partial", "nested", "theories"]) expect(missing(name), name).toContain("errors that are larger for some people");
-    for (const name of ["waiting_alone", "welch", "descriptives", "correlation", "logistic", "regression", "mediation"]) expect(notes(results[name]).some((f) => f.startsWith(NO_CHECK)), name).toBe(false);
+    expect(missing("trend_change")).toContain("one period that decides a number alone");
+    expect(missing("trend_change")).not.toMatch(/person|people/);
+    expect(notes(results.trend_change, "ar").find((f) => f.startsWith("لا يوجد في هذا التحليل"))).toContain("فترة واحدة تحسم رقمًا وحدها");
+    // Errors that allow for an uneven spread need no check of it.
+    expect(notes({ ...results.agreement, robust: true }).find((f) => f.startsWith(NO_CHECK))).not.toContain("errors that are larger");
+    for (const name of ["importance", "partial", "nested", "theories", "prediction", "correlation"]) expect(missing(name), name).toContain("errors that are larger for some people");
+    // One far value has no more weight than another among ranks and shares.
+    for (const name of ["mann_whitney", "kruskal", "wilcoxon", "friedman", "kendall", "known_share"]) expect(missing(name), name).toBeUndefined();
+    for (const name of ["waiting_alone", "descriptives", "association", "logistic", "regression", "mediation"]) expect(notes(results[name]).some((f) => f.startsWith(NO_CHECK)), name).toBe(false);
   });
 
   it("say nothing in a result from before they were made", () => {

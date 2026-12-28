@@ -703,3 +703,217 @@ fn one_person_far_out_is_not_taken_for_everybody() {
         );
     }
 }
+
+/// Two people share a group, or only one has any amount. Nobody is alone in a group, and still one of them holds a number.
+#[test]
+fn a_group_of_two_is_not_called_a_group_of_one() {
+    let Some(r) = rscript() else { return };
+    let two = file("y,x,city", 90, |i, bell| {
+        let city = if i >= 88 { 3 } else { 1 + i % 2 };
+        vec![bell.next(), bell.next(), city as f64]
+    });
+    let moderation = json!({"analysis": "moderation", "outcome": "V1", "variables": [], "categories": ["V3"],
+        "model": {"focal": "V2", "mediators": [], "moderator": "V3", "serial": false}});
+    assert_eq!(
+        about_one(&run(&two, &r, moderation)),
+        ["one_person_holds V3", "one_person_holds V2|V3"]
+    );
+    let amount = file("y,x,income", 90, |i, bell| {
+        vec![bell.next(), bell.next(), if i == 89 { 50.0 } else { 0.0 }]
+    });
+    let regression = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]});
+    assert_eq!(
+        about_one(&run(&amount, &r, regression)),
+        ["one_person_holds V3"]
+    );
+}
+
+/// Everybody in the small city but one gave the same answer. The other factor moves more without that one, but it is the
+/// city that then has no number.
+#[test]
+fn the_factor_that_one_person_holds_is_the_right_one() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(50, "yes,city,income", 60, |i, bell| {
+        let (_, x, e) = (bell.next(), bell.next(), bell.next());
+        let city = if i >= 55 { 3 } else { 1 + (i + 1) % 2 };
+        vec![f64::from(u8::from(e > 0.0)), city as f64, x.exp()]
+    });
+    let ask = json!({"analysis": "logistic", "outcome": "V1", "event": 1, "variables": ["V2", "V3"], "categories": ["V2"]});
+    assert_eq!(about_one(&run(&data, &r, ask)), ["one_person_holds V2"]);
+}
+
+/// The first factor is a group, so the term that changes its arrow has the group in its name too.
+#[test]
+fn a_changed_arrow_of_a_group_is_named_in_full() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(1, "y,group,m,w", 200, |i, bell| {
+        let (w, a, e) = (bell.next(), bell.next(), bell.next());
+        let second = i % 2 == 0;
+        let wide = if second { 1.2 * w.abs() } else { 0.0 };
+        let m = 0.4 * w + a * (1.0 + wide);
+        vec![0.4 * m + e, f64::from(1 + u8::from(second)), m, w]
+    });
+    let ask = json!({"analysis": "mediation", "outcome": "V1", "variables": [], "categories": ["V2"],
+        "model": {"focal": "V2", "mediators": ["V3"], "moderator": "V4", "moderates": ["first"], "serial": false}});
+    assert_eq!(doubts(&run(&data, &r, ask)), ["uneven_arrow V3|V2|V4"]);
+}
+
+/// The last person is not far out, but the others make their answer all but impossible.
+#[test]
+fn an_answer_that_hardly_comes_up_counts_too() {
+    let Some(r) = rscript() else { return };
+    let step = |at: f64| f64::from(1 + u8::from(at > -0.8) + u8::from(at > 0.8));
+    let with = |start: u32, people: usize, last: [f64; 2], answer: &dyn Fn(f64, f64) -> f64| {
+        file_from(start, "answer,x", people, |i, bell| {
+            let (x, e) = (bell.next(), bell.next());
+            if i + 1 == people {
+                last.to_vec()
+            } else {
+                vec![answer(x, e), x]
+            }
+        })
+    };
+    let logistic =
+        json!({"analysis": "logistic", "outcome": "V1", "event": 1, "variables": ["V2"]});
+    let counts = json!({"analysis": "counts", "outcome": "V1", "variables": ["V2"], "further": {"others": []}});
+    let yes = with(13, 100, [0.0, 2.4], &|x, e| {
+        f64::from(u8::from(3.0 * x + 1.8 * e > 0.0))
+    });
+    let ordered = with(1, 40, [1.0, 2.3], &|x, e| step(3.0 * x + 1.8 * e));
+    let choices = with(1, 100, [1.0, 2.4], &|x, e| step(4.0 * x + 1.8 * e));
+    let times = with(1, 100, [150.0, 2.0], &|x, e| {
+        (3.0 * (0.3 * x + 0.3 * e).exp()).round()
+    });
+    for (name, data, ask) in [
+        ("logistic", yes, logistic),
+        ("ordered", ordered, steps("ordered", 3)),
+        ("unordered", choices, steps("unordered", 3)),
+        ("counts", times, counts),
+    ] {
+        assert_eq!(
+            about_one(&run(&data, &r, ask)),
+            ["one_person_pulls V2"],
+            "{name}"
+        );
+    }
+}
+
+/// Watched twenty times as long, with three times the count that this time explains. Without the time it would be sixty.
+#[test]
+fn a_long_time_makes_a_large_count_likely() {
+    let Some(r) = rscript() else { return };
+    for start in [2, 37] {
+        let data = file_from(start, "times,x,months", 60, |i, bell| {
+            let (x, e) = (bell.next(), bell.next());
+            if i == 59 {
+                return vec![(180.0 * 0.44f64.exp()).round(), 2.2, 20.0];
+            }
+            vec![(3.0 * (0.2 * x + 0.5 * e).exp()).round(), x, 1.0]
+        });
+        let ask = json!({"analysis": "counts", "outcome": "V1", "variables": ["V2"], "further": {"others": ["V3"]}});
+        let said = doubts(&run(&data, &r, ask));
+        assert!(said.is_empty(), "{start}: {said:?}");
+    }
+}
+
+fn two_factors(
+    start: u32,
+    people: usize,
+    last: Option<[f64; 2]>,
+    y: impl Fn(f64, f64) -> f64,
+) -> Dataset {
+    file_from(start, "y,x,z", people, |i, bell| {
+        let (x, z, e) = (bell.next(), bell.next(), bell.next());
+        match last {
+            Some([y, x]) if i + 1 == people => vec![y, x, z],
+            _ => vec![y(x, e), x, z],
+        }
+    })
+}
+
+/// The second look leaves out whoever weighs most. It is only for somebody far out, because without one of them a
+/// test that is just clear often is no longer clear.
+#[test]
+fn a_clear_result_is_not_doubted_where_nobody_is_far_out() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]});
+    for start in [9, 11] {
+        let data = two_factors(start, 150, None, |x, e| 0.4 * x + e * (0.45 * x).exp());
+        let said = doubts(&run(&data, &r, ask.clone()));
+        assert_eq!(said, ["uneven_spread V2"], "{start}");
+    }
+    for start in [11, 12] {
+        let data = two_factors(start, 60, None, |x, e| 0.4 * x + 0.3 * x * x + e);
+        let said = doubts(&run(&data, &r, ask.clone()));
+        assert_eq!(said, ["bent_relation V2"], "{start}");
+    }
+}
+
+/// Just enough people to look, but not without the one who is far out.
+#[test]
+fn a_second_look_needs_enough_people_too() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]});
+    let missing = |data: Dataset| notes(&run(&data, &r, ask.clone()), "not_looked_at");
+    let twenty = two_factors(3, 20, Some([6.0, 3.5]), |x, e| 0.4 * x + e * x.abs());
+    assert_eq!(missing(twenty), ["spread", "bends"]);
+    let more = two_factors(1, 21, Some([16.0, 4.0]), |x, e| 0.4 * x + e);
+    assert_eq!(missing(more), ["bends"]);
+}
+
+/// Among 40 people somebody stands a little apart. That is no reason to call them far out.
+#[test]
+fn a_little_apart_is_not_far_out() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"]});
+    for start in [112, 128] {
+        let data = file_from(start, "y,x,z", 40, |i, bell| {
+            let (x, z, e) = (bell.next(), bell.next(), bell.next());
+            if i == 39 {
+                vec![0.0, 3.2, 0.0]
+            } else {
+                vec![0.6 * x + e, x, z]
+            }
+        });
+        let said = doubts(&run(&data, &r, ask.clone()));
+        assert!(said.is_empty(), "{start}: {said:?}");
+    }
+}
+
+/// A mediation looks for a curve in every arrow, so each has to be clearer. The whole relationship is no arrow: its curve
+/// is that of the arrow to the mediator.
+#[test]
+fn curves_of_a_mediation_are_judged_together() {
+    let Some(r) = rscript() else { return };
+    let with = |start: u32, people: usize, bend: f64, b: f64| {
+        file_from(start, "y,x,m", people, |_, bell| {
+            let (x, a, e) = (bell.next(), bell.next(), bell.next());
+            let m = 0.5 * x + bend * x * x + a;
+            vec![b * m + e, x, m]
+        })
+    };
+    for start in [6, 26] {
+        let said = doubts(&run(&with(start, 60, 0.3, 0.4), &r, mediation()));
+        assert!(said.is_empty(), "{start}: {said:?}");
+    }
+    let result = run(&with(1, 150, 0.6, 2.0), &r, mediation());
+    assert_eq!(notes(&result, "bent_arrow"), ["V3|V2"]);
+}
+
+/// One person can pull a number in one equation and turn it in another. The result says the worse of the two.
+#[test]
+fn the_heaviest_warning_of_a_number_is_the_one_that_is_told() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(20, "y,x,m", 60, |i, bell| {
+        let (x, a, e) = (bell.next(), bell.next(), bell.next());
+        if i == 59 {
+            return vec![6.0, 5.0, 0.0];
+        }
+        let m = 0.6 * x + a;
+        vec![0.8 * m + 0.3 * x + e, x, m]
+    });
+    assert_eq!(
+        about_one(&run(&data, &r, mediation())),
+        ["one_person_turns V1|V2"]
+    );
+}

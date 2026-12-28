@@ -267,7 +267,7 @@ many_answers <- function(data) {
       if (only(i)) return(list(b = now$b * NA, se = now$se, p = now$p))
       others <- again(in_one(f$X[-i, , drop = FALSE]), -i)
       if (!is.null(others)) c(tests(others), chance = chances_unordered(others, f$X[i, , drop = FALSE])[[y[[i]]]])
-    })
+    }, answer = function(i, keep) !is.null(again(in_one(f$X[-i, keep, drop = FALSE]), -i)))
   }
   looked_at(person = person(), bends = warn_about_curves(f$X, function(X, rows) again(in_one(X), rows)$value, if (ordered) 1L else k - 1L))
 }

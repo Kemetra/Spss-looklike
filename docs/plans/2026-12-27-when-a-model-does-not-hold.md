@@ -30,10 +30,12 @@ done. The person decides.
   others, and that matters: its test at .05 or its direction turns (`one_person_turns`), or a clear relationship changes by
   a third of its size, or the number moves by two errors (`one_person_pulls`). With HC3 these are HC3 errors, but never
   smaller than the usual ones, because HC3 errors of two or three people can come out near zero by chance.
-- **One person between the model and no answer** (`one_person_holds`): in a logistic regression, ordered answers, choices
-  and counts, the others can be divided completely by a factor. Then there is no number without this person, wherever they
-  stand.
-- **A group of one person** (`one_person_group`): the number of that group is the answer of that person.
+- **One person between the model and no answer** (`one_person_holds`): leaving out one person is enough to lose a number. In
+  a logistic regression, ordered answers, choices and counts, the others can be divided completely by a factor, wherever
+  this person stands. The factor that is named is one without which the others do have an answer. In every model it can also
+  be an amount that only one person has, or a group of two that gets a line of its own.
+- **A group of one person** (`one_person_group`): the number of that group is the answer of that person. It is said of groups
+  alone, and only when somebody is the only one in theirs.
 - **A curve that looks like an interaction** is now looked for in a mediation with a moderator as well.
 
 A number gets the heaviest of these warnings about one person, and only one. In a mediation the way from the first factor to
@@ -49,11 +51,24 @@ A check can never take a result away: where one stops, the result says that this
 
 Each result says under its tables what was looked for, and that no warning is no proof. It also says what could not be
 looked for in these data, for example with too few people. Analyses without one of these checks say so themselves:
-comparing theories, the map of causes, missing answers, agreement of two people, turning point, importance, relationships
-with something held, prediction, waiting times, people inside places, growth, a changed trend, two or more groupings with
-or without a held number, several results together, groups over time, fairness of a scale, choice experiments, PLS-SEM and
-SEM. The list is `NEVER` in `src/views/modelChecks.ts`. It holds every kind of analysis, so a new one does not compile
-before somebody has sorted it; whoever adds a check takes it out of the list.
+
+- **None of the three**: comparing theories, the map of causes, missing answers, importance, relationships with something
+  held, prediction, people inside places, and a changed trend, which speaks of periods and not of people.
+- **No uneven errors and no one person**: correlation (Pearson), agreement of two people, turning point, growth.
+- **No bent relationship and no one person**: waiting times with factors, PLS-SEM and SEM with arrows, and two or more
+  groupings or several results together when a number is held.
+- **No one person**: comparisons of averages between groups, over time or with a known number, several results, weighted
+  answers, groups over time, fairness of a scale, choice experiments.
+
+Tests on ranks and shares say nothing here, because one far value has no more weight there than any other. Neither do pages
+that describe, count or sort. When HC3 was chosen, uneven errors are allowed for and are not named as missing.
+
+One exception is not said on the page: the analyses of published studies work from printed numbers. There are no people in
+them to look at, and a bent relationship between two columns cannot be seen in a correlation. Those pages leave out each
+study in turn instead.
+
+The list is `NEVER` in `src/views/modelChecks.ts`. It holds every kind of analysis, so a new one does not compile before
+somebody has sorted it; whoever adds a check takes it out of the list.
 
 ## How often the warnings are right
 
@@ -89,8 +104,8 @@ two warnings about small groups come as often as such groups do, and both are fa
 
 | Model | A group of one person | One person between the model and no answer |
 | --- | --- | --- |
-| Regression | .37 / .02 / .00 | no such case |
-| Mediation (three regressions) | .37 / .02 / .00 | no such case |
+| Regression | .37 / .02 / .00 | none in these files |
+| Mediation (three regressions) | .37 / .02 / .00 | none in these files |
 | Logistic | .00 / .00 / .00 | .93 / .56 / .20 |
 | Ordered answers | .22 / .01 / .00 | .35 / .17 / .01 |
 | Choices without an order | .00 / .00 / .00 | 1 / .83 / .31 |
