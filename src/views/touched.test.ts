@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Axis, DataAnalysisRequest, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
+import { checkNow } from "./decisions";
 import type { AnalysisItem } from "./outputs";
 import { hypothesesOn, touchedBy, whatChanged, wouldTouch } from "./touched";
 
@@ -85,6 +86,17 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     // A model belongs to its own result: the next one stands beside it, with its own arrows.
     const other = result("model2", { ...STUDY.model, structure: { ...STUDY.model.structure!, paths: [[1, 0]] } });
     expect(touchedBy([...items, other], () => work())).toEqual([]);
+  });
+
+  it("reaches the check of an axis for each of two people in one row", () => {
+    const joined = { unit: YEARS, role: BRANCH, first: "deputy", second: "manager" };
+    const together = (preparation: Preparation): SavedSession => work({ ...preparation, joined });
+    const check = (id: string, axis: Axis, side: string) => result(id, { analysis: "reliability", variables: axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`) }, together(START));
+    const both = [check("deputy", TRUST, "a"), check("manager", TRUST, "b"), check("mean", TRUST, ""), check("other", SUPPORT, "b")];
+    const now = together(axes({ ...TRUST, items: [T1, T2], reversed: [T2] }));
+    expect(touchedBy(both, () => now).map((t) => t.step.id)).toEqual(["deputy", "manager", "mean"]);
+    expect(checkNow(both[1].made!, now)?.items).toEqual([`${T1}b`, `R${T2.slice(1)}b`]);
+    expect(touchedBy(both, () => together(START))).toEqual([]);
   });
 
   it("reaches no result of other data", () => {

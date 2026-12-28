@@ -55,7 +55,12 @@ function axisNow(before: Axis, then: ReturnType<typeof byName>, now: ReturnType<
 
 const CHECKS: readonly string[] = ["reliability", "steadiness"];
 /** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
-const checked = (axis: Axis) => axis.items.map((k) => (axis.reversed.includes(k) ? `R${k.slice(1)}` : k));
+const checked = (axis: Axis, side = "") => axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`);
+/** With two people in one row, a check asks for the answers of one of them ("V3a"), or for what lies between them. "": for neither. */
+function sideOf(columns: string[], preparation: Preparation = NO_PREPARATION): string {
+  const sides = new Set(preparation.joined ? columns.map((k) => /[abdg]$/.exec(k)?.[0] ?? "") : []);
+  return sides.size === 1 ? [...sides][0] : "";
+}
 
 /**
  * The columns that a check of an axis is about today, when the axis has other items than it was made for; null for every
@@ -63,12 +68,13 @@ const checked = (axis: Axis) => axis.items.map((k) => (axis.reversed.includes(k)
  */
 export function checkNow({ request, work }: Made, now: SavedSession): { axis: Axis; items: string[] } | null {
   if (!CHECKS.includes(request.analysis)) return null;
-  const before = work.preparation?.axes.find((a) => text(sorted(checked(a))) === text(sorted(request.variables)));
+  const side = sideOf(request.variables, work.preparation);
+  const before = work.preparation?.axes.find((a) => text(sorted(checked(a, side))) === text(sorted(request.variables)));
   const [then, today] = [byName(work), byName(now)];
   const axis = before && axisNow(before, then, today);
   if (!axis) return null;
   const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
-  return about(before, then) === about(axis, today) ? null : { axis, items: checked(axis) };
+  return about(before, then) === about(axis, today) ? null : { axis, items: checked(axis, side) };
 }
 
 /**
