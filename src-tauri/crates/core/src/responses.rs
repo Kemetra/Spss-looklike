@@ -159,19 +159,19 @@ pub struct Progress {
     pub groups: Vec<Counted>,
 }
 
-struct Table {
+pub(crate) struct Table {
     file_name: String,
     sha256: String,
-    sheet: Option<String>,
-    sheets: Vec<String>,
-    names: Vec<String>,
+    pub(crate) sheet: Option<String>,
+    pub(crate) sheets: Vec<String>,
+    pub(crate) names: Vec<String>,
     /// Every row is as long as `names`.
-    rows: Vec<Vec<String>>,
-    numbers: Vec<usize>,
+    pub(crate) rows: Vec<Vec<String>>,
+    pub(crate) numbers: Vec<usize>,
 }
 
 /// One spacing for texts that come from different kinds of files.
-fn tidy(text: &str) -> String {
+pub(crate) fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -248,7 +248,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
 }
 
 /// The file of all responses. Writing would lose other sheets, so there must be none.
-fn read_base(path: &Path) -> CoreResult<Table> {
+pub(crate) fn read_base(path: &Path) -> CoreResult<Table> {
     let table = read_table(path, None)?;
     if table.sheets.len() > 1 {
         return Err(CoreError::data("responses_other_sheets", ""));
@@ -465,7 +465,7 @@ impl Table {
             .filter_map(|r| read_written(&r[column]))
             .collect()
     }
-    fn filled(&self, column: usize) -> usize {
+    pub(crate) fn filled(&self, column: usize) -> usize {
         self.rows.iter().filter(|r| !r[column].is_empty()).count()
     }
     /// Columns that say when something was sent, for nearly everyone.
@@ -489,7 +489,7 @@ impl Table {
             .or(clocks.first())
             .copied()
     }
-    fn distinct(&self, column: usize) -> usize {
+    pub(crate) fn distinct(&self, column: usize) -> usize {
         self.rows
             .iter()
             .map(|r| person_text(&r[column]))
@@ -502,7 +502,7 @@ impl Table {
         let filled = self.filled(column);
         filled * 2 >= self.rows.len() && self.distinct(column) * 2 > filled
     }
-    fn email_column(&self) -> Option<usize> {
+    pub(crate) fn email_column(&self) -> Option<usize> {
         (0..self.names.len()).find(|c| {
             let filled = self.filled(*c);
             let mails = |r: &&Vec<String>| r[*c].contains('@') && !r[*c].contains(' ');
@@ -512,7 +512,7 @@ impl Table {
         })
     }
     /// Columns that the form itself fills in.
-    fn of_the_form(&self) -> HashSet<usize> {
+    pub(crate) fn of_the_form(&self) -> HashSet<usize> {
         let ids = ["id", "المعرف", "المعرّف", "response id"];
         let named = |c: &usize| ids.contains(&self.names[*c].to_lowercase().as_str());
         let mut all: HashSet<usize> = self.clocks().into_iter().collect();
@@ -521,7 +521,7 @@ impl Table {
     }
 }
 
-fn person_text(text: &str) -> String {
+pub(crate) fn person_text(text: &str) -> String {
     latin_digits(&tidy(text)).to_lowercase()
 }
 

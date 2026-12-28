@@ -225,3 +225,44 @@
 .rs-select {
   max-width: min(100%, 44ch);
 }
+
+/* Who has answered so far */
+.cv-table {
+  width: auto;
+  max-width: 100%;
+}
+
+.cv-table td {
+  vertical-align: middle;
+}
+
+.cv-name {
+  align-items: center;
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: space-between;
+}
+
+.cv-lines {
+  display: grid;
+  gap: var(--sp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cv-lines li {
+  border-inline-start: 3px solid var(--border-subtle);
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: 9rem 1fr;
+  padding-inline-start: var(--sp-3);
+}
+
+.cv-lines li[data-state="look"] {
+  border-color: var(--state-warn-fg);
+}
+
+.cv-lines li[data-state="fits"] {
+  border-color: var(--accent);
+}

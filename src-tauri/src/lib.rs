@@ -975,6 +975,18 @@ fn responses_progress(
 }
 
 #[tauri::command(async)]
+fn responses_coverage(
+    state: State<'_, AppState>,
+    path: String,
+    frame: thesis_studio_core::coverage::Frame,
+) -> Result<thesis_studio_core::coverage::Coverage, String> {
+    state
+        .service
+        .responses_coverage(&path, &frame)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn preview_responses(state: State<'_, AppState>, addition: Addition) -> Result<Added, String> {
     state
         .service
@@ -1242,6 +1254,7 @@ pub fn run() {
             export_slides,
             compare_versions,
             responses_progress,
+            responses_coverage,
             preview_responses,
             add_responses,
             preview_measurements,

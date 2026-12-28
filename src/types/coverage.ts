@@ -1,0 +1,60 @@
+/** Mirrors `coverage.rs`, and what the person says about the people who were asked. */
+
+export interface Frame {
+  pair: string | null;
+  role: string | null;
+  roles: [string, string];
+  group: string | null;
+  person: string | null;
+}
+
+/** Every code is in exactly one of `whole`, `halves`, `sameRole`, `tooMany` and `unclearRole`. */
+export interface Pairs {
+  codes: number;
+  whole: number;
+  /** Only the first role, only the second, one person whose role is not known. */
+  halves: [number, number, number];
+  sameRole: number;
+  tooMany: number;
+  unclearRole: number;
+  byRole: [number, number];
+  unnamed: number;
+  alike: number;
+  twoPlaces: number;
+}
+
+export interface Coverage {
+  rows: number;
+  onlyCodes: number;
+  pairColumns: string[];
+  roleColumns: string[];
+  groupColumns: string[];
+  refused: ("pair" | "role" | "group")[];
+  roleAnswers: string[];
+  pairs: Pairs | null;
+  groups: { text: string; people: number; pairs: number; whole: number }[];
+}
+
+/** Numbers as the person wrote them. */
+export interface Asked {
+  /** Everybody who could take part. */
+  eligible: string;
+  /** Everybody who got the questionnaire. */
+  asked: string;
+}
+
+export interface AskedOf extends Asked {
+  groups: (Asked & { column: string; name: string })[];
+}
+
+/** People and pairs are kept apart, so that a number never changes its meaning when the other one is looked at. */
+export interface CoverageForm {
+  pair: string;
+  role: string;
+  roles: [string, string];
+  group: string;
+  /** Whole pairs that the study needs. */
+  needed: string;
+  people: AskedOf;
+  pairs: AskedOf;
+}

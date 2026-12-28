@@ -7,6 +7,7 @@ import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { clockText, explainResponsesError, responsesText } from "../i18n/responses";
 import type { Added, Addition, Following, Progress } from "../types/responses";
+import { CoveragePanel } from "./CoveragePanel";
 import { mainNumber } from "./planning";
 import { additionTo, daysLeft, fileOf, formName, lastDays, localDay, paceOf, personOf, personValue, readFollowings, readTarget, withLog } from "./responses";
 import { newId } from "./scales";
@@ -247,6 +248,7 @@ export const ResponsesPanel: React.FC<{ planning: Planning; onAnalyse: (path: st
           )}
         </section>
       )}
+      {now && missing === null && shown && !look && <CoveragePanel key={now.id} following={now} sha256={shown.sha256} onChange={(coverage) => change({ coverage })} />}
       <ConfirmDialog
         open={forgetting && now !== null}
         title={t.forget}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Following } from "../types/responses";
 import { clockText, explainResponsesError, responsesText } from "../i18n/responses";
+import { NO_COVERAGE } from "./coverage";
 import { daysLeft, formName, lastDays, localDay, paceOf, personOf, personValue, readFollowings, readTarget, withLog } from "./responses";
 
 const day = (text: string, count: number) => ({ text, count });
@@ -35,6 +36,10 @@ describe("what is kept about a questionnaire", () => {
     expect(readFollowings(JSON.parse(JSON.stringify({ v: 1, all: [following, { id: 3 }, null] })))).toEqual([following]);
     expect(readFollowings({ all: [{ id: "b", path: "/y/z.xlsx", log: "?" }] })[0]).toMatchObject({ name: "z", person: { type: "auto" }, keep: "first", log: [] });
     expect(readFollowings(null)).toEqual([]);
+    // What is known about the people who were asked comes back too, and is not invented for older work.
+    const coverage = { ...NO_COVERAGE, pair: "كود", people: { eligible: "9", asked: "٧", groups: [{ column: "الفرع", name: "غرب", eligible: "", asked: "3" }] } };
+    expect(readFollowings({ all: [{ ...following, coverage }] })).toEqual([{ ...following, coverage }]);
+    expect("coverage" in readFollowings({ all: [following] })[0]).toBe(false);
   });
   it("does not grow for ever", () => {
     let f = following;
