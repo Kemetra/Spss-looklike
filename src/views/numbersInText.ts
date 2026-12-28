@@ -435,6 +435,8 @@ const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|i
 const RISES_WITH = /^["”»]?\s(?:(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?)\swith|depend(?:s|ed)?\s(?:up)?on)\b.*[.!?]$/;
 /** Before a name in such a sentence: "trust and workload explained part of commitment", "commitment was affected" in Arabic. */
 const EXPLAINS = /(?:\bexplain(?:s|ed)?\s(?:[^\s.,;]+\s){0,2}(?:part|parts|some|much|most|share)\sof|(?<!\p{L})[يت]?تاثرت?|(?<!\p{L})(?:جزءا?|قدرا?|نسبه)\s(?:\p{L}+\s)?من)\s(?:the\s)?["“«]?$/u;
+/** The same before a name that begins with "ب": "the predictors foretold commitment" in Arabic. */
+const FORETELLS = /(?<!\p{L})[يت]?تنبات?\s\S[^.;؛]*\s$/u;
 /** A label that says nothing else than what is acted upon: "Effects on trust:", "Trust (outcome)". */
 const OF_A_LABEL = /(?<!\p{L})(?:(?:direct|total|significant)\s)?(?:effects?|paths?|influences?|impacts?)\s(?:on|to)(?!\p{L})|(?<!\p{L})(?:predictors?|models?|regressions?|results?)\s(?:of|for)(?!\p{L})|(?<!\p{L})(?:for|the|outcome|dependent variable|(?:ال)?(?:اثر|تاثير|اثار)(?: المباشر)?\s(?:في|علي)|نموذج|نتائج|المتغير التابع)(?!\p{L})|[^\p{L}]/gu;
 /** And before that of a column between the two: "an indirect effect through trust". */
@@ -681,13 +683,34 @@ export function idleIn({ read, around }: Said, { mentions }: ReadNames, groups: 
   const still = pointed.filter((m) => !asides.some((a) => inside(m, a)) && !SET_ASIDE.test(read.slice(m.to)) && !RULED_OUT.test(read.slice(0, m.from)));
   return new Set([...idsOf(still), ...(around ?? []).flatMap((text) => [...idsOf(namesOf(text).mentions.filter((m) => m.strength === "full"))])].filter((n) => !busy.has(n)));
 }
+/** What stands before a name, without words such as "the mean" that belong to it. */
+const beforeOf = (text: string, m: Mention) => ` ${text.slice(0, m.from)}`.replace(/\s+/g, " ").replace(LEAD_IN, "");
 /** What a label or a sentence without a number says is acted upon: "Effects on trust", "It predicts trust", "The outcome was trust". */
 export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   const isLabelled = (m: Mention) => {
-    const before = ` ${text.slice(0, m.from)}`.replace(/\s+/g, " ").replace(LEAD_IN, "");
-    return !`${before} ${text.slice(m.to)}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before) || EXPLAINS.test(before) || AS_OUTCOME.test(text.slice(m.to)) || RISES_WITH.test(text.slice(m.to));
+    const before = beforeOf(text, m);
+    return !`${before} ${text.slice(m.to)}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before) || EXPLAINS.test(before) || (text[m.from] === "ب" && FORETELLS.test(before)) || AS_OUTCOME.test(text.slice(m.to)) || RISES_WITH.test(text.slice(m.to));
   };
   return idsOf(mentions.filter(isLabelled));
+}
+/** A sentence that only tells how a predictor did, with "•" for its name: "The coefficient of workload was not significant (B = 0.14)", "workload added little". */
+const TELLS_OF_ONE = new RegExp(
+  "^ (?:(?:and|but|however)[, ] ?)?(?:(?:the |its )?(?:\\p{L}+ )?(?:coefficient|effect|slope|contribution|role|influence|impact) (?:of|for) )?(?:the )?[\"“«]?•[\"”»]? (?:\\([^()]*\\) )?(?:(?:also|again|alone|still) )?(?:" +
+    "(?:was|is|were|are) (?:(?:not|no|never|only|also|still|much|far|less|more|a (?:little|bit)|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ ){0,2}predictor|(?:non-?|in)?significant|(?:weak|strong|small|large|important)(?:er|est)?|negligible)\\b" +
+    "|(?:did|does|do) not\\b(?! (?:differ|change|vary)\\b)" +
+    "|(?:had|has|played|plays|made|makes|added|adds) (?:no|little|nothing|only|hardly|an?|the|[bβ] =)(?! (?:\\p{L}+ )?(?:model|picture|pattern)\\b)" +
+    "|(?:contributed|mattered|hardly|failed|came (?:second|last))\\b)" +
+    "|^ [وف]?(?:اما )?(?:(?:لم|كان|كانت|يكن|تكن|بلغ|بلغت) )*(?:(?:معامل|اثر|تاثير|دور) )?•[,،]? ?(?:ف?(?:لم|كان|كانت) )?(?:(?:يكن|تكن) )?(?:غير )?(?:دال|معنوي|ضعيف|قوي|منبئ|\\(?ب = )" +
+    "|^ [وف]?(?:لم|لا) (?:يكن|تكن|يوجد) • (?:اثر|تاثير|دور)|^ [وف]?(?:لم|لا) (?:يسهم|تسهم|يؤثر|تؤثر) •",
+  "u",
+);
+/** What a sentence before that with the number speaks of. One that only tells how a predictor did names no outcome. */
+export function outcomesIn(text: string, words: ReadNames): Set<string> {
+  const labelled = labelledIn(text, words);
+  if (labelled.size > 0) return labelled;
+  const pointed = words.mentions.filter((m) => m.strength !== "loose");
+  const ids = idsOf(pointed);
+  return ids.size === 1 && TELLS_OF_ONE.test(`${beforeOf(text, pointed[0])}•${text.slice(pointed[0].to)}`) ? new Set() : ids;
 }
 /** "trust, workload, and age": the comma ends no statement. `isSeries`: several numbers follow, so other words may stand before the first name. */
 function isList(gap: string, at: number, length: number, gapAt: number, mentions: Mention[], isSeries: boolean): boolean {
@@ -813,7 +836,7 @@ export function remembered<T>(make: (text: string) => T): (text: string) => T {
 interface Above extends ReadNames {
   /** In the same paragraph. */
   beside: boolean;
-  /** What this sentence names as acted upon, or else the nearest one of the same paragraph that does: "Commitment was predicted by trust and workload." */
+  /** What this sentence speaks of, or the nearest one under the same heading that does more than tell how a predictor did. */
   told: Set<string>;
 }
 const isFull = (m: Mention) => m.strength !== "loose";
@@ -822,11 +845,9 @@ function nearestAbove(sentences: Said[], at: number, { read }: Context): Above |
   let nearest: Above | null = null;
   for (let i = at - 1; i >= 0 && sentences[i].under === sentences[at].under; i--) {
     const found = read(sentences[i].read);
-    const beside = sentences[i].line === sentences[at].line;
-    if (nearest && !beside) break;
     if (found.strange.length === 0 && !found.mentions.some(isFull)) continue;
-    const told = labelledIn(sentences[i].read, found);
-    nearest = { ...(nearest ?? { ...found, beside }), told };
+    const told = outcomesIn(sentences[i].read, found);
+    nearest = { ...(nearest ?? { ...found, beside: sentences[i].line === sentences[at].line }), told };
     if (told.size > 0) break;
   }
   return nearest;

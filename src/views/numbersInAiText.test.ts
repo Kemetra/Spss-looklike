@@ -93,7 +93,7 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "## Trust and workload\n\n- Trust: B = 0.475"],
     ["mediation", "- Workload\n  - Trust: B = 0.475"],
     ["mediation", "Workload score: trust score (B = 0.475)."],
-    ["mediation", "We then turned to commitment. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+    ["mediation", "Trust and workload were tested with commitment as the outcome:\n- Trust (B = 0.182)\n- Workload (B = 0.137)"],
     ["mediation", "Trust goes together with workload (B = 0.475)."],
     ["mediation", "Workload is where the first effect shows: trust had a coefficient of B = 0.475."],
     ["before_after_groups", "Time had an effect, F(1, 58) = 8.26."],
@@ -191,6 +191,10 @@ describe("a number in a text of the assistant", () => {
   it("is not the one that is called B", () => {
     const names = { "Mean ease": "Version A rating", "Mean interaction": "Version B rating", "Mean satisfaction": "Intention to buy" };
     expect(ownersIn("The B for version A rating (0.476) was larger than that for version B rating (0.137).", [itemOf("regression", resultOf("regression", "en", names))], "en")).toEqual(NO_OWNERS);
+  });
+  it("is not that of an ordinary word in the sentence before", () => {
+    const names = { "Mean ease": "Trust", "Mean interaction": "Time", "Mean satisfaction": "Commitment" };
+    expect(ownersIn("The survey took little time. Trust was significant (B = 0.475).", [itemOf("mediation", resultOf("mediation", "en", names))], "en")).toEqual(NO_OWNERS);
   });
   it("does not belong to a name that the sentence rules out", () => {
     expect(readIn("manova", "The strongest effect of study year, F(2, 117) = 5.89, was not on trust, which hardly differed, F(2, 117) = 0.97.")).toEqual(NO_OWNERS);

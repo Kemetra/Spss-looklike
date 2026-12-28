@@ -58,6 +58,10 @@ describe("a number and the variable it is said of", () => {
     expect(read(ids, right).remarks.map((r) => r.state)).toEqual([]);
     expect(read(ids, wrong).remarks).toHaveLength(1);
   });
+  // Named as a limit in the ledger..
+  it("does not notice yet the number of another outcome under a heading, behind a sentence about another predictor", () => {
+    expect(read("mediation", "## Predictors of commitment // Workload was not significant (B = 0.137). Trust was significant (B = 0.182).")).toMatchObject({ fits: 2, states: [] });
+  });
   it.each(NOT_AIMED)("takes no other name for that, in %s: %s", (ids, text) => {
     expect(read(ids, text).remarks.map((r) => r.state)).toEqual([]);
   });

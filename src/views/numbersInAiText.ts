@@ -1,6 +1,6 @@
 import { reasonOf } from "../i18n/thesisWording";
 import { equationsIn, isNumber, QUOTED, type Equation } from "./equations";
-import { ASSUMPTION, checkNumbers, DENIED, groupsIn, idleIn, KINDS, labelledIn, lists, namesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
+import { ASSUMPTION, checkNumbers, DENIED, groupsIn, idleIn, KINDS, labelledIn, lists, namesIn, outcomesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
 import { kindOf, placesOf, type Place } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
 import { isCited, readSentences, type Said } from "./thesisSentences";
@@ -269,7 +269,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
     // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
     const beforeIt = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))];
-    const led = [...beforeIt.map((s) => s.labelled), ...beforeIt.map((s) => (MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said)) ? new Set<string>() : s.ids))];
+    const led = beforeIt.map((s) => (s.labelled.size === 0 && (MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said))) ? new Set<string>() : outcomesIn(s.read, s.words)));
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked
