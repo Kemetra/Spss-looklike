@@ -433,6 +433,53 @@ fn the_samples_can_find_what_the_whole_file_found() {
     on_the_same_side(&result);
 }
 
+/// In this file even the sides of the loadings lead to another solution than that of the whole file. Samples that begin
+/// there put the last arrow, of -.50, below its whole interval. So they begin as the whole file did.
+#[test]
+fn the_samples_can_begin_as_the_whole_file_did() {
+    let people = [
+        "4,1,3,4,3,3,2,4,2,2,4",
+        "2,3,4,4,4,5,5,3,1,2,3",
+        "5,4,4,1,4,5,1,3,4,4,3",
+        "3,1,4,3,3,5,3,3,3,2,4",
+        "2,3,4,4,3,4,3,3,3,4,2",
+        "4,4,3,3,4,4,2,2,3,2,5",
+        "4,3,2,4,3,2,3,3,4,5,5",
+        "2,5,4,1,4,4,3,3,2,3,5",
+        "4,1,3,3,3,4,2,4,3,1,3",
+        "3,3,2,5,2,3,3,3,5,3,4",
+        "2,1,3,4,3,2,3,2,2,3,3",
+        "5,4,3,2,4,3,4,2,3,4,2",
+        "2,5,3,2,2,1,3,1,5,4,3",
+        "3,1,4,3,1,2,2,4,3,5,1",
+        "3,3,4,3,1,1,2,3,4,4,1",
+        "2,5,2,3,1,2,2,3,3,3,3",
+        "4,3,2,3,4,3,3,4,3,1,3",
+        "4,2,4,2,4,3,2,3,4,4,4",
+        "5,4,1,5,1,3,2,4,1,4,5",
+        "3,2,5,5,4,2,4,1,2,3,4",
+    ];
+    let text = format!("a,b,c,d,e,f,g,h,i,j,k\n{}\n", people.join("\n"));
+    let data = load_built_in_csv("data.csv", text.as_bytes()).unwrap();
+    let Some(result) = run(&data, |r| {
+        r["structure"] = json!({
+            "constructs": [
+                {"name": "A", "items": ["V1", "V2", "V3"]},
+                {"name": "B", "items": ["V4"], "formative": true},
+                {"name": "C", "items": ["V5", "V6", "V7", "V8"], "formative": true},
+                {"name": "D", "items": ["V9", "V10", "V11"]},
+            ],
+            "paths": [[0, 1], [1, 2], [2, 3]],
+        });
+        r["details"] = json!({"factorScheme": true});
+    }) else {
+        return;
+    };
+    let arrow = of_arrow(&result, "L3|L4");
+    assert!((arrow[0] + 0.5).abs() < 0.01, "{arrow:?}");
+    on_the_same_side(&result);
+}
+
 /// Whether a question asks for ease or for trouble is no property of the people. So with some items asked the other way
 /// round every error stays the same, in both kinds of axis, in both steps and in each group.
 #[test]
