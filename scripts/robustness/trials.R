@@ -541,7 +541,7 @@ if (asked[[1L]] == "page") {
 # Many cases make two sets of people for a file, without the effect and with it. A person has one, so each counts alone;
 # `warned` in a run holds what was said of either.
 if (asked[[1L]] == "warns") {
-  # No warning of the list needs the many samples of an interval.
+  # Of the list only `no_intervals` comes from the samples, and it is rare. So a few are enough.
   boot_samples <- function(...) 20L
   rows <- parallel::mclapply(chosen(2L), function(name) {
     said <- unlist(lapply(seq_len(200L), function(file) {

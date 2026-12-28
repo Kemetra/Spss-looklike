@@ -51,9 +51,9 @@ What a reader should take from this:
 
 - **Where the spread is uneven, Welch, HC3 and the percentile bootstrap keep their word.** Welch's test and Games-Howell hold with very unequal groups and spreads. HC3 holds in the regression and in the moderation. The percentile interval of a mediation gives no more false alarms than it should with few people, leaning or uneven errors, and sometimes too few. Welch and Games-Howell fail with about ten people who lean, against many. None of these helps against a cause that was left out, people inside places, a curve, or a scale that ends too soon.
 - **What takes the spread to be even fails when it is not**, with up to 29 false alarms in 100: the usual errors of a regression, a moderation and the direct effect of a mediation, the row for equal variances, the usual analysis of variance, and also the rank tests, which many people take for safe.
-- **PLS sees arrows that are not there, and makes the true ones too small.** Where the drawing is right and nobody shares a place, an arrow that is not there was called significant in 8 to 14 of 100 files. The 8 stands for good items and 150 people, where chance still leaves it open whether that is too many. With weak items nearly half of these come from a rule of the app that can be repaired, see below. True arrows came out 21% too small with good items and 42% with weak ones.
+- **PLS sees arrows that are not there, and makes the true ones too small.** Where the drawing is right and nobody shares a place, an arrow that is not there was called significant in 8 to 14 of 100 files. The 8 stands for good items and 150 people, where the runs leave it open whether that is too many; 1,000 other files (.094) say that it is. With weak items nearly half of these come from a rule of the app that can be repaired, see below. True arrows came out 21% too small with good items and 42% with weak ones.
 - **The covariance model mostly gives right intervals for its arrows** when the model is right and nobody shares a place, **but its fit says less than it seems to.** Its chi-square calls a right model wrong in about 14 of 100 files with 60 people or with leaning answers, and in about 8 with 150 people and good items. The guides of fit let a wrong model pass in 86 to 97 of 100 files.
-- **People inside places who are counted as separate people** give 13 to 34 false alarms in 100 for a factor or an axis that goes with the place. The app can warn of it only when the person says so, or when a code of the places repeats in the file.
+- **People inside places who are counted as separate people** give 13 to 34 false alarms in 100 for a factor or an axis that goes with the place. The app warns of it when the person says so. Without that answer it says nothing about classes, schools or branches; by itself it notices only pairs, a manager with employees, and small units of equal size.
 - **No test finds what is not in the file.** A cause that was left out gave a false answer in 46 to 78 of 100 files, and nothing in the numbers shows it.
 
 ### How to read the tables
@@ -62,17 +62,19 @@ A share such as .052 is the count itself: 5.2 in 100 files. **Bold** lies outsid
 
 | Name in the tables | What it counts |
 |---|---|
-| `false_welch`, `false_equal`, `false_ranks`, `false_anova` | False alarms of Welch's test, of the t test for equal spreads, of the tests by ranks, and of the usual analysis of variance |
+| `false_welch`, `false_equal`, `false_ranks`, `false_anova` | False alarms of Welch's test, of the t test that takes the spreads to be equal, of the tests by ranks, and of the usual analysis of variance |
 | `false_tukey`, `false_games` | False alarms when each pair of groups is compared, by Tukey and by Games-Howell. Like Welch's test, Games-Howell allows for unequal spreads |
 | `held_gap`, `held_d` | The interval of the difference between two averages, and that of Cohen's d |
+| `false_pearson`, `held_pearson`, `off_pearson`, `held_ranks` | The usual correlation (Pearson): its false alarms, its interval, and how far it is from the truth. `held_ranks` is the interval of the correlation by ranks (Spearman), and `false_ranks` there its false alarms |
 | `..._usual`, `..._hc3` | The same model with the usual errors, and with robust errors (HC3), which allow for uneven spread |
-| `false_indirect`, `false_corrected`, `false_direct` | False alarms of the way through the middle, by the percentile interval that the app uses, and by the bias-corrected one that a person can choose; and of the direct way |
+| `false_indirect`, `false_corrected`, `false_direct` | False alarms of the way through the middle, by the percentile interval that the app uses, and by the bias-corrected one that a person can choose; and of the direct way. `held_indirect` and `held_corrected` are these two intervals where the way through the middle is there |
 | `held_arrow`, `held_aim` | PLS and the covariance model: the interval holds the true arrow between the axes. `aim` is what PLS itself finds with very many people, which is less than the true arrow |
 | `held_through`, `held_aim_through` | The same for the way over two arrows |
 | `false_arrow`, `false_arrow_p` | An arrow that is not there. In the covariance model the page goes by the interval; `_p` goes by P |
 | `false_test`, `blamed_fit`, `noticed_test`, `noticed_fit` | The chi-square test, and the guides of fit (CFI, TLI, RMSEA, SRMR): a right model is called wrong, and a wrong model is noticed |
 | `false_wald`, `held_odds`, `off_b` | The logistic regression: its test, the interval of its odds ratio, and its slope |
 | `false_place`, `held_place`, `false_person` | A factor that belongs to the place, and one that belongs to each person |
+| `held_alpha` | The interval of Cronbach's alpha |
 | `off_...` | How far the estimate is from the truth, in percent of it. `off_second` is the arrow from C to D |
 
 "The app warns" is newer than the runs: it was counted with the app of 28 December (460573b), in 200 files of each case (`trials.R warns`, `warnings.csv`), so chance moves a share by up to 7 in 100. The names are those of the notes in the R scripts, and the number is how many of 100 sets of people get the note. Many cases make two sets for each file, one with the effect and one without it, and both count. Notes that fewer than 5 in 100 get are left out. The page may say more than these notes; that is written further below.
@@ -261,7 +263,7 @@ Monte Carlo error at most .007.
 
 15 lines that we expected to fail are right:
 
-- **Few people** do less harm than we thought to the percentile interval of a mediation with 20 people, to the corrected one with 30, to the intervals of PLS with 30 and 60, and to places when there are only six. With 5 who said yes the test of the logistic regression stays right, and with 12 its slope does. PLS holds the true arrow there for a poor reason: with few people its intervals are wide.
+- **Few people** do less harm than we thought to the percentile interval of a mediation with 20 people, to the corrected one with 30 (and with 20 it gives no false alarms too many), to the intervals of PLS with 30 and 60, and to places when there are only six. With 5 who said yes the test of the logistic regression stays right, and with 12 its slope does. PLS holds the true arrow there for a poor reason: with few people its intervals are wide.
 - `regression29`, a cause that is not in the model: the slope of the other factor stays right (three lines). The review of the limits had said this too.
 - With leaning answers the guides of fit hardly blame a right model (.029).
 
@@ -301,7 +303,7 @@ PLS chooses the weights of the items so that the axes go together well. Where th
 | So that the loadings of the axis add up to more than zero | .087 | .076 | .074 | .981 | .706 | .648 |
 | Left as it comes | .087 | .080 | .088 | .981 | .715 | .705 |
 
-The Monte Carlo error is about .009 for the false alarms and up to .015 for the true arrow. The interval of the true arrow holds what PLS aims at equally often in all three (.95, .95 and .91). With weak items the second way takes nearly half of the false alarms away. The price is that it finds a true arrow of weak items in fewer files. `reference_pls.R`, the second source, uses the rule of the app, so the comparison of the two could not show this.
+The Monte Carlo error is about .009 for the false alarms and up to .015 for the true arrow. A reviewer's own program, which uses nothing of the app, found .088, .094 and .150 for the rule of the app and .080, .075 and .076 for the sum of the loadings, in 20,000 files each (error .002). The interval of the true arrow holds what PLS aims at equally often in all three (.95, .95 and .91). With weak items the second way takes nearly half of the false alarms away. The price is that it finds a true arrow of weak items in fewer files. `reference_pls.R`, the second source, uses the rule of the app, so the comparison of the two could not show this.
 
 ## What each failure becomes
 
@@ -320,7 +322,7 @@ The Monte Carlo error is about .009 for the false alarms and up to .015 for the 
 
 | # | What fails | Counted | What the page said on 28 December | What would help the reader |
 |---|---|---|---|---|
-| 1 | PLS: an arrow that is not there | False .083 with good items and 150 people (open), .089 with 60 people, .103 with 30, .104 with leaning answers, .141 with weak items; with gaps .095, with gaps filled .113, and .095 where another arrow is missing. With weak items the interval also holds what PLS aims at too rarely (.908, over two arrows .886) | P, and nothing about it. With 60 people or fewer it warns of few people | First the repair above. Then, where it is still needed: an arrow with P near .05 is uncertain here; compare it with the covariance model or with mean scores |
+| 1 | PLS: an arrow that is not there | False .083 with good items and 150 people (open in the runs, .094 in 1,000 other files), .089 with 60 people, .103 with 30, .104 with leaning answers, .141 with weak items; with gaps .095, with gaps filled .113, and .095 where another arrow is missing. With weak items the interval also holds what PLS aims at too rarely (.908, over two arrows .886) | P, and nothing about it. With 60 people or fewer it warns of few people | First the repair above. Then, where it is still needed: an arrow with P near .05 is uncertain here; compare it with the covariance model or with mean scores |
 | 2 | PLS: true arrows come out too small | -21% with good items, -42% with weak ones; the interval holds the true arrow in .833 and .537 | Nothing | One sentence: the errors of the items make every arrow smaller than it is between the axes themselves |
 | 3 | Rank tests with very unequal groups and spreads | False .142 for two groups and .107 for three; .004 the other way round | That one group "tends to be higher" | The test also reacts to a difference in spread |
 | 4 | Cohen's d with very unequal groups | The interval holds .730 where the few spread more widely, .999 the other way round, and .833 for incomes | That d is divided by the pooled standard deviation | The interval takes the spreads to be equal |
@@ -340,7 +342,7 @@ The Monte Carlo error is about .009 for the false alarms and up to .015 for the 
 | An arrow that is not in the covariance model | The arrow beside it comes out +37%, and the way over two arrows is held in .822 | The arrows are the person's assumption, as the page says. Row 10 above asks for more |
 | The result comes before the middle | False .401 | The numbers do not know the order. The page says that the order is an assumption |
 | A scale with alpha .70 | -19% in a regression, -32% in a mediation (false .084 for the direct effect), -27% for an interaction | Known only where the axis was made in the app. A sentence there would be a useful addition |
-| People inside places, counted as separate | False .310 in a regression, .343 in a mediation, .278 in a logistic regression, .160 in PLS and .130 in the covariance model; alpha is held in .875 | The app asks how the answers were collected, and warns when the person says "places" or when a code repeats in the file |
+| People inside places, counted as separate | False .310 in a regression, .343 in a mediation, .278 in a logistic regression, .160 in PLS and .130 in the covariance model; alpha is held in .875, and chi-square calls a right model wrong in .091 | The app asks how the answers were collected, and warns when the person says "places". Without that answer it says nothing about places such as classes or schools |
 | People with a low value left a column empty | -11% in a correlation (held .897), -22% in a regression, -23% in a mediation | The page says how many were left out, and asks to check whether they differ. With more than two columns the page of correlations gives only the number of people of each pair; the same sentence would help there |
 | Gaps filled with the mean | -16% in a regression | The page says so, and names a better way |
 | Uneven errors in a regression or a moderation | False .127 and .236, .210 and .248 | The page warns in 68, 74, 66 and 70 of 100 and offers HC3, which is right (.060, .057, .067, .062). With 20 people (false .114) it sees the spread in 6 of 100, but warns of few people in all |
