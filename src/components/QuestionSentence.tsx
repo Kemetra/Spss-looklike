@@ -17,6 +17,8 @@ export interface Place {
   label: string;
   options: DataColumn[];
   value: string[];
+  /** The columns of the question before, offered while nothing is chosen. */
+  before?: string[];
   onChange: (keys: string[]) => void;
 }
 
@@ -92,13 +94,13 @@ const OneColumn: React.FC<{ place: Place; onDone: () => void }> = ({ place: { la
 };
 
 /** Several columns, ticked in the list that the form has too. */
-const ManyColumns: React.FC<{ place: Place; onDone: () => void }> = ({ place: { options, value, onChange }, onDone }) => {
+const ManyColumns: React.FC<{ place: Place; onDone: () => void }> = ({ place: { options, value, before, onChange }, onDone }) => {
   const { tx } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => box.current?.querySelector<HTMLElement>("input")?.focus(), []);
   return (
     <div ref={box} className="qs-many">
-      <ColumnList columns={options} chosen={value} onToggle={(key) => onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key])} onChosen={onChange} places={{ chosen: options }} onDrop={() => {}} />
+      <ColumnList columns={options} chosen={value} before={before} onToggle={(key) => onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key])} onChosen={onChange} places={{ chosen: options }} onDrop={() => {}} />
       <button type="button" className="btn btn-sm" onClick={onDone}>
         {tx("Done", "تم")}
       </button>

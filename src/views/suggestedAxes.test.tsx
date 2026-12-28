@@ -1,0 +1,57 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { I18nProvider } from "../i18n";
+import type { DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { NO_PREPARATION } from "./analysisChoices";
+import { PreparePanel } from "./PreparePanel";
+
+const columns = ["Support", "Trust"].flatMap((a, i) => [1, 2, 3].map((n) => ({
+  key: `V${i * 3 + n}`, name: `${a} ${n}`, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 5, strayText: [], categorical: false, labelled: false, suspectCodes: [],
+  answers: [1, 2, 3, 4, 5].map((value) => ({ value, text: `${value}`, count: 8 })), origin: null,
+}))) as unknown as DataColumn[];
+const file = (token: string) => ({ token, sha256: "s", fileName: "f.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 40, preview: [], columns }) as unknown as DatasetSummary;
+let now: Preparation;
+const prepareWith = vi.fn(async (change: (p: Preparation) => Partial<Preparation>) => {
+  now = { ...now, ...change(now) };
+  return null;
+});
+const page = (token: string) => (
+  <I18nProvider initialLocale="en">
+    <PreparePanel session={{ data: file(token), preparation: now, prepareWith, busy: null, change: () => {}, setTab: () => {} } as unknown as Parameters<typeof PreparePanel>[0]["session"]} planning={{ library: null } as unknown as Parameters<typeof PreparePanel>[0]["planning"]} />
+  </I18nProvider>
+);
+const all = () => screen.getByRole("button", { name: "Make both axes" });
+const fine = { notes: [] } as unknown as DataAnalysisResult;
+
+beforeEach(() => {
+  now = NO_PREPARATION;
+  prepareWith.mockClear();
+});
+afterEach(() => vi.restoreAllMocks());
+
+it("makes the axes that are clear, says so, and names the one that is not", async () => {
+  vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r) => (JSON.stringify(r).includes("V4") ? ({ notes: [{ code: "reversed_item", detail: { key: "V6", names: [] } }] } as unknown as DataAnalysisResult) : fine));
+  const { rerender } = render(page("one"));
+  await act(async () => void fireEvent.click(all()));
+  rerender(page("two"));
+  expect(now.axes.map((a) => a.name)).toEqual(["Support"]);
+  expect(screen.getByText(/1 axis was made\..*Look at these yourself.*Trust/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Review “Trust”/ })).toBeEnabled();
+});
+
+it("makes nothing of columns that changed meanwhile, and lets the person press again", async () => {
+  let finish = (_: DataAnalysisResult) => {};
+  const run = vi.spyOn(api, "runDataAnalysis").mockImplementation(() => new Promise((r) => (finish = r)));
+  const { rerender } = render(page("one"));
+  await act(async () => void fireEvent.click(all()));
+  expect(all()).toBeDisabled();
+  rerender(page("two"));
+  run.mockResolvedValue(fine);
+  await act(async () => finish(fine));
+  expect(prepareWith).not.toHaveBeenCalled();
+  expect(screen.getByText(/The data changed while the app was looking/)).toBeTruthy();
+  expect(all()).toBeEnabled();
+  await act(async () => void fireEvent.click(all()));
+  expect(now.axes.map((a) => a.name)).toEqual(["Support", "Trust"]);
+});
