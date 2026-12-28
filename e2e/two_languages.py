@@ -22,7 +22,10 @@ BRIDGE, UI = 14671, 14672
 WINDOW = """([url]) => { let next = 1; const heard = {}, calls = {};
   window.pick = {}; window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   window.tell = (event) => (heard[event] ?? []).forEach((id) => calls[id]({ event, id, payload: null }));
-  window.dropped = (type, paths) => (heard['tauri://drag-' + type] ?? []).forEach((id) => calls[id]({ event: type, id, payload: { paths, position: { x: 5, y: 5 } } }));
+  // The page listens a moment after it is seen, later still on a busy computer. A person is rarely faster than that; a script is, and its file would be lost.
+  // React's double start makes two listeners for a moment, and the file would come twice: so it waits for one.
+  const listens = async (event) => { for (let n = 0, calm = 0; n < 200 && calm < 2; n++) { calm = heard[event]?.length === 1 ? calm + 1 : 0; await new Promise((go) => setTimeout(go, 50)); } if (heard[event]?.length !== 1) throw new Error(`${heard[event]?.length ?? 0} listeners for ${event}`); return heard[event]; };
+  window.dropped = async (type, paths) => (await listens('tauri://drag-' + type)).forEach((id) => calls[id]({ event: type, id, payload: { paths, position: { x: 5, y: 5 } } }));
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
     transformCallback: (f) => { calls[next] = f; return next++; },
     invoke: async (command, args) => {
