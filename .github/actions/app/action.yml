@@ -6,9 +6,7 @@ runs:
   steps:
     - name: Install R
       shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends r-base-core
+      run: .github/scripts/apt.sh --no-install-recommends r-base-core
 
     - uses: actions/setup-python@v5
       with:
