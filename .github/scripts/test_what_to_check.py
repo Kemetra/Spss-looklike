@@ -43,6 +43,9 @@ class Examples(unittest.TestCase):
         for file in ["scripts/compare_with_r/compare.py", "scripts/compare_with_r/expected.json", ".github/scripts/reference_r.sh"]:
             self.assertIn("numbers", choose([file]), file)
 
+    def test_what_installs_on_linux_is_tried_by_every_check_on_linux_that_uses_it(self):
+        self.assertEqual(choose([".github/scripts/apt.sh"]), {"rust", "numbers", "browser"})
+
     def test_a_browser_script_that_changes_runs_itself(self):
         files = ["e2e/viva.py", "e2e/shell.py", "e2e/gone.py", "docs/TRY-IT-YOURSELF.md", "e2e/windows/make_excel.py"]
         self.assertEqual(scripts(files), ["try_it_yourself", "viva"])

@@ -9,6 +9,7 @@ on:
       - ".github/workflows/browser-nightly.yml"
       - ".github/actions/**"
       - ".github/requirements.txt"
+      - ".github/scripts/apt.sh"
       - "e2e/run_all.py"
 
 permissions:

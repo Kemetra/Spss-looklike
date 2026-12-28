@@ -11,7 +11,8 @@ quick() { sudo timeout --kill-after=10 "$1" apt-get "${@:2}"; }
 another_site() {
   # GitHub's machines ask a copy near them first (in Azure or EC2), and the site of Ubuntu itself second.
   echo "::warning::The nearest copy of Ubuntu is slow or gives errors; taking the site of Ubuntu itself"
-  sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
+  # Another computer has no such list, and simply tries once more.
+  [[ ! -f /etc/apt/apt-mirrors.txt ]] || sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
 }
 
 fetch() {
