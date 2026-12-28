@@ -37,7 +37,8 @@ a pull request of their own:
    search begins elsewhere now. So the starting values, the rounds in the full output and the last digits of the results can differ, and with
    few people or weak parts the limits from the samples. That is `ENGINE` 12, and only a saved model with such an axis is called older.
 3. A hypothesis that rested only on a table from several results lost the sentence that its analyses were not in the plan. Now each
-   result behind the table says it, as long as it is still in the list (`chapterPlan.test.ts`).
+   result behind the table says it, as long as it is still in the list (`chapterPlan.test.ts`). The first repair still called the whole table planned when one of its sources
+   was gone; the closing review found that, and now nothing is called planned unless every source is known.
 4. A damaged template could blank the page (`template.test.ts`).
 5. So could a saved result that was damaged in one place (`joinedTable.test.ts`).
 6. No file of the version before #186 was kept for the test of older files. Now there is one (`olderFiles.test.ts`).
