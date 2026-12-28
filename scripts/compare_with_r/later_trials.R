@@ -11,7 +11,7 @@ files <- if (length(args) > 1L) as.integer(args[[2L]]) else 600L
 kinds <- if (length(args) > 2L) strsplit(args[[3L]], ",")[[1L]] else c("choices", "preferences", "trend", "studies", "others")
 
 # Everything that a file of the app defines by itself, without what it runs.
-for (f in c("analyze_data", "models", "tests", "choices", "preferences", "trend_change", "sem", "joint_model", "profiles")) for (e in parse(file.path(bridge, paste0(f, ".R")), keep.source = FALSE)) {
+for (f in c("analyze_data", "models", "tests", "choices", "preferences", "trend_change", "sem", "joint_model", "share", "profiles")) for (e in parse(file.path(bridge, paste0(f, ".R")), keep.source = FALSE)) {
   if (!is.call(e) || !identical(e[[1L]], as.name("<-")) || !is.name(e[[2L]])) next
   if (grepl("^[A-Z_]+$", as.character(e[[2L]])) || (is.call(e[[3L]]) && identical(e[[3L]][[1L]], as.name("function")))) try(eval(e), silent = TRUE)
 }

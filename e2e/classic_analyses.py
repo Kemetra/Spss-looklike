@@ -118,11 +118,17 @@ def main():
             count.fill("3")
             expect(result).to_contain_text("3")
 
-            # 4. One person makes the relationship, and the check-up under the regression says so.
+            # 4. One person makes the relationship. The result says so, and the check-up under the regression shows who it is.
             kind("العلاقة بين عدة عوامل ونتيجة (الانحدار)")
             page.locator("#da-outcome").select_option("V8")
             pick("القلق")
             run("4-regression", "القلق")
+            shell.answer(page)
+            expect(result).to_contain_text("شخص واحد وحده يحسم الإجابة عن: القلق")
+            expect(result).to_contain_text("ابدأ بالتنبيه المكتوب تحت «انتبه».")
+            result.screenshot(path=SHOTS / "4-warning.png")
+            shell.tables(page)
+            expect(result).to_contain_text("وعدم وجود تنبيه لا يثبت أن النموذج يناسب البيانات")
             shell.about(page, "هل نثق فيه؟")
             panel = page.get_by_role("region", name="هل يمكن الثقة في هذا الانحدار؟")
             panel.get_by_role("button", name="اكشف عليه").click()

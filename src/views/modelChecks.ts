@@ -1,0 +1,222 @@
+import type { AnalysisKind, DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
+
+/** What a model takes for granted, what the app looked for, and what it says when the data do not keep to it.
+    The limits are in `warn_about_*` of analyze_data.R; how often they are right is counted by scripts/compare_with_r/cautions.R. */
+
+type Pair = readonly [en: string, ar: string];
+
+/** Notes that say that a model does not hold for these data. Nothing is repaired: the person decides. */
+export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction"];
+
+const LOOKS = {
+  spread: ["errors that are larger for some people than for others (Koenker's test, beside HC3 errors)", "أخطاء أكبر عند بعض الأشخاص من غيرهم (اختبار Koenker مع أخطاء HC3)"],
+  bends: ["bent relationships (a square of each factor added to the model)", "علاقات منحنية (بإضافة مربع كل عامل إلى النموذج)"],
+  person: ["one person who decides a number alone (the model again without whoever weighs most)", "شخص واحد يحسم رقمًا وحده (بإعادة النموذج من دون صاحب أكبر وزن)"],
+} satisfies Record<string, Pair>;
+type Look = keyof typeof LOOKS;
+/** The same where the rows are months or years and not people. */
+const OF_PERIODS: Record<Look, Pair> = {
+  spread: ["errors that are larger in some periods than in others", "أخطاء أكبر في بعض الفترات من غيرها"],
+  bends: ["bent lines before or after the change", "خطوط منحنية قبل التغير أو بعده"],
+  person: ["one period that decides a number alone", "فترة واحدة تحسم رقمًا وحدها"],
+};
+const ALL = Object.keys(LOOKS) as Look[];
+
+/** What the app does not look for in each kind of analysis. Saying nothing would look as if the model had passed.
+    A new kind has to be sorted here, or the types fail. */
+const NEVER: Record<AnalysisKind, readonly Look[]> = {
+  // Looked for in R, whose notes say what was done.
+  regression: [],
+  blocks: [],
+  ask: [],
+  mediation: [],
+  moderation: [],
+  logistic: [],
+  many_answers: [],
+  counts: [],
+  // Models without some of the checks. Errors that come from drawn samples or from the people need no even spread.
+  theories: ALL,
+  cause_map: ALL,
+  missing_answers: ALL,
+  importance: ALL,
+  partial: ALL,
+  nested: ALL,
+  prediction: ALL,
+  trend_change: ALL,
+  agreement: ["spread", "person"],
+  turning: ["spread", "person"],
+  // It has a test of its own for the line over time.
+  growth: ["spread", "person"],
+  waiting: ["bends", "person"],
+  pls: ["bends", "person"],
+  sem: ["bends", "person"],
+  // Levene's or Box's test stands in their tables. A curve needs a number that is held.
+  factorial: ["bends", "person"],
+  manova: ["bends", "person"],
+  mixed_design: ["person"],
+  fairness: ["person"],
+  choices: ["person"],
+  // Comparisons and correlations of amounts: a curve between two columns is looked for, and Levene's test is there.
+  correlation: ["spread", "person"],
+  compare_groups: ["person"],
+  repeated: ["person"],
+  outcomes: ["person"],
+  weighted: ["person"],
+  known_number: ["person"],
+  // These describe, count, sort or find axes. Some of their results have more behind them: `never` looks at the tables.
+  descriptives: [],
+  reliability: [],
+  item_table: [],
+  method_bias: [],
+  association: [],
+  profiles: [],
+  readers: [],
+  answer_signs: [],
+  find_factors: [],
+  raters: [],
+  steadiness: [],
+  many_choices: [],
+  test_items: [],
+  preferences: [],
+  answer_map: [],
+  clusters: [],
+  must_have: [],
+  recipes: [],
+  // Numbers of published studies show no person. The page leaves out each study in turn.
+  published: [],
+  // Pages of checks themselves.
+  checkup: [],
+  shake: [],
+};
+
+/** Tests on ranks and shares: one far value has no more weight there than any other. */
+const BY_RANKS = ["group_ranks", "repeated_medians", "known_share"];
+/** The agreement of amounts has a test that one person far out can decide, and that takes an even spread for granted. */
+const OF_AMOUNTS = ["icc", "twice_icc"];
+
+const never = (result: DataAnalysisResult): readonly Look[] => {
+  const has = (...ids: string[]) => result.tables.some((t) => ids.includes(t.id));
+  // Correlations of several results at once and between axes, which look for no curve as the analysis of correlations does.
+  const looks = has("outcome_relations", "axis_bias") ? ALL
+    : has(...OF_AMOUNTS) ? (["spread", "person"] as const)
+    // Averages of another column in each profile.
+    : has("profile_others") ? (["person"] as const)
+    : NEVER[result.analysis];
+  // Curves of waiting alone have no factor.
+  if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS)) return [];
+  if ((result.analysis === "correlation" || result.analysis === "partial") && result.method !== "pearson") return looks.filter((l) => l === "bends");
+  // Axes without arrows, and groups without a number that is held, have no relationship that could bend.
+  const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.analysis === "sem" && result.structure?.paths.length === 0;
+  return looks.filter((l) => !(straight && l === "bends") && !(result.robust && l === "spread"));
+};
+
+/** Which checks were made, which could not be, and which do not exist. A result of an older version says nothing. */
+export function modelChecks(result: DataAnalysisResult): Pair[] {
+  const noted = (code: string) => ALL.filter((l) => result.notes.some((n) => n.code === code && n.detail.key === l));
+  const en = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][0]).join("; ");
+  const ar = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][1]).join("؛ ");
+  const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
+  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result)];
+  return [
+    ...(looked.length > 0 ? [[
+      `Looked for in this model, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that the model suits the data.`,
+      `تم البحث في هذا النموذج عما قد يجعل نتيجته مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن النموذج يناسب البيانات.`,
+    ] as const] : []),
+    ...(could.length > 0 ? [[
+      `Could not be looked for in these data: ${en(could)}. So the result says nothing about it.`,
+      `تعذر البحث في هذه البيانات عن: ${ar(could)}. لذلك لا تقول النتيجة شيئًا عن ذلك.`,
+    ] as const] : []),
+    ...(not.length > 0 ? [[
+      `This analysis has no check for: ${not.map((l) => words[l][0].replace(/ \(.*/, "")).join("; ")}. Look at drawings of your data before you rely on the result.`,
+      `لا يوجد في هذا التحليل فحص لما يلي: ${not.map((l) => words[l][1].replace(/ \(.*/, "")).join("؛ ")}. انظر إلى رسوم بياناتك قبل الاعتماد على النتيجة.`,
+    ] as const] : []),
+  ];
+}
+
+/** What a doubt is about: a factor, a group of it, an interaction, or an arrow of a mediation (`result|factor`). */
+export function doubtAbout({ key, names }: ResultLabel, arrow: string | null): string {
+  const parts = key.split("|");
+  if (names.length !== parts.length) return names.join(" × ") || key;
+  const said: string[] = [];
+  parts.forEach((part, i) => {
+    // `V2|V2=3` is the third group of V2.
+    if (i > 0 && part.startsWith(`${parts[i - 1]}=`)) said[said.length - 1] += `: ${names[i]}`;
+    else said.push(names[i]);
+  });
+  if (!arrow || said.length < 2) return said.join(" × ");
+  const [to, ...from] = said;
+  return from.join(" × ") + arrow + to;
+}
+
+/** What each doubt means for the result, and what can be done. */
+export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<string, (x: string) => Pair> {
+  const several = (code: string) => notes.filter((n) => n.code === code).length > 1;
+  const who: Pair =
+    analysis === "regression" || analysis === "ask"
+      ? ["“Can it be trusted?” beside the regression shows who it is.", "ويبيّن «هل نثق فيه؟» بجانب الانحدار من هو."]
+      : analysis === "blocks"
+      ? ["Run a regression with the same factors: “Can it be trusted?” there shows who it is.", "شغّل انحدارًا بالعوامل نفسها، وسيبيّن «هل نثق فيه؟» هناك من هو."]
+      : ["Look in your file for someone whose answers in these columns are far from all the others, or whose result does not go with the rest.", "ابحث في ملفك عن شخص إجاباته في هذه الأعمدة بعيدة عن كل الآخرين، أو نتيجته لا تتفق مع بقية إجاباته."];
+  const then: Pair = [
+    "If it is a mistake, correct it. If it is a real answer, keep it, and report the result with and without this person. Do not leave anyone out because the result looks better that way.",
+    "إذا كانت إجابته خطأ فصححها. وإذا كانت حقيقية فأبقِها، واذكر النتيجة به ومن دونه. ولا تستبعد أحدًا لأن النتيجة تبدو أفضل من دونه.",
+  ];
+  const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
+  return {
+    one_person_group: (x) => several("one_person_group") ? [
+      `Each of these has a group with only one person in it: ${x}. Every comparison with such a group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
+      `في كل مما يلي مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع مجموعة كهذه تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
+    ] : [
+      `A group has only one person in it: ${x}. Every comparison with that group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
+      `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع هذه المجموعة تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
+    ],
+    // Also where it takes two: each of them alone is enough.
+    one_person_holds: (x) => several("one_person_holds") ? [
+      `Leaving out one person is enough to lose each of these numbers: ${x}. The answers of the others then allow no such number. No conclusion can rest on them. More people would help, or fewer factors, or small groups joined together.`,
+      `يكفي استبعاد شخص واحد حتى يضيع كل رقم من هذه الأرقام: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليها. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
+    ] : [
+      `Leaving out one person is enough to lose this number: ${x}. The answers of the others then allow no such number. No conclusion can rest on it. More people would help, or fewer factors, or small groups joined together.`,
+      `يكفي استبعاد شخص واحد حتى يضيع هذا الرقم: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليه. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
+    ],
+    one_person_turns: (x) => several("one_person_turns") ? [
+      `One person alone decides the answer about each of these, and it can be another person each time: ${x}. Without that person the test says something else, so do not take it for the answer of everybody. ${who[0]} ${then[0]}`,
+      `شخص واحد وحده يحسم الإجابة عن كل مما يلي، وقد يكون شخصًا مختلفًا في كل مرة: ${x}. ومن دونه يقول الاختبار شيئًا آخر، فلا تعتبرها إجابة الجميع. ${who[1]} ${then[1]}`,
+    ] : [
+      `One person alone decides the answer about: ${x}. Without this person the test says something else, so do not take it for the answer of everybody. ${who[0]} ${then[0]}`,
+      `شخص واحد وحده يحسم الإجابة عن: ${x}. ومن دونه يقول الاختبار شيئًا آخر، فلا تعتبرها إجابة الجميع. ${who[1]} ${then[1]}`,
+    ],
+    one_person_pulls: (x) => several("one_person_pulls") ? [
+      `One person weighs far more than anyone else in each of these numbers, and it can be another person each time: ${x}. Their size would be clearly different without that person. ${who[0]} ${then[0]}`,
+      `شخص واحد وزنه أكبر بكثير من أي شخص آخر في كل من هذه الأرقام، وقد يكون شخصًا مختلفًا في كل مرة: ${x}. ومن دونه كان حجمها سيختلف بوضوح. ${who[1]} ${then[1]}`,
+    ] : [
+      `One person weighs far more than anyone else in the number of: ${x}. Its size would be clearly different without this person. ${who[0]} ${then[0]}`,
+      `شخص واحد وزنه أكبر بكثير من أي شخص آخر في رقم: ${x}. ومن دونه كان حجم الرقم سيختلف بوضوح. ${who[1]} ${then[1]}`,
+    ],
+    uneven_spread: (x) => [
+      `The results are not spread alike for everyone, so the usual errors are too small here and the p-values are not safe: ${x}. Run it again with “robust standard errors (HC3)”, which allow for that.`,
+      `تشتت النتائج ليس متساويًا عند الجميع، لذلك فالأخطاء المعيارية المعتادة هنا أصغر من اللازم ولا يُعتمد على القيم الاحتمالية: ${x}. أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.`,
+    ],
+    uneven_arrow: (x) => [
+      `The results are not spread alike for everyone, so the usual errors are too small here and the p-values are not safe: ${x}. Run it again with “robust standard errors (HC3)”, which allow for that. The intervals of the indirect relationships come from samples of the people themselves, so they need no even spread.`,
+      `تشتت النتائج ليس متساويًا عند الجميع، لذلك فالأخطاء المعيارية المعتادة هنا أصغر من اللازم ولا يُعتمد على القيم الاحتمالية: ${x}. أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك. أما فترات الثقة للعلاقات غير المباشرة فتأتي من عينات من الأشخاص أنفسهم، ولا تحتاج إلى تشتت متساوٍ.`,
+    ],
+    bent_relation: (x) => ratios ? [
+      `The relationship with the result is not the same from low to high values: ${x}. One ratio does not describe it. Compare people with low, middle and high values, for example with this factor divided into groups in your file, and write how it changes.`,
+      `العلاقة مع النتيجة ليست واحدة من القيم المنخفضة إلى المرتفعة: ${x}. نسبة واحدة لا تصفها. قارن بين أصحاب القيم المنخفضة والمتوسطة والمرتفعة، مثلًا بتقسيم هذا العامل إلى مجموعات في ملفك، واكتب كيف تتغير.`,
+    ] : [
+      `The relationship with the result is bent and not a straight line: ${x}. One slope does not describe it. The analysis “Turning point” can show where it changes.`,
+      `العلاقة مع النتيجة منحنية وليست خطًا مستقيمًا: ${x}. ميل واحد لا يصفها. ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.`,
+    ],
+    bent_arrow: (x) => several("bent_arrow") ? [
+      `These arrows are bent and not straight lines: ${x}. One number does not describe them, nor an indirect relationship that goes through them. The analysis “Turning point” can show where each one changes.`,
+      `هذه الأسهم منحنية وليست خطوطًا مستقيمة: ${x}. رقم واحد لا يصفها، ولا يصف علاقة غير مباشرة تمر بها. ويمكن لتحليل «نقطة التحول» أن يوضح أين يتغير كل منها.`,
+    ] : [
+      `This arrow is bent and not a straight line: ${x}. One number does not describe it, nor an indirect relationship that goes through it. The analysis “Turning point” can show where it changes.`,
+      `هذا السهم منحنٍ وليس خطًا مستقيمًا: ${x}. رقم واحد لا يصفه، ولا يصف علاقة غير مباشرة تمر به. ويمكن لتحليل «نقطة التحول» أن يوضح أين يتغير.`,
+    ],
+    curve_or_interaction: (x) => [
+      `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
+      `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ],
+  };
+}
