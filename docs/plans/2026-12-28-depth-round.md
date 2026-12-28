@@ -90,7 +90,23 @@ These were measured before the second part was fitted onto today's `main`, and w
 
 ## Checks
 
-@CHECKS@
+Everything ran on the made-up files of the repository, on commit `fae6c0c` or on the one of the same calculations before it. After `fae6c0c` only this record, one sentence in Arabic and the browser script `same_everywhere.py` changed. The checks of the pull request run again on its last commit before it is merged.
+
+| What ran | Result |
+|---|---|
+| Tests of the pages (`vitest`), types, lint, build | 5,537 passed, none failed; nothing found |
+| Tests of the calculations (`cargo test`, with R), format, `clippy` | 821 passed, none failed; 1 was not run, because it asks a service on the internet; nothing found |
+| Every made-up file beside the other programs (GitHub, run 52331050711) | 515,920 numbers agree. Two known cases stay different, with the reason in the [matrix](../VERIFICATION-MATRIX.md): both were there before |
+| The comparison itself: an error of each kind is planted (`test_gate.py`) | 46 passed |
+| Every browser script, and a template of a thesis with every ready example | 102 passed. Three failed at first. `barriers` lacked a package on this computer. `awkward_files` waited 8 seconds for a page while the computer was busy, and passed when it ran alone. `same_everywhere` still counted arrows that today's drawing no longer has; it now looks for what stands there instead |
+| One result in Word, Excel, PDF and the page for a browser (`same_everywhere.py`) | The same in 111,400 cells of 24 files |
+| GitHub, Linux and Windows (runs 52330984235, 52330984119) | Passed: the tests on both, and on Windows Server the installer, the first journey, and updates from an older version |
+
+## Ready to use?
+
+**Go** for one person's own thesis, with the look at the real files that is named below. **No go** for handing the app to others: the installer has no signature, and the app was not tried on other people's computers.
+
+At the beginning of the round 34 of the 52 analyses had been compared with another program and 18 had not. Part 1 brought in these 18. Every analysis has its row in the matrix now.
 
 ## `NOT RUN`
 
