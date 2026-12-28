@@ -82,10 +82,11 @@ describe("the sentences", () => {
     const keys = (text: string) => findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
     expect(keys("There is a relationship between hours and score")).toEqual(["factor:V2"]);
     expect(keys("The score differs by class")).toEqual(["places"]);
-    // Words that name no column. That places differ would confirm a relationship that nobody asked about.
-    for (const said of ["Work affects results", "توجد علاقة بين العمل والنتائج", "يؤثر العمل في النتائج"]) expect(keys(said), said).toEqual(["factor:V2"]);
-    // A difference is one between the places, whatever the column of the places is called.
-    for (const said of ["The places differ in achievement", "Achievement differs between schools", "توجد فروق في التحصيل بين المدارس", "تختلف المدارس في التحصيل"]) expect(keys(said), said).toEqual(["places"]);
+    // Words that name no column: the places, whatever their column is called, where the words speak of them.
+    for (const said of ["The places differ in achievement", "Achievement differs between schools", "توجد فروق في التحصيل بين المدارس", "تختلف المدارس في التحصيل", "The school has an effect on achievement", "Achievement depends on the school", "Lower secondary schools reach less", "توجد فروق في التحصيل تعزى لمتغير المدرسة"]) expect(keys(said), said).toEqual(["places"]);
+    // A difference between other groups is not one between places. The result knows a group by its answer ("girl") and not by its column.
+    for (const said of ["توجد فروق ذات دلالة إحصائية في التحصيل تعزى لمتغير الجنس", "توجد فروق في التحصيل بين الذكور والإناث", "توجد فروق بين طلاب المدارس تعزى لمتغير الجنس", "There are differences in achievement by sex", "Achievement differs between men and women", "School pupils differ in achievement by sex", "Work affects results in schools", "Work matters"])
+      expect(keys(said), said).toEqual(["factor:V2"]);
   });
 
   it("keep the two sides of a factor apart", () => {

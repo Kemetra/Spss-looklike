@@ -10,7 +10,7 @@ import { NO_TALK, type ResultsTalk } from "./askStudy";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { numberPlaces } from "./numberTrace";
 import sample from "./testData/sampleResults.json";
-import { analysesForAi, columnsForAi, stepChoices } from "./assistantPlan";
+import { analysesForAi, columnsForAi, proposedChoices, stepChoices } from "./assistantPlan";
 import { answerCall } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
 import type { AnalysisItem } from "./outputs";
@@ -102,14 +102,20 @@ describe("a proposed step", () => {
     expect(kinds(data)).toEqual(expect.arrayContaining(["manova", "mixed_design"]));
     expect(kinds(places)).toContain("nested");
     expect(kinds({ ...data, columns: [column("V2", "Score", { distinct: 40 }), column("V3", "Age", { distinct: 39 })] })).not.toContain("nested");
-    expect(kinds({ ...places, design: { rows: "times", unit: "V5", units: 5, shared: 40 } })).not.toContain("nested");
+    expect(kinds({ ...places, design: { rows: "times", unit: "School", units: 5, shared: 40 } })).not.toContain("nested");
     // Five opinions are no places, and neither are numbers without names, unless the person said that people come from places.
     for (const [file, offered] of [[school(5), false], [school(9, { kind: "numeric" }), false], [school(9, { kind: "numeric", labelled: true }), true]] as const) expect(kinds(file).includes("nested")).toBe(offered);
     for (const [distinct, offered] of [[4, false], [5, true]] as const) {
-      const said = { ...school(distinct, { kind: "numeric" }), design: { rows: "places" as const, unit: "V5", units: distinct, shared: 40 } };
+      const said = { ...school(distinct, { kind: "numeric" }), design: { rows: "places" as const, unit: "School", units: distinct, shared: 40 } };
       expect(kinds(said).includes("nested"), `${distinct}`).toBe(offered);
-      expect(stepChoices(said, step("nested", "V2", "V5", ["V3"])) !== null, `${distinct}`).toBe(offered);
+      expect(proposedChoices(said, step("nested", "V2", "V5", ["V3"])) !== null, `${distinct}`).toBe(offered);
+      // The person can take what the form offers.
+      expect(stepChoices(said, step("nested", "V2", "V5", ["V3"]))).not.toBeNull();
     }
+    // Where the column of the places is known, no other one is proposed for them.
+    const both = { ...school(9), design: { rows: "places" as const, unit: "School", units: 9, shared: 40 } };
+    both.columns = [...both.columns, column("V6", "Years of work", { distinct: 12 })];
+    expect(["V5", "V6"].map((place) => proposedChoices(both, step("nested", "V2", place, ["V3"])) !== null)).toEqual([true, false]);
     const [manova] = analysesForAi(data, dataAnalysisText.en.kinds).filter((a) => a.id === "manova");
     expect(manova).toMatchObject({ needsOutcome: false, needsGroup: true, minVariables: 2, maxVariables: 10 });
   });

@@ -2,7 +2,7 @@ import type { AiWriter } from "../ai";
 import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
-import { needsOf, partsOf, stepChoices } from "./assistantPlan";
+import { needsOf, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { allOf, axesInText, fitted, freeName, isScale, meaningOf, withoutPart, type FoundAxis, type Unfit } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
@@ -155,7 +155,7 @@ export function fitStep(data: DatasetSummary, step: AiStep, own: (key: string) =
   const as = (change: (key: string) => string) => ({ analysis: step.analysis, outcome: step.outcome === null ? null : change(step.outcome), group: step.group === null ? null : change(step.group), variables: step.variables.map(change) });
   const numbered = (key: string) => codedOf(data, own(key)) ?? own(key);
   // The groups stay in words. An outcome or a factor in words is read as numbers where the analysis needs them.
-  return stepChoices(data, as(own)) ?? stepChoices(data, { ...as(numbered), group: step.group === null ? null : own(step.group) }) ?? stepChoices(data, as(numbered));
+  return proposedChoices(data, as(own)) ?? proposedChoices(data, { ...as(numbered), group: step.group === null ? null : own(step.group) }) ?? proposedChoices(data, as(numbered));
 }
 
 export const asStep = ({ why: _, ...s }: ReadStep): AiStep => ({ ...s, hypothesis: 1, outcome: s.outcome || null, group: s.group || null, reason: "" });

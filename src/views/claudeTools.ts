@@ -1,7 +1,7 @@
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { ClaudeAnswer } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { analysesForAi, byHandForAi, columnsForAi, stepChoices } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi, proposedChoices } from "./assistantPlan";
 import { notHereIn } from "./notHere";
 import type { OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
@@ -67,7 +67,7 @@ function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan:
       reason: words(field(s, "reason"), MAX_REASON),
     };
   });
-  const wrong = steps.flatMap((s, i) => (stepChoices(data, s) ? [] : [i + 1]));
+  const wrong = steps.flatMap((s, i) => (proposedChoices(data, s) ? [] : [i + 1]));
   if (wrong.length > 0) return no(`Nothing was shown to the person. These steps do not fit the analysis or the columns: ${wrong.join(", ")}. Look at list_analyses and list_columns, and send the whole list again.`);
   const request = words(field(args, "request"), MAX_REQUEST);
   const made = plan.propose({ from: "claude", by: { service: "claude_app", model: "", at: new Date().toISOString() }, request, hypotheses: [], steps, dropped: 0, note: "" });

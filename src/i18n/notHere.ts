@@ -82,7 +82,9 @@ const en = {
   /** Over the list, in a plan and beside a search. */
   title: "Methods that were named",
   byHand: "The app has it, but a plan of the assistant cannot hold it. Open it and choose its parts yourself.",
-  inForm: "The app has it, but a step of a plan always takes the usual form of its analysis. Open it and make this choice there.",
+  inForm: "The app has it, but a step of a plan always takes the usual form of its analysis. You find this one in the form of the analysis.",
+  mancova: "Multivariate analysis of covariance (MANCOVA)",
+  kendall: "Kendall's tau-b",
   open: (name: string) => `Open “${name}”`,
   /** Where there is no button. */
   at: (name: string) => `It is on the page “Analysis”: “${name}”.`,
@@ -90,7 +92,9 @@ const en = {
 const ar: typeof en = {
   title: "طرق ذُكرت بالاسم",
   byHand: "هذا التحليل في البرنامج، لكن لا يمكن أن تضمه خطة المساعد. افتحه واختر أجزاءه بنفسك.",
-  inForm: "هذا في البرنامج، لكن خطوة الخطة تأخذ دائمًا الصيغة المعتادة من تحليلها. افتح التحليل واختر هذا بنفسك.",
+  inForm: "هذا في البرنامج، لكن خطوة الخطة تأخذ دائمًا الصيغة المعتادة من تحليلها. وتجد هذا في نموذج التحليل نفسه.",
+  mancova: "تحليل التباين المصاحب المتعدد (MANCOVA)",
+  kendall: "معامل كندال (تاو-ب)",
   open: (name) => `افتح «${name}»`,
   at: (name) => `تجده في صفحة «التحليل»: «${name}».`,
 };

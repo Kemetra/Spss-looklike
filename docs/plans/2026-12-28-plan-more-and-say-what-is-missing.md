@@ -44,12 +44,16 @@ A plan held 15 of the 50 analyses that a person can pick. It holds 18 now:
 
 - People inside places is offered to the assistant only when a column of the file can name places, and when nobody said that the
   rows go together in another way. Where the person said that people come from places, that is a column with five different answers or more,
-  because the calculation refuses fewer places. Otherwise it is a column of names with eight or more: a sex or an opinion on a scale
-  is no place. A step that takes another column for the place is dropped, and so is one without a factor, because then it asks nothing.
+  because the calculation refuses fewer places, and the very column that the person named for them, if there is one. Otherwise it is a
+  column of names with eight or more: a sex or an opinion on a short scale is no place. A proposed step that takes another column for
+  the place is dropped, and so is one without a factor, because then it asks nothing. What the person fills in follows the form.
 - A step with more columns than its analysis takes is dropped before the person sees it, by the same list as above.
 - A hypothesis about a factor is answered by the factor and not by the differences between the places. That the places differ would have
-  confirmed a hypothesis about something else. Where its words name no column, the factors answer only when they speak of a relationship or
-  an effect: "Achievement differs between schools" is about the places. A direction in its words is held to the sign, as with a regression.
+  confirmed a hypothesis about something else. Where its words name no column, the places answer only when the words speak of schools,
+  companies or the like, and where they say what a difference goes by, that part decides: "differences by sex among school pupils" is
+  about sex. The result knows a group by its answer ("girl") and not by its column ("sex"), so without this rule the places would have
+  answered. A saved thesis with such a hypothesis beside this analysis can show another decision than before; the person can still pick
+  the finding. A direction in the words is held to the sign, as with a regression.
 - The other 32 need parts that a step cannot name, such as axes with arrows, weights or a map. The assistant gets the list of
   their names and must say that the person opens them, not that the app lacks them.
 
@@ -83,7 +87,7 @@ canonical correlation. Each has a neighbour in the app that answers another ques
 
 The offer opens the form and chooses nothing about the people. Whether the same people were measured twice is asked there.
 
-**A choice in the form is no missing method.** Spearman, Mann-Whitney, Kruskal-Wallis, Wilcoxon, Friedman and the analysis of covariance are in
+**A choice in the form is no missing method.** Spearman, Kendall, Mann-Whitney, Kruskal-Wallis, Wilcoxon, Friedman, ANCOVA and MANCOVA are in
 the app, but a step of a plan always takes the usual form of its analysis. Whoever asks for one of them reads that, with a button that
 opens the form with this choice made.
 
@@ -110,8 +114,9 @@ omega-3. So in a sentence a name counts only beside a word that makes it a metho
 found the sentences that an earlier version took wrongly; they are in `plannedMethods.test.ts`. In the search of all analyses the name alone is
 enough, because whoever types only "Duncan" there looks for the method.
 
-What a request refuses is not answered: "without LSD", "do not use Duncan's test", "بدون اختبار دنكان". "If LSD is not there, use Dunnett"
-asks for both, and "the groups do not differ" is a hypothesis and no refusal.
+What a request refuses is not answered: "without LSD", "do not use Duncan's test", "بدون اختبار دنكان". A refusal counts only straight
+before or behind the method. "The data are not normal, so use quantile regression", "replace Tukey with LSD" and "I do not know how to run a
+Rasch analysis" are wishes, and an answer too many does less harm than silence. A name with a year behind it is a source.
 
 ## Limits
 

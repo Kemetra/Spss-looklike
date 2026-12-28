@@ -41,7 +41,8 @@ const METHODS = {
   means: { words: /المتوسطات?(?: \S+)? ?الحسابي|المتوسط الحسابي|انحرافات? (?:ال)?معياري|الاحصاء الوصفي|\bmeans? and standard deviations?\b|\bdescriptive statistics?\b/u, is: ["descriptives", "item_table"] },
   counts: { words: /التكرارات|النسب المئويه|\bfrequenc(?:y|ies)\b|\bpercentages\b/, is: ["descriptives"] },
   alpha: { words: /كرونباخ|كرنباخ|الفا كرو|\bcronbach\b/, is: ["reliability", "steady_once"] },
-  omega: { words: /اوميجا(?! ?[36٣٦])|اوميغا(?! ?[36٣٦])|mcdonald s omega|\bomega\b(?! ?[36]\b)/, is: ["steady_once"], extra: "omega" },
+  // Omega-3 is a fat, unless the words speak of a scale.
+  omega: { words: /اوميجا|اوميغا|mcdonald s omega|\bomega\b/, unless: /^(?!.*(?:ثبات|معامل|فقر|بنود|الفا|محاور|محور|مقياس|reliab|cronbach|alpha|\bitems?\b|\baxis\b|\bscales?\b|mcdonald)).*(?:(?:omega|اومي[جغ]ا) ?(?:[36٣٦]|three\b|ثلاثه)|دهني|احماض|زيت|fatty|\bfish\b|شركه)/, is: ["steady_once"], extra: "omega" },
   halves: { words: /التجزئه النصفيه|\bsplit half\b|سبيرمان براون|\bspearman brown\b/, is: ["steady_once"], extra: "omega" },
   items: { words: /بيرسون|معاملات? (?:ال)?ارتباط|\bcorrelations?\b/, needs: /فقر|بنود|عبارات|الاتساق الداخلي|\bitems?\b/, is: ["reliability", "steady_once"] },
   shape: { words: /التوزيع الطبيعي|اعتدالي|كول?[مو]+[جغق]روف|كولموجوروف|كولمجروف|شابيرو|الالتواء|\bkolmogorov\b|\bshapiro\b|\bskewness\b|\bnormality\b|\bnormal distribution\b|\bnormally distributed\b/, unless: RESIDUALS, is: ["shape"], extra: "shape" },
@@ -72,33 +73,33 @@ const METHODS = {
   simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:and multiple )?(?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
   multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
   missing: { words: /تحيز (?:عدم|لا) (?:ال)?استجابه|(?:المستجيبين|المستجيبون|المجيبين|المجيبون) (?:ال)?(?:مبكر|متاخر|اوائل)|\bnon ?response bias\b|\battrition (?:analys[ei]s|bias)\b|\b(?:early|late) (?:and|versus|vs|with) (?:early|late) respond\w*/, is: ["who_left", "who_late", "who_asked", "who_population"] },
-  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise (?:\S+ ){0,3}(?:regressions?|selection|entry|elimination)\b|\bregressions?(?: \S+){0,3} stepwise\b/, alone: /\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
+  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, needs: /انحدار|طريقه|اسلوب|تدريجي|متدرج|regress|\bmethod\b|\bselect\w*\b|\bentry\b|\belimination\b|\bprocedure\b|\bpredictors?\b/, unless: /\bteach|تدريس/, alone: /\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
   mediation: { words: /تحليل (?:ال)?(?:وساطه|متغير الوسيط)|الاثر غير المباشر|الاثار غير المباشره|سوبل|\bsobel\b|\bmediation analys[ei]s\b|\bindirect effects?\b/, is: ["mediation", "pls", "sem"] },
   moderation: { words: /تحليل (?:ال)?(?:متغير (?:ال)?معدل|تفاعل)|انحدار(?: \S+){0,2} (?:ال)?تفاعلي|\bmoderation analys[ei]s\b|\bmoderated regressions?\b/, is: ["moderation"], near: ["pls"] },
   pls: { words: /(?:المعادلات (?:ال)?(?:بنائيه|هيكليه)(?: \S+){0,3} )?(?:ب?المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b)|\bstructural equations?(?: \S+){0,4} (?:pls|partial least squares)\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
-  sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار(?! (?:ال)?(?:وظيفي|مهني|تعليمي|دراسي|اكاديمي))|\bstructural equations?\b|(?<=(?:برنامج\S*|برمجيه|حزمه|باستخدام|بواسطه|spss|using|software|program|package|model\S*|analys\S*)(?: \S+){0,3} )amos\b|\bamos (?:software|program|package|graphics|\p{N}+)\b|\bpath analysis\b/u, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
+  sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار(?! (?:ال)?(?:وظيفي|مهني|تعليمي|دراسي|اكاديمي))|\bstructural equations?\b|(?<!\b(?:called|named|mr|dr|prof) )\bamos\b(?! (?:s|(?:and|with) (?:his|her|et|others)|et al|(?:19|20)\d\d)\b)|(?<!\bcareer )\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
   correction: { words: /بون?فيرون|بونفرون|(?<!\p{L})(?:ب|ل|لل)?هولم(?!\p{L})|تصحيح(?: \S+){0,3} (?:ال)?(?:متعدده|تعدد)|\bbonferroni\b|\bholm\b|\bbenjamini\b|\bfalse discovery rate\b|\b(?:correct|adjust)\S*(?: \S+){0,3} multiple (?:tests|testing|comparisons)\b/u, is: [], near: ["corrected"] },
   // The same number as Friedman's test, where yes is 1 and no is 0. Many plans name his formula for the size of a sample, which is another thing.
   cochran: { words: /(?:اختبار|احصاء|احصائي|احصاءه) (?:q |كيو )?(?:كوكران|كوشران)|(?:كوكران|كوشران) (?:q|كيو)(?!\p{L})|\bcochran(?: s)? q\b/u, unless: /معادله|حجم (?:ال)?عينه|تجانس|sample size|formula|heterogene|homogene|meta analy/, alone: /كوكران|كوشران|\bcochran\b/, is: ["friedman"], absent: true },
-  loose_pairs: { words: /(?<!\p{L})lsd(?!\p{L})|اقل فرق (?:معنوي|دال)|\bleast significant difference\b|(?:اختبار\S*|طريقه|اسلوب|مقارن\S*|بعدي\S*)(?: \S+){0,2} (?:و|ل)?دنكا?ن(?!\p{L})|\bduncan(?: s)? (?:new )?(?:multiple|post hoc|tests?|procedure|method|comparisons?)\b|ن[يو]+من ?كولز|نيومان ?كولز|\bnewman keuls\b|\bsnk\b/u, unless: /مخدر|هلوس|\bdrugs?\b|hallucin/, alone: /دنكا?ن|\bduncan\b/, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
+  loose_pairs: { words: /(?<!\p{L})lsd(?!\p{L})|اقل فرق (?:معنوي|دال)|\bleast significant difference\b|(?:اختبار\S*|طريقه|اسلوب|مقارن\S*|بعدي\S*)(?: \S+){0,2} (?:و|ل)?دنكا?ن(?!\p{L})|\bduncan(?: s)? (?:new )?(?:multiple|post hoc|tests?|procedure|method|comparisons?)\b|ن[يو]+من ?كولز|نيومان ?كولز|\bnewman keuls\b|\bsnk\b/u, unless: /مخدر|هلوس|تعاطي|ادمان|\bdrugs?\b|hallucin/, alone: /دنكا?ن|\bduncan\b/, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
   // His T3 and C are for groups that differ in spread, and compare every pair.
-  dunnett: { words: /(?:اختبار\S*|طريقه|اسلوب|مقارن\S*|بعدي\S*)(?: \S+){0,2} (?:و|ل)?دان[يو]ت(?!\p{L})|\bdunnett\b(?!(?: s)? (?:t3|c|and|et|\p{N}+)\b)/u, alone: /(?<!\p{L})دان[يو]?ت(?!\p{L})/u, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
+  dunnett: { words: /(?:اختبار\S*|طريقه|اسلوب|مقارن\S*|بعدي\S*)(?: \S+){0,2} (?:و|ل)?د[او]ن[يو]ت(?!\p{L})|\bdunnett\b(?!(?: s)? (?:t3|c|and|et|\p{N}+)\b)/u, alone: /(?<!\p{L})د(?:ان[يو]?|وني)ت(?!\p{L})/u, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
   anova_three: { words: /التباين (?:ال)?ثلاثي|\bthree way (?:anova|analysis of variance)\b/, is: [], absent: true },
-  before_after: { words: /(?:الفرق|الفروق|فرق) في (?:الفروق|الفرق)(?!\p{L})(?! (?:ال)?(?:فردي|بين))|\bdiff(?:erences?)? in diff(?:erences?)?\b(?! (?:scores?|between)\b)/u, is: ["mixed_design", "mixed_design_gg"], absent: true },
-  matching: { words: /(?:مطابقه|مزاوجه)(?: \S+){0,2} (?:ال)?(?:ميل|نزعه)(?!\p{L})|درج(?:ه|ات) (?:ال)?(?:ميل|نزعه) (?:ال)?احتمالي|\bpropensity (?:scores? )?(?:match\w*|weight\w*|adjust\w*|stratif\w*|analys[ei]s|methods?|models?)\b|\b(?:match|weight|adjust|stratif)\w*(?: \S+){0,3} propensity\b/u, alone: /درج(?:ه|ات) (?:ال)?(?:ميل|نزعه)|\bpropensity\b/, is: [], near: ["ancova", "two_way_ancova", "multiple"], absent: true },
+  before_after: { words: /(?:الفرق|الفروق|فرق) في (?:الفروق|الفرق)(?!\p{L})(?! (?:ال)?فردي)|\bdiff(?:erences?)? in diff(?:erences?)?\b(?! scores?\b)/u, is: ["mixed_design", "mixed_design_gg"], absent: true },
+  matching: { words: /(?:مطابقه|مزاوجه)(?: \S+){0,2} (?:ال)?(?:ميل|نزعه)(?!\p{L})(?! (?:ال)?(?:مهني|دراسي|علمي|ادبي|نحو))|درج(?:ه|ات) (?:ال)?(?:ميل|نزعه) (?:ال)?احتمالي|\bpropensity (?:scores? )?(?:match\w*|weight\w*|adjust\w*|stratif\w*|analys[ei]s|methods?|models?)\b|\b(?:match|weight|adjust|stratif)\w*(?: \S+){0,3} propensity\b/u, alone: /درج(?:ه|ات) (?:ال)?(?:ميل|نزعه)|\bpropensity\b/, is: [], near: ["ancova", "two_way_ancova", "multiple"], absent: true },
   item_response: { words: /(?:نموذج|نماذج|تحليل|طريقه|اسلوب|قياس|تدريج)(?: \S+)? راش(?!\p{L})|(?:نظري(?:ه|ات)|نموذج|نماذج) (?:ال)?استجابه (?:ل|لل)?(?:ال)?(?:مفرد|فقر|بند|بنود)|\brasch\b(?! (?:and|et|\p{N}+)\b)|\bitem response (?:theory|models?)\b|\birt (?:models?|analys[ei]s|scaling|theory)\b/u, alone: /(?<!\p{L})راش(?!\p{L})|استجابه (?:ل|لل)?(?:ال)?(?:مفرده|فقره)|\birt\b/u, is: [], near: ["test_items"], absent: true },
   probit: { words: /بروبيت|\bprobit\b/, is: [], near: ["logistic"], absent: true },
   forecast: { words: /بوكس ?(?:و ?)?جي?نكنز|التمهيد الاسي|(?<!\p{L})[اأ]ريما(?!\p{L})|\bs?arimax?\b|\bbox jenkins\b|\bexponential smoothing\b|\btime series forecast\w*\b/u, is: [], absent: true },
-  long_series: { words: /(?:اختبار\S*|تحليل|منهج\S*|اسلوب|نموذج|نماذج)(?: \S+)? (?:ال)?تكامل (?:ال)?مشترك|سببيه (?:ل)?جرانجر|(?:اختبار\S*|فحص)(?: \S+)? (?:جرانجر|جذر الوحده)|(?<!\p{L})ardl(?!\p{L})|\bgranger (?:causal\w*|tests?)\b|\bco ?integrat(?:ion|ed)\b|\bunit root\b|\bvector (?:auto ?regress\w*|error correction)\b/u, alone: /تكامل (?:ال)?مشترك|جرانجر|جذر الوحده|\bgranger\b/, is: [], absent: true },
+  long_series: { words: /(?:اختبار\S*|تحليل|منهج\S*|اسلوب)(?: \S+)? (?:ال)?تكامل (?:ال)?مشترك(?! بين (?:ال)?(?:اسر|مدرس|بيت|منزل))|سببيه (?:ل)?جرانجر|(?:اختبار\S*|فحص)(?: \S+)? (?:جرانجر|جذر الوحده)|(?<!\p{L})ardl(?!\p{L})|\bgranger (?:causal\w*|tests?)\b|\bco ?integrat(?:ion|ed)\b|\bunit root\b|\bvector (?:auto ?regress\w*|error correction)\b/u, alone: /تكامل (?:ال)?مشترك|جرانجر|جذر الوحده|\bgranger\b/, is: [], absent: true },
   panel: { words: /(?:ال)?بيانات (?:ال)?(?:لوحيه|بانل|المقطعيه الزمنيه|السلاسل الزمنيه المقطعيه)|اختبار هوسمان|\bpanel (?:data|regressions?)\b|\bhausman (?:tests?|spec\w*)\b/, alone: /هوسمان|\bhausman\b/, is: [], absent: true },
   instruments: { words: /متغير(?:ات)? (?:ال)?اداتيه?|المربعات الصغري (?:(?:ذات|علي|من) )?(?:ال)?مرحلتين|\binstrumental variables?\b|\b(?:two stage least squares|2sls)\b/, is: [], absent: true },
-  // A decision tree is also a way of teaching, and neural networks are also in the brain.
-  learning: { words: /الغابات? العشوائيه|(?:خوارزمي\S*|نموذج|نماذج|تصنيف|التنبؤ|تحليل)(?: \S+){0,2} (?:و|ب)?(?:ال)?(?:شجره|اشجار|شجرات) (?:ال)?قرار|شبك(?:ه|ات) (?:ال)?عصبيه (?:ال)?(?:اصطناعي|صناعي)|(?:خوارزمي\S*|نموذج|نماذج|تصنيف|التنبؤ|تحليل)(?: \S+){0,2} (?:و|ب)?(?:ال)?شبك(?:ه|ات) (?:ال)?عصبيه|(?:خوارزمي\S*|نموذج|نماذج) (?:ال)?تعلم (?:ال)?ال[يه](?!\p{L})|\brandom forests?\b|\bdecision trees? (?:models?|analys[ei]s|algorithms?|classif\w*|regressions?)\b|\b(?:algorithms?|classif\w*|predict\w*|models?)(?: \S+){0,4} (?:decision trees?|neural networks?)\b|\bartificial neural\b|\bneural networks? (?:models?|analys[ei]s|algorithms?|classif\w*)\b|\bmachine learning (?:models?|algorithms?|classif\w*)\b|\bsupport vector\b|\bxgboost\b/u, alone: /(?:شجره|اشجار|شجرات) (?:ال)?قرار|شبك(?:ه|ات) (?:ال)?عصبيه|تعلم (?:ال)?ال[يه](?!\p{L})|\bdecision trees?\b|\bneural networks?\b|\bmachine learning\b/u, is: [], absent: true },
+  // A decision tree is also a way of teaching, and neural networks are also in the brain and in school books.
+  learning: { words: /الغابات? العشوائيه|(?:خوارزمي\S*|نموذج|نماذج|تصنيف|التنبؤ|تحليل)(?: \S+){0,2} (?:و|ب)?(?:ال)?(?:شجره|اشجار|شجرات) (?:ال)?قرار|شبك(?:ه|ات) (?:ال)?عصبيه (?:ال)?(?:اصطناعي|صناعي)|(?:خوارزمي\S*|نموذج|نماذج|تصنيف|التنبؤ|تحليل)(?: \S+){0,2} (?:و|ب)?(?:ال)?شبك(?:ه|ات) (?:ال)?عصبيه|(?:خوارزمي\S*|نموذج|نماذج) (?:ال)?تعلم (?:ال)?ال[يه](?!\p{L})|\brandom forests?\b|\bdecision trees? (?:models?|analys[ei]s|algorithms?|classif\w*|regressions?)\b|\b(?:algorithms?|classif\w*|predict\w*|models?)(?: \S+){0,4} (?:decision trees?|neural networks?)\b|\bartificial neural\b|\bneural networks? (?:models?|analys[ei]s|algorithms?|classif\w*)\b|شبك(?:ه|ات) (?:ال)?عصبيه لل(?:تنبؤ|تصنيف)|\bneural networks? (?:to|for) (?:predict|classif|forecast)\w*|\bmachine learning (?:models?|algorithms?|classif\w*|(?:to|for) (?:predict|classif|forecast)\w*)\b|\bsupport vector\b|\bxgboost\b/u, unless: /^(?!.*(?:خوارزمي|عشوائيه|تنبؤ|تتنبا|random forest|algorithm|predict|classif|xgboost|support vector)).*(?:تنميه|تدريس|استراتيجي|كتاب|مقرر|الاحياء|الدماغ|\bteach|\bbrain\b|\bbiolog)/, alone: /(?:شجره|اشجار|شجرات) (?:ال)?قرار|شبك(?:ه|ات) (?:ال)?عصبيه|تعلم (?:ال)?ال[يه](?!\p{L})|\bdecision trees?\b|\bneural networks?\b|\bmachine learning\b/u, is: [], absent: true },
   // "التحليل الهرمي" alone is also a hierarchical regression.
-  weighing: { words: /عمليه (?:ال)?تحليل (?:ال)?هرمي|توبسيس|\banalytic(?:al)? hierarchy\b|\bahp\b|\btopsis\b/, unless: /انحدار|regression/, is: [], absent: true },
+  weighing: { words: /عمليه (?:ال)?تحليل (?:ال)?هرمي|تحليل (?:ال)?هرمي(?: \S+){0,3} (?:ال)?(?:بدائل|اولويات|اوزان|معايير|خبراء)|توبسيس|\banalytic(?:al)? hierarchy\b|\bahp\b|\btopsis\b/, unless: /انحدار|regression|allied health/, is: [], absent: true },
   envelopment: { words: /(?:تحليل|اسلوب|نموذج|نماذج) (?:مغلف|تطويق|تغليف|غلاف) (?:ال)?بيانات(?! (?:ال)?(?:منتج|سلع))|التحليل التطويقي|\bdata envelopment\b/, alone: /(?:مغلف|تطويق|غلاف) (?:ال)?بيانات/, is: [], absent: true },
   quantile: { words: /انحدار(?: \S+)? (?:ال)?(?:كميني|تجزيئي|مئيني|كوانتايل)|\bquantile regressions?\b/, is: [], absent: true },
   canonical: { words: /(?:تحليل|معامل\S*) (?:ال)?ارتباط (?:ال)?قانوني|ارتباط (?:ال)?(?:قويم|كانوني)|\bcanonical correlations?\b/, unless: /تمييز|تمايز|discriminant/, alone: /ارتباط (?:ال)?قانوني/, is: [], absent: true },
@@ -126,12 +127,22 @@ export interface Named {
 /** What is not done, or done only when something else fails, was not promised. "To see if" is no condition. */
 const NOT =
   /(?<!\p{L})[وف]?(?:لم|لن|بدلا|دون|بدون|لا يستخدم|لا يمكن|(?<!ما )اذا|في حال|في حاله|عند عدم)(?!\p{L})|\b(?:not|never|without|instead|rather than|(?<!\b(?:see|test|check|know|ask|learn|determine|examine|assess|explore|establish|evaluate|identify|investigate|decide|find out) )if|unless|in case|otherwise|were it)\b/u;
-/** What a request does not want. "If there is no LSD" is no refusal, and "the groups do not differ" is a hypothesis. */
-const REFUSED =
-  /(?<!\p{L})[وف]?(?:(?:لا|لم|لن)(?! [يت](?:وجد|ختلف|رتبط|ؤثر|تاثر|تغير|نبي|تنبا))|دون|بدون|بدل|بدلا|عوضا|تجنب\S*|احذف\S*|حذف|ازل|ازاله|استبدل\S*|استبدال)(?!\p{L})|\b(?:not(?! (?:differ|relat|affect|depend|predict|change|influenc))|never|don t|without|instead of|rather than|avoid\w*|remov\w*|delet\w*|drop|omit|replac\w*)\b/u;
-/** Where a request turns to something else. */
-const TURNS = /[،؛,;:]\s*$/;
-const TURNED = /(?<!\p{L})(?:but|then|and use|لكن|ولكن|بل|ثم|واستخدم)(?!\p{L})/u;
+/**
+ * What a request does not want: a refusal straight before the method, or straight behind it. "The data are not normal, so use …" and
+ * "I do not know how to run …" refuse no method. An answer too many does less harm than silence about a method that somebody wants.
+ */
+const REFUSED_BEFORE = new RegExp(
+  "(?:(?<!\\p{L})[وف]?(?:(?:لا|لم|لن) [اتين]?(?:ستخدم|ريد|رغب|طبق|جر|عمل|ستعمل|حتاج|فضل)\\S*|(?:عدم|بدون|دون|من غير|بلا|ليس|ليست|بدلا? (?:من|عن)|عوضا عن|تجنب\\S*|احذف\\S*|حذف|ازل|ازاله|استبدل\\S*|استبدال|الغ|الغاء)(?!\\p{L}))" +
+    "|\\b(?:(?:do|does|did|is|are|was|were|could|would|should|must|wo|ca)n t|cannot|never|not|without|(?<!\\b(?:is|are|was|were|has|have) )no|skip|omit|drop|avoid\\w*|remov\\w*|delet\\w*|replac\\w*|instead of|rather than))" +
+    "(?: (?:to|use|using|want|need|run|running|apply|do|doing|like|include|perform|the|a|an|any|s|test|استخدام|استخدم|تطبيق|اجراء|الي|ان|في|اي|(?:ال|ل|لل|ب)?اختبار\\S*|طريقه|اسلوب|تحليل|مقارنات|نموذج|معامل))* ?(?:ال|ل|لل|ب)?$",
+  "u",
+);
+const REFUSED_BEHIND = /^(?: \S+){0,2} (?:(?:should|must|will|may|can) not be|(?:is|are) not (?:needed|wanted|allowed)|غير (?:مطلوب|مسموح|مناسب)|لا (?:اريد|نريد|نستخدم|استخدم|يستخدم|تستخدم))/;
+/** "Do not use LSD, Duncan or Dunnett" refuses all three. */
+const JOINED = /^(?: (?:and|or|nor|the|s|tests?|او|ولا|و|اختبار\S*|(?:و|ول|وب)اختبار\S*))* ?و?(?:ال)?$/;
+/** A name that belongs to a source or a theory: "Friedman (1962)", "نظرية سبيرمان". */
+const CITED_BEHIND = /^(?: s)?(?: (?:and|et|و)? ?\S+)? (?:(?:19|20)\d\d|(?:١٩|٢٠)[٠-٩]{2})(?!\p{N})|^ (?:et al|واخرون)(?!\p{L})/u;
+const CITED_BEFORE = /(?:نظري(?:ه|ات)|كتاب|مرجع|\b(?:theory|theories|book) (?:of|by)) $/;
 /** A finished thesis: where a table stands, or what came out. */
 const TOLD = /(?:\b(?:tables?|figures?)|جدول|الجداول|شكل)\s*[(\d٠-٩]|=|[.٫][\d٠-٩]{2,}.*[.٫][\d٠-٩]{2,}/i;
 const LONGEST = 160;
@@ -145,30 +156,38 @@ interface Span {
 }
 const meet = (a: Span, b: Span) => a.from < b.to && b.from < a.to;
 
+/** The names that a request refuses, with those that it lists beside them. */
+function refusedOf<N extends Span>(text: string, names: N[]): N[] {
+  const refused: N[] = [];
+  for (const name of [...names].sort((a, b) => a.from - b.from)) {
+    const listed = refused.some((r) => meet(r, name) || (r.to <= name.from && JOINED.test(text.slice(r.to, name.from))));
+    if (listed || REFUSED_BEFORE.test(text.slice(0, name.from)) || REFUSED_BEHIND.test(text.slice(name.to))) refused.push(name);
+  }
+  return refused;
+}
+
 /**
  * The methods that one sentence names, and the place of each in it. A plan often names all of them in one sentence, so each
  * is read with its own part. `promised`: only what the sentence says without "not" or "if". Otherwise what it does not refuse.
  */
 function namedIn(said: string, promised = true): { id: MethodId; at: number }[] {
   // Each part is made plain on its own, so that its place in the sentence stays known.
-  const parts: (Span & { at: number; clause: number })[] = [];
+  const parts: (Span & { at: number })[] = [];
   let text = "";
   let at = 0;
-  let turns = true;
   for (const raw of said.split(JOINTS)) {
     at = said.indexOf(raw, at);
     const plain = plainText(raw);
     if (plain) {
       const from = text ? text.length + 1 : 0;
       text += `${text ? " " : ""}${plain}`;
-      parts.push({ from, to: text.length, at, clause: turns ? from : parts[parts.length - 1].clause });
-      turns = false;
+      parts.push({ from, to: text.length, at });
     }
-    turns ||= TURNS.test(raw);
     at += raw.length;
   }
   if (promised && NOT.test(text)) return [];
   const names = METHOD_IDS.flatMap((id) => [...text.matchAll(EVERY.get(id)!)].map((m) => ({ id, from: m.index, to: m.index + m[0].length })));
+  const refused = promised ? [] : refusedOf(text, names);
   const free = parts.map((p) => !names.some((n) => meet(n, p)));
   // What stands before the first method is said of all of them.
   const start = text.slice(0, parts[free.indexOf(false)]?.from ?? 0);
@@ -178,7 +197,7 @@ function namedIn(said: string, promised = true): { id: MethodId; at: number }[] 
     const own = names.filter((n) => meet(n, name));
     const place = { from: Math.min(...own.map((n) => n.from)), to: Math.max(...own.map((n) => n.to)) };
     const mine = parts.flatMap((p, i) => (meet(p, place) ? [i] : []));
-    if (!promised && REFUSED.test(text.slice(parts[mine[0]].clause, name.from).split(TURNED).pop()!)) return [];
+    if (refused.includes(name) || (!promised && (CITED_BEHIND.test(text.slice(name.to)) || CITED_BEFORE.test(text.slice(0, name.from))))) return [];
     let [first, last] = [mine[0], mine[mine.length - 1]];
     while (free[first - 1]) first--;
     while (free[last + 1]) last++;
@@ -206,6 +225,13 @@ export function askedFor(text: string): MethodId[] {
   const found = new Set(text.split("\n").flatMap((line) => sentencesOf(line).flatMap((said) => namedIn(said, false).map((m) => m.id))));
   return METHOD_IDS.filter((id) => found.has(id));
 }
+
+/** Whether a request names something by these words, read after `plainText`, and does not refuse it. */
+export const wants = (text: string, words: RegExp) =>
+  text.split("\n").flatMap(sentencesOf).map(plainText).some((said) => {
+    const found = words.exec(said);
+    return found !== null && !REFUSED_BEFORE.test(said.slice(0, found.index)) && !REFUSED_BEHIND.test(said.slice(found.index + found[0].length));
+  });
 
 /** The methods that a search is for. Whoever types only "Duncan" into it means the method. */
 export function searchedFor(text: string): MethodId[] {

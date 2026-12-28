@@ -1020,13 +1020,17 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   // That a route changes does not answer whether there is a route.
   const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
   const main = all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
-  // That places differ is no answer to a relationship, when the words name neither. "Achievement differs between schools" is about the places.
-  const factors = main.some((f) => f.key === "places") && RELATES.test(rest) && !DIFFERS.test(rest) ? all.filter((f) => f.key.startsWith("factor:")) : [];
+  // That places differ is no answer about a factor. The words name neither here, so they must at least speak of places.
+  const factors = main.some((f) => f.key === "places") && !aboutPlaces(rest) ? all.filter((f) => f.key.startsWith("factor:")) : [];
   return factors.length > 0 ? factors : main;
 }
 
-const RELATES = /علاق|ارتباط|رتبط|(?<!\p{L})(?:ال|لل|و|ب)*[أا]ثر|ت[أا]ثير|ؤثر|تنب[أؤ]|\b(?:relat|associat|correlat|effect|affect|predict|influenc|impact|depend|rais|lower|improv|increas|reduc)/iu;
-const DIFFERS = /فروق|فرق|اختلاف|ختلف|تباين|تفاوت|\bdiffer|\bvar(?:y|ies)\b/iu;
+/** What people belong to, by any name. "Pupils of a school", "in schools" and "school type" are about something else. */
+const PLACES =
+  /(?<!(?<!\p{L})(?:طلاب|طلبة|تلاميذ|معلمي|معلمات|معلمين|مديري|موظفي|عاملين|عاملي|عمال|مرضى|داخل|في|نوع|حجم|نمط)\s+)(?<!\p{L})[وبلف]?(?:ال|لل)?(?:مدرس[ةه]|مدارس|فصول|فصل|صفوف|شعب[ةه]?|مستشفى|مستشفيات|شرك[ةه]|شركات|جامعات|جامع[ةه]|كليات|كلي[ةه]|فروع|فرع|بنوك|بنك|مكان|أماكن|اماكن)(?!\p{L})|(?<!\b(?:in|inside|within|at|of)\s(?:the\s|a\s|all\s)?)\b(?:schools?|class(?:es|rooms?)?|hospitals?|clinics?|compan(?:y|ies)|universit(?:y|ies)|colleges?|branch(?:es)?|banks?|places?|sites?)\b(?!\s(?:pupils?|students?|children|teachers?|staff|employees?|workers?|nurses?|patients?|principals?|types?|size|level))/iu;
+/** Where a hypothesis says what a difference goes by, that alone tells. */
+const GOES_BY = /(?:[تي]عز[ىيو]\S*|لمتغير|وفق\S*|حسب|باختلاف|\b(?:due to|according to|attribut\w+ to|by))\s+(.+)$/iu;
+const aboutPlaces = (rest: string) => PLACES.test(GOES_BY.exec(rest)?.[1] ?? rest);
 
 /** Marks that Arabic writes above and below its letters. */
 const VOWELS = /[\u064b-\u0652\u0640]/g;

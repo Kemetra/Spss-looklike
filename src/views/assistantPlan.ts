@@ -87,13 +87,14 @@ const LEAST_PLACES = 5;
 /** More answers than a scale has. */
 const MORE_THAN_A_SCALE = 8;
 /**
- * The columns that a step may take for the place of each person. Where nobody said that people come from places, only names of
+ * The columns that a proposed step may take for the place of each person; the person can take any that the form offers. Where nobody said that people come from places, only names of
  * more things than a scale has answers: a sex or an opinion is no place, however many people share it.
  */
 function placesIn(data: DatasetSummary): string[] {
-  const rows = data.design?.rows;
+  const { rows, unit } = data.design ?? {};
   if (rows && rows !== "places") return [];
-  return placeOptions(data.columns, "").filter((c) => (rows ? c.distinct >= LEAST_PLACES : c.distinct >= MORE_THAN_A_SCALE && (c.kind === "text" || c.labelled))).map((c) => c.key);
+  const isPlace = (c: DataColumn) => (!rows ? c.distinct >= MORE_THAN_A_SCALE && (c.kind === "text" || c.labelled) : c.distinct >= LEAST_PLACES && (!unit || c.name === unit));
+  return placeOptions(data.columns, "").filter(isPlace).map((c) => c.key);
 }
 const hasPlaces = (data: DatasetSummary) => placesIn(data).length > 0;
 
@@ -115,7 +116,6 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   const outcome = needsOutcome ? (step.outcome ?? "") : "";
   const group = needsGroup ? (step.group ?? "") : "";
   if ((needsOutcome && !outcome) || (needsGroup && !group) || variables.length < minVariables || variables.length > maxVariables) return null;
-  if (kind === "nested" && !placesIn(data).includes(group)) return null;
   const start = { ...NO_CHOICES, ...analysisStart() };
   const choices: Choices =
     kind === "mediation"
@@ -134,6 +134,10 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
       : form.outcome === outcome && form.group === group && (kind === "factorial" ? form.second === variables[0] : same(form.variables, choices.chosen));
   return kept ? choices : null;
 }
+
+/** The same for a step that somebody else proposes: what it takes for the place must be one. */
+export const proposedChoices = (data: DatasetSummary, step: Parameters<typeof stepChoices>[1]): Choices | null =>
+  step.analysis === "nested" && !placesIn(data).includes(step.group ?? "") ? null : stepChoices(data, step);
 
 /** The columns of a step by key, each in its place in the form. Places that the analysis does not have can still hold columns of the one before it. */
 export function partsOf(choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {

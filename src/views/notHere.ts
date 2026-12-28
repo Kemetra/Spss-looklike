@@ -4,7 +4,7 @@ import { methodName } from "../i18n/plannedMethods";
 import type { AnalysisKind } from "../types/dataAnalysis";
 import type { Choices, KINDS } from "./analysisChoices";
 import { BY_HAND } from "./assistantPlan";
-import { askedFor, isAbsent, searchedFor, type AbsentId, type MethodId } from "./plannedMethods";
+import { askedFor, isAbsent, searchedFor, wants, type AbsentId, type MethodId } from "./plannedMethods";
 
 /** What somebody asks for by its name, where the app has no such analysis, or has one that no plan can hold. Nothing is sent for this. */
 
@@ -53,6 +53,13 @@ export const CHOSEN_IN: Partial<Record<MethodId, Opened>> = {
   ancova: { kind: "factorial", set: { second: "" } },
 };
 
+/** The same for two that no plan is read for. */
+const FORMS: { id: "mancova" | "kendall"; words: RegExp; open: Opened }[] = [
+  { id: "mancova", words: /\bmancovas?\b|(?:ال)?مانكوفا|\bmultivariate analys[ei]s of covariance\b|التباين (?:ال)?(?:مصاحب (?:ال)?متعدد|متعدد (?:ال)?مصاحب)/, open: { kind: "manova" } },
+  // His W is about the agreement of raters.
+  { id: "kendall", words: /\bkendall\b(?!(?: s)? (?:w|coefficient of concordance)\b)|كندال(?! (?:w|للاتفاق|للتوافق)(?!\p{L}))/u, open: { kind: "correlation", set: { method: "kendall" } } },
+];
+
 export interface NotHere {
   id: string;
   /** The name of the method, or of the analysis. */
@@ -86,6 +93,7 @@ export function notHereIn(text: string, locale: "ar" | "en", byHand: readonly st
   return [
     ...asked.filter(isAbsent).map((id) => absentIn(id, locale)),
     ...asked.flatMap((id) => (CHOSEN_IN[id] ? [{ id, name: methodName(id, locale), why: notHereText[locale].inForm, open: CHOSEN_IN[id] }] : [])),
+    ...FORMS.filter((f) => wants(text, f.words)).map(({ id, open }) => ({ id, name: notHereText[locale][id], why: notHereText[locale].inForm, open })),
     ...BY_HAND.filter((k) => opened.has(k)).map((kind) => ({ id: kind, name: dataAnalysisText[locale].kinds[kind][0], why: notHereText[locale].byHand, open: { kind } })),
   ];
 }
