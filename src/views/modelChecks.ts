@@ -63,7 +63,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   outcomes: ["person"],
   weighted: ["person"],
   known_number: ["person"],
-  // These describe, count or sort. No test in them takes a line or an even spread for granted.
+  // These describe, count, sort or find axes. Some of their results have more behind them: `never` looks at the tables.
   descriptives: [],
   reliability: [],
   item_table: [],
@@ -91,12 +91,16 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
 
 /** Tests on ranks and shares: one far value has no more weight there than any other. */
 const BY_RANKS = ["group_ranks", "repeated_medians", "known_share"];
+/** The agreement of amounts has a test that one person far out can decide, and that takes an even spread for granted. */
+const OF_AMOUNTS = ["icc", "twice_icc"];
 
 const never = (result: DataAnalysisResult): readonly Look[] => {
-  const looks = NEVER[result.analysis];
   const has = (...ids: string[]) => result.tables.some((t) => ids.includes(t.id));
+  // Correlations of several results at once, which look for no curve as the analysis of correlations does.
+  const looks = has("outcome_relations") ? ALL : has(...OF_AMOUNTS) ? (["spread", "person"] as const) : NEVER[result.analysis];
   // Curves of waiting alone have no factor.
-  if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS) || (result.analysis === "correlation" && result.method !== "pearson")) return [];
+  if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS)) return [];
+  if ((result.analysis === "correlation" || result.analysis === "partial") && result.method !== "pearson") return looks.filter((l) => l === "bends");
   // Axes without arrows, and groups without a number that is held, have no relationship that could bend.
   const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.structure?.paths.length === 0;
   return looks.filter((l) => !(straight && l === "bends") && !(result.robust && l === "spread"));
@@ -156,11 +160,11 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
   return {
     one_person_group: (x) => several("one_person_group") ? [
-      `Each of these has a group with only one person in it: ${x}. The number of such a group is the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
-      `في كل مما يلي مجموعة ليس فيها إلا شخص واحد: ${x}. ورقم مجموعة كهذه هو إجابة هذا الشخص وحده، ولا يقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
+      `Each of these has a group with only one person in it: ${x}. Every comparison with such a group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
+      `في كل مما يلي مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع مجموعة كهذه تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
     ] : [
-      `A group has only one person in it: ${x}. The number of that group is the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
-      `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. ورقم هذه المجموعة هو إجابة هذا الشخص وحده، ولا يقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
+      `A group has only one person in it: ${x}. Every comparison with that group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
+      `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع هذه المجموعة تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
     ],
     // Also where it takes two: each of them alone is enough.
     one_person_holds: (x) => several("one_person_holds") ? [

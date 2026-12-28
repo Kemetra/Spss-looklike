@@ -112,27 +112,37 @@ describe("the checks of a model", () => {
     expect(some.find((f) => f.startsWith(COULD_NOT))).toContain("bent relationships");
   });
 
-  it("are missed aloud where an analysis has none", () => {
-    for (const name of ["theories", "cause_map", "missing_answers", "agreement", "turning", "importance", "partial", "waiting_groups", "nested", "two_way", "ancova", "growth", "pls", "sem", "manova", "manova_two", "before_after_groups", "choices", "unfair", "prediction", "correlation", "welch", "anova", "paired", "three_times", "outcomes_two", "weighted_groups", "known_mean"]) {
-      const said = notes(results[name]).filter((f) => f.startsWith(NO_CHECK));
-      expect(said, name).toHaveLength(1);
-      expect(said[0], name).toContain("one person who decides a number alone");
-      expect(said[0], name).not.toContain("(");
+  /** What each result of the examples has to miss aloud. Everything that is not named here misses nothing. */
+  const MISSED: Record<string, string> = {
+    "spread bends person": "theories cause_map missing_answers importance partial nested nested_sides prediction trend_change outcomes_relation",
+    "spread person": "correlation agreement turning growth growth_later raters_amounts raters_gap steady_twice",
+    "bends person": "waiting_groups pls pls_groups sem sem_left_out ancova manova_two",
+    person: "cfa two_way manova before_after_groups three_times_groups groups_change unfair fair_released choices welch anova groups_three paired repeated three_times outcomes_two weighted_groups weighted_column known_mean",
+    bends: "partial_many",
+  };
+  const missing = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => notes(r, locale).find((f) => f.startsWith(locale === "en" ? NO_CHECK : "لا يوجد في هذا التحليل فحص"));
+
+  it("are missed aloud where an analysis has none, and only there", () => {
+    const words = { spread: /errors that are larger/, bends: /\bbent\b/, person: /decides a number alone/ };
+    const expected = new Map(Object.entries(MISSED).flatMap(([looks, names]) => names.split(" ").map((n) => [n, looks] as const)));
+    for (const name of expected.keys()) expect(results[name], name).toBeDefined();
+    for (const [name, result] of Object.entries(results)) {
+      if (!result.tables) continue;
+      const said = missing(result) ?? "";
+      expect(Object.entries(words).filter(([, w]) => w.test(said)).map(([look]) => look).join(" "), name).toBe(expected.get(name) ?? "");
+      expect(said, name).not.toContain("(");
+      expect(missing(result, "ar") === undefined, name).toBe(said === "");
     }
-    const missing = (name: string) => notes(results[name]).find((f) => f.startsWith(NO_CHECK));
-    // No arrows or no number that is held, so nothing that could bend.
-    for (const name of ["cfa", "two_way", "manova"]) expect(missing(name), name).not.toContain("bent");
-    for (const name of ["sem", "ancova", "manova_two"]) expect(missing(name), name).toContain("bent");
-    // Months are no people.
-    expect(missing("trend_change")).toContain("one period that decides a number alone");
-    expect(missing("trend_change")).not.toMatch(/person|people/);
-    expect(notes(results.trend_change, "ar").find((f) => f.startsWith("لا يوجد في هذا التحليل"))).toContain("فترة واحدة تحسم رقمًا وحدها");
-    // Errors that allow for an uneven spread need no check of it.
-    expect(notes({ ...results.agreement, robust: true }).find((f) => f.startsWith(NO_CHECK))).not.toContain("errors that are larger");
-    for (const name of ["importance", "partial", "nested", "theories", "prediction", "correlation"]) expect(missing(name), name).toContain("errors that are larger for some people");
-    // One far value has no more weight than another among ranks and shares.
-    for (const name of ["mann_whitney", "kruskal", "wilcoxon", "friedman", "kendall", "known_share"]) expect(missing(name), name).toBeUndefined();
-    for (const name of ["waiting_alone", "descriptives", "association", "logistic", "regression", "mediation"]) expect(notes(results[name]).some((f) => f.startsWith(NO_CHECK)), name).toBe(false);
+  });
+
+  it("speak of periods where the rows are no people", () => {
+    expect(missing(results.trend_change)).toContain("one period that decides a number alone");
+    expect(missing(results.trend_change)).not.toMatch(/person|people/);
+    expect(missing(results.trend_change, "ar")).toContain("فترة واحدة تحسم رقمًا وحدها");
+  });
+
+  it("do not miss a look at the spread where the errors allow for it", () => {
+    expect(missing({ ...results.agreement, robust: true })).not.toContain("errors that are larger");
   });
 
   it("say nothing in a result from before they were made", () => {

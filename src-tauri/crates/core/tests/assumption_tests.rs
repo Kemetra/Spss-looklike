@@ -917,3 +917,87 @@ fn the_heaviest_warning_of_a_number_is_the_one_that_is_told() {
         ["one_person_turns V1|V2"]
     );
 }
+
+/// Without the last person everybody in the small city gives the same answer. The amount comes first and has nothing to do
+/// with it.
+#[test]
+fn every_model_of_answers_names_the_factor_that_one_person_holds() {
+    let Some(r) = rscript() else { return };
+    let with = |start: u32, people: usize, answer: &dyn Fn(usize, f64) -> f64| {
+        file_from(start, "answer,income,city", people, |i, bell| {
+            let (_, x, e) = (bell.next(), bell.next(), bell.next());
+            let left = people - 1 - i;
+            let city = if left < 5 { 3 } else { 1 + (i + 1) % 2 };
+            vec![answer(left, e), x.exp(), city as f64]
+        })
+    };
+    let step = |e: f64| f64::from(1 + u8::from(1.8 * e > -0.8) + u8::from(1.8 * e > 0.8));
+    let yes = |start: u32| with(start, 60, &|_, e| f64::from(u8::from(e > 0.0)));
+    let ordered = with(1, 80, &|left, e| match left {
+        0 => 1.0,
+        1..5 => 3.0,
+        _ => step(e),
+    });
+    let choices = with(1, 80, &|left, e| match left {
+        0 => 1.0,
+        1 => 2.0,
+        2..5 => 3.0,
+        _ => step(e),
+    });
+    let times = with(1, 80, &|left, e| match left {
+        0 => 3.0,
+        1..5 => 0.0,
+        _ => (3.0 * (0.4 * e).exp()).round(),
+    });
+    let two = |mut parts: Value| {
+        parts["variables"] = json!(["V2", "V3"]);
+        parts["categories"] = json!(["V3"]);
+        parts
+    };
+    let logistic = json!({"analysis": "logistic", "outcome": "V1", "event": 1});
+    let counts = json!({"analysis": "counts", "outcome": "V1", "further": {"others": []}});
+    for (name, data, ask) in [
+        ("logistic", yes(28), logistic.clone()),
+        ("logistic", yes(40), logistic),
+        ("ordered", ordered, steps("ordered", 3)),
+        ("unordered", choices, steps("unordered", 3)),
+        ("counts", times, counts),
+    ] {
+        let result = run(&data, &r, two(ask));
+        assert_eq!(about_one(&result), ["one_person_holds V3"], "{name}");
+        assert!(notes(&result, "looked_at").contains(&"person".to_string()));
+    }
+}
+
+/// The group of a person is an answer of theirs, so it is not told here either.
+#[test]
+fn whoever_pulls_a_group_is_told_without_naming_it() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(1, "y,city,x", 90, |i, bell| {
+        let (e, x) = (bell.next(), bell.next());
+        match i {
+            89 => vec![25.0, 3.0, x],
+            84.. => vec![3.0 + e, 3.0, x],
+            _ => vec![e, (1 + (i + 1) % 2) as f64, x],
+        }
+    });
+    let result = run(&data, &r, with_city(false));
+    assert_eq!(about_one(&result), ["one_person_pulls V2"]);
+}
+
+/// Twenty people, one of them the only one with the third choice. Another person holds a number, and this one holds none.
+#[test]
+fn the_only_one_with_a_choice_holds_no_factor() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(180, "choice,x,z", 20, |i, bell| {
+        let (x, z, e) = (bell.next(), bell.next(), bell.next());
+        if i == 19 {
+            vec![3.0, 0.0, z]
+        } else {
+            vec![f64::from(1 + u8::from(2.0 * x + 1.8 * e > 0.0)), x, z]
+        }
+    });
+    let mut ask = steps("unordered", 3);
+    ask["variables"] = json!(["V2", "V3"]);
+    assert_eq!(about_one(&run(&data, &r, ask)), ["one_person_holds V3"]);
+}
