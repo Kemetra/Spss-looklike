@@ -231,6 +231,8 @@ def later_cases(s, d):
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
       shc=("shake", dict(variables=V("y","x1"), method="kendall", shake=dict(base="correlation", focal=V("y","x1"), reason="r"))),
       turn=("turning", dict(outcome="@y", variables=V("x2"), model=dict(focal="@x1"))),
+      # In x1, x2 and y people do not differ in their lines. In the items they do.
+      gro2=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g2")))),
       ask=("ask", dict(outcome="@y", variables=V("x1","x2","g3"), question=dict(factor="@x1", **{"from": 0, "to": 1}))),
       read=("readers", dict(variables=V("i1"), further=dict(others=V("i2")))),
       ticks=("many_choices", dict(group="@g3", variables=V("i1","i2","i3"), more=dict(task="ticks", accepted=["4","5"]))),
@@ -460,8 +462,7 @@ def expect(work):
     gate.write(expected)
     columns = gate.columns_of(found, json.loads(gate.CHECKS.read_text(encoding="utf-8")))
     gate.write(columns, gate.COLUMNS)
-    page = gate.written(gate.MATRIX.read_text(encoding="utf-8"), "gap", gate.gap_table(columns))
-    gate.MATRIX.write_text(gate.written(page, "reasons", gate.reason_table()), encoding="utf-8")
+    gate.MATRIX.write_text(gate.written(gate.MATRIX.read_text(encoding="utf-8"), "reasons", gate.reason_table()), encoding="utf-8")
     print("Written. Read the change with git diff before it is kept.")
     return True
 

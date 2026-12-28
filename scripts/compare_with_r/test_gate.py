@@ -62,7 +62,7 @@ class Gate(unittest.TestCase):
         self.app[0][5] = -0.5
         found = self.check()
         self.assertEqual(found["problems"], [])
-        self.assertEqual(found["differences_that_wait_for_a_decision"], {"reg 1": {"numbers": 1, "why": "waits"}})
+        self.assertEqual(found["differences_that_stay"], {"reg 1": {"numbers": 1, "why": "waits"}})
         self.assertEqual(found["numbers"], 3)
         gate.OPEN["reg", "1"] = (0.1, "waits")
         self.fails("different")
@@ -78,7 +78,7 @@ class Gate(unittest.TestCase):
         gate.OPEN["reg", "1"] = (gate.ANY, "waits", "b[0-9]")
         found = self.check()
         self.assertEqual(found["problems"], [])
-        self.assertEqual(found["differences_that_wait_for_a_decision"]["reg 1"]["numbers"], 1)
+        self.assertEqual(found["differences_that_stay"]["reg 1"]["numbers"], 1)
 
     def test_a_wrong_coefficient(self):
         self.app[0][5] = -0.4201
@@ -200,20 +200,13 @@ class Gate(unittest.TestCase):
         self.assertEqual(found["shown_but_not_compared"], {"regression": ["coefficients/*/beta"]})
         self.assertEqual(found["numbers_shown_and_compared"]["regression"], [4, 3])
 
-    def test_a_new_column_without_a_second_source_fails_until_it_is_named(self):
+    def test_a_new_column_without_a_second_source_fails_until_somebody_says_why(self):
         self.show()
         self.fails("a column without a second source that columns.json does not name", columns=self.listed())
+        self.fails("a column without a second source, and nobody says why", columns=self.listed("coefficients/*/beta"))
+        gate.REASONS["regression", "coefficients/*/beta"] = "only for this test"
+        self.addCleanup(gate.REASONS.pop, ("regression", "coefficients/*/beta"))
         self.assertEqual(self.check(columns=self.listed("coefficients/*/beta"))["problems"], [])
-
-    def test_a_new_column_of_a_complete_analysis_needs_a_reason_too(self):
-        self.show()
-        self.made["analyses"]["reg"] = "sem"
-        columns = self.listed("coefficients/*/beta")
-        columns["sem"] = columns.pop("regression")
-        self.fails("a column without a second source, and nobody says why", columns=columns)
-        gate.REASONS["sem", "coefficients/*/beta"] = "only for this test"
-        self.addCleanup(gate.REASONS.pop, ("sem", "coefficients/*/beta"))
-        self.assertEqual(self.check(columns=columns)["problems"], [])
 
     def test_a_column_that_is_only_called_stored(self):
         self.show()
@@ -240,6 +233,11 @@ class Gate(unittest.TestCase):
         columns = self.listed()
         columns["regression"]["whole"].append("coefficients/*/b2")
         self.fails("this column was compared before", columns=columns)
+
+    def test_a_column_that_is_gone_and_was_never_compared(self):
+        self.fails("columns.json names a column that no table shows any more", columns=self.listed("coefficients/*/beta"))
+        # One file of many need not show every column.
+        self.assertTrue(self.check(columns=self.listed("coefficients/*/beta"), files=["1"])["passed"])
 
     def test_a_measure_after_the_table_is_a_column_of_its_own(self):
         self.show("high_95", "pls_fit_boot@d_new")
@@ -326,11 +324,11 @@ class Columns(unittest.TestCase):
             self.assertEqual(len(names), len(set(names)), analysis)
             self.assertEqual([k for k, v in held.items() if v != sorted(v)], [], analysis)
 
-    def test_each_column_of_the_models_is_compared_or_has_a_reason(self):
+    def test_each_column_is_compared_or_has_a_reason(self):
         used = set()
-        for analysis in gate.COMPLETE:
-            self.assertGreater(len(self.listed[analysis]["quick"]) + len(self.listed[analysis]["whole"]), 50)
-            for name in self.listed[analysis]["stored"] + self.listed[analysis]["nowhere"]:
+        for analysis, held in self.listed.items():
+            self.assertGreater(len(held["quick"]) + len(held["whole"]), 0, analysis)
+            for name in held["nowhere"] + (held["stored"] if analysis in gate.COMPLETE else []):
                 self.assertTrue(gate.look_up(gate.REASONS, analysis, name), f"{analysis} {name}")
                 used |= {rule for rule in gate.REASONS if gate.look_up({rule: 1}, analysis, name)}
         self.assertEqual(set(gate.REASONS) - used, set(), "a reason for a column that is compared, or that is gone")
@@ -346,11 +344,10 @@ class Columns(unittest.TestCase):
             for table in written:
                 self.assertTrue(any(t == table or table.endswith("_") and t.startswith(table) for t in shown), f"{analysis}: {table}")
 
-    def test_the_matrix_names_the_same_columns_and_reasons(self):
+    def test_the_matrix_names_the_same_reasons(self):
         page = gate.MATRIX.read_text(encoding="utf-8")
-        self.assertEqual(gate.written(page, "gap"), gate.gap_table(self.listed))
         self.assertEqual(gate.written(page, "reasons"), gate.reason_table())
-        self.assertEqual(gate.written(gate.written(page, "gap", ["a", "b"]), "gap"), ["a", "b"])
+        self.assertEqual(gate.written(gate.written(page, "reasons", ["a", "b"]), "reasons"), ["a", "b"])
 
     def test_the_shares_hold_every_file_once_and_the_long_ones_apart(self):
         files, long = [str(i) for i in range(20)] + ["published"], ["3", "7", "11"]

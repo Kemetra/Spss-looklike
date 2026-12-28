@@ -57,7 +57,7 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "gaps", "sem", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "gaps", "sem", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups", "rest")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
 for (part in names(gaps)) try1(part, gaps[[part]]())
 slow <- s %% 8 == 1 || s == 20; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
@@ -71,4 +71,5 @@ try1("plsm", {d <- pls_people_of(); all <- mod_everybody(d); mod_put(all$x); mod
 if (slow) {try1("plsb", pls_samples(pls_everybody(pls_people_of()))); try1("plsg", {d <- pls_people_of("g2"); pls_two_groups(d[1:9], d$g2)})}
 try1("predict", more_prediction()); for (part in names(more_shake)) try1(part, more_shake[[part]]()); try1("turn", more_turning()); try1("ask", more_ask()); try1("read", more_readers()); try1("ticks", more_ticks()); try1("must", more_must())
 try1("clu", more_clusters()); try1("prof", more_profiles()); try1("lca", more_classes()); for (part in names(more_theories)) try1(part, more_theories[[part]]()); try1("rec", more_recipes())
+for (part in names(rest)) try1(part, rest[[part]]())
 finish(work)

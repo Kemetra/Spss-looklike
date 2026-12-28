@@ -212,6 +212,8 @@ put_ways <- function(tests, people, sets, try_way) {
   towards <- get("direction")
   # The same conclusion as the main analysis: a clear result in the same direction, or no clear one.
   same <- if (clear[[1L]]) clear & towards == towards[[1L]] else !clear
+  # Without a p a way says nothing. It is not another result either.
+  same[is.na(clear)] <- NA
   against <- clear & (towards * towards[[1L]] < 0)
   for (i in seq_along(ways)) {
     w <- ways[[i]]

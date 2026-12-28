@@ -229,6 +229,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
 
   if (set.size > 0) {
     dataSettings();
+    // Where the usual search did not come to rest, another one found the solution.
+    const slowly = value("slowly") !== "";
     settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
       [["Method", "الطريقة"], structure.paths.length > 0 ? "CB-SEM" : "CFA"],
       [["Estimator", "طريقة التقدير"], L(["Maximum likelihood (ML)", "الأرجحية العظمى (ML)"])],
@@ -237,10 +239,10 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
       [["Means in the model", "المتوسطات داخل النموذج"], L(["No", "لا"])],
       [["Chi-square is multiplied by", "مربع كاي مضروب في"], "N − 1"],
-      [["Search", "طريقة البحث عن الحل"], "Fisher scoring"],
+      [["Search", "طريقة البحث عن الحل"], slowly ? "Quasi-Newton" : "Fisher scoring"],
       [["Starting values", "قيم البداية"], L(["From the correlations of the items", "من ارتباطات الفقرات"])],
       [["Most rounds allowed", "أقصى عدد للدورات"], value("most_rounds")],
-      [["Stop criterion", "شرط التوقف"], "10⁻¹⁵"],
+      [["Stop criterion", "شرط التوقف"], slowly ? "10⁻¹⁰" : "10⁻¹⁵"],
       [["Rounds needed", "عدد الدورات حتى التوقف"], value("rounds")],
     ]);
     const [samples, seed, dropped] = ["boot_samples", "boot_seed", "boot_dropped"].map((code) => result.notes.find((n) => n.code === code)?.detail.key);

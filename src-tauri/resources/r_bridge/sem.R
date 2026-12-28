@@ -200,7 +200,13 @@ sem_start <- function(R, m, a) {
 sem_find <- function(R, m, a) {
   start <- sem_start(R, m, a)
   fit <- sem_fit(R, a, start)
-  if (!is.null(fit)) return(fit)
+  if (is.null(fit)) fit <- sem_find_led(R, m, a, start)
+  if (is.null(fit)) fit <- sem_find_slowly(R, a, start)
+  fit
+}
+
+# The same model with the strongest item of every construct in front, where the first one hardly moves with it.
+sem_find_led <- function(R, m, a, start) {
   other <- m
   M <- sem_matrices(start, a)
   for (l in seq_along(m$lv)) {
@@ -218,6 +224,28 @@ sem_find <- function(R, m, a) {
   for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
   fit <- sem_fit(R, a, x)
   if (!is.null(fit)) c(fit, list(start = x))
+}
+
+# Where the expected information is far from the real curvature, the steps above creep or jump about. This search
+# learns the curvature from the slopes on its way. NULL when it does not come to rest either.
+SEM_SLOW_ROUNDS <- 1000L
+sem_find_slowly <- function(R, a, x) {
+  at <- function(x) {
+    M <- tryCatch(sem_matrices(x, a), error = function(e) NULL)
+    root <- if (!is.null(M) && all(is.finite(M$S))) tryCatch(chol(M$S), error = function(e) NULL)
+    if (is.null(root)) NULL else list(x = x, M = M, W = chol2inv(root), f = sem_distance(R, root))
+  }
+  height <- function(x) if (is.null(now <- at(x))) Inf else now$f
+  slope <- function(x) if (is.null(now <- at(x))) rep(0, length(x)) else 2 * sem_slope(now$M, R, now$W, a$columns)
+  if (!is.finite(height(x))) return(NULL)
+  found <- tryCatch(stats::nlminb(x, height, slope, control = list(iter.max = SEM_SLOW_ROUNDS, eval.max = 2 * SEM_SLOW_ROUNDS, rel.tol = 1e-15, x.tol = 1e-12)), error = function(e) NULL)
+  now <- if (!is.null(found)) at(found$par)
+  if (is.null(now)) return(NULL)
+  inverse <- sem_inverse(sem_information(now$W, sem_directions(now$M, a$columns)))
+  if (is.null(inverse)) return(NULL)
+  g <- sem_slope(now$M, R, now$W, a$columns)
+  # The same measure of "there" as above, as close as the last digits allow.
+  if (abs(sum(g * (inverse %*% g))) < 1e-10) c(now, list(start = x, slowly = found$iterations))
 }
 
 # From correlations back to the units of the items: every construct has the unit of its first item.

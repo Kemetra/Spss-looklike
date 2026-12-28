@@ -20,7 +20,7 @@ end_at <- function(chance, q, near, wide) uniroot(function(k) chance(k) - q, nea
 far_t <- function(t, df) { chance <- function(l) integrate(function(u) pnorm(t * u - l) * dchisq(df * u^2, df) * 2 * df * u, max(0, 1 - 8 / sqrt(2 * df)), 1 + 8 / sqrt(2 * df), rel.tol = 1e-12, subdivisions = 2000)$value; wide <- 12 * sqrt(1 + t^2 / (2 * df)); vapply(c(.975, .025), function(p) end_at(chance, p, t, wide), 0) }
 ends_of_d <- function(t, df, scale) scale * if (abs(t) > 20) far_t(t, df) else suppressWarnings(vapply(c(.975, .025), function(q) end_at(function(k) pt(t, df, k), q, t, 5), 0))
 ends_of_f <- function(f, df1, df2) vapply(c(.975, .025), function(q) if (pf(f, df1, df2) <= q) 0 else uniroot(function(k) pf(f, df1, df2, k) - q, c(0, 10 + 10 * f * df1), extendInt = "downX", tol = 1e-12)$root, 0)
-ends_of_chi <- function(x, df) vapply(c(.975, .025), function(q) if (pchisq(x, df) <= q) 0 else uniroot(function(k) pchisq(x, df, k) - q, c(0, 10 + 10 * x), extendInt = "downX", tol = 1e-12)$root, 0)
+ends_of_chi <- function(x, df, at = c(.975, .025)) vapply(at, function(q) if (pchisq(x, df) <= q) 0 else uniroot(function(k) pchisq(x, df, k) - q, c(0, 10 + 10 * x), extendInt = "downX", tol = 1e-12)$root, 0)
 # Of a partial eta squared, a share of the people and the comparisons (Steiger, 2004). The app never lets one end below the value itself, and shows no interval instead of [0, 0].
 ends_of_eta <- function(f, df1, df2) { far <- ends_of_f(f, df1, df2); if (far[2] == 0) return(c(NA, NA)); far <- far / (far + df1 + df2 + 1); c(far[1], max(far[2], f * df1 / (f * df1 + df2))) }
 # By hand, as no package has these: Wilson's interval for a chance whose estimate has the variance v, solved from its definition.

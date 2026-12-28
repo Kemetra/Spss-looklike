@@ -31,6 +31,7 @@ signs <- function() try1("signs", {
   whole <- complete.cases(D); far <- rep(FALSE, nrow(D)); if (sum(whole) > 60) far[whole] <- pchisq(mahalanobis(M[whole, ], colMeans(M[whole, ]), cov(M[whole, ])), k, lower.tail = FALSE) < .001
   mid <- (top + 1) / 2; step <- (top - 1) / 4; both <- rep(FALSE, nrow(D)); for (a in 0:2) { s <- rowMeans(M[, 4 * a + 1:3], na.rm = TRUE); r <- M[, 4 * a + 4]; hit <- (s >= mid + step - 1e-9 & r >= mid + step) | (s <= mid - step + 1e-9 & r <= mid - step); both <- both | (judged & !is.na(hit) & hit) }
   count <- function(row, x) put("signs", "sign_counts", row, n = sum(x), percent = 100 * sum(x) / sum(judged)); count("same_answer", same); count("against_itself", both); if (sum(whole) > 60) count("unusual", far); signs <- same + far + both; count("any_sign", signs > 0); count("two_signs", signs > 1)
+  for (i in which(signs > 0)) put("signs", "signed_people", paste0("row", i + 1), signs = signs[[i]], longest = run[[i]], same = as.numeric(same[[i]]), against = as.numeric(both[[i]]), odd = if (sum(whole) > 60) as.numeric(far[[i]]) else NA)
 })
 
 # survival gives the strengths: every choice is a stratum with one event. Errors go by person, times people / (people - 1).
@@ -80,6 +81,7 @@ period <- function() try1("period", {
   put("period", "trend_model", "model", before_n = sum(t < 0), after_n = sum(t >= 0), phi = from[1], see = g$sigma)
   line <- function(table, row, L) { s <- numDeriv::grad(size, v, L = L); V <- sum(L * vcov(g) %*% L); df <- min(max(2 * V^2 / sum(s * solve(H, s)), 1), nrow(X) - p); x <- sum(L * b); h <- qt(.975, df) * sqrt(V); put("period", table, row, b = x, se = sqrt(V), t = x / sqrt(V), df_real = df, p = 2 * pt(-abs(x / sqrt(V)), df), ci_low = x - h, ci_high = x + h) }
   L <- function(...) replace(numeric(p), c(...), 1); line("trend_coefficients", "slope_before", L(2)); line("trend_coefficients", "jump", L(3)); line("trend_coefficients", "slope_change", L(4)); line("trend_coefficients", "slope_after", L(2, 4)); end <- replace(numeric(p), 3:4, X[nrow(X), 3:4]); line("trend_gap", "last_period", end); put("period", "trend_gap", "last_period", with_change = sum(X[nrow(X), ] * b), without_change = sum((X[nrow(X), ] - end) * b))
+  first <- X; first[, 3:4] <- 0; for (i in seq_len(nrow(X))) put("period", "trend_points", paste0("period", i), time = D$period[i], value = d$y[i], fitted = sum(X[i, ] * b), expected = if (t[i] >= 0) sum(first[i, ] * b) else NA)
 })
 
 # R's merge puts the two people of a branch in one row. A branch with nobody or with two people in one role stays out.

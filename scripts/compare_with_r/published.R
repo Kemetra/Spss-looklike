@@ -12,5 +12,11 @@ for(j in unique(I$j)){ d<-I[I$j==j,]; kind<-d$kind[1]; k<-nrow(d)
  add(paste0("p",j),"fe",back(q$b[1])); add(paste0("p",j),"fehi",back(q$ci.ub))
  for(i in 1:k)add(paste0("p",j),paste0("study",i),back(y[i]))
  if(k>2){ crit<-qt(.975,k-1)*sqrt(m$se^2+m$tau2); add(paste0("p",j),"new",back(m$b[1]-crit)); for(i in 1:k){r<-f(y[-i],v[-i]); add(paste0("p",j),paste0("wo",i),back(r$b[1])); add(paste0("p",j),paste0("wop",i),r$pval)}}
+ # The rest of what metafor says about all studies, about each one, and without it.
+ case<-paste0("p",j); name<-paste0("S",1:k-1); far<-qnorm(.975)*sqrt(v); w<-weights(m); for(i in 1:k) put(case,"meta_studies",name[i],ci_low=back(y[i]-far[i]),ci_high=back(y[i]+far[i]),weight=w[[i]])
+ put(case,"meta_model","random",ci_high=back(m$ci.ub),t=m$zval,df=k-1); put(case,"meta_common","common",ci_low=back(q$ci.lb),z=q$zval,p=q$pval); put(case,"meta_spread","between",df=k-1)
+ if(k>2){ put(case,"meta_model","random",new_high=back(m$b[1]+crit)); for(i in 1:k){r<-f(y[-i],v[-i]); put(case,"meta_without",name[i],ci_low=back(r$ci.lb),ci_high=back(r$ci.ub),i2=r$I2)} }
+ # Egger's line by the errors. The error of a difference in standard deviations holds the difference itself, so there the sizes of the groups take its place (Pustejovsky and Rodgers, 2019).
+ if(k>=10){ size<-if(kind=="means") sqrt(1/d$c+1/d$f) else if(kind=="events") NULL else sqrt(v); if(!is.null(size)){ g<-summary(lm(y~size,weights=1/size^2)); h<-regtest(y,if(kind=="means") size^2 else v,model="lm",predictor="sei"); if(abs(h$zval/g$coefficients[2,3]-1)>1e-9) stop("another line than that of metafor"); put(case,"meta_small",if(kind=="means")"sizes" else "egger",slope=g$coefficients[2,1],se=g$coefficients[2,2],t=h$zval,df=h$dfs,p=h$pval) } }
 }
 finish(work)

@@ -3,7 +3,7 @@ import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 type Ruled = Pick<DataAnalysisResult, "engine" | "analysis">;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 9;
+export const ENGINE = 10;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -24,6 +24,8 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   8: [],
   // The average and the limits by chance of d_G where a sample can hold fewer different people than items.
   9: ["pls"],
+  // A way that could not be calculated is no longer counted as another result. An axis of the map that holds nothing has no parts.
+  10: ["shake", "answer_map"],
 };
 
 /** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */

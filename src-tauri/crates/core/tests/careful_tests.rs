@@ -431,6 +431,51 @@ fn a_model_of_axes_says_that_it_takes_answers_for_numbers() {
     assert_eq!(notes(&fair, "matched_rows"), ["V1"]);
 }
 
+/// Two items for an axis, and none of them strong: the steps of the usual search do not come to rest here.
+#[test]
+fn a_weak_model_gets_its_answer_from_the_slower_search() {
+    if !has_r() {
+        return;
+    }
+    let mut state = 17_u32;
+    let mut normal = || {
+        let twelve = (0..12).map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(state >> 8) / f64::from(1_u32 << 24)
+        });
+        twelve.sum::<f64>() - 6.0
+    };
+    let rows: Vec<Vec<f64>> = (0..200)
+        .map(|_| {
+            let shared = normal();
+            let mut row = Vec::new();
+            for items in [2, 2, 3] {
+                let axis = 0.65 * shared + 0.76 * normal();
+                for _ in 0..items {
+                    row.push(((3.0 + 0.5 * axis + 0.87 * normal()) * 100.0).round() / 100.0);
+                }
+            }
+            row
+        })
+        .collect();
+    let data = csv(&["a", "b", "c", "d", "e", "f", "g"], rows.into_iter());
+    let model = json!({ "constructs": [{ "name": "A", "items": ["V1", "V2"] }, { "name": "B", "items": ["V3", "V4"] },
+        { "name": "C", "items": ["V5", "V6", "V7"] }], "paths": [] });
+    let result = run(&data, json!({ "analysis": "sem", "structure": model }));
+    // lavaan finds the same from five different starts and searches.
+    let near = |found: Option<f64>, wanted: f64, by: f64| {
+        assert!((found.unwrap() - wanted).abs() < by, "{found:?} {wanted}");
+    };
+    near(cell(&result, "sem_test", "model", "chi2"), 10.01416, 1e-5);
+    near(cell(&result, "sem_loadings", "V1", "beta"), 0.698, 1e-3);
+    near(cell(&result, "sem_loadings", "V2", "beta"), 0.291, 1e-3);
+    // The printout tells which search it was, and shows no rounds of the one that found nothing.
+    let printed = |id: &str| result.printout.iter().find(|t| t.id == id);
+    let settings = printed("sem_settings").unwrap();
+    assert!(settings.rows.iter().any(|row| row.label.key == "slowly"));
+    assert!(printed("sem_rounds").is_none());
+}
+
 #[test]
 fn a_question_that_was_copied_is_named() {
     if !has_r() {
