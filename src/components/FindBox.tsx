@@ -26,6 +26,8 @@ export const FindBox: React.FC<{ pages: Place[]; results: Place[]; onAnalysis: (
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
         e.preventDefault();
+        // What a dialog waits for or asks comes first. A box that leaves the page free is none of these.
+        if (document.querySelector('[aria-modal="true"]')) return;
         input.current?.focus();
         input.current?.select();
       }

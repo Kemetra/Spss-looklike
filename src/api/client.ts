@@ -34,6 +34,7 @@ import type {
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
 import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, SpssSaved, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
+import type { FileKnown, FoundFile, PackedFile, UnpackedStudy } from "../types/studyMove";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { ColumnsLook } from "../types/columnLook";
 import type { Combined, Combining } from "../types/measurements";
@@ -136,11 +137,14 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
 /** The old kind cannot be read. The app says so, and how to make the new kind of it. */
 export const SPSS_OUTPUT = ["spv", "spo"];
 
+/** A whole study in one file (`study_pack.rs`). */
+export const STUDY_PACK = "tsmove";
+
 /** Everything that the app opens. What a file is, is known by its name afterwards. */
 export async function pickAnyFileDialog(title: string, kind: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
+  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", STUDY_PACK, ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
   return typeof chosen === "string" ? chosen : null;
 }
 
@@ -244,6 +248,12 @@ export const api = {
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
   saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
+  /** Where data files are: in their places, or in the folder `beside` with the same name and contents. */
+  findStudyFiles: (files: FileKnown[], beside: string | null = null) => callBackend<FoundFile[]>("find_study_files", { files, beside }),
+  /** `doc` is the thesis as it would be saved under `name`. The app takes the folders out of it and adds the list with the checksums. */
+  saveStudyPack: (destPath: string, name: string, doc: OutputFile, files: PackedFile[], about: Record<string, unknown>) => callBackend<void>("save_study_pack", { destPath, name, doc, files, about }),
+  /** Compares everything with the list, and puts it in a new folder inside `into`. */
+  openStudyPack: (path: string, into: string) => callBackend<UnpackedStudy>("open_study_pack", { path, into }),
   analysePublished: (request: PublishedRequest, run?: string) => callBackend<DataAnalysisResult>("analyse_published", { request, run }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),

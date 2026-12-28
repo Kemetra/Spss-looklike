@@ -1,3 +1,4 @@
+import { samePlace } from "../recentTheses";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
 import { newLink, withDescription, type Chapter } from "./chapter";
@@ -65,6 +66,11 @@ export const asStopped = (record: PlanRecord) => withRest(record, (rest) => ({ .
 /** The person approved what is left once more. */
 export const asApproved = (record: PlanRecord) => withRest(record, ({ stopped: _, ...rest }) => ({ ...rest, engine: ENGINE }));
 export const withNames = (record: PlanRecord, names: Renames) => withRest(record, (rest) => ({ ...rest, names: { ...(isObject(rest.names) && rest.names), ...names } }));
+/** The data of the plan are in another place now. */
+export function withDataAt(record: PlanRecord, from: string, to: string): PlanRecord {
+  const source = restOf(record)?.work.source;
+  return source?.type === "file" && samePlace(source.path, from) ? withRest(record, (rest) => ({ ...rest, work: { ...(rest.work as SavedSession), source: { type: "file", path: to } } })) : record;
+}
 /** Nothing of the plan is offered any more. The plan itself stays. */
 export const asFinished = ({ rest: _, ...record }: PlanRecord): PlanRecord => record;
 
