@@ -18,6 +18,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from docx import Document
+
 import older_files
 import shell
 from data_analysis import ROOT, SHOTS, wait
@@ -78,6 +80,11 @@ def main():
     work = Path(tempfile.mkdtemp())
     plan, asked, answers = work / "خطة البحث.docx", work / "الاستبيان.docx", work / "إجابات المعلمين.csv"
     write_plan(plan)
+    # The written plan promises two methods: one that its hypotheses get, and one that nothing here is.
+    doc = Document(plan)
+    doc.add_heading("أساليب التحليل الإحصائي", 1)
+    doc.add_paragraph("يستخدم البحث معامل ارتباط بيرسون، والانحدار اللوجستي.")
+    doc.save(plan)
     write_questionnaire(asked)
     write_answers(answers)
     vite = subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL)
@@ -172,6 +179,33 @@ def main():
                 assert record["fingerprint"] in readme and "استكشافي، ليس في أي خطة للدراسة" in readme
                 states = [json.loads(z.read(n)).get("plan", {}).get("state") for n in sorted(z.namelist()) if n.endswith("settings.json")]
                 assert states[-2:] == ["changed", "exploratory"], states
+                study = json.loads(z.read("study.json"))
+                promised = {m["id"]: m for m in study["research_plan_methods"]["list"]}
+                assert {k: m["state"] for k, m in promised.items()} == {"pearson": "there", "logistic": "missing"} and promised["pearson"]["results"], promised
+                assert study["research_plan_methods"]["unnamed"], "the comparison of groups is in no written plan"
+                assert "أساليب خطة البحث المكتوبة" in readme and "ما قام به مساعد الذكاء الاصطناعي" in readme
+                assert study["assistant"] == {"plans": [], "drafts": [], "earlier": 0, "unknown": False}, study["assistant"]
+
+            # 6b. One result alone in Word says that nobody planned it.
+            alone = work / "نتيجة.docx"
+            app.pick(save=alone)
+            app.entries.nth(planned + 1).click()
+            page.locator(".out-acts .menu > button").first.click()
+            page.locator('.out-acts .act-list [data-act="docx"]').click()
+            expect(page.get_by_text(alone.name).first).to_be_visible(timeout=30000)
+            said_alone = "\n".join(p.text for p in Document(alone).paragraphs)
+            assert "لذلك تُعد نتيجته استكشافية" in said_alone, said_alone
+            # 6c. The page of the analysis says it too, also when the same analysis runs a second time and the output keeps the first run.
+            run(page, "compare_groups", nobody_asked)
+            twice = work / "مرة ثانية.docx"
+            app.pick(save=twice)
+            button("احفظ في Word").click()
+            expect(page.get_by_text(twice.name).first).to_be_visible(timeout=30000)
+            assert "لذلك تُعد نتيجته استكشافية" in "\n".join(p.text for p in Document(twice).paragraphs)
+            page.get_by_role("tab", name="معاينة النشر").click()
+            expect(page.locator(".publish")).to_contain_text("لذلك تُعد نتيجته استكشافية")
+            shell.go(page, "outputs")
+            expect(app.entries).to_have_count(planned + 2)
             (SHOTS / "locked-pack.html").write_text(readme, encoding="utf-8")
 
             # 7. On another computer the file says the same.
