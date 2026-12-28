@@ -34,7 +34,7 @@ a pull request of their own:
 1. A PLS-SEM model with importance and performance kept the old range of answers of an axis when it was calculated again. When only
    the range had changed and no question was turned, the model was not named as old at all (`touched.test.ts`).
 2. An axis made of axes in the covariance model could give no result when its first part ran the other way (`axis_of_axes_tests.rs`). The
-   search begins elsewhere now. So the starting values and the rounds in the full output differ, the last digits of the results can, and with
+   search begins elsewhere now. So the starting values, the rounds in the full output and the last digits of the results can differ, and with
    few people or weak parts the limits from the samples. That is `ENGINE` 12, and only a saved model with such an axis is called older.
 3. A hypothesis that rested only on a table from several results lost the sentence that its analyses were not in the plan. Now each
    result behind the table says it, as long as it is still in the list (`chapterPlan.test.ts`).
