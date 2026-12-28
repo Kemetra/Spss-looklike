@@ -3,7 +3,7 @@ import { samePlace } from "../recentTheses";
 import type { DatasetSummary, Reading, VersionChanges } from "../types/dataAnalysis";
 import { fileColumnNames, ownName, type SavedSession } from "./analysisChoices";
 import { measuringOf, timeOf } from "./measurements";
-import { sameReading, type DataEntry, type DataShelf } from "./dataShelf";
+import { ENOUGH, plainColumn as plain, sameReading, type DataEntry, type DataShelf } from "./dataShelf";
 
 /** Data of the thesis that a file under another name could be a newer version of. */
 export interface Older {
@@ -14,9 +14,6 @@ export interface Older {
   again: { people: number; by: string } | null;
 }
 
-/** Below this share of columns in common, two files are about two things. */
-const ENOUGH = 0.8;
-const plain = (name: string) => name.normalize("NFC").replace(/[\s[\]]/g, "").toLowerCase();
 
 /** The data of the thesis that have the columns of a file from a place that the thesis does not know. */
 export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): DataEntry | undefined {
@@ -37,9 +34,9 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
 
 /** How the newer file is read, so that its columns have the names that the decisions go by, and its answers the order that the results have. */
 export function readingOf(older: { reading?: Reading | null }, seen: DatasetSummary): Reading | undefined {
-  const { shortNames = false, labelNames = false, answerOrder, asWritten } = older.reading ?? {};
-  const reading = { header: null, decimalComma: false, ...seen.reading, shortNames, labelNames, answerOrder, asWritten };
-  return seen.reading || shortNames || labelNames || answerOrder || asWritten ? reading : undefined;
+  const { shortNames = false, labelNames = false, answerOrder, asWritten, namesApart } = older.reading ?? {};
+  const reading = { header: null, decimalComma: false, ...seen.reading, shortNames, labelNames, answerOrder, asWritten, namesApart };
+  return seen.reading || shortNames || labelNames || answerOrder || asWritten || namesApart ? reading : undefined;
 }
 
 /** Compares the two files. It is only help for the person's answer, so a file that cannot be read stops nothing. */

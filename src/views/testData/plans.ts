@@ -1,5 +1,6 @@
 import type { DataAnalysisRequest, DataAnalysisResult, Preparation } from "../../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "../analysisChoices";
+import { ENGINE } from "../engineRules";
 import type { AnalysisItem } from "../outputs";
 import { lock, withoutToken, type LockedPlan, type PlanRecord } from "../planRecord";
 import sample from "./sampleResults.json";
@@ -27,7 +28,7 @@ export const ran = (asked: DataAnalysisRequest, at: string, from = work(), patch
 export const real = ({ result, ...item }: AnalysisItem): AnalysisItem => {
   const { analysis, ranAt, fileSha256, rowsTotal } = result;
   const numbers = (sample as unknown as Record<string, DataAnalysisResult>)[analysis === "compare_groups" ? "welch" : analysis];
-  return { ...item, result: { ...numbers, ranAt, fileSha256, rowsTotal } };
+  return { ...item, result: { ...numbers, engine: ENGINE, ranAt, fileSha256, rowsTotal } };
 };
 export const locked = (requests: DataAnalysisRequest[], patch: Partial<LockedPlan> = {}, from = work()): Promise<PlanRecord> =>
   lock({

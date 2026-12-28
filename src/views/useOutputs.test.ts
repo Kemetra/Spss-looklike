@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
+import { explainOutputError, outputsText } from "../i18n/outputs";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
@@ -292,7 +293,7 @@ it("saves to a file with the work it belongs to, and opens it with the same full
   readFile.mockResolvedValue(written);
   const other = await started();
   const opened = await act(() => other.current.openFrom("/x.tsout"));
-  expect(opened).toEqual({ work, id: expect.any(String) });
+  expect(opened).toEqual({ work, id: expect.any(String), unread: 0, damaged: [] });
   expect(other.current.items).toEqual(o.current.items);
   expect(other.current.unsaved).toBe(false);
   // Nothing on the analysis page belongs to an item of an opened file.
@@ -523,6 +524,17 @@ describe("results of a kind that this version does not know", () => {
     readFile.mockResolvedValue(newer);
     await act(() => o.current.openFrom("/new.tsout"));
     expect(o.current.error).toBe("data_error|output_newer|");
+  });
+
+  it("does not write over a kept list that it cannot read, and says so", async () => {
+    loadDraft.mockResolvedValue({ items: 5, chapter: "damaged" });
+    const o = await started();
+    expect(o.current.error).toBe("data_error|draft_unreadable|");
+    act(() => o.current.add(answer("B"), "new", null));
+    saveDraft.mockClear();
+    await wait(1000);
+    expect(saveDraft).not.toHaveBeenCalled();
+    for (const locale of ["ar", "en"] as const) expect(explainOutputError(o.current.error, locale)).toBe(outputsText[locale].errors.draft_unreadable);
   });
 
   it("does not write over a kept list from a newer version", async () => {

@@ -96,7 +96,7 @@ const OnePlan: React.FC<{ record: PlanRecord; items: OutputItem[]; data: Dataset
         ))}
       </ol>
       <p className="sheet-meta">
-        {sayProposer(plan, locale)} {plan.data.sample ? t.sample : t.seen(plan.seen)}
+        {sayProposer(plan, locale)} {plan.data.sample ? t.sample : t.seen(plan.seen, plan.near)}
       </p>
       <div className="row-wrap">
         <span>{t.print}:</span>

@@ -376,6 +376,20 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
       asked ? `بعض الأشخاص تركوا هذا فارغًا فلا تُعرف مجموعتهم، ولذلك تبدو نسب الاستجابة لمجموعاته أقل من الحقيقة: ${without}.` : `بعض الأشخاص تركوا هذا فارغًا، ولا يدخلون في نسبه: ${without}.`,
     );
   }
+  const open = named("group_unknown_open");
+  if (open) {
+    say(
+      `Whether the groups answered equally often cannot be said for ${open}. Some people left it empty, and which group they belong to may decide it.`,
+      `لا يمكن القول هل تساوت المجموعات في نسبة الاستجابة في ${open}، فبعض الأشخاص تركوه فارغًا، وقد تتوقف الإجابة على المجموعات التي ينتمون إليها.`,
+    );
+  }
+  const even = named("group_unknown_even");
+  if (even) {
+    foot(
+      `The test counts the people who left it empty in the groups that answered least, so its difference is the smallest that there can have been: ${even}.`,
+      `الاختبار يحسب من تركوه فارغًا ضمن المجموعات الأقل استجابة، فالفرق فيه هو أصغر فرق ممكن: ${even}.`,
+    );
+  }
   if (everybody) {
     warn(
       "Whether the people who were asked stand for everybody that the study is about cannot be judged from these numbers. That hangs on how they were chosen.",
@@ -409,5 +423,6 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     foot("The intervals are Wilson's, for the share of each group in the sample.", "فترات الثقة بطريقة ويلسون (Wilson) لنسبة كل مجموعة في العينة.");
   }
   shareNotes({ foot, notes, named }, Boolean(groups));
-  if (gaps.length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");
+  // A column of which nothing can be said was compared too, and counts in the correction.
+  if (gaps.length > 0 && gaps.length + notes("group_unknown_open").length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");
 }

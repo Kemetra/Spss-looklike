@@ -6,8 +6,7 @@ import { SURVEY_POINTS, SURVEY_TITLES } from "./surveyReport";
 import { ownTables, sameText, type OwnTable } from "./ownTables";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
-import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
-import type { FilesNow } from "./filesNow";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { renamed } from "./repeat";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
@@ -15,7 +14,7 @@ import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesO
 /**
  * match: the saved result has this number.
  * differs: the place is known, and the saved result has another number there.
- * old: it was right, but the data has changed since.
+ * old: it was right, but the data, a decision about them or the rules of the calculation changed since.
  * unknown: no saved result was found for it. This does not mean that it is wrong.
  */
 export type NumberState = "match" | "differs" | "old" | "unknown";
@@ -460,7 +459,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
   return units;
 }
 
-type Saved = { names: string[][]; lines: Line[]; written: Written[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
+type Saved = { names: string[][]; lines: Line[]; written: Written[]; newer: Map<Line, Line>; pairs: Line[]; stale: ReadonlySet<string> };
 
 /** For a line of an earlier time: the same line of today. */
 function newerOf(lines: Line[]): Map<Line, Line> {
@@ -485,11 +484,10 @@ function newerOf(lines: Line[]): Map<Line, Line> {
   return newer;
 }
 
-function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1], files: FilesNow | undefined, thesisNames: ThesisWords): Saved {
+function prepare(items: OutputItem[], stale: ReadonlySet<string>, thesisNames: ThesisWords): Saved {
   const lines = savedLines(items);
   const written = writtenTables(items, thesisNames);
   const newer = new Map([...newerOf(lines), ...newerOf(written.flatMap((w) => w.lines.flat()))]);
-  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
   const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
   return { names: [...names.values()], lines, written, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
 }
@@ -833,7 +831,7 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
 }
 
 /** Compares every number in the tables of a thesis with the saved results. */
-export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Parameters<typeof prepare>[1], files?: FilesNow, names: ThesisWords = NO_WORDS): CheckedTable[] {
-  const saved = prepare(items, data, files, names);
+export function checkThesis(thesis: ThesisFile, items: OutputItem[], /** The entries with old numbers. */ stale: ReadonlySet<string>, names: ThesisWords = NO_WORDS): CheckedTable[] {
+  const saved = prepare(items, stale, names);
   return thesis.tables.map((t) => checkTable(t, saved));
 }

@@ -21,7 +21,7 @@ import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
 import { saveDeck, saveReports } from "./saveReports";
 import { FilePreview, useItemsShown, useTerms, useThesisSave } from "./thesisFiles";
-import { chapterIn, dataIn, itemsIn, papersIn, withTerms } from "./thesisWords";
+import { chapterIn, dataIn, itemsIn, papersIn, sayIn, withTerms } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { MOST_RESULT_SLIDES, analysesIn, chosenIn, mixesCopies, onSlides, type Papers } from "./papers";
@@ -31,6 +31,7 @@ import { buildReferences } from "./referencesReport";
 import { buildDeck, testedIn, type Slide } from "./slides";
 import type { useOutputs } from "./useOutputs";
 import "../styles/papers.css";
+import { useBeside } from "../components/OldNumbers";
 
 const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label }) => (
   <li className={slide.cover ? "pp-slide on-paper pp-cover" : "pp-slide on-paper"} aria-label={label}>
@@ -117,19 +118,20 @@ export const PapersView: React.FC<{
   const titles = useItemsShown(items);
   const titleShown = (item: OutputItem) => titleOf(titles.find((i) => i.id === item.id) ?? item, locale);
   const { words, shown: inFile } = files;
+  const beside = useBeside(items, data);
   const reportIn = useCallback(
     (l: "ar" | "en") => {
       if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l, choices.noAnswer, codebookOf(data, preparation, choices.noAnswer).version);
       if (tab === "slides" || chosen.length === 0) return null;
       const results = analysesIn(itemsIn(chosen, words, l));
       if (tab === "method") return buildMethod(results, l);
-      return tab === "references" ? buildReferences(results.map((i) => i.result), l) : buildPlain(results, papersIn(papers, words, l).study, l);
+      return tab === "references" ? buildReferences(results.map((i) => i.result), l) : buildPlain(results, papersIn(papers, words, l).study, l, beside);
     },
-    [tab, data, preparation, choices.noAnswer, chosen, papers, words],
+    [tab, data, preparation, choices.noAnswer, chosen, papers, words, beside],
   );
   const deckIn = useCallback(
-    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }) : null),
-    [tab, chosen, papers, words, chapter, items],
+    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }, { ...beside, called: sayIn(words, l) }) : null),
+    [tab, chosen, papers, words, chapter, items, beside],
   );
   const report = useMemo(() => reportIn(inFile), [reportIn, inFile]);
   const page = useMemo(() => report && blocksOnPaper(report, inFile), [report, inFile]);

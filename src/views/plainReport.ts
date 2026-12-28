@@ -8,6 +8,8 @@ import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
 import { placeColumns } from "./studyDesign";
 import { inOneRow } from "./testsReport";
+import { documentText } from "../i18n/chapter";
+import { NOT_BESIDE, type Beside } from "./chapterPlan";
 
 type Locale = "ar" | "en";
 
@@ -258,7 +260,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
 }
 
 /** The chosen results on a page or two, for the family, the school or the workplace where the study was done. */
-export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale): AnalysisReport {
+export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale, { standing, stale }: Pick<Beside, "standing" | "stale"> = NOT_BESIDE): AnalysisReport {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const blocks: ReportBlock[] = [];
@@ -286,6 +288,12 @@ export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale
     blocks.push({ type: "heading", level: 2, text: plain.ask });
     if (plain.bars) blocks.push({ type: "bars", ...plain.bars });
     plain.say.forEach((text) => say(text));
+    const item = chosen.find((i) => i.result === result)!;
+    const state = standing(item)?.state;
+    if (state === "changed") say(L("The analysis behind this answer is not exactly the one that was planned before the results were seen.", "التحليل وراء هذه الإجابة ليس هو نفسه الذي خُطط له قبل رؤية النتائج."));
+    else if (state === "broken" || state === "unknown") say(L("It cannot be shown that this question was planned before the results were seen.", "لا يمكن إثبات أن هذا السؤال كان في الخطة قبل رؤية النتائج."));
+    else if (state && state !== "planned") say(L("This question was not fixed before results were seen, so its answer is a first idea that another study has to test.", "لم يُحدَّد هذا السؤال قبل رؤية النتائج، ولذلك فإجابته فكرة أولى تحتاج إلى دراسة أخرى تختبرها."));
+    if (stale.has(item.id)) say(documentText(locale, false).oldNumbers);
     if (plain.clear !== null && limitsOf(result, locale).length > 0) say(L("This answer is less certain than it looks. The thesis says why.", "هذه الإجابة أقل تأكيدًا مما تبدو، والرسالة تذكر السبب."));
   }
   if (chosen.some((i) => findingsOf(i.result, locale).length > 0)) {

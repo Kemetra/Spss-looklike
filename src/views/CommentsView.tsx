@@ -9,6 +9,7 @@ import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
 import { WorkPanes } from "../components/WorkPanes";
+import { useStale } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { commentsText, explainCommentsError } from "../i18n/comments";
 import { useLook } from "../look";
@@ -23,7 +24,6 @@ import { useThesisSave } from "./thesisFiles";
 import { AS_IS, deskIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import { useDataToday } from "./filesNow";
 import { checkThesis } from "./thesisCheck";
 import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
@@ -222,7 +222,7 @@ export const CommentsView: React.FC<{
   const [reading, setReading] = useState(false);
   const [found, setFound] = useState<{ lines: string[] } | { error: unknown } | null>(null);
   const { files, save: write, saving, saved, forget } = useThesisSave();
-  const today = useDataToday();
+  const stale = useStale(items, data);
   const { words } = files;
   const reportIn = useCallback((l: "ar" | "en") => buildReplies(deskIn(desk, words, l), l), [desk, words]);
   const page = useMemo(() => blocksOnPaper(reportIn(files.shown), files.shown), [reportIn, files.shown]);
@@ -255,7 +255,7 @@ export const CommentsView: React.FC<{
     try {
       // Without the tables, a comment only misses its link to a result.
       const [file, thesis] = await Promise.all([api.readComments(path), api.readThesis(path).catch(() => null)]);
-      const tables = thesis ? checkThesis(thesis, items, data, today.files, words) : [];
+      const tables = thesis ? checkThesis(thesis, items, stale, words) : [];
       const source = (c: WordComment) => {
         const table = thesis ? tables[tableOf(c, thesis)] : undefined;
         return table ? sourceOf(table) : null;

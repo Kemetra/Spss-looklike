@@ -227,6 +227,17 @@ describe("PLS-SEM report", () => {
     ],
   });
 
+  it("does not take a reliability above 1 for a good one", () => {
+    const words = (rho: number, locale: "ar" | "en") => {
+      const base = pls(0.8, 0.5);
+      const quality = table("pls_quality", null, ["rho_a", "rho_c", "ave"], [cells("L2", ["M"], [rho, 0.8, 0.6]), cells("L3", ["Y"], [0.9, 0.9, 0.7])]);
+      return buildReport({ ...base, tables: [quality, ...base.tables.slice(1)] }, locale).paragraphs.join("\n");
+    };
+    expect(words(5.9, "en")).toContain("A reliability above 1 is impossible, and it came out so for: “M”.");
+    expect(words(5.9, "ar")).toContain("وقد جاء كذلك في: «M»");
+    expect(words(1, "en")).not.toContain("impossible");
+  });
+
   it("calls two axes different only when the interval and the other guide agree", () => {
     const words = (high: number, r: number) => {
       const none = null as unknown as number;

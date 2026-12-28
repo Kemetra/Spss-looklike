@@ -64,7 +64,6 @@ describe("a number in a text of the assistant", () => {
     ["Workload was the strongest predictor of commitment, with a coefficient of 0.41 and a p-value of 0.003.", ["0.41", "p = 0.003"]],
     ["Each point more of workload went with 0.41 points more of commitment.", ["0.41"]],
     ["The coefficients were -0.18 for trust and 0.41 for workload.", ["-0.18", "0.41"]],
-    ["Trust had an effect (B = 0.41, 95% CI [-0.50, 0.68]).", ["-0.50"]],
     // Nobody says whose it is.
     ["The effect was strong, B = 0.41.", ["B = 0.41"]],
     ["Motivation had an effect on commitment (B = 0.41).", ["B = 0.41"]],
@@ -75,6 +74,10 @@ describe("a number in a text of the assistant", () => {
     ["كان الأثر قويًا (B = 0.41).", ["B = 0.41"]],
   ])("could not be checked: %s", (text, open) => {
     expect(read(text)).toEqual({ wrong: [], open });
+  });
+
+  it("does not fit: an interval of another test beside a right number", () => {
+    expect(read("Trust had an effect (B = 0.41, 95% CI [-0.50, 0.68]).").wrong).toEqual(["95% CI [-0.50, 0.68]"]);
   });
 
   it.each(AIMED)("belongs to what is acted upon, in %s: %s", (ids, right, wrong) => {

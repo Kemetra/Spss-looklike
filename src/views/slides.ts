@@ -10,6 +10,8 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { onSlides, overTime, sameWork, type Papers } from "./papers";
 import { explain } from "./plainReport";
 import { inThesisVoice } from "./thesisVoice";
+import { planRecordText } from "../i18n/planRecord";
+import { NOT_BESIDE, planLine, type Beside } from "./chapterPlan";
 
 /** One slide, as `export_pptx.rs` writes it. */
 export interface Slide {
@@ -88,7 +90,7 @@ function doubtsOf(result: DataAnalysisResult, locale: "ar" | "en"): string[] {
  * The slides of a defence from the chosen results: the hypotheses, a result for each, and what was decided, in the words of the chapter.
  * What the results mean for the field stays for the person to write.
  */
-export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" | "en", tested: Tested | null = null): Deck {
+export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" | "en", tested: Tested | null = null, beside: Beside = NOT_BESIDE): Deck {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const comma = L(", ", "، ");
@@ -140,6 +142,9 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const under = drawing ? 0 : doubts.reduce((h, x) => h + lineHeight(x), 0);
     const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS - under)[0] : null;
     const why = [...new Set(for_.map((x) => x.name))].join(d.and);
+    // The room sees at once that a result was not planned, or is old. The words for it stand with the limits.
+    const state = beside.standing(item)?.state;
+    const mark = [state && state !== "planned" ? planRecordText[locale].state[state] : null, beside.stale.has(item.id) ? L("Old numbers", "أرقام قديمة") : null].filter(Boolean).join(comma) || null;
     const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // What a dashed arrow or a hollow circle means stands on the slide too.
     const reading = drawing && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
@@ -148,10 +153,10 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
       bars,
       drawing: rows ? null : drawing,
       table: rows && { headers: [L("Question", "السؤال"), L("Numbers", "الأرقام"), L("Clear?", "واضح؟")], rows },
-      note: [why, rows && findings.length > rows.length ? L(`${findings.length - rows.length} more in the thesis`, `والباقي في الرسالة: ${findings.length - rows.length}`) : null, test, main.length === 1 ? main[0].stat : null, numbers].filter(Boolean).join(comma),
+      note: [mark, why, rows && findings.length > rows.length ? L(`${findings.length - rows.length} more in the thesis`, `والباقي في الرسالة: ${findings.length - rows.length}`) : null, test, main.length === 1 ? main[0].stat : null, numbers].filter(Boolean).join(comma),
     });
     // From the back of a room, a table of numbers needs a slide of its own.
-    return rows && drawing ? [slide(ask, { drawing, lines: [...doubts, ...reading], note: [why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
+    return rows && drawing ? [slide(ask, { drawing, lines: [...doubts, ...reading], note: [mark, why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
   });
 
   // Two tests of one model ask the same question, so the name of the test tells them apart.
@@ -164,8 +169,12 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
 
   // What limits a result is seen by everyone who sees the result: each sentence once, with all that it is about.
   const limits = new Map<string, string[]>();
+  const unplanned = (item: AnalysisItem) => {
+    const state = beside.standing(item)?.state;
+    return [state && state !== "planned" ? planLine(item, beside.standing, locale, beside.called) : "", beside.stale.has(item.id) ? d.oldNumbers : ""];
+  };
   for (const item of [...new Set([...shown, ...decided.flatMap(({ linked }) => (isLimited(linked, locale) ? linked.map((l) => l.item) : []))])])
-    for (const text of limitsOf(item.result, locale).map((t) => inThesisVoice(t, locale).trim()).filter(Boolean)) {
+    for (const text of [...limitsOf(item.result, locale).map((t) => inThesisVoice(t, locale).trim()), ...unplanned(item)].filter(Boolean)) {
       const parts = restsOn(item).map((x) => x.name);
       limits.set(text, [...(limits.get(text) ?? []), ...(parts.length > 0 ? parts : [explain(item.result, locale).ask])]);
     }

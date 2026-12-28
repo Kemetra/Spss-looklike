@@ -157,13 +157,24 @@ pub fn already_open() {
     );
 }
 
-pub fn started_without(damaged: &std::path::Path) {
+/// `partly`: some of the work could be read and is there.
+pub fn started_without(damaged: &std::path::Path, partly: bool) {
+    let (ar, en) = match partly {
+        false => (
+            "الشغل الذي يحتفظ به البرنامج على هذا الجهاز تلف ولم نتمكن من قراءته، غالبًا بسبب انقطاع الكهرباء، فبدأ البرنامج من غيره.",
+            "The work that the app keeps on this computer was damaged and could not be read, most likely by a power cut, so the app started without it.",
+        ),
+        true => (
+            "جزء من الشغل الذي يحتفظ به البرنامج على هذا الجهاز تلف ولم نتمكن من قراءته، غالبًا بسبب انقطاع الكهرباء. ما أمكنت قراءته موجود، وقد تنقص قائمة النتائج أو البيانات المفتوحة أو خطواتك السابقة.",
+            "Part of the work that the app keeps on this computer was damaged and could not be read, most likely by a power cut. What could be read is there. Your list of results, the open data or your earlier steps may be missing.",
+        ),
+    };
     say(
         &format!(
-            "الشغل الذي يحتفظ به البرنامج على هذا الجهاز تلف ولم نتمكن من قراءته، غالبًا بسبب انقطاع الكهرباء، فبدأ البرنامج من غيره.\n\
-             ملفات رسائلك المحفوظة (tsout) وملفات بياناتك في مكانها ولم يتغير فيها شيء. افتح آخر ملف حفظته.\n\n\
-             The work that the app keeps on this computer was damaged and could not be read, most likely by a power cut, so the app started without it.\n\
-             Your saved theses (.tsout) and your data files are where you left them. Open the last one that you saved.\n\n{}",
+            "{ar}\n\
+             ملفات رسائلك المحفوظة (tsout) وملفات بياناتك في مكانها ولم يتغير فيها شيء. افتح آخر ملف حفظته. ولم يُحذف شيء: الملف التالف محفوظ في المكان المكتوب في آخر هذه الرسالة.\n\n\
+             {en}\n\
+             Your saved theses (.tsout) and your data files are where you left them. Open the last one that you saved. Nothing was deleted: the damaged file is kept in this place:\n\n{}",
             damaged.display()
         ),
         false,

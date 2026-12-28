@@ -4,10 +4,12 @@ import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
+import type { Beside } from "../views/chapterPlan";
 import { changedSince, isOwnOnly, type Changed } from "../views/decisions";
 import { ENGINE, canDiffer, olderRules } from "../views/engineRules";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
+import { usePlansNow } from "../views/plansNow";
 import { isStep } from "../views/repeat";
 
 /** What was decided in another way since a result was calculated. */
@@ -20,18 +22,31 @@ function useChanged(item: OutputItem): Changed[] {
 /** Whether an older version of the app calculated a result by rules that can give other numbers. */
 const byOther = (item: OutputItem) => item.kind === "analysis" && canDiffer(item.result);
 
-/** The entries whose numbers are from before their file, what was decided about it, or the rules of the app changed. */
-export function useOldOnes(items: OutputItem[]): OutputItem[] {
-  const { old, preparedNow } = useDataToday();
+/** The entries whose numbers are from before their file, what was decided about it, or the rules of the app changed. Every page and file that calls a number old goes by this. `data`: the open file, for results that do not know what they were made of. */
+export function useOldOnes(items: OutputItem[], data: DatasetSummary | null = null): OutputItem[] {
+  const { files, old, preparedNow } = useDataToday();
   return useMemo(
     () =>
       items.filter((i) => {
-        if (old.some((o) => o.id === i.id) || byOther(i)) return true;
+        if (old.some((o) => o.id === i.id) || byOther(i) || (i.kind === "analysis" && isItemOutOfDate(i, data, files))) return true;
         const now = isStep(i) ? preparedNow(i.made) : null;
         return now !== null && isStep(i) && changedSince(i.made, now, i.result.notes).length > 0;
       }),
-    [items, old, preparedNow],
+    [items, data, files, old, preparedNow],
   );
+}
+
+/** The same by their places in the output, for the checks of a thesis. */
+export function useStale(items: OutputItem[], data: DatasetSummary | null = null): ReadonlySet<string> {
+  const old = useOldOnes(items, data);
+  return useMemo(() => new Set(old.map((i) => i.id)), [old]);
+}
+
+/** What a text says of these results beside their numbers. */
+export function useBeside(items: OutputItem[], data: DatasetSummary | null = null): Pick<Beside, "standing" | "stale"> {
+  const { standing } = usePlansNow();
+  const stale = useStale(items, data);
+  return useMemo(() => ({ standing, stale }), [standing, stale]);
 }
 
 /** Marks a result with old numbers in the list, so that nobody has to open them all to find it. */

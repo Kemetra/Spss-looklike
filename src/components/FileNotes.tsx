@@ -16,7 +16,7 @@ type Look = NonNullable<Session["look"]>;
 /** So many columns with formulas and no result are named. */
 const NAMED = 3;
 /** What is lost in the file itself, or for good, comes first. */
-const CHANGES: ChangeKind[] = [...LOST, "codes", "zeros", "empty", "missing", "same_name", "one_answer", "days", "old_times", "numbers", "decimals"];
+const CHANGES: ChangeKind[] = [...LOST, "codes", "zeros", "empty", "missing", "same_name", "one_answer", "one_name", "days", "old_times", "numbers", "decimals"];
 /** How many cells it is says more than how one of them is written. */
 const COUNTED: ChangeKind[] = ["empty", "merged", "missing"];
 /** Other names can be long again, so they are made short where that says enough. */

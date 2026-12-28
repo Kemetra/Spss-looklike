@@ -3260,23 +3260,39 @@
   ],
   "wask": [
    {
-    "files": ["0", "6", "16", "18", "22", "26", "38"],
-    "numbers": {"number": 55, "count": 6, "p": 4}
+    "files": ["0"],
+    "numbers": {"number": 50, "count": 6, "p": 2}
    },
    {
-    "files": ["1", "7", "19", "33", "39"],
-    "numbers": {"number": 69, "count": 8, "p": 4}
+    "files": ["1"],
+    "numbers": {"number": 59, "count": 8}
    },
    {
-    "files": ["2", "8", "12", "20", "24", "30", "32", "34", "36"],
+    "files": ["2", "12", "20", "24", "32"],
     "numbers": {"number": 48, "count": 5, "p": 4}
    },
    {
-    "files": ["3", "4", "10", "25", "28", "29"],
+    "files": ["3", "4", "10"],
     "numbers": {"number": 62, "count": 7, "p": 4}
    },
    {
-    "files": ["5", "9", "13", "15", "17", "31"],
+    "files": ["5", "15", "23", "37"],
+    "numbers": {"number": 66, "count": 9}
+   },
+   {
+    "files": ["6", "16", "18", "38"],
+    "numbers": {"number": 45, "count": 6}
+   },
+   {
+    "files": ["7", "39"],
+    "numbers": {"number": 64, "count": 8, "p": 2}
+   },
+   {
+    "files": ["8", "30"],
+    "numbers": {"number": 43, "count": 5, "p": 2}
+   },
+   {
+    "files": ["9", "17"],
     "numbers": {"number": 76, "count": 9, "p": 4}
    },
    {
@@ -3284,16 +3300,40 @@
     "numbers": {"number": 62, "count": 7, "by chance": 4}
    },
    {
+    "files": ["13", "31"],
+    "numbers": {"number": 71, "count": 9, "p": 2}
+   },
+   {
     "files": ["14"],
-    "numbers": {"number": 62, "count": 7, "by chance": 3, "p": 1}
+    "numbers": {"number": 57, "count": 7, "by chance": 2}
+   },
+   {
+    "files": ["19", "33"],
+    "numbers": {"number": 69, "count": 8, "p": 4}
    },
    {
     "files": ["21"],
     "numbers": {"number": 76, "count": 9, "by chance": 3, "p": 1}
    },
    {
-    "files": ["23", "27", "37"],
-    "numbers": {"number": 76, "count": 9, "by chance": 4}
+    "files": ["22", "26"],
+    "numbers": {"number": 55, "count": 6, "p": 4}
+   },
+   {
+    "files": ["25", "29"],
+    "numbers": {"number": 57, "count": 7, "p": 2}
+   },
+   {
+    "files": ["27"],
+    "numbers": {"number": 71, "count": 9, "by chance": 2}
+   },
+   {
+    "files": ["28"],
+    "numbers": {"number": 52, "count": 7}
+   },
+   {
+    "files": ["34", "36"],
+    "numbers": {"number": 38, "count": 5}
    },
    {
     "files": ["35"],

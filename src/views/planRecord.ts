@@ -1,11 +1,13 @@
 import type { AiWriter } from "../ai";
 import { assistantText } from "../i18n/assistant";
-import type { AnalysisKind, Axis, DataAnalysisRequest, DataAnalysisResult, Details, Factoring, Further, More, Preparation, Rating } from "../types/dataAnalysis";
+import type { AnalysisKind, Axis, DataAnalysisRequest, DataAnalysisResult, Details, Factoring, Further, More, Preparation, Rating, Structure } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, contentsOf, inOrder, isObject, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { PLANNED_KINDS } from "./assistantPlan";
+import { sameQuestions } from "./dataShelf";
 import { DESCRIBING, type Chapter, type Hypothesis } from "./chapter";
 import { changedSince, type Changed } from "./decisions";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { samePlace } from "../recentTheses";
 import { withKeys } from "./repeat";
 
 /** What R was to be asked, without the file it was asked about. */
@@ -39,6 +41,8 @@ export interface LockedPlan {
   data: { sha256: string; contents: string | null; rows: number | null; sample: boolean };
   /** Tests of the same data that were in the list when the plan was approved. */
   seen: number;
+  /** Tests of another file with the same questions that were in the list then. It can be the same people under another name, which only the person knows. */
+  near?: number;
   /** The kinds of analysis that a plan of that version of the app could hold. Without it, the first ones. */
   holds?: string[];
 }
@@ -103,9 +107,18 @@ export const readPlans = (raw: unknown): PlanRecord[] =>
 const NO_TEST: ReadonlySet<string> = new Set([...DESCRIBING, ...(["steadiness", "test_items", "missing_answers", "answer_signs", "raters", "readers", "fairness", "method_bias", "prediction", "checkup", "shake", "published", "joined"] satisfies AnalysisKind[])]);
 export const isTest = ({ analysis }: Pick<DataAnalysisResult, "analysis">) => !NO_TEST.has(analysis);
 
+const testsIn = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => i.kind === "analysis" && isTest(i.result));
+/** A newer version that the person named as one takes the place of the older file, also when it has another name. */
+const isOf = (item: AnalysisItem, work: SavedSession) => {
+  const from = item.made?.work;
+  const isPlace = from?.source.type === "file" && work.source.type === "file" && samePlace(from.source.path, work.source.path) && (from.sheet ?? null) === (work.sheet ?? null);
+  return isPlace || sameContents(contentsOf(item), work) || (item.result.fileName === work.fileName && item.result.sheet === work.sheet);
+};
 /** How many tests of these data, or of an earlier version of the file, are in the list. */
-export const testsSeen = (items: OutputItem[], work: SavedSession) =>
-  items.filter((i) => i.kind === "analysis" && isTest(i.result) && (sameContents(contentsOf(i), work) || (i.result.fileName === work.fileName && i.result.sheet === work.sheet))).length;
+export const testsSeen = (items: OutputItem[], work: SavedSession) => testsIn(items).filter((i) => isOf(i, work)).length;
+/** How many tests of another file with the same questions are there. */
+export const testsNear = (items: OutputItem[], work: SavedSession) =>
+  testsIn(items).filter((i) => i.made?.work.source.type === "file" && work.source.type === "file" && !isOf(i, work) && sameQuestions(i.made.work.columns, work.columns)).length;
 
 type Under<Name extends string, T> = `${Name}.${string & keyof T}`;
 /** The choices of an analysis that are held against the plan. A new one needs its name in the texts of the plan. */
@@ -174,6 +187,34 @@ const sorted = (list: string[]) => [...list].sort();
 /** Where the order of the columns is part of the question. */
 const IN_ORDER: ReadonlySet<string> = new Set<AnalysisKind>(["repeated", "mixed_design", "growth", "trend_change", "blocks"]);
 
+/** Two columns that change places in the same test: the groups of a table that is counted, and the two factors of a two-way analysis. */
+function inNoOrder(request: Asked): Pick<Asked, "outcome" | "group" | "second"> {
+  const { analysis, outcome, group, second } = request;
+  const pair = (a: string | null | undefined, b: string | null | undefined) => (a && b && b < a ? ([b, a] as const) : ([a ?? null, b ?? null] as const));
+  if (analysis === "association") {
+    const [first, last] = pair(outcome, group);
+    return { outcome: first, group: last, second };
+  }
+  if (analysis !== "factorial") return { outcome, group, second };
+  const [first, last] = pair(group, second);
+  return { outcome, group: first, second: last };
+}
+
+/** A model by what its axes hold, whatever the order in which they were drawn. Their names are no part of the calculation. */
+function modelOf({ constructs, paths, moderations, errors, released, ...rest }: Structure) {
+  const holds = (at: number, above: number[] = []): string => {
+    const { items, formative, parts, range } = constructs[at];
+    const made = (parts ?? []).filter((p) => p !== at && !above.includes(p) && constructs[p]).map((p) => holds(p, [...above, at]));
+    return JSON.stringify([sorted(items), formative, sorted(made), range ?? null]);
+  };
+  const axes = constructs.map((_, i) => holds(i));
+  // Two axes with the same items can only be told apart by where they stand.
+  const isPlain = new Set(axes).size === axes.length;
+  const name = (at: number) => (isPlain ? axes[at] : `${at} ${axes[at]}`);
+  const arrows = (all: number[][] | undefined) => sorted((all ?? []).map((ends) => JSON.stringify(ends.map(name))));
+  return { ...rest, axes: sorted(constructs.map((_, i) => name(i))), paths: arrows(paths), moderations: arrows(moderations), errors: sorted((errors ?? []).map((pair) => JSON.stringify(sorted(pair)))), released: sorted(released ?? []) };
+}
+
 /** A request in its parts, by the names of its columns, which hold in every version of the file. */
 function partsOf(request: Asked, of: Session) {
   const label = labelIn(of);
@@ -181,13 +222,14 @@ function partsOf(request: Asked, of: Session) {
   const { missingCodes, only, leaveOut, ...rest } = request;
   withKeys({ ...rest, missingCodes: [], token: "" }, (key) => (key && used.add(label(key)), key));
   const asked = withKeys({ ...rest, missingCodes, token: "" }, label);
-  const { outcome, group, second, variables, categories, model, structure, map, further, question, details, factoring, rating, more, theories } = asked;
+  const { outcome, group, second } = inNoOrder(asked);
+  const { variables, categories, model, structure, map, further, question, details, factoring, rating, more, theories } = asked;
   const under = (name: string, all: object | null | undefined, without: string[] = []) => Object.entries(all ?? {}).filter(([k]) => !without.includes(k)).map(([k, v]) => [`${name}.${k}` as Setting, v] as const);
   return {
     used, outcome, group: group ?? null, only: only && { ...only, column: label(only.column) }, leaveOut: leaveOut ?? [],
     places: textOf([
-      outcome, group, second, IN_ORDER.has(request.analysis) ? variables : sorted(variables), sorted(further?.others ?? []), model && { ...model, mediators: model.serial ? model.mediators : sorted(model.mediators) }, question,
-      structure && { ...structure, constructs: structure.constructs.map(({ items, formative, parts }) => ({ items: sorted(items), formative, parts })) },
+      outcome, group, second, IN_ORDER.has(request.analysis) ? variables : sorted(variables), sorted(further?.others ?? []), model && { ...model, mediators: model.serial ? model.mediators : sorted(model.mediators), moderates: sorted(model.moderates ?? []) }, question,
+      structure && modelOf(structure),
       map && { ...map, nodes: map.nodes.map((n) => [n.name, n.hidden]) },
     ]),
     settings: new Map<Setting, unknown>([

@@ -12,7 +12,7 @@ import { keepPlace } from "../keepPlace";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { planLine } from "./chapterPlan";
+import { besideLine } from "./chapterPlan";
 import { hasAnswers } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { usePlansNow } from "./plansNow";
@@ -22,6 +22,7 @@ import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, withPlanLi
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
+import { useBeside } from "../components/OldNumbers";
 import { SavedFiles } from "../components/SavedFiles";
 
 type Pair = readonly [en: string, ar: string];
@@ -58,13 +59,14 @@ export const PublishView: React.FC<{
     const report = asHandedIn(buildReport(translated(result, say), l, all));
     return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
   };
-  const { standing } = usePlansNow();
-  const planned = (report: AnalysisReport, l: "ar" | "en") => (item ? withPlanLine(report, planLine(item, standing, l, sayIn(files.words, l))) : report);
+  const { items: all = [] } = usePlansNow();
+  const beside = useBeside(useMemo(() => (item ? [item] : []), [item]));
+  const planned = (report: AnalysisReport, l: "ar" | "en") => (item ? withPlanLine(report, besideLine(item, { ...beside, called: sayIn(files.words, l) }, l, all)) : report);
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => {
     const made = numberTables(planned(publication(whole, choice), files.shown), look);
     return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)), figures: made.figures?.map(drawnOnPaper) };
-  }, [whole, choice, look, item, standing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [whole, choice, look, item, beside, all]); // eslint-disable-line react-hooks/exhaustive-deps
   const offered = tablesIn(whole, choice.preset);
   const answers = hasAnswers(result);
   const single = offered.some((t) => t.table.people && isIn(choice, t));

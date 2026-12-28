@@ -673,3 +673,158 @@ fn a_result_with_missing_people_says_how_different_they_would_have_to_be() {
     assert!(noted(&without, "result_complete").is_some());
     assert!(without.tables.iter().all(|t| t.id != "missing_if"));
 }
+
+#[test]
+fn people_who_did_not_name_their_group_make_no_difference_between_the_groups() {
+    // `answered` of 100 people of each of two groups; of those of the second, `blank` left the group empty.
+    let result = |answered: [usize; 2], blank: usize| {
+        let mut text = String::from("trust,age,way\n");
+        for (g, n) in answered.into_iter().enumerate() {
+            for i in 0..n {
+                let way = if g == 1 && i < blank {
+                    ""
+                } else {
+                    ["a", "b"][g]
+                };
+                text += &format!("{},{},{way}\n", 1 + i % 5, 20 + i % 30);
+            }
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let list = json!([share(1, 100.0), share(2, 100.0)]);
+        Some(ask(&data, &beside("asked", json!(200), list))?.unwrap())
+    };
+    let told = |r: &DataAnalysisResult, code: &str| r.notes.iter().any(|n| n.code == code);
+    // Everybody answered, so there is no difference at all.
+    let Some(all) = result([100, 100], 30) else {
+        return;
+    };
+    assert_eq!(cell(&all, "asked_tests", "V3", "p"), None);
+    assert!(told(&all, "group_unknown") && !told(&all, "group_unknown_open"));
+    // The same share of both answered. The rates of the table differ only by the blanks.
+    let same = result([60, 60], 30).unwrap();
+    assert_eq!(cell(&same, "asked_tests", "V3", "p"), None);
+    assert!(told(&same, "group_unknown_open"));
+    // 90 of 100 against 20 to 30 of 100: true wherever the ten belong. The test is that of 90 against 30.
+    let far = result([90, 30], 10).unwrap();
+    assert!(told(&far, "group_unknown_even"));
+    let known = result([90, 30], 0).unwrap();
+    let chi2 = |r| cell(r, "asked_tests", "V3", "chi2").unwrap();
+    assert!((chi2(&far) - chi2(&known)).abs() < 1e-9);
+    assert!(!told(&known, "group_unknown"));
+}
+
+#[test]
+fn people_without_a_group_are_divided_so_that_the_difference_is_the_smallest() {
+    // Three groups of unlike size; the last number of `seen` are people who answered and named no group.
+    let ask_with = |asked: [usize; 3], seen: [usize; 3], blank: usize| {
+        let mut text = String::from("trust,age,way\n");
+        let mut i = 0;
+        for (way, n) in ["a", "b", "c", ""].iter().zip(seen.iter().chain([&blank])) {
+            for _ in 0..*n {
+                text += &format!("{},{},{way}\n", 1 + i % 5, 20 + i % 30);
+                i += 1;
+            }
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let list = json!([
+            share(1, asked[0] as f64),
+            share(2, asked[1] as f64),
+            share(3, asked[2] as f64)
+        ]);
+        Some(
+            ask(
+                &data,
+                &beside("asked", json!(asked.iter().sum::<usize>()), list),
+            )?
+            .unwrap(),
+        )
+    };
+    let told = |r: &DataAnalysisResult, code: &str| r.notes.iter().any(|n| n.code == code);
+    // Another division has a P-value of .063, so nothing can be said.
+    let Some(open) = ask_with([300, 10, 8], [94, 1, 6], 7) else {
+        return;
+    };
+    assert!(told(&open, "group_unknown_open") && !told(&open, "group_unknown_even"));
+    let asked = [400usize, 60, 45];
+    let (seen, blank) = ([300usize, 20, 14], 6usize);
+    let found = ask_with(asked, seen, blank).unwrap();
+    assert!(told(&found, "group_unknown_even"));
+    let all = (seen.iter().sum::<usize>() + blank) as f64 / asked.iter().sum::<usize>() as f64;
+    let mut smallest = f64::INFINITY;
+    for i in 0..=blank {
+        for j in 0..=blank - i {
+            let added = [i, j, blank - i - j];
+            let chi2: f64 = (0..3)
+                .map(|g| {
+                    let n = asked[g] as f64;
+                    ((seen[g] + added[g]) as f64 - n * all).powi(2) / (n * all * (1.0 - all))
+                })
+                .sum();
+            smallest = smallest.min(chi2);
+        }
+    }
+    let chi2 = cell(&found, "asked_tests", "V3", "chi2").unwrap();
+    assert!((chi2 - smallest).abs() < 1e-9, "{chi2} {smallest}");
+}
+
+#[test]
+fn a_column_that_stays_silent_still_counts_in_the_correction_of_the_others() {
+    // Of 100 people asked in each group 50 and 65 answered in V2; in V3 the groups answered alike.
+    let result = |blank: usize| {
+        let mut text = String::from("trust,sex,way\n");
+        for i in 0..115 {
+            let way = if i < blank { "" } else { ["c", "d"][i % 2] };
+            text += &format!("{},{},{way}\n", 1 + i % 5, ["a", "b"][usize::from(i >= 50)]);
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let of =
+            |column: &str, value: u32| json!({"column": column, "value": value, "percent": 100});
+        let mut parts = beside(
+            "asked",
+            json!(200),
+            json!([of("V2", 1), of("V2", 2), of("V3", 1), of("V3", 2)]),
+        );
+        parts["further"]["others"] = json!(["V2", "V3"]);
+        Some(ask(&data, &parts)?.unwrap())
+    };
+    let Some(whole) = result(0) else {
+        return;
+    };
+    let blanks = result(3).unwrap();
+    assert_eq!(cell(&blanks, "asked_tests", "V3", "p"), None);
+    let p = cell(&blanks, "asked_tests", "V2", "p").unwrap();
+    assert!((0.03..0.035).contains(&p), "{p}");
+    for r in [&whole, &blanks] {
+        let holm = cell(r, "asked_tests", "V2", "p_holm").unwrap();
+        assert!((holm - 2.0 * p).abs() < 1e-12, "{holm}");
+    }
+}
+
+#[test]
+fn a_column_in_which_everybody_answered_takes_no_part_in_the_correction() {
+    // The totals of the two columns differ, and all 115 people that V3 counts have answered.
+    for blank in [0, 3] {
+        let mut text = String::from("trust,sex,way\n");
+        for i in 0..115 {
+            let way = if i < blank { "" } else { ["c", "d"][i % 2] };
+            text += &format!("{},{},{way}\n", 1 + i % 5, ["a", "b"][usize::from(i >= 50)]);
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let of = |column: &str, value: u32, asked: u32| json!({"column": column, "value": value, "percent": asked});
+        let list = json!([
+            of("V2", 1, 100),
+            of("V2", 2, 100),
+            of("V3", 1, 58),
+            of("V3", 2, 57)
+        ]);
+        let mut parts = beside("asked", json!(200), list);
+        parts["further"]["others"] = json!(["V2", "V3"]);
+        let Some(result) = ask(&data, &parts) else {
+            return;
+        };
+        let result = result.unwrap();
+        assert_eq!(cell(&result, "asked_tests", "V3", "p"), None);
+        let of_v2 = |column| cell(&result, "asked_tests", "V2", column).unwrap();
+        assert_eq!(of_v2("p"), of_v2("p_holm"));
+    }
+}

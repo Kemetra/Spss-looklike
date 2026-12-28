@@ -1119,7 +1119,7 @@ pub fn run() {
                 }
             };
             if let Some(damaged) = service.damaged_store() {
-                start::started_without(&damaged);
+                start::started_without(&damaged.place, damaged.partly);
             }
             // Libraries are large, so they stay out of the folder that Windows may copy between computers.
             if let Ok(local) = app.path().app_local_data_dir() {

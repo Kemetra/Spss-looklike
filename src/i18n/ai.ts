@@ -34,6 +34,8 @@ const en = {
   },
   long: "This is long for a small model, which may read only a part of it. Fewer results give a safer answer.",
   willSendResult: (to: string) => `This will be sent to ${to}: the tables and notes of this result, including the names of columns and groups. The rows of your file are not sent.`,
+  /** For the assistant, beside a result that lost something. */
+  ownAnswersOut: "The app left out what stands for the answers of single people, such as answers in their own words. Do not guess them.",
   onComputer: "the model on this computer",
   onCloud: "Ollama's servers, where this model runs",
   showExactly: "Show exactly what will be sent",
@@ -106,6 +108,7 @@ const ar: typeof en = {
   },
   long: "هذا طويل على نموذج صغير، وقد يقرأ جزءًا منه فقط. كلما قلّت النتائج كانت الإجابة أسلم.",
   willSendResult: (to) => `سيُرسل إلى ${to}: جداول هذه النتيجة وملاحظاتها، وفيها أسماء الأعمدة والمجموعات. صفوف ملفك لا تُرسل.`,
+  ownAnswersOut: "أخفى البرنامج هنا ما يدل على إجابات أشخاص بأعينهم، مثل ما كتبوه بكلامهم. لا تخمّنها.",
   onComputer: "النموذج الموجود على هذا الجهاز",
   onCloud: "خوادم Ollama التي يعمل عليها هذا النموذج",
   showExactly: "اعرض ما سيُرسل بالضبط",

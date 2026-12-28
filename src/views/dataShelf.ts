@@ -35,7 +35,7 @@ export const isFar = (source: DataSource, thesis: string | null = null) => sourc
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
 /** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder", "asWritten"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "turned", "twoRows", "arabicLetters", "answerOrder", "asWritten", "namesApart"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
@@ -86,6 +86,15 @@ export const withPlace = (shelf: DataShelf, from: string, to: string): DataShelf
 
 export const withCombined = (shelf: DataShelf, id: string, combined: CombinedFrom): DataShelf => ({ ...shelf, all: shelf.all.map((e) => (e.id === id ? { ...e, combined } : e)) });
 
+/** Below this share of columns in common, two files are about two things. */
+export const ENOUGH = 0.8;
+export const plainColumn = (name: string) => name.normalize("NFC").replace(/[\s[\]]/g, "").toLowerCase();
+/** Whether two files ask the same questions, by the names of their columns. */
+export function sameQuestions(a: string[], b: string[]): boolean {
+  const [one, two] = [a, b].map((names) => new Set(names.map(plainColumn)));
+  return [...one].filter((n) => two.has(n)).length / Math.max(one.size, two.size, 1) >= ENOUGH;
+}
+
 const plainName = (name: string) => name.normalize("NFC").trim().toLowerCase();
 /** "X - copy", then "X - copy (2)". A copy of a copy is called after the first one. */
 export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): string {
@@ -103,8 +112,8 @@ export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined 
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work, combined }: DataEntry) => name !== null || from !== null || combined !== undefined || isPrepared(work);
-/** The order of the answers is no decision of the person, and neither is that codes stay as they are written. */
-const isOrdinary = ({ answerOrder: _, asWritten: __, ...reading }: Reading) => sameReading(reading, null);
+/** The order of the answers is no decision of the person, and neither is that codes stay as they are written and apart. */
+const isOrdinary = ({ answerOrder: _, asWritten: __, namesApart: ___, ...reading }: Reading) => sameReading(reading, null);
 /** Only opened, with nothing done in it and nothing decided about how it is read. */
 export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && (!entry.work.reading || isOrdinary(entry.work.reading)) && isBlank(entry.work.choices);
 /** Whether `now` holds preparation that `before` does not. */

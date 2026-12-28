@@ -10,7 +10,7 @@ import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { PageHeader } from "../components/PageHeader";
 import { RequestBar } from "../components/RequestBar";
-import { OldMark } from "../components/OldNumbers";
+import { OldMark, useBeside } from "../components/OldNumbers";
 import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
@@ -25,7 +25,6 @@ import { setText, useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Hypothesis } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
-import { usePlansNow } from "./plansNow";
 import { entriesOf, placesOf, verdictOf } from "./chapterEntries";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { unbroken } from "./findings";
@@ -67,7 +66,7 @@ export const MapResults: React.FC<{
   const t = thesisMapText[locale].results;
   const c = mapChangeText[locale];
   const look = useLook();
-  const { standing } = usePlansNow();
+  const beside = useBeside(items);
   const { files, save, saving, saved } = useChapterFile(chapter, items);
   const today = useDataToday();
   const d = documentText(locale, chapter.feminine);
@@ -95,7 +94,7 @@ export const MapResults: React.FC<{
   const entry = entries[at];
 
   const terms = useTerms(locale);
-  const written = useMemo(() => chapterReport(chapter, items, files.words, look, locale, standing), [chapter, items, files.words, look, locale, standing]);
+  const written = useMemo(() => chapterReport(chapter, items, files.words, look, locale, beside), [chapter, items, files.words, look, locale, beside]);
   const report = useMemo(() => reportWith(written, terms), [written, terms]);
   const place = placesOf(written.blocks ?? [], chapter.hypotheses.map((h) => h.id), d).find((p) => p.id === entry?.h.id);
   const blocks = place ? (report.blocks ?? []).slice(place.from + 1, place.to) : [];

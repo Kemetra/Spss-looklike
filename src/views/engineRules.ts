@@ -1,9 +1,9 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 
-type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure">;
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure"> & Partial<Pick<DataAnalysisResult, "preparation" | "notes" | "tables">>;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 12;
+export const ENGINE = 13;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -35,6 +35,9 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // An axis made of axes in the covariance model is found whichever part runs the other way. The search begins elsewhere, so the
   // last digits can differ, and with few people the limits from the samples. A model without such an axis has the same numbers.
   12: ["sem"],
+  // A limit for the people to leave out no longer takes the ones whose number means no answer. People who did not name their
+  // group are no longer counted as if they had not answered. People inside places are refused where the factors leave nothing to compare.
+  13: "all",
 };
 
 /** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */
@@ -45,12 +48,27 @@ export const olderRules = (result: Pick<Ruled, "engine" | "joined">): number | n
 
 const isMadeOfAxes = ({ structure }: Ruled) => structure?.constructs.some((c) => c.parts?.length) === true;
 
+/** Whether the factors of people inside places used up every comparison inside the places. */
+const isFull = ({ tables }: Ruled) => {
+  const table = (id: string) => tables?.find((t) => t.id === id);
+  const places = table("places");
+  const count = (key: string) => places?.rows[0]?.cells[places.columns.findIndex((c) => c.key === key)] ?? null;
+  const [people, all] = [count("n"), count("places")];
+  return people !== null && all !== null && (table("nested_coefficients")?.rows.length ?? 0) - 1 >= people - all;
+};
+
+/** Rules that changed the numbers of some requests only. */
+const ONLY_FOR: Record<number, (result: Ruled) => boolean> = {
+  12: isMadeOfAxes,
+  13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && r.tables?.some((t) => t.id === "asked_people") === true && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
+};
+
 /** Whether the same request can give other numbers today only because the rules changed. */
 export function canDiffer(result: Ruled): boolean {
   if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
-  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (number !== "12" || isMadeOfAxes(result)));
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (ONLY_FOR[Number(number)]?.(result) ?? true));
 }
 
 /**

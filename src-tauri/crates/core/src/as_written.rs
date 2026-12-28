@@ -38,6 +38,8 @@ pub enum What {
     Numbers,
     /// Two codes with one name are one answer, as earlier versions read them.
     OneAnswer,
+    /// Two numbers with one name, as earlier versions read them: two answers that nobody can tell apart.
+    OneName,
     /// Days and times as earlier versions read them, such as a day without the time beside it.
     OldTimes,
 }

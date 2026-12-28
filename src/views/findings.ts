@@ -1003,6 +1003,14 @@ export function mentioned(text: string, names: string[], plain = false): (name: 
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(given: Finding[], text: string): Finding[] {
+  return aboutText(given, text).found;
+}
+/** Only those that it surely names. */
+export const findingsNamed = (given: Finding[], text: string): Finding[] => {
+  const { found, isNamed } = aboutText(given, text);
+  return isNamed ? found : [];
+};
+function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));
   const apart = asksOfChange(rest) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
@@ -1018,13 +1026,13 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   const exact = named.filter((f) => f.names.length === longest);
   // Several findings can be about the same columns: the one that the analysis is made for leads.
   const leading = exact.filter((f) => f.main);
-  if (exact.length > 0) return leading.length > 0 ? leading : exact;
+  if (exact.length > 0) return { found: leading.length > 0 ? leading : exact, isNamed: true };
   // That a route changes does not answer whether there is a route.
   const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
   const main = all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
   // That places differ is no answer about a factor. The words name neither as a whole here, so they must at least speak of places.
   const factors = main.some((f) => f.key === "places") && !aboutPlaces(text.replace(VOWELS, "")) ? all.filter((f) => f.key.startsWith("factor:")) : [];
-  return factors.length > 0 ? factors : main;
+  return { found: factors.length > 0 ? factors : main, isNamed: false };
 }
 
 /** What people belong to, by any name. "Pupils of a school", "in schools", "school climate" and "place of residence" are about something else. */

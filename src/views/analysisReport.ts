@@ -929,6 +929,13 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
           `فقرات كل محور متفقة مع بعضها: الثبات المركب لا يقل عن ${ltr("0.70", locale)}، ومتوسط التباين المستخلص (AVE) لا يقل عن ${ltr("0.50", locale)}، وهي الحدود الإرشادية المعتادة.`,
         );
       }
+      const over = quality.rows.filter((_, i) => ["rho_a", "rho_c"].some((col) => (at(quality, i, col) ?? 0) > 1 + 1e-9)).map((r) => label(r.label));
+      if (over.length > 0) {
+        say(
+          `A reliability above 1 is impossible, and it came out so for: ${list(over)}. This happens with few items or few people. The number says nothing about how good the axis is, so do not report it as high reliability.`,
+          `الثبات لا يمكن أن يزيد عن 1، وقد جاء كذلك في: ${list(over)}. يحدث هذا مع قلة الفقرات أو قلة الأشخاص. وهذا الرقم لا يدل على جودة المحور، فلا تعرضه على أنه ثبات مرتفع.`,
+        );
+      }
       if (weak.length > 0) say(`Composite reliability is below the usual 0.70 for: ${list(weak)}.`, `الثبات المركب أقل من الحد المعتاد ${ltr("0.70", locale)} في: ${list(weak)}.`);
       if (spread.length > 0) {
         say(

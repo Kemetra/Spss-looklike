@@ -115,14 +115,19 @@ compare_means <- function(v, x, side) {
 }
 
 # The test of a table of counts by the rule of table_test().
+counts_chi2 <- function(found) if (found$square) found$chi2 * (found$n - 1) / found$n else found$chi2
+
+counts_p <- function(found, counts) {
+  if (!found$exact_leads) pchisq(counts_chi2(found), found$df, lower.tail = FALSE) else if (found$square) fisher.test(counts, conf.int = FALSE)$p.value else simulated_fisher(counts)
+}
+
 counts_test <- function(v, counts) {
   found <- table_test(counts)
-  chi2 <- if (found$square) found$chi2 * (found$n - 1) / found$n else found$chi2
+  p <- counts_p(found, counts)
   if (found$exact_leads) note("exact_used", v)
   if (found$exact_leads && !found$square) note("simulation_seed", SIMULATION_SEED)
-  p <- if (!found$exact_leads) pchisq(chi2, found$df, lower.tail = FALSE) else if (found$square) fisher.test(counts, conf.int = FALSE)$p.value else simulated_fisher(counts)
   ci <- cramer_v_ci(found$chi2, found$df, found$n)
-  list(chi2 = chi2, df = found$df, p = p, cramer_v = sqrt(found$chi2 / found$n), effect_low = ci[[1L]], effect_high = ci[[2L]])
+  list(chi2 = counts_chi2(found), df = found$df, p = p, cramer_v = sqrt(found$chi2 / found$n), effect_low = ci[[1L]], effect_high = ci[[2L]])
 }
 
 compare_shares <- function(v, x, side) {
@@ -198,11 +203,13 @@ against_the_list <- function(data) {
         gap_points = 100 * seen[[i]] / length(x) - 100 * know[[i]] / sum(know))
       do.call(put, c(list("asked_groups", names[[i]]), if (counted) list(asked = know[[i]]), n = seen[[i]], if (counted) list(rate_percent = 100 * seen[[i]] / know[[i]]), share))
     }
-    tests[[j]] <- if (length(know) < 2L) NULL else if (counted) answered_or_not(v, seen, know) else like_the_population(v, seen, know / sum(know))
+    tests[[j]] <- if (length(know) < 2L) NULL else if (counted) answered_or_not(v, seen, know, n - length(x)) else like_the_population(v, seen, know / sum(know))
   }
-  found <- !vapply(tests, is.null, TRUE)
+  # A column whose test is not shown was looked at too. Without it the others would get a smaller p for its silence.
+  looked <- sum(!vapply(tests, is.null, TRUE))
+  found <- vapply(tests, function(t) !is.null(t$p), TRUE)
   if (!any(found)) return(invisible())
-  holm <- p.adjust(vapply(tests[found], `[[`, 0, "p"), "holm")
+  holm <- p.adjust(vapply(tests[found], `[[`, 0, "p"), "holm", n = looked)
   for (i in seq_along(holm)) {
     cells <- tests[found][[i]]
     at <- match("p", names(cells))
@@ -210,11 +217,29 @@ against_the_list <- function(data) {
   }
 }
 
-# Did some groups answer more often than others?
-answered_or_not <- function(v, seen, know) {
-  counts <- cbind(seen, know - seen)
+# Did some groups answer more often than others? `unknown` people answered and did not say their group. Counted as people who
+# never answered they would make a difference by themselves. So each of them goes where chi-square falls the most, which is
+# where (seen + 1/2) / asked is lowest. The sum has one part for each group, and each part is a parabola, so this finds the
+# smallest chi-square of all divisions: a difference that is still there holds however these people are divided. That is
+# not shown for the exact test of small groups, so nothing is said there. A test that is not shown is an empty list.
+answered_or_not <- function(v, seen, know, unknown = 0) {
+  for (i in seq_len(unknown)) {
+    room <- which(seen < know)
+    if (length(room) == 0L) break
+    lowest <- room[[which.min(((seen + 0.5) / know)[room])]]
+    seen[[lowest]] <- seen[[lowest]] + 1
+  }
+  counts <- unname(cbind(seen, know - seen))
   if (any(colSums(counts) == 0)) return(NULL)
-  counts_test(v, unname(counts))
+  if (unknown > 0) {
+    found <- table_test(counts)
+    if (found$exact_leads || counts_p(found, counts) >= 0.05) {
+      note("group_unknown_open", v)
+      return(list())
+    }
+    note("group_unknown_even", v)
+  }
+  counts_test(v, counts)
 }
 
 # Could a sample drawn by chance from this population have these groups? (goodness of fit)

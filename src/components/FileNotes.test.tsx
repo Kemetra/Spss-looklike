@@ -210,7 +210,7 @@ it("says the same under the open data in one line, which is open when something 
 });
 
 it("has words for every kind of change in both languages", () => {
-  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers", "one_answer", "old_times"] as const;
+  const kinds = ["codes", "zeros", "digits", "shortened", "empty", "days", "merged", "missing", "same_name", "decimals", "numbers", "one_answer", "one_name", "old_times"] as const;
   for (const locale of ["ar", "en"]) {
     localStorage.setItem("thesis-studio-locale", locale);
     show({}, null, [], kinds.map((what) => ({ what, column: `c_${what}`, example: "1", cells: 1 })));

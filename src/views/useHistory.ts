@@ -14,6 +14,7 @@ export function useHistory() {
   const setReason = (id: string, reason: string) => setSteps((all) => all.map((s) => (s.id === id ? { ...s, reason: reason.trim() } : s)));
   const clear = () => setSteps([]);
 
+  const { keep, stop } = useKeeper(api.saveAnalysisHistory);
   useEffect(() => {
     let current = true;
     api.loadAnalysisHistory().then(
@@ -23,14 +24,13 @@ export function useHistory() {
         setLoaded(true);
       },
       // Saving stays off: it could replace steps that are only out of reach for now.
-      () => {},
+      () => current && stop(),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [stop]);
 
-  const { keep } = useKeeper(api.saveAnalysisHistory);
   useEffect(() => {
     if (loaded) keep(steps);
   }, [loaded, steps, keep]);

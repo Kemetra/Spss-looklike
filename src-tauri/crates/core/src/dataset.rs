@@ -420,8 +420,9 @@ fn read_table_file(
     let bytes = read_limited(path)?;
     let mut reading = reading.unwrap_or_default();
     let propose = std::mem::take(&mut reading.propose);
-    // These two say something about SPSS files only.
+    // These say something about SPSS files only.
     (reading.arabic_letters, reading.label_names) = (false, false);
+    reading.names_apart = false;
     let ending = extension(path);
     let times = match reading.as_written {
         true => Times::AsWritten,
@@ -992,7 +993,11 @@ fn suspect_codes(column: &Column) -> Vec<f64> {
     let present = |code: &f64| values.iter().flatten().any(|v| v == code);
     // A file can name such a code without saying that it is no answer.
     let named: Vec<f64> = (column.labels.iter())
-        .filter(|(_, text)| says_no_answer(text))
+        .filter(|(code, text)| {
+            // The code can stand beside a name that another one has too.
+            let alone = text.strip_suffix(&format!(" ({code})"));
+            says_no_answer(alone.unwrap_or(text))
+        })
         .map(|(code, _)| *code as f64)
         .filter(present)
         .collect();

@@ -14,6 +14,7 @@ Every pair holds the same work of a made-up person: `.tsout` is the thesis they 
 | `2026-12-28-before-chance` | `5e91aa2` | The last version that does not ask whether chance decided who came into which group |
 | `2026-12-28-before-templates` | `dade38b` | The last version without ready plans, and without the list of what a thesis still has to report. No plan names a template, and nothing says which points are in the thesis |
 | `2026-12-28-before-joined-tables` | `07019c3` | The last version without one table from several results, and without templates of a study |
+| `2026-12-28-before-names-apart` | `e0bd8c7` | The last version that read two numbers of an SPSS file with one name as one answer, and that said nothing of the damaged parts of a thesis. Nothing says how such names are read |
 
 Read by `saved_files_tests.rs` (the engine), `src/views/olderFiles.test.ts` (the pages) and `e2e/older_files.py` (the whole app).
 

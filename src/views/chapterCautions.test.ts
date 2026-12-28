@@ -6,7 +6,8 @@ import { NEW_CHAPTER, decide, readChapter, resolve, type Chapter, type Hypothesi
 import { limitsOf, rereadOf } from "./chapterCautions";
 import { entriesOf, isYes } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
-import { buildChapter } from "./chapterReport";
+import { buildChapter, decisionRow } from "./chapterReport";
+import { findingsNamed, findingsOf } from "./findings";
 import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
@@ -210,5 +211,28 @@ describe("words and decisions about older numbers", () => {
 
   it("keep the time with the thesis", () => {
     expect(readChapter(JSON.parse(JSON.stringify(chapterOf([h]))))!.hypotheses[0].seen).toBe(seen);
+  });
+});
+
+describe("tests that the person took out of a decision", () => {
+  const TEXT = "Ease, interaction and satisfaction are related to each other";
+  const [first] = findingsOf(results.correlations, "en").filter((f) => f.clear);
+  const chapter = (findings: string[] | null, patch: Partial<Hypothesis> = {}) => chapterOf([hypothesis(TEXT, [link("correlations", { findings, expected: 0 })], patch)]);
+  const row = (c: Chapter) => entriesOf(c, [item("correlations")], "en").map(({ h, name, linked }) => decisionRow(name, h, linked, "en", documentText("en", false)).at(-1)!)[0];
+
+  it("are named beside it, in the chapter and in the table of decisions", () => {
+    const some = chapter([first.key]);
+    expect(textsOf(some, [item("correlations")]).filter((t) => /does not count every test/.test(t))).toHaveLength(1);
+    expect(row(some)).toContain("Supported (counting 1 of the 3 tests it names)");
+    // The hypothesis names one test, and the person counts another one.
+    const other = findingsOf(results.correlations, "en").find((f) => !findingsNamed(findingsOf(results.correlations, "en"), "Ease is related to satisfaction").includes(f))!;
+    expect(row(chapterOf([hypothesis("Ease is related to satisfaction", [link("correlations", { findings: [other.key], expected: 0 })])]))).toContain("(counting 0 of the 1 test it names)");
+    expect(textsOf(some, [item("correlations")], "ar").filter((t) => /والمستبعد منه/.test(t))).toHaveLength(1);
+  });
+  it("leave no word where all of them count, where the text names none of them, and for a question", () => {
+    expect(textsOf(chapter(null), [item("correlations")]).join()).not.toContain("does not count every test");
+    expect(row(chapter(null))).not.toContain("counting");
+    expect(textsOf(chapterOf([hypothesis("Something goes with something else", [link("correlations", { findings: [first.key] })])]), [item("correlations")]).join()).not.toContain("does not count every test");
+    expect(textsOf(chapter([first.key], { kind: "question" }), [item("correlations")]).join()).not.toContain("does not count every test");
   });
 });

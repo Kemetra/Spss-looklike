@@ -1246,6 +1246,56 @@ fn a_factor_that_matters_differently_in_each_place_is_told() {
 }
 
 #[test]
+fn people_in_places_need_something_left_to_compare_inside_them() {
+    let Some(r) = rscript() else { return };
+    // 60 people of whom only `pairs` times two share a place. Nothing goes with anything else.
+    let people = |pairs: usize| {
+        file("y,place,a,b,c", 60, |i, bell| {
+            let places = 60 - pairs;
+            let place = (i % places) as f64;
+            vec![bell.next(), place, bell.next(), bell.next(), bell.next()]
+        })
+    };
+    let ask = |data: &Dataset, factors: &[&str], split: bool| {
+        let mut parts = json!({"token": data.summary.token, "analysis": "nested", "outcome": "V1", "group": "V2", "variables": factors});
+        if split {
+            parts["further"] = json!({ "split": true });
+        }
+        let request: DataAnalysisRequest = serde_json::from_value(parts).unwrap();
+        run_analysis(data, &request, &r)
+    };
+    for split in [false, true] {
+        let refused = ask(&people(3), &["V3", "V4", "V5"], split).unwrap_err();
+        assert!(
+            refused.to_string().contains("nothing_left_inside"),
+            "{refused}"
+        );
+    }
+    // A factor that is the same for everyone in a place takes nothing away inside the places, whatever rounding leaves of it.
+    let whole = file("y,place,a,b,c", 14, |i, bell| {
+        // One place has three people: a third is what rounding cannot write.
+        let place = if i < 12 { i } else { 0 };
+        let of_place = |k: usize| ((place * k) % 7) as f64 / 10.0 + 0.1;
+        vec![
+            bell.next(),
+            place as f64,
+            of_place(3),
+            of_place(5),
+            bell.next(),
+        ]
+    });
+    ask(&whole, &["V3", "V4", "V5"], false).unwrap();
+    let result = ask(&people(9), &["V3", "V4", "V5"], false).unwrap();
+    let table = result
+        .tables
+        .iter()
+        .find(|t| t.id == "nested_coefficients")
+        .unwrap();
+    let df = table.columns.iter().position(|c| c.key == "df").unwrap();
+    assert!(table.rows.iter().all(|r| r.cells[df].unwrap() <= 60.0));
+}
+
+#[test]
 fn an_interaction_at_the_end_of_a_scale_is_doubted() {
     let Some(r) = rscript() else { return };
     // Nobody can answer more than 5 or less than 1.

@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import { I18nProvider } from "../i18n";
+import { sayDamaged } from "../i18n/damaged";
 import { moveText } from "../i18n/moveStudy";
+import { outputsText } from "../i18n/outputs";
 import { thesesText } from "../i18n/theses";
 import type { RuntimeSnapshot } from "../types/domain";
 import type { FoundFile } from "../types/studyMove";
@@ -21,6 +23,8 @@ type Outputs = Parameters<typeof useTheses>[0]["outputs"];
 type Analysis = Parameters<typeof useTheses>[0]["analysis"];
 const saveTo = vi.fn();
 const openFrom = vi.fn();
+/** Everything in the file could be read. */
+const WHOLE = { unread: 0, damaged: [] };
 const continueWith = vi.fn(async () => true);
 const pickPlace = vi.spyOn(client, "pickSaveFileDialog");
 const find = vi.spyOn(client.api, "findStudyFiles");
@@ -38,7 +42,7 @@ function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession |
 }
 beforeEach(() => {
   saveTo.mockReset().mockResolvedValue(true);
-  openFrom.mockReset().mockResolvedValue({ work: null, id: null });
+  openFrom.mockReset().mockResolvedValue({ work: null, id: null, ...WHOLE });
   pickPlace.mockReset().mockResolvedValue("/new.tsout");
   opened = { work: null, items: [] };
   which = 0;
@@ -114,6 +118,15 @@ it("never gives a thesis the data that was only looked at beside it", async () =
   await act(() => t.current.answer("save"));
   expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own, shelf.open, "chosen");
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
+});
+
+it("says on opening what of a thesis could not be read, also when its data is there", async () => {
+  openFrom.mockResolvedValue({ work: session(), id: null, unread: 2, damaged: ["chapter"] });
+  const t = theses({}, {});
+  await act(() => t.current.open("/b.tsout"));
+  const { notice } = t.current;
+  expect(notice?.warn).toBe(true);
+  for (const locale of ["en", "ar"] as const) expect(notice!.lines.map((line) => line(thesesText[locale], locale)).slice(-2)).toEqual([outputsText[locale].unread(2), sayDamaged(["chapter"], locale)]);
 });
 
 it("goes on in a copy under a new name, and names a first file after its data", async () => {
@@ -194,7 +207,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("keeps the shorter words where the open file is the only one that is gone", async () => {
-    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null, ...WHOLE });
     opened = { work: from("/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false);
     find.mockResolvedValue([seen("gone")]);
@@ -212,7 +225,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("opens newer answers that lie beside the thesis, where the open data are older than its results", async () => {
-    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1", ...WHOLE });
     opened = { work: from("/old/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     find.mockResolvedValue([seen("beside", "/x/a.csv")]);
@@ -223,7 +236,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("leaves the data alone that the person turned to while the files were looked for", async () => {
-    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1", ...WHOLE });
     opened = { work: from("/old/a.csv"), items: [] };
     find.mockResolvedValue([seen("beside", "/x/a.csv")]);
     // Other data wait there now, or none.
@@ -236,7 +249,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("does not ask for the open data after the person opened them beside the thesis", async () => {
-    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1", ...WHOLE });
     opened = { work: from("/old/a.csv"), items: [] };
     find.mockResolvedValue([seen("beside", "/x/a.csv")]);
     continueWith.mockResolvedValueOnce(false);
@@ -246,7 +259,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("does not name a file as gone that the person showed while the app was looking", async () => {
-    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1", ...WHOLE });
     opened = { work: from("/old/a.csv"), items: results(["/old/a.csv", "/old/b.csv"]) };
     continueWith.mockResolvedValueOnce(false);
     let answer = (_: FoundFile[]) => {};
@@ -263,7 +276,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("says nothing in a thesis that was opened while the data or R were waited for", async () => {
-    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1" });
+    openFrom.mockResolvedValue({ work: from("/old/a.csv"), id: "d1", ...WHOLE });
     opened = { work: from("/old/a.csv"), items: [] };
     find.mockResolvedValue([seen("beside", "/x/a.csv")]);
     continueWith.mockResolvedValueOnce(false).mockImplementationOnce(async () => (which++, true));
@@ -273,7 +286,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("asks for no file that was found, also when it is the only one", async () => {
-    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null, ...WHOLE });
     opened = { work: from("/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false);
     find.mockResolvedValueOnce([seen("gone")]).mockResolvedValueOnce([seen("here")]);
@@ -284,7 +297,7 @@ describe("the data files of a thesis that was opened", () => {
   });
 
   it("names the only file too where one of its name lies there with other contents", async () => {
-    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null, ...WHOLE });
     opened = { work: from("/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false);
     find.mockResolvedValue([seen("other")]);
@@ -296,7 +309,7 @@ describe("the data files of a thesis that was opened", () => {
   it("does not bring files of one thesis into another that was opened meanwhile", async () => {
     let answer = (_: FoundFile[]) => {};
     find.mockImplementationOnce(() => new Promise((yes) => (answer = yes)));
-    openFrom.mockImplementation(async () => (which++, { work: null, id: null }));
+    openFrom.mockImplementation(async () => (which++, { work: null, id: null, ...WHOLE }));
     opened = { work: null, items: results(["/old/a.csv"]) };
     const o = theses({}, {});
     let first = Promise.resolve();
@@ -357,7 +370,7 @@ describe("what happens while the data files are looked for", () => {
   });
 
   it("does not carry a failure of the thesis before into the one that was opened", async () => {
-    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null, ...WHOLE });
     opened = { work: from("/a.csv"), items: [] };
     continueWith.mockResolvedValueOnce(false);
     find.mockResolvedValue([seen("gone")]);

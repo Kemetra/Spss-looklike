@@ -26,7 +26,7 @@ fn kept(name: &str) -> PathBuf {
 
 /// How the pages ask for a file that is new.
 fn new() -> Option<Reading> {
-    let new = json!({ "header": null, "decimalComma": false, "answerOrder": 2, "asWritten": true, "propose": true });
+    let new = json!({ "header": null, "decimalComma": false, "answerOrder": 2, "asWritten": true, "namesApart": true, "propose": true });
     Some(serde_json::from_value(new).unwrap())
 }
 
@@ -478,6 +478,119 @@ fn numbers(values: &[Option<f64>]) -> arrow::array::ArrayRef {
 
 fn words(values: &[&str]) -> arrow::array::ArrayRef {
     Arc::new(StringArray::from(values.to_vec()))
+}
+
+/// 1 and 2 are both called "A", as somebody wrote who changed the codes of the answers.
+fn numbers_with_one_name(path: &Path, names: &[(f64, &str)], missing: Option<f64>) {
+    let group: Vec<f64> = (0..60).map(|i| f64::from(i % 3 + 1)).collect();
+    let score: Vec<f64> = (0..60).map(|i| f64::from(i % 3 + 2 + i % 4)).collect();
+    let columns: [(&str, arrow::array::ArrayRef); 2] = [
+        ("grp", Arc::new(arrow::array::Float64Array::from(group))),
+        ("y", Arc::new(arrow::array::Float64Array::from(score))),
+    ];
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    let mut meta = ambers::SpssMetadata::default();
+    let labels = (names.iter()).map(|(v, t)| (ambers::Value::Numeric(*v), t.to_string()));
+    meta.variable_value_labels
+        .insert("grp".into(), labels.collect());
+    if let Some(code) = missing {
+        let codes = vec![ambers::MissingSpec::Value(code)];
+        meta.variable_missing_values.insert("grp".into(), codes);
+    }
+    ambers::write_sav(path, &batch, &meta, ambers::Compression::Bytecode, None).unwrap();
+}
+
+/// The groups of the first column, for an analysis of the second one.
+fn groups(data: &Dataset) -> Vec<(String, usize)> {
+    let ask = json!({ "token": "", "analysis": "descriptives", "variables": ["V2"], "outcome": null, "group": null, "categories": [], "missingCodes": [] });
+    let ask = serde_json::from_value(ask).unwrap();
+    let found = thesis_studio_core::apart::groups_apart(data, &ask, "V1").unwrap();
+    found.into_iter().map(|g| (g.text, g.people)).collect()
+}
+
+const AAB: [(f64, &str); 3] = [(1.0, "A"), (2.0, "A"), (3.0, "B")];
+
+#[test]
+fn two_numbers_with_one_name_stay_two_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("twins.sav");
+    numbers_with_one_name(&path, &AAB, None);
+    let (data, changes) = look(&path);
+    assert_eq!(told(&changes, "grp"), [(What::SameName, "A (1)", 40)]);
+    let said = |t: &str, n: usize| (t.to_string(), n);
+    assert_eq!(
+        groups(&data),
+        [said("A (1)", 20), said("A (2)", 20), said("B", 20)]
+    );
+    // Only the people with this one are left out.
+    let left = json!({ "excluded": [{ "type": "answer", "column": "V1", "text": "A (1)" }] });
+    let left = prepared(data.clone(), left);
+    assert_eq!(groups(&left), [said("A (2)", 20), said("B", 20)]);
+    assert_eq!(
+        values(&left, "grp")[..4],
+        [Some(2.0), Some(3.0), Some(2.0), Some(3.0)]
+    );
+
+    // SPSS gets back the names that it had.
+    let (_dir, new, said) = saved(&data);
+    assert_eq!(said, SpssSaved::default());
+    let labels = |path: &Path| {
+        let (_, meta) = ambers::read_sav(path).unwrap();
+        meta.value_labels("grp").cloned()
+    };
+    assert_eq!(labels(&new), labels(&path));
+}
+
+#[test]
+fn work_that_names_two_numbers_at_once_goes_on_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("twins.sav");
+    numbers_with_one_name(&path, &AAB, None);
+    let kept: Reading =
+        serde_json::from_value(json!({ "header": null, "asWritten": true })).unwrap();
+    for reading in [Some(kept), None] {
+        let data = open_sav_as(&path, reading).unwrap();
+        // The page says that the two cannot be told apart.
+        let changes = data.summary.changes.clone();
+        assert_eq!(told(&changes, "grp"), [(What::OneName, "A", 40)]);
+        // Two groups with one name would be the same people twice.
+        assert_eq!(groups(&data), [("A".into(), 40), ("B".into(), 20)]);
+        let left = json!({ "excluded": [{ "type": "answer", "column": "V1", "text": "A" }] });
+        assert_eq!(groups(&prepared(data, left)), [("B".to_string(), 20)]);
+    }
+    // In the new way the old name means nobody, and that is said instead of guessed.
+    let left = json!({ "excluded": [{ "type": "answer", "column": "V1", "text": "A" }] });
+    let left: Preparation = serde_json::from_value(left).unwrap();
+    assert!(prepare(&Arc::new(look(&path).0), &left).is_err());
+}
+
+#[test]
+fn only_names_that_two_answers_share_get_a_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("twins.sav");
+    let shown = |names: &[(f64, &str)], missing| {
+        numbers_with_one_name(&path, names, missing);
+        let (data, _) = look(&path);
+        let answers = &data.summary.columns[0].answers;
+        let texts: Vec<String> = answers.iter().map(|a| a.text.clone()).collect();
+        (texts, data.summary.columns[0].suspect_codes.clone())
+    };
+    // The number 3 without a name is shown as 3, which is the name of 1 here.
+    let (texts, _) = shown(&[(1.0, "3"), (2.0, "B")], None);
+    assert_eq!(texts, ["3 (1)", "B", "3"]);
+    // Nobody has a code that SPSS declares as missing.
+    let (texts, _) = shown(&AAB, Some(2.0));
+    assert_eq!(texts, ["A", "B"]);
+    // A name without letters would be the same for both.
+    let (texts, _) = shown(&[(1.0, " "), (2.0, " "), (3.0, "B")], None);
+    assert_eq!(texts, ["1", "2", "B"]);
+    // Two ways to say "no answer" are still pointed out.
+    let (texts, codes) = shown(
+        &[(1.0, "Yes"), (2.0, "No answer"), (3.0, "No answer")],
+        None,
+    );
+    assert_eq!(texts, ["Yes", "No answer (2)", "No answer (3)"]);
+    assert_eq!(codes, [2.0, 3.0]);
 }
 
 /// Texts of a column as the file holds them.

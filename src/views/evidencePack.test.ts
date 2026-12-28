@@ -7,7 +7,8 @@ import type { DataAnalysisResult, JoinedPick, RCode, ResultTable } from "../type
 import { NO_CHOICES, type Made } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
-import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { ROW_TABLES } from "./ownWords";
 import { firstPick, resultOf, sourceOf } from "./joinedFit";
 import { sourcesOfTable } from "./joinedReport";
 import { offered, tablesShared } from "./joinedTable";
@@ -296,8 +297,8 @@ describe("a pack of evidence", () => {
     expect(books[0].version).not.toBe(books[1].version);
     items.forEach((_, i) => expect(JSON.parse(file(files, `results/0${i + 1}/settings.json`)).codebook).toEqual({ version: books[i < 2 ? 0 : 1].version, file: books[i < 2 ? 0 : 1].file, when_calculated: null }));
     const [heads, ...rows] = file(files, "results.csv").trim().split("\r\n").map((l) => l.split(","));
-    expect(heads.at(-2)).toBe("codebook");
-    expect(rows.map((r) => r.at(-2))).toEqual([books[0].version, books[0].version, books[1].version]);
+    expect(heads.at(-3)).toBe("codebook");
+    expect(rows.map((r) => r.at(-3))).toEqual([books[0].version, books[0].version, books[1].version]);
     const [first, second] = books.map((b) => file(files, b.file));
     expect(first).toMatch(/\r\nAge,.*,01 02\r\n/);
     expect(second).toMatch(/\r\nAge,[^\r]*,99,[^\r]*,03\r\n/);
@@ -455,8 +456,8 @@ describe("the locked plans in a pack of evidence", () => {
       const t = evidencePackText[locale].page.planState;
       expect(file(files, "plans/01.json")).toBe(plan.text);
       const [heads, ...rows] = file(files, "results.csv").trim().split("\r\n").map((l) => l.split(","));
-      expect(heads.at(-1)).toBe("plan");
-      expect(rows.map((r) => r.at(-1))).toEqual(["planned", "changed", "exploratory"]);
+      expect(heads.at(-2)).toBe("plan");
+      expect(rows.map((r) => r.at(-2))).toEqual(["planned", "changed", "exploratory"]);
       const settings = JSON.parse(file(files, "results/02/settings.json"));
       expect(settings.plan).toMatchObject({ state: "changed", number: 1 });
       expect(settings.plan.differences).toHaveLength(1);

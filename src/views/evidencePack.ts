@@ -2,7 +2,7 @@ import { documentText } from "../i18n/chapter";
 import { evidencePackText, type NoCode } from "../i18n/evidencePack";
 import { sayWriter } from "../i18n/planRecord";
 import { DEFAULT_LOOK } from "../look";
-import type { AnalysisReport, DataAnalysisResult, Preparation, RCode, ReportTable, ResultLabel } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, Preparation, RCode } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
 import { codebookOf, differencesIn, usedBy, type Codebook, type Different } from "./codebook";
 import { codebookRows } from "./codebookTable";
@@ -10,7 +10,6 @@ import { isTold, type Chapter, type ChapterChange } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { changeInWords } from "./chapterReport";
 import { peopleOf } from "./findings";
-import { PERSON_TABLES } from "./furtherReport";
 import { rulesOf } from "./engineRules";
 import { packedAssistant, type PackedAssistant } from "./evidenceAssistant";
 import { insteadOf, packedMethods, type PackedMethods } from "./evidenceMethods";
@@ -18,6 +17,7 @@ import { packPage } from "./evidencePackPage";
 import { packedPlans, packedStanding, type PackPlans, type PackedPlan, type PackedStanding } from "./evidencePlans";
 import { reportsOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { isMany, tellsOne, without, wordsOf, type Known } from "./ownWords";
 import { tablesIn } from "./publication";
 import { columnsOf, keysOf, numberOf, sameNumbers } from "./repeat";
 
@@ -37,6 +37,8 @@ export interface PackAsk {
   codes: Map<string, CodeOf>;
   /** Whether everybody's answers are in it. */
   answers: boolean;
+  /** The results whose numbers are from before a change. */
+  stale?: ReadonlySet<string>;
   locale: Locale;
 }
 
@@ -124,24 +126,6 @@ const cell = (value: string | number | null | undefined) => {
 /** With the mark at the start by which Excel knows that the letters are Arabic. */
 const csv = (rows: (string | number | null | undefined)[][]) => `\ufeff${rows.map((r) => `${r.map(cell).join(",")}\r\n`).join("")}`;
 
-const labelsOf = (result: DataAnalysisResult): ResultLabel[] =>
-  [...result.tables, ...(result.printout ?? [])].flatMap((t) => [...(t.subject ? [t.subject] : []), ...t.columns, ...t.rows.map((r) => r.label)]);
-
-/** The answers that stand in a result as names of rows or columns, such as "V3=2", by the number of their column. */
-function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
-  const found = new Map<string, Set<string>>();
-  for (const { key, names } of labelsOf(result)) {
-    const [, column] = /^([VCRU]\d+(?:x\d+)?[abdg]?)=/.exec(key) ?? [];
-    const n = column && numberOf(column);
-    if (n && names[0]) found.set(n, (found.get(n) ?? new Set()).add(names[0]));
-  }
-  return found;
-}
-
-/** Tables where a row tells what one row of the file holds: a person, a period, or a point of a drawing that stands where one person is. The core has the same list for the scripts. */
-export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve", "group_dots"];
-const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
-
 /** The results behind an entry: those of a table that is put together, and otherwise its own. */
 const behind = (item: AnalysisItem, all: AnalysisItem[]): AnalysisItem[] =>
   item.result.joined?.sources.map((s) => ({ ...item, id: s.id, result: s.result, made: all.find((i) => i.id === s.id)?.made ?? null })) ?? [item];
@@ -157,11 +141,8 @@ const privately = (result: DataAnalysisResult, hidden: string): DataAnalysisResu
   ...(result.joined ? { joined: { ...result.joined, sources: result.joined.sources.map((s) => ({ ...s, result: privately(s.result, hidden) })) } } : {}),
 });
 
-/** More different answers than a person would choose from. */
-const MOST_ANSWERS = 15;
-
 /** Which columns hold words that people wrote themselves, by name, as far as the scripts tell. */
-function knownColumns(items: AnalysisItem[], codes: PackAsk["codes"]) {
+function knownColumns(items: AnalysisItem[], codes: PackAsk["codes"]): Known {
   const [clear, written] = [new Set<string>(), new Set<string>()];
   for (const { id, made } of items) {
     const known = codes.get(id);
@@ -174,40 +155,8 @@ function knownColumns(items: AnalysisItem[], codes: PackAsk["codes"]) {
   written.forEach((name) => clear.delete(name));
   return { clear, written };
 }
-type Known = ReturnType<typeof knownColumns>;
-
-/** So many different answers, or nearly one for each person, are words of single people. */
-const isMany = (answers: number, people: number) => answers > MOST_ANSWERS || answers * 2 > people;
-
-/** The words of single people in a result, and the columns that they come from. */
-function wordsOf({ result, made }: AnalysisItem, { clear, written }: Known): { columns: string[]; words: string[] } {
-  const columns: string[] = [];
-  const words: string[] = [];
-  for (const [n, answers] of answersIn(result)) {
-    const name = made?.work.columns[Number(n) - 1] ?? result.tables.find((t) => t.subject && numberOf(t.subject.key) === n)?.subject?.names[0] ?? "";
-    const own = written.has(name) || (!clear.has(name) && isMany(answers.size, result.rowsUsed));
-    if (!own) continue;
-    if (name) columns.push(name);
-    words.push(...answers);
-  }
-  return { columns, words };
-}
 
 const tablesOf = (report: AnalysisReport) => [...tablesIn(report, "evidence").map((t) => t.table), ...(report.printout?.tables ?? [])];
-
-/** Without the tables that tell what single rows of the file hold, and without the tables, the cautions and the drawings that repeat one of `words`. */
-function without(report: AnalysisReport, words: string[]): AnalysisReport {
-  const tells = (text: string) => words.some((w) => (w.length > 2 ? text.includes(w) : text === w));
-  const keep = (tables: ReportTable[]) => tables.filter((t) => !tellsOne(t) && ![t.title, ...t.headers, ...t.rows.flat()].some(tells));
-  return {
-    ...report,
-    title: tells(report.title) ? report.title.split(": ")[0] : report.title,
-    tables: keep(report.tables),
-    ...(report.more ? { more: { ...report.more, tables: keep(report.more.tables) } } : {}),
-    ...(report.printout ? { printout: { ...report.printout, tables: keep(report.printout.tables) } } : {}),
-    cautions: report.cautions?.filter((c) => !tells(c)),
-  };
-}
 
 /** Every cell in a row of its own, as it is shown and as a full number. */
 const tablesFile = (report: AnalysisReport) =>
@@ -434,7 +383,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     const code = codes.get(item.id) ?? { why: "failed" };
     const book = bookOf(item, code);
     const codebookThen = item.made?.work.codebook ?? null;
-    return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
+    return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: [...(ask.stale?.has(item.id) ? [evidencePackText[locale].page.oldNumbers] : []), ...(report.cautions ?? [])], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
   const locked = ask.plans ? packedPlans(ask.plans, analyses, folderOf, clear, locale) : { packed: [], files: [], unread: 0, lost: 0 };
   const { books, files: bookFiles } = codebooksOf(results, ask, known);
@@ -455,8 +404,8 @@ export function packFiles(ask: PackAsk): PackFile[] {
     {
       name: "results.csv",
       text: csv([
-        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan"],
-        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code]),
+        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan", "old"],
+        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, ask.stale?.has(item.id) ? "yes" : ""]),
       ]),
     },
     ...locked.files,

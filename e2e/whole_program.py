@@ -47,14 +47,14 @@ WORDS = {
         "planned": "As planned", "changed": "Not as planned", "chapter": "Write the results chapter", "word": "Save it in Word", "check": "Check the numbers in my thesis", "open": "Open the Word file", "reread": "Read the file again",
         "pack": "Evidence pack for your supervisor", "answers": "Put everyone's answers in the pack too", "save_pack": "Save the pack",
         "know": "I know that people's answers are in it", "make": "Make the file", "compare": "Calculate again and compare", "start": re.compile(r"^Calculate \d+ results? again$"), "same": "Every number is exactly the same.",
-        "states": ("Does not fit your results", "Says more than the study shows", "The data has changed since"), "clean": "No sentence was found that goes against a saved result",
+        "states": ("Does not fit your results", "Says more than the study shows", "Calculated before a change"), "clean": "No sentence was found that goes against a saved result",
     },
     "ar": {
         "undo": "ارجع إلى صف لكل شخص", "edit": "عدّل", "axis": "احفظ المحور", "again": lambda n: f"أعد حساب هذه وحدها ({n})", "reach": lambda n, all_: f"{n} من {all_}",
         "planned": "كما في الخطة", "changed": "مختلف عن الخطة", "chapter": "اكتب فصل النتائج", "word": "احفظه في Word", "check": "راجع أرقام رسالتي", "open": "افتح ملف Word", "reread": "اقرأ الملف من جديد",
         "pack": "حزمة أدلة لمشرفك", "answers": "ضع إجابات كل المشاركين في الحزمة أيضًا", "save_pack": "احفظ الحزمة",
         "know": "أعرف أن فيه إجابات الأشخاص", "make": "اصنع الملف", "compare": "أعد الحساب وقارن", "start": re.compile("^أعد حساب (النتيجة|النتيجتين|النتائج|[0-9]+ .*)"), "same": "كل الأرقام هي نفسها بالضبط.",
-        "states": ("لا يوافق نتائجك", "أكثر مما تُظهره الدراسة", "تغيّرت البيانات بعده"), "clean": "لم نجد جملة تخالف نتيجة محفوظة",
+        "states": ("لا يوافق نتائجك", "أكثر مما تُظهره الدراسة", "محسوب قبل تغيير لاحق"), "clean": "لم نجد جملة تخالف نتيجة محفوظة",
     },
 }
 

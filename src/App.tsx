@@ -61,6 +61,7 @@ import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
 import { DataNotice } from "./components/DataNotice";
+import { PageGuard } from "./components/PageGuard";
 import { ThesisNotices } from "./components/ThesisNotices";
 import { fileNameOf } from "./components/SavedFiles";
 import { TemplateSave } from "./components/TemplateSave";
@@ -684,6 +685,7 @@ const WorkspaceApp: React.FC = () => {
             <span>{thesesText[locale].dropHint}</span>
           </div>
         )}
+        <PageGuard key={activeSection} onHome={() => handleNavigate({ section: "home" })}>
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} onTemplate={chooseTemplate} template={templatePanel} />}
         {activeSection === "writing" && (
           <WritingView outputs={told} data={dataAnalysis.data} lines={thesis.lines} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
@@ -842,6 +844,7 @@ const WorkspaceApp: React.FC = () => {
             onRuntimeChange={changeRuntime}
           />
         )}
+        </PageGuard>
       </AppShell>
     </ThesisNamesProvider>
     </PlansContext.Provider>
@@ -851,7 +854,9 @@ const WorkspaceApp: React.FC = () => {
 
 export const App: React.FC = () => (
   <I18nProvider initialLocale={savedLocale()}>
-    <WorkspaceApp />
+    <PageGuard>
+      <WorkspaceApp />
+    </PageGuard>
   </I18nProvider>
 );
 

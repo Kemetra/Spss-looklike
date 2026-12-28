@@ -277,8 +277,9 @@ fn leave_out(
     data: &mut Dataset,
     base: &Dataset,
     raw: &Dataset,
-    rules: &[Exclusion],
+    preparation: &Preparation,
 ) -> CoreResult<()> {
+    let rules = &preparation.excluded;
     if rules.is_empty() {
         return Ok(());
     }
@@ -326,6 +327,10 @@ fn leave_out(
                 if about.kind != ColumnKind::Numeric {
                     return Err(CoreError::data("not_numeric", &about.name));
                 }
+                let is_none = |v| {
+                    let mut rules = preparation.missing.iter();
+                    rules.any(|m| m.column == *column && m.value == v)
+                };
                 for (side, limit) in [(Side::Below, below), (Side::Above, above)] {
                     let Some(limit) = limit else { continue };
                     let past = |v: f64| match side {
@@ -334,7 +339,8 @@ fn leave_out(
                     };
                     let mut count = 0;
                     for (row, value) in base.columns[i].values.iter().enumerate() {
-                        if value.is_some_and(past) {
+                        // A number that means no answer is no amount, however far out it lies.
+                        if value.is_some_and(|v| past(v) && !is_none(v)) {
                             out[row] = true;
                             count += 1;
                         }
@@ -380,7 +386,7 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
     data.base = Some(base.clone());
     data.mended = mended.clone();
     data.preparation = preparation.clone();
-    leave_out(&mut data, file, base, &preparation.excluded)?;
+    leave_out(&mut data, file, base, preparation)?;
     let base = file;
     for meaning in &preparation.meanings {
         let i = index(base, &meaning.column)?;
