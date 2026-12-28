@@ -141,10 +141,13 @@ function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
 export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve", "group_dots"];
 const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
 
-/** A value far from all the others is the answer of one person. The caution stays, without the value. */
-const withoutFarValue = (item: AnalysisItem, hidden: string): AnalysisItem => ({
+/**
+ * A value far from all the others is the answer of one person. The caution stays, without the value. The name of the file can name
+ * people too, and the settings behind a model would tell it.
+ */
+const withoutPrivate = (item: AnalysisItem, hidden: string): AnalysisItem => ({
   ...item,
-  result: { ...item.result, notes: item.result.notes.map((n) => (n.code === "far_value" ? { ...n, detail: { ...n.detail, names: [n.detail.names[0], hidden] } } : n)) },
+  result: { ...item.result, fileName: "", notes: item.result.notes.map((n) => (n.code === "far_value" ? { ...n, detail: { ...n.detail, names: [n.detail.names[0], hidden] } } : n)) },
 });
 
 /** More different answers than a person would choose from. */
@@ -404,7 +407,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
   const known = knownColumns(analyses, codes);
   const own = analyses.map((item) => (answers ? { columns: [], words: [] } : wordsOf(item, known)));
   // The looks that number their tables or round more are for the thesis; here every number is told as the app shows it.
-  const reports = reportsOf(answers ? analyses : analyses.map((i) => withoutFarValue(i, evidencePackText[locale].page.hidden)), locale, DEFAULT_LOOK, 0, true, true);
+  const reports = reportsOf(answers ? analyses : analyses.map((i) => withoutPrivate(i, evidencePackText[locale].page.hidden)), locale, DEFAULT_LOOK, 0, true, true);
   const single = answers ? [] : reports.flatMap((r) => tablesOf(r).filter(tellsOne).map((t) => t.title));
 
   const clear = answers ? null : known.clear;

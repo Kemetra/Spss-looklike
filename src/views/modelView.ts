@@ -1,6 +1,7 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
 import { chanceIn, intervalDecides, intervalPercent } from "./chosenSettings";
+import { isOrdered } from "./orderedAnswers";
 import { usualGuide } from "./reportParts";
 
 /**
@@ -71,7 +72,7 @@ export interface ModelView {
   fit: Fact[];
   /** How sure the intervals are, in percent. */
   percent?: number;
-  /** The intervals have another level than the tests, so p alone says whether a relationship is clear. */
+  /** The intervals have another level than the tests, or come from the formula, so p alone says whether a relationship is clear. */
   byP?: boolean;
 }
 
@@ -159,15 +160,16 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
-    const p = pls && !intervalDecides(result) ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : null;
+    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : isOrdered(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 
-  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr"].includes(r.of.rows[r.i]));
+  const fits = pls ? rowsOf("pls_fit").filter((r) => r.of.rows[r.i] === "srmr") : rowsOf("sem_fit").filter((r) => ["cfi", "tli", "rmsea", "srmr", "usrmr"].includes(r.of.rows[r.i]));
   const fit = fits.flatMap((r): Fact[] => {
     const column = pls ? "estimated" : "value";
     const value = text(r, column);
-    const guide = usualGuide(r.of.id, r.of.rows[r.i], locale);
+    // Of the limits of this kind of model, only that of the unbiased SRMR holds for answers taken as an order.
+    const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
   return { axes, arrows, changes, joined: measured?.joined ?? [], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };

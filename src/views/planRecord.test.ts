@@ -54,6 +54,14 @@ describe("a result beside the plan", () => {
     expect(says(ran({ ...factors, factoring: { ...factors.factoring!, hideBelow: 30 } }, AFTER), await locked([factors]))).toEqual(["planned"]);
   });
 
+  it("says nothing about samples where the answers were taken as an order, which draws none", async () => {
+    const structure = { constructs: [{ name: "A", items: ["V1", "V3"] }, { name: "B", items: ["V4", "V5"] }], paths: [] };
+    const model = (details: Record<string, unknown>) => request("sem", { structure: structure as never, details: details as never });
+    const plan = await locked([model({ samples: 10000, seed: 7, corrected: true })]);
+    expect(says(ran(model({ ordered: true }), AFTER), plan)).toEqual(["changed", "details.ordered: undefined -> true"]);
+    expect(says(ran(model({ seed: 7, corrected: true }), AFTER), plan)).toEqual(["changed", "details.samples: 10000 -> undefined"]);
+  });
+
   it("names a column more or less, another analysis of the same columns, and turned roles", async () => {
     const plan = await locked([LINE]);
     expect(says(ran({ ...LINE, variables: ["V1", "V3", "V5"] }, AFTER), plan)).toEqual(["changed", "+stress -"]);

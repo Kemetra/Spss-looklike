@@ -37,6 +37,8 @@ const SOURCES: { table: string; family: Family; value: string; low: string; high
   { table: "logit_coefficients", family: "odds", value: "odds", low: "odds_low", high: "odds_high" },
   { table: "pls_paths", family: "pls", value: "b", low: "boot_low", high: "boot_high" },
   { table: "sem_paths", family: "sem", value: "beta", low: "boot_low", high: "boot_high" },
+  // Answers taken as an order have the interval of the formula.
+  { table: "sem_paths", family: "sem", value: "beta", low: "ci_low", high: "ci_high" },
 ];
 
 export interface EffectForests {

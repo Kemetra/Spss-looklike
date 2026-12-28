@@ -12,8 +12,8 @@ type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Parti
 const HIDDEN = [30, 40, 50];
 
 /** What brings the settings of a model back to those of the app. */
-const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts } = NO_CHOICES;
-const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts };
+const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered } = NO_CHOICES;
+const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered };
 
 /** Closed until someone needs it: what most people leave as it is. */
 export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, model, change, sides = false }) => {
@@ -26,7 +26,7 @@ export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, m
   const [open, setOpen] = React.useState(asked);
   if (!hasDetails(choices)) return null;
   const both = (x: string) => [x, t.gaps].join(locale === "ar" ? "، " : ", ");
-  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: both(t.hide), regression: both(t.level) };
+  const inside: Partial<Record<Choices["kind"], string>> = { descriptives: t.shape, item_table: t.levels, moderation: `${t.probe} ${t.level}`, find_factors: both(t.hide), regression: both(t.level), sem: t.settings.sem };
   return (
     <details className="an-more" open={open || asked} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
@@ -73,6 +73,18 @@ export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, m
           </label>
           <span id="da-contrasts" className="sheet-meta">{t.contrastsHint}</span>
         </>
+      )}
+      {kind === "sem" && (
+        <fieldset className="da-question">
+          <legend>{t.answers}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-answers" checked={choices.ordered === v} onChange={() => change({ ordered: v })} />
+              <span>{v ? t.asOrder : t.usual(t.asNumbers)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{t.answersHint}</p>
+        </fieldset>
       )}
       {isDrawn(choices) && (
         <fieldset className="da-question">
