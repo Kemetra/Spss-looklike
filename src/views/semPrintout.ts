@@ -1,5 +1,6 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { intervalPercent, seedWord } from "./chosenSettings";
+import { LAVAAN_LINE, isOrdered } from "./orderedAnswers";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type NamedRow, type Pair, type Printed, type Tools } from "./printer";
 
 /** Everything that a printed report of a CFA or CB-SEM model has beside the results: matrices, scores, robust errors, answers and settings. */
@@ -48,6 +49,7 @@ const GRIDS: Record<string, Grid> = {
   sem_answers: { title: ["Answers of each person", "إجابات كل شخص"], people: true },
   sem_items_covariance: { title: ["Covariances in the answers", "التغاير في الإجابات"] },
   sem_items_joined: { title: ["Correlations in the answers", "الارتباطات في الإجابات"] },
+  sem_behind: { title: ["Correlations behind the answers (polychoric)", "الارتباطات خلف الإجابات (Polychoric)"] },
   sem_items_given: { title: ["Covariances that the model gives", "التغاير الذي يعطيه النموذج"] },
   sem_items_given_joined: { title: ["Correlations that the model gives", "الارتباطات التي يعطيها النموذج"] },
   sem_left: { title: ["What is left over of each covariance", "المتبقي من كل تغاير"], legend: LEFT },
@@ -93,6 +95,7 @@ const FIT: [key: string, as: string, name: Pair][] = [
   ["aic", "bias", ["AIC", "AIC"]],
   ["bic", "bias", ["BIC", "BIC"]],
   ["scaling", "bias", ["Scaling factor", "معامل التعديل (Scaling factor)"]],
+  ["shift", "bias", ["Shift", "مقدار الإزاحة (Shift)"]],
 ];
 const FIT_COLUMNS: [key: string, name: Pair][] = [
   ["model", ["This model", "هذا النموذج"]],
@@ -100,16 +103,25 @@ const FIT_COLUMNS: [key: string, name: Pair][] = [
   ["none", ["No relationships (null model)", "نموذج بلا علاقات (Null)"]],
   ["none_scaled", ["Null model, scaled", "نموذج بلا علاقات بعد التعديل"]],
 ];
+/** The chi-square of answers taken as an order means nothing before it is scaled and shifted. */
+const ORDERED_COLUMNS: Record<string, Pair> = {
+  model: ["This model, before scaling", "هذا النموذج قبل التعديل"],
+  model_scaled: ["This model, scaled and shifted (WLSMV)", "هذا النموذج بعد التعديل والإزاحة (WLSMV)"],
+  none_scaled: ["Null model, scaled and shifted", "نموذج بلا علاقات بعد التعديل والإزاحة"],
+};
 
 export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): Printed {
   const { format, whole } = tools;
   const { made, L, of, column, route, axes, matrix, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, isPair);
   const { tables, figures } = made;
   const { structure } = result;
+  const ordered = isOrdered(result);
   if (result.analysis !== "sem" || !structure || !result.printout?.length) return made;
 
   /** Every item with the key of its column, in the order of the axes. */
-  const items = of("sem_loadings_robust").flatMap((t) => t.rows.map((r) => ({ key: r.label.key.split("|")[1], name: r.label.names[1] ?? "", axis: r.label.key.split("|")[0] })));
+  const items = ordered
+    ? of("sem_loadings").flatMap((t) => t.rows.map((r) => ({ key: r.label.key, name: r.label.names[0] ?? "", axis: t.subject?.key ?? "" })))
+    : of("sem_loadings_robust").flatMap((t) => t.rows.map((r) => ({ key: r.label.key.split("|")[1], name: r.label.names[1] ?? "", axis: r.label.key.split("|")[0] })));
   const owner = new Map(items.map((r) => [r.key, r.axis]));
 
   const arrows = (id: string, title: Pair, values: Map<string, number | null>) => matrix(id, title, "b", axes, (r, c) => values.get(`${r}|${c}`), "bias", ROW_TO_COLUMN);
@@ -133,8 +145,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
     });
   }
 
-  const raw = column("sem_loadings_robust", "b");
-  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", items, (r, c) => raw.get(`${c}|${r}`));
+  const raw = column(ordered ? "sem_loadings" : "sem_loadings_robust", "b");
+  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", items, (r, c) => (ordered ? (owner.get(r) === c ? raw.get(r) : null) : raw.get(`${c}|${r}`)));
   const loadings = column("sem_loadings", "beta");
   // An axis with a single item is that item.
   matrix("sem_loadings_square", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], "loading", items, (r, c) => (owner.get(r) === c ? (loadings.get(r) ?? 1) : null), "loading");
@@ -145,6 +157,18 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
     const size = errors.rows.map((r, i) => Math.sqrt(Math.max(r.cells[i] ?? 0, 0)));
     const numbers = errors.rows.map((r, i) => r.cells.map((v, c) => (v === null || v === 0 || size[i] === 0 || size[c] === 0 ? null : v / size[i] / size[c])));
     tables.push({ id: "errors_joined", title: L(["Correlations of the errors", "ارتباطات أخطاء الفقرات"]), grid: true, headers: ["", ...errors.columns.map(tools.label)], rows: errors.rows.map((r, i) => [tools.label(r.label), ...numbers[i].map((v) => format("bias", v))]) });
+  }
+
+  const cuts = of("sem_cuts").flatMap((t) => t.rows.map((r) => ({ name: `${t.subject ? tools.label(t.subject) : ""}: ${tools.label(r.label)}`, cells: ["share", "cut", "se"].map((key) => r.cells[t.columns.findIndex((c) => c.key === key)] ?? null) })));
+  if (cuts.length > 0) {
+    tables.push({
+      id: "sem_cuts",
+      title: L(["Cut points between the answers", "النقاط الفاصلة بين الإجابات"]),
+      headers: ["", L(["This answer or a lower one, %", "هذه الإجابة أو أقل منها %"]), L(["Cut point", "النقطة الفاصلة"]), L(["S.E.", "الخطأ المعياري (S.E.)"])],
+      rows: cuts.map(({ name, cells: [share, cut, se] }) => [name, format("percent", share), format("b", cut), format("se", se)]),
+      numbers: cuts.map((r) => r.cells),
+      legend: L(["Where the opinion behind an item crosses from this answer to the next one, in standard deviations from its middle.", "الموضع الذي ينتقل عنده الرأي الذي خلف الفقرة من هذه الإجابة إلى التي تليها، بالانحرافات المعيارية عن وسطه."]),
+    });
   }
 
   const mardia = of("sem_mardia")[0];
@@ -165,16 +189,18 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
 
   const fit = of("sem_fit_all")[0];
   if (fit) {
-    const columns = FIT_COLUMNS.map(([key, name]) => ({ key, name, values: column("sem_fit_all", key) }));
-    const numbers = FIT.map(([key]) => columns.map((c) => c.values.get(key) ?? null));
+    const columns = FIT_COLUMNS.map(([key, name]) => ({ key, name: (ordered && ORDERED_COLUMNS[key]) || name, values: column("sem_fit_all", key) }));
+    // Each way to estimate has measures that the other one does not have.
+    const measures = FIT.filter(([key]) => fit.rows.some((r) => r.label.key === key) || (!ordered && key !== "shift"));
+    const numbers = measures.map(([key]) => columns.map((c) => c.values.get(key) ?? null));
     tables.push({
       id: "sem_fit_all",
       title: L(["Fit of the model: all measures", "مطابقة النموذج: كل المؤشرات"]),
       headers: ["", ...columns.map((c) => L(c.name))],
-      rows: FIT.map(([, as, name], r) => [L(name), ...numbers[r].map((v) => format(as, v))]),
+      rows: measures.map(([, as, name], r) => [L(name), ...numbers[r].map((v) => format(as, v))]),
       numbers,
       // The null model is only there to be compared with.
-      kind: FIT.map(([key]) => columns.map((_, c) => (c < 2 ? key : ""))),
+      kind: measures.map(([key]) => columns.map((_, c) => (c < 2 ? key : ""))),
     });
   }
 
@@ -227,7 +253,22 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
     });
   }
 
-  if (set.size > 0) {
+  if (ordered) {
+    dataSettings();
+    settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
+      [["Method", "الطريقة"], structure.paths.length > 0 ? "CB-SEM" : "CFA"],
+      [["The answers are taken", "تُؤخذ الإجابات"], L(["As an order", "كترتيب"])],
+      [["Estimator", "طريقة التقدير"], L(["Diagonally weighted least squares (DWLS), as WLSMV", "المربعات الصغرى الموزونة قطريًا (DWLS)، بطريقة WLSMV"])],
+      [["Correlations behind the answers", "الارتباطات خلف الإجابات"], L(["Polychoric, in two steps", "Polychoric على خطوتين"])],
+      [["Standard errors", "الأخطاء المعيارية"], L(["Robust, as in lavaan since 0.7-3", "متينة، كما في lavaan منذ الإصدار \u200e0.7-3\u200e"])],
+      [["Chi-square", "مربع كاي"], L(["Scaled and shifted, multiplied by N − 1", "مصحح بالقياس والإزاحة، ومضروب في \u200eN − 1\u200e"])],
+      [["Confidence intervals", "فترات الثقة"], L(["From the formula (delta method), no repeated samples", "من المعادلة (Delta method)، بدون إعادة معاينة"])],
+      [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
+      [["Unit of each axis", "وحدة قياس كل محور"], L(["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"])],
+      [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
+      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], LAVAAN_LINE],
+    ]);
+  } else if (set.size > 0) {
     dataSettings();
     settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
       [["Method", "الطريقة"], structure.paths.length > 0 ? "CB-SEM" : "CFA"],
@@ -256,17 +297,17 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   }
 
   // The same model with its t values.
-  const t = { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z") };
+  const t = ordered ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z") };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
-    const keyOf = new Map(items.map((r) => [`${r.axis}/${r.name}`, `${r.axis}|${r.key}`]));
+    const keyOf = new Map(items.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
     figures.push({
-      id: "whole_model_t",
+      id: ordered ? "whole_model_z" : "whole_model_t",
       figure: {
         ...whole,
-        title: L(["The whole model with its t values", "النموذج كله بقيم ت"]),
+        title: L(ordered ? ["The whole model with its z values", "النموذج كله بقيم \u200ez\u200e"] : ["The whole model with its t values", "النموذج كله بقيم ت"]),
         caption: L([
-          "All numbers are t values with robust errors. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.",
-          "كل الأرقام هي قيم ت بأخطاء معيارية متينة. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ت، لأن تشبعها ثابت ويساوي 1.",
+          `All numbers are ${ordered ? "z values" : "t values with robust errors"}. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.`,
+          `كل الأرقام هي قيم ${ordered ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${ordered ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
         ]),
         paths: whole.paths.map((p) => {
           const v = t.paths.get(`${axes[p.from].key}|${axes[p.to].key}`) ?? null;
@@ -280,13 +321,17 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   forest("paths_forest", of("sem_paths"), "beta", ["Direct relationships, standardised", "العلاقات المباشرة المعيارية"], 0, RANGE);
   if (of("sem_total").length > 0) forest("total_forest", of("sem_total"), "beta", ["Total effects, standardised", "العلاقات الكلية المعيارية"], 0, RANGE);
   forest("sem_loadings_forest", of("sem_loadings"), "beta", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], 0.7, REACHED, LOADING_GUIDE);
-  forest("htmt_forest", of("htmt"), "htmt", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
-  forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
+  // The formula of answers taken as an order gives these two no interval to draw.
+  if (!ordered) {
+    forest("htmt_forest", of("htmt"), "htmt", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
+    forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
+  }
   bars("r2_bars", "sem_r2", "r2", ["R²: share explained", "معامل التحديد R²"], ["The longer the bar, the more the model explains of that axis.", "كلما طال العمود، زاد ما يفسره النموذج من هذا المحور."]);
   bars("alpha_bars", "sem_quality", "alpha", ["Cronbach's alpha", "ألفا كرونباخ"], MEETS, 0.7);
   bars("rho_c_bars", "sem_quality", "rho_c", ["Composite reliability (rho_C)", "الثبات المركب (rho_C)"], MEETS, 0.7);
   bars("ave_bars", "sem_quality", "ave", ["AVE", "متوسط التباين المستخلص (AVE)"], MEETS, 0.5);
 
+  if (ordered) return (leftOut(), made);
   note(
     "Robust errors (MLR) hold even when the answers are not normally distributed (Huber, 1967; White, 1980). The scaled chi-square and its measures allow for the same (Yuan & Bentler, 2000). The estimates themselves do not change.",
     "الأخطاء المعيارية المتينة (MLR) تصلح حتى لو لم تتبع الإجابات التوزيع الطبيعي (Huber, 1967; White, 1980)، ومربع كاي المعدل ومؤشراته تراعي ذلك أيضًا (Yuan & Bentler, 2000). والتقديرات نفسها لا تتغير.",

@@ -22,21 +22,25 @@ SHARE_TIMES <- 4
 # A shared step gives back its value and nothing else. So `each` may not count on what `<<-` wrote in an earlier
 # step after those, on `options()` or packages that the script has set, on a kind of random numbers that keeps
 # something beside .Random.seed (Box-Muller), or on its warnings being heard. It may not end R either.
+# `before` steps of the same work are done already and `after` follow it: the bar that the person sees counts them too.
 # Gives a list with what each step gave, in their order.
-share_work <- function(n, each, skip, alone = 0L) {
+share_work <- function(n, each, skip, alone = 0L, before = 0L, after = 0L) {
   found <- vector("list", n)
   # A script for the person (r_code.rs) carries this function without the others, so it finds them by their name.
-  room <- if (exists("share_rest")) as.integer(Sys.getenv("THESIS_STUDIO_HELPERS", "0")) else 0L
+  with_app <- exists("share_rest")
+  room <- if (with_app) as.integer(Sys.getenv("THESIS_STUDIO_HELPERS", "0")) else 0L
+  tell <- if (with_app) match.fun("share_tell") else function(...) NULL
   clock <- function() proc.time()[["elapsed"]]
   begun <- clock()
   for (i in seq_len(n)) {
     step <- each(i)
     if (!is.null(step)) found[[i]] <- step
+    tell(before + i, before + n + after)
     if (is.na(room) || room < 1L || i < alone || i == n) next
     pace <- (clock() - begun) / i
     if (pace * i < 0.2) next
     if (pace * (n - i) < SHARE_FROM) next
-    found[(i + 1L):n] <- match.fun("share_rest")(i, n, each, skip, pace, room)
+    found[(i + 1L):n] <- match.fun("share_rest")(i, n, each, skip, pace, room, before, after)
     break
   }
   found
@@ -45,7 +49,18 @@ share_work <- function(n, each, skip, alone = 0L) {
 # How often work was shared in this run. Each time has a folder of its own.
 SHARE_ROUND <- 0L
 
-share_rest <- function(done, n, each, skip, pace, room) {
+# Writes for the app how many steps are done, at most four times a second.
+SHARE_TOLD <- 0
+share_tell <- function(done, all) {
+  now <- proc.time()[["elapsed"]]
+  if (done < all && now - SHARE_TOLD < 0.25) return(invisible())
+  SHARE_TOLD <<- now
+  # Without a place to write, the bar says less and the work goes on.
+  suppressWarnings(try(cat(done, " ", all, "\n", sep = "", file = "progress"), silent = TRUE))
+  invisible()
+}
+
+share_rest <- function(done, n, each, skip, pace, room, before, after) {
   size <- max(1L, as.integer(SHARE_PART / pace))
   first <- seq.int(done + 1L, n, by = size)
   steps <- lapply(first, function(i) i:min(n, i + size - 1L))
@@ -63,13 +78,23 @@ share_rest <- function(done, n, each, skip, pace, room) {
     share_end(job)
     assign(".Random.seed", end, envir = globalenv())
   })
-  for (k in seq_along(steps)) if (!helped || share_take(job, k)) parts[[k]] <- share_part(job, k)
+  size_of <- lengths(steps)
+  told <- function() {
+    there <- !vapply(parts, is.null, NA)
+    if (helped) there <- there | file.exists(share_file(job, seq_along(steps)))
+    share_tell(before + done + sum(size_of[there]), before + n + after)
+  }
+  for (k in seq_along(steps)) if (!helped || share_take(job, k)) {
+    parts[[k]] <- share_part(job, k)
+    told()
+  }
   # The rest is with the helpers. One that ended early, for want of memory, never gives its part, so what does
   # not come in good time is done here.
   heard <- proc.time()[["elapsed"]]
   while (length(open <- which(vapply(parts, is.null, NA))) > 0L) {
     here <- open[file.exists(share_file(job, open))]
     for (k in here) parts[[k]] <- tryCatch(readRDS(share_file(job, k)), error = function(e) share_part(job, k))
+    told()
     now <- proc.time()[["elapsed"]]
     if (length(here) > 0L) heard <- now
     else if (now - heard < 3 * SHARE_PART + pace * size) Sys.sleep(0.02)

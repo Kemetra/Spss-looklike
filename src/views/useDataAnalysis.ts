@@ -49,7 +49,7 @@ import { isStopped, useStopper } from "./stopping";
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
 /** What was chosen for one question, so another analysis begins without it. */
-const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans };
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
@@ -147,7 +147,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
-  const { begin, stop } = useStopper();
+  const { begin, stop, progress } = useStopper();
   /** What the person stopped last, until something else is asked for. */
   const [stopped, setStopped] = useState<typeof busy>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
@@ -936,7 +936,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     data,
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
-    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.sha256 ? before.keys : [], error, setError, busy, setBusy, stop, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
+    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.sha256 ? before.keys : [], error, setError, busy, setBusy, stop, progress, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
