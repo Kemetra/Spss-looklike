@@ -160,11 +160,14 @@ describe("a ready plan", () => {
     const a = await offered();
     act(() => a.current.plan.reword(1, "My own question?"));
     const newer = { ...pairs, sha256: "newer", token: "p2" };
-    vi.mocked(api.previewDataset).mockResolvedValue({ ...newer, noticed: { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 } });
-    vi.mocked(api.openPreviewedDataset).mockResolvedValue(newer);
-    vi.mocked(api.openDataset).mockResolvedValue(newer);
-    await act(async () => void (await a.current.session.openAt("/branches-2.csv")));
-    await settle();
+    // The first one was the wrong file.
+    for (const file of [{ ...newer, sha256: "wrong", token: "p3" }, newer]) {
+      vi.mocked(api.previewDataset).mockResolvedValue({ ...file, noticed: { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 } });
+      vi.mocked(api.openPreviewedDataset).mockResolvedValue(file);
+      vi.mocked(api.openDataset).mockResolvedValue(file);
+      await act(async () => void (await a.current.session.openAt(`/${file.sha256}.csv`)));
+      await settle();
+    }
     expect([a.current.session.data?.sha256, a.current.plan.plan, a.current.plan.outdated]).toEqual(["newer", null, ["My own question?"]]);
     act(() => a.current.plan.offer("pairs", pairsPlan(newer, { ...startAnswers(pairMeasures(newer)), about: "own" }, "en")!, "x"));
     act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));

@@ -187,12 +187,10 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const file = data ? `${data.sha256}|${data.sheet}` : null;
   const last = useRef(file);
   useEffect(() => {
-    const before = last.current;
+    if (last.current === file) return;
     last.current = file;
-    if (before === file) return;
-    if (isWaiting(now.current)) return takeAway(now.current);
-    put(null);
-    if (before !== null && file !== null) setOutdated(null);
+    if (isWaiting(now.current)) takeAway(now.current);
+    else put(null);
   }, [file, takeAway]);
 
   // The questions of a ready plan were written from the names of its columns, so they could stand beside other columns now.
