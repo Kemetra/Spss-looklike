@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reasonOf } from "../i18n/thesisWording";
 import type { Look } from "../look";
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { ChanceRecord, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -217,7 +217,25 @@ describe("the text of a thesis beside its results", () => {
     expect(found("The students were randomly assigned to two groups.")).toEqual([]);
     expect(found("There was a control group.")).toEqual([["unknown", "cause", "f"]]);
     expect(found("")).toEqual([["wide", "cause", "f"]]);
+    // What the person said of chance counts before the method.
+    const answered = (chance: ChanceRecord, method: string) => {
+      const those = items.map((i) => (i.kind === "analysis" ? { ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } } : i));
+      const text = CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", "The study year leads to a difference in satisfaction with the site.");
+      return run("en", text, { items: those }).remarks.map((r) => [r.state, reasonOf(r.state, r.about, true, "en"), reasonOf(r.state, r.about, true, "ar")]);
+    };
+    expect(answered({ decided: true, groups: ["Study year"], here: ["Study year"] }, "")).toEqual([]);
+    const [[state, no, noAr]] = answered({ decided: false, groups: null, here: [] }, "The students were randomly assigned to two groups.");
+    expect(state).toBe("wide");
+    expect(no).toContain("You said in “Prepare the questionnaire” that chance did not decide who came into which group");
+    expect(noAr).toContain("وذكرت في «جهّز الاستبيان» أن التوزيع على المجموعات لم يكن عشوائيًا");
+    const [[, other, otherAr]] = answered({ decided: true, groups: ["Method", "Lesson"], here: [] }, "");
+    expect(other).toContain("that chance formed only the groups of “Method” and “Lesson”, so the result does not show what causes this difference.");
+    expect(otherAr).toContain("أن التوزيع العشوائي كان على مجموعات «Method» و«Lesson» فقط");
+    // Where nobody said it, the reason tells where to say it.
+    const [unsaid] = speaks("").remarks;
+    for (const [shown, place] of [["en", "say so at the top of “Prepare the questionnaire”"], ["ar", "فاذكر ذلك في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(unsaid.state, unsaid.about, true, shown)).toContain(place);
     const [asked] = speaks("There was a control group.").remarks;
+    for (const [shown, place] of [["en", "Say which it was at the top of “Prepare the questionnaire”"], ["ar", "حدد أيهما كان في أول «جهّز الاستبيان»"]] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toContain(place);
     for (const shown of ["ar", "en"] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toMatch(/chance decided|عشوائيًا/);
     // Where the test found no difference, there is none to explain, however the groups were made.
     const [none] = speaks("There was a control group.", "Gender leads to a difference in satisfaction with the site.").remarks;

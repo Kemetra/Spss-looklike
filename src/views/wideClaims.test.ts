@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { ChanceRecord, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import type { Look } from "../look";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { buildChapter } from "./chapterReport";
@@ -403,6 +403,7 @@ describe("chance and the groups", () => {
     "وُزع الطلاب عشوائيًا.",
     "وزع الباحث الطلاب عشوائيًا على الطريقة الجديدة والطريقة المعتادة.",
     "تم توزيع 60 معلمًا عشوائيًا على البرنامج التدريبي أو قائمة الانتظار.",
+    "تم توزيع الطلاب المختارين عشوائيًا على مجموعتين.",
     "اختيرت الشعب من مدرسة واحدة، ثم وُزعت عشوائيًا على الطريقة الجديدة أو المعتادة.",
   ])("decided who came into which group: %s", (sentence) => {
     expect(trial(sentence, "method")).toBe("random");
@@ -413,6 +414,8 @@ describe("chance and the groups", () => {
     "Students were divided into two groups by age, and the items were shown at random.",
     "وزع الباحث الاستبانة على الطلاب بشكل عشوائي.",
     "وزع الباحث الاستبانة عشوائيًا على الطلاب.",
+    "يوضح الجدول توزيع أفراد العينة المختارة عشوائيًا حسب الجنس.",
+    "يبين الجدول توزيع الطلاب المختارين بطريقة عشوائية حسب الكلية.",
     "وزعت الباحثة 150 استبانة على الطلاب بطريقة عشوائية.",
     "ثم وزع الباحث استبانة الدراسة على أفراد العينة بطريقة عشوائية.",
     "حُددت عينة الدراسة بالطريقة العشوائية البسيطة.",
@@ -547,6 +550,72 @@ describe("chance and the groups", () => {
     const [claim] = wideClaimsIn([heading("Discussion"), paragraph("The new teaching led to higher scores after the course.")], null, [{ ...alike, result }]);
     expect(claim).toMatchObject({ kind: "cause", link: "groups", clear: false });
     expect(claim.key).not.toBe("effect:times");
+  });
+});
+
+describe("what the person said of chance and the groups", () => {
+  const LOTS: Record<Locale, string> = { en: "Students were randomly assigned to one of the two groups.", ar: "وُزع الطلاب عشوائيًا على المجموعتين." };
+  /** What is said about the sentence when the person gave this answer for the data of all these results. */
+  const found = (sentence: string, ids: string[], chance: ChanceRecord, method = "") => {
+    const locale = localeOf(sentence);
+    const items = ids.map((id) => item(id, locale)).map((i) => ({ ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } }));
+    return kinds(wideClaimsIn([heading(HEADINGS[locale][0]), paragraph(method), heading(HEADINGS[locale][1]), paragraph(sentence)], null, items));
+  };
+  const by = (...groups: string[]): ChanceRecord => ({ decided: true, groups, here: groups });
+  const NOT: ChanceRecord = { decided: false, groups: null, here: [] };
+  const NOWHERE: ChanceRecord = { decided: true, groups: null, here: [] };
+  const TAUGHT = { en: "The new teaching led to higher scores after the course.", ar: "أدت طريقة التدريس إلى ارتفاع التحصيل البعدي." };
+
+  it.each(["en", "ar"] as const)("lets the groups that chance formed speak of an effect, also where the method is silent, in %s", (locale) => {
+    const teaching = locale === "ar" ? NAMES.Teaching : "Teaching";
+    expect(found(TAUGHT[locale], ["before_after_groups"], by(teaching))).toEqual([]);
+    expect(found(TAUGHT[locale], ["before_after_groups"], NOWHERE)).toEqual([]);
+    expect(claims(TAUGHT[locale], ["before_after_groups"])).toHaveLength(1);
+  });
+
+  it.each(["en", "ar"] as const)("counts before the method: after a no the words of the method do not help, in %s", (locale) => {
+    expect(kinds(claims(TAUGHT[locale], ["before_after_groups"], LOTS[locale]))).toEqual([]);
+    expect(found(TAUGHT[locale], ["before_after_groups"], NOT, LOTS[locale])).toEqual(["groups"]);
+    // An experiment without a word on the groups is no open question any more.
+    expect(kinds(claims(TAUGHT[locale], ["before_after_groups"], locale === "ar" ? "استخدمت الدراسة المنهج التجريبي." : "There was a control group."))).toEqual(["groups, unclear"]);
+    expect(found(TAUGHT[locale], ["before_after_groups"], NOT, locale === "ar" ? "استخدمت الدراسة المنهج التجريبي." : "There was a control group.")).toEqual(["groups"]);
+  });
+
+  it("speaks only for its own column, where words in the method speak for all of them", () => {
+    const sentences: [string, string, string][] = [["Gender causes differences in satisfaction.", "welch", "groups"], ["Mean ease causes higher Mean satisfaction.", "regression", "model"]];
+    for (const [sentence, id, link] of sentences) {
+      expect(kinds(claims(sentence, [id], LOTS.en)), sentence).toEqual([]);
+      expect(found(sentence, [id], { ...by("Teaching"), here: [] }, LOTS.en), sentence).toEqual([link]);
+    }
+    expect(found("Study year causes differences in satisfaction.", ["two_way"], by("Study year"))).toEqual([]);
+    expect(found("Study year causes differences in satisfaction.", ["two_way"], by("Gender"))).toEqual(["groups"]);
+  });
+
+  it("holds for a correlation with such a column too, but not for the others", () => {
+    expect(found("Mean ease causes higher Mean satisfaction.", ["correlation"], by("Mean ease"))).toEqual([]);
+    expect(found("Ease affects satisfaction.", ["correlation"], by("Mean ease"))).toEqual([]);
+    expect(found("Ease affects satisfaction.", ["correlation"], by("Mean interaction"))).toEqual(["relation"]);
+    expect(found("Ease affects satisfaction.", ["correlation"], NOWHERE)).toEqual(["relation"]);
+  });
+
+  it("does not turn a test that found nothing into an effect", () => {
+    const sentence = "More interaction led to higher satisfaction.";
+    const [weak] = claims(sentence, ["regression"]);
+    expect(weak).toMatchObject({ link: "model", clear: false });
+    expect(found(sentence, ["regression"], by("Mean interaction"))).toEqual(["model"]);
+    // Another result finds it, so there is an effect to speak of.
+    const chance = by("Mean interaction");
+    const other = JSON.parse(JSON.stringify(item("correlation", "en")).split("Mean ease").join("Mean interaction")) as AnalysisItem;
+    const both = [item("regression", "en"), other].map((i) => ({ ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } }));
+    expect(wideClaimsIn([heading("Discussion"), paragraph(sentence)], null, both)).toEqual([]);
+    // To name the effect that was looked for is no claim.
+    expect(found("The effect of interaction on satisfaction was small.", ["regression"], by("Mean interaction"))).toEqual([]);
+  });
+
+  it("goes with the claim, so that the reason can say it", () => {
+    const [no] = wideClaimsIn([heading("Discussion"), paragraph(TAUGHT.en)], null, [item("before_after_groups", "en")].map((i) => ({ ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance: NOT } } })));
+    expect(no).toMatchObject({ chance: { decided: false, groups: null }, unclear: false });
+    expect(claims(TAUGHT.en, ["before_after_groups"])[0]).not.toHaveProperty("chance");
   });
 });
 

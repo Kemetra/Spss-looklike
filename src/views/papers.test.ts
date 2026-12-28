@@ -214,6 +214,16 @@ describe("the papers of a thesis", () => {
     expect(mixesCopies([item(r, 1), item(later, 2)])).toBe(true);
     expect(mixesCopies([item(r, 1), item(r, 2)])).toBe(false);
   });
+
+  it("keeps what one of the results knows of chance and the groups, and the later word", () => {
+    const r = byName("compare_groups") ?? results[0][1];
+    const by = (decided: boolean): DataAnalysisResult => ({ ...r, preparation: { ...r.preparation, chance: { decided, groups: null, here: [] } } });
+    const said = (...list: DataAnalysisResult[]) => sameWork(list.map((x, i) => item(x, i + 1))).map((g) => g.preparation.chance?.decided);
+    expect(said(r, r)).toEqual([undefined]);
+    expect(said(r, by(true))).toEqual([true]);
+    expect(said(by(true), r)).toEqual([true]);
+    expect(said(by(true), by(false))).toEqual([false]);
+  });
 });
 
 it("does not say of a result that an answer was mended in it when it was not", () => {

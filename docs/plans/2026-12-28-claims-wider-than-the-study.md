@@ -27,6 +27,7 @@ The viva room asked its general questions only ("whom do they represent?", "does
   speak of a cause. When the method says
   "experiment" without saying how people came into the groups, and the result compares groups, the remark is "Could not be checked"
   and names what is missing.
+- **The person can say it**, and then the text is not asked: see "Asking instead of reading" below.
 - When the test did not find enough evidence, the remark says so and does not advise "is related to". The same where the result has no
   test of these two columns alone, such as the shares of several factors. For one step of a model with several columns, its own p in
   the tables counts, and not that of the whole model.
@@ -170,6 +171,33 @@ when the rules were written, and 43 of the 51 were right at the first run. Besid
 before: 1 of 150 and none of 150 right sentences, 28 of 90 and 21 of 90 wide ones.
 
 Each rule was also switched off once. Those that no test noticed got a test or were taken out.
+
+## Asking instead of reading
+
+Reading random assignment from the method has two weak sides. It depends on the wording, and it cannot tell which columns the
+experiment is about, so one sentence silences the remarks about all of them. So **Prepare the questionnaire** asks, below the
+question [how the answers were collected](2026-12-27-how-answers-were-collected.md): "Did chance decide who came into which group?"
+
+| Answer | What follows in the check of the thesis and in the viva room |
+| --- | --- |
+| Yes, and these columns hold the groups (up to four) | A sentence about one of these columns and an outcome may speak of a cause, also beside a correlation. Every other pair gets its remark, whatever the method says |
+| Yes, and no column holds them | As when the method says it: no remark about a cause, except beside a correlation alone |
+| No, or there are no such groups | Every such sentence gets its remark, also where the method or the sentence speaks of random assignment. The remark names the answer |
+| Nobody said it | The method is read as before. The remark tells where to say it |
+
+- When no saved result finds anything between the column of the groups and the outcome, "led to" still gets a remark, also after a yes. It says that
+  there is not enough evidence. Words such as "the effect of the programme" get none.
+- The answer belongs to the data file. It holds at once for every result of this file that knows how it was made, also from before
+  the answer. Results of the first versions, which kept no request, are still read by the method.
+- It changes no number, makes no result out of date, and the engine only keeps it. It is saved as `chance` in the answer about the rows.
+  An older version of the app opens such a thesis and does not show the answer. It can get lost when the preparation is changed there.
+- The method chapter says it in a sentence, which the check itself understands. After a yes the general question of the viva room asks how
+  the lots were drawn and who left, instead of for a milder word.
+- When an analysis is repeated on another file, a yes goes along and the app says so.
+
+**Limits.** The app takes the person's word. It does not know whether chance was used well, whether people left one group more than the
+other, or whether whole classes were assigned. For classes, the answer "people inside places" gives its own warnings. A
+column that the person made outside the app from the column of the groups has to be named too. The assistant is not told the answer.
 
 ### How long it takes
 

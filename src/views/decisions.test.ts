@@ -97,6 +97,10 @@ it("tells an older result that rows go together, and nothing where its analysis 
   expect(since("correlation", design("pairs", "V4"), design("pairs"))).toEqual(["design"]);
   // That every row is another person is what the calculation took for granted.
   expect(since("correlation", silent, design("apart"))).toEqual([]);
+  // Whether chance formed the groups changes no number, so no result is out of date for it.
+  const lots = work(COLUMNS, { design: { rows: "pairs", unit: "V4", chance: { decided: true, groups: ["V1"] } } });
+  expect(since("correlation", design("pairs", "V4"), lots)).toEqual([]);
+  expect(since("nested", lots, design("pairs", "V4"))).toEqual([]);
   // Unless the result warned that it may not be so.
   expect(since("correlation", silent, design("apart"), ["matched_rows"])).toEqual(["design"]);
   expect(since("descriptives", silent, design("places", "V4"))).toEqual([]);

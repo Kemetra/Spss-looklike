@@ -436,8 +436,8 @@ describe("the locked plans in a pack of evidence", () => {
     // The fingerprint is still there, so the researcher can show the text to someone who may see it.
     expect(page(files).querySelector("#p1")!.textContent).toContain(telling.fingerprint);
     expect(page(files).querySelector("#p1")!.textContent).toContain(evidencePackText.en.page.noExact);
-    // How the answers were collected names a column and nobody's answer.
-    const design = await locked([GROUPS], {}, work({}, { design: { rows: "pairs", unit: "V2" } } as object));
+    // How the answers were collected, and whether chance formed the groups, name columns and nobody's answer.
+    const design = await locked([GROUPS], {}, work({}, { design: { rows: "pairs", unit: "V2", chance: { decided: true, groups: ["V1"] } } } as object));
     expect(packed([design], items).map((f) => f.name)).toContain("plans/01.json");
     expect(packed([telling, bare], items, { answers: true }).map((f) => f.name).filter((n) => n.startsWith("plans/"))).toEqual(["plans/01.json", "plans/02.json"]);
   });

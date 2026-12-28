@@ -1298,7 +1298,9 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       first.clear === false
         ? L(`That the result does not give enough evidence about ${names}, so there is nothing yet whose cause could be asked for.`, `أن النتيجة لا تعطي أدلة كافية عن ${names}، فلا يوجد بعد ما يمكن السؤال عن سببه.`)
         : first.link === "groups"
-        ? L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
+        ? first.chance
+          ? L("That chance did not form these groups, as you said in “Prepare the questionnaire”. So they can differ in other things too.", "أن التوزيع على هذه المجموعات لم يكن عشوائيًا، كما ذكرت في «جهّز الاستبيان». ولذلك قد تختلف في أشياء أخرى أيضًا.")
+          : L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
         : first.clear === null
         ? L(`That the result looks at several columns together and has no test of ${names} alone.`, `أن النتيجة تنظر إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما.`)
         : L("That the result shows the two going together. Which one comes first is your reasoning, and not a finding.", "أن النتيجة تُظهر أن الأمرين يتغيران معًا. أما أيهما يأتي أولًا فهو تفسيرك، وليس نتيجة."),
@@ -1325,8 +1327,19 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   }
   const related = used.flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
   if (related.length > 0) {
-    add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, [
-      L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),
+    const chances = used.flatMap((i) => i.result.preparation.chance ?? []);
+    const formed = chances.find((c) => c.decided);
+    const groups = formed?.groups ? quotedNames(formed.groups, locale) : null;
+    add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, formed ? [
+      groups
+        ? L(`Only for ${groups}, because chance formed these groups. Everything else is a relationship.`, `فقط في ${groups}، لأن التوزيع على هذه المجموعات كان عشوائيًا. وكل ما عدا ذلك علاقة.`)
+        : L("Only between the groups that chance formed. Everything else is a relationship.", "فقط بين المجموعات التي كان التوزيع عليها عشوائيًا. وكل ما عدا ذلك علاقة."),
+      L("How the lots were drawn, and whether the groups were alike before the study began.", "كيف تم التوزيع العشوائي، وهل كانت المجموعات متشابهة قبل بدء الدراسة."),
+      L("Who left before the end, and whether one group lost more people than the other.", "من ترك الدراسة قبل نهايتها، وهل فقدت مجموعة أشخاصًا أكثر من الأخرى."),
+    ] : [
+      chances.length > 0
+        ? L("No. The study did not assign people to groups by chance, so it shows a relationship.", "لا. لم يكن في الدراسة توزيع عشوائي على المجموعات، فهي تُظهر علاقة.")
+        : L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),
       L("Other causes that could be behind both.", "أسباب أخرى قد تكون وراء الاثنين."),
       L("The words of the thesis: “is related to”, not “leads to”.", "كلمات الرسالة: «ترتبط بـ» وليس «تؤدي إلى»."),
     ]);

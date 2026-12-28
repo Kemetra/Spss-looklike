@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { ChanceRecord, DataAnalysisResult } from "../types/dataAnalysis";
 import { NEW_CHAPTER, type Chapter, type Hypothesis } from "./chapter";
 import { readOutputs, type AnalysisItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
@@ -172,6 +172,27 @@ describe("the questions of a committee", () => {
     expect(cover("Interaction leads to satisfaction.", "mediation", "ar").join(" ")).not.toContain("يرتبط");
     expect(cover("Interaction leads to satisfaction.", "importance", "en")[0]).toMatch(/several columns together and has no test of “Mean \w+” and “Mean \w+” alone/);
     expect(cover("Ease leads to satisfaction.", "mediation", "en").join(" ")).toContain("is related to");
+  });
+
+  it("go by what the person said of chance and the groups", () => {
+    const limits = (locale: "ar" | "en", chance?: ChanceRecord, text = "The new teaching led to higher scores after the course.") => {
+      const one = item("before_after_groups");
+      const said = { ...one, result: { ...one.result, preparation: { ...one.result.preparation, ...(chance && { chance }) } } };
+      const lines = ["Discussion", text].map((t, i) => ({ text: t, level: i ? null : 1, bold: false, table: false }));
+      return Object.fromEntries(vivaQuestions([said], null, locale, wideClaimsIn(lines, null, [said])).filter((q) => q.topic === "limits").map((q) => [q.id.split(":").slice(0, 2).join(":"), q.cover]));
+    };
+    const no: ChanceRecord = { decided: false, groups: null, here: [] };
+    expect(limits("en")["wide:cause"][0]).toMatch(/^How people came into the groups/);
+    expect(limits("en", no)["wide:cause"][0]).toBe("That chance did not form these groups, as you said in “Prepare the questionnaire”. So they can differ in other things too.");
+    expect(limits("ar", no)["wide:cause"][0]).toContain("كما ذكرت في «جهّز الاستبيان»");
+    expect(limits("en").cause[0]).toMatch(/^Only when people were assigned to the groups at random/);
+    expect(limits("en", no).cause[0]).toBe("No. The study did not assign people to groups by chance, so it shows a relationship.");
+    // An experiment is asked how it was done, and not to take its words back.
+    const yes: ChanceRecord = { decided: true, groups: ["Teaching"], here: ["Teaching"] };
+    expect(limits("en", yes)["wide:cause"]).toBeUndefined();
+    expect(limits("en", yes).cause).toEqual(["Only for “Teaching”, because chance formed these groups. Everything else is a relationship.", expect.stringContaining("How the lots were drawn"), expect.stringContaining("Who left before the end")]);
+    expect(limits("ar", yes).cause[0]).toContain("فقط في «Teaching»");
+    expect(limits("en", { ...yes, groups: null, here: [] }).cause[0]).toBe("Only between the groups that chance formed. Everything else is a relationship.");
   });
 
   it("have nothing to ask without an analysis", () => {
