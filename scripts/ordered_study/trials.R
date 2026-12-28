@@ -1,12 +1,19 @@
 # How often each way is right, on made-up people whose model is known. "As numbers" is the app of today: sem.R and
-# fairness.R themselves. "As ordered" is the prototype (ordered.R), which gives the numbers of lavaan (side_by_side.R).
+# fairness.R themselves. "As ordered" is sem_ordered.R for one group and ordered.R between groups, which give the numbers of
+# lavaan (side_by_side.R).
 #
 # What was expected before the first run, so that nothing is chosen for its score:
 #   a good way refuses 5% of right models (3% to 8% counts as good), covers the true value in 95% of its intervals (92% to
 #   97%), and is off by less than 5% of a loading. With 400 files the share of 5% moves by 1.1 points by chance alone, and
 #   that of 95% as well; one of 50% by 2.5.
 #
-# Run: Rscript trials.R fit|groups FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
+# "errors" was added with the build. It counts the intervals of the standardised arrows, of a route over an axis and of the
+# links of the axes, and how often an arrow that is not there passes for one, by the classic errors and by those that lavaan
+# has since 0.7-3. Written down before its first run: the limits are the same (intervals 92% to 97%, tests 3% to 8%). The app
+# takes the classic errors, those of Mplus and of the papers, unless the newer ones meet the limits in at least three more of
+# the lines with 200 people or more. They did, in 15 of the 18 lines against 10 (errors.csv), so the app has the newer ones.
+#
+# Run: Rscript trials.R fit|groups|errors FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])), "ordered.R"))
 source(file.path(dirname(BRIDGE), "../../scripts/ordered_study/made_up.R"))
 # The app itself, without its last lines that read a file and write one: every function of analyze_data.R and every number
@@ -15,7 +22,7 @@ for (line in as.list(parse(file.path(BRIDGE, "analyze_data.R"), encoding = "UTF-
   if (!is.call(line) || !identical(line[[1L]], as.name("<-"))) next
   if ((is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) || (is.name(line[[2L]]) && grepl("^[A-Z_0-9]+$", line[[2L]]))) eval(line)
 }
-for (part in c("models.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R", "fairness.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
+for (part in c("models.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R", "sem_ordered.R", "fairness.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
 fail <- function(code, detail = "") stop(paste(code, detail), call. = FALSE)
 told <- list()
 put <- function(.table, .row, ...) told[[paste(.table, .row)]] <<- list(...)
@@ -128,11 +135,38 @@ group_row <- function(k, form, n = 200L) {
     none_a = none("a"), none_b = none("b"), none_wrong_a = none("wrong_a"), none_wrong_b = none("wrong_b"))
 }
 
+# C1 leads to C2, and both lead to C3. When every two axes go together by .4, the arrows are .4, .4 / 1.4 and .4 / 1.4.
+arrowed <- model_for(3L, 4L, c("C1:C2", "C1:C3", "C2:C3"))
+error_row <- function(k, form, n) {
+  each <- lapply(seq_len(files), function(i) {
+    s <- quiet(moments_of(people(n, k, form, 3L, 4L, LOADS)))
+    none <- quiet(moments_of(people(n, k, form, 3L, 4L, LOADS, link = 0)))
+    list(links = if (!is.null(s)) quiet(ordered_model(NULL, m, s)), arrows = if (!is.null(s)) quiet(ordered_model(NULL, arrowed, s)), none = if (!is.null(none)) quiet(ordered_model(NULL, arrowed, none)))
+  })
+  row <- data.frame(answers = k, form = form, people = n)
+  for (se in c("standard_se", "observed_se")) {
+    count <- function(who, part, true) percent(unlist(lapply(each, function(e) {
+      o <- e[[who]]
+      if (is.null(o) || is.null(o[[se]])) return(NULL)
+      at <- rep(c("loadings", "links", "arrows", "routes"), c(12L, 3L, length(o$arrows), length(o$routes))) == part
+      abs(o[[part]] - true) < qnorm(0.975) * o[[se]][at]
+    })))
+    name <- if (se == "standard_se") "" else "_new"
+    row[paste0(c("cover_load", "cover_link", "cover_arrow", "cover_route"), name)] <- list(count("links", "loadings", rep(LOADS, 3L)), count("links", "links", 0.4),
+      count("arrows", "arrows", c(0.4, 0.4, 0.4) / c(1, 1.4, 1.4)), count("arrows", "routes", 0.16 / 1.4))
+    row[paste0(c("false_arrow", "false_route"), name)] <- list(100 - count("none", "arrows", 0), 100 - count("none", "routes", 0))
+  }
+  row$none <- percent(vapply(each, function(e) is.null(e$arrows), TRUE))
+  row
+}
+
 rows <- expand.grid(n = c(100L, 200L, 400L), form = names(CUTS), k = 2:7, stringsAsFactors = FALSE)
 if (asked[[1L]] == "groups") rows <- expand.grid(form = names(CUTS), k = 3:7, stringsAsFactors = FALSE)
+if (asked[[1L]] == "errors") rows <- rows[rows$k %in% c(2L, 3L, 5L), ]
 for (r in seq_len(nrow(rows))) if ((r - 1L) %% part[[2L]] == part[[1L]] - 1L) {
   set.seed(20261227 + r, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-  row <- if (asked[[1L]] == "fit") fit_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]) else group_row(rows$k[[r]], rows$form[[r]])
+  row <- switch(asked[[1L]], fit = fit_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]), errors = error_row(rows$k[[r]], rows$form[[r]], rows$n[[r]]),
+    groups = group_row(rows$k[[r]], rows$form[[r]]))
   is_number <- vapply(row, is.numeric, TRUE)
   row[is_number] <- round(row[is_number], 3)
   write.table(row, sep = ",", quote = FALSE, row.names = FALSE, col.names = r == part[[1L]])
