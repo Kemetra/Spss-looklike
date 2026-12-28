@@ -436,13 +436,23 @@ moderation <- function(data) {
   check_line(design, data[[y]])
   bends <- cbind(if (!two_values(X)) as.vector(X)^2, if (!grouped) as.vector(W)^2)
   if (!is.null(bends) && test$p < 0.05 && is_only_a_curve(data[[y]], design, colnames(XW), bends)) note("curve_or_interaction", paste(x, w, sep = "|"))
-  else if (test$p < 0.05 && ends_too_soon(data[[y]])) note("end_of_scale", y)
+  else if (test$p < 0.05 && isTRUE(attempt(only_the_end(data[[y]], design, colnames(XW))))) note("end_of_scale", paste(x, w, sep = "|"))
 }
 
 # Nobody can go beyond the end of a scale. Where many people stand there, a factor seems to matter less for whoever has
-# much of the other one, and that looks like an interaction.
+# much of the other one, and that looks like an interaction. The model of ordered answers asks only which result is higher,
+# so neither the end of a scale nor uneven steps can make an interaction in it. Is it gone there?
 AT_THE_END <- 0.25
-ends_too_soon <- function(y) length(unique(y)) > 2L && max(mean(y == max(y)), mean(y == min(y))) >= AT_THE_END
+only_the_end <- function(y, design, gone) {
+  if (length(unique(y)) < 3L || max(mean(y == max(y)), mean(y == min(y))) < AT_THE_END) return(FALSE)
+  # Ten steps are enough to keep the order of many values.
+  steps <- if (length(unique(y)) <= 10L) y else findInterval(y, unique(quantile(y, (1:9) / 10, type = 1L)), left.open = TRUE)
+  steps <- match(steps, sort(unique(steps)))
+  fit <- fit_ordered(steps, max(steps), in_one(design))
+  if (is.null(fit)) return(FALSE)
+  b <- fit$b[gone]
+  pchisq(sum(b * solve(fit$V[gone, gone, drop = FALSE], b)), length(b), lower.tail = FALSE) >= 0.05
+}
 
 # How different is the expected result at two values of one factor? The regression is the one the
 # person has just read: same people, same factors, same kind of standard errors. The other factors

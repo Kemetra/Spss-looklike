@@ -1047,22 +1047,35 @@ fn a_small_group_of_leaning_answers_is_told() {
     let Some(r) = rscript() else { return };
     let ask =
         json!({"analysis": "compare_groups", "outcome": "V1", "group": "V2", "variables": []});
-    let told = |sizes: &[usize], leaning: bool| {
-        let data = in_groups(sizes, |_, bell| {
-            let z = bell.next();
-            if leaning {
-                z.exp()
-            } else {
-                z
-            }
-        });
-        notes(&run(&data, &r, ask.clone()), "leaning_small_group")
+    let of = |data: Dataset| notes(&run(&data, &r, ask.clone()), "leaning_small_group");
+    let told =
+        |sizes: &[usize], shape: fn(f64) -> f64| of(in_groups(sizes, |_, bell| shape(bell.next())));
+    assert_eq!(told(&[12, 150], f64::exp), ["V1"]);
+    assert_eq!(told(&[150, 60, 12], f64::exp), ["V1"]);
+    // Answers can lean to the low side as well, and less far than an income.
+    assert_eq!(told(&[12, 150], |z| -z.exp()), ["V1"]);
+    let a_little = |start: u32| {
+        file_from(start, "y,group", 162, |i, bell| {
+            vec![(0.5 * bell.next()).exp(), f64::from(u8::from(i >= 12))]
+        })
     };
-    assert_eq!(told(&[12, 150], true), ["V1"]);
-    assert_eq!(told(&[150, 60, 12], true), ["V1"]);
+    assert_eq!(of(a_little(2)), ["V1"]);
     // Two groups of one size lean alike, and what leans cancels out in their difference.
-    assert!(told(&[80, 80], true).is_empty());
-    assert!(told(&[12, 150], false).is_empty());
+    assert!(told(&[80, 80], f64::exp).is_empty());
+    assert!(told(&[30, 60], f64::exp).is_empty());
+    assert!(told(&[12, 150], |z| z).is_empty());
+    // One person far out does not make the answers of everybody lean.
+    let mut people = 0;
+    let one_far = in_groups(&[12, 150], |_, bell| {
+        people += 1;
+        let answer = (3.0 + bell.next()).round().clamp(1.0, 5.0);
+        if people == 162 {
+            12.0
+        } else {
+            answer
+        }
+    });
+    assert!(of(one_far).is_empty());
 }
 
 #[test]
@@ -1085,7 +1098,9 @@ fn a_correlation_tells_an_uneven_spread_from_a_curve() {
             run(&data, &r, parts)
         };
         let uneven = with("V2");
-        assert_eq!(notes(&uneven, "uneven_pair"), ["V1|V2"], "{method}");
+        // By ranks it does less harm, and too little in this file to be named.
+        let named = notes(&uneven, "uneven_pair");
+        assert_eq!(named.len(), usize::from(method == "pearson"), "{method}");
         assert!(notes(&uneven, "bent_pair").is_empty(), "{method}");
         assert_eq!(notes(&uneven, "looked_at"), ["spread", "bends"], "{method}");
         let even = with("V3");
@@ -1096,12 +1111,53 @@ fn a_correlation_tells_an_uneven_spread_from_a_curve() {
         assert_eq!(notes(&curve, "bent_pair"), ["V1|V4"], "{method}");
         assert!(notes(&curve, "uneven_pair").is_empty(), "{method}");
     }
+    // Whichever of the two is named first. Only the second is spread unevenly around the first here.
+    let fan = file_from(1, "x,y", 150, |_, bell| {
+        let x = bell.next();
+        vec![x, 2.0 * x + x * x / 1.5 * bell.next()]
+    });
+    for (pair, told) in [(["V1", "V2"], "V1|V2"), (["V2", "V1"], "V2|V1")] {
+        let parts = json!({"analysis": "correlation", "variables": pair});
+        assert_eq!(notes(&run(&fan, &r, parts), "uneven_pair"), [told]);
+    }
     let few = file("x,y", 12, |_, bell| vec![bell.next(), bell.next()]);
     let parts = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
     assert_eq!(
         notes(&run(&few, &r, parts), "not_looked_at"),
         ["spread", "bends"]
     );
+}
+
+/// Answers near the end of a scale are always a little uneven, and a table of correlations holds many pairs.
+#[test]
+fn an_uneven_pair_is_named_only_where_it_matters() {
+    let Some(r) = rscript() else { return };
+    let ask = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    let told = |data: &Dataset, parts: &Value| notes(&run(data, &r, parts.clone()), "uneven_pair");
+    let answer = |z: f64| {
+        1.0 + [-1.881, -1.405, -0.842, 0.0]
+            .iter()
+            .filter(|limit| z > **limit)
+            .count() as f64
+    };
+    // Half of the people are very satisfied, and the two answers clearly go together.
+    let satisfied = file_from(1, "a,b", 200, |_, bell| {
+        let z = bell.next();
+        vec![answer(z), answer(0.5 * z + 0.866 * bell.next())]
+    });
+    assert!(told(&satisfied, &ask).is_empty());
+    // The error is less than half as large again, but p is below .05 only without it.
+    let turned = file_from(21, "x,y", 150, |_, bell| {
+        let x = bell.next();
+        vec![x, (0.4 + 0.6 * x * x).sqrt() * bell.next()]
+    });
+    assert_eq!(told(&turned, &ask), ["V1|V2"]);
+    // Among 28 pairs of columns some look uneven by chance.
+    let many = file_from(1, "a,b,c,d,e,f,g,h", 60, |_, bell| {
+        (0..8).map(|_| bell.next()).collect()
+    });
+    let all: Vec<String> = (1..=8).map(|i| format!("V{i}")).collect();
+    assert!(told(&many, &json!({"analysis": "correlation", "variables": all})).is_empty());
 }
 
 /// An uneven spread throws the ends of a line about, and that must not be called a curve.
@@ -1192,40 +1248,55 @@ fn a_factor_that_matters_differently_in_each_place_is_told() {
 #[test]
 fn an_interaction_at_the_end_of_a_scale_is_doubted() {
     let Some(r) = rscript() else { return };
-    // Nobody can answer more than 5. The factors add up, and neither changes what the other does.
-    let answers = |most: f64, real: f64| {
+    // Nobody can answer more than 5 or less than 1.
+    let answers = |middle: f64, each: f64, both: f64| {
         file("y,x,w", 300, |_, bell| {
             let (x, w) = (bell.next(), bell.next());
-            let y = most + x + w + real * x * w + 0.7 * bell.next();
+            let y = middle + each * (x + w) + both * x * w + 0.7 * bell.next();
             vec![y.round().clamp(1.0, 5.0), x, w]
         })
     };
     let ask = json!({"analysis": "moderation", "outcome": "V1", "variables": [],
         "model": {"focal": "V2", "mediators": [], "moderator": "V3", "serial": false}});
     let told = |data: &Dataset| notes(&run(data, &r, ask.clone()), "end_of_scale");
-    assert_eq!(told(&answers(5.0, 0.0)), ["V1"]);
-    assert!(told(&answers(3.0, 0.0)).is_empty());
-    // A real interaction in the middle of the scale is not doubted.
-    assert!(told(&answers(3.0, 0.5)).is_empty());
+    // The factors add up, and neither changes what the other does. Two thirds, two fifths or none stand at the end.
+    assert_eq!(told(&answers(5.0, 1.0, 0.0)), ["V2|V3"]);
+    assert_eq!(told(&answers(4.0, 1.0, 0.0)), ["V2|V3"]);
+    assert_eq!(told(&answers(1.0, 1.0, 0.0)), ["V2|V3"]);
+    assert!(told(&answers(3.0, 1.0, 0.0)).is_empty());
+    // Without a clear interaction there is nothing to doubt.
+    assert!(told(&answers(5.0, 0.15, 0.0)).is_empty());
+    // A real interaction is not doubted, not even where two fifths have the highest answer.
+    assert!(told(&answers(3.0, 1.0, 0.5)).is_empty());
+    assert!(told(&answers(4.2, 0.6, -0.9)).is_empty());
+    let crossing = file("y,x,w", 300, |i, bell| {
+        let (x, w) = ((i % 2) as f64, (i / 2 % 2) as f64);
+        let y = 4.0 + 1.2 * (2.0 * x - 1.0) * (2.0 * w - 1.0) + bell.next();
+        vec![y.round().clamp(1.0, 5.0), x, w]
+    });
+    assert!(told(&crossing).is_empty());
+    // Factors that multiply, as with income, are no matter of an end: nobody stands at one.
+    let multiplied = file("y,x,w", 300, |_, bell| {
+        let (x, w) = (bell.next(), bell.next());
+        vec![(0.4 * (x + w) + 0.5 * bell.next()).exp(), x, w]
+    });
+    assert!(told(&multiplied).is_empty());
     // The same in a mediation with a moderator, where the result is reached with and without the mediator.
     let changed = json!({"analysis": "mediation", "outcome": "V1", "variables": [],
         "model": {"focal": "V2", "mediators": ["V4"], "moderator": "V3", "moderates": ["first", "direct"], "serial": false}});
-    let with_mediator = |most: f64, real: f64| {
+    let with_mediator = |middle: f64, each: f64, both: f64| {
         file("y,x,w,m", 300, |_, bell| {
             let (x, w) = (bell.next(), bell.next());
             let m = 0.5 * x + bell.next();
-            let y = most + x + w + real * x * w + 0.3 * m + 0.7 * bell.next();
+            let y = middle + each * (x + w) + both * x * w + 0.3 * each * m + 0.7 * bell.next();
             vec![y.round().clamp(1.0, 5.0), x, w, m]
         })
     };
-    let doubted = |most: f64, real: f64| {
-        let mut said = notes(
-            &run(&with_mediator(most, real), &r, changed.clone()),
-            "end_of_scale",
-        );
-        said.dedup();
-        said
+    let doubted = |middle: f64, each: f64, both: f64| {
+        let data = with_mediator(middle, each, both);
+        notes(&run(&data, &r, changed.clone()), "end_of_scale")
     };
-    assert_eq!(doubted(5.0, 0.0), ["V1"]);
-    assert!(doubted(3.0, 0.5).is_empty());
+    assert_eq!(doubted(5.0, 1.0, 0.0), ["V1|V2|V3"]);
+    assert!(doubted(5.0, 0.15, 0.0).is_empty());
+    assert!(doubted(3.0, 1.0, 0.5).is_empty());
 }

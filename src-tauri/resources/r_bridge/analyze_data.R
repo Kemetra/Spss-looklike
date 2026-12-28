@@ -419,7 +419,11 @@ correlation <- function(data) {
   r <- diag(length(vars))
   tests <- length(vars) * (length(vars) - 1)
   bent <- function(x, y) is_bent(bend_of(x, y, wary = TRUE), tests)
-  spread <- function(x, y) if (length(unique(y)) > 2L) uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
+  spread <- function(x, y, p) {
+    if (length(x) < 20L || length(unique(y)) < 3L) return(NULL)
+    if (isFALSE(matters_to_a_pair(larger_error(x, y), p, length(x)))) return(character())
+    uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
+  }
   looked <- c(spread = FALSE, bends = FALSE)
   pairs <- list()
   for (i in seq_len(length(vars) - 1L)) {
@@ -440,7 +444,7 @@ correlation <- function(data) {
       ref <- paste(vars[[i]], vars[[j]], sep = "|")
       # Neither column is the result here, so each of them is taken for it once.
       is_curve <- isTRUE(attempt(bent(x, y) || bent(y, x)))
-      wider <- attempt(list(spread(x, y), spread(y, x)))
+      wider <- attempt(list(spread(x, y, found$p), spread(y, x, found$p)))
       looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x))
       if (is_curve) note("bent_pair", ref) else if (is.list(wider) && any(lengths(wider) > 0L)) note("uneven_pair", ref)
       if (length(vars) > 2L && n < (1 - MANY_LEFT_OUT) * nrow(data)) note("pair_left_out", ref)
@@ -483,13 +487,30 @@ uneven_by_group <- function(y, g) {
 # too low, and Welch's test finds too much.
 LEANS <- 0.3
 leans_in_small_group <- function(y, g) {
-  n <- tabulate(g)
   s <- as.numeric(tapply(y, g, sd))
   there <- s[g] > 0
   if (!any(there)) return(FALSE)
   z <- ((y - ave(y, g)) / s[g])[there]
-  two <- range(n)
-  abs(mean(z^3) / mean(z^2)^1.5) * (1 / two[[1L]]^2 - 1 / two[[2L]]^2) / sum(1 / two)^1.5 > LEANS
+  n <- range(tabulate(g))
+  size <- (1 / n[[1L]]^2 - 1 / n[[2L]]^2) / sum(1 / n)^1.5
+  leans <- function(z) isTRUE(abs(mean((z - mean(z))^3)) / mean((z - mean(z))^2)^1.5 * size > LEANS)
+  # One person far out does not make the answers of everybody lean.
+  leans(z) && leans(z[-which.max(abs(z))])
+}
+
+# How many times as large the error of the slope of y on x is when the errors need not be alike (HC3).
+larger_error <- function(x, y) {
+  x <- x - mean(x)
+  s <- sum(x^2)
+  e <- y - mean(y) - x * sum(x * y) / s
+  free <- 1 - 1 / length(x) - x^2 / s
+  sqrt(sum((x * e / free)^2) * (length(x) - 2) / (s * sum(e^2)))
+}
+# A table of correlations holds many pairs, and answers near the end of a scale are always a little uneven. So a pair is
+# named only where that matters: with the larger error p is no longer below .05, or the error is half as large again.
+HALF_AS_LARGE_AGAIN <- 1.5
+matters_to_a_pair <- function(larger, p, n) {
+  larger >= HALF_AS_LARGE_AGAIN || (larger >= TOO_SMALL_ERRORS && p < 0.05 && 2 * pt(qt(p / 2, n - 2) / larger, n - 2) >= 0.05)
 }
 
 # The factor that a column of a model belongs to: a category has a column for each group after the first, and an
@@ -616,7 +637,7 @@ bend_of <- function(x, y, Z = NULL, wary = FALSE) {
   df <- length(x) - D$rank - 1L
   left <- max(sum(line^2) - bent, 0)
   p <- pf(bent / (left / df), 1, df, lower.tail = FALSE)
-  if (wary) {
+  if (wary && p < SURE_OF_IT) {
     rest <- line - curve * sum(curve * line) / sum(curve^2)
     free <- pmax(1 - rowSums(qr.Q(D)[, seq_len(D$rank), drop = FALSE]^2) - curve^2 / sum(curve^2), 1e-8)
     robust <- sum(curve * line) / sqrt(sum((curve * rest / free)^2))
@@ -1137,6 +1158,7 @@ about_the_people <- function(data) {
 
 if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
 if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation")) for (part in c("estimates.R", "answers.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
 if (mode == "profiles") for (part in c("share.R", "profiles.R")) source(part, encoding = "UTF-8")

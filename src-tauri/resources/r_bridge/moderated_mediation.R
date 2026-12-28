@@ -68,9 +68,11 @@ moderated_mediation <- function(data) {
     parts <- setdiff(colnames(design), c(names(products), colnames(C)))
     bends <- design[, parts[!vapply(parts, function(v) two_values(design[, v]), NA)], drop = FALSE]^2
     clear <- Filter(function(term) isTRUE(wald(fit, term)$p < 0.05), names(products))
-    curves <- if (ncol(bends) > 0L) Filter(function(term) isTRUE(attempt(is_only_a_curve(value, design, term, bends))), clear)
-    for (term in curves) note("curve_or_interaction", paste(to, products[[term]], w, sep = "|"))
-    if (length(clear) > length(curves) && ends_too_soon(value)) note("end_of_scale", to)
+    for (term in clear) {
+      ref <- paste(to, products[[term]], w, sep = "|")
+      if (ncol(bends) > 0L && isTRUE(attempt(is_only_a_curve(value, design, term, bends)))) note("curve_or_interaction", ref)
+      else if (isTRUE(attempt(only_the_end(value, design, term)))) note("end_of_scale", ref)
+    }
     fit
   }
   equations <- list()

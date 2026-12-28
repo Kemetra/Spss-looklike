@@ -135,8 +135,11 @@ count <- function(what, analysis, make, choices, p_of, codes) {
     c(vapply(p_of, function(row) told[[row]]$p < 0.05, NA), vapply(codes, function(k) k %in% said, NA))
   }))
   if (is.character(found)) stop(found[[1L]])
-  cat(sprintf("%-14s %-52s %s\n", analysis, what, paste(sprintf("%s %.3f", c(paste0("p<.05", if (length(p_of) > 1L) names(p_of)), codes), colMeans(found)), collapse = "  ")))
+  cat(sprintf("%-14s %-66s %s\n", analysis, what, paste(sprintf("%s %.3f", c(paste0("p<.05", if (length(p_of) > 1L) names(p_of)), codes), colMeans(found)), collapse = "  ")))
 }
+
+# Answers from 1 to 5 of which half are the highest.
+satisfied <- function(z) findInterval(z, qnorm(c(0.03, 0.08, 0.2, 0.5))) + 1
 
 # Nothing differs between the groups in any of these files.
 if ("groups" %in% models) for (sizes in list(c(10L, 150L), c(20L, 60L), c(80L, 80L), c(10L, 40L, 150L))) {
@@ -146,7 +149,8 @@ if ("groups" %in% models) for (sizes in list(c(10L, 150L), c(20L, 60L), c(80L, 8
     "seven answers" = function() sample(7, length(g), TRUE, c(1, 2, 3, 4, 4, 3, 2)),
     "the first group twice as wide" = function() rnorm(length(g)) * ifelse(g == 1L, 2, 1),
     "the last group twice as wide" = function() rnorm(length(g)) * ifelse(g == max(g), 2, 1),
-    "like income" = function() rlnorm(length(g)))
+    "like income" = function() rlnorm(length(g)),
+    "very satisfied" = function() satisfied(rnorm(length(g))))
   for (kind in names(answers)) {
     what <- paste(paste(sizes, collapse = " and "), kind, sep = ", ")
     two <- length(sizes) == 2L
@@ -162,6 +166,7 @@ if ("pairs" %in% models) for (n in c(40L, 100L, 300L)) {
     "nothing between them" = function() cbind(rnorm(n), rnorm(n)),
     "a line" = function() { x <- rnorm(n); cbind(x, 0.5 * x + rnorm(n)) },
     "a line between five answers" = function() { x <- rnorm(n); round(pmin(pmax(3.4 + cbind(x, 0.5 * x + 0.9 * rnorm(n)), 1), 5)) },
+    "a line between two of satisfaction" = function() { x <- rnorm(n); cbind(satisfied(x), satisfied(0.5 * x + 0.87 * rnorm(n))) },
     "a line between two like income" = function() { x <- rnorm(n); exp(cbind(x, 0.5 * x + 0.87 * rnorm(n))) },
     "nothing, uneven spread" = function() { x <- rnorm(n); cbind(x, rnorm(n) * sqrt(0.25 + 0.75 * x^2)) },
     "a curve" = function() { x <- rnorm(n); cbind(x, 0.9 * x^2 + rnorm(n)) })
@@ -179,13 +184,14 @@ if ("places" %in% models) for (places in c(12L, 30L)) for (differ in c(0, 0.2, 0
   count(sprintf("%d places of 15, differs by %.1f, %s", places, differ, errors), "nested", make, list(outcome = "V1", group = "V2", predictors = "V3"), "nested_coefficients V3", "changes_by_place")
 }
 
-# Two factors that add up. Answers from 1 to 5 of what they and chance make.
-if ("ends" %in% models) for (n in c(150L, 400L)) for (top in c(0.15, 0.3, 0.4, 0.55)) {
+# Two factors that add up, or whose interaction is real. Answers from 1 to 5 of what they and chance make.
+if ("ends" %in% models) for (both in c(0, -0.35, 0.35)) for (n in c(150L, 400L)) for (top in c(0.15, 0.3, 0.4, 0.55)) {
   make <- function() {
     x <- rnorm(n)
     w <- 0.3 * x + sqrt(1 - 0.09) * rnorm(n)
-    z <- (0.5 * x + 0.5 * w + rnorm(n)) / sqrt(1.65)
-    cbind(5 - findInterval(-z, qnorm(cumsum(c(top, (1 - top) * c(0.4, 0.3, 0.2))))), x, w)
+    z <- 0.5 * x + 0.5 * w + both * (x * w - 0.3) + rnorm(n)
+    cbind(5 - findInterval(-z / sd(z), qnorm(cumsum(c(top, (1 - top) * c(0.4, 0.3, 0.2))))), x, w)
   }
-  count(sprintf("%d people, %.0f%% at the highest answer", n, 100 * top), "moderation", make, list(outcome = "V1", focal = "V2", moderator = "V3"), "interaction V2|V3", c("end_of_scale", "curve_or_interaction"))
+  kind <- if (both == 0) "they add up" else if (both < 0) "they weaken each other" else "they strengthen each other"
+  count(sprintf("%d people, %.0f%% at the highest answer, %s", n, 100 * top, kind), "moderation", make, list(outcome = "V1", focal = "V2", moderator = "V3"), "interaction V2|V3", c("end_of_scale", "curve_or_interaction"))
 }

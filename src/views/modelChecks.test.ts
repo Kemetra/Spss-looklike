@@ -41,6 +41,21 @@ describe("a doubt about a model", () => {
     expect(said("curve_or_interaction", "V3|V4", "Trust", "Age")).toContain("may be only a curve: “Trust” with “Age”.");
   });
 
+  it("names the interaction that may come from the end of a scale", () => {
+    const said = (name: string, ...note: [string, string, ...string[]]) => plain(buildReport(noted(name, note), "en").cautions);
+    expect(said("moderation", "end_of_scale", "V2|V3", "Trust", "Age")).toContain("only from the end of the scale: “Trust” with “Age”.");
+    expect(said("route_changed", "end_of_scale", "V1|V2|V3", "Sales", "Trust", "Age")).toContain("only from the end of the scale: Trust × Age → Sales.");
+  });
+
+  it("does not send to Welch's test where it was not calculated", () => {
+    const { welch } = results;
+    const without = { ...noted("welch", ["uneven_by_group", "V1", "Trust"]), tables: welch.tables.map((t) => (t.id === "t_test" ? { ...t, rows: t.rows.filter((r) => r.label.key !== "welch") } : t)) };
+    expect(plain(buildReport(noted("welch", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
+    expect(plain(buildReport(noted("anova", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
+    expect(plain(buildReport(without, "en").cautions)).toContain("The usual test does not allow for that: it finds a difference too often.");
+    expect(plain(buildReport(without, "ar").cautions)).not.toContain("ولش يراعي");
+  });
+
   it("does not make one person of two", () => {
     for (const code of ["one_person_turns", "one_person_pulls"]) {
       const one = plain(buildReport(noted("regression", [code, "V2", "Trust"]), "en").cautions);
@@ -54,6 +69,9 @@ describe("a doubt about a model", () => {
     expect(both("one_person_holds")).toContain("enough to lose each of these numbers: City, Job.");
     const arrows = plain(buildReport(noted("mediation", ["bent_arrow", "V1|V3", "Sales", "Trust"], ["bent_arrow", "V4|V3", "Ease", "Trust"]), "en").cautions);
     expect(arrows).toContain("These arrows are bent and not straight lines: Trust → Sales, Trust → Ease.");
+    const places = (...names: string[]) => plain(buildReport(noted("nested", ...names.map((n, i): [string, string, string] => ["changes_by_place", `V${i}`, n])), "en").cautions);
+    expect(places("Trust")).toContain("This factor does not matter alike in every place: Trust.");
+    expect(places("Trust", "Age")).toContain("These factors do not matter alike in every place: Trust, Age.");
   });
 
   it("does not advise to look for someone where too few people are the matter", () => {
@@ -143,6 +161,15 @@ describe("the checks of a model", () => {
       expect(said, name).not.toContain("(");
       expect(missing(result, "ar") === undefined, name).toBe(said === "");
     }
+  });
+
+  it("name what the ordered way of a model of axes takes for granted, and only there", () => {
+    for (const [name, result] of Object.entries(results)) if (result.tables) {
+      const ordered = result.analysis === "sem" && result.details?.ordered === true;
+      expect(/opinions behind the answers/.test(missing(result) ?? ""), name).toBe(ordered);
+      expect(/آراء وراء الإجابات/.test(missing(result, "ar") ?? ""), name).toBe(ordered);
+    }
+    expect(missing(results.cfa_ordered)).toBeDefined();
   });
 
   it("are missed in profiles only where averages of another column are compared", () => {
