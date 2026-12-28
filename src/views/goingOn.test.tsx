@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AiStep } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { NO_CHOICES } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER, type Hypothesis } from "./chapter";
 import { answerCall } from "./claudeTools";
 import { ENGINE } from "./engineRules";
 import { PlanCard } from "./PlanPanel";
 import { readPlan, standingOf, type PlanRecord } from "./planRecord";
 import type { AnalysisItem } from "./outputs";
-import { isOpenData, restFor, restOf, withPlanned, type PlanRest } from "./planRest";
+import { isOpenData, restFor, restOf, withPlanned, workFor, type PlanRest } from "./planRest";
 import { AFTER, locked, ran as planned, request, work } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
@@ -90,7 +90,7 @@ async function again(change: (plans: PlanRecord[]) => void = () => {}): Promise<
 /** "Look at it", as in App.tsx. */
 async function look(a: App) {
   const { record, rest } = a.current.plan.unfinished!;
-  await act(async () => void (await a.current.session.openWork(rest.work, rest.entry)));
+  await act(async () => void (await a.current.session.openWork(workFor(rest, a.current.session.offer), rest.entry)));
   await settle();
   expect(a.current.plan.plan).toMatchObject({ id: record.id, state: "left" });
 }
@@ -456,19 +456,21 @@ describe("an approved plan when the app was closed in the middle of it", () => {
   it("does not ask again when the person writes what a column means, because no number changes", async () => {
     const a = await interrupted();
     await look(a);
+    const before = a.current.session.snapshot()!.codebook;
     const meanings = [{ column: "V4", text: "How much strain people feel", unit: "points" }];
     vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...data, columns: data.columns.map((c) => (c.key === "V4" ? { ...c, description: meanings[0].text, unit: meanings[0].unit } : c)) });
     await act(async () => void (await a.current.session.prepareWith(() => ({ meanings }))));
     await settle();
     expect(a.current.session.preparation.meanings).toEqual(meanings);
+    const after = a.current.session.snapshot()!.codebook;
+    expect([typeof before, typeof after, before === after]).toEqual(["string", "string", false]);
     const shown = a.current.plan.plan!;
     expect([shown.state, asksAgain(shown), isAnother(shown)]).toEqual(["left", false, false]);
     await goOn(a);
     expect(linksOf(a)).toEqual([1, 1, 1, 1]);
     expect(a.current.outputs.plans).toHaveLength(1);
     // The first result was made before that, and the others after it.
-    const versions = a.current.outputs.items.flatMap((i) => (i.kind === "analysis" ? [i.made!.work.codebook] : []));
-    expect([versions.every((v) => typeof v === "string"), new Set(versions).size]).toEqual([true, 2]);
+    expect(a.current.outputs.items.flatMap((i) => (i.kind === "analysis" ? [i.made!.work.codebook] : []))).toEqual([before, after, after, after]);
   });
 
   it("waits, with its approval, when another file is opened while R works, and belongs to its own data only", async () => {
@@ -499,6 +501,36 @@ describe("an approved plan when the app was closed in the middle of it", () => {
     const of = { work: { source: { type: "sample", locale: "ar" } }, entry: null } as unknown as PlanRest;
     const shelf = { open: null, all: [] };
     expect([isOpenData(of, { type: "sample", locale: "ar" }, shelf), isOpenData(of, { type: "sample", locale: "en" }, shelf), isOpenData(of, { type: "file", path: "/f.csv" }, shelf)]).toEqual([true, false, false]);
+  });
+
+  it("keeps what was decided about the made-up answers since, which are in no list of data files", async () => {
+    vi.spyOn(api, "openSampleDataset").mockResolvedValue(data);
+    vi.spyOn(api, "prepareDataset").mockResolvedValue(data);
+    hangs = 2;
+    const first = await start();
+    await act(async () => void (await first.current.session.openSample("en")));
+    act(() => void first.current.plan.propose({ from: "hypotheses", by: null, request: "", hypotheses: HYPOTHESES.map((text) => ({ text, kind: "research" })), dropped: 0, note: "", steps: STEPS }));
+    act(() => first.current.plan.answer(() => ({ paired: false })));
+    act(() => void first.current.plan.approve({ ...NOTE, inChapter: true }));
+    await settle();
+    const meanings = [{ column: "V4", text: "How much strain people feel", unit: "points" }];
+    const work = first.current.session.snapshot()!;
+    vi.mocked(api.loadAnalysisSession).mockResolvedValue({ ...work, preparation: { ...work.preparation!, meanings } });
+    const a = await again();
+    const { rest } = a.current.plan.unfinished!;
+    expect([rest.work.source, rest.work.preparation?.meanings]).toEqual([{ type: "sample", locale: "en" }, undefined]);
+    await look(a);
+    expect(a.current.session.preparation.meanings).toEqual(meanings);
+    // Made-up answers that were opened afresh have no scale and no code of the plan, so its own work is opened.
+    const axis = { key: "S1", name: "Strain", items: ["V3", "V4"], reversed: [], min: 1, max: 5, minAnswered: 0.8 };
+    const bare = { ...work, preparation: NO_PREPARATION };
+    const [scaled, coded, said] = [{ axes: [axis] }, { missing: [{ column: "V4", value: 99 }] }, { meanings }].map((part) => ({ ...work, preparation: { ...NO_PREPARATION, ...part } }));
+    const opens = (own: SavedSession, waits: SavedSession) => workFor({ ...rest, work: own }, waits) === waits;
+    expect([opens(scaled, bare), opens(scaled, said), opens(coded, bare)]).toEqual([false, false, false]);
+    expect([opens(scaled, { ...scaled, preparation: { ...scaled.preparation, meanings } }), opens(bare, said), opens(bare, coded)]).toEqual([true, true, true]);
+    // The answers in the other language are other data, and so is a file.
+    const others = [{ ...work, source: { type: "sample" as const, locale: "ar" as const } }, { ...work, source: { type: "file" as const, path: "/f.csv" } }, null];
+    expect(others.map((w) => workFor(rest, w) === rest.work)).toEqual([true, true, true]);
   });
 
   it("belongs to its own copy of the data", async () => {

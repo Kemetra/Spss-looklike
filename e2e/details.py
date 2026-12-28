@@ -55,8 +55,8 @@ def main():
                 for role in page.locator(".da-role").all():
                     role.locator("input").first.check()
                 page.screenshot(path=SHOTS / f"{shot}-form.png", full_page=True)
-                if button("شغّل التحليل").count():
-                    button("شغّل التحليل").click()
+                # The update that the last change set off may still be running, also for the analysis before. The button waits for it.
+                button("شغّل التحليل").click(timeout=60000)
                 for text in texts:
                     expect(result).to_contain_text(text)
                 inside = result.text_content()

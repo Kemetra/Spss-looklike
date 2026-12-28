@@ -40,6 +40,23 @@ ends_of_w <- function(X) {
 put_low_high <- function(case, table, row, v, of = "ci") put(case, table, row, setNames(v, paste0(of, c("_low", "_high"))))
 put_ends <- function(case, key, v, z) add(case, paste0(key, c("low", "high")), v, c(z$CI_low, z$CI_high))
 
+# The first item gives the axis its unit. One that goes against the others would turn the axis round, and the app then
+# takes the next. Here every way of turning the items is tried, and the way with the largest total variance counts.
+leading <- function(v, d) {W<-as.matrix(expand.grid(rep(list(c(1,-1)),length(v)))); w<-W[which.max(rowSums((W%*%cov(d[v]))*W)),]; if(2*sum(w<0)>length(v)||(2*sum(w<0)==length(v)&&w[1]<0)) w<- -w; l<-which(w>0)[1]; c(v[l],v[-l])}
+
+# What the models of axes print of a column, of a square, and of the people.
+# The test of the normal shape divides the spread by n here, as SmartPLS does: the package's own test with that spread in it.
+spread_n <- function(x) sqrt(mean((x - mean(x))^2))
+cvm_on_n <- nortest::cvm.test; environment(cvm_on_n) <- list2env(list(sd = spread_n), parent = environment(cvm_on_n))
+describe <- function(case, table, X) for (v in colnames(X)) {
+  x <- X[, v]; if (sd(x) < 1e-10) next
+  put(case, table, v, mean = mean(x), median = median(x), min = min(x), max = max(x), sd_n = spread_n(x), skewness = psych::skew(x, type = 2), kurtosis = psych::kurtosi(x, type = 2))
+  normal <- function(test) { q <- suppressWarnings(test(x)); c(q$statistic[[1]], q$p.value) }; if (length(x) > 7) add(case, paste(table, v, c("cvm", "cvm_p"), sep = "/"), normal(cvm_on_n), normal(nortest::cvm.test))
+}
+whole_square <- function(case, table, M) for (r in rownames(M)) put(case, table, r, M[r, ])
+# Of the people the first three and the last. The app counts the rows as a spreadsheet does, where the names of the columns are the first.
+some_people <- function(case, table, M) for (i in c(1:3, nrow(M))) put(case, table, paste0("row", as.integer(rownames(M)[i]) + 1), setNames(M[i, ], colnames(M)))
+
 # The values, and what made them: the file that was read, R, and the packages with their versions.
 finish <- function(work) {
   write.table(do.call(rbind, res), file.path(work, paste0("ref_", file_name, ".csv")), sep = ",", row.names = FALSE)

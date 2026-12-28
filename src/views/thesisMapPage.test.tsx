@@ -824,9 +824,20 @@ describe("a request", () => {
     await press("See the results");
     expect(screen.getByText(/From 40 people to 30/)).toBeInTheDocument();
     expect(screen.getByText("Added after the results were seen")).toBeInTheDocument();
+    // What a column means changes no number: writing it leaves the way back open, and it stays.
+    const meanings = [{ column: "V2", text: "How well they like it", unit: "" }];
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    await act(async () => void (await now.session.prepareWith(() => ({ meanings }))));
+    // Another decision closes it until that one is taken back.
+    const back = () => screen.queryByRole("button", { name: "Go back to before this change" });
+    expect(back()).toBeEnabled();
+    await act(async () => void (await now.session.prepareWith(() => ({ missing: [{ column: "V2", value: 99 }] }))));
+    expect(back()).toBeNull();
+    await act(async () => void (await now.session.prepareWith(() => ({ missing: [] }))));
     vi.mocked(api.prepareDataset).mockResolvedValue(data);
     await press("Go back to before this change");
     await waitFor(() => expect(now.change.going).toBe(false));
+    expect(now.session.preparation.meanings).toEqual(meanings);
     expect(now.outputs.chapter?.changes ?? []).toEqual([]);
     expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
     expect(now.outputs.items[1]).toMatchObject({ id: first.id, result: { analysis: "correlation" } });

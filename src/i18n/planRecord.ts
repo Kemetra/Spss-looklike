@@ -83,6 +83,16 @@ const en = {
     outside: (when: string) => `This analysis is not in the plan of ${when}.`,
     before: (when: string) => `This analysis was run before the plan of ${when} was approved.`,
   },
+  /** The same in a file that holds one result, or several without the chapter. */
+  file: {
+    planned: (when: string) => `This analysis was approved in a plan on ${when}, before any test of these data.`,
+    approved: (when: string) => `The change was approved on ${when}.`,
+    /** Without a plan of the hypotheses. */
+    exploratory: "This analysis is in no plan that was approved in the app.",
+    before: "This analysis was run before the plan was approved.",
+    unknown: "The plan of this study was kept only as a note, so it is not known when it was approved, or whether it has this analysis.",
+    broken: "The plan that this analysis is compared with was changed outside the app after it was locked, so it proves nothing about this result.",
+  },
   and: "; ",
 };
 
@@ -152,6 +162,14 @@ const ar: typeof en = {
     outside: (when) => `هذا التحليل ليس في الخطة المعتمدة بتاريخ ${when}.`,
     before: (when) => `أُجري هذا التحليل قبل اعتماد خطة التحليلات بتاريخ ${when}.`,
   },
+  file: {
+    planned: (when) => `اعتُمد هذا التحليل في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
+    approved: (when) => `واعتُمد هذا التغيير بتاريخ ${when}.`,
+    exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
+    before: "أُجري هذا التحليل قبل اعتماد الخطة.",
+    unknown: "حُفظت خطة هذه الدراسة ملاحظة فقط، فلا يُعرف متى اعتُمدت، ولا هل فيها هذا التحليل.",
+    broken: "تغيّرت الخطة التي يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت شيئًا عن هذه النتيجة.",
+  },
   and: "؛ ",
 };
 export const planRecordText = { en, ar };
@@ -164,7 +182,7 @@ export const sayDay = (at: string, locale: Locale) => new Date(at).toLocaleDateS
 
 /** "ChatGPT (OpenAI), gpt-6.3-astra" */
 export function sayWriter({ service, model }: Pick<AiWriter, "service" | "model">, locale: Locale): string {
-  const name = service === "claude_app" ? planRecordText[locale].claudeApp : aiText[locale].services[service];
+  const name = service === "claude_app" ? planRecordText[locale].claudeApp : (aiText[locale].services[service] ?? service);
   return model ? `${name}${locale === "ar" ? "، " : ", "}\u2066${model}\u2069` : name;
 }
 
