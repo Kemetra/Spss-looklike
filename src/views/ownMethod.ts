@@ -276,7 +276,7 @@ export const usedScreen = (screen: CommandScreen, name: string): UsedScreen | nu
 
 /** Whether two screens would run the same code, also in their test cases. What was written about them does not run. */
 export function runsTheSame(a: CommandScreen, b: CommandScreen): boolean {
-  const runs = ({ command, formId, values, show, own }: CommandScreen) => JSON.stringify([commandId(command), formId, values, show, own?.test?.table ?? "", own?.test?.values ?? {}], inOrder);
+  const runs = ({ command, forms, formId, values, show, own }: CommandScreen) => JSON.stringify([commandId(command), forms, formId, values, show, own?.test?.table ?? "", own?.test?.values ?? {}], inOrder);
   return runs(a) === runs(b);
 }
 
