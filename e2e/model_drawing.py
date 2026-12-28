@@ -133,6 +133,8 @@ def main():
             assert abs(left["y"] - right["y"]) < 2 and abs(left["x"] - right["x"]) > 200, (left, right)
             words = [clean(x) for x in page.locator("main p").all_inner_texts()]
             assert "أسهم في «النموذج 1» فقط: «السهولة» ← «الرضا»." in words, words
+            # Made a moment ago from results of this version, so no word of an older one.
+            assert not [x for x in words if "نسخة أقدم" in x], words
             assert any(x.startswith("سهم معكوس الاتجاه: «التفاعل» ← «الرضا» في «النموذج 1»") for x in words), words
             table = [[clean(c) for c in r.locator("th, td").all_inner_texts()] for r in page.locator("main table").first.locator("tbody tr").all()]
             numbers = [[clean(n) for n in d.locator(".path-number").all_text_contents()] for d in shown.locator(".path-diagram").all()]

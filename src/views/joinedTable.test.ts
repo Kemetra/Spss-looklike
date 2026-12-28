@@ -5,6 +5,7 @@ import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, newLink } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import { effectForests } from "./effectForest";
+import { ENGINE, olderRules } from "./engineRules";
 import { findingsOf, testName } from "./findings";
 import { firstPick, keptPick, movedIn, readyWay, resultOf, sourceOf, whyNot, withChanges, withNewNumbers } from "./joinedFit";
 import { sourcesOfTable } from "./joinedReport";
@@ -231,6 +232,19 @@ describe("a table whose results changed", () => {
     const now = list([itemOf(again, "r2")]);
     expect(joined(withChanges(now.map((i) => (i.id === "r2" ? items[1] : i)))).changed).toBeUndefined();
     expect(joined(list([itemOf({ ...welch[1], ranAt: "2026-06-01T00:00:00Z" }, "r2")])).changed).toBeUndefined();
+  });
+  it("was not calculated by an older version when its results were not, and follows them when they give the same numbers again", () => {
+    const by = (engine: number, item: AnalysisItem): AnalysisItem => ({ ...item, result: { ...item.result, engine } });
+    const [today, before] = [items.map((i) => by(ENGINE, i)), items.map((i) => by(5, i))];
+    expect(olderRules(tableOf(today).result)).toBeNull();
+    const old = tableOf(before);
+    expect(olderRules(old.result)).toBe(5);
+    const half = withChanges([before[0], ...today.slice(1), old]);
+    expect(olderRules((half.at(-1) as AnalysisItem).result)).toBe(5);
+    const [table, numbers] = [withChanges([...today, old]).at(-1) as AnalysisItem, (r: AnalysisItem) => buildReport(r.result, "en").tables[0].numbers];
+    expect(olderRules(table.result)).toBeNull();
+    expect(numbers(table)).toEqual(numbers(old));
+    expect(withChanges([...today, table]).at(-1)).toBe(table);
   });
   it("keeps the numbers of a result that left the list or became another analysis", () => {
     expect([...movedIn(joined([table]), [items[0], items[2]])]).toEqual([["r2", "gone"]]);

@@ -11,6 +11,7 @@ import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { changeInWords } from "./chapterReport";
 import { peopleOf } from "./findings";
 import { PERSON_TABLES } from "./furtherReport";
+import { rulesOf } from "./engineRules";
 import { packedAssistant, type PackedAssistant } from "./evidenceAssistant";
 import { insteadOf, packedMethods, type PackedMethods } from "./evidenceMethods";
 import { packPage } from "./evidencePackPage";
@@ -336,7 +337,7 @@ function settingsFile({ item, code, seeds, plan, instead, codebook, codebookThen
           ...(instead.length > 0 ? { research_plan_names: instead } : {}),
           data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
         }),
-    calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
+    calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.joined ? rulesOf(result) : (result.engine ?? null) },
     code: ran ? { file: "code.R", numbers: ran.numbers, same: ran.same, checked_with_r: ran.result.rVersion, only_r: ran.readable, seeds, data_sha256: ran.pack?.dataSha256 ?? null } : { file: null, why: "why" in code ? t.why[code.why] : null },
   });
 }
