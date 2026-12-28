@@ -36,13 +36,13 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | What | Waits for | Done when |
 |---|---|---|---|
-| 1 | Repair the six faults of #186, listed below | Its review | Each fault has a test that fails without the repair; `ENGINE` is 12 with a row in `CHANGED_BY`, because some saved covariance models with an axis made of axes can give slightly different numbers; an independent review; merged. If you find it merged, change `ENGINE` in section 2 |
+| 1 | Repair the six faults of #186, listed below | Its review | Each fault has a test that fails without the repair; `ENGINE` is raised to 12 with a row in `CHANGED_BY` if the repair can change a number that exists. Its first review says that it can, for some saved covariance models with an axis made of axes; this could not be checked on GitHub yet; an independent review; merged. If you find it merged, change `ENGINE` in section 2 |
 | 2 | Look at the planned runs of 2026-12-29 and 2026-12-30 (C5) | Time. Look after about 13:00 UTC | Three nights in a row were looked at; then C5 becomes DONE in the ledger |
 | 3 | A final report to the owner on the 20 items | 1 and 2, or say what is missing | It says plainly what is `NOT RUN` |
 | 4 | An independent critique of the whole work by an agent that wrote none of it, then repairs. The owner asked for it. Give it the brief and the work, not an opinion of them | 3 | Its findings are repaired or written down as limits |
 | 5 | The R3.0 work | The Blueprint, and 1 to 4 | As the Blueprint says |
 
-**The six faults.** #186 was merged on 2026-12-28 at 17:08 UTC without a review that can be seen on GitHub. A later review found that 171,990 numbers of ordinary models did not change, that the new model agrees with `lavaan`, and that older files open. It also found:
+**The six faults.** #186 was merged on 2026-12-28 at 17:08 UTC without a review that can be seen on GitHub. A later review found that 171,990 numbers of ordinary models did not change (in a trial whose files are not kept), that the new model agrees with `lavaan`, and that older files open. It also found:
 
 1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only the range changed and no question is turned, the model is not named as old at all. **This one gives a wrong number.**
 2. An axis made of axes in the covariance model gives no result when its first part runs the other way.
@@ -166,7 +166,7 @@ python3 scripts/compare_with_r/compare.py quick WORK # after any change to numbe
 ```
 
 - The whole comparison with R: start the workflow `compare-nightly.yml` by hand on the branch (22 to 26 minutes from start to end, on six machines). `browser-nightly.yml` does the same for all browser scripts. Do both after a change of the engine.
-- Last whole runs by hand, on `07019c3`: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338514746) and [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338510849), both passed. Both were run again on a commit of #187 before its last corrections, `e0913a0`, and passed: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846), [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998).
+- Last whole runs by hand, on `07019c3`: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338514746) and [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338510849), both passed. Both were run again on a commit of #187 before its last corrections, `e0913a0` (none has been made on `e00c428`; the planned run of the next night is the first), and passed: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846), [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998).
 - After a change of numbers on purpose, `compare.py expect` writes the lists and the tables of the matrix. The counts in its text and in the ledger are changed by hand.
 - A pull request that changes only pages does not build the installer. Look at the run on `main` after such a merge.
 - Trials that no workflow runs: `scripts/robustness/trials.R` (about 100 minutes for a whole run on four cores; `app` takes 90 seconds to 5 minutes), `scripts/ordered_study/`, `scripts/design_comparison.R`, `scripts/compare_with_r/cautions.R`, `scripts/measure/measure.py`.
