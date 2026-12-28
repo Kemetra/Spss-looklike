@@ -73,9 +73,9 @@ const OnePlan: React.FC<{ record: PlanRecord; items: OutputItem[]; data: Dataset
   const t = planRecordText[locale];
   const plan = readPlan(record);
   const isSame = useIsSame(record);
-  const { plans, standing } = usePlansNow();
-  const results = useMemo(() => resultsOf(record, items, standing), [record, items, standing]);
-  if (!plan) return <p className="callout callout-warn">{t.unreadable}</p>;
+  const { plans, standing, broken } = usePlansNow();
+  const results = useMemo(() => resultsOf(record, items, standing, broken.has(record.id)), [record, items, standing, broken]);
+  if (!plan) return isSame === false ? <p className="callout callout-err" role="alert">{t.isOther}</p> : <p className="callout callout-warn">{t.unreadable}</p>;
   return (
     <article className="stack pr-plan" aria-label={t.approvedAt(sayWhen(plan.at, locale))}>
       <h3 className="field-label">{t.approvedAt(sayWhen(plan.at, locale))}</h3>
@@ -130,8 +130,8 @@ export const PlanRecordPanel: React.FC<{ items: OutputItem[]; data: DatasetSumma
   const { plans, old, standing } = usePlansNow();
   const terms = useTerms(locale);
   const others = items.flatMap((item) => {
-    const state = standing(item)?.state;
-    return state === "exploratory" || state === "outside" || state === "before" || state === "unknown" ? [{ item, state }] : [];
+    const { state, plan } = standing(item) ?? {};
+    return state === "exploratory" || state === "outside" || state === "before" || state === "unknown" || (state === "broken" && !plan) ? [{ item, state }] : [];
   });
   return (
     <section className="stack rc-panel" aria-label={t.title}>

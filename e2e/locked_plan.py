@@ -233,12 +233,22 @@ def main():
 
             # 8. Someone changes the plan in the file, so that the last analysis was always in it.
             text = saved["plans"][0]["text"]
-            saved["plans"][0]["text"] = text.replace(json.dumps(locked["request"]), '"زيادة"', 1).replace('"seen": 0', '"seen": 3', 1)
+            saved["plans"][0]["text"] = text.replace(json.dumps(locked["request"]), '"زيادة"', 1)
             assert saved["plans"][0]["text"] != text
             forged = work / "معدلة.tsout"
             forged.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
             other = elsewhere(forged, "third")
             expect(show_plans(other.page).get_by_role("alert")).to_contain_text("تغيّرت هذه الخطة من خارج البرنامج بعد إقفالها")
+            # Nothing calls a result planned any more: neither the mark beside it nor the results chapter.
+            changed = marks(other, planned + 2)
+            assert set(changed) == {None, "الخطة تغيّرت من خارج البرنامج"} and [m is None for m in changed] == [m is None for m in said], changed
+            shell.thesis(other.page, "فصل النتائج")
+            paper = other.page.locator(".cw-paper")
+            expect(paper).to_contain_text("تغيّرت خطة يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها")
+            expect(paper).not_to_contain_text("حُددت التحليلات في خطة بتاريخ")
+            fits(other.page, "changed")
+            paper.get_by_text("تغيّرت خطة يُقارن بها هذا التحليل").first.scroll_into_view_if_needed()
+            other.page.screenshot(path=SHOTS / "locked-changed-chapter.png")
             other.close()
 
             # 9. A plan of an older version is only a note.

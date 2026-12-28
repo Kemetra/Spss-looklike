@@ -58,20 +58,24 @@ function isClear(plan: LockedPlan, clear: ReadonlySet<string>): boolean {
 }
 
 /** `folderOf`: where a result is in the pack. */
-export function packedPlans({ plans, same, standing }: PackPlans, analyses: AnalysisItem[], folderOf: (item: AnalysisItem) => string, clear: ReadonlySet<string> | null, locale: Locale): { packed: PackedPlan[]; files: { name: string; text: string }[]; unread: number } {
+export function packedPlans({ plans, same, standing }: PackPlans, analyses: AnalysisItem[], folderOf: (item: AnalysisItem) => string, clear: ReadonlySet<string> | null, locale: Locale): { packed: PackedPlan[]; files: { name: string; text: string }[]; unread: number; lost: number } {
   const [t, p] = [planRecordText[locale], evidencePackText[locale].page];
   const comma = locale === "ar" ? "، " : ", ";
   const files: { name: string; text: string }[] = [];
-  let [unread, place] = [0, 0];
+  let [unread, lost, place] = [0, 0, 0];
   const packed = plans.flatMap((record: PlanRecord): PackedPlan[] => {
     const plan = readPlan(record);
-    if (!plan) return (unread++, []);
+    if (!plan) {
+      if (same.has(record.id)) unread++;
+      else lost++;
+      return [];
+    }
     // The number of a file is the number of its plan on the page, also where the text of another plan is left out.
     const n = String(++place).padStart(2, "0");
     // A request, or a comment of the supervisor, can say anything about anyone. So no pack has these words.
     const file = !plan.request && (clear === null || isClear(plan, clear)) ? `plans/${n}.json` : null;
     if (file) files.push({ name: file, text: record.text });
-    const results = resultsOf(record, analyses, standing);
+    const results = resultsOf(record, analyses, standing, !same.has(record.id));
     return [
       {
         file,
@@ -92,7 +96,7 @@ export function packedPlans({ plans, same, standing }: PackPlans, analyses: Anal
       },
     ];
   });
-  return { packed, files, unread };
+  return { packed, files, unread, lost };
 }
 
 /** `clear`: null when the pack holds the answers anyway. */

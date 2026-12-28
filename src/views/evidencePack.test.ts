@@ -384,7 +384,7 @@ describe("why a result has no code", () => {
 
 describe("the locked plans in a pack of evidence", () => {
   const packed = (plans: PlanRecord[], items: AnalysisItem[], patch: Partial<PackAsk> = {}, same = plans.map((p) => p.id)) =>
-    packFiles(ask(items, { chapter: null, plans: { plans, old: false, standing: (item) => standingOf(item, plans, false), same: new Set(same) }, ...patch }));
+    packFiles(ask(items, { chapter: null, plans: { plans, old: false, standing: (item) => standingOf(item, plans, false, new Set(plans.map((p) => p.id).filter((id) => !same.includes(id)))), same: new Set(same) }, ...patch }));
   const RELATED = request("correlation", { variables: ["V3", "V4"] });
 
   it("are their exact words, and each result says in both languages whether it was planned", async () => {
@@ -463,8 +463,17 @@ describe("the locked plans in a pack of evidence", () => {
     const plan = await locked([GROUPS]);
     const items = [real(planned(GROUPS, AFTER))];
     const t = evidencePackText.en.page;
-    expect(page(packed([plan], items, {}, [])).body.textContent).toContain(t.planChanged);
+    const forged = packed([plan], [...items, real(planned(RELATED, AFTER))], {}, []);
+    expect(page(forged).body.textContent).toContain(t.planChanged);
+    // No part of the pack calls a result anything on its word.
+    expect(page(forged).body.textContent).toContain(t.planState.broken);
+    for (const state of [t.planState.planned, t.planState.exploratory]) expect(page(forged).body.textContent).not.toContain(state);
+    expect(file(forged, "results.csv")).toContain("broken");
+    for (const { name, text } of forged) if (!name.startsWith("plans/")) expect(text, name).not.toMatch(/\bplanned\b|\bexploratory\b/);
     expect(page(packed([{ ...plan, text: '{"v":9}' }], items)).body.textContent).toContain(t.planUnread(1));
+    const lost = page(packed([{ ...plan, text: "{" }], items, {}, [])).body.textContent;
+    expect(lost).toContain(t.planLost(1));
+    expect(lost).not.toContain(t.planUnread(1));
     const old = packFiles(ask(items, { chapter: null, plans: { plans: [], old: true, standing: (item) => standingOf(item, [], true), same: new Set() } }));
     expect(page(old).body.textContent).toContain(t.planOld);
     expect(file(old, "results.csv")).toContain("unknown");

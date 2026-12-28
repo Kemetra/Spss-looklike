@@ -30,6 +30,7 @@ const en = {
     outside: "Not in the plan",
     before: "Before the plan",
     unknown: "Plan without a known time",
+    broken: "The plan was changed outside the app",
   },
   about: {
     planned: (when: string) => `Approved ${when}, before any test of these data was in the list.`,
@@ -91,7 +92,7 @@ const en = {
     exploratory: "This analysis is in no plan that was approved in the app.",
     before: "This analysis was run before the plan was approved.",
     unknown: "The plan of this study was kept only as a note, so it is not known when it was approved, or whether it has this analysis.",
-    broken: "The plan that this analysis is compared with was changed outside the app after it was locked, so it proves nothing about this result.",
+    broken: "A plan that this analysis is compared with was changed outside the app after it was locked, so the comparison proves nothing about this result.",
   },
   and: "; ",
 };
@@ -110,6 +111,7 @@ const ar: typeof en = {
     outside: "ليس في الخطة",
     before: "قبل الخطة",
     unknown: "خطة بلا وقت معروف",
+    broken: "الخطة تغيّرت من خارج البرنامج",
   },
   about: {
     planned: (when) => `اعتُمد ${when}، قبل وجود أي اختبار لهذه البيانات في القائمة.`,
@@ -168,7 +170,7 @@ const ar: typeof en = {
     exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
     before: "أُجري هذا التحليل قبل اعتماد الخطة.",
     unknown: "حُفظت خطة هذه الدراسة ملاحظة فقط، فلا يُعرف متى اعتُمدت، ولا هل فيها هذا التحليل.",
-    broken: "تغيّرت الخطة التي يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت شيئًا عن هذه النتيجة.",
+    broken: "تغيّرت خطة يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت المقارنة شيئًا عن هذه النتيجة.",
   },
   and: "؛ ",
 };

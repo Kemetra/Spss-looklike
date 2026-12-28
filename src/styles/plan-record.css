@@ -14,6 +14,10 @@
   color: var(--accent);
 }
 
+.pr-broken > svg {
+  color: var(--state-warn-fg);
+}
+
 .pr-mark p {
   margin: 0;
 }

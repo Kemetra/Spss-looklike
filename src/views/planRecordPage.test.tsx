@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftBy } from "../components/DraftBy";
 import { PlanMark } from "../components/PlanMark";
@@ -94,6 +94,50 @@ describe("the page of the plan", () => {
     render(<Page plans={[{ ...plan, text: plan.text.replace("compare_groups", "regression") }]} items={[]} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("This plan was changed outside the app after it was locked");
     expect(screen.queryByText(planRecordText.en.isSame)).toBeNull();
+  });
+
+  it("says beside a result that its plan was changed, and no longer that it is as planned", async () => {
+    const plan = await locked([GROUPS]);
+    // The text still reads as a plan that has this analysis, with an earlier time.
+    const moved = { ...plan, text: plan.text.replace("2026-12-27T10:00", "2026-12-27T09:59") };
+    expect(moved.text).not.toBe(plan.text);
+    const item = real(ran(GROUPS, AFTER));
+    const { unmount } = render(<Page plans={[plan]} items={[item]} />);
+    const mark = () => screen.getAllByRole("note")[0];
+    expect(mark()).toHaveTextContent(planRecordText.en.state.planned);
+    unmount();
+    render(<Page plans={[moved]} items={[item]} />);
+    await waitFor(() => expect(mark()).toHaveTextContent(`${planRecordText.en.state.broken}. ${planRecordText.en.file.broken}`));
+    expect(mark()).not.toHaveTextContent(planRecordText.en.state.planned);
+    expect(mark()).not.toHaveTextContent("Approved");
+  });
+
+  it("holds no result against a plan that was changed, and does not list one as exploratory on its word", async () => {
+    const plan = await locked([GROUPS, LINE]);
+    const items = [real(ran(GROUPS, AFTER)), real(ran({ ...LINE, robust: true }, AFTER)), real(ran(RELATED, AFTER))];
+    const t = planRecordText.en;
+    const { unmount } = render(<Page plans={[plan]} items={items} />);
+    expect(screen.getByRole("article")).toHaveTextContent(t.state.planned);
+    expect(screen.getByRole("article")).toHaveTextContent(t.state.changed);
+    unmount();
+    render(<Page plans={[{ ...plan, text: plan.text.replace("2026-12-27T10:00", "2026-12-27T09:59") }]} items={items} />);
+    await screen.findByRole("alert");
+    const shown = screen.getByRole("article");
+    await waitFor(() => expect(shown).not.toHaveTextContent(t.state.planned));
+    for (const state of [t.state.changed, "Robust standard errors"]) expect(shown).not.toHaveTextContent(state);
+    // The results of its analyses are still there to open, and the third one stands below.
+    expect(within(shown).queryByText(t.noResult)).toBeNull();
+    const others = screen.getByText(t.others).parentElement!;
+    expect(within(others).getAllByRole("listitem")).toHaveLength(1);
+    expect(others).toHaveTextContent(t.state.broken);
+    expect(others).not.toHaveTextContent(t.state.exploratory);
+  });
+
+  it("says it also of a plan that cannot be read any more", async () => {
+    const plan = await locked([GROUPS]);
+    render(<Page plans={[{ ...plan, text: "{" }]} items={[]} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(planRecordText.en.isOther);
+    expect(screen.queryByText(planRecordText.en.unreadable)).toBeNull();
   });
 
   it("speaks of a plan of an older or a newer version", async () => {

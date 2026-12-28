@@ -1,10 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { I18nProvider, type Locale } from "../i18n";
+import { planRecordText } from "../i18n/planRecord";
 import type { DataAnalysisResult, DesignRecord } from "../types/dataAnalysis";
 import type { Made, SavedSession } from "../views/analysisChoices";
 import { DataTodayContext, NO_FILES } from "../views/filesNow";
 import type { AnalysisItem } from "../views/outputs";
+import { standingOf } from "../views/planRecord";
+import { NO_PLANS, PlansContext } from "../views/plansNow";
+import { AFTER, GROUPS, locked, ran, real } from "../views/testData/plans";
 import sample from "../views/testData/sampleResults.json";
 import { NumberRoad } from "./NumberRoad";
 
@@ -49,4 +53,25 @@ it("says whether the columns still mean what they meant when the number was calc
   // The data are not in the thesis any more, or the result is older than the codebook.
   for (const today of [null, undefined]) expect(read(today)).toContain("What the columns mean: version 8D9C-4B55.");
   expect(read("1111-2222", { work: {} } as unknown as Made)).not.toContain("What the columns mean");
+});
+
+it("does not call a number planned when its plan was changed outside the app", async () => {
+  const [plan, item] = [await locked([GROUPS]), real(ran(GROUPS, AFTER))];
+  const read = (broken: string[]) => {
+    const { container, unmount } = render(
+      <I18nProvider initialLocale="en">
+        <PlansContext.Provider value={{ ...NO_PLANS, plans: [plan], standing: (i) => standingOf(i, [plan], false, new Set(broken)) }}>
+          <NumberRoad number="0.4" place={{ itemId: "t", table: "Group Statistics", row: "1", column: "Mean", at: [0, 0] }} about={null} item={item} onTable={vi.fn()} onCode={vi.fn()} />
+        </PlansContext.Provider>
+      </I18nProvider>,
+    );
+    const text = container.textContent!;
+    unmount();
+    return text;
+  };
+  const { open, state, file } = planRecordText.en;
+  expect(read([])).toContain(`${open}: ${state.planned}`);
+  expect(read([plan.id])).toContain(`${open}: ${state.broken}`);
+  expect(read([plan.id])).toContain(file.broken);
+  expect(read([plan.id])).not.toContain(state.planned);
 });

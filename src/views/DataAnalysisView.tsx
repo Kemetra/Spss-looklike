@@ -405,7 +405,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         write: (dest, l, say) => {
           const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
           const whole = aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown;
-          return saveReports(dest, [made ? withPlanLine(whole, planLine(made, plans, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
+          return saveReports(dest, [made ? withPlanLine(whole, planLine(made, plans.standing, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
         },
       });
       if (written) setSaved(written);

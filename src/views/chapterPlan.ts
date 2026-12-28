@@ -36,8 +36,11 @@ function untold(item: AnalysisItem, { differences }: Standing, standing: Standin
 export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { hypothesis: boolean; analysis: boolean }, locale: Locale, called: (name: string) => string, changes?: Chapter["changes"]): string {
   const is = standing(item);
   const t = planRecordText[locale];
+  if (!is || isLater.hypothesis) return "";
+  // What such a plan was before somebody changed it, nobody can tell.
+  if (is.state === "broken") return t.file.broken;
   // Whoever asked the assistant for one analysis has made no plan of the thesis.
-  if (!is?.study || isLater.hypothesis) return "";
+  if (!is.study) return "";
   switch (is.state) {
     case "changed": {
       const list = untold(item, is, standing, changes);
@@ -57,21 +60,19 @@ export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { 
  * What a file of single results says of one of them beside the locked plan; nothing in a study without a plan. Such a file
  * has no part about later changes of the data, so every difference is named here.
  */
-export function planLine(item: OutputItem, { standing, broken }: Pick<PlansNow, "standing" | "broken">, locale: Locale, called: (name: string) => string = (name) => name): string {
+export function planLine(item: OutputItem, standing: StandingOf, locale: Locale, called: (name: string) => string = (name) => name): string {
   const is = standing(item);
   if (!is || item.kind !== "analysis") return "";
   const { chapter: t, file, and } = planRecordText[locale];
-  const base = is.plan ?? is.study;
-  // Where no single plan is named, the sentence rests on all of them.
-  if (base ? broken.has(base.id) : is.state !== "unknown" && broken.size > 0) return file.broken;
   const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
   switch (is.state) {
     case "planned": return file.planned(day(is.plan));
     case "late": return t.late(day(is.plan));
-    case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved && !broken.has(is.approved.id) ? [file.approved(day(is.approved))] : [])].join(" ");
+    case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved ? [file.approved(day(is.approved))] : [])].join(" ");
     case "exploratory": return is.study ? t.exploratory(day(is.study)) : file.exploratory;
     case "outside": return is.study ? t.outside(day(is.study)) : file.exploratory;
     case "before": return is.study ? t.before(day(is.study)) : file.before;
     case "unknown": return is.study ? besidePlan(item, standing, { hypothesis: false, analysis: false }, locale, called) : file.unknown;
+    case "broken": return file.broken;
   }
 }

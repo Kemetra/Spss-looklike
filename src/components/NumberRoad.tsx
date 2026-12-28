@@ -62,7 +62,7 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
             what: `${p.open}: ${p.state[plan.state]}`,
             more: (
               <>
-                {plan.differences.length > 0 ? <Mixed>{upper(plan.differences.map((d) => sayDifference(d, locale)).join(p.and))}</Mixed> : day && p.approvedAt(day)}
+                {plan.state === "broken" ? p.file.broken : plan.differences.length > 0 ? <Mixed>{upper(plan.differences.map((d) => sayDifference(d, locale)).join(p.and))}</Mixed> : day && p.approvedAt(day)}
                 {open && (
                   <span className="row-wrap">
                     <button type="button" className="link" onClick={open}>

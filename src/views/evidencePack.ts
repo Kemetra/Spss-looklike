@@ -89,7 +89,7 @@ export interface PackFacts {
   /** Null when the study has no hypotheses, so that no written plan could be held against anything. */
   methods: PackedMethods | null;
   assistant: PackedAssistant;
-  plans: { list: PackedPlan[]; old: boolean; unread: number };
+  plans: { list: PackedPlan[]; old: boolean; unread: number; /** Changed after they were locked, so that nobody can read them any more. */ lost: number };
   left: string[];
 }
 
@@ -422,7 +422,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     const codebookThen = item.made?.work.codebook ?? null;
     return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
-  const locked = ask.plans ? packedPlans(ask.plans, analyses, folderOf, clear, locale) : { packed: [], files: [], unread: 0 };
+  const locked = ask.plans ? packedPlans(ask.plans, analyses, folderOf, clear, locale) : { packed: [], files: [], unread: 0, lost: 0 };
   const { books, files: bookFiles } = codebooksOf(results, ask, known);
   const facts: PackFacts = {
     answers,
@@ -432,7 +432,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     codebooks: books,
     methods: ask.chapter && ask.chapter.hypotheses.length > 0 ? packedMethods(named, analyses, folderOf, locale) : null,
     assistant: packedAssistant(ask.plans?.plans ?? [], ask.plans?.old ?? false, analyses, folderOf, locale),
-    plans: { list: locked.packed, old: ask.plans?.old ?? false, unread: locked.unread },
+    plans: { list: locked.packed, old: ask.plans?.old ?? false, unread: locked.unread, lost: locked.lost },
     left: leftOut(ask, single, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
   };
   return [

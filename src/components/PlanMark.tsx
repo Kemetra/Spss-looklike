@@ -1,5 +1,5 @@
 import React from "react";
-import { ClipboardCheck, ClipboardList, Compass } from "lucide-react";
+import { ClipboardCheck, ClipboardList, Compass, TriangleAlert } from "lucide-react";
 import { useI18n } from "../i18n";
 import { planRecordText, sayDifference, sayWhen, upper } from "../i18n/planRecord";
 import type { DatasetSummary } from "../types/dataAnalysis";
@@ -34,13 +34,13 @@ export const PlanMark: React.FC<{ item: OutputItem; data: DatasetSummary | null 
   if (!is) return null;
   const { state, differences, approved } = is;
   const when = (record: typeof approved) => sayWhen((record && readPlan(record)?.at) ?? "", locale);
-  const Icon = state === "planned" ? ClipboardCheck : state === "exploratory" || state === "outside" ? Compass : ClipboardList;
+  const Icon = state === "broken" ? TriangleAlert : state === "planned" ? ClipboardCheck : state === "exploratory" || state === "outside" ? Compass : ClipboardList;
   return (
     <div className={`pr-mark pr-${state}`} role="note" aria-label={t.open}>
       <Icon size={18} aria-hidden="true" />
       <div>
         <p>
-          <strong>{t.state[state]}.</strong> {state === "planned" || state === "late" || state === "changed" ? t.about[state](when(is.plan)) : t.about[state]}
+          <strong>{t.state[state]}.</strong> {state === "broken" ? t.file.broken : state === "planned" || state === "late" || state === "changed" ? t.about[state](when(is.plan)) : t.about[state]}
         </p>
         <Differences list={differences} data={data} />
         {approved && <p>{(state === "changed" ? t.about.approved : t.about.again)(when(approved))}</p>}

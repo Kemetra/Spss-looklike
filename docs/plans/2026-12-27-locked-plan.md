@@ -30,6 +30,7 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 | Not in the plan | The same, for a kind of analysis that this plan could not hold (such as PLS-SEM). The app cannot know whether the research plan has it, so it does not judge. A plan says which kinds it could hold; one from before that is read with [the 15 kinds of that time](2026-12-28-plan-more-and-say-what-is-missing.md) |
 | Before the plan | It ran before the plan of the hypotheses was approved |
 | Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
+| The plan was changed outside the app | The text of a plan does not fit its fingerprint ([what follows](#a-plan-that-was-changed-outside-the-app)) |
 
 This is worked out each time and never saved, so it cannot disagree with the plan. The first numbers of a result decide
 whether it was planned; numbers that were calculated again later can still be those of a later plan, and the page names both.
@@ -52,8 +53,21 @@ can be a comment of the supervisor, are in no pack; the exact text of such a pla
 
 A file of single results says it too: Word, Excel, PDF and the page for a browser, from the list, from the publication view
 and from the page of the analysis. The line is the last but one of the notes, and no choice about the file takes it out
-(`planLine` in `chapterPlan.ts`). Such a file has no part about later changes of the data, so there every difference is named. When the text
-of the plan does not fit its fingerprint, the line says only that this plan proves nothing. The chapter does not say that yet.
+(`planLine` in `chapterPlan.ts`). Such a file has no part about later changes of the data, so there every difference is named.
+
+### A plan that was changed outside the app
+
+When the text of a plan does not fit its fingerprint, it proves nothing, and nothing is said on its word. `standingOf` gives such a
+result the state `broken`, so every place says the same: the mark beside the result, the page of the plan, where a number of the
+chapter came from, a file of single results, the results chapter and the evidence pack with its tables for programs.
+
+- A plan of the hypotheses beside it that is as it was locked, and has exactly this analysis, keeps its word.
+- Everything else rests on all plans: that no plan has the analysis, that it differs, that it ran before the plan. When one of them was
+  changed, nobody can tell what it was before, so every such result gets this state, also when the changed one was only a question to
+  the assistant or a plan for the made-up answers of the app.
+- A plan of a newer version cannot be read either, but its text fits its fingerprint. It counts as unreadable and not as changed.
+- The fingerprint shows that a text was changed, and not by whom. Whoever changes the text and the fingerprint together is found only
+  by the fingerprint that was sent to somebody on the day of the plan.
 
 The answer to [how the answers were collected](2026-12-27-how-answers-were-collected.md) is a part of the preparation, so the
 locked text has it. Whoever gives it only after the plan has changed nothing in the plan, because the app asks for it at any

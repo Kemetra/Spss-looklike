@@ -4,6 +4,9 @@ import * as client from "../api/client";
 import type { DataAnalysisResult, RCode } from "../types/dataAnalysis";
 import { EvidencePackPanel } from "./EvidencePackPanel";
 import type { AnalysisItem } from "./outputs";
+import { PlansContext, usePlans } from "./plansNow";
+import type { PlanRecord } from "./planRecord";
+import { AFTER, GROUPS, LINE, locked, ran, real } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 
 const { api } = client;
@@ -69,5 +72,34 @@ describe("saving a pack of evidence", () => {
     press();
     expect(await screen.findByRole("alert")).not.toBeEmptyDOMElement();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("holds each plan against its fingerprint itself, and calls nothing planned on the word of a changed one", async () => {
+    vi.spyOn(api, "rCode").mockResolvedValue(code("welch"));
+    const save = vi.spyOn(api, "saveEvidencePack").mockResolvedValue(undefined);
+    const tested = [real(ran(GROUPS, AFTER))];
+    const Pack = ({ plans }: { plans: PlanRecord[] }) => (
+      // What the page knew before has nothing of the change, so only the look at the moment of saving can find it.
+      <PlansContext.Provider value={{ ...usePlans(plans, tested, null, () => {}), broken: new Set() }}>
+        <EvidencePackPanel items={tested} chapter={null} onClose={() => {}} />
+      </PlansContext.Provider>
+    );
+    const saved = async (plans: PlanRecord[]) => {
+      const { unmount } = render(<Pack plans={plans} />);
+      press();
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      const files = save.mock.calls[0][1];
+      save.mockClear();
+      unmount();
+      return files.find((f) => f.name === "results.csv")!.text;
+    };
+    const [plan, other] = [await locked([GROUPS]), await locked([LINE])];
+    expect(await saved([plan])).toMatch(/\bplanned\b/);
+    // A second plan under the same name does not hide the change of the first.
+    for (const plans of [[{ ...plan, text: other.text }], [{ ...plan, text: other.text }, plan]]) {
+      const table = await saved(plans);
+      expect(table).toContain("broken");
+      expect(table).not.toMatch(/\bplanned\b/);
+    }
   });
 });
