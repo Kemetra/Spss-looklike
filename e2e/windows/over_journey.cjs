@@ -6,20 +6,35 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, closeApp, hands, installed, need, say, shots, sleep, startApp } = require("./app.cjs");
+const { app, closeApp, hands, installed, lastWords, need, running, say, shots, sleep, startApp } = require("./app.cjs");
 
 const [full, small] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const own = path.join(installed, "r-runtime");
 
 /** Opens the app, looks at its R and at the work in it, and closes it. */
 async function look() {
+  say("opening the app");
   const { browser, page } = await startApp();
+  say("its window is open");
   const ask = (command) => page.evaluate((command) => window.__TAURI_INTERNALS__.invoke(command, {}), command);
   const seen = { r: await ask("get_runtime_snapshot"), work: JSON.stringify((await ask("load_outputs_draft")).items) };
+  say("it answered");
   await browser.close();
   await closeApp();
+  say("it is closed");
   return seen;
 }
+
+// It has stood still a few times without a word. This says where, before the time of the step is over.
+setTimeout(async () => {
+  console.error(`Stuck. The app ${running() ? "runs" : "does not run"}, and says: ${await lastWords().catch((e) => e.message)}`);
+  console.error(spawnSync("tasklist", ["/V", "/FI", "USERNAME ne NT AUTHORITY\\SYSTEM"], { encoding: "utf8", timeout: 30000 }).stdout);
+  try {
+    hands("-Do", "shot", "-Name", "stuck");
+  } finally {
+    process.exit(1);
+  }
+}, 12 * 60 * 1000).unref();
 
 (async () => {
   fs.mkdirSync(shots, { recursive: true });

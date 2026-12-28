@@ -3,9 +3,13 @@ import errors from "../../src-tauri/crates/core/src/error.rs?raw";
 import { translateBackendText } from "./backend";
 import { explainCommentsError } from "./comments";
 import { explainError } from "./dataAnalysis";
+import { explainMeasuring } from "./measurements";
 import { explainOutputError } from "./outputs";
+import { explainResponsesError } from "./responses";
+import { explainScriptError } from "./scripts";
 import { explainThesisError } from "./thesis";
 import { coreError, unknownError } from "./unknownError";
+import { explainVersionError } from "./versions";
 
 const ARABIC = /^[\u0600-\u06ff]/;
 /** A sentence without its technical part, which is marked off with signs of its own. */
@@ -31,8 +35,16 @@ describe("an error that has no code of its own", () => {
     }
   });
 
+  it("says on every page that the disk is full, and not that the file may be open", () => {
+    for (const explain of [explainError, explainOutputError, explainThesisError, explainCommentsError, explainResponsesError, explainMeasuring, explainVersionError, explainScriptError]) {
+      expect(explain("data_error|disk_full|", "en")).toMatch(/^The disk is full, so this did not work\./);
+      expect(explain("data_error|disk_full|", "ar")).toMatch(/^القرص ممتلئ، فلم تتم العملية\./);
+    }
+  });
+
   it("says what to do about a file, whatever language Windows speaks", () => {
     expect(coreError("I/O error: الوصول مرفوض. (os error 5)", "ar")).toContain("اختر مجلدًا آخر");
+    expect(coreError("I/O error: Access is denied. (os error 5)", "en")).toContain("open in another program");
     expect(coreError("I/O error: The process cannot access the file. (os error 32)", "en")).toContain("open in another program");
   });
 

@@ -377,6 +377,7 @@ describe("why a result has no code", () => {
 
   it("is a fault of the whole computer when R is missing", () => {
     expect(whyFailed("data_error|r_missing|")).toBeNull();
+    expect(whyFailed("data_error|disk_full|")).toBeNull();
     expect(whyFailed(new Error("broken"))).toBeNull();
   });
 });

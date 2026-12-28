@@ -2,7 +2,8 @@ import type { CommandForm, CommandOption, RCommand } from "../types/commands";
 import type { DataColumn } from "../types/dataAnalysis";
 
 /** How the person fills one option. */
-export type FieldMode = "data" | "columns" | "column" | "column_name" | "formula" | "choice" | "yes_no" | "number" | "text" | "code";
+export const FIELD_MODES = ["column", "columns", "column_name", "formula", "data", "choice", "yes_no", "number", "text", "code"] as const;
+export type FieldMode = (typeof FIELD_MODES)[number];
 
 export interface FormulaTerm {
   column: string;
@@ -190,6 +191,8 @@ export const plainNumber = (text: string) =>
   text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/٫/g, ".")
+    // The minus sign of printed books.
+    .replace(/[\u2212\u2013]/g, "-")
     .replace(/[٬\s]/g, "");
 
 export function badNumbers(form: CommandForm, values: FormValues): string[] {

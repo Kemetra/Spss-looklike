@@ -1124,7 +1124,7 @@ pub fn save(data: &Dataset, dest: &Path) -> CoreResult<SpssSaved> {
     }
     let failed = |e: String| CoreError::data("data_save_failed", e);
     let (bytes, saved) = sav(data).map_err(failed)?;
-    replace(dest, &bytes).map_err(|e| failed(e.to_string()))?;
+    replace(dest, &bytes).map_err(|e| CoreError::not_saved("data_save_failed", e))?;
     Ok(saved)
 }
 

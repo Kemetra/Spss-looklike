@@ -62,6 +62,15 @@ def pages(me, work, new):
         shell.go(p, menu)
         look(p, f"{me.lang} {menu}, empty")
 
+    shell.go(p, "scripts")
+    me.press(p.get_by_role("tab", name=me.say("A screen for any command", "شاشة لأي أمر")), "a screen for any command")
+    p.locator("#cs-query").fill("quade")
+    me.press(p.locator(".cs-command", has_text="stats::quade.test"), "a command")
+    me.press(me.button("Where this method comes from, and a test case", "مصدر هذه الطريقة ومثال لتجربتها"), "a method of one's own")
+    me.press(me.button("Add a test case", "أضف مثالًا"), "add a test case")
+    p.get_by_label(me.say("The table of the example", "جدول المثال")).fill("A\tB\n5\t4\n1\t3")
+    look(p, f"{me.lang} method of one's own")
+
     p = me.page = new()
     liking, ease = me.say("Satisfaction", "الرضا"), me.say("Ease of use", "سهولة الاستخدام")
     journeys.open_file(me, journeys.survey(me.lang, work / "survey.csv"))

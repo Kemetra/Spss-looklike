@@ -181,7 +181,7 @@ export const ScriptsView: React.FC<{
               <div ref={output}>
               {running && <RJobProgress job={job} />}
 
-              {shown && !running && (shown.code !== session.commands.ranCode || shown.code === code) && (
+              {shown && !running && !shown.isCase && (shown.code !== session.commands.ranCode || shown.code === code) && (
                 <ScriptOutput
                   onShowOutputs={onShowOutputs}
                   key={shown.jobId}
