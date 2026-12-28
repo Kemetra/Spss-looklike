@@ -96,6 +96,14 @@
   "couple6": {"sha256": "6ff8f6eaa425b47fe93100a4c0f5d7da83b4a53d4245f752336a4e8575356201", "people": 150, "seed": 6006},
   "couple7": {"sha256": "e2db56ee8877fff00336719adcc8f8f7b4cca133ba099708e68c566afe7d6b3f", "people": 360, "seed": 6007},
   "couple8": {"sha256": "b246820d6c95d12e6f51165c408b335162ad9cee0960f4f650abf974aa31c9e2", "people": 976, "seed": 6008},
+  "order1": {"sha256": "5d5a73a7ee72449d965dbfd1b5a6622c3215b76c675f2f6b20b2933c3353e8c3", "people": 220, "seed": 7001},
+  "order2": {"sha256": "0a3976a75d9201d07fa4409f40342d8b74f5aac2803fdbb36c26d85767a6d1e8", "people": 150, "seed": 7002},
+  "order3": {"sha256": "271c419347b79542bf8d3d3a2ae3e050a186e3442c6fb6a9c7433b295d8ce332", "people": 300, "seed": 7003},
+  "order4": {"sha256": "d5eba6048dcce12e49f321aae337be27857559a505980f2bf8cf4731723d1da7", "people": 260, "seed": 7004},
+  "order5": {"sha256": "ba33bf795b80d1f86f1f76e0ddc6a2fc913ad757cf09ab054eb08f6f33d23c11", "people": 420, "seed": 7005},
+  "order6": {"sha256": "2607bba39e79d9297a91a17fe08b45322e175c7fe92199097d3c80c7d899f5da", "people": 500, "seed": 7006},
+  "order7": {"sha256": "48bc3ffabc12333352943bc801ecb0d07f6fff4e092ff26f049a00ccae8244d1", "people": 900, "seed": 7007},
+  "order8": {"sha256": "8f1ae16d1030324b9b2b1fdaf70766c9adce10de5f6e98cfed724138db7001fb", "people": 120, "seed": 7008},
   "published": {"sha256": "118d26eb06fb17b5aceb00c2702f18da22325a5998c6e28ce69d3ab71453664d", "people": 190, "seed": 5},
   "tables": {"sha256": "eec7e1c35e38a1133bbaba0c05e027e3af02083c5a846be004adcbe319d7bf5e", "people": 129, "seed": 7}
  },
@@ -1971,6 +1979,142 @@
    {
     "files": ["11", "14", "21", "23", "24", "27", "30", "34", "35", "36", "37", "38"],
     "numbers": {"count": 7, "number": 12, "p": 3, "interval": 2}
+   }
+  ],
+  "wlsa": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 819, "p": 32, "count": 5, "interval": 42, "error": 47}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 837, "p": 32, "count": 5, "interval": 42, "error": 56}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 847, "p": 32, "count": 5, "interval": 42, "error": 61}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 787, "p": 32, "count": 5, "interval": 42, "error": 31}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 831, "p": 32, "count": 5, "interval": 42, "error": 53}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 907, "p": 32, "count": 5, "interval": 42, "error": 91}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 853, "p": 32, "count": 5, "interval": 42, "error": 64}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 841, "p": 32, "count": 5, "interval": 42, "error": 58}
+   }
+  ],
+  "wlsc": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 818, "p": 31, "count": 5, "interval": 38, "error": 45}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 836, "p": 31, "count": 5, "interval": 38, "error": 54}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 846, "p": 31, "count": 5, "interval": 38, "error": 59}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 786, "p": 31, "count": 5, "interval": 38, "error": 29}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 830, "p": 31, "count": 5, "interval": 38, "error": 51}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 906, "p": 31, "count": 5, "interval": 38, "error": 89}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 852, "p": 31, "count": 5, "interval": 38, "error": 62}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 840, "p": 31, "count": 5, "interval": 38, "error": 56}
+   }
+  ],
+  "wlsf": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 806, "p": 28, "count": 5, "interval": 32, "error": 42}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 824, "p": 28, "count": 5, "interval": 32, "error": 51}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 834, "p": 28, "count": 5, "interval": 32, "error": 56}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 774, "p": 28, "count": 5, "interval": 32, "error": 26}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 818, "p": 28, "count": 5, "interval": 32, "error": 48}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 894, "p": 28, "count": 5, "interval": 32, "error": 86}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 840, "p": 28, "count": 5, "interval": 32, "error": 59}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 828, "p": 28, "count": 5, "interval": 32, "error": 53}
+   }
+  ],
+  "wlsm": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 793, "p": 26, "count": 5, "interval": 30, "error": 41}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 811, "p": 26, "count": 5, "interval": 30, "error": 50}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 821, "p": 26, "count": 5, "interval": 30, "error": 55}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 761, "p": 26, "count": 5, "interval": 30, "error": 25}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 805, "p": 26, "count": 5, "interval": 30, "error": 47}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 881, "p": 26, "count": 5, "interval": 30, "error": 85}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 827, "p": 26, "count": 5, "interval": 30, "error": 58}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 815, "p": 26, "count": 5, "interval": 30, "error": 52}
    }
   ]
  }

@@ -58,6 +58,7 @@ def main():
                 # 1. Every ready example on the sample questionnaire gives code that repeats all its numbers.
                 nav("التحليل")
                 button("جرّب استبيانًا جاهزًا").click()
+                page.locator(".da-examples button").nth(10).wait_for(state="attached")
                 names = page.locator(".da-examples button").all_text_contents()
                 assert len(names) > 10, names
                 for name in names:
