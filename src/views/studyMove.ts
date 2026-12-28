@@ -28,7 +28,7 @@ export interface StudyFile {
   measured: boolean;
   /** Only numbers from before, which were calculated again since, came from it. */
   before: boolean;
-  /** The file went on under its name in another place, and only results from before that name this one. */
+  /** The file went on under its name in another place, with the same answers or the same columns, and only results from before that name this one. */
   moved: boolean;
   /** On another computer of the network, which the app does not turn to unasked. */
   far: boolean;
@@ -50,8 +50,8 @@ export const hasTwin = (file: StudyFile, files: StudyFile[]) => files.some((f) =
 export function filesOf({ work, data, items, plans }: Parts, thesis: string | null = null): StudyFile[] {
   const files: StudyFile[] = [];
   /** When each file was read with which contents. */
-  const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean; table: TableKnown | null }[]>();
-  const add = (path: string, { sha256, contents, sheet, encoding, reading }: ReadAs & { sha256: string; contents?: string }, at: number, more: { people?: number; entry?: string; result?: boolean; measured?: boolean; before?: boolean; ran?: boolean }) => {
+  const read = new Map<StudyFile, { sha256: string; at: number; ran: boolean; table: TableKnown | null; columns: string | null }[]>();
+  const add = (path: string, { sha256, contents, sheet, encoding, reading, columns }: ReadAs & { sha256: string; contents?: string; columns?: string[] }, at: number, more: { people?: number; entry?: string; result?: boolean; measured?: boolean; before?: boolean; ran?: boolean }) => {
     let file = files.find((f) => samePlace(f.paths[0], path));
     if (!file) {
       files.push((file = { paths: [], name: bareName(path), known: [], last: sha256, tables: [], people: null, entries: [], results: 0, measured: true, before: true, moved: false, far: isFar({ type: "file", path }, thesis) }));
@@ -64,7 +64,7 @@ export function filesOf({ work, data, items, plans }: Parts, thesis: string | nu
     if (more.result) file.results += 1;
     if (!more.measured) file.measured = false;
     if (!more.before) file.before = false;
-    read.get(file)!.push({ sha256, at, ran: more.ran === true, table: contents ? { sheet, encoding, reading, contents } : null });
+    read.get(file)!.push({ sha256, at, ran: more.ran === true, table: contents ? { sheet, encoding, reading, contents } : null, columns: columns ? JSON.stringify(columns) : null });
   };
   const addWork = (w: SavedSession, at: string, more: Omit<Parameters<typeof add>[3], "people"> = {}) => {
     if (w.source.type === "file") add(w.source.path, w, timeOf(at), { ...more, people: w.rows });
@@ -84,7 +84,9 @@ export function filesOf({ work, data, items, plans }: Parts, thesis: string | nu
     file.last = times.reduce((a, b) => (b.at > a.at ? b : a)).sha256;
     const tables = all.flatMap(({ sha256, table }) => (sha256 === file.last && table ? [table] : []));
     file.tables = tables.filter((t, i) => tables.findIndex((x) => x.contents === t.contents && x.sheet === t.sheet) === i);
-    file.moved = file.entries.length === 0 && files.some((f) => f !== file && f.entries.length > 0 && f.name.toLowerCase() === file.name.toLowerCase());
+    // The name alone can be the one of another file, which says nothing about where this one is.
+    const goesOnIn = (f: StudyFile) => f !== file && f.entries.length > 0 && f.name.toLowerCase() === file.name.toLowerCase() && read.get(f)!.some((r) => all.some((x) => x.sha256 === r.sha256 || (x.columns !== null && x.columns === r.columns)));
+    file.moved = file.entries.length === 0 && files.some(goesOnIn);
   }
   return files;
 }

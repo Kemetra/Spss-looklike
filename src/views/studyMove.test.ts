@@ -114,6 +114,15 @@ describe("the data files of a thesis", () => {
     expect(goneOf(files, [{ ...gone, state: "here" }, gone, gone]).map((f) => f.name)).toEqual(["b.csv"]);
   });
 
+  it("asks for a file that only shares its name with another one of the thesis", () => {
+    const now = work("/new/a.csv", { columns: ["score", "sex"] });
+    const moved = (old: SavedSession) => filesOf({ work: now, data: shelf(entry("d1", now)), items: [item("1", old)] }).map((f) => f.moved);
+    // The same answers under other names, newer answers to the same questions, and another file.
+    expect(moved(work("/old/a.csv", { columns: ["V1", "V2"] }))).toEqual([false, true]);
+    expect(moved(work("/old/a.csv", { columns: ["score", "sex"], sha256: "old" }))).toEqual([false, true]);
+    expect(moved(work("/old/a.csv", { columns: ["age"], sha256: "old" }))).toEqual([false, false]);
+  });
+
   it("says how many people stood in each of two files with one name", () => {
     const [first, second, third] = ["/a/x.csv", "/b/x (2).csv", "/b/y.csv"].map((p, i) => work(p, { rows: 10 + i, sha256: p }));
     const files = filesOf({ work: null, data: shelf(entry("1", first), entry("2", second), entry("3", third)), items: [] });

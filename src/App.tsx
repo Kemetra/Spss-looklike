@@ -116,7 +116,11 @@ const WorkspaceApp: React.FC = () => {
       outputs.movePlace(from, to);
       void theses.foundAt(to);
     },
-    onNewer: outputs.moveWork,
+    onNewer: (move, to) => {
+      outputs.moveWork(move);
+      // The page may still ask for the file that the new one takes the place of.
+      if (theses.notice?.missing || theses.notice?.dataMissing) void theses.foundAt(to);
+    },
     onLeft: outputs.forgetGlance,
   });
   const plan = usePlan(dataAnalysis, outputs);

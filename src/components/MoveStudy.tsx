@@ -31,8 +31,11 @@ export const MoveStudy: React.FC<{
   const { locale } = useI18n();
   const t = moveText[locale];
   const files = useMemo(() => filesOf(study, thesis), [study, thesis]);
-  const [found, setFound] = useState<(FoundFile | null)[] | null>(null);
-  const [chosen, setChosen] = useState<StudyFile[]>([]);
+  const [looked, setLooked] = useState<{ files: StudyFile[]; found: (FoundFile | null)[] } | null>(null);
+  // The study comes once more when its files were found in another place meanwhile.
+  const found = looked?.files === files ? looked.found : null;
+  const [ticked, setTicked] = useState<string[]>([]);
+  const chosen = files.filter((f) => ticked.includes(f.paths[0]));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
 
@@ -44,8 +47,8 @@ export const MoveStudy: React.FC<{
   useEffect(() => {
     let current = true;
     look(files.filter((f) => !f.far)).then(
-      (seen) => current && setFound(files.map((f) => seen.get(f) ?? null)),
-      (e: unknown) => current && (setFound(files.map(() => null)), setFailed(e)),
+      (seen) => current && setLooked({ files, found: files.map((f) => seen.get(f) ?? null) }),
+      (e: unknown) => current && (setLooked({ files, found: files.map(() => null) }), setFailed(e)),
     );
     return () => {
       current = false;
@@ -57,7 +60,7 @@ export const MoveStudy: React.FC<{
   const able = files.filter(canGo);
   // Numbers from before are in the thesis, and nothing here can be done about their file.
   const shown = files.filter((f) => canGo(f) || !(f.before || f.moved));
-  const toggle = (f: StudyFile) => setChosen((all) => (all.includes(f) ? all.filter((x) => x !== f) : [...all, f]));
+  const toggle = ({ paths: [place] }: StudyFile) => setTicked((all) => (all.includes(place) ? all.filter((x) => x !== place) : [...all, place]));
 
   const make = async () => {
     setFailed(null);
@@ -105,7 +108,7 @@ export const MoveStudy: React.FC<{
           <legend>{t.files}</legend>
           {able.length > 1 && (
             <label className="check-row">
-              <input type="checkbox" checked={able.every((f) => chosen.includes(f))} disabled={busy} onChange={(e) => setChosen(e.target.checked ? able : [])} />
+              <input type="checkbox" checked={able.every((f) => chosen.includes(f))} disabled={busy} onChange={(e) => setTicked(e.target.checked ? able.map((f) => f.paths[0]) : [])} />
               <span>{t.all}</span>
             </label>
           )}

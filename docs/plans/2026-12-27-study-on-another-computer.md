@@ -48,17 +48,25 @@ follow rules of a newer version of the app.
 in their places, and then in the folder of the thesis, by name and by contents. The contents are the ones that the app read
 last: an older copy beside the thesis is not taken for the file, although results from before came from it. A file that was
 only saved again, as Excel does, has other bytes and the same tables, and it is the same file. The ones that are found are
-used from there. When the person shows where one of them is, the others are looked for in the same folder.
+used from there. When the person shows where one of them is, the others are looked for in the same folder. Of an Excel file
+with several tables, the one that is open is compared first. When it is the same, the file is used, and the page says of
+the results from another table that changed that they are from older data.
 
 A file that stayed behind has only a name in the thesis that arrived, never a place in the new folder. Otherwise whatever is
 put there would stand in the place of the file, and the page would offer it as the same file with new answers. Two files with
 one name are "answers.csv" and "answers (2).csv" there, and nobody can know which was which. So the number does not count:
 all files with that name are looked into, and the contents decide.
 
+A file that the app itself put together from several measurements can stay behind while the measurements come along. Then
+**Put them together again** asks where the new file goes. The app writes no file to a place without a folder: such a name would
+lead to the folder that the app was started in, over whatever has that name there.
+
 The page names every file that is gone, with its number of people where two have one name, and says when a file with that name
 lies there and holds something else. Not named are a file on another computer of the network, which the app does not turn to
 unasked (the one that the thesis itself was opened from is no stranger); one that only a measurement was taken from, because
-nothing is calculated from it; and the old place of a file that went on in a new one.
+nothing is calculated from it; and the old place of a file that went on in a new one. That is a file of the same name in the
+list with the same answers or the same columns. What the page finds out late never takes the place of a failure that it told
+of meanwhile, and a choice for another computer that was begun meanwhile gets the new places.
 
 ## What is in the file
 
@@ -86,7 +94,7 @@ devices, links, sizes that are not true, too many files, a list or a register wi
 `e2e/another_computer.py` plays four computers with the real app: three results from three files are calculated again on the
 second one and are the same to the last digit; the same pack once more; a damaged one; a thesis whose files are missing or
 lie beside it, also under each other's names or with other contents; an older copy beside it; a title that is still being
-typed when a study arrives; both languages. `useTheses.test.tsx` and `studyMove.test.ts` have the rest: opening another thesis
+typed when a study arrives; a file put together from two measurements that stayed behind; both languages. `useTheses.test.tsx` and `studyMove.test.ts` have the rest: opening another thesis
 or the data while files are looked for, a thesis that cannot be saved when a study arrives, and results that this version
 cannot read.
 
@@ -103,6 +111,8 @@ cannot read.
 - A second press on the X closes the app also while a study is written, because a place that no longer answers would hold it
   for ever. An unfinished file with the ending `.tmp` can stay behind then.
 - Of files that differ by a number only, 20 in one folder are looked into.
+- Two files with one name and the same columns, such as the same questionnaire in two folders, look like one file that went on
+  in a new place once the first one was taken out of the list. Its absence is then not named.
 - The steps through the windows of Windows for choosing a file and a folder are NOT RUN by hand. The core is tested on
   Windows by GitHub.
 - The person's own libraries of R are named in the list and not taken along.

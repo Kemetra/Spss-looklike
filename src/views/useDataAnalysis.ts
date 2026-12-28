@@ -91,7 +91,7 @@ export interface ResultSink {
   /** The same data were found in another place, so what was made from them belongs to it there. */
   onMoved?: (from: string, to: string, sha256: string) => void;
   /** A newer file took the place of an older one. `move` gives what was made from the older one its new place. */
-  onNewer?: (move: (work: SavedSession) => SavedSession) => void;
+  onNewer?: (move: (work: SavedSession) => SavedSession, to: string) => void;
   /** Another table of the same file was opened after this entry. */
   onLeft?: (id: string) => void;
 }
@@ -502,7 +502,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (!now) return;
       const move = movedTo(entry.work, now, summary.sheets);
       shelf((s) => ({ ...s, all: s.all.map((e) => (move(e.work) === e.work ? e : { ...e, work: { ...move(e.work), fileName: now.fileName } })) }));
-      sink.current?.onNewer?.(move);
+      sink.current?.onNewer?.(move, path);
     }, true);
 
   /** Opens a file at once. One with several sheets, or with something that only the person can decide, waits to be looked at first. */
@@ -574,7 +574,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (known) {
         await resume({ ...known.work, source, showResult: false }, { path: dest, into: known });
         const work = openOf(shelf())?.work;
-        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []));
+        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []), dest);
       } else {
         // The questions of SPSS files stand in the new one too, each with the name of its measurement.
         const labelNames = how.times.some((t) => t.reading?.labelNames);

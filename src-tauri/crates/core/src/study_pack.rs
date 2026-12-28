@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -273,7 +273,7 @@ fn free_name(name: &str, taken: &mut HashSet<String>) -> String {
 
 /// Puts every place that the thesis names through `change`. The words of an approved plan are one text, which
 /// its fingerprint was made from, and a text stays as it is.
-fn move_places(value: &mut Value, change: &impl Fn(&str) -> Option<String>) {
+fn move_places(value: &mut Value, change: &mut impl FnMut(&str) -> Option<String>) {
     match value {
         Value::Array(all) => all.iter_mut().for_each(|v| move_places(v, change)),
         Value::Object(all) => {
@@ -317,10 +317,14 @@ pub fn save(
         .map(|f| plain(bare(f.paths.first().map_or("", |p| p))))
         .map(|name| free_name(&name, &mut taken))
         .collect();
-    move_places(&mut doc, &|path| {
-        let known = files.iter().position(|f| f.paths.iter().any(|p| p == path));
-        // A place that nobody knows still tells the folders of this computer.
-        Some(known.map_or_else(|| plain(bare(path)), |i| names[i].clone()))
+    let mut there: HashMap<String, String> = (files.iter().zip(&names))
+        .flat_map(|(f, name)| f.paths.iter().map(move |p| (p.clone(), name.clone())))
+        .collect();
+    move_places(&mut doc, &mut |path| {
+        // A place that the page did not list still tells the folders of this computer. Its name is its own
+        // too, or it would lead to a file of the pack that only has the same one.
+        let name = there.entry(path.to_string());
+        Some((name.or_insert_with(|| free_name(&plain(bare(path)), &mut taken))).clone())
     });
     let thesis = output_file::bytes_of(&doc)?;
 
@@ -536,7 +540,7 @@ pub fn open(path: &Path, into: &Path) -> CoreResult<Unpacked> {
         }
         // One that stayed behind keeps only its name. It never stood in this folder, so what the person puts
         // there under that name is not the same file with new answers. `find` looks into it.
-        move_places(&mut doc, &|path| {
+        move_places(&mut doc, &mut |path| {
             let came = coming.iter().any(|(name, ..)| *name == path);
             came.then(|| folder.join(path).to_string_lossy().into_owned())
         });

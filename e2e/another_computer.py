@@ -16,6 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import measurements
 import older_files
 import shell
 from data_analysis import ROOT, wait
@@ -197,7 +198,8 @@ def main():
             app.pick(folder=there)
             drops(page, full)
             waiting = page.get_by_role("dialog", name="يفحص البرنامج كل ما في ملف الدراسة...")
-            expect(waiting).to_be_visible()
+            # The dialog takes the keyboard a moment after it is seen, and keeps it whatever is pressed.
+            expect(waiting.locator(".dialog-card")).to_be_focused()
             page.keyboard.press("Escape")
             page.keyboard.press("Control+k")
             assert waiting.evaluate("(dialog) => dialog.contains(document.activeElement)")
@@ -305,6 +307,63 @@ def main():
             expect(page.get_by_role("dialog")).to_be_visible()
             assert places(app) == here, places(app)
             page.keyboard.press("Escape")
+            app.close()
+
+            # 12. A file that was put together from two measurements stays behind, and the measurements come. The app puts it together again where the person says, and never in a folder of its own choice.
+            home.mkdir()
+            before, after, both = (home / f"{name}.xlsx" for name in ("القياس القبلي", "القياس البعدي", "قبل وبعد"))
+            measurements.write(before, {"ردود": [measurements.HEAD, *[measurements.row(n, False) for n in range(1, 25)]]})
+            measurements.write(after, {"ردود": measurements.second({4, 9})})
+            app = computer("fifth")
+            page = app.page
+            opens(app, before)
+            button(page, "استخدم هذا الملف").click()
+            expect(page.locator(".topbar")).to_contain_text(before.name)
+            opens(app, after)
+            page.locator(".newer-file").get_by_role("button", name="نفس الأشخاص في قياس آخر").click()
+            panel = page.locator(".ms-panel")
+            panel.get_by_label("أول إجابات لهم").check()
+            expect(panel).to_contain_text("في كل القياسات: 22")
+            panel.get_by_label("نعم، هذا العمود يعني نفس الشخص").check()
+            app.pick(save=both)
+            button(page, "احفظ الملف الجديد وافتحه").click()
+            expect(page.locator(".topbar")).to_contain_text(both.name)
+            app.pick(save=home / "قياسان.tsout")
+            shell.file_menu(page, "save")
+            expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
+            shell.file_menu(page, "move")
+            dialog = page.get_by_role("dialog")
+            for name in (before.name, after.name):
+                dialog.locator(".check-row", has_text=name).locator("input").check()
+            dialog.get_by_label("أعرف أن فيه إجابات الأشخاص").check()
+            app.pick(save=stick / "قياسان.tsmove")
+            button(dialog, "اصنع الملف").click()
+            expect(dialog).to_have_count(0)
+            expect(page.locator(".thesis-notice", has_text="ليس فيه")).to_contain_text(both.name)
+            app.close()
+            shutil.rmtree(home)
+            app = computer("sixth")
+            page = app.page
+            opens(app, stick / "قياسان.tsmove", place)
+            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            shell.go(page, "data")
+            button(page, f"ماذا تفعل بـ {both.name}").click()
+            page.locator('.act-list [data-act="combine"]').click()
+            again = page.locator(".ms-panel").get_by_role("button", name="اجمعها من جديد")
+            here = set(os.listdir())
+            page.evaluate("() => { window.pick.save = null; }")
+            again.click()
+            page.wait_for_timeout(500)
+            expect(again).to_be_enabled()
+            app.pick(save=later / "معًا.xlsx")
+            again.click()
+            expect(page.locator(".topbar")).to_contain_text("معًا.xlsx")
+            assert (later / "معًا.xlsx").is_file() and set(os.listdir()) == here, os.listdir()
+            # Nothing is missing any more, so the page does not ask for it.
+            expect(page.locator(".callout-warn.thesis-notice")).to_have_count(0)
+            page.wait_for_timeout(1500)
+            assert str(later / "معًا.xlsx") in places(app) and both.name not in places(app), places(app)
+            fits(page, "12-put-together-again")
             app.close()
         print("Another computer: all checks passed. Pictures:", SHOTS)
     finally:

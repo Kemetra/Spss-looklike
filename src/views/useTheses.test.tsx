@@ -307,6 +307,78 @@ describe("the data files of a thesis that was opened", () => {
   });
 });
 
+describe("what happens while the data files are looked for", () => {
+  /** Opens a thesis whose files are looked for until `answer` is called. */
+  const looking = async (o: ReturnType<typeof theses>) => {
+    let answer = (_: FoundFile[]) => {};
+    find.mockImplementationOnce(() => new Promise((yes) => (answer = yes)));
+    let whole = Promise.resolve();
+    await act(async () => void (whole = o.current.open("/x/mine.tsout")));
+    return (found: FoundFile[]) => act(async () => (answer(found), whole));
+  };
+
+  it("keeps the word about a thesis that could not be saved, and says below it what was found", async () => {
+    opened = { work: null, items: results(["/old/a.csv", "/old/b.csv"]) };
+    const o = theses({}, {});
+    const answer = await looking(o);
+    act(() => o.current.setNotice({ lines: [], failed: "save" }));
+    await answer([seen("beside", "/x/a.csv"), seen("gone")]);
+    expect([o.current.notice?.failed, said(o)?.at(-1), o.current.notice?.missing]).toEqual(["save", t.beside(["a.csv"]), gone("b.csv")]);
+    find.mockResolvedValueOnce([seen("here"), seen("beside", "/new/b.csv")]);
+    await act(() => o.current.foundAt("/new/a.csv"));
+    expect([o.current.notice?.failed, said(o)?.at(-1), o.current.notice?.missing]).toEqual(["save", t.there(["b.csv"]), undefined]);
+  });
+
+  it("does not carry a failure of the thesis before into the one that was opened", async () => {
+    openFrom.mockResolvedValue({ work: from("/a.csv"), id: null });
+    opened = { work: from("/a.csv"), items: [] };
+    continueWith.mockResolvedValueOnce(false);
+    find.mockResolvedValue([seen("gone")]);
+    saveTo.mockResolvedValue(false);
+    const o = theses({ path: "/open.tsout", unsaved: true }, {});
+    await act(() => o.current.open("/x/mine.tsout"));
+    act(() => o.current.setNotice({ lines: [], failed: "save" }));
+    await act(() => o.current.answer("leave"));
+    expect([o.current.notice?.failed, o.current.notice?.dataMissing]).toEqual([undefined, true]);
+  });
+
+  it("takes the new places into the choice for another computer that was begun meanwhile", async () => {
+    opened = { work: null, items: results(["/old/a.csv"]) };
+    const o = theses({ path: "/x/mine.tsout" }, {});
+    const answer = await looking(o);
+    act(() => o.current.startMoving());
+    const before = o.current.moving;
+    movePlace.mockImplementation(() => (opened = { work: null, items: results(["/x/a.csv"]) }));
+    await answer([seen("beside", "/x/a.csv")]);
+    expect([before?.study, o.current.moving]).toEqual([{ work: null, items: results(["/old/a.csv"]) }, { ...before, study: opened }]);
+    // Nothing is in a new place, so what the person chooses from stays as it is.
+    const now = o.current.moving;
+    find.mockResolvedValue([seen("here")]);
+    await act(() => o.current.foundAt("/x/a.csv"));
+    expect(o.current.moving).toBe(now);
+  });
+});
+
+describe("a file that the person showed", () => {
+  it("says where to look, and nothing about where the thesis is", async () => {
+    opened = { work: null, items: results(["\\\\server\\share\\a.csv", "\\\\other\\share\\b.csv"]) };
+    const o = theses({ path: "\\\\server\\mine\\study.tsout" }, {});
+    await act(() => o.current.foundAt("\\\\other\\new\\c.csv"));
+    expect([find.mock.lastCall?.[0].map((f) => f.path), find.mock.lastCall?.[1]]).toEqual([["\\\\server\\share\\a.csv"], "\\\\other\\new\\"]);
+  });
+
+  it("does not speak of another file beside the thesis when it lies in the folder that was shown", async () => {
+    opened = { work: null, items: results(["/old/a.csv", "/old/b.csv", "/old/c.csv"]) };
+    const o = theses({ path: "/x/mine.tsout" }, {});
+    find.mockResolvedValueOnce([seen("gone"), seen("other"), seen("gone")]);
+    await act(() => o.current.open("/x/mine.tsout"));
+    find.mockResolvedValueOnce([seen("here"), seen("gone"), seen("other")]);
+    await act(() => o.current.foundAt("/new/a.csv"));
+    // What was seen beside the thesis when it was opened is still there.
+    expect(o.current.notice?.missing?.map((f) => [f.name, f.other])).toEqual([["b.csv", true], ["c.csv", false]]);
+  });
+});
+
 describe("a study from another computer", () => {
   const into = vi.spyOn(client, "pickDirectoryDialog");
   const unpack = vi.spyOn(client.api, "openStudyPack");

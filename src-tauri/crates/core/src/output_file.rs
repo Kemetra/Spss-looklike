@@ -178,6 +178,12 @@ pub(crate) fn replace_with<E: From<std::io::Error>>(
     path: &Path,
     write: impl FnOnce(&mut fs::File) -> Result<(), E>,
 ) -> Result<(), E> {
+    // A thesis from another computer names files that stayed there without a folder. Written to such a name,
+    // a file would land in the folder that the app was started in, over whatever has that name there.
+    if !path.is_absolute() {
+        let why = "The place has no folder";
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, why).into());
+    }
     // Its own short name: a long title and this one together could be more than a disk allows.
     let draft = path.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
     let written = (|| {

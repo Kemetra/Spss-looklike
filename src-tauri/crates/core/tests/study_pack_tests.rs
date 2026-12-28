@@ -568,6 +568,45 @@ fn two_files_of_one_name_are_told_apart_by_what_is_in_them() {
     put("first/answers.csv", "Answers(11).CSV");
     put("second/answers.csv", "answers (new).csv");
     assert_eq!(states(&files, Some(folder)), [Beside, Gone]);
+    // Only the file with the very name that the thesis has is worth a word when it holds something else.
+    fs::write(folder.join("Answers(11).CSV"), "score,sex\n9,m\n").unwrap();
+    assert_eq!(states(&files, Some(folder)), [Gone, Gone]);
+}
+
+#[test]
+fn a_folder_full_of_copies_is_not_read_without_end() {
+    use State::*;
+    let study = Study::new();
+    let folder = study.at("copies");
+    fs::create_dir(&folder).unwrap();
+    let copy = |n: usize| folder.join(format!("answers ({n}).csv"));
+    (10..30).for_each(|n| fs::write(copy(n), format!("score,sex\n{n},m\n")).unwrap());
+    fs::copy(study.at("first/answers.csv"), copy(30)).unwrap();
+    let files = [sought("answers.csv", &study.sha("first/answers.csv"))];
+    assert_eq!(states(&files, Some(&folder)), [Gone]);
+    fs::remove_file(copy(10)).unwrap();
+    assert_eq!(states(&files, Some(&folder)), [Beside]);
+}
+
+#[test]
+fn a_place_that_the_page_did_not_list_leads_to_no_file_of_the_pack() {
+    let study = Study::new();
+    // What a newer version saved, in two folders that have a file of one name as well.
+    let mut doc = study.doc();
+    let [mine, other] = ["later/answers.csv", "last/answers.csv"].map(|p| study.text(p));
+    doc["later"] = json!([{ "path": mine }, { "path": other }, { "path": mine }]);
+    let dest = study.at("رسالتي.tsmove");
+    save(&dest, "رسالتي", doc, &study.all(true), Default::default()).unwrap();
+    let there = TempDir::new().unwrap();
+    let arrived = open(&dest, there.path()).unwrap();
+    let doc: Value = serde_json::from_slice(&fs::read(&arrived.thesis).unwrap()).unwrap();
+    let names = [0, 1, 2].map(|i| doc["later"][i]["path"].as_str().unwrap().to_string());
+    assert_eq!(
+        names,
+        ["answers (3).csv", "answers (4).csv", "answers (3).csv"]
+    );
+    let own = doc["data"]["all"][1]["work"]["source"]["path"].as_str();
+    assert!(own.unwrap().ends_with("answers (2).csv") && Path::new(own.unwrap()).is_file());
 }
 
 #[test]

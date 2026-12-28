@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { STUDY_PACK, api, pickDirectoryDialog, pickSaveFileDialog } from "../api/client";
 import type { TakenAlong } from "../components/MoveStudy";
 import { whyNotOpened } from "../components/SavedFiles";
@@ -39,6 +39,10 @@ export interface Notice {
   /** The error is in the list of results. */
   failed?: "save" | "open";
 }
+
+/** What was learned after something that took time. A failure or a new file that the page told of meanwhile stays, with this below it. */
+const joined = (now: Notice | null, late: Notice): Notice =>
+  now && (now.failed || now.wrong || now.files) ? { ...now, missing: undefined, dataMissing: undefined, check: undefined, ...late, lines: [...now.lines, ...late.lines] } : late;
 
 /** Moving between theses: each one is a file with its results, its chapter, its words and the place of its data. */
 export function useTheses({ outputs, analysis, blocked, onSwitched }: {
@@ -120,13 +124,13 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const unsaved = outputs.unsaved || (path !== null && moved);
 
   /** Goes through all data files of the thesis, and gives those that lie beside `file` their new place. Null when another thesis was opened meanwhile. */
-  const lookBeside = async (file: string) => {
+  const lookBeside = async (file: string, thesis: string | null) => {
     const mine = outputs.which();
-    const files = filesOf(outputs.asFile(), file).filter((f) => !f.far);
+    const files = filesOf(outputs.asFile(), thesis).filter((f) => !f.far);
     const seen = files.length > 0 ? await api.findStudyFiles(files.map(asKnown), file.replace(/[^\\/]+$/, "")).catch(() => []) : [];
     if (outputs.which() !== mine) return null;
     // The person can have shown where one of them is, meanwhile.
-    const named = filesOf(outputs.asFile(), file).flatMap((f) => f.paths);
+    const named = filesOf(outputs.asFile(), thesis).flatMap((f) => f.paths);
     const found = seen.map((s, i): FoundFile => (named.includes(files[i].paths[0]) ? s : { ...s, state: "here" }));
     const moved = new Map<string, string>();
     const beside = files.filter((f, i) => {
@@ -142,16 +146,24 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const opening = useRef(0);
   /** The open data were found meanwhile. */
   const shown = useRef(false);
+  /** Goes up when the files of the thesis were looked for, because they can have another place since. */
+  const [looks, setLooks] = useState(0);
   /** The person showed where a file is. The others may lie there too. */
   const foundAt = async (file: string) => {
     shown.current = true;
     if (opening.current > 0) return;
-    const looked = await lookBeside(file);
+    const looked = await lookBeside(file, path);
     if (!looked) return;
     const { beside, gone } = looked;
-    const missing = gone.length > 0 ? gone : undefined;
+    setLooks((n) => n + 1);
     // What still stands on the page can ask for the file that was just found.
-    setNotice((now) => (beside.length > 0 ? { lines: [(_, l) => moveText[l].there(beside)], missing } : now?.missing || now?.dataMissing ? { ...now, missing, dataMissing: false } : now));
+    setNotice((now) => {
+      // A file with other contents in this folder does not lie beside the thesis.
+      const isOther = (name: string) => now?.missing?.some((f) => f.name === name && f.other) === true;
+      const missing = gone.length > 0 ? gone.map((f) => ({ ...f, other: isOther(f.name) })) : undefined;
+      if (beside.length > 0) return joined(now, { lines: [(_, l) => moveText[l].there(beside)], missing });
+      return now?.missing || now?.dataMissing ? { ...now, missing, dataMissing: false } : now;
+    });
   };
 
   /** As it is after something that took time. */
@@ -172,8 +184,8 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
       let found = work ? await analysis.continueWith(work, id, false, file) : (analysis.close(), true);
       if (outputs.which() !== mine) return;
       // Many large files take a moment to be looked for.
-      if (found) setNotice({ lines });
-      const looked = await lookBeside(file);
+      setNotice(found ? { lines } : null);
+      const looked = await lookBeside(file, file);
       if (!looked) return;
       const { moved, beside, gone, lost } = looked;
       // Newer answers than the ones of the open data lie there. The page takes them as it does when a file changed in its place.
@@ -189,9 +201,10 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
       const alone = !found && gone.length === 1 && !gone[0].other;
       const notice: Notice = { lines, dataMissing: !found, ...(gone.length > 0 && !alone && { missing: gone }) };
       const more = arrived ? await compared(lines, lost) : {};
-      if (outputs.which() === mine) setNotice({ ...notice, ...more });
+      if (outputs.which() === mine) setNotice((now) => joined(now, { ...notice, ...more }));
     } finally {
       opening.current -= 1;
+      setLooks((n) => n + 1);
     }
   };
   /** What the person should know before they calculate on another computer than the first one. */
@@ -264,11 +277,19 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
       setArriving(false);
     }
   };
+  const studyNow = () => outputs.asFile(workOf(true).work, analysis.park().open);
   const startMoving = () => {
     setNotice(null);
-    const { work } = workOf(true);
-    setMoving({ study: outputs.asFile(work, analysis.park().open), thesis: path, first: `${path?.replace(/\.tsout$/i, "") ?? suggested}.${STUDY_PACK}` });
+    setMoving({ study: studyNow(), thesis: path, first: `${path?.replace(/\.tsout$/i, "") ?? suggested}.${STUDY_PACK}` });
   };
+  // The files can still have been looked for when the person began to choose.
+  useEffect(() => {
+    if (!moving) return;
+    const study = studyNow();
+    const placesOf = (s: OutputFile) => JSON.stringify(filesOf(s, path).map((f) => f.paths));
+    if (placesOf(study) !== placesOf(moving.study)) setMoving({ ...moving, study });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only after a look. What the person does meanwhile is not taken into what they are choosing from.
+  }, [looks]);
   const packed = ({ dest, files, left }: TakenAlong) => {
     setMoving(null);
     const name = dest.split(/[\\/]/).pop() ?? dest;

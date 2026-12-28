@@ -528,6 +528,10 @@ fn nothing_is_written_over_a_source_or_after_a_file_changed() {
         .iter()
         .map(|t| t.sha256.clone())
         .collect();
+    // A file that stayed on another computer has only a name here, and no folder to write it in.
+    let bare = Path::new("no folder.xlsx");
+    let refused = study.refused(bare, &seen);
+    assert!(refused.contains("measure_save_failed") && !bare.exists());
     let dest = study.dir.path().join("all.xlsx");
     std::fs::write(study.dir.path().join("b.csv"), file(&people, 2)).unwrap();
     assert!(study.refused(&dest, &seen).contains("measure_changed"));

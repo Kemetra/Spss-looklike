@@ -79,6 +79,20 @@ describe("taking a study to another computer", () => {
     expect(save.mock.lastCall?.[3].map((f) => f.sha256)).toEqual(["one", null, "two"]);
   });
 
+  it("keeps what was ticked when the study comes again with a file in its new place", async () => {
+    state["/old/two.csv"] = seen("gone", null);
+    const shown = (doc: OutputFile) => <I18nProvider initialLocale="en"><MoveStudy study={doc} thesis="/a/Mine.tsout" first="/a/Mine.tsmove" onClose={onClose} onDone={onDone} /></I18nProvider>;
+    const { rerender } = render(shown(study("/a/one.csv", "/old/two.csv")));
+    await act(async () => {});
+    await press(box(/one\.csv/));
+    // In another order, as it is when a file has another place.
+    await act(async () => rerender(shown(study("/a/two.csv", "/a/one.csv"))));
+    expect([box(/two\.csv/).disabled, box(/two\.csv/).checked, box(/one\.csv/).checked]).toEqual([false, false, true]);
+    await press(box(t.ack));
+    await press(make());
+    expect(save.mock.lastCall?.[3].map((f) => [f.paths[0], f.sha256])).toEqual([["/a/two.csv", null], ["/a/one.csv", "one"]]);
+  });
+
   it("turns to another computer of the network only for a file that the person chose", async () => {
     const far = "\\\\server\\share\\far.csv";
     await open(study("/a/one.csv", far));
