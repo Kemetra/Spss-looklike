@@ -94,7 +94,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 52] = [
+pub(crate) const PARTS: [(&str, &str); 53] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
