@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evidencePackText } from "../i18n/evidencePack";
-import { planRecordText } from "../i18n/planRecord";
+import { planRecordText, sayWriter } from "../i18n/planRecord";
+import { methodName } from "../i18n/plannedMethods";
 import core from "../../src-tauri/crates/core/src/r_code.rs?raw";
 import type { DataAnalysisResult, RCode, ResultTable } from "../types/dataAnalysis";
 import type { Made } from "./analysisChoices";
@@ -75,7 +76,7 @@ const chapterOf = (results: string[], changes: ChapterChange[] = []): Chapter =>
     { id: "h2", text: "Women rate the site higher", kind: "research", results: [], comment: "" },
   ],
   changes,
-  named: [{ id: "t", text: "zz-plan", section: "zz-section", off: false }] as unknown as Chapter["named"],
+  named: [{ id: "spearman", text: "zz-plan", section: "zz-section", off: false }] as unknown as Chapter["named"],
 });
 const ask = (items: AnalysisItem[], patch: Partial<PackAsk> = {}): PackAsk => ({
   items: [...items, ...others], chapter: chapterOf([items[0].id]), codes: new Map(items.map((i) => [i.id, ran(i, false)])), answers: false, locale: "en", ...patch,
@@ -460,5 +461,89 @@ describe("the locked plans in a pack of evidence", () => {
     const none = packed([], items);
     expect(none.some((f) => f.name.startsWith("plans/"))).toBe(false);
     expect(page(none).body.textContent).not.toMatch(/\bplan\b/i);
+  });
+});
+
+describe("the methods of the written research plan in a pack of evidence", () => {
+  const promised = (ids: string[], off: string[] = []) => ids.map((id) => ({ id, text: "zz-plan", section: "zz-section", off: off.includes(id) })) as Chapter["named"];
+  const packed = (ids: string[], items: AnalysisItem[], patch: Partial<PackAsk> = {}, off: string[] = []) => packFiles(ask(items, { chapter: { ...chapterOf([items[0].id]), named: promised(ids, off) }, ...patch }));
+  const inStudy = (files: ReturnType<typeof packFiles>) => JSON.parse(file(files, "study.json")).research_plan_methods;
+
+  it("say what was used, what another method replaced and what is not there, without the words of the plan", () => {
+    // Pearson's correlation is there, and a t-test. The plan has ranks, a t-test, and a logistic regression that is not needed.
+    const items = [item("correlation"), item("welch")];
+    for (const locale of ["en", "ar"] as const) {
+      const files = packed(["spearman", "t_two", "logistic"], items, { locale }, ["logistic"]);
+      expect(inStudy(files)).toMatchObject({
+        list: [
+          { id: "spearman", state: "other", results: ["01"], notNeeded: false },
+          { id: "t_two", state: "there", results: ["02"], notNeeded: false },
+          { id: "logistic", state: "missing", results: [], notNeeded: true },
+        ],
+        unnamed: [],
+        unread: [],
+      });
+      const t = evidencePackText[locale].page;
+      const text = page(files).body.textContent!;
+      for (const words of [t.methods, t.methodState.other, t.methodState.missing, t.notNeeded, methodName("logistic", locale)]) expect(text).toContain(words);
+      // The hypothesis rests on another method than the one that was promised for it, so its result says so too.
+      expect(page(files).querySelector("#r01")!.textContent).toContain(t.insteadOf(methodName("spearman", locale)));
+      expect(page(files).querySelector("#r02")!.textContent).not.toContain(t.insteadOf(methodName("spearman", locale)));
+      expect(JSON.parse(file(files, "results/01/settings.json")).research_plan_names).toEqual([methodName("spearman", locale)]);
+      expect(files.map((f) => f.text).join("\n")).not.toMatch(/zz-plan|zz-section/);
+    }
+  });
+
+  it("name the tests that the plan does not, and say where the app cannot know", () => {
+    const files = packed(["pearson"], [item("correlation"), item("welch"), item("trend_change"), item("descriptives")]);
+    // A description tests nothing, so it is held against no plan.
+    expect(inStudy(files)).toMatchObject({ unnamed: ["02"], unread: ["03"] });
+    const t = evidencePackText.en.page;
+    expect(page(files).body.textContent).toContain(`${t.unnamed} Result 2`);
+    expect(page(files).body.textContent).toContain(`${t.unread} Result 3`);
+  });
+
+  it("are not made up where no plan was read, and are left out without hypotheses", () => {
+    const t = evidencePackText.en.page;
+    const none = packed([], [item("correlation"), item("welch")]);
+    expect(page(none).body.textContent).toContain(t.methodsNone);
+    expect(inStudy(none)).toEqual({ list: [], unnamed: [], unread: [] });
+    const bare = packFiles(ask([item("correlation")], { chapter: null }));
+    expect(inStudy(bare)).toBeNull();
+    expect(page(bare).body.textContent).not.toContain(t.methods);
+  });
+});
+
+describe("the part of the assistant in a pack of evidence", () => {
+  const by = { service: "openai" as const, model: "zeta-9", at: "2026-12-27T09:30:00.000Z" };
+  const packed = (plans: PlanRecord[], items: AnalysisItem[], locale: "en" | "ar" = "en") =>
+    packFiles(ask(items, { locale, chapter: null, plans: { plans, old: false, standing: (i) => standingOf(i, plans, false), same: new Set(plans.map((p) => p.id)) } }));
+  const plain = { aiDraft: null, earlier: [] };
+
+  it("is told with the service and the model, for each plan and each draft, and never as an author", async () => {
+    const plans = [await locked([LINE]), await locked([GROUPS], { by })];
+    const items = [real(planned(LINE, AFTER)), { ...real(planned(GROUPS, AFTER)), aiDraft: "zz-draft", draftBy: { ...by, edited: true } }, { ...real(planned(GROUPS, AFTER)), aiDraft: "zz-draft" }];
+    for (const locale of ["en", "ar"] as const) {
+      const files = packed(plans, items, locale);
+      const t = evidencePackText[locale].page;
+      const { assistant } = JSON.parse(file(files, "study.json"));
+      expect(assistant.plans.map((x: { number: number }) => x.number)).toEqual([2]);
+      expect(assistant.drafts.map((x: { result: string }) => x.result)).toEqual(["02", "03"]);
+      const text = page(files).body.textContent!;
+      for (const words of [t.assistant, t.assistantLead, t.assistantDraft.edited, t.assistantDraft.unknown, t.assistantLimit, sayWriter(by, locale)]) expect(text).toContain(words);
+      expect(text).not.toContain(t.assistantDraft.asItWas);
+      expect(files.map((f) => f.text).join("\n")).not.toContain("zz-draft");
+    }
+  });
+
+  it("counts the drafts beside earlier numbers, and says when nothing was kept", () => {
+    const t = evidencePackText.en.page;
+    const early = page(packed([], [item("correlation", { aiDraft: null })])).body.textContent;
+    expect(early).toContain(t.assistantEarlier(1));
+    const none = page(packed([], [item("correlation", plain)])).body.textContent;
+    expect(none).toContain(t.assistantNone);
+    // That nothing was kept is no proof that nobody asked one.
+    expect(none).toContain(t.assistantLimit);
+    expect(none).not.toContain(t.assistantLead);
   });
 });

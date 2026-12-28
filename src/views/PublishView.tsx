@@ -10,12 +10,15 @@ import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
 import { keepPlace } from "../keepPlace";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { planLine } from "./chapterPlan";
 import { hasAnswers } from "./outputExport";
+import type { OutputItem } from "./outputs";
+import { usePlansNow } from "./plansNow";
 import { plainTitle } from "./presentation";
 import { drawnOnPaper, onPaper } from "./paper";
-import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
+import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, withPlanLine, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
@@ -36,8 +39,10 @@ export const PublishView: React.FC<{
   onChoice: (choice: PublishChoice) => void;
   /** The draft of the assistant that the person has accepted, which stands after the sentences. */
   draft?: string | null;
+  /** The entry of the list that holds this result, which a plan is compared with. */
+  item?: OutputItem;
   onSaved?: () => void;
-}> = ({ result, fresh, choice, onChoice, draft, onSaved }) => {
+}> = ({ result, fresh, choice, onChoice, draft, item, onSaved }) => {
   const { locale, tx } = useI18n();
   const L = (p: Pair) => p[locale === "ar" ? 1 : 0];
   const look = useLook();
@@ -53,11 +58,13 @@ export const PublishView: React.FC<{
     const report = asHandedIn(buildReport(translated(result, say), l, all));
     return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
   };
+  const { standing } = usePlansNow();
+  const planned = (report: AnalysisReport, l: "ar" | "en") => (item ? withPlanLine(report, planLine(item, standing, l, sayIn(files.words, l))) : report);
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => {
-    const made = numberTables(publication(whole, choice), look);
+    const made = numberTables(planned(publication(whole, choice), files.shown), look);
     return { ...made, tables: made.tables.map((t) => onPaper(t, made.locale)), figures: made.figures?.map(drawnOnPaper) };
-  }, [whole, choice, look]);
+  }, [whole, choice, look, item, standing]); // eslint-disable-line react-hooks/exhaustive-deps
   const offered = tablesIn(whole, choice.preset);
   const answers = hasAnswers(result);
   const single = offered.some((t) => t.table.people && isIn(choice, t));
@@ -75,7 +82,7 @@ export const PublishView: React.FC<{
         write: (dest, l, say) => {
           const own = { ...choice, ...(l === files.shown ? {} : { titles: {}, note: "" }), people: choice.people && ext === "html" };
           const at = lookFor(ext, look);
-          return saveReports(dest, [numberTables(publication(inLanguage(l, more && hasRoom(dest)), own), at)], at, 0, say);
+          return saveReports(dest, [numberTables(planned(publication(inLanguage(l, more && hasRoom(dest)), own), l), at)], at, 0, say);
         },
       });
       setState(written ? { saved: written } : {});

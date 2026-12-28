@@ -83,6 +83,15 @@ const en = {
     outside: (when: string) => `This analysis is not in the plan of ${when}.`,
     before: (when: string) => `This analysis was run before the plan of ${when} was approved.`,
   },
+  /** The same in a file that holds one result, or several without the chapter. */
+  file: {
+    planned: (when: string) => `This analysis was approved in a plan on ${when}, before any test of these data.`,
+    approved: (when: string) => `The change was approved on ${when}.`,
+    /** Without a plan of the hypotheses. */
+    exploratory: "This analysis is in no plan that was approved in the app.",
+    before: "This analysis was run before the plan was approved.",
+    unknown: "The plan of this study was kept only as a note, so it is not known when it was approved, or whether it has this analysis.",
+  },
   and: "; ",
 };
 
@@ -151,6 +160,13 @@ const ar: typeof en = {
     exploratory: (when) => `لم يكن هذا التحليل في الخطة المعتمدة بتاريخ ${when}، لذلك تُعد نتيجته استكشافية.`,
     outside: (when) => `هذا التحليل ليس في الخطة المعتمدة بتاريخ ${when}.`,
     before: (when) => `أُجري هذا التحليل قبل اعتماد خطة التحليلات بتاريخ ${when}.`,
+  },
+  file: {
+    planned: (when) => `اعتُمد هذا التحليل في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
+    approved: (when) => `واعتُمد هذا التغيير بتاريخ ${when}.`,
+    exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
+    before: "أُجري هذا التحليل قبل اعتماد الخطة.",
+    unknown: "حُفظت خطة هذه الدراسة ملاحظة فقط، فلا يُعرف متى اعتُمدت، ولا هل فيها هذا التحليل.",
   },
   and: "؛ ",
 };

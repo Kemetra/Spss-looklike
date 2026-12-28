@@ -17,6 +17,7 @@ import { modelView } from "./modelView";
 import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
 import { reportWith, sayIn, translated } from "./thesisWords";
+import type { OutputItem } from "./outputs";
 import { PublishView } from "./PublishView";
 import { usePublishChoice } from "./usePublishChoice";
 import "../styles/result.css";
@@ -391,6 +392,7 @@ export function ResultWorkspace<T extends string>({
   next,
   under,
   draft,
+  item,
   onSaved,
 }: {
   report: AnalysisReport;
@@ -406,6 +408,8 @@ export function ResultWorkspace<T extends string>({
   next: React.ReactNode;
   under?: React.ReactNode;
   draft?: string | null;
+  /** The entry of the list that holds this result. */
+  item?: OutputItem;
   onSaved?: () => void;
 }) {
   const { locale, tx } = useI18n();
@@ -475,7 +479,7 @@ export function ResultWorkspace<T extends string>({
             {under}
           </div>
           {shown === "details" && <DetailsView report={report} parts={parts} at={card} />}
-          {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} onSaved={onSaved} />}
+          {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} item={item} onSaved={onSaved} />}
           <HowCalculated report={report} />
         </section>
         <div hidden={shown !== "evidence"}>

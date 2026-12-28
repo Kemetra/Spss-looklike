@@ -4,11 +4,14 @@ import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { thesesText } from "../i18n/theses";
 import { useLook } from "../look";
+import { planLine } from "./chapterPlan";
 import { cleanFileName, figuresBefore, hasPeople, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
+import { usePlansNow } from "./plansNow";
+import { withPlanLine } from "./publication";
 import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
-import { itemsIn } from "./thesisWords";
+import { itemsIn, sayIn } from "./thesisWords";
 import type { useTheses } from "./useTheses";
 
 const ICONS: Record<FileKind, LucideIcon> = { docx: FileText, xlsx: Sheet, pdf: Printer, html: Globe };
@@ -22,6 +25,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
   const t = outputsText[locale];
   const look = useLook();
   const files = useThesisFiles();
+  const { standing } = usePlansNow();
   const { exporting, setExporting, setNotice, name: thesis } = theses;
 
   const exportTo = async (which: OutputItem[], name: (locale: "ar" | "en") => string, ext: FileKind, people: boolean) => {
@@ -32,7 +36,11 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
         title: t.exportTitle,
         name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
         ext,
-        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
+        write: (dest, l, say) => {
+          const reports = reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people);
+          const planned = reports.map((r, i) => withPlanLine(r, planLine(which[i], standing, l, sayIn(files.words, l))));
+          return saveReports(dest, planned, lookFor(ext, look), figuresBefore(items, which[0].id, l), say);
+        },
       });
       if (written) setNotice({ lines: [], files: written });
     } catch (e) {

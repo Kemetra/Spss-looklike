@@ -11,6 +11,8 @@ import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { changeInWords } from "./chapterReport";
 import { peopleOf } from "./findings";
 import { PERSON_TABLES } from "./furtherReport";
+import { packedAssistant, type PackedAssistant } from "./evidenceAssistant";
+import { insteadOf, packedMethods, type PackedMethods } from "./evidenceMethods";
 import { packPage } from "./evidencePackPage";
 import { packedPlans, packedStanding, type PackPlans, type PackedPlan, type PackedStanding } from "./evidencePlans";
 import { reportsOf } from "./outputExport";
@@ -49,6 +51,8 @@ export interface PackedResult {
   seeds: string[];
   /** Null when the study has no plan that could say something about it. */
   plan: PackedStanding | null;
+  /** The methods that the written research plan names for its hypothesis, where this is another one. */
+  instead: string[];
   /** The version of the codebook behind it. Without a script it is the one that was saved with the result, if any. */
   codebook: string | null;
   /** The version that was saved with the result; null in work from before there were any. */
@@ -82,6 +86,9 @@ export interface PackFacts {
   }[];
   changes: PackedChange[];
   codebooks: PackedBook[];
+  /** Null when the study has no hypotheses, so that no written plan could be held against anything. */
+  methods: PackedMethods | null;
+  assistant: PackedAssistant;
   plans: { list: PackedPlan[]; old: boolean; unread: number };
   left: string[];
 }
@@ -295,7 +302,7 @@ function codebooksOf(results: (PackedResult & { book: Codebook | null })[], { an
   return { books, files };
 }
 
-function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: PackedResult, { answers, locale }: PackAsk, { clear }: Known, books: PackedBook[]): string {
+function settingsFile({ item, code, seeds, plan, instead, codebook, codebookThen }: PackedResult, { answers, locale }: PackAsk, { clear }: Known, books: PackedBook[]): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
   const keys = made && keysOf(made.request, made.work.preparation ?? NO_PREPARATION);
@@ -314,6 +321,7 @@ function settingsFile({ item, code, seeds, plan, codebook, codebookThen }: Packe
     collected: collectedIn(item),
     codebook: { version: codebook, file: books.find((b) => b.version === codebook)?.file ?? null, when_calculated: codebookThen },
     ...(plan ? { plan: { state: plan.code, number: plan.plan, differences: plan.differences } } : {}),
+    ...(instead.length > 0 ? { research_plan_names: instead } : {}),
     data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
     code: ran ? { file: "code.R", numbers: ran.numbers, same: ran.same, checked_with_r: ran.result.rVersion, only_r: ran.readable, seeds, data_sha256: ran.pack?.dataSha256 ?? null } : { file: null, why: "why" in code ? t.why[code.why] : null },
@@ -401,14 +409,17 @@ export function packFiles(ask: PackAsk): PackFile[] {
 
   const clear = answers ? null : known.clear;
   const folder = (i: number) => String(i + 1).padStart(2, "0");
+  const folderOf = (item: AnalysisItem) => folder(analyses.indexOf(item));
+  const named = ask.chapter?.named ?? [];
+  const tested = new Set(ask.chapter?.hypotheses.flatMap((h) => h.results.map((r) => r.itemId)));
   const results = analyses.map((item, i): PackedResult & { book: Codebook | null } => {
     const report = answers ? reports[i] : without(reports[i], own[i].words);
     const code = codes.get(item.id) ?? { why: "failed" };
     const book = bookOf(item, code);
     const codebookThen = item.made?.work.codebook ?? null;
-    return { book, codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
+    return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
-  const locked = ask.plans ? packedPlans(ask.plans, analyses, (item) => folder(analyses.indexOf(item)), clear, locale) : { packed: [], files: [], unread: 0 };
+  const locked = ask.plans ? packedPlans(ask.plans, analyses, folderOf, clear, locale) : { packed: [], files: [], unread: 0 };
   const { books, files: bookFiles } = codebooksOf(results, ask, known);
   const facts: PackFacts = {
     answers,
@@ -416,12 +427,14 @@ export function packFiles(ask: PackAsk): PackFile[] {
     hypotheses: hypothesesOf(ask, results, own.flatMap((o) => o.words)),
     changes: changesOf(ask, known),
     codebooks: books,
+    methods: ask.chapter && ask.chapter.hypotheses.length > 0 ? packedMethods(named, analyses, folderOf, locale) : null,
+    assistant: packedAssistant(ask.plans?.plans ?? [], analyses, folderOf, locale),
     plans: { list: locked.packed, old: ask.plans?.old ?? false, unread: locked.unread },
     left: leftOut(ask, single, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
   };
   return [
     { name: "README.html", text: packPage(facts, locale) },
-    { name: "study.json", text: json({ format: "thesis-studio-evidence", v: 1, language: locale, answers, hypotheses: facts.hypotheses, plans: facts.plans.list, changes: facts.changes, codebooks: facts.codebooks, left_out: facts.left }).replace(SIGNS, "") },
+    { name: "study.json", text: json({ format: "thesis-studio-evidence", v: 1, language: locale, answers, hypotheses: facts.hypotheses, plans: facts.plans.list, changes: facts.changes, codebooks: facts.codebooks, research_plan_methods: facts.methods, assistant: facts.assistant, left_out: facts.left }).replace(SIGNS, "") },
     {
       name: "results.csv",
       text: csv([

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../look";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
+import { planLine } from "./chapterPlan";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem } from "./outputs";
 import { standingOf, type PlanRecord } from "./planRecord";
@@ -115,5 +116,43 @@ describe("the plan in the results chapter", () => {
     expect(texts.match(/This analysis is not in the plan of 27 December 2026\./g)).toHaveLength(1);
     expect(texts).toContain("This analysis was run before the plan of 27 December 2026 was approved.");
     expect(texts).not.toContain("exploratory");
+  });
+});
+
+describe("the plan in a file of single results", () => {
+  const line = (item: AnalysisItem, plans: PlanRecord[], locale: "en" | "ar" = "en", old = false) => planLine(item, (i) => standingOf(i, plans, old), locale);
+
+  it("is one line for each state, in both languages, in the words of a thesis", async () => {
+    const plan = await locked([GROUPS, LINE]);
+    const states: [AnalysisItem, PlanRecord[], string, string, boolean?][] = [
+      [ran(GROUPS, AFTER), [plan], "approved in a plan on 27 December 2026, before any test", "اعتُمد هذا التحليل في خطة بتاريخ 27 ديسمبر 2026"],
+      [ran({ ...LINE, robust: true }, AFTER), [plan], "differs from the plan of 27 December 2026. Robust standard errors (HC3): no in the plan, yes here.", "يختلف هذا التحليل عن الخطة"],
+      [ran(RELATED, AFTER), [plan], "was not in the plan of 27 December 2026, so its result is exploratory", "نتيجته استكشافية"],
+      [ran(GROUPS, BEFORE), [plan], "was run before the plan of 27 December 2026", "قبل اعتماد خطة التحليلات"],
+      [ran(GROUPS, AFTER), [await locked([GROUPS], { seen: 2 })], "after other tests of the same data", "بعد اختبارات أخرى"],
+      [ran(GROUPS, AFTER), [], "kept only as a note", "ملاحظة فقط", true],
+      // A plan without hypotheses is all there is to compare with.
+      [ran(RELATED, AFTER), [await locked([GROUPS], { hypotheses: [] })], "is in no plan that was approved in the app", "ليس في أي خطة اعتُمدت"],
+    ];
+    for (const [item, plans, en, ar, old] of states) {
+      const texts = [line(item, plans, "en", old), line(item, plans, "ar", old)];
+      expect(texts[0]).toContain(en);
+      expect(texts[1]).toContain(ar);
+      for (const text of texts) expect(text).not.toMatch(TO_THE_PERSON);
+    }
+  });
+
+  it("names a change of the data, which the chapter tells elsewhere, and when it was approved", async () => {
+    const [plan, fewer] = [await locked([GROUPS]), work({}, { excluded: [{ type: "rows", rows: [4] }] })];
+    const item = once(ran(GROUPS, AFTER), ran(GROUPS, LATER, fewer));
+    expect(line(item, [plan])).toContain("This analysis differs from the plan of 27 December 2026. ");
+    const later = await changed([GROUPS], "2026-12-28T11:00:00.000Z", fewer);
+    const again = once(ran(GROUPS, AFTER), ran(GROUPS, "2026-12-28T12:00:00Z", fewer));
+    expect(line(again, [plan, later])).toContain("The change was approved on 28 December 2026.");
+  });
+
+  it("is nothing without a plan, and beside what tests nothing", async () => {
+    expect(line(ran(GROUPS, AFTER), [])).toBe("");
+    expect(line(ran(request("descriptives", { variables: ["V1"] }), AFTER), [await locked([GROUPS])])).toBe("");
   });
 });

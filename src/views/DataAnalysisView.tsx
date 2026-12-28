@@ -17,7 +17,7 @@ import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
-import { asHandedIn, withoutPeople } from "./publication";
+import { asHandedIn, withPlanLine, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -57,6 +57,8 @@ import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
 import { isLinked } from "./chapter";
+import { planLine } from "./chapterPlan";
+import { usePlansNow } from "./plansNow";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
@@ -281,6 +283,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
+  const { standing } = usePlansNow();
   const report = useReport(result);
   const files = useThesisFiles();
 
@@ -392,7 +395,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ext: "docx",
         write: (dest, l, say) => {
           const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
-          return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
+          const whole = aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown;
+          return saveReports(dest, [made ? withPlanLine(whole, planLine(made, standing, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
         },
       });
       if (written) setSaved(written);
@@ -901,6 +905,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   ) : null
                 }
                 draft={aiDraft}
+                item={made || undefined}
                 onSaved={() => setSaved(true)}
               />
             )}
