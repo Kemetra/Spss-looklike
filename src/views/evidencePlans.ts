@@ -100,11 +100,12 @@ export function packedPlans({ plans, same, standing }: PackPlans, analyses: Anal
 }
 
 /** `clear`: null when the pack holds the answers anyway. */
-export function packedStanding({ plans, standing }: PackPlans, item: AnalysisItem, clear: ReadonlySet<string> | null, hidden: string, locale: Locale): PackedStanding | null {
+export function packedStanding({ plans, same, standing }: PackPlans, item: AnalysisItem, clear: ReadonlySet<string> | null, hidden: string, locale: Locale): PackedStanding | null {
   const is = standing(item);
   if (!is) return null;
   const open = (d: Difference): Difference => (d.what === "group" && clear && !clear.has(d.name) ? { ...d, text: hidden } : d);
   const said = (d: Difference) => (d.what === "setting" && clear && ["rating.accepted", "more.accepted"].includes(d.setting) ? sayDifference({ ...d, planned: null, done: null }, locale) : sayDifference(open(d), locale));
-  const place = is.plan ? plans.filter((x) => readPlan(x)).indexOf(is.plan) : -1;
+  // Beside "changed outside the app", the number of a plan that is as it was locked would say that of the wrong one.
+  const place = is.plan && !(is.state === "broken" && same.has(is.plan.id)) ? plans.filter((x) => readPlan(x)).indexOf(is.plan) : -1;
   return { state: evidencePackText[locale].page.planState[is.state], code: is.state, plan: place < 0 ? null : place + 1, differences: is.differences.map(said) };
 }

@@ -315,6 +315,27 @@ describe("what has no place beside a plan", () => {
     }
   });
 
+  it("calls nothing planned under a question when the plan of the hypotheses was changed", async () => {
+    const question = await locked([GROUPS], { at: "2026-12-27T08:00:00.000Z", from: "request", hypotheses: [] });
+    const [study, item] = [await locked([LINE]), ran(GROUPS, AFTER)];
+    const under = (plans: PlanRecord[], broken: string[]) => resultsOf(question, [item], (i) => standingOf(i, plans, false, new Set(broken)))[0];
+    expect(under([question, study], [])).toMatchObject([{ state: null }]);
+    expect(under([question], [])).toMatchObject([{ state: "planned" }]);
+    for (const text of ["{", study.text, JSON.stringify({ ...readPlan(study)!, hypotheses: [] }), study.text.replace('"from":"map"', '"from":"change"')])
+      expect(under([question, { ...study, text }], [study.id]), text).toEqual([{ item, state: null, differences: [] }]);
+  });
+
+  it("keeps a result under the plan that is as it was locked when another one was changed", async () => {
+    const [kept, changedOne] = [await locked([GROUPS, LINE]), await locked([request("correlation", { variables: ["V3", "V4"] })], { at: "2026-12-27T10:00:00.500Z" })];
+    const item = ran({ ...GROUPS, robust: true }, AFTER);
+    const plans = [kept, { ...changedOne, text: `${changedOne.text} ` }];
+    const standing = (i: OutputItem) => standingOf(i, plans, false, new Set([changedOne.id]));
+    expect(standing(item)).toMatchObject({ state: "broken", plan: { id: kept.id }, place: 0, differences: [] });
+    // Otherwise the page would say that a planned analysis was never done.
+    expect(resultsOf(kept, [item], standing)).toEqual([[{ item, state: null, differences: [] }], []]);
+    expect(resultsOf(kept, [item], (i) => standingOf(i, plans, false))[0]).toMatchObject([{ state: "changed" }]);
+  });
+
   it("is said to be unknown where an older version kept the plan as a note", async () => {
     const note: TextItem = { id: "n", kind: "text", title: "خطة التحليل", text: "x", addedAt: BEFORE };
     expect(hasOldPlan([], [note], null)).toBe(true);

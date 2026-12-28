@@ -15,7 +15,7 @@ const chapterOf = (items: AnalysisItem[], patch: Partial<Chapter["hypotheses"][n
 const said = (items: AnalysisItem[], plans: PlanRecord[], locale: "en" | "ar" = "en", chapter = chapterOf(items), old = false, broken: string[] = []) =>
   buildChapter(chapter, items, DEFAULT_LOOK, locale, { standing: (item) => standingOf(item, plans, old, new Set(broken)), called: (name) => name })
     .blocks!.flatMap((b) => (b.type === "text" ? [b.text.replace(/\u00a0/g, " ")] : []))
-    .filter((text) => /\bplan\b|exploratory|approved on|خط[ةت]|استكشافي|اعتُمد/.test(text));
+    .filter((text) => /\bplan\b|exploratory|approved on|خط[ةتط]|استكشافي|اعتُمد/.test(text));
 
 const RELATED = request("correlation", { variables: ["V3", "V4"] });
 
@@ -120,7 +120,7 @@ describe("the plan in the results chapter", () => {
 });
 
 describe("a plan that was changed outside the app, in the results chapter", () => {
-  const PROVES = { en: "A plan that this analysis is compared with was changed outside the app after it was locked, so the comparison proves nothing about this result.", ar: "تغيّرت خطة يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت المقارنة شيئًا عن هذه النتيجة." };
+  const PROVES = { en: "A plan of this study was changed outside the app after it was locked, so a comparison with the plans proves nothing about this result.", ar: "تغيّرت إحدى خطط هذه الدراسة من خارج البرنامج بعد إقفالها، فلا تثبت المقارنة بالخطط شيئًا عن هذه النتيجة." };
 
   it("is never said to have fixed the analyses, whatever it says of a result", async () => {
     const plan = await locked([GROUPS, LINE]);
@@ -181,13 +181,13 @@ describe("the plan in a file of single results", () => {
     const again = once(ran(GROUPS, AFTER), ran(GROUPS, "2026-12-28T12:00:00Z", fewer));
     expect(line(again, [plan, later])).toContain("The change was approved on 28 December 2026.");
     // A change that was altered outside the app vouches for nothing. That nobody approved the difference cannot be said either.
-    expect(line(again, [plan, later], "en", false, [later.id])).toBe("A plan that this analysis is compared with was changed outside the app after it was locked, so the comparison proves nothing about this result.");
+    expect(line(again, [plan, later], "en", false, [later.id])).toBe("A plan of this study was changed outside the app after it was locked, so a comparison with the plans proves nothing about this result.");
   });
 
   it("claims nothing from a plan that was changed outside the app", async () => {
     const plan = await locked([GROUPS]);
     for (const asked of [GROUPS, RELATED]) {
-      expect(line(ran(asked, AFTER), [plan], "en", false, [plan.id])).toBe("A plan that this analysis is compared with was changed outside the app after it was locked, so the comparison proves nothing about this result.");
+      expect(line(ran(asked, AFTER), [plan], "en", false, [plan.id])).toBe("A plan of this study was changed outside the app after it was locked, so a comparison with the plans proves nothing about this result.");
       expect(line(ran(asked, AFTER), [plan], "ar", false, [plan.id])).toContain("من خارج البرنامج بعد إقفالها");
       expect(line(ran(asked, AFTER), [plan], "en", false, ["another"])).not.toContain("outside the app");
     }

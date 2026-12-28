@@ -92,7 +92,7 @@ const en = {
     exploratory: "This analysis is in no plan that was approved in the app.",
     before: "This analysis was run before the plan was approved.",
     unknown: "The plan of this study was kept only as a note, so it is not known when it was approved, or whether it has this analysis.",
-    broken: "A plan that this analysis is compared with was changed outside the app after it was locked, so the comparison proves nothing about this result.",
+    broken: "A plan of this study was changed outside the app after it was locked, so a comparison with the plans proves nothing about this result.",
   },
   and: "; ",
 };
@@ -170,7 +170,7 @@ const ar: typeof en = {
     exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
     before: "أُجري هذا التحليل قبل اعتماد الخطة.",
     unknown: "حُفظت خطة هذه الدراسة ملاحظة فقط، فلا يُعرف متى اعتُمدت، ولا هل فيها هذا التحليل.",
-    broken: "تغيّرت خطة يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت المقارنة شيئًا عن هذه النتيجة.",
+    broken: "تغيّرت إحدى خطط هذه الدراسة من خارج البرنامج بعد إقفالها، فلا تثبت المقارنة بالخطط شيئًا عن هذه النتيجة.",
   },
   and: "؛ ",
 };

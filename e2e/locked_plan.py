@@ -244,10 +244,10 @@ def main():
             assert set(changed) == {None, "الخطة تغيّرت من خارج البرنامج"} and [m is None for m in changed] == [m is None for m in said], changed
             shell.thesis(other.page, "فصل النتائج")
             paper = other.page.locator(".cw-paper")
-            expect(paper).to_contain_text("تغيّرت خطة يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها")
+            expect(paper).to_contain_text("تغيّرت إحدى خطط هذه الدراسة من خارج البرنامج بعد إقفالها")
             expect(paper).not_to_contain_text("حُددت التحليلات في خطة بتاريخ")
             fits(other.page, "changed")
-            paper.get_by_text("تغيّرت خطة يُقارن بها هذا التحليل").first.scroll_into_view_if_needed()
+            paper.get_by_text("تغيّرت إحدى خطط هذه الدراسة").first.scroll_into_view_if_needed()
             other.page.screenshot(path=SHOTS / "locked-changed-chapter.png")
             other.close()
 

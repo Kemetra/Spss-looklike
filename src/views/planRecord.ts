@@ -303,7 +303,7 @@ export function standingOf(item: OutputItem, plans: PlanRecord[], old: boolean, 
   const kept = compared(item, intact, old);
   if (kept?.study && (kept.state === "planned" || kept.state === "late")) return kept;
   if (item.kind !== "analysis" || !isTest(item.result) || !item.made) return null;
-  const own = all?.plan && broken.has(all.plan.id) ? { plan: all.plan, place: all.place } : {};
+  const own = all?.plan ? { plan: all.plan, place: all.place } : {};
   return { state: "broken", ...own, differences: [], ...(all?.study && { study: all.study }) };
 }
 
@@ -376,7 +376,7 @@ export function namesIn(plan: LockedPlan, request: Asked): Record<"outcome" | "g
   };
 }
 
-/** A result of a planned analysis; without a state for one that is not held against the plan, or whose plan proves nothing. */
+/** A result of a planned analysis; without a state for one that is not held against the plan, or where a changed plan leaves that open. */
 export interface PlannedResult {
   item: AnalysisItem;
   state: "planned" | "late" | "changed" | null;
@@ -399,9 +399,10 @@ export function resultsOf(record: PlanRecord, items: OutputItem[], standing: (it
       for (const { place } of exact.length > 0 ? exact : found.slice(0, 1)) all[place].push({ item, state: null, differences: [] });
       continue;
     }
-    for (const { place, again } of exact) all[place].push({ item, state: isBroken || again || (isQuestion(plan) && standing(item)?.study) ? null : plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
-    const is = exact.length > 0 ? null : standing(item);
-    if (is?.plan === record && is.place !== undefined) all[is.place].push({ item, state: isBroken ? null : "changed", differences: is.differences });
+    const is = standing(item);
+    const isOpen = isBroken || is?.state === "broken";
+    for (const { place, again } of exact) all[place].push({ item, state: isOpen || again || (isQuestion(plan) && is?.study) ? null : plan.seen > 0 || firstRun(item) < at ? "late" : "planned", differences: [] });
+    if (exact.length === 0 && is?.plan === record && is.place !== undefined) all[is.place].push({ item, state: isOpen ? null : "changed", differences: is.differences });
   }
   return all;
 }
