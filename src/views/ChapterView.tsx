@@ -4,7 +4,7 @@ import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
 import { Mixed } from "../components/Mixed";
-import { OldMark } from "../components/OldNumbers";
+import { OldMark, useStale } from "../components/OldNumbers";
 import { PageHeader } from "../components/PageHeader";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
@@ -19,10 +19,9 @@ import { chapterReport, useChapterFile } from "./chapterFile";
 import { usePlansNow } from "./plansNow";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { ChapterPaper } from "./ChapterPaper";
-import { useDataToday } from "./filesNow";
 import { HypothesisEditor } from "./HypothesisEditor";
 import { titleOf } from "./outputExport";
-import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
 import { useItemsShown } from "./thesisFiles";
@@ -143,10 +142,10 @@ export const ChapterView: React.FC<{
 
   const tested = entries.filter((e) => e.linked.length > 0).length;
   const { open: entry } = outputs.shelf;
-  const today = useDataToday();
   const found = useMemo(() => (data && tested > 0 ? describingLeft(chapter, items, data, entry) : null), [chapter, items, data, entry, tested]);
   const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
-  const old = entries.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
+  const stale = useStale(items, data);
+  const old = entries.some((e) => e.linked.some((l) => stale.has(l.item.id)));
   const needs = countNeeds(found ?? [], yours);
 
   const markOf = (e: ChapterEntry) => {

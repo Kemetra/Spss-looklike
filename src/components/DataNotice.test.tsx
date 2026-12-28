@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
@@ -10,7 +10,7 @@ import type { AnalysisItem } from "../views/outputs";
 import type { Touched } from "../views/touched";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import { DataNotice } from "./DataNotice";
-import { OldMark, OldNumbers } from "./OldNumbers";
+import { OldMark, OldNumbers, useStale } from "./OldNumbers";
 import { Reaches } from "./Reaches";
 
 afterEach(cleanup);
@@ -148,4 +148,18 @@ it("marks a result that older rules calculated, and offers to calculate it again
   expect(buttons()).toEqual([]);
   rerender(within([by("sem", 5), by("regression", 5)].map((i, k) => <OldMark key={k} item={i} />), null, now));
   expect(screen.getAllByRole("img")).toHaveLength(1);
+});
+
+it("calls the same results old for the checks of a thesis as the list of results does", () => {
+  const now = { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] };
+  const by = (id: string, engine: number) => ({ ...item(id, "a", now), result: { ...item(id, "a").result, analysis: "sem", engine } }) as AnalysisItem;
+  const staleOf = (items: AnalysisItem[], old: AnalysisItem[] = [], data: DatasetSummary | null = null) =>
+    [...renderHook(() => useStale(items, data), { wrapper: ({ children }) => within(children, null, () => work("a", now), old) }).result.current];
+  const fresh = item("fresh", "a", now);
+  expect(staleOf([fresh, by("today", ENGINE)])).toEqual([]);
+  // Something was decided in another way, older rules calculated it, or its file changed.
+  expect(staleOf([fresh, item("decided", "a"), by("rules", 5)])).toEqual(["decided", "rules"]);
+  expect(staleOf([fresh], [fresh])).toEqual(["fresh"]);
+  // A result that does not know what it was made of goes by the open file.
+  expect(staleOf([{ ...fresh, made: null }], [], open("b").data)).toEqual(["fresh"]);
 });

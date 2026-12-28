@@ -53,13 +53,14 @@ const relate = () =>
     tables: [table("correlation_pairs", ["r", "p", "n"], [["V1|V2", ["الرضا", "السهولة"], [0.4532, 0.0000012, 120]], ["V1|V3", ["الرضا", "التفاعل"], [0.3871, 0.00001, 120]], ["V2|V3", ["السهولة", "التفاعل"], [0.2915, 0.0012, 120]]])],
   });
 
+const NONE: ReadonlySet<string> = new Set();
 const word = (rows: string[][], title = "جدول (1)"): ThesisTable => ({
   index: 0, before: ["كلام سابق", title], after: null,
   rows: rows.map((r) => r.map((text, column) => ({ text, column, span: 1, merged: false }))),
 });
-const check = (t: ThesisTable, items: AnalysisItem[], data: Parameters<typeof checkThesis>[2] = null) => {
+const check = (t: ThesisTable, items: AnalysisItem[], stale = NONE) => {
   const thesis: ThesisFile = { fileName: "رسالة.docx", sha256: "s", tables: [t], paragraphs: [] };
-  return checkThesis(thesis, items, data)[0];
+  return checkThesis(thesis, items, stale)[0];
 };
 const kept = sample as unknown as Record<string, DataAnalysisResult>;
 /** A table as the Word file has it once it is read again. */
@@ -78,7 +79,7 @@ function checkChapter(names: string[], locale: "ar" | "en", thesisWords = NO_WOR
   const chapter = buildChapter({ ...NEW_CHAPTER, before: names.map(newLink) }, itemsIn(items, thesisWords, locale), DEFAULT_LOOK, locale);
   const page = withTerms(blocksOnPaper(chapter, locale), termsFor(thesisWords, locale, thesisWords.names.map((n) => sayIn(thesisWords, locale)(n.name))));
   const tables = page.blocks!.flatMap((b) => (b.type === "table" ? [b] : [])).map(inWord);
-  return { items, tables, checked: checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, null, undefined, thesisWords) };
+  return { items, tables, checked: checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, NONE, thesisWords) };
 }
 /** The states as a small picture of the table. */
 const LETTERS = { match: "=", differs: "x", old: "o", unknown: "?" };
@@ -218,8 +219,9 @@ describe("results that were run again", () => {
     expect(picture(t)[1]).toBe(". o =");
     expect(t.rows[1][1].numbers[0].saved[0]).toBeCloseTo(3.5124);
   });
-  it("calls it old when the open data has changed and the analysis was not run again", () => {
-    const t = check(thesis, [describeAll()], { fileName: "f.csv", sheet: null, sha256: "two" });
+  it("calls it old when something under the result has changed and the analysis was not run again", () => {
+    const one = describeAll();
+    const t = check(thesis, [one], new Set([one.id]));
     expect(t.counts).toEqual({ match: 0, differs: 0, old: 4, unknown: 0 });
     expect(t.rows[1][1].numbers[0].saved).toEqual([]);
   });
@@ -264,7 +266,7 @@ describe("the tables that the app itself writes", () => {
     const results = sample as unknown as Record<string, DataAnalysisResult>;
     const items = ["descriptives", "shape", "three_levels", "correlation", "regression", "welch", "reliability"].map((name) => ({ ...saved({}), id: name, result: results[name] }));
     const tables = items.flatMap((i) => buildReport(i.result, locale).tables).map((t, index) => inWord({ ...t, title: `${locale === "ar" ? "جدول" : "Table"} (${index + 1}): ${t.title}` }, index));
-    const checked = checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, null);
+    const checked = checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, NONE);
     const count = (state: "match" | "differs" | "unknown") => checked.reduce((n, t) => n + t.counts[state], 0);
     expect(checked.filter((t) => t.counts.differs > 0).map((t) => t.title)).toEqual([]);
     expect(count("match")).toBeGreaterThan(300);
@@ -342,7 +344,7 @@ it("stays quick with a long thesis and many results", () => {
   const rows = Array.from({ length: 25 }, (_, i) => [`فقرة رقم ${i} من الاستبيان الخيالي`, String(1 + (i % 4) + 0.37), "0.81"]);
   const thesis = { fileName: "x.docx", sha256: "s", paragraphs: [], tables: Array.from({ length: 80 }, () => word([["الفقرة", "المتوسط", "الانحراف المعياري"], ...rows])) };
   const before = performance.now();
-  checkThesis(thesis, items, null);
+  checkThesis(thesis, items, NONE);
   expect(performance.now() - before).toBeLessThan(4000);
 });
 

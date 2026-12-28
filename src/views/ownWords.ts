@@ -1,0 +1,87 @@
+import type { AnalysisReport, DataAnalysisResult, ReportTable, ResultLabel } from "../types/dataAnalysis";
+import { PERSON_TABLES } from "./furtherReport";
+import type { AnalysisItem } from "./outputs";
+import { numberOf } from "./repeat";
+
+/** What single people said, inside results: which tables and texts hold it, and the same result without them. */
+
+const labelsOf = (result: DataAnalysisResult): ResultLabel[] =>
+  [...result.tables, ...(result.printout ?? [])].flatMap((t) => [...(t.subject ? [t.subject] : []), ...t.columns, ...t.rows.map((r) => r.label)]);
+
+/** The answers that stand in a result as names of rows or columns, such as "V3=2", by the number of their column. */
+function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>();
+  for (const { key, names } of labelsOf(result)) {
+    const [, column] = /^([VCRU]\d+(?:x\d+)?[abdg]?)=/.exec(key) ?? [];
+    const n = column && numberOf(column);
+    if (n && names[0]) found.set(n, (found.get(n) ?? new Set()).add(names[0]));
+  }
+  return found;
+}
+
+/** Tables where a row tells what one row of the file holds: a person, a period, or a point of a drawing that stands where one person is. The core has the same list for the scripts. */
+export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve", "group_dots"];
+export const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
+
+/** More different answers than a person would choose from. */
+const MOST_ANSWERS = 15;
+
+/** The columns whose answers may be shown, and those that hold words that people wrote themselves, by name. */
+export interface Known {
+  clear: ReadonlySet<string>;
+  written: ReadonlySet<string>;
+}
+
+/** So many different answers, or nearly one for each person, are words of single people. */
+export const isMany = (answers: number, people: number) => answers > MOST_ANSWERS || answers * 2 > people;
+
+/** The words of single people in a result, and the columns that they come from: by number, and by name where it is known. */
+export function wordsOf({ result, made }: Pick<AnalysisItem, "result" | "made">, { clear, written }: Known): { numbers: string[]; columns: string[]; words: string[] } {
+  const numbers: string[] = [];
+  const columns: string[] = [];
+  const words: string[] = [];
+  for (const [n, answers] of answersIn(result)) {
+    const name = made?.work.columns[Number(n) - 1] ?? result.tables.find((t) => t.subject && numberOf(t.subject.key) === n)?.subject?.names[0] ?? "";
+    const own = written.has(name) || (!clear.has(name) && isMany(answers.size, result.rowsUsed));
+    if (!own) continue;
+    numbers.push(n);
+    if (name) columns.push(name);
+    words.push(...answers);
+  }
+  return { numbers, columns, words };
+}
+
+/** Without the tables that tell what single rows of the file hold, and without the tables, the cautions and the drawings that repeat one of `words`. */
+export function without(report: AnalysisReport, words: string[]): AnalysisReport {
+  const tells = (text: string) => words.some((w) => (w.length > 2 ? text.includes(w) : text === w));
+  const keep = (tables: ReportTable[]) => tables.filter((t) => !tellsOne(t) && ![t.title, ...t.headers, ...t.rows.flat()].some(tells));
+  return {
+    ...report,
+    title: tells(report.title) ? report.title.split(": ")[0] : report.title,
+    tables: keep(report.tables),
+    ...(report.more ? { more: { ...report.more, tables: keep(report.more.tables) } } : {}),
+    ...(report.printout ? { printout: { ...report.printout, tables: keep(report.printout.tables) } } : {}),
+    cautions: report.cautions?.filter((c) => !tells(c)),
+  };
+}
+
+/**
+ * A result for the optional assistant: without what single people said, in tables and in sentences. An answer that is a number is found by
+ * its place in a table, because the same digits stand in many others. `hidden`: whether something was taken out.
+ */
+export function withoutPeople(report: AnalysisReport, { result, made }: Pick<AnalysisItem, "result" | "made">): { report: AnalysisReport; hidden: boolean } {
+  const preparation = made?.work.preparation;
+  const known = (keys: string[]) => keys.map((key) => made?.work.columns[Number(numberOf(key)) - 1] ?? "");
+  // Whoever gave the answers of a column numbers or an order has said that they are choices.
+  const clear = new Set([...(preparation?.codings ?? []).flatMap((c) => known(c.columns)), ...known((preparation?.orders ?? []).map((o) => o.column))]);
+  const { numbers, words } = wordsOf({ result, made }, { clear, written: new Set() });
+  const isOwn = (key: string) => {
+    const [, column] = /^([VCRU][^=]*)=/.exec(key) ?? [];
+    return column !== undefined && numbers.includes(numberOf(column) ?? "");
+  };
+  const kept = without({ ...report, tables: report.tables.filter((t) => ![...(t.of?.rows ?? []), ...(t.of?.columns ?? [])].some(isOwn)) }, words.filter((w) => /\p{L}/u.test(w)));
+  const said = words.filter((w) => /\p{L}/u.test(w) && w.length > 2);
+  const plain = (texts: string[]) => texts.filter((text) => !said.some((w) => text.includes(w)));
+  const [paragraphs, footnotes] = [plain(report.paragraphs), plain(report.footnotes)];
+  return { report: { ...kept, paragraphs, footnotes }, hidden: words.length > 0 };
+}

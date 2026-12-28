@@ -9,9 +9,8 @@ import { directionOn } from "../i18n/direction";
 import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
-import { useDataToday } from "./filesNow";
 import type { Chapter } from "./chapter";
-import { isItemOutOfDate, type OutputItem } from "./outputs";
+import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
 import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
 import { changesOf, mentionsOf } from "./thesisUpdate";
@@ -21,6 +20,7 @@ import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
 import { SavedFiles, fileNameOf } from "../components/SavedFiles";
+import { useStale } from "../components/OldNumbers";
 import { useThesisNames } from "./thesisFiles";
 import { isolated } from "../i18n/direction";
 
@@ -84,14 +84,10 @@ export const ThesisView: React.FC<{
   const { locale, dir } = useI18n();
   const t = thesisText[locale];
   const { thesis, lines, path, busy, error, read, picked, pick, copy, writeCopy } = session;
-  const { files } = useDataToday();
+  const stale = useStale(items, data);
   const { words } = useThesisNames();
-  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data, files, words) : []), [thesis, items, data, files, words]);
-  const wording = useMemo(() => {
-    if (!lines) return null;
-    const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
-    return checkWording(lines, chapter, items, stale, locale);
-  }, [lines, chapter, items, data, files, locale]);
+  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, stale, words) : []), [thesis, items, stale, words]);
+  const wording = useMemo(() => (lines ? checkWording(lines, chapter, items, stale, locale) : null), [lines, chapter, items, stale, locale]);
   const changes = useMemo(() => (thesis ? changesOf(thesis, tables) : new Map<string, never>()), [thesis, tables]);
   // A tick belongs to one new number. When the result changes again, the number is no longer ticked.
   const chosen = useMemo(() => [...changes.values()].filter((c) => picked.has(c.id)), [changes, picked]);

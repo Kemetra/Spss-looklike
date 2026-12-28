@@ -7,7 +7,8 @@ import type { DataAnalysisResult, JoinedPick, RCode, ResultTable } from "../type
 import { NO_CHOICES, type Made } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
-import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { ROW_TABLES } from "./ownWords";
 import { firstPick, resultOf, sourceOf } from "./joinedFit";
 import { sourcesOfTable } from "./joinedReport";
 import { offered, tablesShared } from "./joinedTable";

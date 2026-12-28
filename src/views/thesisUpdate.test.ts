@@ -5,6 +5,8 @@ import { checkThesis } from "./thesisCheck";
 import { readNumbers } from "./thesisNumbers";
 import { changesOf, mentionsOf, rewrite } from "./thesisUpdate";
 
+const NONE: ReadonlySet<string> = new Set();
+
 // Every name and number here is invented.
 type Row = [key: string, names: string[], cells: (number | null)[]];
 const table = (id: string, columns: string[], rows: Row[]): ResultTable => ({
@@ -26,7 +28,7 @@ const thesis = (cells: string[][], paragraphs: string[] = []): ThesisFile => ({
 });
 /** The table as it would stand in the copy, and "-" for a number that needs a hand. */
 const updated = (file: ThesisFile, items: AnalysisItem[]) => {
-  const checked = checkThesis(file, items, null);
+  const checked = checkThesis(file, items, NONE);
   const all = [...changesOf(file, checked).values()].map((c) => c.edit);
   return file.tables[0].rows.map((row, r) =>
     row.map(({ text }, c) => {
@@ -100,13 +102,13 @@ describe("the living thesis", () => {
   it("knows an old number from the result that was replaced, and leaves what stayed the same", () => {
     const file = thesis(page);
     const items = [entry("a", [means(0), means(0.4, newer)])];
-    expect(checkThesis(file, items, null)[0].counts).toEqual({ match: 3, differs: 0, old: 3, unknown: 0 });
+    expect(checkThesis(file, items, NONE)[0].counts).toEqual({ match: 3, differs: 0, old: 3, unknown: 0 });
     expect(updated(file, items)).toEqual([page[0], ["الرضا", "124", "3.81", "0.78"], page[2]]);
-    const [first] = changesOf(file, checkThesis(file, items, null)).values();
+    const [first] = changesOf(file, checkThesis(file, items, NONE)).values();
     // The place counts the tables of the file, not those that are shown.
     expect(first).toMatchObject({ sure: true, edit: { place: { kind: "cell", table: 3, row: 1, cell: 1 }, start: 0, end: 3, old: "120", new: "124" } });
     // The copy agrees with the results of today.
-    expect(checkThesis(thesis(updated(file, items)), items, null)[0].counts).toEqual({ match: 6, differs: 0, old: 0, unknown: 0 });
+    expect(checkThesis(thesis(updated(file, items)), items, NONE)[0].counts).toEqual({ match: 6, differs: 0, old: 0, unknown: 0 });
   });
   it("goes to today's result from any version in between, also when a column was renamed", () => {
     const items = [entry("a", [means(0), means(0.2, newer), means(0.4, { ...newer, fileSha256: "three" })])];
@@ -117,13 +119,13 @@ describe("the living thesis", () => {
   it("says that a number is old when its place is gone, and offers no value", () => {
     const now = means(0.4, newer);
     now.tables[0].rows.shift();
-    const t = checkThesis(thesis(page), [entry("a", [means(0), now])], null)[0];
+    const t = checkThesis(thesis(page), [entry("a", [means(0), now])], NONE)[0];
     expect(t.rows[1].slice(1).flatMap((c) => c.numbers)).toMatchObject([{ state: "old", saved: [], change: null }, { state: "old", change: null }, { state: "old", change: null }]);
     expect(t.rows[2].slice(1).flatMap((c) => c.numbers.map((n) => n.state))).toEqual(["match", "match", "match"]);
   });
   it("offers the saved number for one that only differs, and is less sure of it", () => {
     const file = thesis([page[0], ["الرضا", "120", "3.41", "0.75"], page[2]]);
-    const changes = [...changesOf(file, checkThesis(file, [entry("a", [means(0)])], null)).values()];
+    const changes = [...changesOf(file, checkThesis(file, [entry("a", [means(0)])], NONE)).values()];
     expect(changes).toMatchObject([{ sure: false, edit: { old: "0.75", new: "0.72" } }]);
   });
 
@@ -179,7 +181,7 @@ describe("the living thesis", () => {
       result({ analysis: "regression", outcome: "الرضا", tables: [table("coefficients", ["b", "se"], [["V2", ["السهولة"], [0.5123, se]]])], ...patch });
     const file = thesis([["المتغير", "B", "الخطأ المعياري"], ["السهولة", "0.512", "0.041"]]);
     file.tables[0].before = ["جدول (1) العوامل المرتبطة مع الرضا"];
-    const t = checkThesis(file, [entry("a", [model(0.0412, {})]), entry("b", [model(0.0533, { ...newer, robust: true })])], null)[0];
+    const t = checkThesis(file, [entry("a", [model(0.0412, {})]), entry("b", [model(0.0533, { ...newer, robust: true })])], NONE)[0];
     expect(t.counts).toMatchObject({ match: 2, old: 0, differs: 0 });
   });
 
@@ -187,7 +189,7 @@ describe("the living thesis", () => {
     const items = [entry("a", [means(0), means(0.4, newer)])];
     const found = (...paragraphs: string[]) => {
       const file = thesis(page, paragraphs);
-      return mentionsOf(file, [...changesOf(file, checkThesis(file, items, null)).values()]);
+      return mentionsOf(file, [...changesOf(file, checkThesis(file, items, NONE)).values()]);
     };
     it("finds the same old number in its own writing", () => {
       const [one, two, three] = found("بلغ المتوسط ٣٫٤١ وهو مرتفع.", "كان المتوسط (3.41)، ثم 3.41.");
@@ -202,12 +204,12 @@ describe("the living thesis", () => {
       const file = thesis([page[0], ["الرضا", "120", "3.41", "0.72"], ["السهولة", "120", "3.41", "0.66"]], ["بلغ 3.41"]);
       const two = (a: number, b: number, patch = {}) => result({ tables: [table("descriptives", D, [["V1", ["الرضا"], [120, a, 0.72]], ["V2", ["السهولة"], [120, b, 0.66]]])], ...patch });
       const both = [entry("a", [two(3.41, 3.41), two(3.5, 3.6, newer)])];
-      expect(mentionsOf(file, [...changesOf(file, checkThesis(file, both, null)).values()])).toMatchObject([{ edit: null, now: ["3.50", "3.60"] }]);
+      expect(mentionsOf(file, [...changesOf(file, checkThesis(file, both, NONE)).values()])).toMatchObject([{ edit: null, now: ["3.50", "3.60"] }]);
     });
     it("leaves a new sign or a limit to the person", () => {
       const file = compared("2.51");
       file.paragraphs = [{ text: "كانت الدلالة 0.014 وقيمة ت 2.51" }];
-      const changes = changesOf(file, checkThesis(file, [entry("a", [groups(0), groups(0.2, [0, 1], newer)])], null));
+      const changes = changesOf(file, checkThesis(file, [entry("a", [groups(0), groups(0.2, [0, 1], newer)])], NONE));
       expect(mentionsOf(file, [...changes.values()])).toMatchObject([{ old: "0.014", edit: null, now: ["< 0.001"] }, { old: "2.51", edit: { new: "3.51" } }]);
     });
   });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, ChevronDown, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
-import { loadAiSettings, resultForAi } from "../ai";
+import { loadAiSettings } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
@@ -109,6 +109,7 @@ import { sayIn, translated } from "./thesisWords";
 import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
 import { fitOf } from "./studyDesign";
+import { resultForAi } from "./resultsForAi";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
 import { StopCalculation, StoppedNote } from "../components/StopCalculation";
@@ -921,7 +922,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     <AiResult
                       key={`${result.ranAt}:${locale}`}
                       settings={ai}
-                      result={resultForAi(report, result.fileName)}
+                      result={resultForAi(report, { result, made: made?.made ?? null }, locale)}
                       source={asItem}
                       included={aiDraft}
                       onInclude={(text, by) => {
