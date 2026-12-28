@@ -414,7 +414,7 @@ it("brings a removed copy back once, also when going back in time was faster", a
 it("refuses a file whose data wait for an analysis that only a later version knows", async () => {
   readFile.mockResolvedValue({ format: "thesis-studio-output", v: 2, items: [], work, data: { open: null, all: [{ id: "1", name: null, from: null, madeAt: "x", work: { ...work, choices: { ...NO_CHOICES, kind: "later" } } }] } });
   const o = await started();
-  await act(() => o.current.openFrom("/later.tsout"));
+  await act(() => o.current.openFrom("/odd.tsout"));
   expect(o.current.error).toBe("data_error|output_newer|");
 });
 
@@ -869,5 +869,66 @@ describe("a locked plan in the saved work", () => {
     expect(read.items[0]).toMatchObject({ aiDraft: "Words", draftBy: by });
     act(() => o.current.setDraft(null));
     expect(o.current.items[0]).not.toHaveProperty("draftBy", by);
+  });
+});
+
+describe("what the person said stands in the thesis", () => {
+  const [at, next] = ["2026-12-28T10:00:00.000Z", "2026-12-28T11:00:00.000Z"];
+
+  it("goes into the file only once there is an answer, and comes back from it with the points of a later version", async () => {
+    const o = await started();
+    expect(o.current.asFile()).not.toHaveProperty("reported");
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.setReported("when", at));
+    act(() => o.current.setReported("when", null));
+    expect([o.current.unsaved, o.current.reported]).toEqual([true, { ethics: at }]);
+    await act(async () => void (await o.current.saveTo("/thesis.tsout", null, null, "chosen")));
+    const written = writeFile.mock.lastCall![1];
+    expect([o.current.unsaved, written.reported]).toEqual([false, { ethics: at }]);
+
+    readFile.mockResolvedValue({ ...written, reported: { ...written.reported, later_point: at, when: 5 } });
+    const other = await started();
+    await act(async () => void (await other.current.openFrom("/thesis.tsout")));
+    expect(other.current.reported).toEqual({ ethics: at, later_point: at });
+    act(() => other.current.setReported("ethics", null));
+    act(() => other.current.setReported("later_point", null));
+    // An answer in the form of a later version stays, until the person gives one here.
+    expect(other.current.asFile()).toMatchObject({ reported: { when: 5 } });
+    act(() => other.current.setReported("when", next));
+    expect(other.current.asFile().reported).toEqual({ when: next });
+  });
+
+  it("is there again after a restart, and an answer from before the list was read wins", async () => {
+    const o = await started();
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.setReported("when", at));
+    await wait(1000);
+    const kept = structuredClone(saveDraft.mock.lastCall![0]) as { reported: Record<string, unknown> };
+    // A later version can have saved an answer in another form.
+    loadDraft.mockResolvedValue({ ...kept, reported: { ...kept.reported, later_point: { at } } });
+    const { result } = renderHook(() => useOutputs());
+    act(() => result.current.setReported("when", next));
+    await wait(0);
+    expect(result.current.reported).toEqual({ ethics: at, when: next });
+    await wait(1000);
+    expect(saveDraft.mock.lastCall![0]).toMatchObject({ reported: { ethics: at, when: next, later_point: { at } } });
+  });
+
+  it("opens a file that has nothing else to show", async () => {
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: at, work: null, items: [{ id: "9", kind: "text", title: null, addedAt: "x", text: 5 }], reported: { ethics: at } });
+    const o = await started();
+    await act(async () => void (await o.current.openFrom("/odd.tsout")));
+    expect([o.current.reported, o.current.unread]).toEqual([{ ethics: at }, 1]);
+  });
+
+  it("belongs to one thesis", async () => {
+    const o = await started();
+    act(() => o.current.setReported("ethics", at));
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: at, work: null, items: [] });
+    await act(async () => void (await o.current.openFrom("/other.tsout")));
+    expect(o.current.reported).toEqual({});
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.startEmpty());
+    expect(o.current.reported).toEqual({});
   });
 });

@@ -12,6 +12,9 @@ import { withKeys } from "./repeat";
 export type Asked = Omit<DataAnalysisRequest, "token">;
 export const withoutToken = ({ token: _, ...asked }: DataAnalysisRequest): Asked => asked;
 
+/** The ready plans of the app: `studyTemplate.ts`. */
+export type Template = "pairs";
+
 /** What a person approved before the analyses ran. */
 export interface LockedPlan {
   format: "thesis-studio-plan";
@@ -22,6 +25,8 @@ export interface LockedPlan {
   from: "request" | "hypotheses" | "claude" | "map" | "change";
   /** The assistant that proposed the analyses; null when they came from the app and the person. */
   by: AiWriter | null;
+  /** The ready plan of the app that the hypotheses and the analyses came from. Missing for all others. */
+  template?: Template;
   /** In the person's own words. */
   request: string;
   hypotheses: Pick<Hypothesis, "text" | "kind">[];

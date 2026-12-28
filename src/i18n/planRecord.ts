@@ -49,6 +49,7 @@ const en = {
   asked: "What was asked for:",
   who: {
     app: "The app proposed the analyses, and a person approved them.",
+    template: "The questions and the analyses come from a ready plan of the app. A person could change them, and approved them.",
     ai: (writer: string) => `The assistant proposed the analyses (${writer}), and a person approved them.`,
     change: "A person asked for this change and approved it.",
   },
@@ -130,6 +131,7 @@ const ar: typeof en = {
   asked: "المطلوب كان:",
   who: {
     app: "اقترح البرنامج التحليلات، واعتمدها شخص.",
+    template: "الأسئلة والتحليلات من خطة جاهزة في البرنامج. وكان يمكن تغييرها، واعتمدها شخص.",
     ai: (writer) => `اقترح المساعد التحليلات (${writer})، واعتمدها شخص.`,
     change: "طلب شخص هذا التغيير واعتمده.",
   },
@@ -194,9 +196,9 @@ export function sayDraft(by: DraftWriter, locale: Locale): string {
   return `${t.by(sayWriter(by, locale), sayWhen(by.at, locale))}${by.edited ? ` ${t.edited}` : ""}`;
 }
 
-export const sayProposer = ({ by, from }: Pick<LockedPlan, "by" | "from">, locale: Locale): string => {
+export const sayProposer = ({ by, from, template }: Pick<LockedPlan, "by" | "from" | "template">, locale: Locale): string => {
   const { who } = planRecordText[locale];
-  return by ? who.ai(sayWriter(by, locale)) : from === "change" ? who.change : who.app;
+  return by ? who.ai(sayWriter(by, locale)) : from === "change" ? who.change : template ? who.template : who.app;
 };
 
 export const kindName = (kind: AnalysisKind, locale: Locale): string => (dataAnalysisText[locale].kinds as Partial<Record<AnalysisKind, readonly [string, string]>>)[kind]?.[0] ?? kind;

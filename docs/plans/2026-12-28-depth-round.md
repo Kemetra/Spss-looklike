@@ -90,11 +90,11 @@ These were measured before the second part was fitted onto today's `main`, and w
 
 ## Checks
 
-Everything ran on the made-up files of the repository, on commit `fae6c0c` or on the one of the same calculations before it. After `fae6c0c` this record, one sentence in Arabic and two browser scripts changed, and one fault was repaired that only a look at the pictures showed: a table of several results that was made a moment ago said that an older version of the app had calculated it. It has the rules of its results now. The tests of the pages and the browser scripts that touch such tables ran again after that. The checks of the pull request run again on its last commit before it is merged.
+Everything ran on the made-up files of the repository, on commit `fae6c0c` or on the one of the same calculations before it. After `fae6c0c` this record, one sentence in Arabic and two browser scripts changed, and one fault was repaired that only a look at the pictures showed: a table of several results that was made a moment ago said that an older version of the app had calculated it. It has the rules of its results now. The tests of the pages and the browser scripts that touch such tables ran again after that. Then #185 went into `main` (a ready plan for a study of pairs, and what is left to report) and was taken in. No calculation differs by it. The checks of the pull request run again on its last commit before it is merged.
 
 | What ran | Result |
 |---|---|
-| Tests of the pages (`vitest`), types, lint, build | 5,539 passed, none failed; nothing found |
+| Tests of the pages (`vitest`), types, lint, build | 5,601 passed, none failed, together with the tests of #185; nothing found |
 | Tests of the calculations (`cargo test`, with R), format, `clippy` | 821 passed, none failed; 1 was not run, because it asks a service on the internet; nothing found |
 | Every made-up file beside the other programs (GitHub, run 52331050711) | 515,920 numbers agree. Two known cases stay different, with the reason in the [matrix](../VERIFICATION-MATRIX.md): both were there before |
 | The comparison itself: an error of each kind is planted (`test_gate.py`) | 46 passed |

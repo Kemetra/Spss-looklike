@@ -169,11 +169,17 @@ export interface Coming {
 /** The methods that the results of a chapter are. */
 export const keysOfChapter = (chapter: Chapter, items: OutputItem[]) => items.flatMap((i) => (i.kind === "analysis" && isLinked(chapter, i.id) ? keysOfResult(i.result) : []));
 
+/** The chapter as its first hypotheses make it: they bring every description that is in Output with them. */
+const withEarlier = (chapter: Chapter, items: OutputItem[]): Chapter =>
+  chapter.hypotheses.length + chapter.before.length > 0 ? chapter : { ...chapter, before: items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) };
+
+/** What a chapter tells of these pairs already. A result from before two people stood in one row counts people, and not pairs. */
+export const haveOfPairs = (chapter: Chapter, items: OutputItem[], data: DatasetSummary, open: string | null): Have[] =>
+  linkedSteps(withEarlier(chapter, items), items, data, open).filter((s) => s.made.work.preparation?.joined).map((s) => ({ id: s.id, choices: s.made.work.choices }));
+
 /** What describes the study in a chapter and is not in it yet. null: no result of the chapter comes from the data that are open. */
 export function describingLeft(chapter: Chapter, items: OutputItem[], data: DatasetSummary, open: string | null, more: Coming = { used: [], groups: [], roles: {}, named: [], keys: [] }): Describing[] | null {
-  // The first hypotheses of a chapter bring every description that is in Output with them.
-  const empty = chapter.hypotheses.length + chapter.before.length === 0;
-  const all: Chapter = empty ? { ...chapter, before: items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) } : chapter;
+  const all = withEarlier(chapter, items);
   const steps = linkedSteps(all, items, data, open);
   const tests = steps.filter((s) => !LOOKS.includes(s.made.work.choices.kind));
   if (tests.length + more.used.length === 0) return null;

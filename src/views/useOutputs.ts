@@ -20,7 +20,7 @@ import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
 
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], screens: [], unread: NOTHING_UNREAD };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], screens: [], reported: {}, unread: NOTHING_UNREAD };
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
@@ -35,7 +35,7 @@ const movedData = (a: Made | null, b: Made | null) => {
 };
 
 /** What an approval says about a plan. The rest is known by the list, or by the data that `work` describes. */
-export type PlanToLock = Pick<LockedPlan, "from" | "by" | "request" | "hypotheses" | "analyses"> & {
+export type PlanToLock = Pick<LockedPlan, "from" | "by" | "template" | "request" | "hypotheses" | "analyses"> & {
   work: SavedSession;
   /** The proposal that was approved: the plan keeps its name. */
   id?: string;
@@ -278,6 +278,14 @@ export function useOutputs() {
 
   const setViva = useCallback((viva: Viva) => put({ ...now.current, viva, unsaved: true }), [put]);
 
+  /** `at` null: the person takes the answer back. */
+  const setReported = useCallback((point: string, at: string | null) => {
+    const reported = { ...now.current.reported };
+    if (at) reported[point] = at;
+    else delete reported[point];
+    put({ ...now.current, reported, unsaved: true });
+  }, [put]);
+
   const setPapers = useCallback((papers: Papers) => put({ ...now.current, papers, unsaved: true }), [put]);
 
   // A Word file that was being read, or a comparison of two sizes, can come back after other changes: each starts from the newest.
@@ -431,7 +439,7 @@ export function useOutputs() {
   /** The thesis as a file of this moment. `work` is the open data file, and `workId` its entry; without one, the file keeps the one it came with. */
   const asFile = (work: SavedSession | null, workId: string | null) => {
     const saved = now.current;
-    const { items, chapter, viva, papers, comments, prior, words, plans, screens } = saved;
+    const { items, chapter, viva, papers, comments, prior, words, plans, screens, reported } = saved;
     const { all } = saved.shelf;
     // Its preparation may have gone on since the last saving, before another file was opened.
     const kept = work ?? all.find((e) => e.id === saved.workId)?.work ?? saved.work;
@@ -439,7 +447,7 @@ export function useOutputs() {
     const data = all.length > 0 ? { data: { open: keptId, all } } : {};
     const look = getLook();
     const savedAt = new Date().toISOString();
-    const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, ...(plans.length > 0 && { plans }), ...(screens.length > 0 && { screens }), look: keptLook(look) }, saved.unread);
+    const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, ...(plans.length > 0 && { plans }), ...(screens.length > 0 && { screens }), ...(Object.keys(reported).length > 0 && { reported }), look: keptLook(look) }, saved.unread);
     return { saved, doc, kept, keptId, look, savedAt };
   };
 
@@ -458,7 +466,7 @@ export function useOutputs() {
         throw e;
       }
       rememberThesis(path);
-      put({ ...now.current, path, savedAt, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
+      put({ ...now.current, path, savedAt, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "reported"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
       return true;
     }));
 
@@ -469,7 +477,7 @@ export function useOutputs() {
       if (isFromNewerVersion(raw)) throw "data_error|output_newer|";
       const file = readOutputs(raw);
       // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
-      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0 || file.screens.length > 0);
+      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0 || file.screens.length > 0 || Object.keys(file.reported).length > 0);
       if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
       thesis.current += 1;
       put({ ...file, liveId: null, path, unsaved: false });
@@ -515,12 +523,13 @@ export function useOutputs() {
             words: early.words === NO_WORDS ? kept.words : early.words,
             plans: [...kept.plans, ...early.plans.filter((p) => !kept.plans.some((k) => k.id === p.id))],
             screens: joinScreens(kept.screens, early.screens),
+            reported: { ...kept.reported, ...early.reported },
             unread: joinUnread(kept.unread, early.unread),
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             // A file that was opened while the saved list was still being read joins it.
             shelf: early.shelf === NO_SHELF ? kept.shelf : { open: early.shelf.open, all: [...kept.shelf.all.filter((k) => !early.shelf.all.some((e) => e.id === k.id)), ...early.shelf.all] },
-            unsaved: raw.unsaved === true || early.items.length > 0 || early.screens.length > 0,
+            unsaved: raw.unsaved === true || early.items.length > 0 || early.screens.length > 0 || Object.keys(early.reported).length > 0,
           });
           setSelectedId((id) => id ?? kept.items.at(-1)?.id ?? null);
         }
@@ -539,11 +548,11 @@ export function useOutputs() {
   }, [loaded, list, keep]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, screens: list.screens, liveId: list.liveId, running, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, screens: list.screens, reported: list.reported, liveId: list.liveId, running, removed, error, busy,
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
+    add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setReported, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
     /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
     which: () => thesis.current,
   };
