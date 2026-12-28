@@ -380,6 +380,8 @@ jobs:
 
       - name: Install the full one and the small one over each other
         if: matrix.to == 'small'
+        # Four to five minutes. When the whole job runs out of time, GitHub keeps neither its log nor its pictures.
+        timeout-minutes: 15
         shell: pwsh
         run: |
           Set-Location e2e/windows

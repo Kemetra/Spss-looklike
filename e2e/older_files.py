@@ -103,6 +103,10 @@ def look(app, saved, what):
         if item["kind"] == "text":
             expect(app.page.get_by_label("نص الملاحظة")).to_have_value(item["text"])
             continue
+        if item["kind"] == "script":
+            for block in item["result"]["blocks"]:
+                expect(app.page.locator(".main-content"), f"{what}: result {n + 1}").to_contain_text(block["text"].strip() if block["type"] == "text" else block["rows"][0][-1])
+            continue
         for number in shown(item["result"]):
             expect(app.page.locator(".main-content"), f"{what}: result {n + 1}").to_contain_text(number)
             checked += 1
@@ -174,7 +178,7 @@ class Assistant(BaseHTTPRequestHandler):
 
 def keep(browser, name):
     """A thesis with an approved plan and its chapter, two data files, a comparison with a draft of the assistant, a test that
-    was asked for in words, and a note."""
+    was asked for in words, a command of R with a screen of its own, and a note."""
     from thesis_map import write_answers, write_plan, write_questionnaire
 
     work = Path(tempfile.mkdtemp())
@@ -229,6 +233,18 @@ def keep(browser, name):
     button("موافق، شغّلها (1)").click()
     page.get_by_text("انتهت الخطة").wait_for(timeout=60000)
     assistant.shutdown()
+
+    shell.go(page, "scripts")
+    page.get_by_role("tab", name="شاشة لأي أمر").click()
+    page.locator("#cs-query").fill("fligner.test")
+    page.locator(".cs-command", has_text="stats::fligner.test").first.click()
+    for option, column in (("x", "الدرجة"), ("g", "النوع")):
+        page.locator(f"[data-option='{option}'] select").first.select_option(column)
+    button("شغّل").click()
+    page.get_by_text("اكتمل التشغيل.").wait_for()
+    button("احفظ هذه الشاشة").click()
+    button("احفظ").click()
+    page.get_by_text("حُفظت مع هذه الرسالة وفي شاشاتك على هذا الجهاز.").wait_for()
 
     shell.go(page, "outputs")
     app.entries.last.click()

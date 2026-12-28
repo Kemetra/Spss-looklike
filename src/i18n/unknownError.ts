@@ -7,7 +7,11 @@ type Said = Words | ((detail: string) => Words);
 const FILE_TROUBLE: Record<string, Words> = {
   "2": ["A file or a folder that is needed is no longer in its place.", "ملف أو مجلد نحتاج إليه لم يعد في مكانه."],
   "3": ["A file or a folder that is needed is no longer in its place.", "ملف أو مجلد نحتاج إليه لم يعد في مكانه."],
-  "5": ["Windows did not allow it. Choose another folder, such as Documents.", "لم يسمح ويندوز بذلك. اختر مجلدًا آخر، مثل «المستندات»."],
+  // Also what Windows says when a new file cannot take the place of one that is open.
+  "5": [
+    "Windows did not allow it. If the file is open in another program, close it there. If not, choose another folder, such as Documents.",
+    "لم يسمح ويندوز بذلك. إذا كان الملف مفتوحًا في برنامج آخر فأغلقه هناك. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
+  ],
   "13": ["The computer did not allow it. Choose another folder, such as Documents.", "لم يسمح الجهاز بذلك. اختر مجلدًا آخر، مثل «المستندات»."],
   "32": ["The file is open in another program. Close it there, then try again.", "الملف مفتوح في برنامج آخر. أغلقه هناك، ثم حاول مرة أخرى."],
   "33": ["The file is open in another program. Close it there, then try again.", "الملف مفتوح في برنامج آخر. أغلقه هناك، ثم حاول مرة أخرى."],
@@ -36,6 +40,13 @@ const KINDS: readonly (readonly [start: string, said: Said])[] = [
   ["Invalid argument: ", ["The app did not understand one of the choices. Choose it again.", "لم يفهم البرنامج أحد الاختيارات. اختره مرة أخرى."]],
 ];
 
+/** Whether a calculation, a file or the work that the app keeps found no more room on the disk. Every page can meet it. */
+export const isDiskFull = (error: unknown) => errorWords(error).startsWith("data_error|disk_full|");
+const DISK_FULL: Words = [
+  "The disk is full, so this did not work. What was saved before is unchanged. Free some space, then try again. If you were saving a file, you can also choose a place on another disk.",
+  "القرص ممتلئ، فلم تتم العملية. وما كان محفوظًا من قبل لم يتغير. أفرغ بعض المساحة ثم حاول مرة أخرى. وإن كنت تحفظ ملفًا فيمكنك أيضًا اختيار مكان على قرص آخر.",
+];
+
 /** The words of an error itself, without the "Error:" that a browser puts before them. */
 export const errorWords = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^(?:\w*Error: )+/, "");
 
@@ -55,6 +66,7 @@ const technical = (raw: string, locale: "ar" | "en") => (locale === "ar" ? `(ل�
 
 /** An error that nothing else explains. */
 export function unknownError(error: unknown, locale: "ar" | "en"): string {
+  if (isDiskFull(error)) return DISK_FULL[locale === "ar" ? 1 : 0];
   const said = locale === "ar" ? "حدث خطأ لم نتوقعه. حاول مرة أخرى." : "Something went wrong. Try again.";
   return coreError(error, locale) ?? `${said} ${technical(errorWords(error), locale)}`;
 }

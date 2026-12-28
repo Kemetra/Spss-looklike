@@ -1,6 +1,7 @@
 # Thesis Studio: structural models of constructs measured by several items (PLS-SEM). Read by
 # analyze_data.R, which defines put(), note(), fail() and the other helpers, and describes the
-# contract with the app. Uses BOOT_SEED, INSEPARABLE, boot_samples() and warn_about_sample() of models.R.
+# contract with the app. Uses BOOT_SEED, INSEPARABLE, boot_samples() and warn_about_sample() of models.R,
+# and share_work() of share.R.
 #
 # Written from the published algorithm: Lohmoeller (1989), "Latent Variable Path Modeling with
 # Partial Least Squares", with the path weighting scheme (or the factor scheme) and standardised columns, and from the
@@ -289,28 +290,25 @@ pls <- function(data) {
   # with 5,000 samples took longer than the two minutes that the app waits.
   samples <- boot_samples(n, heavy = n > 20000L || n * ncol(given)^2 > 1.2e7)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-  found <- vector("list", samples)
-  drawn <- vector("list", FIT_SAMPLES)
-  turned <- NULL
-  inseparable <- 0L
-  inner <- if (!is.null(up)) vector("list", samples)
-  for (i in seq_len(samples)) {
+  # What one sample finds: `row` holds the pieces and is missing when the sample has no solution.
+  one_sample <- function(i) {
     D <- given[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     spread <- sqrt(pmax(diag(S), 0))
-    if (any(spread < 1e-8)) next
-    if (i <= FIT_SAMPLES) drawn[[i]] <- if (is.null(up)) S else crossprod(up$to, S %*% up$to)
+    if (any(spread < 1e-8)) return(NULL)
+    drawn <- if (i <= FIT_SAMPLES) if (is.null(up)) S else crossprod(up$to, S %*% up$to)
     S <- S / tcrossprod(spread)
     if (!is.null(up)) {
       # Every sample finds the scores of the inner axes again, so the intervals hold both steps.
       raised <- up$again(S)
-      if (is.null(raised)) next
+      if (is.null(raised)) return(list(drawn = drawn))
       S <- raised$R
     }
     # The first step gave the weights of `s`, so the signs agree with it.
     b <- pls_solve(S, m, s$W)
-    if (is.null(b)) next
+    if (is.null(b)) return(list(drawn = drawn))
+    turned <- NULL
     if (!is.null(moderated)) {
       to <- b$W[, needed, drop = FALSE]
       if (!is.null(up)) to <- raised$to %*% to
@@ -318,16 +316,15 @@ pls <- function(data) {
       Z <- D %*% to
       Z <- Z - rep(colSums(middle * to), each = n)
       b <- pls_moderate(b, m, Z, moderated)
-      if (is.null(b)) {
-        inseparable <- inseparable + 1L
-        next
-      }
+      if (is.null(b)) return(list(drawn = drawn, inseparable = TRUE))
       turned <- pls_slopes(b, m, moderated, places, Z)
     }
-    found[[i]] <- unlist(pieces(b, S, turned), use.names = FALSE)
-    if (!is.null(up)) inner[[i]] <- raised$pieces
+    list(row = unlist(pieces(b, S, turned), use.names = FALSE), drawn = drawn, inner = if (!is.null(up)) raised$pieces)
   }
-  boot <- do.call(rbind, found)
+  found <- share_work(samples, one_sample, function(i) sample.int(n, n, replace = TRUE))
+  drawn <- lapply(seq_len(FIT_SAMPLES), function(i) if (i <= samples) found[[i]]$drawn)
+  inseparable <- sum(vapply(found, function(f) isTRUE(f$inseparable), NA))
+  boot <- do.call(rbind, lapply(found, `[[`, "row"))
   # Samples without an interaction are those that lost the few people who show it. The samples that are left all rest on
   # the same few answers, so their spread is far too small: with three such people, 16 of 100 tests find what is not there.
   if (inseparable > INSEPARABLE * samples) fail("no_interaction")
@@ -351,7 +348,7 @@ pls <- function(data) {
   }
   ref <- function(...) paste(m$lv[c(...)], collapse = "|")
 
-  if (!is.null(up)) pls_inner_measures(up, do.call(rbind, inner))
+  if (!is.null(up)) pls_inner_measures(up, do.call(rbind, lapply(found, `[[`, "inner")))
   # The measures: does each construct hang together, and is it different from the others?
   for (l in reflective) {
     b <- m$items[[l]]

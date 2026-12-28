@@ -137,17 +137,18 @@ pls_groups <- function(X, group, key, s, m) {
   # Under chance the groups are only labels, so people change places at random.
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   k <- length(m$lv)
-  same_by_chance <- matrix(NA_real_, PERMUTATIONS, k)
-  moved_by_chance <- matrix(NA_real_, PERMUTATIONS, 2L * k)
-  gaps_by_chance <- matrix(NA_real_, PERMUTATIONS, nrow(arrows))
-  for (i in seq_len(PERMUTATIONS)) {
-    rows <- sample.int(n, sizes[[1L]])
-    moved_by_chance[i, ] <- moments(rows)
+  mix <- function(i) sample.int(n, sizes[[1L]])
+  found <- share_work(PERMUTATIONS, function(i) {
+    rows <- mix(i)
     pair <- solve_both(rows)
-    if (any(vapply(pair, is.null, NA))) next
-    same_by_chance[i, ] <- agreement(pair[[1L]], pair[[2L]])
-    gaps_by_chance[i, ] <- change(pair)
-  }
+    solved <- !any(vapply(pair, is.null, NA))
+    list(moved = moments(rows), same = if (solved) agreement(pair[[1L]], pair[[2L]]) else rep(NA_real_, k),
+      gaps = if (solved) change(pair) else rep(NA_real_, nrow(arrows)))
+  }, mix)
+  by_chance <- function(what) do.call(rbind, lapply(found, `[[`, what))
+  same_by_chance <- by_chance("same")
+  moved_by_chance <- by_chance("moved")
+  gaps_by_chance <- by_chance("gaps")
   kept <- sum(!is.na(gaps_by_chance[, 1L]))
   if (kept < PERMUTATIONS / 2) fail("too_few_rows")
   # The groups as they are count as one of the arrangements, so p is never zero.

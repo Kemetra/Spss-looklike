@@ -22,7 +22,7 @@ for (line in as.list(parse(file.path(BRIDGE, "analyze_data.R"), encoding = "UTF-
   if (!is.call(line) || !identical(line[[1L]], as.name("<-"))) next
   if ((is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) || (is.name(line[[2L]]) && grepl("^[A-Z_0-9]+$", line[[2L]]))) eval(line)
 }
-for (part in c("models", "moderated_mediation", "mixed", "logistic", "factors", "tests", "pls", "sem", "pls_detail", "pls_printout",
+for (part in c("models", "moderated_mediation", "mixed", "logistic", "factors", "tests", "share", "pls", "sem", "pls_detail", "pls_printout",
   "sem_printout", "pls_more", "pls_predict", "pls_parts", "pls_moderated")) source(file.path(BRIDGE, paste0(part, ".R")), encoding = "UTF-8")
 fail <- function(code, ref = "") stop(code, call. = FALSE)
 # Tables of PLS that nothing here counts and that take most of the time. `app` shows that the rest stays the same.

@@ -33,7 +33,7 @@ pub enum CoreError {
     #[error("data_error|{code}|{detail}")]
     Data { code: String, detail: String },
     #[error("Database error: {0}")]
-    Database(#[from] rusqlite::Error),
+    Database(rusqlite::Error),
     #[error("I/O error: {0}")]
     Io(std::io::Error),
     #[error("Serialization error: {0}")]
@@ -41,7 +41,7 @@ pub enum CoreError {
     #[error("CSV error: {0}")]
     Csv(csv::Error),
     #[error("Archive error: {0}")]
-    Zip(#[from] zip::result::ZipError),
+    Zip(zip::result::ZipError),
 }
 
 impl CoreError {
@@ -49,6 +49,15 @@ impl CoreError {
         Self::Data {
             code: code.into(),
             detail: detail.into(),
+        }
+    }
+
+    /// A file of the person that could not be written. `code` advises about the place and other programs,
+    /// which does not help when the disk is full.
+    pub fn not_saved(code: &str, e: std::io::Error) -> Self {
+        match Self::from(e) {
+            Self::Io(e) => Self::data(code, e.to_string()),
+            full => full,
         }
     }
 }
@@ -77,6 +86,24 @@ impl From<csv::Error> for CoreError {
     }
 }
 
+impl From<zip::result::ZipError> for CoreError {
+    fn from(e: zip::result::ZipError) -> Self {
+        match e {
+            zip::result::ZipError::Io(io) if is_full(&io) => Self::data("disk_full", ""),
+            e => Self::Zip(e),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for CoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DiskFull) => Self::data("disk_full", ""),
+            _ => Self::Database(e),
+        }
+    }
+}
+
 impl From<CoreError> for String {
     fn from(err: CoreError) -> Self {
         err.to_string()
@@ -95,10 +122,39 @@ mod tests {
         for e in [
             CoreError::from(full()),
             CoreError::from(csv::Error::from(full())),
+            CoreError::from(zip::result::ZipError::Io(full())),
         ] {
             assert_eq!(String::from(e), "data_error|disk_full|");
         }
         let other = CoreError::from(std::io::Error::from(std::io::ErrorKind::NotFound));
         assert!(matches!(other, CoreError::Io(_)));
+    }
+
+    #[test]
+    fn a_file_without_room_is_told_apart_from_one_that_is_open_elsewhere() {
+        let said = |kind: std::io::ErrorKind| {
+            String::from(CoreError::not_saved("save_failed", kind.into()))
+        };
+        for full in [
+            std::io::ErrorKind::StorageFull,
+            std::io::ErrorKind::QuotaExceeded,
+        ] {
+            assert_eq!(said(full), "data_error|disk_full|");
+        }
+        let open = said(std::io::ErrorKind::PermissionDenied);
+        assert!(open.starts_with("data_error|save_failed|"), "{open}");
+    }
+
+    #[test]
+    fn a_store_without_room_says_so() {
+        let store = rusqlite::Connection::open_in_memory().unwrap();
+        let filled = store
+            .execute_batch("CREATE TABLE t (x); PRAGMA max_page_count = 3;")
+            .and_then(|()| store.execute("INSERT INTO t VALUES (zeroblob(100000))", []));
+        let said = String::from(CoreError::from(filled.unwrap_err()));
+        assert_eq!(said, "data_error|disk_full|");
+        let other = store.execute("INSERT INTO nowhere VALUES (1)", []);
+        let other = CoreError::from(other.unwrap_err());
+        assert!(matches!(other, CoreError::Database(_)));
     }
 }

@@ -11,6 +11,7 @@ import { Mixed } from "../components/Mixed";
 import { PageHeader } from "../components/PageHeader";
 import { RText } from "../components/RText";
 import { SpssOutputBody } from "../components/SpssOutputBody";
+import { MethodNote } from "../components/MethodNote";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
@@ -25,7 +26,7 @@ import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { setName } from "./thesisWords";
 import { tablesBefore, titleOf } from "./outputExport";
-import { isOutOfDate, type OutputItem } from "./outputs";
+import { isOutOfDate, usedOf, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
@@ -351,6 +352,7 @@ export const OutputsView: React.FC<{
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <p className="sheet-meta">{scriptText[locale].fromScript}</p>
+              <MethodNote used={usedOf(selected)} result={selected.result} />
               {selected.code && (
                 <details>
                   <summary>{t.scriptCode}</summary>

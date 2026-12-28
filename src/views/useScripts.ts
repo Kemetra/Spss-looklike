@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { LibraryAction, LibraryResult, RJob, RLibrary, ScriptResult } from "../types/scripts";
-import { useCommands } from "./useCommands";
+import type { UsedScreen } from "./ownMethod";
+import { useCommands, type ThesisScreens } from "./useCommands";
 
 const DRAFT_KEY = "thesis-studio-script";
+/** What runs now, for a page that is loaded again before it ends. It is gone when the window is closed, and so is the run. */
+const STARTED_KEY = "thesis-studio-script-started";
 const POLL_MS = 500;
 
 function savedDraft(): string | null {
@@ -20,10 +23,38 @@ export interface ShownScript {
   code: string | null;
   token: string | null;
   result: ScriptResult;
+  /** The test case of a screen: it is about no data of the study, so it is no result of the thesis. */
+  isCase: boolean;
+}
+
+interface Started {
+  code: string;
+  token: string | null;
+  /** The person's own method that runs. */
+  screen?: UsedScreen | null;
+  isCase?: boolean;
+}
+
+function readStarted(): Started | null {
+  try {
+    const was = JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? "null") as Started | null;
+    return typeof was?.code === "string" ? was : null;
+  } catch {
+    return null;
+  }
+}
+function keepStarted(next: Started) {
+  try {
+    // An older one would name the wrong run, so it goes even when there is no room for this one.
+    sessionStorage.removeItem(STARTED_KEY);
+    sessionStorage.setItem(STARTED_KEY, JSON.stringify(next));
+  } catch {
+    // Private storage unavailable: a page that is loaded again does not know what ran.
+  }
 }
 
 /** Lives in the app, not in the page, so a running script and its result survive a visit to another section. */
-export function useScripts({ onResult }: { onResult?: (code: string | null, result: ScriptResult) => void } = {}) {
+export function useScripts({ onResult, thesis }: { onResult?: (code: string | null, result: ScriptResult, screen: UsedScreen | null) => void; thesis?: ThesisScreens } = {}) {
   const finished = useRef(onResult);
   useEffect(() => {
     finished.current = onResult;
@@ -36,13 +67,13 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
   const [tab, setTab] = useState<"script" | "commands" | "libraries">("script");
   const [job, setJob] = useState<RJob | null>(null);
   const [watching, setWatching] = useState(false);
-  const [started, setStarted] = useState<{ code: string; token: string | null } | null>(null);
+  const [started, setStarted] = useState<Started | null>(readStarted);
   const [shown, setShown] = useState<ShownScript | null>(null);
   const [libraryResult, setLibraryResult] = useState<LibraryResult | null>(null);
   const [libraries, setLibraries] = useState<RLibrary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const commands = useCommands(setError);
-  const { forget: forgetCommands } = commands;
+  const commands = useCommands(setError, thesis);
+  const { forget: forgetCommands, caseRan } = commands;
 
   /** Puts text in the editor. It never runs it. */
   const setCode = useCallback((next: string) => {
@@ -70,8 +101,9 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
       setWatching(false);
       const outcome = now?.outcome;
       if (outcome?.type === "script") {
-        setShown({ jobId: now!.id, code: started?.code ?? null, token: started?.token ?? null, result: outcome.value });
-        finished.current?.(started?.code ?? null, outcome.value);
+        setShown({ jobId: now!.id, code: started?.code ?? null, token: started?.token ?? null, result: outcome.value, isCase: started?.isCase === true });
+        if (started?.isCase) caseRan(started.code, outcome.value);
+        else finished.current?.(started?.code ?? null, outcome.value, started?.screen ?? null);
       } else if (outcome?.type === "libraries") {
         setLibraryResult(outcome.value);
         loadLibraries();
@@ -86,7 +118,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
       live = false;
       clearInterval(timer);
     };
-  }, [watching, started, loadLibraries, forgetCommands]);
+  }, [watching, started, loadLibraries, forgetCommands, caseRan]);
 
   const start = async (begin: () => Promise<unknown>) => {
     setError(null);
@@ -101,12 +133,16 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
     }
   };
 
-  const run = (text: string, token: string | null) =>
+  const begin = (next: Started) =>
     start(async () => {
-      await api.startScript(text, token);
-      setStarted({ code: text, token });
+      await api.startScript(next.code, next.token);
+      setStarted(next);
+      keepStarted(next);
       setShown(null);
     });
+  const run = (code: string, token: string | null, screen: UsedScreen | null = null) => begin({ code, token, screen });
+  /** Runs the test case of a screen, which brings its own table. */
+  const runCase = (code: string) => begin({ code, token: null, isCase: true });
 
   const changeLibraries = (action: LibraryAction, names: string[]) =>
     start(async () => {
@@ -116,7 +152,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
 
   return {
     code, setCode, savedCode, setSavedCode, fileName, setFileName, tab, setTab, job, running: watching,
-    shown, libraryResult, libraries, loadLibraries, error, setError, run, changeLibraries, commands,
+    shown, libraryResult, libraries, loadLibraries, error, setError, run, runCase, changeLibraries, commands,
   };
 }
 

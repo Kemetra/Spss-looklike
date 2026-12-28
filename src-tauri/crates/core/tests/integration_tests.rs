@@ -725,6 +725,24 @@ fn t14_archive_export_import_tamper_zipslip_executable_and_collision_rejection()
     assert!(!manifest.files.keys().any(|k| k.contains("RESTRICTED")));
     assert!(manifest.omissions.iter().any(|o| o.contains("RESTRICTED")));
 
+    // A backup that cannot be put in place leaves what is there alone, and no draft of its own.
+    let taken = tmp.path().join("taken.zip");
+    fs::create_dir_all(taken.join("kept")).unwrap();
+    let names = || {
+        let mut names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|f| f.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = names();
+    assert!(svc
+        .export_archive(&ov.workspace.id, taken.to_str().unwrap(), false, false)
+        .is_err());
+    assert!(taken.join("kept").is_dir());
+    assert_eq!(names(), before);
+
     // Relocated import succeeds & verifies all SHA256s.
     let import_dir = tmp.path().join("relocated_import");
     let imp = archive::import_archive(&zip_path, &import_dir).unwrap();
