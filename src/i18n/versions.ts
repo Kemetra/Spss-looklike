@@ -3,7 +3,7 @@ import { explainError } from "./dataAnalysis";
 
 /** Texts of the page that compares two versions of one data file. */
 const en = {
-  open: "Compare two versions of the data",
+  open: "Compare two versions of the data or the study",
   title: "What changed in the data?",
   subtitle: "Choose the file before and after your changes. You see what changed, and which saved results it touches. Neither file is changed.",
   back: "Back to Output",
@@ -53,7 +53,7 @@ const en = {
 };
 
 const ar: typeof en = {
-  open: "قارن نسختين من البيانات",
+  open: "قارن نسختين من البيانات أو الدراسة",
   title: "ماذا تغيّر في البيانات؟",
   subtitle: "اختر الملف قبل التعديل وبعده. سترى ما تغيّر، وأي نتائجك المحفوظة تتأثر به. لا يتغير شيء في الملفين.",
   back: "ارجع إلى المخرجات",

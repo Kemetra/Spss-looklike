@@ -185,7 +185,7 @@ def main():
                 page.get_by_role("button", name="شغّل التحليل").click()
                 finished()
             nav("المخرجات")
-            shell.more(page, "قارن نسختين من البيانات")
+            shell.more(page, "قارن نسختين من البيانات أو الدراسة")
             expect(page.get_by_role("region", name="الملف الأقدم")).to_contain_text("marks-1.csv")
             pick(new)
             button("اختر ملفًا: الملف الأحدث").click()

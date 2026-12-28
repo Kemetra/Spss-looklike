@@ -141,13 +141,13 @@ export type Difference =
 
 type Session = Pick<SavedSession, "columns" | "preparation">;
 const SCORE = /^S\d+/;
-const labelIn = ({ columns }: Session) => (key: string) => {
+export const labelIn = ({ columns }: Session) => (key: string) => {
   const [, kind, place, rest] = /^([A-Z])(\d+)(.*)$/.exec(key) ?? [];
   return !place || kind === "S" ? key : `${kind}\t${columns[Number(place) - 1] ?? key}\t${rest}`;
 };
 
 /** The same axis has the same key as in the plan, also when it was made again or got other items. */
-function withAxesOf(plan: SavedSession, made: Made): Made {
+export function withAxesOf(plan: SavedSession, made: Made): Made {
   const planned = plan.preparation?.axes ?? [];
   const own = made.work.preparation?.axes ?? [];
   const itemsOf = ({ items }: Axis, of: Session) => items.map(labelIn(of));
@@ -171,7 +171,7 @@ function withAxesOf(plan: SavedSession, made: Made): Made {
 }
 
 /** Columns that have another name now: the person said so, or the only difference between the two files is the name in one place. */
-function columnsToday(columns: string[], item: AnalysisItem): string[] {
+export function columnsToday(columns: string[], item: AnalysisItem): string[] {
   const { columns: now } = item.made!.work;
   const said = (item.earlier ?? []).map((e) => e.names ?? {});
   const called = columns.map((name) => said.reduce((n, names) => names[n] || n, name));

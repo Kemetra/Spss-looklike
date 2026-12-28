@@ -127,6 +127,7 @@ python3 e2e/chapter.py  # needs R; the results chapter from the hypotheses
 python3 e2e/living_thesis.py  # needs R; a new copy of an invented thesis with updated numbers
 python3 e2e/viva.py  # needs R; committee questions from saved results
 python3 e2e/around.py  # needs R, python-docx and python-pptx; question tree, papers of the thesis, two versions of the data, large text
+python3 e2e/two_runs.py  # needs R; one study run three times: planted changes are named, changes of form are not
 python3 e2e/comments_studies.py  # needs R and python-docx 1.2; a Word file with comments, replies, earlier studies, sizes compared by R
 python3 e2e/comments_to_replies.py  # needs R and python-docx 1.2; uses a pretend model; from the comments of a Word file to the changes, the replies and the way back
 python3 e2e/repeat.py files  # needs R; the output list on another data file
