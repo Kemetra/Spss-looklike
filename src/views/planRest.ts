@@ -1,7 +1,7 @@
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
 import { newLink, withDescription, type Chapter } from "./chapter";
-import { entryFor, type DataShelf } from "./dataShelf";
+import { entryFor, isPrepared, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import { followWords } from "./followWords";
 import { calledAs } from "./otherNames";
@@ -93,10 +93,22 @@ export function progressOf(record: PlanRecord, items: OutputItem[]): Progress | 
 /** Whether something of it is left. */
 export const isUnfinished = ({ results }: Progress) => results.includes(null);
 
+/** Whether both are the made-up answers, which are another file in each language. */
+const isSameSample = (a: DataSource, b: DataSource) => a.type === "sample" && b.type === "sample" && a.locale === b.locale;
+/**
+ * The work to open for a plan. `waits`: the one that waits on the page. The made-up answers are in no list of data files,
+ * so what was decided about them since the plan is only there. Made-up answers that were opened afresh are other work,
+ * without the scales of the plan.
+ */
+export function workFor({ work }: PlanRest, waits: SavedSession | null): SavedSession {
+  if (!waits || !isSameSample(waits.source, work.source)) return work;
+  const goesOn = (work.preparation?.axes ?? []).every((a) => waits.preparation?.axes.some((x) => x.key === a.key)) && (isPrepared(waits) || !isPrepared(work));
+  return goesOn ? waits : work;
+}
+
 /** Whether the data of a plan are the open ones, also when their file has other answers now. */
 export function isOpenData({ work, entry }: PlanRest, source: DataSource, shelf: DataShelf): boolean {
-  // The made-up answers are another file in each language.
-  if (work.source.type === "sample" || source.type === "sample") return work.source.type === "sample" && source.type === "sample" && work.source.locale === source.locale;
+  if (work.source.type === "sample" || source.type === "sample") return isSameSample(work.source, source);
   const own = shelf.all.find((e) => e.id === entry) ?? entryFor(shelf, work);
   return own !== undefined && own.id === shelf.open;
 }
