@@ -243,6 +243,7 @@ const en = {
   clear: "Clear",
   noNumeric: "This file has no number columns that fit.",
   textHidden: "Text columns are not listed here, because this analysis needs numbers.",
+  wordsHidden: "Text columns with many different answers are not listed here, because they make no groups.",
   still: {
     choose: (what: string) => `Still to choose: ${what}`,
     answer: (question: string) => `Still to answer: ${question}`,
@@ -745,6 +746,7 @@ const ar: typeof en = {
   clear: "مسح",
   noNumeric: "لا توجد في الملف أعمدة أرقام مناسبة.",
   textHidden: "أعمدة النصوص لا تظهر هنا لأن هذا التحليل يحتاج إلى أرقام.",
+  wordsHidden: "أعمدة النصوص التي تختلف إجاباتها كثيرًا لا تظهر هنا، لأنها لا تصلح كمجموعات.",
   still: {
     choose: (what) => `بقي أن تختار: ${what}`,
     answer: (question) => `بقي أن تجيب: ${question}`,

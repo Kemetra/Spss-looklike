@@ -58,13 +58,13 @@ export function whoMissingWords(result: DataAnalysisResult, locale: Locale): Rec
   return Object.fromEntries(Object.entries(words).map(([key, pair]) => [key, pick(pair, locale)]));
 }
 
-const NOBODY: Pair = ["groups with nobody in the file", "مجموعات لا يوجد منها أحد في الملف"];
-/** The name of one group. The groups that nobody came from stand together in one row. */
-const groupName = (l: ResultLabel, locale: Locale) => (l.key.endsWith("|nobody") ? pick(NOBODY, locale) : (l.names[1] ?? l.names[0] ?? l.key));
+const groupName = (l: ResultLabel) => l.names[1] ?? l.names[0] ?? l.key;
 
 export function whoMissingRow(id: string, l: ResultLabel, locale: Locale): string | null {
   if (id === "asked_people") return pick(["Everyone", "الجميع"], locale);
-  return id === "gone_shares" || id === "asked_groups" ? `${l.names[0]}: ${groupName(l, locale)}` : null;
+  // The groups that nobody came from stand together in one row. Our words begin it, so that a name in the other language stays in its place.
+  if (l.key.endsWith("|nobody")) return pick([`Groups of “${l.names[0]}” with nobody in the file`, `مجموعات «${l.names[0]}» التي لا يوجد منها أحد في الملف`], locale);
+  return id === "gone_shares" || id === "asked_groups" ? `${l.names[0]}: ${groupName(l)}` : null;
 }
 
 const tableOf = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
@@ -129,7 +129,6 @@ export function describeWhoMissing(result: DataAnalysisResult, tools: Tools) {
 }
 
 function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say, warn, foot, quote, list, range, notes }: Tools, task: "left" | "late") {
-  const locale: Locale = ar ? "ar" : "en";
   const [people, means, gaps, shares, together] = ["gone_people", "gone_means", "gone_gaps", "gone_shares", "gone_together"].map((id) => tableOf(result, id));
   const left = task === "left";
   const rowOf = (key: string) => people?.rows.findIndex((r) => r.label.key === key) ?? -1;
@@ -180,7 +179,7 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
         const groups = groupsOf(shares, g.key, "lost_percent").sort((a, b) => b.value - a.value);
         const [top, low] = [groups[0], groups[groups.length - 1]];
         if (!top) continue;
-        const [topName, lowName] = [top, low].map((x) => quote(groupName(x.label, locale)));
+        const [topName, lowName] = [top, low].map((x) => quote(groupName(x.label)));
         say(
           `${quote(g.name)}: ${percent(top.value)} of ${topName} ${left ? "are missing" : "answered late"}, and ${percent(low.value)} of ${lowName} (${pText(g.p)}).`,
           `${quote(g.name)}: نسبة ${them[1]} من ${topName} هي ${percent(top.value)}، ومن ${lowName} هي ${percent(low.value)} (${pText(g.p)}).`,
@@ -190,8 +189,8 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     if (clear.length > MOST_SENTENCES) say(...MORE_IN_TABLE);
     if (left) {
       warn(
-        "So a result that uses only those who answered describes people like them, and not everybody who was there at the start.",
-        "لذلك فالنتيجة التي تعتمد على من أجابوا فقط تصف من يشبهونهم، ولا تصف كل من كانوا في البداية.",
+        "A result that uses only those who answered describes people like them, and not everybody who was there at the start.",
+        "النتيجة التي تعتمد على من أجابوا فقط تصف من يشبهونهم، ولا تصف كل من كانوا في البداية.",
       );
     }
   }
@@ -230,7 +229,7 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     );
     say(
       "People who never took part are not in the file, so nothing about them can be judged here either. That needs the number of people who were asked, or the percentages of the population.",
-      "ومن لم يشاركوا من البداية ليسوا في الملف، فلا يمكن الحكم على شيء يخصهم هنا أيضًا. ويلزم لذلك عدد من وصلهم الاستبيان، أو نسب المجتمع.",
+      "من لم يشاركوا من البداية ليسوا في الملف، فلا يمكن الحكم على شيء يخصهم هنا أيضًا. ويلزم لذلك عدد من وصلهم الاستبيان، أو نسب المجتمع.",
     );
   } else {
     warn(
@@ -262,7 +261,6 @@ function shareNotes({ foot, notes, named }: Pick<Tools, "foot" | "notes"> & { na
 }
 
 function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say, warn, foot, quote, list, notes }: Tools, task: "asked" | "population") {
-  const locale: Locale = ar ? "ar" : "en";
   const [people, groups] = ["asked_people", "asked_groups"].map((id) => tableOf(result, id));
   const percent = (v: number | null) => ltr(`${plain("percent", v)}%`);
   const asked = task === "asked";
@@ -278,7 +276,7 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
       const rates = groupsOf(groups, g.key, "rate_percent").sort((a, b) => b.value - a.value);
       const [top, low] = [rates[0], rates[rates.length - 1]];
       if (!top) continue;
-      const [topName, lowName] = [top, low].map((x) => quote(groupName(x.label, locale)));
+      const [topName, lowName] = [top, low].map((x) => quote(groupName(x.label)));
       say(
         `The groups of ${quote(g.name)} did not answer equally often (${numbers}): ${percent(top.value)} of ${topName} answered, and ${percent(low.value)} of ${lowName}.`,
         `لم تتساوَ مجموعات ${quote(g.name)} في نسبة الاستجابة (${numbers}): أجاب ${percent(top.value)} من ${topName}، و${percent(low.value)} من ${lowName}.`,
@@ -287,7 +285,7 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
       const far = groupsOf(groups, g.key, "gap_points").sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0];
       if (!far) continue;
       const [ours, known] = [at(groups, far.row, "sample_percent"), at(groups, far.row, "known_percent")];
-      const name = quote(groupName(far.label, locale));
+      const name = quote(groupName(far.label));
       say(
         `The sample does not look like the population in ${quote(g.name)} (${numbers}). The widest gap: ${name} is ${percent(ours)} of the sample and ${percent(known)} of the population.`,
         `العينة لا تشبه المجتمع في ${quote(g.name)} (${numbers}). وأكبر فرق: نسبة ${name} هي ${percent(ours)} في العينة و${percent(known)} في المجتمع.`,
@@ -333,7 +331,7 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
         ? "Inside each group, whether the people who did not answer think like those who did cannot be judged. Nobody measured them."
         : "Whether the people who did not answer differ from those who did cannot be judged: the number alone does not say who they are. If you know how many of each group were asked, such as each branch, write it too.",
       groups
-        ? "وداخل كل مجموعة لا يمكن الحكم هل من لم يجيبوا يفكرون مثل من أجابوا، فلم يقسهم أحد."
+        ? "داخل كل مجموعة لا يمكن الحكم هل من لم يجيبوا يفكرون مثل من أجابوا، فلم يقسهم أحد."
         : "لا يمكن الحكم هل يختلف من لم يجيبوا عمن أجابوا، فالعدد وحده لا يخبرنا من هم. إذا كنت تعرف عدد من وصلهم الاستبيان من كل مجموعة، مثل كل فرع، فاكتبه أيضًا.",
     );
     foot(

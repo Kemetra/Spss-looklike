@@ -33,7 +33,9 @@ interface Form {
 }
 
 const amount: Wanted = (c) => c.kind === "numeric";
-const factor: Wanted = (c) => c.kind === "numeric" || c.distinct <= 20;
+/** Words with more different answers than this make no groups. */
+export const MOST_GROUPS = 20;
+const factor: Wanted = (c) => c.kind === "numeric" || c.distinct <= MOST_GROUPS;
 const groups = (most: number): Wanted => (c) => c.distinct >= 2 && c.distinct <= most;
 const answered: Wanted = (c) => c.answers.length > 0 && c.distinct <= MAX_TICK_ANSWERS;
 const manyAnswers: Wanted = (c) => c.answers.length >= MANY_ANSWERS[0] && c.distinct <= MAX_TICK_ANSWERS;

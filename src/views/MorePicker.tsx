@@ -127,6 +127,9 @@ const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
   );
 };
 
+/** What was left empty is no group that was asked, and a number of people is no percentage. */
+const ANOTHER_QUESTION = { others: [], known: "", shares: {} } satisfies Partial<Choices>;
+
 /** Which form of the analysis, the column in question, and the groups: what stands above the list of columns. */
 export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) => {
   const { locale } = useI18n();
@@ -139,7 +142,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           <legend>{t.task[form.kind]}</legend>
           {tasks.map((task) => (
             <label key={task} className="da-check">
-              <input type="radio" name="da-task" checked={form.task === task} onChange={() => change({ task })} />
+              <input type="radio" name="da-task" checked={form.task === task} onChange={() => change(form.kind === "who_missing" ? { task, ...ANOTHER_QUESTION } : { task })} />
               <span>
                 {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[0]}
                 <span className="sheet-meta"> {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[1]}</span>
