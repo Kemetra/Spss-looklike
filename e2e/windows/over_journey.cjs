@@ -3,10 +3,9 @@
 // one. Runs only on a throw-away GitHub Windows machine.
 //
 // node over_journey.cjs FULL.exe SMALL.exe SHOTS
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, closeApp, giveUpAfter, hands, installed, need, say, shots, sleep, startApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, need, say, shots, sleep, startApp, within } = require("./app.cjs");
 
 const [full, small] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const own = path.join(installed, "r-runtime");
@@ -44,7 +43,7 @@ giveUpAfter(12);
   await over(full, "1-full-over-small");
   await over(small, "2-small-over-full");
   // Without questions, where Tauri removes an app of the same version first.
-  const quiet = spawnSync(small, ["/P"], { timeout: 180000 });
+  const quiet = within(3, small, ["/P"]);
   need(quiet.status === 0, `The small installer without questions ended with ${quiet.status} ${quiet.error ?? ""}`);
   await same("the small one without questions");
   // The small one as it is for somebody who never had the full one.
@@ -53,7 +52,8 @@ giveUpAfter(12);
   await over(small, "4-small-over-full-again");
 
   // Removing the app takes the R along that the full one had brought.
-  spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
+  say("removing the app");
+  within(3, path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 120 && fs.existsSync(installed); i++) await sleep(500);
   need(!fs.existsSync(app) && !fs.existsSync(installed), `Left behind: ${fs.existsSync(installed) && fs.readdirSync(installed)}`);
   say("removed, and nothing is left behind");

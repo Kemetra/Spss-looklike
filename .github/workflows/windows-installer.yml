@@ -215,7 +215,7 @@ jobs:
       # its own, and says before that where it stands (giveUpAfter in app.cjs). This one takes about seven minutes, and up
       # to twenty more when the site of R refuses to answer.
       - name: From the installer to a table in Word
-        timeout-minutes: 32
+        timeout-minutes: 34
         shell: pwsh
         run: |
           python -m pip install --quiet openpyxl python-docx
@@ -260,9 +260,9 @@ jobs:
         shell: pwsh
         run: ./e2e/windows/bare_computer.ps1 -KeepWebView2
 
-      # Two to three minutes.
+      # Two to three minutes, and up to fifteen more when the site of R is slow.
       - name: Install without R, and get it in three ways
-        timeout-minutes: 15
+        timeout-minutes: 24
         shell: pwsh
         run: |
           python -m pip install --quiet openpyxl
@@ -389,7 +389,7 @@ jobs:
       - name: Install the full one and the small one over each other
         if: matrix.to == 'small'
         # Four to five minutes.
-        timeout-minutes: 15
+        timeout-minutes: 17
         shell: pwsh
         run: |
           Set-Location e2e/windows

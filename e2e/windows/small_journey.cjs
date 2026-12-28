@@ -3,11 +3,11 @@
 // real site, and removing the app leaves R alone. Runs only on a throw-away GitHub Windows machine.
 //
 // node small_journey.cjs SETUP.exe FOLDER-OF-R SHOTS      FOLDER-OF-R: the downloads of scripts/r_runtime.py, named by SHA-256
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp, within } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const { version, sha256 } = JSON.parse(fs.readFileSync(path.join(__dirname, "../../scripts/r_runtime.json"), "utf8")).r;
@@ -27,7 +27,7 @@ const beside = (file, ...args) =>
     });
   });
 
-giveUpAfter(12);
+giveUpAfter(21);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });
@@ -93,15 +93,18 @@ giveUpAfter(12);
   fs.rmSync(brought);
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !/r-project\.org|rstudio\.com/.test(line)).join("\r\n"));
-  spawnSync("ipconfig", ["/flushdns"]);
-  const real = spawnSync(app, ["--get-r", path.dirname(setup)], { encoding: "utf8" });
-  console.log(real.stdout.trim());
+  within(1, "ipconfig", ["/flushdns"]);
+  say("getting R from its real site");
+  // The app gives the download twelve minutes, and then R installs itself.
+  const real = within(16, app, ["--get-r", path.dirname(setup)]);
+  console.log(real.stdout?.trim());
   // The site refuses GitHub's machines now and then (12) or breaks off (11), which says nothing about the app.
   need([0, 11, 12].includes(real.status), `Getting R from its site ended with ${real.status}`);
   say(real.status === 0 ? "R came from its real site" : "NOT PROVED TODAY: the site of R did not give the file");
 
   // 6. Removing the app leaves R, a program of its own.
-  spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
+  say("removing the app");
+  within(3, path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 60 && fs.existsSync(app); i++) await sleep(500);
   need(!fs.existsSync(app), "The app was not removed");
   need(fs.existsSync(r.rscriptPath), "Removing the app removed the R of the person");
