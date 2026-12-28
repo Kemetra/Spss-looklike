@@ -28,7 +28,7 @@ BRIDGE, UI = 14951, 14952
 WORDS = {
     "en": {
         "file": "Use this file", "prepare": "Prepare the questionnaire", "title": "How were these answers collected?", "sign": "Several rows have the same “branch”",
-        "pairs": re.compile("^Some rows are pairs"), "apart": re.compile("^Every row is another person"), "save": "Save the answer", "change": "Change the answer",
+        "pairs": re.compile("^Some rows are pairs"), "apart": re.compile("^Every row is another person"), "save": "Save the answer", "change": "Change the answer", "forget": "Take the answer back", "change_chance": "Say whether chance decided the groups",
         "said": "The answers were collected in pairs, by “branch” (60 in all)", "before": "will not count for or against a hypothesis", "none": "This result is no evidence for or against a hypothesis",
         "guess": "If they are pairs", "maybe": "so they may go together", "one": "Put them in one row", "done": "Each row is now one unit of “branch”. Units: 60",
         "write": "Write the results chapter", "add": "Add", "hypotheses": "Add your hypotheses", "text": "Managers and deputies differ in calm", "link": re.compile("^Link: "),
@@ -40,7 +40,7 @@ WORDS = {
     },
     "ar": {
         "file": "استخدم هذا الملف", "prepare": "جهّز الاستبيان", "title": "كيف جُمعت هذه الإجابات؟", "sign": "عدة صفوف لها نفس «branch»",
-        "pairs": re.compile("^بعض الصفوف أزواج"), "apart": re.compile("^كل صف لشخص مختلف"), "save": "احفظ الإجابة", "change": "غيّر الإجابة",
+        "pairs": re.compile("^بعض الصفوف أزواج"), "apart": re.compile("^كل صف لشخص مختلف"), "save": "احفظ الإجابة", "change": "غيّر الإجابة", "forget": "تراجع عن الإجابة", "change_chance": "حدد هل كان التوزيع على المجموعات عشوائيًا",
         "said": "جُمعت الإجابات في أزواج، حسب «branch» (وعددها 60)", "before": "لن تُحسب نتيجته مع أي فرضية أو ضدها", "none": "هذه النتيجة ليست دليلًا مع أي فرضية أو ضدها",
         "guess": "إذا كانت أزواجًا", "maybe": "فقد تكون مرتبطة ببعضها", "one": "اجمعهما في صف واحد", "done": "كل صف الآن وحدة واحدة من «branch». عدد الوحدات: 60",
         "write": "اكتب فصل النتائج", "add": "أضف", "hypotheses": "أضف فروضك", "text": "توجد فروق في calm حسب role", "link": re.compile("^اربط: "),
@@ -185,6 +185,16 @@ def main():
                 shell.thesis(page, w["write"])
                 expect(shell.part(page, 0).get_by_role("status").first).to_contain_text(w["decided"])
                 shot("7-chapter-after-joining")
+                # Chance and the groups can be told of here too, by the columns of the file.
+                shell.side(page, w["prepare"])
+                section = page.locator("section", has=page.locator("#qn-design"))
+                section.get_by_role("button", name=w["change_chance"]).click()
+                section.get_by_role("radio", name=w["yes"]).check()
+                section.get_by_label(w["column"]).select_option(label="role")
+                shot("7-chance-in-one-row")
+                section.get_by_role("button", name=w["save"]).click()
+                expect(section).to_contain_text(w["lots"])
+                page.get_by_text(w["done"]).wait_for()
                 shell.pick(page, "correlation")
                 assert page.locator(".callout-warn:visible", has_text=w["before"]).count() == 0
                 shot("7-one-row")
@@ -193,7 +203,9 @@ def main():
                 shell.side(page, w["prepare"])
                 page.locator(".qn button", has_text=re.compile("one row per person|صف لكل شخص")).click()
                 section = page.locator("section", has=page.locator("#qn-design"))
+                expect(section).to_contain_text(w["lots"])
                 section.get_by_role("button", name=w["change"]).click()
+                section.get_by_role("button", name=w["forget"]).click()
                 section.get_by_role("radio", name=w["apart"]).check()
                 section.get_by_role("button", name=w["save"]).click()
                 expect(section.get_by_role("radio")).to_have_count(0)

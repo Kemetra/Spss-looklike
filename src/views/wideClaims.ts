@@ -147,14 +147,24 @@ const saidOf = (p: Pair) => p.item.result.preparation.chance;
 const nameOfPair = ({ names }: Pair) => JSON.stringify([...names].sort());
 
 /**
- * Without the pairs whose groups chance formed, as the person said: what is found there may be called an effect. Where no
- * result finds anything between the two, there is no effect to speak of, so that pair stays.
+ * What follows when the person said that chance formed groups. `effects`: something is found between these groups and the
+ * other column, so a sentence may call it an effect. `nothing`: no result finds anything there, so there is no effect to speak of.
  */
-function besidesChance(pairs: Pair[]): { others: Pair[]; nothing: Pair[] } {
+function besidesChance(pairs: Pair[]): { others: Pair[]; nothing: Pair[]; effects: Pair[] } {
   const isOfChance = (p: Pair) => p.names.some((n) => saidOf(p)?.here.includes(n));
   const ofChance = pairs.filter(isOfChance);
-  const shown = new Set(ofChance.filter((p) => p.clear !== false).map(nameOfPair));
-  return { others: pairs.filter((p) => !isOfChance(p)), nothing: ofChance.filter((p) => p.clear === false && !shown.has(nameOfPair(p))) };
+  const found = ofChance.filter((p) => p.clear !== false);
+  const shown = new Set(found.map(nameOfPair));
+  const unnamed = pairs.filter((p) => saidOf(p)?.decided && saidOf(p)?.groups === null && p.link === "groups" && p.clear !== false);
+  return { others: pairs.filter((p) => !isOfChance(p)), nothing: ofChance.filter((p) => p.clear === false && !shown.has(nameOfPair(p))), effects: [...found, ...unnamed] };
+}
+
+/** The columns that chance filled, as the person said, and for which this result finds something. */
+export function effectsIn(item: AnalysisItem): string[] {
+  const findings = findingsOf(item.result, "en");
+  const pairs = pairsOf(item, findings);
+  const names = pairs.length > 0 ? pairs.filter((p) => p.clear !== false).flatMap((p) => p.names) : findings.filter((f) => f.clear && !f.withheld).flatMap((f) => f.names);
+  return (item.result.preparation.chance?.here ?? []).filter((n) => names.includes(n));
 }
 
 /* Words of cause */
@@ -406,8 +416,8 @@ const PAPERS_AR = /استبان|استمار|بواقي|بيانات|اسئله|
 const SETS_SAMPLE = /^(?: (?:ال)?باحث\p{L}*)?(?: (?:حجم|افراد|عدد))? (?:ال)?عين[هت]/u;
 const SPLIT_DATA = any("\\b(?:training|test|validation|calibration) (?:sets?|samples?|parts?|data)\\b|\\bhalves\\b|\\bfactor anal\\p{L}+|\\bcross-?validat\\p{L}+|\\bfolds?\\b|\\bsubsamples?\\b", "تحليل عاملي|التحليل العاملي|نصفين");
 const SELECTED = any("\\b(?:sampl|select|chos|drawn)\\p{L}*", "(?<!\\p{L})(?:و|ف|ثم )?(?:تم )?(?:اختي|سحب|انتق)\\p{L}*");
-/** "توزيع أفراد العينة المختارة عشوائيًا حسب الجنس": chance chose these people, and no group comes behind the word. */
-const CHOSEN_BY_LOT = /(?<!\p{L})(?:ال|ل)?(?:مختار|منتقا|منتقي|مسحوب)\p{L}* (?:ب(?:شكل|طريقه|صوره) )?عشوائي\p{L}*(?!\p{L}| (?:علي|الي|بين) | في (?:ال)?(?:مجموع|شعب))/u;
+/** "توزيع أفراد العينة المختارة عشوائيًا حسب الجنس": chance chose these people, and a table counts them by something. */
+const CHOSEN_BY_LOT = /(?<!\p{L})(?:ال|ل)?(?:مختار|منتقا|منتقي|مسحوب)\p{L}* (?:ب(?:شكل|طريقه|صوره) )?عشوائي\p{L}* (?:ب?حسب|[وت]فقا?|تبعا|من حيث)(?!\p{L})/u;
 /** Denied, wished for or only thought of, right before it: "Students could not be randomly assigned". */
 const NOT_BEFORE = any("(?:\\b(?:not|no|no one|nobody|never|neither|nor|none|cannot|without|impossible|unable|instead of|rather than)\\b|n't\\b)(?: \\p{L}+){0,4} ?$", "(?<!\\p{L})[وف]?(?:لا|لم|لن|ليس|دون|بدون|من غير|عدم|تعذر|[يت]تعذر|صعوبه|صعب|بدلا من|بدل)(?: (?!تم(?!\\p{L}))\\p{L}+){0,3} ?$");
 const ONLY_THOUGHT = any(
@@ -453,7 +463,7 @@ function assignedByLot(said: Said): boolean {
       const between = behind.slice(0, LOT_BEHIND.exec(behind)?.index ?? behind.length);
       // "Divided by their class, and then 20 were selected at random" is about a sample.
       const chosen = SELECTED.exec(between);
-      if (between === behind || GOES_ON.test(between) || (chosen && !GROUPS.test(between.slice(chosen.index))) || CHOSEN_BY_LOT.test(behind)) continue;
+      if (between === behind || GOES_ON.test(between) || (chosen && !GROUPS.test(between.slice(chosen.index))) || (CHOSEN_BY_LOT.test(behind) && !GROUPS.test(behind))) continue;
     }
     // Of "students who filled in the questionnaire", the students are meant.
     const subject = before.replace(/\bwho (?:\p{L}+ ){1,8}?(?=(?:was|were|had) )/gu, "");
@@ -621,7 +631,7 @@ export function wideClaims(sentences: Said[], lines: PlanLine[], chapter: Chapte
   const known = items.map((item) => ({ item, findings: findingsOf(item.result, "en") }));
   const every = known.flatMap(({ item, findings }) => pairsOf(item, findings));
   const all = [...new Set(known.flatMap(({ findings }) => findings.flatMap((f) => f.names)).concat(every.flatMap((p) => p.names)))];
-  const { others: pairs, nothing } = besidesChance(every);
+  const { others: pairs, nothing, effects } = besidesChance(every);
   const covers = (names: string[], of: (kind: AnalysisKind) => boolean) => known.some(({ item, findings }) => of(item.result.analysis) && findings.some((f) => names.every((n) => f.names.includes(n))));
   const only = pairs.filter((p) => RELATIONS.has(p.item.result.analysis) && !covers(p.names, (kind) => !RELATIONS.has(kind))).sort((a, b) => Number(b.clear) - Number(a.clear));
   const others = [...pairs.filter((p) => !only.includes(p)), ...nothing].filter((p) => !covers(p.names, (kind) => SPEAK_OF_CAUSES.has(kind)));
@@ -654,12 +664,15 @@ export function wideClaims(sentences: Said[], lines: PlanLine[], chapter: Chapte
     // Where only a correlation joins the two, any word of cause or effect counts, unless the claim itself is taken back.
     const word = CAUSE.exec(said.read);
     if (word && !NOT_CLAIMED.test(said.read) && !TAKEN_BACK.test(said.read.slice(0, word.index)) && !TAKEN_BACK_LATER.test(said.read)) {
-      const about = only.find((p) => p.names.every(namedIn(said.text)));
+      const isNamed = (p: Pair) => p.names.every(namedIn(said.text));
+      // "Whatever their ease, the new teaching had an effect on satisfaction" speaks of the teaching.
+      const about = only.find((p) => isNamed(p) && !effects.some((e) => isNamed(e) && e.names.some((n) => p.names.includes(n))));
       if (about) return claim(about, word.index / said.read.length, false);
     }
     if (said.read.length > LONGEST) return null;
     const text = said.read.replace(NO_CAUSE, " ");
-    const causes = causesIn(text);
+    // "After controlling for ease, the new teaching led to more satisfaction": the word of cause belongs to the teaching.
+    const causes = causesIn(text).filter((c) => !effects.some((p) => joins(c, p.names, namedIn)));
     if (causes.length === 0 || [NOT_CLAIMED, DENIED, OF_THE_MODEL, OF_THE_CALCULATION].some((words) => words.test(text.replace(HAS_BEEN, " ")))) return null;
     const ofGroups = !DIFFERENCE_DUE.test(text);
     // "Because they were randomly assigned, the new teaching led to higher scores" says it in the claim itself.

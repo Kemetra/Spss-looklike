@@ -193,6 +193,18 @@ describe("the questions of a committee", () => {
     expect(limits("en", yes).cause).toEqual(["Only for “Teaching”, because chance formed these groups. Everything else is a relationship.", expect.stringContaining("How the lots were drawn"), expect.stringContaining("Who left before the end")]);
     expect(limits("ar", yes).cause[0]).toContain("فقط في «Teaching»");
     expect(limits("en", { ...yes, groups: null, here: [] }).cause[0]).toBe("Only between the groups that chance formed. Everything else is a relationship.");
+    // Of all results together, and only what one of them found.
+    const together = (locale: "ar" | "en", ...said: [id: string, chance?: ChanceRecord][]) => {
+      const items = said.map(([id, chance]) => ({ ...item(id), result: { ...item(id).result, preparation: { ...item(id).result.preparation, ...(chance && { chance }) } } }));
+      return vivaQuestions(items, null, locale, []).find((q) => q.id === "limits:cause" || q.id === "cause")!.cover[0];
+    };
+    const by = (...here: string[]): ChanceRecord => ({ decided: true, groups: here, here });
+    const none = { ...by("Gender"), here: [] };
+    expect(together("en", ["ancova", by("Study year")], ["regression", { ...by("Mean ease") }])).toContain("Only for “Study year” and “Mean ease”, because");
+    expect(together("en", ["welch", by("Gender")], ["regression", none])).toBe("No. Chance formed groups in this study, but none of these findings is about them. So they show relationships.");
+    expect(together("ar", ["welch", by("Gender")], ["regression", none])).toContain("لا تتعلق به أي نتيجة من هذه النتائج");
+    // One file with a no says nothing of another one where nobody said it.
+    expect(together("en", ["regression", no], ["ancova"])).toMatch(/^Only when people were assigned/);
   });
 
   it("have nothing to ask without an analysis", () => {

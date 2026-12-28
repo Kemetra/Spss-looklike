@@ -4,7 +4,7 @@ import told from "../../src-tauri/crates/core/tests/data/rows_told.json";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
-import type { OutputItem } from "./outputs";
+import { readOutputs, type OutputItem } from "./outputs";
 import { allToday, readToday } from "./readToday";
 import type { Step } from "./repeat";
 import { NEEDS } from "./studyDesign";
@@ -133,6 +133,35 @@ describe("a result from before the person said how the answers were collected", 
     expect(said(by({ decided: false, groups: null }, then))).toMatchObject({ decided: false });
     expect(said(by(undefined, then))).toBeUndefined();
     expect(said(readToday(welch(then), null))).toMatchObject({ groups: ["Gender"], here: ["Gender"] });
+  });
+
+  it("says nothing of chance where a column can be the same under a new name", () => {
+    const lots = (chance: Chance, columns: string[]) => readToday(welch(), work({ rows: "apart", unit: null, chance }, undefined, { columns })).result.preparation.chance;
+    const [first, both] = [{ decided: true, groups: ["V1"] }, { decided: true, groups: ["V1", "V2"] }];
+    expect(lots(first, ["Sex", "Branch", "Satisfaction"])).toBeUndefined();
+    // Of two columns that chance filled, the one of this result has gone since.
+    expect(lots({ decided: true, groups: ["V1"] }, ["Branch", "Satisfaction"])).toBeUndefined();
+    expect(lots(both, ["Gender", "Branch", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
+    // A column that came to the file later is not one of this result.
+    expect(lots({ decided: true, groups: ["V4"] }, ["Gender", "Branch", "Satisfaction", "Course"])).toEqual({ decided: true, groups: ["Course"], here: [] });
+    // A column that this result does not use can go, and without names there is nothing to compare.
+    expect(lots(first, ["Gender", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
+    expect(lots({ decided: true, groups: null }, ["Sex", "Satisfaction"])).toEqual({ decided: true, groups: null, here: [] });
+    expect(lots({ decided: false, groups: null }, ["Sex", "Satisfaction"])).toMatchObject({ decided: false });
+  });
+
+  it("is not taken from a damaged file", () => {
+    const { result } = welch();
+    const read = (chance?: unknown) => readOutputs({ v: 1, items: [{ ...welch(), made: null, result: { ...result, preparation: { ...result.preparation, ...(chance !== undefined && { chance }) } } }] })?.items.length;
+    expect([read(), read({ decided: true, groups: ["Gender"], here: ["Gender"] })]).toEqual([1, 1]);
+    expect([true, { decided: true, groups: ["Gender"] }, { decided: 1, groups: null, here: [] }].map(read)).toEqual([0, 0, 0]);
+  });
+
+  it("knows a construct that is nothing but the column of the groups", () => {
+    const structure = { constructs: [{ name: "Programme", items: ["V1"] }, { name: "Mood", items: ["V1", "V3"] }], paths: [[0, 1]] };
+    const made = step("pls", { structure } as unknown as Partial<DataAnalysisRequest>);
+    expect(readToday(made, work({ rows: "apart", unit: null, chance: { decided: true, groups: ["V1"] } })).result.preparation.chance?.here).toContain("Programme");
+    expect(readToday(made, work({ rows: "apart", unit: null, chance: { decided: true, groups: ["V1"] } })).result.preparation.chance?.here).not.toContain("Mood");
   });
 
   it("finds the column of the groups under another number, and under its long name", () => {

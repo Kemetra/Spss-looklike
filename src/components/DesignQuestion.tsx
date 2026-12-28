@@ -19,13 +19,16 @@ const MOST_COLUMNS = 4;
 
 type Save = (design: Design | undefined) => Promise<unknown>;
 
+/** With two people in one row the columns of the file stand there twice, under other keys. The answer names those of the file. */
+const columnsOfFile = (data: DatasetSummary) => fileColumns({ ...data, columns: data.joined?.before ?? data.columns });
+
 /** Whether chance decided who came into which group, and which columns hold those groups. */
 const ChanceQuestion: React.FC<{ data: DatasetSummary; decided: boolean | null; groups: string[]; onChange: (decided: boolean, groups: string[]) => void }> = ({ data, decided, groups, onChange }) => {
   const { locale } = useI18n();
   const { choose, noUnit, chance: t } = studyDesignText[locale];
   const name = useId();
-  const columns = fileColumns(data).filter((c) => (c.distinct > 1 && c.distinct <= MOST_GROUPS) || groups.includes(c.key));
-  const lists = groups[0] === NONE || groups.length === MOST_COLUMNS ? groups : [...groups, ""];
+  const columns = columnsOfFile(data).filter((c) => (c.distinct > 1 && c.distinct <= MOST_GROUPS) || groups.includes(c.key));
+  const lists = groups[0] === NONE || groups.length >= MOST_COLUMNS ? groups : [...groups, ""];
   return (
     <>
       <div role="radiogroup" aria-label={t.title}>
@@ -77,7 +80,6 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
   const [decided, setDecided] = useState<boolean | null>(saved?.chance?.decided ?? null);
   const [groups, setGroups] = useState<string[]>(saved?.chance?.decided ? saved.chance.groups ?? [NONE] : []);
   const [error, setError] = useState<unknown>(null);
-  // With two people in one row the columns of the file stand there twice, under other keys.
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? fileColumnNames(data)[Number(numberOf(key)) - 1] ?? key;
   const units = fileColumns(data).filter((c) => c.distinct > 1 && c.distinct < c.valid);
   const sign = saved ? undefined : data.designSign?.unit;
@@ -96,6 +98,8 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
   };
   const chance: Chance | null = decided === null ? null : { decided, groups: decided && groups[0] !== NONE ? groups : null };
   const record = data.design;
+  /** Two people in one row settle how the rows go together, until they are taken apart again. */
+  const locked = Boolean(saved && data.joined);
   if (saved && record && !open)
     return (
       <div className="stack">
@@ -105,56 +109,58 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
         {saved.chance ? (
           <p>{sayChance({ ...saved.chance, groups: saved.chance.groups && saved.chance.groups.map(nameOf) })[n]}</p>
         ) : (
-          !data.joined && <p className="sheet-meta">{t.chance.unsaid}</p>
+          <p className="sheet-meta">{t.chance.unsaid}</p>
         )}
-        {!data.joined && (
-          <div className="row-wrap">
-            {onJoin && record.shared > 0 && (record.rows === "pairs" || record.rows === "times") && (
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={onJoin}>
-                {t.toJoin}
-              </button>
-            )}
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setOpen(true)}>
-              {t.change}
+        <div className="row-wrap">
+          {onJoin && !data.joined && record.shared > 0 && (record.rows === "pairs" || record.rows === "times") && (
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={onJoin}>
+              {t.toJoin}
             </button>
-          </div>
-        )}
+          )}
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setOpen(true)}>
+            {data.joined ? t.chance.change : t.change}
+          </button>
+        </div>
       </div>
     );
   return (
     <div className="stack">
-      <p className="sheet-meta">{t.hint}</p>
-      {sign && <p className="callout callout-info">{t.sign(nameOf(sign))}</p>}
-      <div role="radiogroup" aria-label={t.title}>
-        {ALL.map((r) => (
-          <label key={r} className="da-check">
-            <input
-              type="radio"
-              name={name}
-              checked={rows === r}
-              onChange={() => {
-                setRows(r);
-                // The column that gave the sign is a good place to begin. The person still saves it.
-                if (r !== "apart" && unit === "" && sign && units.some((c) => c.key === sign)) setUnit(sign);
-              }}
-            />
-            <span>
-              {t.rows[r][0]}
-              <span className="sheet-meta"> {t.rows[r][1]}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      {rows && rows !== "apart" && (
-        <label className="da-field">
-          <span className="field-label">{t.unit[rows]}</span>
-          <select className="select" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            <option value="">{t.choose}</option>
-            <ColumnOptions columns={units} />
-            <option value={NONE}>{t.noUnit}</option>
-          </select>
-          {unit === NONE && <span className="sheet-meta">{t.noUnitHint}</span>}
-        </label>
+      {!locked && (
+        <>
+          <p className="sheet-meta">{t.hint}</p>
+          {sign && <p className="callout callout-info">{t.sign(nameOf(sign))}</p>}
+          <div role="radiogroup" aria-label={t.title}>
+            {ALL.map((r) => (
+              <label key={r} className="da-check">
+                <input
+                  type="radio"
+                  name={name}
+                  checked={rows === r}
+                  onChange={() => {
+                    setRows(r);
+                    // The column that gave the sign is a good place to begin. The person still saves it.
+                    if (r !== "apart" && unit === "" && sign && units.some((c) => c.key === sign)) setUnit(sign);
+                  }}
+                />
+                <span>
+                  {t.rows[r][0]}
+                  <span className="sheet-meta"> {t.rows[r][1]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {rows && rows !== "apart" && (
+            <label className="da-field">
+              <span className="field-label">{t.unit[rows]}</span>
+              <select className="select" value={unit} onChange={(e) => setUnit(e.target.value)}>
+                <option value="">{t.choose}</option>
+                <ColumnOptions columns={units} />
+                <option value={NONE}>{t.noUnit}</option>
+              </select>
+              {unit === NONE && <span className="sheet-meta">{t.noUnitHint}</span>}
+            </label>
+          )}
+        </>
       )}
       {rows && (
         <ChanceQuestion
@@ -176,7 +182,7 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
         <button
           type="button"
           className="btn"
-          disabled={busy || !rows || (rows !== "apart" && unit === "") || chance?.groups?.length === 0}
+          disabled={busy || !rows || (rows !== "apart" && unit === "") || chance?.groups?.length === 0 || (locked && !chance)}
           onClick={() => rows && save({ rows, unit: rows === "apart" || unit === NONE ? null : unit, ...(chance && { chance }) })}
         >
           {t.save}
@@ -198,9 +204,11 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
             >
               {t.keep}
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => save(undefined)}>
-              {t.forget}
-            </button>
+            {!locked && (
+              <button type="button" className="btn" disabled={busy} onClick={() => save(undefined)}>
+                {t.forget}
+              </button>
+            )}
           </>
         )}
       </div>

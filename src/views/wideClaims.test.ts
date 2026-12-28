@@ -8,7 +8,7 @@ import type { AnalysisItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import { itemsIn, NO_WORDS } from "./thesisWords";
 import { readSentences } from "./thesisSentences";
-import { trialIn, wideClaimsIn, type WideClaim } from "./wideClaims";
+import { effectsIn, trialIn, wideClaimsIn, type WideClaim } from "./wideClaims";
 
 /** Real results of the app on made-up answers. An Arabic file has Arabic names for its columns. */
 const NAMES = { "Mean ease": "سهولة الاستخدام", "Mean interaction": "التفاعل", "Mean satisfaction": "الرضا عن الموقع", Gender: "النوع", "Study year": "السنة الدراسية", Teaching: "طريقة التدريس", After: "التحصيل البعدي", Before: "التحصيل القبلي", New: "جديدة", Usual: "معتادة" };
@@ -404,6 +404,10 @@ describe("chance and the groups", () => {
     "وزع الباحث الطلاب عشوائيًا على الطريقة الجديدة والطريقة المعتادة.",
     "تم توزيع 60 معلمًا عشوائيًا على البرنامج التدريبي أو قائمة الانتظار.",
     "تم توزيع الطلاب المختارين عشوائيًا على مجموعتين.",
+    "تم تعيين الطلاب المختارين عشوائيًا للمجموعة التجريبية والمجموعة الضابطة.",
+    "تم تعيين الطلاب المختارين عشوائيًا لمجموعتين تجريبية وضابطة.",
+    "تم توزيع الطلاب المختارين بطريقة عشوائية بسيطة على مجموعتين تجريبية وضابطة.",
+    "تم توزيع الطلاب المختارين عشوائيًا حسب العمر على مجموعتين تجريبية وضابطة.",
     "اختيرت الشعب من مدرسة واحدة، ثم وُزعت عشوائيًا على الطريقة الجديدة أو المعتادة.",
   ])("decided who came into which group: %s", (sentence) => {
     expect(trial(sentence, "method")).toBe("random");
@@ -610,6 +614,52 @@ describe("what the person said of chance and the groups", () => {
     expect(wideClaimsIn([heading("Discussion"), paragraph(sentence)], null, both)).toEqual([]);
     // To name the effect that was looked for is no claim.
     expect(found("The effect of interaction on satisfaction was small.", ["regression"], by("Mean interaction"))).toEqual([]);
+  });
+
+  it.each([
+    ["After controlling for ease, the study year led to higher satisfaction.", "ancova", "Study year"],
+    ["At the same level of ease, the study year led to higher satisfaction.", "ancova", "Study year"],
+    ["The study year, with ease held constant, led to higher satisfaction.", "ancova", "Study year"],
+    ["بعد ضبط سهولة الاستخدام، أدت السنة الدراسية إلى رضا أعلى عن الموقع.", "ancova", "السنة الدراسية"],
+    ["Regardless of gender, the study year led to higher satisfaction.", "two_way", "Study year"],
+    ["When interaction was high, ease led to higher satisfaction.", "moderation", "Mean ease"],
+  ])("does not take another column of the sentence for the cause: %s", (sentence, id, formed) => {
+    expect(found(sentence, [id], by(formed))).toEqual([]);
+    // Without the answer it is a claim, and so is the same about the other column alone.
+    expect(claims(sentence, [id])).toHaveLength(1);
+    expect(found("Mean ease led to higher satisfaction.", ["ancova"], by("Study year"))).toEqual(["model"]);
+  });
+
+  it("goes on to the next word of cause, and past the words for a mere effect", () => {
+    expect(found("The study year led to higher satisfaction, and ease led to higher satisfaction.", ["ancova"], by("Study year"))).toEqual(["model"]);
+    const beside = ["two_way", "correlation"];
+    expect(found("Ease affects satisfaction.", beside, by("Study year"))).toEqual(["relation"]);
+    expect(found("Whatever the ease, the study year affects satisfaction.", beside, by("Study year"))).toEqual([]);
+    expect(found("Whatever the ease, the study year affects satisfaction.", beside, by("Gender"))).toEqual(["relation"]);
+    // The same where no column holds the groups.
+    expect(found("Whatever the ease, the study year affects satisfaction.", beside, NOWHERE)).toEqual([]);
+    expect(found("Ease affects satisfaction.", beside, NOWHERE)).toEqual(["relation"]);
+    // Two columns that have nothing to do with those of the experiment are a claim of their own.
+    const chance = by("Study year");
+    const apart = JSON.parse(JSON.stringify(item("correlation", "en")).split("Mean satisfaction").join("Reading score")) as AnalysisItem;
+    const both = [item("two_way", "en"), apart].map((i) => ({ ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance } } }));
+    expect(kinds(wideClaimsIn([heading("Discussion"), paragraph("Ease affects the reading score, and the study year affects satisfaction.")], null, both))).toEqual(["relation"]);
+  });
+
+  it("names the columns that chance formed only where a result finds something", () => {
+    const effects = (id: string, chance?: ChanceRecord) => {
+      const one = item(id, "en");
+      return effectsIn({ ...one, result: { ...one.result, preparation: { ...one.result.preparation, ...(chance && { chance }) } } });
+    };
+    expect(effects("ancova", by("Study year"))).toEqual(["Study year"]);
+    expect(effects("welch", by("Gender"))).toEqual([]);
+    expect(effects("regression", by("Mean ease", "Mean interaction"))).toEqual(["Mean ease"]);
+    // Growth has no two columns that a sentence could join, and its finding on the group counts all the same.
+    expect(effects("growth", by("girl"))).toEqual(["girl"]);
+    // No test of two columns alone is no test that found nothing.
+    expect(effects("importance", by("Mean ease"))).toEqual(["Mean ease"]);
+    expect(effects("regression", NOT)).toEqual([]);
+    expect(effects("regression")).toEqual([]);
   });
 
   it("goes with the claim, so that the reason can say it", () => {

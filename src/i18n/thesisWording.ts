@@ -55,7 +55,8 @@ const en = {
   causeNotFoundTodo: "Write what the test found.",
   causeOfMany: (names: string) => `The result looks at several columns together and has no test of ${names} alone. Which of them changes the other is an assumption, and not something that it finds out.`,
   causeOfManyTodo: "Write what the result says about them, or say that it is only possible.",
-  causeUnclear: (names: string) => `The method speaks of an experiment, but the app did not find in it that chance decided who came into which group. If it did, this sentence about ${names} can stay, and the method should say so. If not, the result does not show a cause. Say which it was at the top of “Prepare the questionnaire”.`,
+  causeUnclear: (names: string) => `The method speaks of an experiment, but the app did not find in it that chance decided who came into which group. If it did, this sentence about ${names} can stay, and the method should say so. If not, the result does not show a cause.`,
+  causeSayWhich: "Say which it was at the top of “Prepare the questionnaire”.",
   everyone: (n: number | null) => `Your results come from ${n === null ? "a sample" : `${n} people`}. They speak for others only when chance drew the sample from all those the sentence names.`,
   everyoneTodo: "Write whom your sample stands for.",
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
@@ -117,7 +118,8 @@ const ar: typeof en = {
   causeNotFoundTodo: "اكتب ما وجده الاختبار.",
   causeOfMany: (names) => `تنظر النتيجة إلى عدة أعمدة معًا، وليس فيها اختبار لـ ${names} وحدهما. أما أيهما يغيّر الآخر فهو افتراض، وليس شيئًا تكتشفه.`,
   causeOfManyTodo: "اكتب ما تقوله النتيجة عنهما، أو وضّح أن السبب احتمال فقط.",
-  causeUnclear: (names) => `يتحدث المنهج عن تجربة، لكننا لم نجد فيه أن توزيع الأشخاص على المجموعات كان عشوائيًا. إذا كان كذلك فيمكن أن تبقى هذه الجملة عن ${names}، ويحسن ذكر ذلك في المنهج. وإلا فالنتيجة لا تدل على السبب. حدد أيهما كان في أول «جهّز الاستبيان».`,
+  causeUnclear: (names) => `يتحدث المنهج عن تجربة، لكننا لم نجد فيه أن توزيع الأشخاص على المجموعات كان عشوائيًا. إذا كان كذلك فيمكن أن تبقى هذه الجملة عن ${names}، ويحسن ذكر ذلك في المنهج. وإلا فالنتيجة لا تدل على السبب.`,
+  causeSayWhich: "حدد أيهما كان في أول «جهّز الاستبيان».",
   everyone: (n) => `نتائجك مأخوذة من عينة${n === null ? "" : ` عددها ${n}`}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
   everyoneTodo: "اكتب من الذين تمثلهم عينتك.",
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
@@ -150,10 +152,11 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
   if (about.kind === "cause") {
     const names = quotedNames(about.names, locale);
     if (about.clear === false) return `${t.causeNotFound(names)[about.link]} ${t.causeNotFoundTodo}`;
-    if (state === "unknown") return t.causeUnclear(names);
+    if (state === "unknown") return [t.causeUnclear(names), ...(about.reached ? [t.causeSayWhich] : [])].join(" ");
     if (about.link !== "groups") return about.clear === null ? `${t.causeOfMany(names)} ${t.causeOfManyTodo}` : `${t.cause(names)[about.link]} ${t.causeTodo}`;
     const { chance } = about;
-    return chance ? `${t.causeSaid(names, chance.groups && quotedNames(chance.groups, locale))} ${t.causeTodo}` : `${t.cause(names).groups} ${t.causeSay} ${t.causeTodo}`;
+    if (chance) return `${t.causeSaid(names, chance.groups && quotedNames(chance.groups, locale))} ${t.causeTodo}`;
+    return [t.cause(names).groups, ...(about.reached ? [t.causeSay] : []), t.causeTodo].join(" ");
   }
   if (about.kind === "everyone") return `${t.everyone(about.people)} ${t.everyoneTodo}`;
   if (about.kind === "number") {

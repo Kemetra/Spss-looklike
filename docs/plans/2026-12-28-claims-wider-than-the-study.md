@@ -180,24 +180,29 @@ question [how the answers were collected](2026-12-27-how-answers-were-collected.
 
 | Answer | What follows in the check of the thesis and in the viva room |
 | --- | --- |
-| Yes, and these columns hold the groups (up to four) | A sentence about one of these columns and an outcome may speak of a cause, also beside a correlation. Every other pair gets its remark, whatever the method says |
+| Yes, and these columns hold the groups (up to four) | A sentence that names one of these columns and an outcome beside a word of cause may do so, also beside a correlation. Every other sentence gets its remark, whatever the method says |
 | Yes, and no column holds them | As when the method says it: no remark about a cause, except beside a correlation alone |
-| No, or there are no such groups | Every such sentence gets its remark, also where the method or the sentence speaks of random assignment. The remark names the answer |
-| Nobody said it | The method is read as before. The remark tells where to say it |
+| No, or there are no such groups | Every such sentence gets its remark, also where the method or the sentence speaks of random assignment. Beside a comparison of groups the remark names the answer |
+| Nobody said it | The method is read as before. Beside a comparison of groups the remark tells where to say it |
 
 - When no saved result finds anything between the column of the groups and the outcome, "led to" still gets a remark, also after a yes. It says that
   there is not enough evidence. Words such as "the effect of the programme" get none.
+- **Another column in the same sentence is not taken for the cause.** After a yes for the teaching, "After controlling for ease, the new teaching led to higher
+  scores" gets no remark about ease. The price is that "ease and the new teaching led to higher scores" gets none either.
 - The answer belongs to the data file. It holds at once for every result of this file that knows how it was made, also from before
-  the answer. Results of the first versions, which kept no request, are still read by the method.
+  the answer. For two kinds of results the method is read as before: those of the first versions, which kept no request, and those that use a column which has another
+  name today or is gone, until they are calculated again. The app cannot tell whether it is the same column.
 - It changes no number, makes no result out of date, and the engine only keeps it. It is saved as `chance` in the answer about the rows.
   An older version of the app opens such a thesis and does not show the answer. It can get lost when the preparation is changed there.
-- The method chapter says it in a sentence, which the check itself understands. After a yes the general question of the viva room asks how
-  the lots were drawn and who left, instead of for a milder word.
-- When an analysis is repeated on another file, a yes goes along and the app says so.
+- It can also be given while two people stand in one row.
+- The method chapter says it in a sentence, which the check itself understands. After a yes the general question of the viva room names the columns for which a
+  result finds something, and asks how the lots were drawn and who left, instead of for a milder word.
+- When an analysis is repeated on another file, a yes goes along and the app says so, with the columns that it was taken for.
 
 **Limits.** The app takes the person's word. It does not know whether chance was used well, whether people left one group more than the
 other, or whether whole classes were assigned. For classes, the answer "people inside places" gives its own warnings. A
-column that the person made outside the app from the column of the groups has to be named too. The assistant is not told the answer.
+column that the person made outside the app from the column of the groups has to be named too. The assistant is told the answer only as the examiner, with the
+points of the question that it asks, and nowhere else.
 
 ### How long it takes
 

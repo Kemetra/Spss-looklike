@@ -821,7 +821,7 @@ const isExclusion = (e: unknown) =>
     : typeof e.column === "string" && (e.type === "answer" ? typeof e.text === "string" : e.type === "range" && [e.below, e.above].every((x) => x === undefined || Number.isFinite(x))));
 
 const ROWS = ["apart", "pairs", "times", "places"];
-const isChance = (c: unknown) => isObject(c) && typeof c.decided === "boolean" && (c.groups === null || isStrings(c.groups));
+export const isChance = (c: unknown) => isObject(c) && typeof c.decided === "boolean" && (c.groups === null || isStrings(c.groups));
 export const isDesign = (d: unknown) => isObject(d) && ROWS.some((r) => r === d.rows) && (d.unit === null || typeof d.unit === "string");
 
 export function readPreparation(raw: unknown): Preparation {

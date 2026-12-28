@@ -42,14 +42,18 @@ function askedIn({ request }: Made): string[] {
   return [...asked];
 }
 
-/** What the person says today of chance and the groups, and what this result calls the columns that chance filled. */
+/** What the person says today of chance and the groups, and what this result calls the columns that chance filled. Null where nobody can tell for this result. */
 function chanceIn(result: DataAnalysisResult, made: Made, now: SavedSession): ChanceRecord | null {
   const chance = now.preparation?.design?.chance;
   if (!chance) return null;
   const groups = chance.groups && [...new Set(chance.groups.map((key) => nameOf(now, key)).filter(Boolean))];
+  const asked = askedIn(made);
+  // Columns are known by their names. One that the file no longer has can be a column of the groups under its old name.
+  if (groups && asked.some((key) => nameOf(made.work, key) && !now.columns.includes(nameOf(made.work, key)))) return null;
   const called = calledIn(result, made);
   const isOne = (key: string) => groups?.includes(nameOf(made.work, key)) ?? false;
-  return { decided: chance.decided, groups, here: [...new Set(askedIn(made).filter(isOne).map((key) => called.get(key) ?? nameOf(made.work, key)))] };
+  const constructs = made.request.structure?.constructs.filter((c) => c.items.every(isOne)).map((c) => c.name) ?? [];
+  return { decided: chance.decided, groups, here: [...new Set([...asked.filter(isOne).map((key) => called.get(key) ?? nameOf(made.work, key)), ...constructs])] };
 }
 
 /**

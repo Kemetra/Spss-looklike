@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
+import { repeatText } from "../i18n/repeat";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
 import { columnsOf, placeOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
@@ -222,6 +223,12 @@ describe("repeating one result", () => {
     now = file(["score", "extra"], "new");
     const ungrouped = await again(step({ chosen: ["V2", "V3"] }, lots(["V1"])));
     expect(ungrouped.notices).toEqual([{ code: "design_apart", detail: "" }]);
+    // Of two columns only the one that is there goes along, and only that one is told.
+    const one = await again(step({ chosen: ["V2", "V3"] }, lots(["V1", "V2", "V3"])));
+    expect(one.notices[1]).toEqual({ code: "by_chance", detail: "score\nextra" });
+    expect(one.made.work.preparation?.design?.chance?.groups).toHaveLength(2);
+    expect(repeatText.en.notices.by_chance("score\nextra")).toContain("“score”, “extra”");
+    expect(repeatText.ar.notices.by_chance("score\nextra")).toContain("«score»، «extra»");
     expect(ungrouped.made.work.preparation?.design).toEqual({ rows: "apart", unit: null });
     const gone = await again(step({ chosen: ["V2", "V3"] }, pairs));
     expect(gone.notices).toEqual([{ code: "design_gone", detail: "age" }]);

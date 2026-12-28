@@ -3,6 +3,7 @@ import type { Combined, CombinedFrom, Combining, Place, Time } from "../types/me
 import { NO_PREPARATION, fileColumns, isObject, isTotal, moverBy, preparationBy, sameContents, type SavedSession } from "./analysisChoices";
 import type { FilesNow } from "./filesNow";
 import { COMPARED } from "./moreChoices";
+import { withChanceOf } from "./studyDesign";
 
 /** Several measurements of the same people while they are being put together. */
 export interface Measuring {
@@ -72,6 +73,12 @@ export const changedSources = ({ times, read }: CombinedFrom, files: FilesNow) =
     return now && !sameContents(read[i], now) ? [path.split(/[\\/]/).pop() ?? path] : [];
   });
 
+/** One answer about the rows, and the groups that chance formed under the names that each measurement has for them. */
+function designOfAll(sides: Preparation[]): Preparation["design"] {
+  const chances = sides.flatMap((p) => p.design?.chance ?? []);
+  return withChanceOf(sides[0].design, sides[0].design && chances.length > 0 ? { ...sides[0].design, chance: { ...chances[0], groups: chances[0].groups && [...new Set(chances.flatMap((c) => c.groups ?? []))] } } : undefined);
+}
+
 /** What was decided about the answers of one measurement, for all of them: the same questions were asked each time. `at`: the measurement that `work` is about. */
 export function carry(work: SavedSession, at: number, places: Place[], names: string[], data: DatasetSummary): Preparation {
   const columns = fileColumns(data);
@@ -108,7 +115,7 @@ export function carry(work: SavedSession, at: number, places: Place[], names: st
   return {
     ...before,
     // Each person now has one row with all the times in it. What else was said of the rows holds where every file has its column.
-    design: before.design?.rows !== "times" && new Set(sides.map((p) => JSON.stringify(p.design))).size === 1 ? sides[0].design : undefined,
+    design: before.design?.rows !== "times" && new Set(sides.map((p) => JSON.stringify(withChanceOf(p.design, undefined)))).size === 1 ? designOfAll(sides) : undefined,
     ...(before.mends && { mends: all((p) => p.mends ?? []) }),
     ...(before.orders && { orders: all((p) => p.orders ?? []) }),
     ...(sides.some((p) => p.meanings) && { meanings: all((p) => p.meanings ?? []) }),

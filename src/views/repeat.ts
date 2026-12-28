@@ -303,7 +303,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     const nameOf = (key: string) => work.columns[Number(numberOf(key)) - 1];
     const column = collected.unit === null ? "" : nameOf(collected.unit);
     notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
-    if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).map(nameOf).join(", ") });
+    if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
   }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};
