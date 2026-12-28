@@ -1,13 +1,13 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-28, 18:58 UTC, `main` at `b2762ff`. This page is brought up to date as work finishes; the [log at the end](#log-of-this-page) says when.
+**State of:** 2026-12-28, 19:04 UTC, `main` at `e00c428`. This page is brought up to date as work finishes; the [log at the end](#log-of-this-page) says when.
 
-This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and where the two differ, the ledger and the code are right.
+This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
 ## 1. Start here
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline b2762ff..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline e00c428..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository**, and whoever wrote this page has not seen it. Nothing here guesses what it says. The owner has to give it to you. Until then, section 3 can go on without it. The 20 items below come from the brief before it (R2.1). That brief is not in the repository either; the ledger holds its items, their conditions for being done, and their state.
@@ -16,7 +16,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `b2762ff` (#189), 2026-12-28 18:06 UTC. All 23 checks ended without a failure: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446874), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446921), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446942) |
+| `main` | `e00c428` (#187), 2026-12-28 19:03 UTC. Its runs had just started when this was written, so look at them: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364376860), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364376856), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52364376821). The last commit whose runs were seen to the end is `b2762ff` (#189), all without a failure: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446874), [Numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446921), [Windows installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52354446942) |
 | Rules of calculation | `ENGINE` is 11, in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -25,11 +25,10 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | What | State at the time above | What to do |
 |---|---|---|---|
-| [#187](https://github.com/Kemetra/Thesis-Studio/pull/187) | Two whole studies in one script (`e2e/whole_program.py`), a page of evidence for each promise of the brief, one repair in `decisions.ts`, and the corrected ledger | Head `ca23826`. The three required checks are green, and it is not merged yet. Its author says that somebody else reviewed it, but GitHub shows no review | If it is still open, let somebody who did not write it review it, write the outcome into it, and merge. Until then the ledger on `main` is out of date for A4, B1, C4, C5 and C6: read the one on its branch, `claude/project-thread-h827x7` |
-| Not opened yet | Repair of the six faults from #186 ([section 3](#3-open-work-in-order)) | Written and tested by its author, in review. **It is not on GitHub**, so if no pull request turns up, the work is lost and has to be done again from the list below | Look for it first |
+| Not opened yet | Repair of the six faults from #186 ([section 3](#3-open-work-in-order)) | All six are repaired by its author. The review said "not yet": the new R test passes also without the repair, and `ENGINE` has to go to 12. **It was not on GitHub at the time above** | Look for its pull request first. Merge it when both points are settled and a reviewer agrees. If none turned up, do it again from the list below |
 | [#107](https://github.com/Kemetra/Thesis-Studio/pull/107) | A bot that makes 13 pictures smaller | Open since 2026-12-27, reviewed by nobody. It touches the icons of the app | Optional. Close it, or look at the icons before taking it |
 
-**Branches.** Apart from the branch of #187, that of this page and `imgbot`, every `claude/…` branch belongs to a merged pull request. Changes are squashed, so `git branch --merged` does not show that. None holds work that is missing on `main`. `claude/project-thread-wwcr7g` stands on an older point of `main` and holds nothing of its own.
+**Branches.** Apart from the branch of this page, a branch for the repair of the six faults if there is one, and `imgbot`, every `claude/…` branch belongs to a merged pull request. Changes are squashed, so `git branch --merged` does not show that. None holds work that is missing on `main`. `claude/project-thread-wwcr7g` stands on an older point of `main` and holds nothing of its own.
 
 **Planned runs.** Five workflows run every night. The first night (2026-12-28) all five passed, but GitHub started them seven to nine hours late: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52269847713), [numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52274272129), [installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52275950947), [all browser scripts](https://github.com/Kemetra/Thesis-Studio/actions/runs/52254742534), [every number beside R](https://github.com/Kemetra/Thesis-Studio/actions/runs/52295075736).
 
@@ -37,16 +36,15 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | What | Waits for | Done when |
 |---|---|---|---|
-| 1 | Merge #187 | A review whose outcome can be seen there | It is on `main` and the runs there pass |
-| 2 | Repair the six faults of #186, listed below | 1, because both touch the same pages | Each fault has a test that fails without the repair; an independent review; merged |
-| 3 | Look at the planned runs of 2026-12-29 and 2026-12-30 (C5) | Time. Look after about 13:00 UTC | Three nights in a row were looked at; then C5 becomes DONE in the ledger |
-| 4 | A final report to the owner on the 20 items | 1 to 3, or say what is missing | It says plainly what is `NOT RUN` |
-| 5 | An independent critique of the whole work by an agent that wrote none of it, then repairs. The owner asked for it. Give it the brief and the work, not an opinion of them | 4 | Its findings are repaired or written down as limits |
-| 6 | The R3.0 work | The Blueprint, and 1 to 5 | As the Blueprint says |
+| 1 | Repair the six faults of #186, listed below | Its review | Each fault has a test that fails without the repair; `ENGINE` is raised to 12 with a row in `CHANGED_BY` if the repair can change a number that exists. Its first review says that it can, for some saved covariance models with an axis made of axes; this could not be checked on GitHub yet; an independent review; merged. If you find it merged, change `ENGINE` in section 2 |
+| 2 | Look at the planned runs of 2026-12-29 and 2026-12-30 (C5) | Time. Look after about 13:00 UTC | Three nights in a row were looked at; then C5 becomes DONE in the ledger |
+| 3 | A final report to the owner on the 20 items | 1 and 2, or say what is missing | It says plainly what is `NOT RUN` |
+| 4 | An independent critique of the whole work by an agent that wrote none of it, then repairs. The owner asked for it. Give it the brief and the work, not an opinion of them | 3 | Its findings are repaired or written down as limits |
+| 5 | The R3.0 work | The Blueprint, and 1 to 4 | As the Blueprint says |
 
-**The six faults.** #186 was merged on 2026-12-28 at 17:08 UTC without a review that can be seen on GitHub. A later review found that numbers of ordinary models did not change and that older files open. It also found:
+**The six faults.** #186 was merged on 2026-12-28 at 17:08 UTC without a review that can be seen on GitHub. A later review found that 171,990 numbers of ordinary models did not change (in a trial whose files are not kept), that the new model agrees with `lavaan`, and that older files open. It also found:
 
-1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only the range changed and no question is turned, the model is not named as old at all.
+1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only the range changed and no question is turned, the model is not named as old at all. **This one gives a wrong number.**
 2. An axis made of axes in the covariance model gives no result when its first part runs the other way.
 3. A hypothesis that rests only on a table from several results loses the sentence that its analyses were not in the plan.
 4. A damaged template can blank the page.
@@ -65,7 +63,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 ## 4. The 20 items
 
-"Finished" means what the ledger calls DONE: built, reviewed, merged and checked, **with the limits in the ledger**. "Verified" is the ledger's word for something that holds only in the scope that is named. The states follow the ledger in #187; on `main`, A4, B1, C4 and C6 still read IN PROGRESS until it is merged. Nothing here was tried with a real assistant service, on a person's own Windows computer, or by a person who did not build the app.
+"Finished" means what the ledger calls DONE: built, reviewed, merged and checked, **with the limits in the ledger**. "Verified" is the ledger's word for something that holds only in the scope that is named. The states are those of the ledger. Nothing here was tried with a real assistant service, on a person's own Windows computer, or by a person who did not build the app.
 
 | Item | Status | Main pull requests | Evidence to start from | What is left or not shown |
 |---|---|---|---|---|
@@ -76,13 +74,13 @@ This page says where things stand, what must not break, and what to do next. It 
 | **A5** Locked plan | Finished | #140, #141, #182 | [Rules](plans/2026-12-27-locked-plan.md), `locked_plan.py` | The time is that of the computer. What was run outside the app is not known. Fault 3 above belongs here |
 | **A6** Register, a method of one's own | Verified for what a row is, how many columns an analysis takes, and a method of one's own | #143, #166, #179 | `needs.json`, `register_tests.rs`, [own methods](plans/2026-12-28-own-methods.md), `own_method.py` | Which kinds of columns suit still stands in the pages and the engine |
 | **A7** Who is missing | Finished | #172 | [Rules](plans/2026-12-28-who-is-missing.md), `who_missing.py` | No weights for those who stayed. No score, on purpose |
-| **B1** From question to claim | In progress on `main`; finished once #187 is merged | #140, #153, #187 | `e2e/whole_program.py` (in #187) | A model whose axis the person renamed keeps its own questions, and nothing is said about it. Fault 1 above belongs here |
+| **B1** From question to claim | Finished | #140, #153, #187 | [Tried from end to end](plans/2026-12-28-whole-program.md), `e2e/whole_program.py` | A model whose axis the person renamed keeps its own questions, and nothing is said about it. A model that holds both people of a pair was tried in tests only, not in the browser. Fault 1 above belongs here |
 | **B2** Planner with approval | Verified with a pretend service | #152, #164, #179 | `going_on.py`, `ai_abilities.py`, [kinds](plans/2026-12-28-plan-more-and-say-what-is-missing.md) | **Real service: blocked by the owner.** 18 of 50 kinds of analysis fit into a plan |
 | **B3** Check of claims | Finished; real service `NOT RUN` | #129, #134, #180 | `numbersInText.test.ts`, `numbersInAiText.test.ts`, [wide claims](plans/2026-12-28-claims-wider-than-the-study.md) | It knows words, not meaning. 14 of 90 unseen sentences that claim too much are found. The ledger lists the known misses |
 | **B4** Trust tests of the assistant | Finished with a false service | #134, #140 | `crates/ai/tests/assistant.rs` | **Real service: blocked by the owner** |
 | **B5** Files to hand in, evidence pack | Finished | #163, #182 | [Rules](plans/2026-12-27-reviewers-copy.md), `same_everywhere.py`, `pack_rehearsal.py` | Microsoft Office itself is `NOT RUN`. Some help of an assistant leaves no trace, and the pack says so |
 | **B6** Guided research | Finished | #151, #157, #160, #161, #167, #169 | [Steps before and after](plans/2026-12-27-steps-of-whole-journeys.md), `journeys.py`, `barriers.py` | No person was watched, no screen reader was tried |
-| **B7** Viva room, ready plan, reporting list | Finished in part | #180, #185, #186 | [Rules](plans/2026-12-28-templates-and-what-to-report.md), `study_template.py`, `viva.py` | **The tutor is deferred.** One ready plan only (pairs). Fault 4 above belongs here |
+| **B7** Viva room, ready plan, reporting list | Verified within limits; the tutor is deferred | #180, #185, #186 | [Rules](plans/2026-12-28-templates-and-what-to-report.md), `study_template.py`, `viva.py` | **The tutor is deferred.** One ready plan only (pairs). Fault 4 above belongs here |
 | **C1** Harmful files, privacy | Verified for the files that were tried | #135 | [Threat model](THREAT-MODEL.md), `harmful_files_tests.rs` | A file just below the limits can still take gigabytes and minutes |
 | **C2** Updates and release | Finished on GitHub's Windows Server | #133, #136, #145, #148 | [Windows guide, section 5](USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run), `tests/data/saved` | **Release and certificate: blocked by the owner.** Faults 5 and 6 above belong here |
 | **C3** Files in and out | Verified for files in and out, and for a study that moves to another computer | #144, #154 | [Files in and out](FILES-IN-AND-OUT.md), [moving a study](plans/2026-12-27-study-on-another-computer.md) | Attributes that an SPSS file defines itself are lost. The file for another computer is not encrypted |
@@ -146,7 +144,7 @@ The [architecture decisions](ADR-001-Architecture.md) and the "Structure" part o
 | A public release, and a certificate that signs it | Money, and it goes to other people | Build installers on GitHub only |
 | Trying real data, a person's own Windows computer, Microsoft Office, SPSS, AMOS, SmartPLS | Licences, devices and private files | [Try it yourself](TRY-IT-YOURSELF.md) takes about 20 minutes |
 | Three researchers with a study of their own (B6) | People who are willing | |
-| The R3.0 Final Blueprint | It is not in the repository | Do rows 1 to 5 of section 3 |
+| The R3.0 Final Blueprint | It is not in the repository | Do rows 1 to 4 of section 3 |
 | The rule for required checks on GitHub | Only the owner's account can change it. It asks for "CI passed", "Numbers and pages passed" and "Windows installer passed" on `main`, and nobody can pass by it | It works; #189 proved it with a planted failing test |
 
 Nothing else waits for the owner.
@@ -168,7 +166,7 @@ python3 scripts/compare_with_r/compare.py quick WORK # after any change to numbe
 ```
 
 - The whole comparison with R: start the workflow `compare-nightly.yml` by hand on the branch (22 to 26 minutes from start to end, on six machines). `browser-nightly.yml` does the same for all browser scripts. Do both after a change of the engine.
-- Last whole runs by hand, on `07019c3`: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338514746) and [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338510849), both passed. Both were run again on an earlier commit of #187 and passed: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846), [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998).
+- Last whole runs by hand, on `07019c3`: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338514746) and [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338510849), both passed. Both were run again on a commit of #187 before its last corrections, `e0913a0` (none has been made on `e00c428`; the planned run of the next night is the first), and passed: [numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846), [browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998).
 - After a change of numbers on purpose, `compare.py expect` writes the lists and the tables of the matrix. The counts in its text and in the ledger are changed by hand.
 - A pull request that changes only pages does not build the installer. Look at the run on `main` after such a merge.
 - Trials that no workflow runs: `scripts/robustness/trials.R` (about 100 minutes for a whole run on four cores; `app` takes 90 seconds to 5 minutes), `scripts/ordered_study/`, `scripts/design_comparison.R`, `scripts/compare_with_r/cautions.R`, `scripts/measure/measure.py`.
@@ -209,3 +207,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | Time (UTC) | What |
 |---|---|
 | 2026-12-28 18:58 | First version, on `b2762ff` |
+| 2026-12-28 19:04 | #187 is merged; what the review of the repair of the six faults found |
