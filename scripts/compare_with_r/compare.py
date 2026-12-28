@@ -33,7 +33,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables"], "slow": ["miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1"], "slow": ["miss"]}
 # The questionnaires whose samples of people are drawn as well. They take many times as long as the others.
 LONG = [str(s) for s in range(40) if s % 8 == 1 or s == 20]
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
@@ -276,6 +276,12 @@ def about(file, sha256, people, result, analyses):
     return dict(file=file, sha256=sha256, people=people, analyses=analyses, app=result.get("appVersion"), rules=result.get("engine"), r=result.get("rVersion"), python=platform.python_version(), numpy=np.__version__)
 
 
+def name_of(analysis, kw):
+    """The analysis under whose name columns.json keeps the columns. The model of ordered answers is another calculation
+    with tables of the same names."""
+    return analysis + " ordered" if kw.get("details", {}).get("ordered") else analysis
+
+
 def ask(d, name, analysis, kw):
     """The rows of one analysis, or its reason for refusing."""
     if isinstance(kw.get("event"), str): kw["event"] = code(d, "b" if analysis == "logistic" else "ev", kw["event"])
@@ -321,7 +327,7 @@ def run(work, files, slow=()):
                 for name, (rows, _) in got.items():
                     csv.writer(h).writerows([file, name, *r[:4], "" if r[4] is None else r[4], r[5]] for r in rows)
             # A file whose only analysis refuses names no version.
-            write_json(work / f"app_{file}.json", about(file, d.sha256, d.people, next((r for _, r in got.values() if r), {}), {n: asked[n][0] for n in got}))
+            write_json(work / f"app_{file}.json", about(file, d.sha256, d.people, next((r for _, r in got.values() if r), {}), {n: name_of(*asked[n]) for n in got}))
             print("file", file, "done", flush=True)
     finally:
         bridge.terminate()

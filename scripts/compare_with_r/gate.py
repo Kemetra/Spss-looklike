@@ -20,7 +20,7 @@ HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
 # In these analyses each column that is not compared needs a reason here, a stored value or not.
-COMPLETE = ("sem", "pls", "fairness")
+COMPLETE = ("sem", "sem ordered", "pls", "fairness")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
     ("sem", "sem_settings/*rounds/value"): "How many rounds the app allows and how many it took on its own way.",
@@ -45,6 +45,7 @@ SEARCHES = {
     "wait": "coxph() stops searching earlier than the app",
     "omega": "lavaan searches the loadings",
     "cfa*": "lavaan searches the loadings and arrows",
+    "wls*": "lavaan searches the loadings and arrows",
     "fair": "lavaan searches the loadings of each group",
     "p[0-9]*": "metafor searches the spread between studies",
     "efa": "both sides search the shares and the turn of the axes",
@@ -99,6 +100,8 @@ CONVENTIONS = {
     ("wgt", "se"): "People without an answer are a part of the sample that is not looked at (Lumley, 2010); a plain svydesign() drops them.",
     ("wgt", "s[0-9]"): "People without an answer are a part of the sample that is not looked at (Lumley, 2010); a plain svydesign() drops them.",
     ("pls", "pls_cvpat*/[tp]"): "The spread is taken over the errors of all ten divisions and the count is the number of people (SmartPLS); a paired test on the average error of each person says a little less or more.",
+    ("wls*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
+    ("wls*", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("pls*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
     ("high*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
     ("the[oa]", "theory_factors/*/se"): "What stays unexplained is divided by the degrees of freedom, as in every regression of the app; bain divides by the number of people.",

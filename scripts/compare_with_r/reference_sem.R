@@ -1,5 +1,5 @@
 # Reference values for the covariance model (sem). Read by reference.R, whose D, cc(), I, leading(), lowest() and search()
-# it uses, and before reference_pls.R, which takes describe(), whole_square() and some_people() from here.
+# it uses.
 #
 # lavaan gives the solution, its tests and its errors; psych and semTools give the measures. What could be added to a model
 # and the samples need a solution to its last digit, and thousands of them: they come from settle() below, which has to
@@ -100,19 +100,6 @@ sem_numbers <- function(model, M, R) {
   for (p in sem_pairs(model)) { out[[paste0("htmt/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], FALSE); out[[paste0("htmt2/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], TRUE) }
   unlist(out)
 }
-
-# --- What both kinds of models print of a column, and of a square.
-# The test of the normal shape divides the spread by n here, as SmartPLS does: the package's own test with that spread in it.
-spread_n <- function(x) sqrt(mean((x - mean(x))^2))
-cvm_on_n <- nortest::cvm.test; environment(cvm_on_n) <- list2env(list(sd = spread_n), parent = environment(cvm_on_n))
-describe <- function(case, table, X) for (v in colnames(X)) {
-  x <- X[, v]; if (sd(x) < 1e-10) next
-  put(case, table, v, mean = mean(x), median = median(x), min = min(x), max = max(x), sd_n = spread_n(x), skewness = psych::skew(x, type = 2), kurtosis = psych::kurtosi(x, type = 2))
-  normal <- function(test) { q <- suppressWarnings(test(x)); c(q$statistic[[1]], q$p.value) }; if (length(x) > 7) add(case, paste(table, v, c("cvm", "cvm_p"), sep = "/"), normal(cvm_on_n), normal(nortest::cvm.test))
-}
-whole_square <- function(case, table, M) for (r in rownames(M)) put(case, table, r, M[r, ])
-# Of the people the first three and the last. The app counts the rows as a spreadsheet does, where the names of the columns are the first.
-some_people <- function(case, table, M) for (i in c(1:3, nrow(M))) put(case, table, paste0("row", as.integer(rownames(M)[i]) + 1), setNames(M[i, ], colnames(M)))
 
 # --- The measures of fit, written out. `by` and `by0` scale the two chi-squares; lavaan has the same for the n of its own.
 fit_by_hand <- function(chi, chi0, df, df0, size, by = 1, by0 = 1) {
