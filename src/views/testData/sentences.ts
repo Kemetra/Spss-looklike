@@ -189,6 +189,7 @@ export const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
+  [1, "regression", "Workload, the strongest predictor, had B = 0.476."],
   [1, "route_changed", "Trust predicted commitment (B = 0.212, p = .012)."],
   [1, "manova", "Trust differed by study year, F(2, 117) = 5.89, p = .011."],
   [1, "manova", "اختلفت الثقة باختلاف السنة الدراسية (ف = 5.89)."],
@@ -340,6 +341,17 @@ export const OPEN: [string, string][] = [
 /** Right, but told in a way that leaves the app in doubt. It may say so, and must never call them wrong. */
 export const RIGHT_BUT_OPEN: [string, string][] = [
   ["correlations", "Trust was asked first. Committed people had a mean of M = 3.43 (SD = 0.86)."],
+  // Another one without its name.
+  ["regression", "Workload was not significant, but one variable had a clear effect (B = 0.476, p < .001)."],
+  ["regression", "Workload did not matter; the strongest coefficient was B = 0.476."],
+  ["regression", "With workload left out, one predictor stood out, B = 0.476."],
+  ["regression", "Workload excluded, the coefficient that stood out was B = 0.476."],
+  ["regression", "Relative to workload, the coefficient that stood out was B = 0.476."],
+  ["regression", "بعد ضبط عبء العمل، كان المعامل الأوضح ب = 0.476."],
+  ["regression", "إضافة إلى عبء العمل، كان المعامل الأوضح ب = 0.476."],
+  ["regression", "لم يكن عبء العمل دالًا، لكن كان أقوى معامل ب = 0.476."],
+  ["manova", "Relative to trust, study year had a clear effect, F(2, 117) = 5.89."],
+  ["manova", "With trust removed, study year had a clear effect, F(2, 117) = 5.89."],
   // One result of several without its name.
   ["manova", "Trust was not affected by study year; the third variable was, F(2, 117) = 5.89."],
   ["manova", "Trust was the same in all study years, the test results were not, F(2, 117) = 5.89."],
@@ -586,6 +598,16 @@ export const AIMED: [ids: string, right: string, wrong: string][] = [
   ["route_changed", "β = .462 is the effect that trust had on commitment.", "β = .462 is the effect that trust had on workload."],
   ["mediation", "Trust (B = 0.182), as expected, increased workload.", "Trust (B = 0.475), as expected, increased workload."],
   ["regression", "Trust was the strongest predictor of commitment. Unlike workload, it predicted commitment, B = 0.476.", "Workload was the strongest predictor of commitment. Unlike trust, it predicted commitment, B = 0.476."],
+  ["regression", "Trust was the strongest predictor of commitment. If workload is left out, its effect was large (B = 0.476).", "Workload was the strongest predictor of commitment. If trust is left out, its effect was large (B = 0.476)."],
+  ["manova", "With trust removed, study year had a clear effect on commitment, F(2, 117) = 5.89.", "With commitment removed, study year had a clear effect on trust, F(2, 117) = 5.89."],
+  // The number goes on with the name that is only compared with, and the one in the middle of a way.
+  ["regression", "Compared with trust, which had B = 0.476, workload was weak.", "Compared with workload, which had B = 0.476, trust was weak."],
+  ["welch", "Unlike men, whose mean was M = 3.48, women were less committed.", "Unlike women, whose mean was M = 3.48, men were less committed."],
+  ["regression", "مقارنة بالثقة، التي بلغ معاملها ب = 0.476، كان عبء العمل ضعيفًا.", "مقارنة بعبء العمل، الذي بلغ معامله ب = 0.476، كانت الثقة ضعيفة."],
+  ["mediation", "Workload was a mediator between trust and commitment (B = 0.025).", "Trust was a mediator between workload and commitment (B = 0.025)."],
+  ["mediation", "Indirect effect (trust → workload → commitment): B = 0.025.", "Indirect effect (workload → trust → commitment): B = 0.025."],
+  ["mediation", "The mediation of the effect of trust on commitment by workload was not significant (B = 0.025).", "The mediation of the effect of workload on commitment by trust was not significant (B = 0.025)."],
+  ["mediation", "كان عبء العمل وسيطًا بين الثقة والالتزام (ب = 0.025).", "كانت الثقة وسيطًا بين عبء العمل والالتزام (ب = 0.025)."],
   // The sentence before says what is acted upon, or two names have a number each.
   ["mediation", "Trust predicted commitment. The coefficient of trust was B = 0.475.", "Trust predicted commitment. The coefficient of trust was B = 0.182."],
   ["mediation", "The outcome was commitment. Trust was significant (B = 0.475).", "The outcome was commitment. Trust was significant (B = 0.182)."],

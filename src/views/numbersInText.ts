@@ -350,11 +350,13 @@ export function readNames(read: string, equations: { from: number; to: number }[
 /** A new statement begins, so the names before it belong to another one. */
 const TURN = /[;؛:]|(?<!\p{L})(?:but|while|whereas|although|though|however(?!,)|which|who|where|that(?! of)|whose|و?لكن|و?بينما|في حين|و?اما|غير ان|الا ان|حيث|اذ|مما|[وفب]?ان)(?!\p{L})|[,،]\s*(?:and\s|و(?=\p{L}))/gu;
 /** Named to compare with or to hold constant: "unlike trust", "than trust", "with trust held constant". */
-const ASIDE = /(?<!\p{L})(?:unlike|other than|aside from|(?<=^\s?|[,;:]\s?)(?:(?:even )?without|even with|leaving)|(?:at|for|with) (?:an? |the )?(?:low|high|average|mean|medium|middle|moderate)(?:er)?(?: (?:levels?|values?|scores?))? (?:of|on|in)|than|(?:when|if)(?! [^,،;()]{1,60} (?:goes up|go up|increases?|rises?|grows?|is (?:one|a|1) (?:point|unit) higher)\b)|once|beyond|given|besides|(?:together|along) with|in addition to|with(?= the same | [^,،;(]{1,80} (?:held|kept) )|(?:when |as )?compared (?:with|to)|in (?:contrast|comparison) (?:to|with)|controll(?:ing|ed) for|adjust(?:ing|ed) for|allowing for|holding|over the groups of|regardless of|rather than|instead of|except(?: for)?|apart from|and not|but not|not(?= (?:for|by|with|of|the)\b)|عبر مجموعات|و?عندما|و?اذا|و?عند تساوي|(?:اعلي|اقل|اكبر|اصغر|اقوي|اضعف) منها? (?=عند|لدي|في|بين)|و?بخلاف|و?علي (?:عكس|خلاف)|و?خلافا ل|(?<=^\s?|[،؛:]\s?)(?:(?:و?من |و?ب)?دون|سوي|غير(?= ال))|(?:و?علي )?(?:ال)?رغم(?: من)?|[وب]?(?:ال)?مقارنه (?:ب|مع)|مقابل|(?:مع|بعد|عند|و)?\s?تثبيت|(?:مع|بعد|عند)\s?ضبط|بعد استبعاد|باستثناء|عدا|بدلا من|وليس|مع مراعاه|الي جانب|بالاضافه الي|فضلا عن|(?:ب|في )وجود)/gu;
+const ASIDE = /(?<!\p{L})(?:unlike|other than|aside from|(?<=^\s?|[,;:]\s?)(?:(?:even )?without|even with|leaving|(?:as )?against|beside|next to|by comparison with|contrary to|in relation to|relative to|independently of|over and above|taking|with(?= [^,،;(]{1,60} (?:in the model|left out|out of the way|removed)(?!\p{L})))|(?:at|for|with) (?:an? |the )?(?:low|high|average|mean|medium|middle|moderate)(?:er)?(?: (?:levels?|values?|scores?))? (?:of|on|in)|than|(?:when|if)(?! [^,،;()]{1,60} (?:goes up|go up|increases?|rises?|grows?|is (?:one|a|1) (?:point|unit) higher)\b)|once|beyond|given|besides|(?:together|along) with|in addition to|with(?= the same | [^,،;(]{1,80} (?:held|kept) )|(?:when |as )?compared (?:with|to)|in (?:contrast|comparison) (?:to|with)|controll(?:ing|ed) for|adjust(?:ing|ed) for|allowing for|holding|over the groups of|regardless of|rather than|instead of|except(?: for)?|apart from|and not|but not|not(?= (?:for|by|with|of|the)\b)|عبر مجموعات|و?عندما|و?اذا|و?عند تساوي|(?:اعلي|اقل|اكبر|اصغر|اقوي|اضعف) منها? (?=عند|لدي|في|بين)|و?بخلاف|و?علي (?:عكس|خلاف)|و?خلافا ل|(?<=^\s?|[،؛:]\s?)(?:(?:و?من |و?ب)?دون|سوي|اكثر من|اضافه الي|بعيدا عن|غير(?= ال))|(?:و?علي )?(?:ال)?رغم(?: من)?|[وب]?(?:ال)?مقارنه (?:ب|مع)|مقابل|(?:مع|بعد|عند|و)?\s?تثبيت|(?:مع|بعد|عند)\s?ضبط|بعد استبعاد|باستثناء|عدا|بدلا من|وليس|مع مراعاه|الي جانب|بالاضافه الي|فضلا عن|(?:ب|في )وجود)/gu;
 /** Of these, the ones that say whose a number is not: "compared with trust, its effect was large, B = 0.48". */
-const EXCLUDES = /^(?:unlike|other|aside|apart|even |without|leaving|beyond|besides|in |(?:when |as )?compared|rather|instead|except|controll|adjust|allowing|than|و?بخلاف|و?علي|و?خلافا|(?:و?من |و?ب)?دون|سوي|غير|[وب]?(?:ال)?مقارنه|بعد استبعاد|باستثناء|عدا|بدلا|فضلا|الي جانب|بالاضافه)|\b(?:held|kept) constant\b|\bcontrolled\b/u;
+const EXCLUDES = /^(?:unlike|other|aside|apart|even |without|leaving|(?:as )?against|beside|next|by comparison|contrary|relative|independently|over and|taking|beyond|besides|in |(?:when |as )?compared|rather|instead|except|controll|adjust|allowing|than|و?بخلاف|و?علي|و?خلافا|(?:و?من |و?ب)?دون|سوي|اكثر|اضافه|بعيدا|غير|[وب]?(?:ال)?مقارنه|بعد استبعاد|(?:مع|بعد|عند|و)?\s?(?:تثبيت|ضبط)|باستثناء|عدا|بدلا|فضلا|الي جانب|بالاضافه)|\b(?:held|kept) constant\b|\b(?:controlled|in the model|left out|out of the way|removed)\b/u;
+/** "Compared with workload, which had B = 0.14, …": the number goes on with the name that is compared with. */
+const GOES_ON = /^["”»]?\s?[,،(]?\s?(?:(?:which|who|whose|whom|where|with|(?:and|at) (?:its|their|an?)|و?(?:التي|الذي|الذين|اللاتي|حيث))(?!\p{L})|وم(?:عامل|توسط))/u;
 /** "Workload aside, …" */
-const SET_ASIDE = /^["”»]?\saside(?!\p{L})/u;
+const SET_ASIDE = /^["”»]?\s(?:aside|apart|excepted|excluded)(?!\p{L})/u;
 /** The same at the start of a sentence: "Although workload was expected to matter most, trust …" */
 const ASIDE_FIRST = /^\s?(?:although|though|even though|while|whereas)(?!\p{L})/u;
 /** What follows a number and says whose it is: "r = .51 between trust and commitment", "ب = 0.48 للثقة". */
@@ -428,15 +430,15 @@ const DENIED_FOR = /(?:\bn(?:ot|or)\s(?:on|in|for|to)|(?:و?لا|و?ليس)\s(?:
 const RULED_OUT = /(?:\bn(?:ot|or)|(?<!\p{L})و?(?:لا|ليس|ليست))\s(?:(?:on|in|for|to|by|with|of|في|علي)\s)?(?:the\s)?["“«]?$/u;
 /** What says that a name is that of an outcome, before it and behind it: "in the model for trust", "when trust was the dependent variable". */
 const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
-const AS_OUTCOME = /^["”»]?\s(?:(?:is|was|as|being)\s(?:the\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
-/** "Trust rose with ease", in the sentence before that with the number. */
-const RISES_WITH = /^["”»]?\s(?:(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?)\swith|depend(?:s|ed)?\s(?:up)?on)\b/;
+const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
 /** A label that says nothing else than what is acted upon: "Effects on trust:", "Trust (outcome)". */
 const OF_A_LABEL = /(?<!\p{L})(?:(?:direct|total|significant)\s)?(?:effects?|paths?|influences?|impacts?)\s(?:on|to)(?!\p{L})|(?<!\p{L})(?:predictors?|models?|regressions?|results?)\s(?:of|for)(?!\p{L})|(?<!\p{L})(?:for|the|outcome|dependent variable|(?:ال)?(?:اثر|تاثير|اثار)(?: المباشر)?\s(?:في|علي)|نموذج|نتائج|المتغير التابع)(?!\p{L})|[^\p{L}]/gu;
 /** And before that of a column between the two: "an indirect effect through trust". */
-const THROUGH = /(?:\b(?:through|via|by way of|mediated (?:\p{L}+ly )?by|mediating (?:role|effect) of|(?:path|route)\b[^.;,]{0,60}\sover)|(?<!\p{L})(?:عبر|من خلال|بواسطه|بوساطه|[وف]?[تي]?توسطت?|(?:ال)?دور (?:ال)?وسيط ل?))\s?(?:the\s)?["“«]?$/u;
+const THROUGH = /(?:\b(?:through|via|by way of|mediated (?:\p{L}+ly )?by|mediation\b[^.;]{0,80}\sby|mediating (?:role|effect) of|(?:path|route)\b[^.;,]{0,60}\sover)|(?<!\p{L})(?:عبر|من خلال|بواسطه|بوساطه|[وف]?[تي]?توسطت?|(?:ال)?دور (?:ال)?وسيط ل?))\s?(?:the\s)?["“«]?$/u;
 /** "Workload mediated the relation between trust and commitment." */
-const MEDIATES = /^["”»]?(?:\s\([^()]*\))?\s(?:(?:\p{L}+ly|also|did|does|not|only)\s){0,2}(?:mediate[sd]?\b|as (?:an? |the )?mediator\b|[تي]توسط)/u;
+const MEDIATES = /^["”»]?(?:\s\([^()]*\))?\s(?:(?:\p{L}+ly|also|did|does|not|only)\s){0,2}(?:mediate[sd]?\b|(?:(?:acts?|acted|serves?|served)\s)?as (?:an? |the )?mediator\b|(?:is|was) (?:an? |the )?(?:\p{L}+\s)?mediator\b|[تي]توسط|وسيط)/u;
+/** "Trust → workload → commitment": the one in the middle. */
+const BETWEEN_ARROWS = [/(?:→|->)\s?$/, /^\s?(?:→|->)/];
 /** And before that of a column that acts on another one. */
 const ACTED_ON_BY = /\b(?:(?:predicted|explained|affected|influenced|driven|determined|caused)\s(?:\p{L}+ly\s)?by|depend(?:s|ed)?\s(?:\p{L}+ly\s)?(?:up)?on|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?|declined?s?)\swith)\s(?:(?:the|both|their|higher|lower|more|less)\s)*["“«]?$/u;
 
@@ -534,7 +536,7 @@ const isOfScale = ({ statistic }: Told) => statistic === "mean" || statistic ===
 
 /** Before a name behind a number that is not acted upon: "stronger than workload", "twice the effect of workload", "and workload". */
 const NO_GOAL = /(?:(?:^|[\s,،(])(?:as|than|like|unlike|by|and|or|n?either|nor|not|with|over|above|before|after|without|beyond|versus|vs|if|when|because|من|مثل|مع|و|او|ام|بعد|قبل|عن|بدون|علي عكس|لان)|(?<!\b(?:predict|determin|caus|driv|antecedent|sourc|indicat|barrier|facilitat)\p{L}*)\sof)\s?["“«]?$|[,،(:]\s?["“«]?$/u;
-const OF_EFFECT = new Set<Told["statistic"]>(["b", "beta", "t", "f", "eta", "r"]);
+const OF_EFFECT = new Set<Told["statistic"]>(["b", "beta", "t", "f", "eta"]);
 /** After a name behind a number, up to the next number: it has that one. */
 const ITS_NUMBER = /^["”»\s([,،:]*(?:(?:with|had|has|was|is|of|at|gave)\s)?$/;
 /** "Unlike trust (B = 0.48), workload …": after brackets and a comma another statement begins. */
@@ -644,7 +646,7 @@ export function groupsIn<T extends Told>(read: string, equations: T[], { mention
     const asides = asidesIn(read.slice(begin, from), begin, pointed);
     const isAside = (m: { from: number; to: number }) => asides.some((a) => inside(m, a)) || SET_ASIDE.test(read.slice(m.to));
     /** Only compared with, and then something else is told. */
-    const isExcluded = (m: Mention) => (SET_ASIDE.test(read.slice(m.to)) && m.to <= from) || asides.some((a) => inside(m, a) && EXCLUDES.test(read.slice(...a)) && /\p{L}/u.test(read.slice(a[1], from).replace(/\([^()]*\)/g, "")));
+    const isExcluded = (m: Mention) => (SET_ASIDE.test(read.slice(m.to)) && m.to <= from) || asides.some((a) => inside(m, a) && EXCLUDES.test(read.slice(...a)) && !GOES_ON.test(read.slice(m.to, from)) && /\p{L}/u.test(read.slice(a[1], from).replace(/\([^()]*\)/g, "")));
     const isAfter = (m: { from: number; to: number }) => after.some((t) => inside(m, t));
     const all = mentions.filter((m) => inside(m, [begin, from]) || isAfter(m));
     const nearest = all.filter((m) => m.strength !== "loose" && m.to <= from).pop();
@@ -662,8 +664,8 @@ export function groupsIn<T extends Told>(read: string, equations: T[], { mention
     const said = own.length === 0 && !odd ? all.filter((m) => m.strength !== "loose" && !isExcluded(m)) : own;
     // "With B = 0.48, trust had an effect on commitment": the names stand behind the number.
     const later = pointed.filter((m) => inside(m, [to, next]));
-    const [onto, by] = [ACTS_ON, ACTED_ON_BY].map((form) => idsOf((own.length > 0 ? own : later).filter((m) => form.test(upTo(m)))));
-    const through = idsOf([...own, ...later].filter((m) => THROUGH.test(upTo(m)) || MEDIATES.test(read.slice(m.to))));
+    const [onto, by] = [ACTS_ON, ACTED_ON_BY].map((form) => idsOf(own.filter((m) => form.test(upTo(m)))));
+    const through = idsOf([...own, ...later].filter((m) => THROUGH.test(upTo(m)) || MEDIATES.test(read.slice(m.to)) || (BETWEEN_ARROWS[0].test(upTo(m)) && BETWEEN_ARROWS[1].test(read.slice(m.to)))));
     return { equations: block, before: gap, near: { names: idsOf(said), others: idsOf(all), leading: idsOf(leading), passing: own.some(isPassing), since: idsOf(mentions.filter((m) => inside(m, [gapAt, from]))), after: idsOf(own.filter(isAfter)), behind: idsOf(behindOf(read, to, blocks[i + 1]?.equations[0].from ?? read.length, pointed)), compares: COMPARES.test(read.slice(to, next)), more, onto, by, through, excluded: idsOf(all.filter(isExcluded)), goal: idsOf(goalOf(i, said)), strange: odd, unknown: strange.length > 0 || dividing.length > 0, full: said.every((m) => m.strength === "full"), unread: /[=<>]/.test(read.slice(begin, from)), aside: own.length === 0 && said.length > 0 } };
   });
 }
@@ -678,8 +680,8 @@ export function idleIn({ read, around }: Said, { mentions }: ReadNames, groups: 
 /** What a label or a sentence without a number says is acted upon: "Effects on trust", "It predicts trust", "The outcome was trust". */
 export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   const isLabelled = (m: Mention) => {
-    const [before, after] = [text.slice(0, m.from), text.slice(m.to)];
-    return !`${before} ${after}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before) || AS_OUTCOME.test(after) || RISES_WITH.test(after);
+    const before = ` ${text.slice(0, m.from)}`.replace(/\s+/g, " ").replace(LEAD_IN, "");
+    return !`${before} ${text.slice(m.to)}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before);
   };
   return idsOf(mentions.filter(isLabelled));
 }
@@ -972,7 +974,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isHere = (p: Owned) => isWithin(near.names, p.all) || (p.ways.some((w) => isWithin(w, at)) && !isOfOther(p));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
     // The same p comes from many tests by chance.
-    if (sure && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
+    if (sure && !SOME_ONE.test(before) && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
     return { e, state: "unknown", owner, found: cells.some((c) => c.statistic === e.statistic && isNumber(e, c.value)), ...(!owner && one && !nearAssumption && { now: one, names: [...near.names] }) };
   }
 }
@@ -1000,6 +1002,9 @@ const OF_A_MODEL = /\b(?:model|equation|regression)\b|نموذج|معادل/;
 const UNNAMED = /\b(?:others?|another|last|latter|former|remaining|rest|one of|outcomes?|dependent variables?)\b|(?<!\p{L})[وفبل]?(?:ال)?(?:اخر|اخري|اخير|اخيره|باقي|بقيه|متبقي|متبقيه|احد|احدي)(?!\p{L})/u;
 /** The same after the last name: "trust did not differ; the third measure did", "the test results did". */
 const NEW_SUBJECT = /[,;:،؛].*(?:\b(?:second|third|fourth|fifth|sixth|variables?|measures?|scales?|results|scores|dimensions?|ax[ie]s|constructs?|ones?|tests?)\b|(?<!\p{L})[وفبل]?(?:لل|ال)?(?:متغير|متغيرات|مقياس|مقاييس|بعد|ابعاد|محور|محاور|نتائج|درجات|ثاني|ثانيه|ثالث|ثالثه|رابع|رابعه)(?!\p{L}))/u;
+/** "Workload did not matter; the strongest coefficient was B = 0.48", "workload was weak, but one variable had a clear effect". */
+const SOME_ONE =
+  /(?:[,;:،؛]|\b(?:but|while|whereas|yet)\b)(?:.*\s)?(?:(?:(?:only )?one|another|a (?:single|second|different)|the (?:only|most important|main|best|(?:\p{L}+ly )?(?:strong|larg|bigg|high|great|small|weak|low|clear)est))\s(?:\p{L}+\s)?(?:variables?|predictors?|factors?|measures?|outcomes?|coefficients?|effects?|relations?|relationships?|correlations?|associations?|slopes?|paths?|values?)|[وفبل]?(?:متغير|عامل|منبئ|مقياس)\s(?:واحد|اخر|ثان)|[وفبل]?(?:اقوي|اكبر|اعلي|ابرز|اهم|اضعف|اقل|اصغر)\s(?:معامل|اثر|تاثير|علاقه|ارتباط|قيمه|متغير|منبئ))(?!\p{L})(?!\s?[,،])/u;
 /** The number may be that of a name that stood before: "its effect", "once workload was entered". */
 const POINTS_BACK =
   /\b(?:its?|this|they|their|them|these|those|the former|the latter|that (?:remain|held|stay|did|was|is)\w*|add(?:ed|ing|ition)|enter(?:ed|ing)|includ\w*|inclusion)\b|(?<!\p{L})[وفبل]?(?:ال)?(?:اثر|تاثير|ارتباط|علاقت|معامل|قيمت|اسهام|دور|متوسط|انحراف)(?:ها|ه|هما)(?!\p{L})|(?<!\p{L})(?:[وف]?(?:هي|هو|هذا|هذه|ذلك)|[وب]?(?:ادخال|ادخل|دخول|اضافه|اضيف|وجود))(?!\p{L})/u;

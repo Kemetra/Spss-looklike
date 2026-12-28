@@ -51,13 +51,20 @@ export function ownersIn(text: string, items: AnalysisItem[], locale: "ar" | "en
   return { wrong: wrong.map((r) => ({ said: r.about.said, reason: reasonOf(r.state, r.about, true, locale) })), open: open.filter((o, i) => !open.slice(0, i).some((x) => x.said === o.said)) };
 }
 
+const isItem = ({ text }: Said) => /^\s*(?:[-•*–]|\d+[.)])\s/.test(text);
+/** A line that ends like no sentence, or that has a number in front: "Commitment", "Table 2. Predictors of commitment", "H2: trust predicts commitment." */
+const isLabel = (line: Said[]) => {
+  const text = line.map((s) => s.read).join(" ");
+  return /^\P{L}*(?:\p{L}+\s?)?\d+\s?[.:)]\s/u.test(text) || !/[.!]$/.test(text);
+};
 /** "Commitment" or "**Effects on commitment:**" above "- Trust: B = 0.48", and "It predicts commitment." behind it. */
 function aroundOf(all: Said[], said: Said): string[] {
   const next = all[all.indexOf(said) + 1];
   const goesOn = next && !/\d/.test(next.read) && /^(?:it|this)\s|^و?(?:هو|هي|هذا|هذه)\s/.test(next.read) ? [next.read] : [];
   const above = [...new Set(all.map((s) => s.line))].filter((l) => l < said.line).reverse().map((l) => all.filter((s) => s.line === l));
-  const label = above.find(([first]) => !/^\s*(?:[-•*–]|\d+[.)])\s/.test(first.text));
-  return [...goesOn, ...(label?.length === 1 && !/\d|[.!?؟]$/.test(label[0].read) ? [label[0].read] : [])];
+  const beside = isItem(said) ? above.find(([first]) => !isItem(first)) : above[0];
+  const label = beside && isLabel(beside) ? beside : above.find(([first]) => /^\s*#/.test(first.text));
+  return [...goesOn, ...(label ? [label.map((s) => s.read).join(" ")] : [])];
 }
 
 /* The line of a table that a number stands in */
@@ -175,6 +182,7 @@ const isIn = (e: Read, { value, ofP, isEnd }: Cell) => {
 /** Said of a line of two names, such as an interaction, where only one of them is told. */
 const CHANGING = /interact|moderat|chang|depend|differ|تفاعل|معدل|تعديل|تغير|يختلف|تختلف/;
 
+const MEDIATOR = /\bmediator\b|وسيط/;
 /** "All routes together: 0.030." */
 const ROUTES = /\broutes?\b|(?<!\p{L})(?:ال)?مسار/u;
 /** "0.475 was direct and 0.025 went through workload": what is said of the number before the next part of the sentence. */
@@ -195,7 +203,7 @@ interface Beside {
   idle: Set<string>;
   /** What a label or the next sentence names as acted upon, and what the sentence before does. */
   labelled: Set<string>;
-  led: Set<string>;
+  led: Set<string>[];
 }
 /** Whether the number of this cell can be said of these names. */
 /** "… who did not differ from each other": a pair without the group that the sentence began with. */
@@ -209,7 +217,7 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled, 
   if (cell.ways[0].size > 0 && cell.ways.every((w) => isWithin(w, beside.excluded))) return false;
   // "Leadership (B = 0.18) shows that performance can be predicted", with the effect on another outcome.
   const isNamed = [idle, beside.goal, beside.others].some((names) => isAny(names, cell.aim));
-  if (cell.aim.size > 0 && !isNamed && (isAny(labelled, cell.others) || isAny(idle, cell.rivals) || (!isAny(led, cell.aim) && isAny(led, cell.others)))) return false;
+  if (cell.aim.size > 0 && !isNamed && (isAny(labelled, cell.others) || isAny(idle, cell.rivals) || !isAny(led.find((names) => isAny(names, cell.others)) ?? cell.aim, cell.aim))) return false;
   const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
   if (!told) return !cell.isOneOfMany;
   const own = without(told, cell.target);
@@ -259,7 +267,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const labelled = new Set([...(said.around ?? []), ...(read.includes(":") ? [read.split(":")[0]] : [])].flatMap((text) => [...readAll(text).labelled]));
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
     // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
-    const led = earlier.find((s) => s.line === said.line && s.labelled.size > 0)?.labelled ?? new Set<string>();
+    const led = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))].map((s) => (s.labelled.size > 0 ? s.labelled : MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said)) ? new Set<string>() : s.ids));
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked

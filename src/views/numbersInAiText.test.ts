@@ -22,7 +22,7 @@ function read(text: string, before = "", items = SAVED[localeOf(text)]) {
   return { wrong: wrong.map((w) => w.said), open: open.map((o) => o.said) };
 }
 /** Sentences for a thesis stand under a heading and in paragraphs. */
-const readIn = (ids: string, text: string) => read(text.replace(/#+ /g, "").split(" // ").join("\n"), "", savedOf(ids, localeOf(text)));
+const readIn = (ids: string, text: string) => read(text.split(" // ").join("\n"), "", savedOf(ids, localeOf(text)));
 
 describe("a number in a text of the assistant", () => {
   it.each([
@@ -82,7 +82,21 @@ describe("a number in a text of the assistant", () => {
     const found = readIn(ids, wrong);
     expect(found.wrong.length + found.open.length).toBeGreaterThan(0);
   });
-  it.each(NOT_AIMED)("does not belong to another name behind it, in %s: %s", (ids, text) => {
+  // Limits that the ledger names (B3). A sentence that is caught here one day can leave both lists.
+  it.each([
+    ["regression", "Trust mattered less than workload, which had B = 0.476."],
+    ["regression", "Workload was the strongest predictor of commitment. It mattered more than trust, B = 0.476."],
+    ["mediation", "Workload hardly mattered for commitment (B = 0.137). What mattered was trust (B = 0.182)."],
+    ["mediation", "Workload mediated the relation between commitment and trust (B = 0.025)."],
+    ["mediation", "There was an indirect effect (B = 0.025) of commitment, via workload, on trust."],
+    ["sem", "## Satisfaction\n\nEase was significant (B = 0.327), interaction was not (B = 0.102)."],
+    ["mediation", "## Regression of workload on trust\n\n- Trust: B = 0.475"],
+    ["mediation", "- Workload\n  - Trust: B = 0.475"],
+    ["mediation", "Workload score: trust score (B = 0.475)."],
+  ])("does not notice yet, in %s: %s", (ids, text) => {
+    expect(readIn(ids, text)).toEqual(NO_OWNERS);
+  });
+  it.each([...NOT_AIMED, ["manova", "Trust aside, study year had a clear effect, F(2, 117) = 5.89."]])("does not belong to another name behind it, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);
   });
   it.each([
@@ -107,6 +121,10 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust predicted commitment. Trust, with a coefficient of 0.182, also predicted workload."],
     ["pls", "Ease predicted satisfaction. The composite reliability of ease was 0.871."],
     ["mediation", "Trust predicted commitment. For workload, the coefficient of trust was 0.182."],
+    ["mediation", "Workload is the mediator. The direct effect of trust was B = 0.475."],
+    ["mediation", "### Trust and workload\n\n- Trust: B = 0.475\n- Workload: B = 0.137"],
+    ["mediation", "Trust was related to commitment. Trust was significant (B = 0.475)."],
+    ["mediation", "## 2. Effects on workload\n\nTrust was significant (B = 0.182)."],
     ["mediation", "Workload was tested as a mediator between trust and commitment. The path from trust was B = 0.182."],
     ["mediation", "Trust affected workload, and workload affected commitment. The path of trust was B = 0.182, that of workload B = 0.137."],
     ["mediation", "There was a difference between trust (B = 0.475) and workload (B = 0.137)."],
@@ -128,6 +146,26 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust was significant (B = 0.182, p = .027). It predicts commitment."],
     ["mediation", "Commitment (outcome)\n1. Trust: B = 0.182"],
     ["mediation", "Trust was significant (B = 0.475). It predicts workload."],
+    ["manova", "Trust was tested first. Study year had an effect, F(2, 117) = 5.89."],
+    ["mediation", "Outcome: commitment. Predictor: trust. B = 0.182."],
+    ["mediation", "Total workload: total trust (B = 0.475)."],
+    ["mediation", "### Effects on employees' workload\n\n- **Trust**: B = 0.475"],
+    ["mediation", "Trust was significant (B = 0.475). It predicts employees' workload."],
+    ["mediation", "Workload: trust, B = 0.475, p < .001."],
+    ["mediation", "## Does trust predict workload?\n\n- Trust: B = 0.475"],
+    ["mediation", "Trust was related to commitment. Trust was significant (B = 0.182)."],
+    ["mediation", "The more trust, the more commitment. The coefficient of trust was B = 0.182."],
+    ["mediation", "ارتبطت الثقة بالالتزام. وكانت الثقة دالة (ب = 0.182)."],
+    ["mediation", "## 2. Effects on commitment\n\nTrust was significant (B = 0.182, p = .027)."],
+    ["mediation", "## Does trust predict commitment?\n\nTrust had B = 0.182."],
+    ["mediation", "Table 2. Predictors of commitment\n\nTrust had B = 0.182."],
+    ["mediation", "H2: Trust predicts commitment.\n\nTrust was significant (B = 0.182)."],
+    ["mediation", "## Commitment (R² = .270)\n\nTrust was significant (B = 0.182)."],
+    ["mediation", "## Commitment\n\nTwo variables were entered.\n\nTrust was significant (B = 0.182)."],
+    ["mediation", "- Commitment\nTrust was significant (B = 0.182)."],
+    ["mediation", "Trust predicted the mean commitment. The coefficient of trust was B = 0.182."],
+    ["mediation", "Mean commitment\n- Trust: B = 0.182"],
+    ["mediation", "When the commitment score was the dependent variable, trust was significant, B = 0.182."],
     ["mediation", "The outcome was commitment. The test was two-sided. Trust had B = 0.182."],
     ["mediation", "Commitment rose with trust. The effect of trust was B = 0.182 and that of workload B = 0.137."],
     ["mediation", "Trust and workload were tested as predictors of commitment. Trust had B = 0.182, and workload had B = 0.137."],
