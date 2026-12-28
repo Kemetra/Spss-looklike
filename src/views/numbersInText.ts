@@ -429,8 +429,12 @@ const DENIED_FOR = /(?:\bn(?:ot|or)\s(?:on|in|for|to)|(?:و?لا|و?ليس)\s(?:
 /** "One measure differed, F = 5.89, not trust." */
 const RULED_OUT = /(?:\bn(?:ot|or)|(?<!\p{L})و?(?:لا|ليس|ليست))\s(?:(?:on|in|for|to|by|with|of|في|علي)\s)?(?:the\s)?["“«]?$/u;
 /** What says that a name is that of an outcome, before it and behind it: "in the model for trust", "when trust was the dependent variable". */
-const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
-const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
+const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?|regressions?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
+const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|its\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained|regressed)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
+/** "Trust rose with ease.", in the sentence before that with the number, and not in front of a colon. */
+const RISES_WITH = /^["”»]?\s(?:(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?)\swith|depend(?:s|ed)?\s(?:up)?on)\b.*[.!?]$/;
+/** Before a name in such a sentence: "trust and workload explained part of commitment", "commitment was affected" in Arabic. */
+const EXPLAINS = /(?:\bexplain(?:s|ed)?\s(?:[^\s.,;]+\s){0,2}(?:part|parts|some|much|most|share)\sof|(?<!\p{L})[يت]?تاثرت?|(?<!\p{L})(?:جزءا?|قدرا?|نسبه)\s(?:\p{L}+\s)?من)\s(?:the\s)?["“«]?$/u;
 /** A label that says nothing else than what is acted upon: "Effects on trust:", "Trust (outcome)". */
 const OF_A_LABEL = /(?<!\p{L})(?:(?:direct|total|significant)\s)?(?:effects?|paths?|influences?|impacts?)\s(?:on|to)(?!\p{L})|(?<!\p{L})(?:predictors?|models?|regressions?|results?)\s(?:of|for)(?!\p{L})|(?<!\p{L})(?:for|the|outcome|dependent variable|(?:ال)?(?:اثر|تاثير|اثار)(?: المباشر)?\s(?:في|علي)|نموذج|نتائج|المتغير التابع)(?!\p{L})|[^\p{L}]/gu;
 /** And before that of a column between the two: "an indirect effect through trust". */
@@ -646,7 +650,7 @@ export function groupsIn<T extends Told>(read: string, equations: T[], { mention
     const asides = asidesIn(read.slice(begin, from), begin, pointed);
     const isAside = (m: { from: number; to: number }) => asides.some((a) => inside(m, a)) || SET_ASIDE.test(read.slice(m.to));
     /** Only compared with, and then something else is told. */
-    const isExcluded = (m: Mention) => (SET_ASIDE.test(read.slice(m.to)) && m.to <= from) || asides.some((a) => inside(m, a) && EXCLUDES.test(read.slice(...a)) && !GOES_ON.test(read.slice(m.to, from)) && /\p{L}/u.test(read.slice(a[1], from).replace(/\([^()]*\)/g, "")));
+    const isExcluded = (m: Mention) => SET_ASIDE.test(read.slice(m.to)) || asides.some((a) => inside(m, a) && EXCLUDES.test(read.slice(...a)) && !GOES_ON.test(read.slice(m.to, from)) && /\p{L}/u.test(read.slice(a[1], from).replace(/\([^()]*\)/g, "")));
     const isAfter = (m: { from: number; to: number }) => after.some((t) => inside(m, t));
     const all = mentions.filter((m) => inside(m, [begin, from]) || isAfter(m));
     const nearest = all.filter((m) => m.strength !== "loose" && m.to <= from).pop();
@@ -681,7 +685,7 @@ export function idleIn({ read, around }: Said, { mentions }: ReadNames, groups: 
 export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   const isLabelled = (m: Mention) => {
     const before = ` ${text.slice(0, m.from)}`.replace(/\s+/g, " ").replace(LEAD_IN, "");
-    return !`${before} ${text.slice(m.to)}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before);
+    return !`${before} ${text.slice(m.to)}`.replace(OF_A_LABEL, "") || ACTS_ON.test(before) || IN_ITS_MODEL.test(before) || EXPLAINS.test(before) || AS_OUTCOME.test(text.slice(m.to)) || RISES_WITH.test(text.slice(m.to));
   };
   return idsOf(mentions.filter(isLabelled));
 }
@@ -809,15 +813,23 @@ export function remembered<T>(make: (text: string) => T): (text: string) => T {
 interface Above extends ReadNames {
   /** In the same paragraph. */
   beside: boolean;
+  /** What this sentence names as acted upon, or else the nearest one of the same paragraph that does: "Commitment was predicted by trust and workload." */
+  told: Set<string>;
 }
 const isFull = (m: Mention) => m.strength !== "loose";
 /** What the nearest sentence above, under the same heading, speaks of. */
 function nearestAbove(sentences: Said[], at: number, { read }: Context): Above | null {
+  let nearest: Above | null = null;
   for (let i = at - 1; i >= 0 && sentences[i].under === sentences[at].under; i--) {
     const found = read(sentences[i].read);
-    if (found.strange.length > 0 || found.mentions.some(isFull)) return { ...found, beside: sentences[i].line === sentences[at].line };
+    const beside = sentences[i].line === sentences[at].line;
+    if (nearest && !beside) break;
+    if (found.strange.length === 0 && !found.mentions.some(isFull)) continue;
+    const told = labelledIn(sentences[i].read, found);
+    nearest = { ...(nearest ?? { ...found, beside }), told };
+    if (told.size > 0) break;
   }
-  return null;
+  return nearest;
 }
 
 const LONGEST = 220;
@@ -875,7 +887,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       ...here,
       ...(subject && !near.excluded.has(subject) && !near.strange && !RELATIVE.test(before) ? [{ at: new Set([...beside, subject]) }] : []),
       ...whole,
-      ...(last && !isOpen && last.strange.length === 0 ? [{ at: new Set([...ours(own), ...ours(idsOf(last.mentions))]) }] : []),
+      ...(last && !isOpen && last.strange.length === 0 ? [...(own.size > 0 && last.told.size > 0 ? [last.told] : []), idsOf(last.mentions)].map((ids) => ({ at: new Set([...ours(own), ...ours(ids)]) })) : []),
       ...(isOpen || isForeign ? [] : [{ at: new Set([...ours(own), ...above]) }, { at: everything, any: true }]),
     ];
     /** The places that this number is said of and that have it; empty when they have another one or it stays open. */
@@ -973,8 +985,10 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isOfOther = (p: Owned) => !hasUnnamed && p.outcome.length > 0 && !p.outcome.some((o) => at.has(o)) && known.some((k) => k.item === p.item && k.outcome.some((o) => near.names.has(o)));
     const isHere = (p: Owned) => isWithin(near.names, p.all) || (p.ways.some((w) => isWithin(w, at)) && !isOfOther(p));
     const isSaid = known.every(isOutcomeSaid) || owners.some((p) => known.some((k) => k.item === p.item));
+    // "Workload did not matter; the strongest coefficient was B = 0.48", without a name behind these words.
+    const isSomeOne = SOME_ONE.test(said.read.slice(lastName, e.from));
     // The same p comes from many tests by chance.
-    if (sure && !SOME_ONE.test(before) && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
+    if (sure && !isSomeOne && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
     return { e, state: "unknown", owner, found: cells.some((c) => c.statistic === e.statistic && isNumber(e, c.value)), ...(!owner && one && !nearAssumption && { now: one, names: [...near.names] }) };
   }
 }

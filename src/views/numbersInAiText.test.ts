@@ -90,13 +90,17 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Workload mediated the relation between commitment and trust (B = 0.025)."],
     ["mediation", "There was an indirect effect (B = 0.025) of commitment, via workload, on trust."],
     ["sem", "## Satisfaction\n\nEase was significant (B = 0.327), interaction was not (B = 0.102)."],
-    ["mediation", "## Regression of workload on trust\n\n- Trust: B = 0.475"],
+    ["mediation", "## Trust and workload\n\n- Trust: B = 0.475"],
     ["mediation", "- Workload\n  - Trust: B = 0.475"],
     ["mediation", "Workload score: trust score (B = 0.475)."],
+    ["mediation", "We then turned to commitment. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+    ["mediation", "Trust goes together with workload (B = 0.475)."],
+    ["mediation", "Workload is where the first effect shows: trust had a coefficient of B = 0.475."],
+    ["before_after_groups", "Time had an effect, F(1, 58) = 8.26."],
   ])("does not notice yet, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);
   });
-  it.each([...NOT_AIMED, ["manova", "Trust aside, study year had a clear effect, F(2, 117) = 5.89."]])("does not belong to another name behind it, in %s: %s", (ids, text) => {
+  it.each([...NOT_AIMED, ["mediation", "Commitment was predicted by trust and workload. Workload was not significant. Trust was significant, with a coefficient of 0.475."], ["anova", "Commitment rose with study year: it was 3.24 in the first year group and 3.82 in the third year group."], ["manova", "Trust aside, study year had a clear effect, F(2, 117) = 5.89."]])("does not belong to another name behind it, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);
   });
   it.each([

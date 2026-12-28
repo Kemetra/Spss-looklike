@@ -201,13 +201,14 @@ interface Beside {
   beside: Near;
   /** Names of the sentence that no number is told of. */
   idle: Set<string>;
-  /** What a label or the next sentence names as acted upon, and what the sentence before does. */
+  /** What a label or the next sentence names as acted upon. */
   labelled: Set<string>;
+  /** What the sentences before and the label name as acted upon, the nearest first, and then all their names. */
   led: Set<string>[];
 }
-/** Whether the number of this cell can be said of these names. */
 /** "… who did not differ from each other": a pair without the group that the sentence began with. */
 const EACH_OTHER = /\b(?:each other|one another|(?:these|those|the (?:other|latter|former|last|first|remaining)) two|two others)\b|بعضهما|بينهما|الاخيرتين|الاخيرين|الاخريين|الاخرين/;
+/** Whether the number of this cell can be said of these names. */
 function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled, led }: Beside): boolean {
   if (cell.kind === "check" && !isOfChecks(read)) return false;
   if (kinds.length > 0 && cell.kind !== null && cell.kind !== "pair" && !kinds.includes(cell.kind)) return false;
@@ -267,7 +268,8 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const labelled = new Set([...(said.around ?? []), ...(read.includes(":") ? [read.split(":")[0]] : [])].flatMap((text) => [...readAll(text).labelled]));
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
     // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
-    const led = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))].map((s) => (s.labelled.size > 0 ? s.labelled : MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said)) ? new Set<string>() : s.ids));
+    const beforeIt = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))];
+    const led = [...beforeIt.map((s) => s.labelled), ...beforeIt.map((s) => (MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said)) ? new Set<string>() : s.ids))];
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked

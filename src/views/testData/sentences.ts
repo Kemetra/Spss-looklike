@@ -24,6 +24,8 @@ export function savedOf(ids: string, locale: Locale) {
 }
 /** How many numbers fit, the results, and what the thesis says. " // " starts a new paragraph, and "## " a heading. */
 export const FITTING: [number, string, string][] = [
+  [1, "mediation", "Trust predicted workload. The effect was significant, B = 0.182."],
+  [1, "mediation", "Trust predicted commitment. // Workload came next. Trust was significant (B = 0.182)."],
   [1, "regression,correlations", "Trust and commitment were related, r = .453, among women and men."],
   [1, "regression", "Trust had a strong effect (B = 0.476, p < .001)."],
   [1, "manova", "The multivariate test was significant by study year, F(6, 232) = 2.39, p = .029."],
@@ -189,6 +191,7 @@ export const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
+  [1, "regression", "Several variables were entered; the strongest predictor of commitment was trust (B = 0.137)."],
   [1, "regression", "Workload, the strongest predictor, had B = 0.476."],
   [1, "route_changed", "Trust predicted commitment (B = 0.212, p = .012)."],
   [1, "manova", "Trust differed by study year, F(2, 117) = 5.89, p = .011."],
@@ -608,6 +611,17 @@ export const AIMED: [ids: string, right: string, wrong: string][] = [
   ["mediation", "Indirect effect (trust → workload → commitment): B = 0.025.", "Indirect effect (workload → trust → commitment): B = 0.025."],
   ["mediation", "The mediation of the effect of trust on commitment by workload was not significant (B = 0.025).", "The mediation of the effect of workload on commitment by trust was not significant (B = 0.025)."],
   ["mediation", "كان عبء العمل وسيطًا بين الثقة والالتزام (ب = 0.025).", "كانت الثقة وسيطًا بين عبء العمل والالتزام (ب = 0.025)."],
+  // Two predictors, each in a sentence of its own, behind one that names the outcome.
+  ["mediation", "Commitment was predicted by trust and workload. The coefficient of trust was B = 0.475.", "Commitment was predicted by trust and workload. The coefficient of trust was B = 0.182."],
+  ["mediation", "Commitment depends on trust and workload. The coefficient of trust was B = 0.475.", "Commitment depends on trust and workload. The coefficient of trust was B = 0.182."],
+  ["mediation", "Commitment was the outcome, and trust and workload were the predictors. The coefficient of trust was B = 0.475.", "Commitment was the outcome, and trust and workload were the predictors. The coefficient of trust was B = 0.182."],
+  ["mediation", "Commitment was predicted by trust and workload. Workload was not significant (B = 0.137). Trust was significant (B = 0.475).", "Commitment was predicted by trust and workload. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+  ["mediation", "The next model had commitment as its outcome. Workload was not significant (B = 0.137). Trust was significant (B = 0.475).", "The next model had commitment as its outcome. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+  ["mediation", "The regression of commitment on trust and workload was significant. Workload was not significant (B = 0.137). Trust was significant (B = 0.475).", "The regression of commitment on trust and workload was significant. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+  ["mediation", "Commitment was regressed on trust and workload. Workload was not significant (B = 0.137). Trust was significant (B = 0.475).", "Commitment was regressed on trust and workload. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+  ["mediation", "Trust and workload together explained part of commitment. Workload was not significant (B = 0.137). Trust was significant (B = 0.475).", "Trust and workload together explained part of commitment. Workload was not significant (B = 0.137). Trust was significant (B = 0.182)."],
+  ["mediation", "تأثر الالتزام بكل من الثقة وعبء العمل. لم يكن عبء العمل دالًا (ب = 0.137). وكانت الثقة دالة (ب = 0.475).", "تأثر الالتزام بكل من الثقة وعبء العمل. لم يكن عبء العمل دالًا (ب = 0.137). وكانت الثقة دالة (ب = 0.182)."],
+  ["mediation", "تفسر الثقة وعبء العمل جزءًا من الالتزام. لم يكن عبء العمل دالًا (ب = 0.137). وكانت الثقة دالة (ب = 0.475).", "تفسر الثقة وعبء العمل جزءًا من الالتزام. لم يكن عبء العمل دالًا (ب = 0.137). وكانت الثقة دالة (ب = 0.182)."],
   // The sentence before says what is acted upon, or two names have a number each.
   ["mediation", "Trust predicted commitment. The coefficient of trust was B = 0.475.", "Trust predicted commitment. The coefficient of trust was B = 0.182."],
   ["mediation", "The outcome was commitment. Trust was significant (B = 0.475).", "The outcome was commitment. Trust was significant (B = 0.182)."],
