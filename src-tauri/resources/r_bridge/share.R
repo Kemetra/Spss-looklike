@@ -15,7 +15,7 @@ SHARE_FROM <- 3
 SHARE_PART <- 0.4
 # And how many parts there are at most. The first steps say how long one takes, and when the computer was busy with
 # something else just then, that is far too long. Each step would become a part of its own, and on Windows the
-# files of thousands of parts take longer than the work.
+# files of thousands of parts then took as long as the work, or minutes longer when several R ran at once.
 SHARE_PARTS <- 200L
 # What one copy of R needs before it knows any data, and how often it holds what it is given. In MB.
 SHARE_COPY <- 120
