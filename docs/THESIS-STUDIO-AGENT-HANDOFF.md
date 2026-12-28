@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-28, 20:45 UTC, `main` at `1a175ae`, together with the closing repairs that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-28, 22:57 UTC, `main` at `36ede74`, together with the paper for a decision (R3-D3) that comes with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -17,7 +17,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 1a175ae..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline 36ede74..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `1a175ae`, 2026-12-28 19:52 UTC (#192). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `36ede74`, 2026-12-28 22:57 UTC (#195). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 13; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -46,9 +46,9 @@ This page says where things stand, what must not break, and what to do next. It 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
 | 1 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line |
+| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. R3-E1, R3-E2 with E3, and R3-D2 are each worked on in a thread of their own since 22:34 UTC. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
-**Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs.
+**Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
 
 **Good candidates afterwards**, none of them promised or started. Each needs a reason and a small proof first:
 
@@ -210,3 +210,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-28 19:04 | #187 is merged; what the review of the repair of the six faults found |
 | 2026-12-28 19:07 | Ownership goes to the next agent; #192 is open; each item is marked as completed, verified, pending or `NOT RUN` |
 | 2026-12-28 20:45 | #192 is merged; three reviewers looked at the whole work, and their findings are repaired; `ENGINE` 13; the Blueprint is here and has its table in the ledger |
+| 2026-12-28 22:40 | #194 is merged and the 20 items are closed, except for two nights of checks (C5); R3.0 begins with the sheet for the answers |

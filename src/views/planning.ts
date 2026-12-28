@@ -3,6 +3,7 @@ import type { PlanResult, PlannedDesign, PlannedTest, RehearsalPlan, SamplePlan,
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
 import { formatNumber, formatP } from "./analysisReport";
+import type { DesignDecision } from "./decisionPaper";
 import { newId } from "./scales";
 
 type Locale = "ar" | "en";
@@ -200,6 +201,8 @@ export interface Study {
   designs?: StudyDesign[];
   /** Where the chance of a comparison starts, so that the same designs give the same numbers again. */
   seed?: number;
+  /** Which of the designs was chosen, and why. */
+  decision?: DesignDecision;
 }
 
 export const NO_STUDY: Study = { people: "150", axes: [], groups: [], hypotheses: [] };
@@ -253,7 +256,11 @@ export function readStudy(raw: unknown): Study {
           (h.type === "groups" && isText(h.axis) && isText(h.group) && isTruth(h.truth)) ||
           (h.type === "factors" && isText(h.outcome) && isList(h.factors) && h.factors.every((f) => isText(f.axis) && isTruth(f.truth)))),
     );
-  return fine ? (s as Study) : NO_STUDY;
+  if (!fine) return NO_STUDY;
+  // A damaged decision goes alone.
+  const { decision, ...plain } = s as Study;
+  const isWhole = typeof decision === "object" && decision !== null && [decision.design, decision.why, decision.about, decision.whyAbout].every(isText);
+  return isWhole ? { ...plain, decision } : plain;
 }
 
 /** The study without one axis or group; hypotheses that need it go too. */
@@ -570,6 +577,9 @@ export function rehearsalReport(study: Study, tested: Tested[], result: PlanResu
     footnotes: [t.result.weaker, t.result.how, t.result.rounding],
   };
 }
+
+/** An axis of one item is a number that was measured, and has no alpha. */
+export const isScale = (axis: StudyAxis) => whole(axis.items) !== 1;
 
 /** A complete example, so that the first rehearsal is one press away. */
 export function exampleStudy(locale: Locale): Study {

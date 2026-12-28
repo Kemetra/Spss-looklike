@@ -28,7 +28,7 @@ Without a comparison the page works as before, with the same numbers for the sam
 ## Rules
 
 - **Invented answers never pass as real.** They live only inside R while it works, as in every rehearsal. The comparison has no button to save
-  it, does not enter the outputs, and carries the stamp. Only the designs are kept, and the number where the chance starts.
+  it, does not enter the outputs, and carries the stamp. Only the designs are kept, the number where the chance starts, and the decision.
 - **The same start gives the same numbers.** Each design has a start of its own, so a change in one design leaves the others as they
   are. The start belongs to the column: when a design is deleted, those after it move to other starts. The page keeps the start with the
   study and takes the next one only when nothing was changed.
@@ -42,6 +42,22 @@ Without a comparison the page works as before, with the same numbers for the sam
   it runs thousands of times. A person gets a score with 80% of the items of an axis, as the app suggests, and is left out of a test
   without one.
 - **Nothing is worked out from results that are there already.** The page asks for supposed sizes, not for found ones.
+
+## The paper for the decision (R3-D3, 2026-12-28)
+
+A person chooses between designs with a supervisor, and the reasons were lost afterwards. Under a comparison of two designs or more stands
+a paper that can be copied as text (`decisionPaper.ts`): the designs, what is supposed, how often each design finds it, what the rehearsal
+shows, what to find out first, the decision and its reason.
+
+- Its second line and the titles above the chances say that the answers are invented. It leaves the app only when the person copies it.
+- What to find out first follows from the designs: where the sizes, the ICC and the alpha come from, how many people leave, what it costs. When
+  every design takes the same ICC, it asks for a lower and a higher one.
+- When chance alone could make the differences, it says that the rehearsal does not choose. When nothing is supposed to be there, it
+  says that this cannot be judged. The app never proposes a design.
+- The paper is there only while the comparison is about the study on the page. A decision counts for the study in which it was made: after a
+  change of the study it is "not decided yet" again, and a reason that was written before the change says so.
+
+Limits: text only, no file. Nobody signs it, and it holds no date.
 
 ## What it takes for granted
 
