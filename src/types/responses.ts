@@ -1,5 +1,7 @@
 /** Mirrors `responses.rs`, and what the app keeps about a questionnaire that is open. */
 
+import type { CoverageForm } from "./coverage";
+
 export type Person = { type: "auto" } | { type: "nobody" } | { type: "column"; name: string } | { type: "answers" };
 
 export interface Addition {
@@ -65,5 +67,7 @@ export interface Following {
   keep: Addition["keep"];
   group: string;
   groupTarget: string;
+  /** Who belongs together and how many were asked. Not there until the person says something about it. */
+  coverage?: CoverageForm;
   log: { at: string; fileName: string; before: number; after: number }[];
 }

@@ -39,6 +39,7 @@ import type { FileKnown, FoundFile, PackedFile, UnpackedStudy } from "../types/s
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { ColumnsLook } from "../types/columnLook";
 import type { Combined, Combining } from "../types/measurements";
+import type { Coverage, Frame } from "../types/coverage";
 import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
@@ -268,6 +269,8 @@ export const api = {
   /** Called through saveDeck, which adds the drawings. */
   exportSlides: (destPath: string, deck: { locale: string; slides: unknown[] }) => callBackend<void>("export_slides", { destPath, deck }),
   responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),
+  /** Counts only: no code, address or row comes back. */
+  responsesCoverage: (path: string, frame: Frame) => callBackend<Coverage>("responses_coverage", { path, frame }),
   previewResponses: (addition: Addition) => callBackend<Added>("preview_responses", { addition }),
   addResponses: (addition: Addition, seen: Added["look"]) => callBackend<{ sha256: string; added: Added }>("add_responses", { addition, seen }),
   /** What one file of several measurements would hold. Writes nothing. */

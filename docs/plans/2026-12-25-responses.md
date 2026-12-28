@@ -41,3 +41,5 @@ responses in one file, once each, and says how many of the needed people have an
 - The file of all responses holds one sheet. With other sheets in it the app stops, because writing would lose them. Colours are lost.
 - The pace is the last seven days carried on. It is not a forecast.
 - No connection to Google: the person downloads the export.
+
+Who belongs together, and how many were asked, is on the same page: [Who has answered so far](2026-12-28-who-has-answered.md).

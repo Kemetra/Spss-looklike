@@ -694,6 +694,12 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .responses_progress(&req_s("path")?, args.get("group").and_then(Value::as_str))
             .map(|v| json!(v))
             .map_err(|e| e.to_string()),
+        "responses_coverage" => {
+            let frame = serde_json::from_value(args["frame"].clone()).map_err(|e| e.to_string())?;
+            svc.responses_coverage(&req_s("path")?, &frame)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
         "save_answer_sheet" => {
             let sheet = serde_json::from_value(args["sheet"].clone()).map_err(|e| e.to_string())?;
             svc.save_answer_sheet(&req_s("destPath")?, &sheet)
