@@ -124,7 +124,7 @@ function stepOf(item: Step, now: SavedSession | null, data: DatasetSummary, id: 
 const noAnswerOf = (own: Choices, today: Choices): Choices["noAnswer"] => Object.fromEntries(Object.entries({ ...own.noAnswer, ...today.noAnswer }).filter(([, isCode]) => isCode));
 
 /** What else of the preparation stays behind. */
-export type Behind = "people" | "words" | "written" | "pairs";
+export type Behind = "people" | "words" | "written" | "pairs" | "collected" | "meanings";
 
 /**
  * The template of a thesis, and what of it stays behind. `now`: the data of a result as they are prepared today; null when they are not open.
@@ -186,6 +186,8 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
     ...((p.mends ?? []).some((m) => m.type !== "same" || !m.grouped) ? ["words" as const] : []),
     ...((p.themes ?? []).length > 0 ? ["written" as const] : []),
     ...(p.joined ? ["pairs" as const] : []),
+    ...(p.design ? ["collected" as const] : []),
+    ...((p.meanings ?? []).length > 0 ? ["meanings" as const] : []),
   ];
   return { file, left, behind };
 }

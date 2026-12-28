@@ -43,6 +43,8 @@ const PREPARED: Preparation = {
   mends: [{ type: "same", column: "V9", texts: ["PRIVATE a", "PRIVATE b"], to: "PRIVATE c" }],
   excluded: [{ type: "answer", column: "V1", text: "PRIVATE person" }, { type: "rows", rows: [7] }],
   themes: [{ column: "V9", codes: [{ id: 1, name: "PRIVATE idea" }], answers: { x: [1] }, second: {} }],
+  design: { rows: "apart", unit: null, chance: { decided: true, groups: ["V2"] } },
+  meanings: [{ column: "V3", text: "PRIVATE meaning", unit: "PRIVATE unit" }],
 };
 const data = dataset(FIELDS, "PRIVATE-sha", PREPARED);
 const source = { type: "file", path: "/PRIVATE/place/answers.csv" } as const;
@@ -129,7 +131,7 @@ describe("what a template holds", () => {
     expect(left.map(({ item, why }) => [item.id, why])).toEqual([["script", "no_choices"], ["without", "rows"], ["old", "no_choices"], ["table", "joined"], ["gone", "old_axis"], ["other", "other_data"]]);
     expect(file.steps.map((s) => s.title.en)).toEqual(["en difference"]);
     expect(file.chapter?.hypotheses[0].results).toEqual([{ step: "1", expected: 0 }]);
-    expect(behind).toEqual(["people", "words", "written"]);
+    expect(behind).toEqual(["people", "words", "written", "collected", "meanings"]);
   });
 });
 

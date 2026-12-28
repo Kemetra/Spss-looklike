@@ -30,6 +30,8 @@ const en = {
       words: "The words that you mended one by one.",
       written: "The ideas that you found in written answers.",
       pairs: "Two people in one row, and everything that was calculated from pairs.",
+      collected: "How the answers were collected, such as several rows of one person. Say it again for the other data.",
+      meanings: "What you wrote about the meaning of the columns.",
     } satisfies Record<Behind, string>,
     left: "These entries are not in the template:",
     why: {
@@ -105,6 +107,8 @@ const ar: typeof en = {
       words: "الكلام الذي صحّحته واحدة واحدة.",
       written: "الأفكار التي وجدتها في الإجابات المكتوبة.",
       pairs: "جمع كل شخصين في صف واحد، وكل ما حُسب من هذه الأزواج.",
+      collected: "كيف جُمعت الإجابات، مثل عدة صفوف للشخص الواحد. حدّد ذلك من جديد في البيانات الأخرى.",
+      meanings: "ما كتبته عن معنى الأعمدة.",
     },
     left: "هذه ليست في القالب:",
     why: {
