@@ -4,10 +4,12 @@ import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
+import type { Beside } from "../views/chapterPlan";
 import { changedSince, isOwnOnly, type Changed } from "../views/decisions";
 import { ENGINE, canDiffer, olderRules } from "../views/engineRules";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
+import { usePlansNow } from "../views/plansNow";
 import { isStep } from "../views/repeat";
 
 /** What was decided in another way since a result was calculated. */
@@ -35,9 +37,16 @@ export function useOldOnes(items: OutputItem[], data: DatasetSummary | null = nu
 }
 
 /** The same by their places in the output, for the checks of a thesis. */
-export function useStale(items: OutputItem[], data: DatasetSummary | null): ReadonlySet<string> {
+export function useStale(items: OutputItem[], data: DatasetSummary | null = null): ReadonlySet<string> {
   const old = useOldOnes(items, data);
   return useMemo(() => new Set(old.map((i) => i.id)), [old]);
+}
+
+/** What a text says of these results beside their numbers. */
+export function useBeside(items: OutputItem[], data: DatasetSummary | null = null): Pick<Beside, "standing" | "stale"> {
+  const { standing } = usePlansNow();
+  const stale = useStale(items, data);
+  return useMemo(() => ({ standing, stale }), [standing, stale]);
 }
 
 /** Marks a result with old numbers in the list, so that nobody has to open them all to find it. */

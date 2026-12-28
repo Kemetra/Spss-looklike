@@ -11,6 +11,8 @@ export interface PlansNow {
   standing: (item: OutputItem) => Standing | null;
   /** The ids of the plans whose text does not fit its fingerprint any more. `standing` allows for them. */
   broken: ReadonlySet<string>;
+  /** The list that the results stand in, for a table that holds several of them. */
+  items?: OutputItem[];
   /** Shows the plans; null where there is no page for them. */
   open: (() => void) | null;
 }
@@ -38,5 +40,5 @@ export function usePlans(plans: PlanRecord[], items: OutputItem[], chapter: Chap
     });
     return () => void (live = false);
   }, [plans]);
-  return useMemo(() => ({ plans, old, standing, broken, open }), [plans, old, standing, broken, open]);
+  return useMemo(() => ({ plans, old, standing, broken, items, open }), [plans, old, standing, broken, items, open]);
 }

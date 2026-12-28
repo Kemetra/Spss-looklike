@@ -14,7 +14,7 @@ const chapterOf = (items: AnalysisItem[], patch: Partial<Chapter["hypotheses"][n
   hypotheses: items.map((i) => ({ id: `h-${i.id}`, text: "Trust goes with the score", kind: "research", results: [{ itemId: i.id, findings: null, expected: null, skip: [] }], comment: "", ...patch })),
 });
 const said = (items: AnalysisItem[], plans: PlanRecord[], locale: "en" | "ar" = "en", chapter = chapterOf(items), old = false, broken: string[] = []) =>
-  buildChapter(chapter, items, DEFAULT_LOOK, locale, { standing: (item) => standingOf(item, plans, old, new Set(broken)), called: (name) => name })
+  buildChapter(chapter, items, DEFAULT_LOOK, locale, { standing: (item) => standingOf(item, plans, old, new Set(broken)), stale: new Set(), called: (name) => name })
     .blocks!.flatMap((b) => (b.type === "text" ? [b.text.replace(/\u00a0/g, " ")] : []))
     .filter((text) => /\bplan\b|exploratory|approved on|خط[ةتط]|استكشافي|اعتُمد/.test(text));
 

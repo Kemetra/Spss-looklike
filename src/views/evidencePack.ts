@@ -37,6 +37,8 @@ export interface PackAsk {
   codes: Map<string, CodeOf>;
   /** Whether everybody's answers are in it. */
   answers: boolean;
+  /** The results whose numbers are from before a change. */
+  stale?: ReadonlySet<string>;
   locale: Locale;
 }
 
@@ -381,7 +383,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     const code = codes.get(item.id) ?? { why: "failed" };
     const book = bookOf(item, code);
     const codebookThen = item.made?.work.codebook ?? null;
-    return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: report.cautions ?? [], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
+    return { book, instead: tested.has(item.id) ? insteadOf(named, item, locale) : [], codebook: book?.version ?? codebookThen, codebookThen, n: folder(i), title: report.title, item, report, people: peopleOf(item.result, locale), cautions: [...(ask.stale?.has(item.id) ? [evidencePackText[locale].page.oldNumbers] : []), ...(report.cautions ?? [])], code, seeds: "code" in code ? seedsIn(code.code.code) : [], plan: ask.plans ? packedStanding(ask.plans, item, clear, evidencePackText[locale].page.hidden, locale) : null };
   });
   const locked = ask.plans ? packedPlans(ask.plans, analyses, folderOf, clear, locale) : { packed: [], files: [], unread: 0, lost: 0 };
   const { books, files: bookFiles } = codebooksOf(results, ask, known);
@@ -402,8 +404,8 @@ export function packFiles(ask: PackAsk): PackFile[] {
     {
       name: "results.csv",
       text: csv([
-        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan"],
-        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code]),
+        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan", "old"],
+        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, ask.stale?.has(item.id) ? "yes" : ""]),
       ]),
     },
     ...locked.files,

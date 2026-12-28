@@ -1,11 +1,34 @@
 import { planRecordText, sayDay, sayDifference } from "../i18n/planRecord";
+import { documentText } from "../i18n/chapter";
 import type { Chapter } from "./chapter";
+import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { firstRun, isOfStudy, readPlan, type Difference, type PlanRecord, type Standing } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 
 type Locale = "ar" | "en";
 type StandingOf = PlansNow["standing"];
+
+/** What the thesis knows of a result beside its numbers: its place in the locked plans, whether the numbers are from before a change, and what a name in the file is called in the language of the text. */
+export interface Beside {
+  standing: StandingOf;
+  stale: ReadonlySet<string>;
+  called: (name: string) => string;
+}
+export const NOT_BESIDE: Beside = { standing: () => null, stale: new Set(), called: (name) => name };
+
+/** The entries behind a table from several results, as far as they are still in the list. `changed`: the entry holds other numbers now than the table. */
+export const behind = ({ result }: AnalysisItem, items: OutputItem[]) =>
+  (result.joined?.sources ?? []).flatMap(({ id, name }) => {
+    const own = items.find((i): i is AnalysisItem => i.id === id && i.kind === "analysis");
+    return own ? [{ own, name, changed: result.joined?.changed?.includes(id) === true }] : [];
+  });
+
+/** The same where every one of them is known as it stands in the table. With one that is gone, nobody can say that what the table holds was planned. */
+export const wholeBehind = (item: AnalysisItem, items: OutputItem[]): AnalysisItem[] => {
+  const known = behind(item, items).filter(({ changed }) => !changed);
+  return known.length === item.result.joined?.sources.length ? known.map(({ own }) => own) : [];
+};
 
 const dayOf = (plan: PlanRecord | undefined, locale: Locale) => sayDay((plan && readPlan(plan)?.at) ?? "", locale);
 /** What the methods say of the plans of the hypotheses that were approved before any test of the data, and that these results come from. */
@@ -60,9 +83,16 @@ export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { 
  * What a file of single results says of one of them beside the locked plan; nothing in a study without a plan. Such a file
  * has no part about later changes of the data, so every difference is named here.
  */
-export function planLine(item: OutputItem, standing: StandingOf, locale: Locale, called: (name: string) => string = (name) => name): string {
+export function planLine(item: OutputItem, standing: StandingOf, locale: Locale, called: (name: string) => string = (name) => name, items: OutputItem[] = []): string {
+  if (item.kind !== "analysis") return "";
+  // A table from several results is no analysis of its own.
+  const lines = behind(item, items).flatMap(({ own, name, changed }) => {
+    const line = changed ? "" : planLine(own, standing, locale, called);
+    return line ? [`${name ?? titleOf(own, locale)}: ${line}`] : [];
+  });
+  if (lines.length > 0) return lines.join(" ");
   const is = standing(item);
-  if (!is || item.kind !== "analysis") return "";
+  if (!is) return "";
   const { chapter: t, file, and } = planRecordText[locale];
   const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
   switch (is.state) {
@@ -76,3 +106,7 @@ export function planLine(item: OutputItem, standing: StandingOf, locale: Locale,
     case "broken": return file.broken;
   }
 }
+
+/** What a file says under a single result: that its numbers are old, and what it is beside the locked plan. */
+export const besideLine = (item: OutputItem, { standing, stale, called }: Beside, locale: Locale, items: OutputItem[]): string =>
+  [stale.has(item.id) ? documentText(locale, false).oldNumbers : "", planLine(item, standing, locale, called, items)].filter(Boolean).join(" ");

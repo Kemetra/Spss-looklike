@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo } from "react";
 import { ChapterBody } from "../components/ChapterBody";
-import { useOldOnes } from "../components/OldNumbers";
+import { useBeside, useOldOnes } from "../components/OldNumbers";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { useFocus } from "../components/WorkPanes";
@@ -11,7 +11,6 @@ import { fileNowText } from "../i18n/fileNow";
 import { isLinked, type Chapter } from "./chapter";
 import { BEFORE, placesOf } from "./chapterEntries";
 import { chapterReport, type useChapterFile } from "./chapterFile";
-import { usePlansNow } from "./plansNow";
 import { useDataToday } from "./filesNow";
 import type { OutputItem } from "./outputs";
 import { blocksOnPaper } from "./paper";
@@ -34,20 +33,20 @@ export const ChapterPaper: React.FC<{
   const { locale } = useI18n();
   const t = chapterText[locale];
   const look = useLook();
-  const { standing } = usePlansNow();
+  const beside = useBeside(items);
   const { unfold } = useFocus();
   // The page may follow a little later, so that typing never waits for it.
   const [own, results] = [useDeferredValue(chapter), useDeferredValue(items)];
   const { shown, words } = files;
   const said = useMemo(() => itemsIn(results, words, shown), [results, words, shown]);
   const { report, parts } = useMemo(() => {
-    const made = chapterReport(own, results, words, look, shown, standing, said);
+    const made = chapterReport(own, results, words, look, shown, beside, said);
     const blocks = made.blocks ?? [];
     return {
       report: blocksOnPaper(made, shown),
       parts: placesOf(blocks, own.hypotheses.map((h) => h.id), documentText(shown, own.feminine)),
     };
-  }, [own, results, words, look, shown, standing, said]);
+  }, [own, results, words, look, shown, beside, said]);
   const open = (id: string) => {
     unfold();
     onPart(id);

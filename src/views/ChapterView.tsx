@@ -4,7 +4,7 @@ import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
 import { Mixed } from "../components/Mixed";
-import { OldMark, useStale } from "../components/OldNumbers";
+import { OldMark, useBeside, useStale } from "../components/OldNumbers";
 import { PageHeader } from "../components/PageHeader";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
@@ -16,7 +16,6 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, isLinked, mixesVersions, newLink, parseHypotheses, suggest, withHypotheses, type Chapter, type Hypothesis } from "./chapter";
 import { BEFORE, entriesOf, isYes, type ChapterEntry } from "./chapterEntries";
 import { chapterReport, useChapterFile } from "./chapterFile";
-import { usePlansNow } from "./plansNow";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { ChapterPaper } from "./ChapterPaper";
 import { HypothesisEditor } from "./HypothesisEditor";
@@ -374,8 +373,8 @@ export const ChapterView: React.FC<{
 const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; items: OutputItem[]; words: ThesisWords }> = ({ settings, chapter, items, words }) => {
   const { locale } = useI18n();
   const look = useLook();
-  const { standing } = usePlansNow();
-  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale, standing) : null), [chapter, items, words, look, locale, standing]);
+  const beside = useBeside(items);
+  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale, beside) : null), [chapter, items, words, look, locale, beside]);
   const results = useMemo(() => {
     const own = items.filter((i) => isLinked(chapter, i.id));
     return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale);

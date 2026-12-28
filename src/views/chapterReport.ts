@@ -6,11 +6,10 @@ import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
 import { disagreeing, isLimited, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { laterChanges } from "./chapterLater";
-import { besidePlan, lockedOn } from "./chapterPlan";
+import { NOT_BESIDE, behind, besidePlan, lockedOn, wholeBehind, type Beside } from "./chapterPlan";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import type { PlansNow } from "./plansNow";
 import { beforeNames } from "./publication";
 import { LONGEST, columnsIn } from "./resultNames";
 import { inThesisVoice } from "./thesisVoice";
@@ -32,19 +31,6 @@ function sentences(result: DataAnalysisResult, chosen: string[] | null, locale: 
   // How many relationships were tested together does not change with the ones that are shown.
   return [...some.filter((p) => !ADJUSTED.test(p)), ...all.filter((p) => ADJUSTED.test(p))];
 }
-
-/** The entries behind a table from several results, as far as they are still in the list. `changed`: the entry holds other numbers now than the table. */
-const behind = ({ result }: AnalysisItem, items: OutputItem[]) =>
-  (result.joined?.sources ?? []).flatMap(({ id, name }) => {
-    const own = items.find((i): i is AnalysisItem => i.id === id && i.kind === "analysis");
-    return own ? [{ own, name, changed: result.joined?.changed?.includes(id) === true }] : [];
-  });
-
-/** The same where every one of them is known as it stands in the table. With one that is gone, nobody can say that what the table holds was planned. */
-const wholeBehind = (item: AnalysisItem, items: OutputItem[]): AnalysisItem[] => {
-  const known = behind(item, items).filter(({ changed }) => !changed);
-  return known.length === item.result.joined?.sources.length ? known.map(({ own }) => own) : [];
-};
 
 /** What a change did to the data, as the chapter tells it. */
 export function changeInWords({ people, out, back, scales, joined }: ChapterChange, feminine: boolean, locale: Locale): string[] {
@@ -130,15 +116,9 @@ interface Count {
 /** The report of each result, which does not change while the person writes in the chapter. */
 const reports = new WeakMap<DataAnalysisResult, { look: Look; locale: Locale; report: AnalysisReport }>();
 
-/** What the thesis knows of its locked plans, and what a name in the file is called in the language of the chapter. */
-export interface Planned {
-  standing: PlansNow["standing"];
-  called: (name: string) => string;
-}
-const NOT_PLANNED: Planned = { standing: () => null, called: (name) => name };
 
 /** The results chapter as Word receives it and the page shows it. Every number comes from a saved result. */
-export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, planned = NOT_PLANNED): AnalysisReport {
+export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, planned = NOT_BESIDE): AnalysisReport {
   // The numbers are written as the look that is chosen now says.
   const now = getLook();
   const reportOf: ReportOf = (r) => {
@@ -154,10 +134,12 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   return (first.more ? write(first.count) : first).report;
 }
 
-function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, reportOf: ReportOf, end: Count, { standing, called }: Planned): { report: AnalysisReport; count: Count; more: boolean } {
+function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale, reportOf: ReportOf, end: Count, { standing, stale, called }: Beside): { report: AnalysisReport; count: Count; more: boolean } {
   const d = documentText(locale, chapter.feminine);
   const comma = locale === "ar" ? "، " : ", ";
   const voice = (text: string) => keepTogether(inThesisVoice(text, locale));
+  // In an English title such an ending is part of a name, such as "Trust (before)".
+  const withoutSpss = (title: string) => (locale === "ar" ? title.replace(SPSS_NAME, "") : title);
   const blocks: ReportBlock[] = [];
   const heading = (level: 2 | 3, text: string) => blocks.push({ type: "heading", level, text });
   const say = (text: string, tone?: "strong" | "note") => {
@@ -189,7 +171,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   const nameOf = (n: string, what = word) => (locale === "ar" ? `${what} \u200e(${n})\u200e` : `${what} ${n}`);
   const named = (title: string, about: string) => (about && !title.includes(": ") ? `${title}: ${about}` : title);
   const tableBlock = (table: Table, about: string, n: number): ReportBlock => {
-    const plain = voice(table.title.replace(SPSS_NAME, ""));
+    const plain = voice(withoutSpss(table.title));
     const title = named(plain, about);
     return { type: "table", own: true, ...table, term: undefined, title: look.style === "apa" ? `${nameOf(numberOf(n))}\n${title}` : `${nameOf(numberOf(n))}: ${title}` };
   };
@@ -218,7 +200,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       (e.detail ? details : tables).push(n);
       if (isNew) (e.detail ? blocksLater : blocksHere).push(tableBlock(e.table, e.about, n));
       if (e.detail && isNew) {
-        const name = `${voice(e.table.title.replace(SPSS_NAME, "")).split(": ")[0]}: `;
+        const name = `${voice(withoutSpss(e.table.title)).split(": ")[0]}: `;
         for (const note of list.flatMap((l) => notesOf(l.item.result).filter((n) => isOwn(l.item.result, n)))) {
           if (!note.startsWith(name) || movedNotes.has(note)) continue;
           movedNotes.add(note);
@@ -278,6 +260,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       above = title;
       const shown = show(list);
       if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
+      if (list.some(({ item }) => stale.has(item.id))) say(d.oldNumbers);
       shown.put();
       for (const { item } of list) sentences(item.result, null, locale, reportOf).forEach((p) => say(voice(p)));
     }
@@ -322,6 +305,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       const test = testName(item.result, locale);
       if (test) say(joined(d.usedFor(test, shown.where), shown.details));
       else if (shown.where) say(joined(d.shownIn(shown.where), shown.details));
+      if (stale.has(item.id)) say(d.oldNumbers);
       const planned = plannedFor(chapter, item, locale);
       if (planned) say(d.planned(planned));
       const beside = (one: AnalysisItem) => besidePlan(one, standing, { hypothesis: later.has(h.id), analysis: other.has(h.id) }, locale, called, chapter.changes);

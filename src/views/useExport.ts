@@ -1,13 +1,13 @@
 import { FileText, Globe, type LucideIcon, Printer, Sheet, Users } from "lucide-react";
 import type { Act } from "../components/ActionMenu";
+import { useBeside } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { thesesText } from "../i18n/theses";
 import { useLook } from "../look";
-import { planLine } from "./chapterPlan";
+import { besideLine } from "./chapterPlan";
 import { cleanFileName, figuresBefore, hasPeople, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
-import { usePlansNow } from "./plansNow";
 import { withPlanLine } from "./publication";
 import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
@@ -25,7 +25,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
   const t = outputsText[locale];
   const look = useLook();
   const files = useThesisFiles();
-  const { standing } = usePlansNow();
+  const beside = useBeside(items);
   const { exporting, setExporting, setNotice, name: thesis } = theses;
 
   const exportTo = async (which: OutputItem[], name: (locale: "ar" | "en") => string, ext: FileKind, people: boolean) => {
@@ -38,7 +38,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
         ext,
         write: (dest, l, say) => {
           const reports = reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people);
-          const planned = reports.map((r, i) => withPlanLine(r, planLine(which[i], standing, l, sayIn(files.words, l))));
+          const planned = reports.map((r, i) => withPlanLine(r, besideLine(which[i], { ...beside, called: sayIn(files.words, l) }, l, items)));
           return saveReports(dest, planned, lookFor(ext, look), figuresBefore(items, which[0].id, l), say);
         },
       });
