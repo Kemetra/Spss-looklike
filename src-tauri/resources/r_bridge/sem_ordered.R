@@ -207,31 +207,30 @@ ordered_implied <- function(x, a, pairs) {
 }
 
 # The model fitted to the correlations behind the answers. NULL when no solution is found.
+# The item that goes best with the others gives an axis its unit here, for the search and for the errors. When the first item
+# hardly belongs to its axis, numbers in its unit differ by many orders of magnitude, and the search walks along an edge.
 ordered_fit <- function(s, m) {
-  seen <- s$R[s$pairs]
-  weight <- 1 / diag(s$doubt)
-  search <- function(a, x) ordered_search(seen, weight, x, function(x) ordered_implied(x, a, s$pairs))
-  # When the first item hardly belongs to its axis, the search is a walk along an edge. So the item that goes best with the
-  # others gives the unit first, and the solution is then written in the unit of the first item.
-  best <- m
   for (l in seq_along(m$lv)) {
     b <- m$items[[l]]
     lead <- which.max(rowSums(abs(s$R[b, b])))
-    best$items[[l]] <- c(b[[lead]], b[-lead])
+    m$items[[l]] <- c(b[[lead]], b[-lead])
   }
-  layout <- sem_layout(best, ordered_unknowns(best))
-  found <- search(layout, sem_start(s$R, best, layout))
-  if (is.null(found)) return(NULL)
   u <- ordered_unknowns(m)
   a <- sem_layout(m, u)
-  M <- sem_matrices(found$x, layout)
-  unit <- M$L[a$fixed == 1]
-  if (any(abs(unit) < 1e-6)) return(NULL)
-  M <- list(L = M$L / rep(unit, each = a$p), B = M$B * outer(unit, 1 / unit), P = M$P * outer(unit, unit), T = M$E)
-  x <- numeric(nrow(u))
-  for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
-  fit <- search(a, x)
+  seen <- s$R[s$pairs]
+  weight <- 1 / diag(s$doubt)
+  fit <- ordered_search(seen, weight, sem_start(s$R, m, a), function(x) ordered_implied(x, a, s$pairs))
   if (!is.null(fit)) c(fit, list(u = u, a = a, weight = weight, seen = seen, M = ordered_matrices(fit$x, a)))
+}
+
+# The matrices of the same solution when the first item of each axis gives the unit, as the result shows them.
+ordered_first <- function(M, m) {
+  unit <- M$L[cbind(match(vapply(m$items, `[[`, "", 1L), rownames(m$member)), seq_along(m$lv))]
+  M$L <- M$L / rep(unit, each = nrow(M$L))
+  M$B <- M$B * outer(unit, 1 / unit)
+  M$P <- M$P * outer(unit, unit)
+  M$C <- M$C * outer(unit, unit)
+  M
 }
 
 # Asparouhov & Muthen (2010): a chi-square with the average and the spread that its degrees of freedom ask for. `UG`: what
@@ -292,7 +291,7 @@ ordered_spread <- function(fit, s) {
   size <- diag(bend)
   if (any(size <= 0) || min(eigen(bend / tcrossprod(sqrt(size)), TRUE, TRUE)$values) < 1e-9) return(NULL)
   WD <- fit$weight * fit$slope
-  inverse <- solve(bend)
+  inverse <- solve(bend / tcrossprod(sqrt(size))) / tcrossprod(sqrt(size))
   inverse %*% crossprod(WD, s$doubt %*% WD) %*% inverse / (s$n - 1) * ordered_count(s)^2
 }
 
@@ -323,10 +322,21 @@ sem_ordered <- function(data) {
   u <- ordered_unknowns(m)
   free <- nrow(u)
   if (free > p * (p - 1) / 2) fail("too_many_unknowns", paste(free, p * (p - 1) / 2, sep = "/"))
-  s <- ordered_moments(ordered_codes(as.matrix(data)))
+  codes <- ordered_codes(as.matrix(data))
+  s <- ordered_moments(codes)
   fit <- ordered_fit(s, m)
   if (is.null(fit)) fail("no_solution")
-  M <- fit$M
+  # The answers can say that the first item goes with the others where the solution says the opposite, when it hardly
+  # belongs to its axis. As in sem_leading_items(), it does not turn the axis round.
+  for (l in seq_len(k)) {
+    b <- m$items[[l]]
+    against <- against_the_rest(fit$M$L[match(b, keys), l])
+    if (!against[[1L]]) next
+    lead <- which(!against)[[1L]]
+    note("other_first_item", paste(m$lv[[l]], b[[1L]], b[[lead]], sep = "|"))
+    m$items[[l]] <- c(b[[lead]], b[-lead])
+  }
+  M <- ordered_first(fit$M, m)
   lost <- which(diag(M$C) <= 0)
   if (length(lost) > 0L) fail("axis_without_variance", m$lv[[lost[[1L]]]])
   # Two numbers that only count together give a table of slopes with nothing left in one direction.
@@ -357,7 +367,7 @@ sem_ordered <- function(data) {
     loose <- m
     loose$P[] <- 0
     alone <- if (nrow(ordered_unknowns(loose)) <= p * (p - 1) / 2) ordered_fit(s, loose)
-    measures <- if (!is.null(alone)) sem_standard(alone$M)
+    measures <- if (!is.null(alone)) sem_standard(ordered_first(alone$M, m))
     if (!is.null(alone)) {
       by <- ordered_fit_of(alone, s)
       if (by$test$df < fits$test$df && by$test$df > 0) put("sem_measurement", "measurement", chi2 = by$test$chi, df = by$test$df, p = by$test$p,
@@ -400,25 +410,26 @@ sem_ordered <- function(data) {
   along <- function(e) c(vapply(routes, function(r) route_product(e$B, r), 0), e$total[between] - e$B[between], e$total[reached])
   # Every number of the result that has an error, in the units of the first items and standardised, with the numbers that
   # follow from several others.
+  own <- which(u$kind == "P" & u$i == u$j)
   of <- function(x) {
-    M <- ordered_matrices(x, fit$a)
+    M <- ordered_first(ordered_matrices(x, fit$a), m)
     z <- sem_standard(M)
-    e <- list(L = M$L, B = M$B, P = M$C, T = M$E)
-    f <- list(L = z$L, B = z$B, P = z$C, T = z$errors)
+    e <- list(L = M$L, B = M$B, P = M$C, T = M$E, own = M$P)
+    f <- list(L = z$L, B = z$B, P = z$C, T = z$errors, own = M$P)
     pick <- function(from) c(from$L[inside], from$B[cbind(u$i, u$j)[arrows, , drop = FALSE]], from$P[cbind(u$i, u$j)[joined, , drop = FALSE]],
-      from$T[cbind(u$i, u$j)[tied, , drop = FALSE]], along(effects(from$B)))
+      from$T[cbind(u$i, u$j)[tied, , drop = FALSE]], along(effects(from$B)), diag(from$own)[u$i[own]])
     c(pick(e), pick(f))
   }
   value <- matrix(of(fit$x), ncol = 2L)
   J <- ordered_slopes(fit$x, of)
   error <- matrix(sqrt(pmax(rowSums((J %*% spread) * J), 0)), ncol = 2L)
-  place <- rep(c("loading", "arrow", "joined", "tied", "route", "indirect", "total"),
-    c(nrow(inside), length(arrows), length(joined), length(tied), length(routes), nrow(between), nrow(reached)))
+  place <- rep(c("loading", "arrow", "joined", "tied", "route", "indirect", "total", "own"),
+    c(nrow(inside), length(arrows), length(joined), length(tied), length(routes), nrow(between), nrow(reached), length(own)))
   # The estimate with its test, then the standardised value with its error and its interval. The first item of an axis has
   # no test, because its loading is 1 by choice.
   row <- function(table, ref, part, i, named = "beta") {
     r <- which(place == part)[[i]]
-    given <- part == "loading" && fit$a$fixed[inside[i, , drop = FALSE]] == 1
+    given <- part == "loading" && keys[[inside[i, 1L]]] == m$items[[inside[i, 2L]]][[1L]]
     b <- value[r, 1L]
     se <- if (given) NA_real_ else error[r, 1L]
     half <- qnorm(ENDS[[2L]]) * error[r, 2L]
@@ -459,20 +470,23 @@ sem_ordered <- function(data) {
   if (nrow(between) > 0L) for (i in seq_len(nrow(reached))) row("sem_total", ref(reached[i, ]), "total", i)
   for (i in seq_along(joined)) row("sem_joined", ref(u$i[[joined[[i]]]], u$j[[joined[[i]]]]), "joined", i, "r")
   for (i in seq_along(tied)) row("sem_errors", paste(keys[c(u$i[[tied[[i]]]], u$j[[tied[[i]]]])], collapse = "|"), "tied", i, "r")
-  for (r in which(u$kind == "P" & u$i == u$j)) {
-    se <- sqrt(spread[r, r])
-    put("sem_variances", m$lv[[u$i[[r]]]], b = fit$x[[r]], se = se, z = fit$x[[r]] / se, p = 2 * pnorm(-abs(fit$x[[r]] / se)))
+  for (i in seq_along(own)) {
+    r <- which(place == "own")[[i]]
+    put("sem_variances", m$lv[[u$i[[own[[i]]]]]], b = value[r, 1L], se = error[r, 1L], z = value[r, 1L] / error[r, 1L], p = 2 * pnorm(-abs(value[r, 1L] / error[r, 1L])))
   }
-  ordered_printout(data, s, fit, fits, m, values)
+  ordered_printout(data, s, M, fits, m, values)
+
+  # An interval as wide as the whole room of a loading, from -1 to 1, says nothing about it.
+  open <- error[place == "loading", 2L]
+  if (isTRUE(max(open) * qnorm(0.975) >= 1)) note("loading_unknown", keys[[inside[which.max(open), 1L]]])
 
   if (n < max(ORDERED_PEOPLE, 5 * free)) note("few_people_for_model", max(ORDERED_PEOPLE, 5 * free))
-  else if (n < ORDERED_PEOPLE_LEANING && k > 1L && median(abs(apply(data, 2L, skewness_of))) >= ORDERED_LEANING) note("narrow_links", ORDERED_PEOPLE_LEANING)
+  else if (n < ORDERED_PEOPLE_LEANING && k > 1L && median(abs(apply(codes, 2L, skewness_of))) >= ORDERED_LEANING) note("narrow_links", ORDERED_PEOPLE_LEANING)
 }
 
 # What stands behind the result, for the report page only; see pls_printout.R.
-ordered_printout <- function(data, s, fit, fits, m, values) {
+ordered_printout <- function(data, s, M, fits, m, values) {
   keys <- names(s$cuts)
-  M <- fit$M
   people <- paste0("row", rownames(data))
   grid <- function(table, A, rows, cols = rows) put_grid(table, A, rows = rows, cols = cols)
   # Between which answers each cut point lies: the share of people up to this answer, and where the curve has it.

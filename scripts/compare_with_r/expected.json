@@ -2049,6 +2049,40 @@
     "numbers": {"number": 840, "p": 31, "count": 5, "interval": 38, "error": 56}
    }
   ],
+  "wlsf": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 806, "p": 28, "count": 5, "interval": 32, "error": 42}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 824, "p": 28, "count": 5, "interval": 32, "error": 51}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 834, "p": 28, "count": 5, "interval": 32, "error": 56}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 774, "p": 28, "count": 5, "interval": 32, "error": 26}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 818, "p": 28, "count": 5, "interval": 32, "error": 48}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 894, "p": 28, "count": 5, "interval": 32, "error": 86}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 840, "p": 28, "count": 5, "interval": 32, "error": 59}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 828, "p": 28, "count": 5, "interval": 32, "error": 53}
+   }
+  ],
   "wlsm": [
    {
     "files": ["order1"],

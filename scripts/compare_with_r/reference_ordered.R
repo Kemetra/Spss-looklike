@@ -5,12 +5,14 @@
 ORDERED_AXES <- split(names(D), substr(names(D), 1, 1))
 ORDERED_WAYS <- list(wlsm = list(arrows = character(), errors = character(), level = .95),
   wlsa = list(arrows = c("B~ab*A", "C~ac*A+bc*B", "through:=ab*bc", "all:=ac+ab*bc"), errors = "a1~~b1", level = .9),
-  wlsc = list(arrows = c("B~ab*A", "C~bc*B", "through:=ab*bc", "all:=ab*bc"), errors = character(), level = .95))
+  wlsc = list(arrows = c("B~ab*A", "C~bc*B", "through:=ab*bc", "all:=ab*bc"), errors = character(), level = .95),
+  # Two results that no arrow connects. sem() of lavaan joins what is left over of them unless auto.cov.y says no.
+  wlsf = list(arrows = c("B~A", "C~A"), errors = c("a2~~a3", "b1~~c1"), level = .95))
 
 # lavaan stops its search a little early. So its own slopes and weights lead on to the point where nothing changes any more,
 # and everything is read there.
 ordered_at <- function(words, d, x = NULL) {
-  m <- suppressWarnings(do.call("sem", c(list(words, d, ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE),
+  m <- suppressWarnings(do.call("sem", c(list(words, d, ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, auto.cov.y = FALSE),
     if (!is.null(x)) list(start = x, optim.method = "none", optim.force.converged = TRUE))))
   if (!lavInspect(m, "converged")) stop("no solution"); m
 }
@@ -53,7 +55,7 @@ ordered <- function(case) {
   for (i in seq_len(nrow(e))) {
     x <- e[i, ]; y <- s[s$lhs == x$lhs & s$op == x$op & s$rhs == x$rhs, ]; pair <- paste(x$lhs, x$rhs, sep = "|")
     if (x$op == "=~") one(paste0("sem_loadings@", x$lhs), x$rhs, x, y)
-    if (x$op == "~") { one("sem_paths", paste(x$rhs, x$lhs, sep = "|"), x, y); if (pair != "C|A") one("sem_total", paste(x$rhs, x$lhs, sep = "|"), x, y) }
+    if (x$op == "~") { one("sem_paths", paste(x$rhs, x$lhs, sep = "|"), x, y); if ("through" %in% e$lhs && pair != "C|A") one("sem_total", paste(x$rhs, x$lhs, sep = "|"), x, y) }
     if (x$op == "~~" && x$lhs %in% axes) if (x$lhs == x$rhs) put(case, "sem_variances", x$lhs, b = x$est, se = x$se, z = x$z, p = x$pvalue) else one("sem_joined", pair, x, y, "r")
     if (x$op == "~~" && x$lhs %in% items && x$lhs != x$rhs) one("sem_errors", pair, x, y, "r")
     if (x$lhs == "through") { one("sem_indirect", "A|B|C", x, y); one("sem_total_indirect", "A|C", x, y) }
@@ -66,7 +68,7 @@ ordered <- function(case) {
   loose <- if (length(way$arrows)) ordered_settled(words(FALSE), d) else m; f <- fitMeasures(loose)
   if (f[["df"]] < fitMeasures(m, "df")) put(case, "sem_measurement", "measurement", chi2 = f[["chisq.scaled"]], df = f[["df.scaled"]], p = f[["pvalue.scaled"]], chi2_df = f[["chisq.scaled"]] / f[["df.scaled"]], cfi = f[["cfi.scaled"]], tli = f[["tli.scaled"]], rmsea = f[["rmsea.scaled"]], srmr = f[["srmr"]])
   between <- lavInspect(loose, "cor.lv"); y <- lavInspect(loose, "std")
-  behind <- unclass(lavInspect(m, "sampstat")$cov)[items, items]; given <- unclass(lavInspect(m, "implied")$cov)[items, items]; cuts <- split(e$est[e$op == "|"], factor(e$lhs[e$op == "|"], items)); left <- z$theta[items, items]
+  behind <- unclass(lavInspect(m, "sampstat")$cov)[items, items]; given <- unclass(lavInspect(m, "implied")$cov)[items, items]; cuts <- split(e$est[e$op == "|"], factor(e$lhs[e$op == "|"], items))
   # Green & Yang (2009), written out with the two-dimensional normal curve of pbivnorm, for the answers as they are.
   # semTools has the same where the answers go up by one, for axes that no arrow leads to.
   goes <- function(i, j, r) { u <- expand.grid(a = cuts[[i]], b = cuts[[j]]); w <- expand.grid(a = diff(sort(unique(d[[i]]))), b = diff(sort(unique(d[[j]])))); sum(w$a * w$b * ((if (r > 1 - 1e-12) pnorm(pmin(u$a, u$b)) else pbivnorm::pbivnorm(u$a, u$b, r)) - pnorm(u$a) * pnorm(u$b))) }
@@ -74,7 +76,7 @@ ordered <- function(case) {
   for (l in axes) {
     b <- ORDERED_AXES[[l]]; w <- z$lambda[b, l]; q <- expand.grid(i = b, j = b, stringsAsFactors = FALSE); own <- sum(mapply(function(i, j) goes(i, j, z$lambda[i, l] * z$lambda[j, l]), q$i, q$j)); whole <- sum(mapply(function(i, j) goes(i, j, if (i == j) 1 else given[i, j]), q$i, q$j))
     steps <- unlist(lapply(d[b], function(x) diff(sort(unique(x))))); if (!is.null(its) && all(steps == 1) && abs(own / whole - its[[l]]) > 1e-6) stop("this reliability is not that of semTools")
-    put(case, "sem_quality", l, items = length(b), alpha = suppressMessages(suppressWarnings(psych::alpha(d[b], warnings = FALSE)))$total$raw_alpha, rho_c = sum(w)^2 / (sum(w)^2 + sum(left[b, b])), rho_sum = own / whole, ave = mean(w^2))
+    put(case, "sem_quality", l, items = length(b), alpha = suppressMessages(suppressWarnings(psych::alpha(d[b], warnings = FALSE)))$total$raw_alpha, rho_c = sum(w)^2 / (sum(w)^2 + sum(est$theta[b, b])), rho_sum = own / whole, ave = mean(w^2))
     put(case, "fornell_larcker", l, setNames(c(between[l, axes[seq_len(match(l, axes) - 1)]], sqrt(mean(y$lambda[b, l]^2))), axes[seq_len(match(l, axes))]))
   }
   for (second in c(FALSE, TRUE)) { h <- semTools::htmt(paste(paste0(axes, "=~", vapply(ORDERED_AXES, paste, "", collapse = "+")), collapse = "\n"), d, ordered = items, htmt2 = second); for (q in combn(axes, 2, simplify = FALSE)) add(case, paste0(if (second) "htmt2/" else "htmt/", paste(q, collapse = "|"), if (second) "/htmt2" else "/htmt"), h[q[2], q[1]]) }

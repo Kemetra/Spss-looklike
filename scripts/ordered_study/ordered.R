@@ -19,7 +19,7 @@ closed_up <- ordered_codes
 # What follows from the numbers of the model: the standardised loadings and links of the axes, the arrows, and the routes
 # over one axis or more.
 follows <- function(x, a, m) {
-  z <- sem_standard(ordered_matrices(x, a))
+  z <- sem_standard(ordered_first(ordered_matrices(x, a), m))
   B <- t(z$B)
   dimnames(B) <- dimnames(m$P)
   list(loadings = z$L[m$member == 1], links = z$C[lower.tri(z$C)], arrows = B[m$P == 1], routes = vapply(pls_routes(m), function(r) route_product(B, r), 0))
@@ -44,11 +44,18 @@ ordered_model <- function(X, m, s = moments_of(X)) {
   spread <- fit$inverse %*% middle %*% fit$inverse / (s$n - 1)
   # The errors of the app and of lavaan since 0.7-3 ("observed" in place of "expected").
   observed <- ordered_spread(fit, s)
+  # The numbers of the model as they are, in the unit of the first item of each axis.
+  u <- ordered_unknowns(m)
+  plain <- function(x) {
+    M <- ordered_first(ordered_matrices(x, fit$a), m)
+    vapply(seq_len(nrow(u)), function(r) M[[c(L = "L", B = "B", P = "P", T = "E")[[u$kind[[r]]]]]][u$i[[r]], u$j[[r]]], 0)
+  }
   J <- ordered_slopes(fit$x, function(x) unlist(follows(x, fit$a, m)))
-  se <- function(spread) sqrt(rowSums((J %*% spread) * J))
+  J_plain <- ordered_slopes(fit$x, plain)
+  se <- function(spread, by = J) sqrt(rowSums((by %*% spread) * by))
   fits <- ordered_fit_of(fit, s)
   M <- fit$M
-  c(follows(fit$x, fit$a, m), list(moments = s, u = fit$u, x = fit$x, se = sqrt(diag(spread)),
+  c(follows(fit$x, fit$a, m), list(moments = s, u = u, x = plain(fit$x), se = se(spread, J_plain),
     test = c(chi2 = fits$test$chi, df = fits$test$df, p = fits$test$p), fit = if (fits$test$df > 0) c(cfi = fits$cfi, tli = fits$tli, rmsea = fits$rmsea$rmsea, srmr = fits$srmr),
     standard_se = se(spread), observed_se = if (!is.null(observed)) se(observed),
     impossible = any(diag(M$E) < 0) || any(eigen(M$C, TRUE, TRUE)$values < 0)))

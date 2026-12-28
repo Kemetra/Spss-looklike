@@ -204,7 +204,8 @@ def cases(name, code, names):
         axes = [dict(name=a.upper(), items=[v for v in V if v[1] == a]) for a in "abc"]
         return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),
             wlsa=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2], [1, 2]], errors=[["@a1", "@b1"]]), details=dict(ordered=True, level=90))),
-            wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))))
+            wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))),
+            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))))
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))

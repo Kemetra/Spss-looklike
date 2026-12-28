@@ -64,6 +64,15 @@ fn file(rows: &[Vec<f64>]) -> Dataset {
     load_built_in_csv("data.csv", text.as_bytes()).unwrap()
 }
 
+/// The same answers, but one item belongs to other people: everybody gets that of the person `by` places further on.
+fn exchanged(rows: &[Vec<f64>], item: usize, by: usize) -> Vec<Vec<f64>> {
+    let mut other = rows.to_vec();
+    for (i, row) in other.iter_mut().enumerate() {
+        row[item - 1] = rows[(i + by) % rows.len()][item - 1];
+    }
+    other
+}
+
 /// The model of `axes`, given as the numbers of their items.
 fn model(axes: &[&[usize]], paths: &[[usize; 2]], errors: &[[usize; 2]]) -> Value {
     let key = |i: &usize| format!("V{i}");
@@ -132,7 +141,7 @@ fn the_numbers_are_those_of_lavaan() {
     let data = file(&answers(260, &EVEN));
     let all = ordered(&data, &model(&THREE, &[[0, 1], [0, 2], [1, 2]], &[[1, 4]])).unwrap();
     // sem("A =~ i1 + i2 + i3 ... B ~ ab*A ... i1 ~~ i4 ... q := ab*bc", d, ordered = TRUE, estimator = "WLSMV",
-    // auto.cov.lv.x = TRUE) of lavaan 0.7-4, standardizedSolution() and fitMeasures().
+    // auto.cov.lv.x = TRUE, auto.cov.y = FALSE) of lavaan 0.7-4, standardizedSolution() and fitMeasures().
     for (table, row, values) in [
         (
             "sem_loadings:A",
@@ -343,6 +352,8 @@ fn each_file_that_cannot_be_calculated_is_refused_with_its_reason() {
             "not_identified",
             why(&usual, &model(&[&[1, 2, 3, 4]], &[], &[[1, 2], [3, 4]])),
         ),
+        // An item that has nothing to do with the two others leaves nothing that the three have in common.
+        ("no_solution", why(&file(&exchanged(&rows, 2, 1)), &one)),
         ("too_few_rows", why(&file(&rows[..3]), &one)),
     ] {
         assert!(
@@ -373,10 +384,59 @@ fn a_doubtful_result_says_so() {
     let mut turned = answers(300, &EVEN);
     turned.iter_mut().for_each(|row| row[4] = 6.0 - row[4]);
     assert_eq!(of(&turned, &all), ["negative_loading|i5"]);
-    // An item of another axis: it hardly belongs to its own, so another one gives the unit.
-    let mixed = of(
-        &answers(300, &EVEN),
-        &model(&[&[1, 2, 7], &[4, 5, 6]], &[], &[]),
+    // Two items that are nearly unrelated: the third would have to say more about the axis than its own answers hold, and
+    // the interval of its loading is as wide as a loading can be.
+    assert_eq!(
+        of(
+            &exchanged(&answers(300, &EVEN), 2, 4),
+            &model(&THREE[..1], &[], &[])
+        ),
+        [
+            "negative_variance|i3",
+            "nothing_to_test|",
+            "loading_unknown|i3"
+        ]
     );
-    assert!(mixed.is_empty(), "{mixed:?}");
+    // One item of A, B and C each on both axes, so that the two are the same.
+    let same = model(&[&[1, 4, 7], &[2, 5, 8]], &[], &[]);
+    assert_eq!(
+        of(&answers(300, &EVEN), &same),
+        ["constructs_not_apart|A|B"]
+    );
+    // Each two axes can go together like this, but not all three at once.
+    let mixed = model(&[&[5, 2, 4], &[7, 8, 6], &[3, 1, 9]], &[], &[]);
+    assert_eq!(
+        of(&answers(300, &EVEN), &mixed),
+        ["axes_impossible_together|"]
+    );
+}
+
+#[test]
+fn a_first_item_that_hardly_belongs_to_its_axis_changes_nothing() {
+    if !has_r() {
+        return;
+    }
+    let paths = [[0, 1], [1, 2]];
+    // The loading of the first item is about a thousandth, and everything that is not standardised is in its unit.
+    for (by, against) in [(28, true), (205, true), (222, false)] {
+        let data = file(&exchanged(&answers(300, &EVEN), 1, by));
+        let [first, last] = [[1, 2, 3], [2, 3, 1]]
+            .map(|a| ordered(&data, &model(&[&a, &[4, 5, 6], &[7, 8, 9]], &paths, &[])).unwrap());
+        for (table, row, value) in [
+            ("sem_loadings:A", "i1", "beta"),
+            ("sem_loadings:A", "i2", "beta"),
+            ("sem_paths", "A|B", "beta"),
+            ("sem_indirect", "A|B|C", "beta"),
+        ] {
+            for col in [value, "std_se", "ci_low", "ci_high"] {
+                let [a, b] = [&first, &last].map(|r| cell(r, table, row, col));
+                assert!((a - b).abs() < 1e-6, "{by} {table} {row} {col}: {a} {b}");
+            }
+        }
+        // The answers alone say that it goes with the two others, the solution says that it goes against them: the
+        // axis keeps their direction, and the result says which item gives the unit.
+        let changed = notes(&first).contains(&"other_first_item|A|i1|i2".to_string());
+        assert_eq!(changed, against, "{by}");
+        assert!(cell(&first, "sem_paths", "A|B", "beta") > 0.0);
+    }
 }
