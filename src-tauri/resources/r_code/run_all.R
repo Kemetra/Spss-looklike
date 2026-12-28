@@ -1,5 +1,5 @@
 # <<يشغّل هذا الملف كل أكواد الحزمة على R وحده، ويقارن كل رقم بالرقم الذي أظهره البرنامج. لا يحتاج أي مكتبة إضافية.|Runs every script of this pack with R alone and compares each number with the one the app showed. It needs no extra packages.>>
-# <<من نافذة الأوامر، داخل مجلد الحزمة: |In a terminal, inside the folder of the pack: >> Rscript run-all.R
+# <<من نافذة الأوامر، داخل مجلد الحزمة: |In a terminal, inside the folder of the pack: >> Rscript --vanilla run-all.R
 # <<من داخل R: |Inside R: >> setwd("...") <<ثم|and then>> source("run-all.R", encoding = "UTF-8")
 if (!l10n_info()[["UTF-8"]]) invisible(suppressWarnings(Sys.setlocale("LC_CTYPE", "C.UTF-8")))
 
@@ -32,6 +32,7 @@ sha256 <- function(files) {
   unname(vapply(files, one, ""))
 }
 
+# <<good: هل الملفات كما حُفظت، أو NA إن لم يمكن حساب البصمات. intact: ما يمكن الاعتماد عليه. listed: كل ملفات الحزمة|good: whether the files are as they were saved, or NA where no sums can be made. intact: what can be relied on. listed: every file of the pack>>
 check_files <- function() {
   lines <- readLines("manifest-sha256.txt", encoding = "UTF-8")
   sums <- substr(lines, 1L, 64L)
@@ -40,7 +41,7 @@ check_files <- function() {
   now <- sha256(files[there])
   if (is.null(now)) {
     cat("<<لا توجد على هذا الجهاز أداة لحساب البصمة SHA-256، لذلك لم تُراجع الملفات.|This computer has no tool for SHA-256 sums, so the files were not checked.>>\n")
-    return(NA)
+    return(list(good = NA, intact = files[there], listed = files))
   }
   changed <- files[there][is.na(now) | now != sums[there]]
   others <- setdiff(list.files(recursive = TRUE, all.files = TRUE), c(files, "manifest-sha256.txt"))
@@ -50,12 +51,22 @@ check_files <- function() {
   for (file in others) cat("<<ملف ليس من الحزمة: |Not a file of the pack: >>", file, "\n", sep = "")
   good <- all(there) && length(changed) == 0L
   if (good) cat("<<الملفات كما حفظها البرنامج، وعددها |The files are as the app saved them: >>", length(files), "\n", sep = "")
-  good
+  list(good = good, intact = setdiff(files[there], changed), listed = files)
 }
 
 run_all <- function() {
+  # <<بلا هذه القائمة لا يعرف أحد إن كان الكود كما كتبه البرنامج|Without this list nobody can tell whether the code is the one that the app wrote>>
+  if (!file.exists("manifest-sha256.txt") && dir.exists("results")) {
+    cat("<<ملف ناقص: |Missing file: >>manifest-sha256.txt\n<<بدونه لا يمكن معرفة إن كانت الملفات تغيّرت، لذلك لم يُشغَّل أي كود.|Without it nobody can tell whether a file was changed, so no script was run.>>\n", sep = "")
+    return(1L)
+  }
   if (!file.exists("manifest-sha256.txt")) stop("<<افتح مجلد الحزمة أولًا باستخدام setwd|Go to the folder of the pack first, with setwd>>", call. = FALSE)
-  good <- check_files()
+  checked <- check_files()
+  good <- checked$good
+  if (!"results.csv" %in% checked$intact) {
+    cat("<<قائمة النتائج results.csv ناقصة أو تغيّرت، لذلك لم يُشغَّل أي كود.|The list of the results, results.csv, is missing or was changed, so no script was run.>>\n")
+    return(1L)
+  }
   results <- read.csv("results.csv", colClasses = "character", encoding = "UTF-8")
   # <<قد تسبق اسم العمود الأول علامة يعرف بها Excel الحروف العربية|A mark that tells Excel which letters are used can stand before the first name>>
   names(results)[[1L]] <- "result"
@@ -66,8 +77,11 @@ run_all <- function() {
     return(if (identical(good, FALSE)) 1L else 2L)
   }
   data <- file.path("results", results$result, "data.csv")
-  if (!any(file.exists(data))) {
+  code <- file.path("results", results$result, "code.R")
+  if (!any(file.exists(data)) && !any(data %in% checked$listed)) {
     cat("<<هذه الحزمة بلا إجابات الأشخاص، لذلك لم يُشغَّل أي كود. ملف README.html يشرح ما تحتاجه لتشغيلها.|This pack is without the answers of people, so no script was run. README.html says what is needed to run them.>>\n")
+    cat("<<الملفات المطلوبة، ومع كل منها بصمته SHA-256:|The files that are needed, each with its SHA-256 sum:>>\n")
+    cat(paste0("  ", data, "  ", results$sha256, "\n"), sep = "")
     return(if (identical(good, FALSE)) 1L else 2L)
   }
   dir.create("again", showWarnings = FALSE)
@@ -80,8 +94,13 @@ run_all <- function() {
   for (i in seq_len(nrow(results))) {
     id <- results$result[[i]]
     cat("<<النتيجة |Result >>", id, ": ", sep = "")
+    # <<لا يُشغَّل كود إلا كما كتبه البرنامج|Only code that is as the app wrote it is run>>
+    if (!code[[i]] %in% checked$intact) {
+      cat("<<لم تُشغَّل، لأن كودها ناقص أو تغيّر: |not run, because its code is missing or was changed: >>", code[[i]], "\n", sep = "")
+      next
+    }
     if (!file.exists(data[[i]])) {
-      cat("<<ملف بياناتها ليس هنا|its data file is not here>>\n")
+      cat("<<ملف بياناتها ليس هنا: |its data file is not here: >>", data[[i]], "  ", results$sha256[[i]], "\n", sep = "")
       next
     }
     if (!is.na(known[[i]]) && known[[i]] != results$sha256[[i]]) {
