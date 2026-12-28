@@ -78,6 +78,9 @@ pub fn groups_apart(
     };
     // A number that somebody said means no answer is no group.
     let groups = about.answers.iter().filter(|a| !is_code(i, a.value));
+    // Earlier versions gave two numbers of SPSS one name, and a group is found by its name.
+    let mut once = BTreeSet::new();
+    let groups = groups.filter(|a| once.insert(&a.text));
     Ok(groups
         .map(|answer| {
             let who = who_answered(data, i, &answer.text);

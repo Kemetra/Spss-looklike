@@ -15,7 +15,7 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsNear, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
@@ -487,7 +487,7 @@ export function useOutputs() {
       setSelectedId(file.items[0]?.id ?? null);
       setRemoved(null);
       setRemovedData(null);
-      return { work: file.work, id: file.workId };
+      return { work: file.work, id: file.workId, unread: file.unread.items.length, damaged: damagedIn(file.unread) };
     });
 
   /** Adds an output file of SPSS to the list; the list itself stays. */
@@ -510,6 +510,11 @@ export function useOutputs() {
           return setError("data_error|output_newer|");
         }
         const kept = readOutputs(raw);
+        // Something is there, and nothing of it can be read. It stays until the person has seen the message.
+        if (!kept && raw !== null && raw !== undefined) {
+          stop();
+          return setError("data_error|draft_unreadable|");
+        }
         if (kept && isObject(raw)) {
           const early = now.current;
           put({
@@ -552,6 +557,8 @@ export function useOutputs() {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, screens: list.screens, reported: list.reported, liveId: list.liveId, running, removed, error, busy,
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
+    /** The parts that could be read only in part. They stay in the file as they came. */
+    damaged: damagedIn(list.unread),
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
     add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setReported, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
     /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */

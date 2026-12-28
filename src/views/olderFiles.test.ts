@@ -8,7 +8,7 @@ const texts = import.meta.glob<string>("../../src-tauri/crates/core/tests/data/s
 const byName = new Map(Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), text]));
 const files = [...byName.keys()];
 /** The versions from here on keep the plans themselves. */
-const withPlans = files.filter((name) => /before-going-on|before-own-methods|before-more-kinds|before-chance|before-templates|before-joined-tables/.test(name));
+const withPlans = files.filter((name) => /before-going-on|before-own-methods|before-more-kinds|before-chance|before-templates|before-joined-tables|before-names-apart/.test(name));
 /** A new copy each time: what the app reads from one must not be compared with itself. */
 const opened = (name: string) => JSON.parse(byName.get(name)!);
 

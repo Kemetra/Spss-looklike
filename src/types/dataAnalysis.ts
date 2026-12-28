@@ -347,6 +347,8 @@ export interface Reading {
   labelNames?: boolean;
   /** Codes such as 007 stay words, times stay beside their days, and answers of an SPSS file with one name stay apart. Without it: as the earlier versions read them. */
   asWritten?: boolean;
+  /** Two numbers of an SPSS file with one name stay two answers. Without it: as the earlier versions read them. */
+  namesApart?: boolean;
   /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
@@ -377,7 +379,7 @@ export interface Noticed {
   withoutResult?: WithoutResult[];
 }
 /** Mirrors `as_written.rs`. */
-export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers" | "one_answer" | "old_times";
+export type ChangeKind = "codes" | "zeros" | "digits" | "shortened" | "empty" | "days" | "merged" | "missing" | "same_name" | "decimals" | "numbers" | "one_answer" | "one_name" | "old_times";
 export interface Change {
   what: ChangeKind;
   column: string;

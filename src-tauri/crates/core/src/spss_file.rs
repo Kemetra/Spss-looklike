@@ -71,6 +71,8 @@ struct Own {
     called: String,
     /// The code behind each answer in words. Empty for numbers, and where an answer has two of them.
     codes: BTreeMap<String, String>,
+    /// The number behind each answer whose name has its number beside it here, and the name in the file.
+    apart: BTreeMap<i64, (String, String)>,
     /// Rows whose cell counts as empty although the file has something there, in their order.
     hidden: Vec<(usize, String)>,
     times: Option<Times>,
@@ -154,6 +156,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
             name: name.clone(),
             called: name.clone(),
             codes: BTreeMap::new(),
+            apart: BTreeMap::new(),
             hidden: vec![],
             times: kind
                 .and(numbers.zip(format))
@@ -225,6 +228,36 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         }
         if let Some(first) = decimals.first() {
             note(What::Decimals, first.clone(), decimals.len());
+        }
+        if numbers.is_some() && kind.is_none() {
+            // Nobody has a code that counts as no answer, so it shares its name with nobody.
+            let specs = missing.map(Vec::as_slice).unwrap_or_default();
+            let named = answers
+                .iter()
+                .filter(|(code, text)| !text.is_empty() && !is_declared(specs, **code as f64));
+            let mut apart: BTreeMap<String, String> =
+                named.map(|(c, t)| (c.to_string(), t.clone())).collect();
+            let cells = || rows.iter().filter_map(|row| row.last());
+            let same = tell_apart(&mut apart, cells().map(String::as_str));
+            let given: BTreeSet<&String> = cells().filter(|c| same.contains(*c)).collect();
+            let count = cells().filter(|c| same.contains(*c)).count();
+            if reading.names_apart {
+                // A name without letters says less than the number.
+                answers.retain(|_, text| !text.is_empty());
+                for (code, text) in &mut answers {
+                    let shown = apart.remove(&code.to_string());
+                    if let Some(shown) = shown.filter(|shown| shown != text) {
+                        let before = std::mem::replace(text, shown.clone());
+                        own.apart.insert(*code, (shown, before));
+                    }
+                }
+            }
+            let of = |code: &&String| answers.get(&code.parse().ok()?).cloned();
+            match given.first().and_then(of) {
+                Some(first) if reading.names_apart => note(What::SameName, first, count),
+                Some(first) if given.len() > 1 => note(What::OneName, first, count),
+                _ => {}
+            }
         }
         let mut named = false;
         // An empty text can have a name such as "Not asked". Declared as missing, it is no answer.
@@ -319,6 +352,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         label_names: reading.label_names,
         answer_order: reading.answer_order,
         as_written: reading.as_written,
+        names_apart: reading.names_apart,
         ..Reading::default()
     };
     if reading.arabic_letters {
@@ -348,6 +382,9 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
         own.codes = codes.collect();
         for (_, code) in &mut own.hidden {
             *code = spss.text(code);
+        }
+        for (shown, before) in own.apart.values_mut() {
+            (*shown, *before) = (spss.text(shown), spss.text(before));
         }
         spss.columns.insert(format!("V{}", i + 1), own);
     }
@@ -1421,7 +1458,14 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
                     true => vec![],
                     false => named(&|v| v.fract() != 0.0),
                 };
-                let labels = column.labels.iter().map(|(v, t)| (*v as f64, t.clone()));
+                // The number beside a name is of the app, and not of the file.
+                let in_file = |v: &i64, t: &String| {
+                    let apart = own.and_then(|(_, own)| own.apart.get(v));
+                    let (_, before) = apart.filter(|(shown, _)| shown == t)?;
+                    Some(before.clone())
+                };
+                let labels = column.labels.iter();
+                let labels = labels.map(|(v, t)| (*v as f64, in_file(v, t).unwrap_or(t.clone())));
                 labels.chain(decimals).collect()
             }
         };

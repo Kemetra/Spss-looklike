@@ -17,6 +17,7 @@ const NEW: Option<Reading> = Some(Reading {
     arabic_letters: false,
     label_names: true,
     as_written: true,
+    names_apart: true,
     answer_order: thesis_studio_core::order::LATEST,
     turned: false,
     two_rows: false,
