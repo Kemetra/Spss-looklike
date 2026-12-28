@@ -55,7 +55,12 @@ function axisNow(before: Axis, then: ReturnType<typeof byName>, now: ReturnType<
 
 const CHECKS: readonly string[] = ["reliability", "steadiness"];
 /** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
-const checked = (axis: Axis) => axis.items.map((k) => (axis.reversed.includes(k) ? `R${k.slice(1)}` : k));
+const checked = (axis: Axis, side = "") => axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`);
+/** With two people in one row, a result asks for the answers of one of them ("V3a"), or for the average of both ("V3", and ""). */
+function sideOf(columns: string[], preparation: Preparation = NO_PREPARATION): string {
+  const sides = new Set(preparation.joined ? columns.map((k) => /[abdg]$/.exec(k)?.[0] ?? "") : []);
+  return sides.size === 1 ? [...sides][0] : "";
+}
 
 /** An axis that has other items today than a result was made with. `at`: its place in a model; null in a check of the axis. */
 export interface AxisToday {
@@ -74,12 +79,18 @@ export function axesToday({ request, work }: Pick<Made, "request" | "work">, now
   const [then, today] = [byName(work), byName(now)];
   const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
   const found = asked.flatMap(({ name, items, at }): AxisToday[] => {
-    const before = then.preparation.axes.find((a) => (name === null || a.name === name) && text(sorted(checked(a))) === text(sorted(items)));
+    const side = sideOf(items, work.preparation);
+    const { first, second } = work.preparation?.joined ?? {};
+    const role = side === "a" ? first : side === "b" ? second : undefined;
+    const isNamed = (a: Axis) => name === null || name === a.name || (role !== undefined && name === `${a.name} (${role})`);
+    const before = then.preparation.axes.find((a) => isNamed(a) && text(sorted(checked(a, side))) === text(sorted(items)));
     const axis = before && axisNow(before, then, today);
-    return !axis || about(before, then) === about(axis, today) ? [] : [{ axis, items: checked(axis), at }];
+    return !axis || about(before, then) === about(axis, today) ? [] : [{ axis, items: checked(axis, side), at }];
   });
   // One item cannot measure two axes of a model, so such a model keeps the items that it has.
-  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(today.nameOf) ?? c.items.map(then.nameOf));
+  // The same question of two people in one row is two items.
+  const own = ({ nameOf }: typeof then) => (key: string) => `${nameOf(key)}${sideOf([key], work.preparation)}`;
+  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(own(today)) ?? c.items.map(own(then)));
   return new Set(all).size < all.length ? [] : found;
 }
 
@@ -120,7 +131,7 @@ export function changedSince(made: Made, now: SavedSession, notes: DataAnalysisR
     if (!axis) found.push({ what: "axis_gone", name: before.name });
     else if (text(then.axis(before)) !== text(today.axis(axis))) found.push({ what: "axis", name: axis.name });
   }
-  for (const { axis } of axesToday(made, now)) found.push({ what: "axis", name: axis.name });
+  for (const name of new Set(axesToday(made, now).map((a) => a.axis.name))) found.push({ what: "axis", name });
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });

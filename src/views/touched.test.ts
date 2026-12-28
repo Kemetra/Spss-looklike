@@ -89,6 +89,26 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(touchedBy([...items, other], () => work())).toEqual([]);
   });
 
+  it("reaches the check of an axis for each of two people in one row", () => {
+    const joined = { unit: YEARS, role: BRANCH, first: "deputy", second: "manager" };
+    const together = (preparation: Preparation): SavedSession => work({ ...preparation, joined });
+    const check = (id: string, axis: Axis, side: string) => result(id, { analysis: "reliability", variables: axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`) }, together(START));
+    const both = [check("deputy", TRUST, "a"), check("manager", TRUST, "b"), check("mean", TRUST, ""), check("other", SUPPORT, "b")];
+    const now = together(axes({ ...TRUST, items: [T1, T2], reversed: [T2] }));
+    expect(touchedBy(both, () => now).map((t) => t.step.id)).toEqual(["deputy", "manager", "mean"]);
+    expect(axesToday(both[1].made!, now).map((a) => a.items)).toEqual([[`${T1}b`, `R${T2.slice(1)}b`]]);
+    expect(touchedBy(both, () => together(START))).toEqual([]);
+    // A model names the axis of one person as the column is named: with the role behind it.
+    const on = (axis: Axis, side: string) => axis.items.map((k) => k + side);
+    const models = [construct("Trust (manager)", on(TRUST, "b")), construct("Trust (deputy)", on(TRUST, "b")), construct("Trust", on(TRUST, ""))].map((c, i) => result(`m${i}`, { analysis: "pls", structure: { constructs: [c, construct("Support (deputy)", on(SUPPORT, "a"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START)));
+    expect(touchedBy(models, () => now).map((t) => t.step.id)).toEqual(["m0", "m2"]);
+    const { request } = models[0].made!;
+    expect(requestToday(request, axesToday(models[0].made!, now)).structure!.constructs.map((c) => [c.name, c.items])).toEqual([["Trust (manager)", [`${T1}b`, `R${T2.slice(1)}b`]], ["Support (deputy)", on(SUPPORT, "a")]]);
+    const pair = result("pair", { analysis: "pls", structure: { constructs: [construct("Trust (deputy)", on(TRUST, "a")), construct("Trust (manager)", on(TRUST, "b"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START));
+    expect(touchedBy([pair], () => now)[0].changed).toEqual([{ what: "axis", name: "Trust" }]);
+    expect(axesToday(pair.made!, now).map((a) => a.items)).toEqual(["a", "b"].map((side) => [T1 + side, `R${T2.slice(1)}${side}`]));
+  });
+
   it("leaves a model alone that has other items than the axis, another name for it, or no place for the item", () => {
     const less = work(axes(axis("S1", "Trust", [T1, T2])));
     const reached = (now: SavedSession, ...constructs: ReturnType<typeof construct>[]) => touchedBy([result("own", { analysis: "sem", structure: { constructs, paths: [] } as unknown as DataAnalysisRequest["structure"] })], () => now).length;

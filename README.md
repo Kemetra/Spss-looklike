@@ -136,6 +136,7 @@ python3 e2e/whole_rehearsal.py  # needs R; one whole study from a template to th
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 e2e/study_design.py  # needs R; a made-up study of pairs from the question to the chapter, in both languages
 python3 e2e/study_template.py  # needs R with nlme; the ready plan for pairs against another model in R, and the list of what is left to report, in both languages
+python3 e2e/whole_program.py  # needs R with nlme; two invented studies from the file to the pack, a changed axis, and the thesis opened on another computer
 python3 e2e/codebook.py  # needs R; what the columns mean, from the file to the table of definitions, Word and the evidence pack, in both languages
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```
