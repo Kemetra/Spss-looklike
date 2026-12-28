@@ -177,6 +177,7 @@ compare_ranks <- function(data) {
   n <- as.numeric(table(g))
   if (any(n < 2)) fail("group_too_small", refs[[which(n < 2)[[1L]]]])
   if (any(n < 5)) note("tiny_groups")
+  if (isTRUE(attempt(uneven_by_group(y, as.integer(g))))) note("uneven_by_group", yv)
   ranks <- rank(y)
   sums <- as.numeric(tapply(ranks, g, sum))
   means <- sums / n

@@ -118,14 +118,22 @@ Whether these intervals hold what they promise was tried in another way, see bel
 
 ### When a result warns about its own assumptions
 
-These notes change no number and choose no other test. A small p alone never raises one, because in a large file everything is significant: what is wrong also has to be large enough to matter. The shares come from 400 made-up files of 30 to 1,000 people for each case.
+These notes change no number and choose no other test. A small p alone never raises one, because in a large file everything is significant: what is wrong also has to be large enough to matter. The shares come from 400 made-up files of 30 to 1,000 people for each case. The rules, all counts and what the warnings miss: [when a model does not hold](plans/2026-12-27-when-a-model-does-not-hold.md); `cautions.R` counts them again.
 
 | Warning | Raised when | Files without the fault | Files with a clear fault, 120 people |
 |---|---|---|---|
 | `uneven_spread` (regression, steps, moderation, "ask") | Koenker's test below .01 and errors by HC3 at least 1.15 times as large | 0 to 1.5%; up to 4.5% where the errors are skewed | 84 to 98% |
-| `bent_pair`, `bent_relation` | A square explains 5% more of the result, with p below .01 divided by the number of tests | 0 to 1.8% | 100% (a U shape) |
+| `bent_pair`, `bent_relation` | A square explains 5% more of the result, with p below .01 divided by the number of tests, also with errors by HC3 | 0 to 1.8% | 100% (a U shape) |
 | `curve_or_interaction` (moderation) | The interaction is significant, and no longer when both factors may bend | none of 500 real interactions | 94% of 500 curves (200 people) |
 | `groups_apart` (covariance analysis) | Less than 40% of two groups lie where both have people | none from 30 people in each group | 81% at two standard deviations (100 in each group) |
+| `uneven_arrow`, `bent_arrow` (mediation) | The two rules of the regression, for each arrow | 0 to 3% for all arrows together | 99 to 100% (150 people) |
+| `bent_relation` (logistic, ordered answers, choices, counts) | A square makes the model clearly better | 0 to 2% | 94 to 100% (150 people), 17 to 58% with 40 |
+| `one_person_turns`, `one_person_pulls` (all of these models) | Somebody stands far from the others, and without this person the test says something else, or the number is clearly different | 0 to 3%; up to 17% with 40 people and very skewed factors, and up to 35% in a mediation with 40 people and skewed errors (19% with 150) | One person 8 standard deviations out, 150 people: 100% in a regression and a mediation, 85% logistic and choices, 40% ordered answers, 9% counts |
+| `uneven_by_group` (comparisons) | Welch's error at least 1.15 times as large, and the spreads differ at .05 (Brown and Forsythe) | 0 to 1%; up to 5% where the answers are like income | 73 to 87% where the small group is spread twice as widely (80 or 160 people) |
+| `leaning_small_group` (averages) | The difference of the averages leans by more than .3, also without the person farthest out | 0% | 91 to 100% with 10 people against 150 who lean |
+| `uneven_pair` (correlation) | The rule of the uneven errors, and it matters for p or makes the error half as large again | 0 to 1%; up to 11% where half give the highest answer | 31, 54 and 72% with 40, 100 and 300 people; by ranks, where it does less harm, at most 3% |
+| `changes_by_place` (people inside places) | Lines of their own fit better, and errors that take a place as one piece are at least 1.15 times as large | 0 to 2% | 62 to 94% where the factor differs by .4 (12 or 30 places of 15) |
+| `end_of_scale` (moderation, mediation with a moderator) | The interaction is significant, and no longer in a model of ordered answers; a quarter of the people stand at an end | none of the interactions that strengthen; 4 to 16% of those that weaken with 150 people, none with 400 | 71 to 88% of the clear interactions that only the end of the scale makes (150 or 400 people) |
 
 ### Differences that stay, and why
 

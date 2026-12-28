@@ -41,6 +41,33 @@ describe("a doubt about a model", () => {
     expect(said("curve_or_interaction", "V3|V4", "Trust", "Age")).toContain("may be only a curve: “Trust” with “Age”.");
   });
 
+  it("names the interaction that may come from the end of a scale", () => {
+    const said = (name: string, ...note: [string, string, ...string[]]) => plain(buildReport(noted(name, note), "en").cautions);
+    expect(said("moderation", "end_of_scale", "V2|V3", "Trust", "Age")).toContain("only from the end of the scale: “Trust” with “Age”.");
+    expect(said("route_changed", "end_of_scale", "V1|V2|V3", "Sales", "Trust", "Age")).toContain("only from the end of the scale: Trust × Age → Sales.");
+  });
+
+  it("does not make one of several interactions, also in a thesis", () => {
+    for (const code of ["curve_or_interaction", "end_of_scale"]) for (const locale of ["en", "ar"] as const) {
+      const two = buildReport(noted("route_changed", [code, "V1|V2|V3", "Sales", "Trust", "Age"], [code, "V1|V4|V3", "Sales", "Ease", "Age"]), locale).cautions ?? [];
+      const said = two.find((t) => t.includes("Ease"))!;
+      expect(said, code).toMatch(locale === "en" ? /^These interactions may (be only curves|come only from the end of the scale): Trust × Age .?→.? Sales, Ease × Age .?→.? Sales\./ : /هذه التفاعلات/);
+      expect(said, code).not.toMatch(/This interaction|هذا التفاعل/);
+      expect(inThesisVoice(said, locale), code).not.toMatch(TO_THE_PERSON);
+      expect(inThesisVoice(said, locale), code).toMatch(/They are no evidence|فهي ليست دليلًا/);
+    }
+  });
+
+  it("does not send to Welch's test where it was not calculated", () => {
+    const { welch } = results;
+    const without = { ...noted("welch", ["uneven_by_group", "V1", "Trust"], ["leaning_small_group", "V1", "Trust"]), tables: welch.tables.map((t) => (t.id === "t_test" ? { ...t, rows: t.rows.filter((r) => r.label.key !== "welch") } : t)) };
+    expect(plain(buildReport(noted("welch", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
+    expect(plain(buildReport(noted("anova", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
+    expect(plain(buildReport(without, "en").cautions)).toContain("The usual test does not allow for that: it finds a difference too often.");
+    expect(plain(buildReport(without, "en").cautions)).toContain("Then the test finds a difference too often");
+    for (const locale of ["en", "ar"] as const) expect(plain(buildReport(without, locale).cautions)).not.toMatch(/Welch|ولش/);
+  });
+
   it("does not make one person of two", () => {
     for (const code of ["one_person_turns", "one_person_pulls"]) {
       const one = plain(buildReport(noted("regression", [code, "V2", "Trust"]), "en").cautions);
@@ -54,6 +81,9 @@ describe("a doubt about a model", () => {
     expect(both("one_person_holds")).toContain("enough to lose each of these numbers: City, Job.");
     const arrows = plain(buildReport(noted("mediation", ["bent_arrow", "V1|V3", "Sales", "Trust"], ["bent_arrow", "V4|V3", "Ease", "Trust"]), "en").cautions);
     expect(arrows).toContain("These arrows are bent and not straight lines: Trust → Sales, Trust → Ease.");
+    const places = (...names: string[]) => plain(buildReport(noted("nested", ...names.map((n, i): [string, string, string] => ["changes_by_place", `V${i}`, n])), "en").cautions);
+    expect(places("Trust")).toContain("This factor does not matter alike in every place: Trust.");
+    expect(places("Trust", "Age")).toContain("These factors do not matter alike in every place: Trust, Age.");
   });
 
   it("does not advise to look for someone where too few people are the matter", () => {
@@ -79,7 +109,7 @@ describe("a doubt about a model", () => {
   });
 
   it("speaks of the study, and not to the person, in a thesis", () => {
-    for (const locale of ["en", "ar"] as const) for (const name of MODELS) for (const code of MODEL_DOUBTS) {
+    for (const locale of ["en", "ar"] as const) for (const name of [...MODELS, "welch", "mann_whitney", "correlation", "correlations", "nested"]) for (const code of MODEL_DOUBTS) {
       const doubt = noted(name, [code, "V2|V3", "Trust", "Age"]);
       const before = new Set(buildReport(results[name], locale).paragraphs);
       const added = buildReport(doubt, locale).paragraphs.filter((p) => !before.has(p));
@@ -122,6 +152,16 @@ describe("the checks of a model", () => {
   };
   const missing = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => notes(r, locale).find((f) => f.startsWith(locale === "en" ? NO_CHECK : "لا يوجد في هذا التحليل فحص"));
 
+  it("are looked for between the columns of a correlation, which has no model", () => {
+    const now = noted("correlation", ["looked_at", "spread"], ["looked_at", "bends"]);
+    expect(notes(now).find((f) => f.startsWith("Looked for between these columns"))).toMatch(/errors that are larger.*bent relationships.*no proof that a correlation suits the data/);
+    expect(missing(now)).not.toMatch(/errors that are larger/);
+    expect(missing(now)).toMatch(/one person who decides/);
+    const could_not = noted("correlation", ["not_looked_at", "spread"], ["looked_at", "bends"]);
+    expect(notes(could_not).find((f) => f.startsWith(COULD_NOT))).toContain("errors that are larger");
+    expect(missing(could_not)).not.toMatch(/errors that are larger/);
+  });
+
   it("are missed aloud where an analysis has none, and only there", () => {
     const words = { spread: /errors that are larger/, bends: /\bbent\b/, person: /decides a number alone/ };
     const expected = new Map(Object.entries(MISSED).flatMap(([looks, names]) => names.split(" ").map((n) => [n, looks] as const)));
@@ -133,6 +173,15 @@ describe("the checks of a model", () => {
       expect(said, name).not.toContain("(");
       expect(missing(result, "ar") === undefined, name).toBe(said === "");
     }
+  });
+
+  it("name what the ordered way of a model of axes takes for granted, and only there", () => {
+    for (const [name, result] of Object.entries(results)) if (result.tables) {
+      const ordered = result.analysis === "sem" && result.details?.ordered === true;
+      expect(/opinions behind the answers/.test(missing(result) ?? ""), name).toBe(ordered);
+      expect(/آراء وراء الإجابات/.test(missing(result, "ar") ?? ""), name).toBe(ordered);
+    }
+    expect(missing(results.cfa_ordered)).toBeDefined();
   });
 
   it("are missed in profiles only where averages of another column are compared", () => {
