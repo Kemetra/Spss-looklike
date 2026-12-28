@@ -253,11 +253,14 @@ def main():
                 found = page.evaluate(AGAIN, [together, lang])
                 assert len(found) > 20 and not [x for x in found if x[1] not in x[2]], [x for x in found if x[1] not in x[2]][:5]
             print("Tables of several results:", len(together))
-            drawn = page.evaluate("async (all) => { const { buildReport } = await import('/src/views/analysisReport.ts'); return all.map((i) => buildReport(i.result, 'en')).map((r) => [r.figures?.map((f) => f.type) ?? [], r.tables[0].rows.map((x) => x[0]), r.figures?.flatMap((f) => f.paths.filter((p) => p.part)).length ?? 0]); }", together[3:])
-            for figures, rows, _ in drawn:
+            drawn = page.evaluate("async (all) => { const { buildReport } = await import('/src/views/analysisReport.ts'); return all.map((i) => buildReport(i.result, 'en')).map((r) => [r.figures?.map((f) => f.type) ?? [], r.tables[0].rows.map((x) => x[0]), r.figures?.map((f) => f.constructs.filter((c) => c.gone).map((c) => c.note)) ?? [], r.figures?.map((f) => f.constructs.length) ?? []]); }", together[3:])
+            for figures, rows, *_ in drawn:
                 assert figures == ["structure", "structure"] and any("†" in name for name in rows), (figures, rows)
-            # Three thin arrows in each drawing, one of them dotted where only the other version has it.
-            assert [thin for *_, thin in drawn] == [0, 6, 6, 6, 6], drawn
+            # An axis that is inside another one in the first version, and stands by itself in the second: the first drawing says where it is.
+            # The other two pairs have the same axes on both sides, so nothing is missing in them.
+            inside = [["inside “Quality”"], []]
+            assert [gone for *_, gone, _ in drawn] == [[[], []], inside, inside, inside, [[], []]], drawn
+            assert [n for *_, n in drawn] == [[3, 3], [3, 3], [3, 3], [3, 3], [2, 2]], drawn
             items += [by_factors, by_scores, *together]
             for lang in ("ar", "en"):
                 for preset in PRESETS:
