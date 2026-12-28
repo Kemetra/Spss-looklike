@@ -204,6 +204,21 @@ describe("the text of a thesis beside its results", () => {
     const cause = CLEAN.en.replace("Ease of use may influence", "Ease of use influences");
     expect(run("en", cause).remarks).toHaveLength(1);
     expect(run("en", cause, { chapter, items: [...items, robust] }).remarks).toEqual([]);
+    // "Causes" is one beside a regression too: a model holds other things constant, and does not find out what comes first.
+    const plainly = CLEAN.en.replace("Ease of use may influence", "Ease of use causes");
+    expect(run("en", plainly, { chapter, items: [...items, robust] }).remarks).toMatchObject([{ state: "wide", itemId: "m", about: { kind: "cause", link: "model" } }]);
+  });
+
+  it("lets an experiment with groups by lot speak of causes, and asks where the method does not say how the groups were made", () => {
+    const { items } = study("en");
+    const speaks = (method: string) =>
+      run("en", CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", "Gender leads to a difference in satisfaction with the site."), { items });
+    const found = (method: string) => speaks(method).remarks.map((r) => [r.state, r.about.kind, r.itemId]);
+    expect(found("The students were randomly assigned to two groups.")).toEqual([]);
+    expect(found("There was a control group.")).toEqual([["unknown", "cause", "t"]]);
+    expect(found("")).toEqual([["wide", "cause", "t"]]);
+    const [asked] = speaks("There was a control group.").remarks;
+    for (const shown of ["ar", "en"] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toMatch(/chance decided|عشوائيًا/);
   });
 
   /** Every fault that the rules claim to find: the sentence of the clean thesis, the same with the fault, and what is said. */
@@ -225,8 +240,11 @@ describe("the text of a thesis beside its results", () => {
     ["another test", "ar", "استُخدم معامل ارتباط بيرسون، واختبار ت", "استُخدم معامل ارتباط سبيرمان، واختبار ت", { state: "differs", heading: "الأساليب الإحصائية", itemId: "r", about: { kind: "test", method: "spearman", instead: ["pearson"] } }],
     ["another test", "en", "one-way ANOVA", "the Kruskal-Wallis test", { state: "differs", heading: "Statistical analysis", itemId: "f", about: { kind: "test", method: "kruskal", instead: ["welch_anova"] } }],
     ["a test without a result", "en", "one-way ANOVA", "one-way ANOVA and logistic regression", { state: "missing", itemId: null, about: { kind: "test", method: "logistic" } }],
-    ["a cause", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع", "تؤدي سهولة الاستخدام إلى زيادة الرضا عن الموقع", { state: "differs", heading: "مناقشة النتائج", itemId: "r", about: { kind: "cause", names: ["سهولة الاستخدام", "الرضا عن الموقع"] } }],
-    ["a cause", "en", "Ease of use may influence satisfaction with the site", "Ease of use leads to more satisfaction with the site", { state: "differs", itemId: "r", about: { kind: "cause", names: ["Ease of use", "Satisfaction with the site"] } }],
+    ["a cause", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع", "تؤدي سهولة الاستخدام إلى زيادة الرضا عن الموقع", { state: "wide", heading: "مناقشة النتائج", itemId: "r", about: { kind: "cause", link: "relation", names: ["سهولة الاستخدام", "الرضا عن الموقع"] } }],
+    ["a cause", "en", "Ease of use may influence satisfaction with the site", "Ease of use leads to more satisfaction with the site", { state: "wide", itemId: "r", about: { kind: "cause", link: "relation", names: ["Ease of use", "Satisfaction with the site"] } }],
+    ["a result for everybody", "ar", "قد تؤثر سهولة الاستخدام في الرضا عن الموقع، ويحتاج ذلك إلى تجربة.", "تنطبق هذه النتائج على كل طالب في الدولة.", { state: "wide", heading: "مناقشة النتائج", about: { kind: "everyone", people: 120 } }],
+    ["a result for everybody", "en", "Ease of use may influence satisfaction with the site, and an experiment would tell.", "These results apply to every student in the country.", { state: "wide", heading: "Chapter 5: Discussion", about: { kind: "everyone", people: 120 } }],
+    ["a difference for everybody", "ar", "وبذلك تُقبل الفرضية.", "وبذلك تُقبل الفرضية، وتنطبق النتيجة على جميع الطلاب في كل مكان.", { state: "wide", itemId: "r", about: { kind: "everyone" } }],
     ["a number of the earlier data", "ar", "ر(118) = 0.505", "ر = 0.47", { state: "old", heading: "نتائج الفرضية الأولى", itemId: "r", about: { kind: "number", said: "ر = 0.47", now: expect.stringContaining("0.505") } }],
     ["a number of the earlier data", "en", "t(111.71) = -0.21", "t(128.4) = 2.46", { state: "old", itemId: "t", about: { kind: "number", said: "t(128.4) = 2.46" } }],
     ["another number of the same test", "ar", "ر(118) = 0.505", "ر(118) = 0.550", { state: "differs", itemId: "r", about: { kind: "number", said: "ر(118) = 0.550", now: expect.stringContaining("0.505") } }],

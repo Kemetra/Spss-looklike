@@ -11,7 +11,9 @@ import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { GUESSES, ROW_NOTES } from "./studyDesign";
 import { inThesisVoice } from "./thesisVoice";
+import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
+import type { CauseClaim, EveryoneClaim, WideClaim } from "./wideClaims";
 
 type Locale = "ar" | "en";
 export type Topic = "study" | "questionnaire" | "method" | "hypothesis" | "limits";
@@ -51,6 +53,8 @@ export function readViva(raw: unknown): Viva {
 /** More pieces than this are a table, not a reminder. */
 const MOST_EVIDENCE = 12;
 const USUAL_ALPHA = 0.7;
+/** A sentence of the thesis inside a question. */
+const LONGEST_SENTENCE = 180;
 
 /** The analyses that the questions are about: those of the chapter, or all of them while it links none. */
 export function vivaItems(items: OutputItem[], chapter: Chapter | null): AnalysisItem[] {
@@ -60,7 +64,8 @@ export function vivaItems(items: OutputItem[], chapter: Chapter | null): Analysi
   return inChapter.length > 0 ? inChapter : analyses;
 }
 
-export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale): VivaQuestion[] {
+/** `claims`: sentences of the thesis that say more than the study shows. They are read once, in the language they are written in. */
+export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const ltr = (s: string) => (ar && !s.startsWith("\u200e") ? `\u200e${s}\u200e` : s);
@@ -1275,7 +1280,41 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     }
   }
 
-  // The limits of the whole.
+  // The limits of the whole. First the person's own sentences that go further than the study.
+  const inWords = ({ said: { text } }: WideClaim) => quote(cutAround(text, 0, LONGEST_SENTENCE));
+  const alsoIn = (rest: WideClaim[]): Piece[] => rest.map((c) => ({ item: null, text: L(`You also write: ${inWords(c)}`, `وكتبت أيضًا: ${inWords(c)}`) }));
+  const itemOf = (c: WideClaim) => items.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === c.item.id) ?? c.item;
+  const causes = claims.filter((c): c is CauseClaim => c.kind === "cause");
+  const idOf = (c: CauseClaim) => `${c.item.id}:${c.key}`;
+  for (const id of new Set(causes.map(idOf))) {
+    const [first, ...rest] = causes.filter((c) => idOf(c) === id);
+    const item = itemOf(first);
+    add("limits", `wide:cause:${id}`, L(`You write: ${inWords(first)} Does your study show that one causes the other?`, `كتبت: ${inWords(first)} هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟`), [
+      ...findingsOf(item.result, locale).filter((f) => f.key === first.key).map((f) => from(item, said(f))),
+      ...alsoIn(rest),
+    ], [
+      first.link === "groups"
+        ? L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
+        : L("That the result shows the two going together. Which one comes first is your reasoning, and not a finding.", "أن النتيجة تُظهر أن الأمرين يتغيران معًا. أما أيهما يأتي أولًا فهو تفسيرك، وليس نتيجة."),
+      L("What else could be behind this result.", "ما الذي قد يكون وراء هذه النتيجة غير ذلك."),
+      L("The words that you would use instead, such as “is related to”.", "الكلمات التي ستستخدمها بدلًا من ذلك، مثل «يرتبط بـ»."),
+    ]);
+  }
+  const [widest, ...alsoWide] = claims.filter((c): c is EveryoneClaim => c.kind === "everyone");
+  if (widest) {
+    const item = itemOf(widest);
+    const n = item.result.rowsUsed;
+    const about = findingsOf(item.result, locale).filter((f) => (widest.key ? f.key === widest.key : f.main));
+    add("limits", "wide:everyone", L(`You write: ${inWords(widest)} Your results come from ${n} people. What lets you say it of everybody?`, `كتبت: ${inWords(widest)} ونتائجك مأخوذة من عينة عددها ${n}. ما الذي يسمح لك بقول ذلك عن الجميع؟`), [
+      from(item, ofTheFile(item)),
+      ...about.map((f) => from(item, said(f))),
+      ...alsoIn(alsoWide),
+    ], [
+      L("Who could be chosen for the sample, and whether chance chose them.", "من كان يمكن اختياره في العينة، وهل كان الاختيار عشوائيًا."),
+      L("Who could not be chosen: other places, and other kinds of people.", "من لم يكن يمكن اختياره: أماكن أخرى، وفئات أخرى من الناس."),
+      L("The words that you would use instead: for whom the results hold.", "الكلمات التي ستستخدمها بدلًا من ذلك: على من تنطبق النتائج."),
+    ]);
+  }
   const related = used.flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
   if (related.length > 0) {
     add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, [

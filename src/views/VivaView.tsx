@@ -14,10 +14,12 @@ import { ExaminerPanel } from "./ExaminerPanel";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
 import type { AnalysisItem } from "./outputs";
+import type { PlanLine } from "../types/dataAnalysis";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
 import { buildVivaSheet } from "./vivaReport";
+import { wideClaimsIn } from "./wideClaims";
 import "../styles/viva.css";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -59,19 +61,22 @@ const AnswerTimer: React.FC<{ minutes: number }> = ({ minutes }) => {
 
 export const VivaView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
+  /** The written thesis, while it is open for checking. */
+  lines: PlanLine[] | null;
   /** The question that is open; null until the person picks one. */
   at: string | null;
   onGoTo: (id: string) => void;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ outputs, at, onGoTo, onShowResult, onBack }) => {
+}> = ({ outputs, lines, at, onGoTo, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = vivaText[locale];
   const look = useLook();
   const { items, chapter, viva, setViva } = outputs;
   const { files, save: write, saving, saved } = useThesisSave();
   const { words } = files;
-  const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l), [items, chapter, words]);
+  const claims = useMemo(() => wideClaimsIn(lines, chapter, items.filter((i): i is AnalysisItem => i.kind === "analysis")), [lines, chapter, items]);
+  const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l, claims), [items, chapter, words, claims]);
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
   const shownItems = useMemo(() => itemsIn(items, words, locale), [items, words, locale]);
   const isReady = (id: string) => viva[id]?.ready === true;
