@@ -175,8 +175,9 @@ describe_population <- function() {
 
 # ---- Rehearsal ----------------------------------------------------------------------------------
 
-# Correlations of the axes as the hypotheses suppose them. Axes that nothing connects are unrelated,
-# except the factors of one regression, which real questionnaires rarely leave unrelated.
+# Correlations of the axes as the hypotheses suppose them. `complete` says whether they can all hold.
+# Axes that nothing connects are unrelated, except the factors of one regression, which real
+# questionnaires rarely leave unrelated.
 AMONG_FACTORS <- 0.3
 
 supposed_correlations <- function(k, tests) {
@@ -193,7 +194,6 @@ supposed_correlations <- function(k, tests) {
   for (i in seq_len(nrow(pairs))) {
     if (!any(c(pairs$outcome[[i]], pairs$other[[i]]) %in% results)) set(pairs$outcome[[i]], pairs$other[[i]], pairs$size[[i]])
   }
-  sound <- function(axes) length(axes) < 2L || min(eigen(R[axes, axes], symmetric = TRUE, only.values = TRUE)$values) > 1e-8
   # Factors come before their results.
   done <- setdiff(seq_len(k), results)
   factors <- unique(unlist(lapply(regressions, function(g) combn_pairs(g$other))))
@@ -201,7 +201,6 @@ supposed_correlations <- function(k, tests) {
     ab <- as.integer(strsplit(id, "-", fixed = TRUE)[[1L]])
     if (all(ab %in% done) && !known[ab[[1L]], ab[[2L]]]) set(ab[[1L]], ab[[2L]], AMONG_FACTORS)
   }
-  if (!sound(done)) fail("truths_clash")
   waiting <- regressions
   while (length(waiting) > 0L) {
     ready <- which(vapply(waiting, function(g) all(g$other %in% done), TRUE))
@@ -230,7 +229,7 @@ complete <- function(M, sets) {
   if (sound(C)) return(M)
   if (!all(vapply(sets, function(s) sound(C[s, s]), TRUE))) return(NULL)
   K <- diag(nrow(C))
-  for (round in 1:200) {
+  for (round in 1:2000) {
     for (s in sets) K[s, s] <- K[s, s] + chol2inv(chol(C[s, s])) - solve(chol2inv(chol(K))[s, s])
     filled <- chol2inv(chol(K))
     if (all(vapply(sets, function(s) max(abs(filled[s, s] - C[s, s])) < 1e-8, TRUE))) {

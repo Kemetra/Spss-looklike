@@ -383,7 +383,7 @@ const en = {
     few_in_design: "This design has too few people or places for these groups and factors. When whole places are divided, each group needs at least two of them.",
     too_alike: "People of one place are more alike here than the reliability of the scales allows. Make the ICC smaller.",
     clash_in_places: "What you supposed cannot all be true in this design. A group that divides whole places moves two axes, and little else differs between the places. So the averages of the two axes go together as the group moves them, and that does not fit the relationship you supposed between them. Suppose smaller differences between the groups or another relationship, write a higher ICC, or let the group divide the people inside each place.",
-    clash_inside: "What you supposed cannot all be true in this design. People of one place are so alike here that too little is left to differ between them. Make the ICC smaller, or suppose weaker relationships and smaller differences.",
+    clash_inside: "What you supposed cannot all be true in this design. People of one place are so alike here that too little is left to differ between them. Make the ICC smaller, or suppose smaller differences between the groups or other relationships.",
     rehearsal_timeout: "The rehearsal took too long and was stopped. Try fewer people, hypotheses or designs.",
   } as Record<string, string>,
 };
@@ -766,7 +766,7 @@ const ar: typeof en = {
     few_in_design: "عدد الناس أو الأماكن في هذا التصميم أقل مما تحتاج إليه هذه المجموعات والعوامل. وعند تقسيم أماكن كاملة، تحتاج كل مجموعة إلى مكانين على الأقل.",
     too_alike: "الناس داخل المكان الواحد هنا متشابهون أكثر مما يسمح به ثبات المقاييس. اجعل ICC أصغر.",
     clash_in_places: "ما افترضته لا يمكن أن يكون صحيحًا كله في هذا التصميم. المجموعة التي تقسم أماكن كاملة تحرّك محورين، والأماكن لا تختلف إلا قليلًا في غير ذلك. لذلك يسير متوسطا المحورين كما تحرّكهما المجموعة، وهذا لا يناسب العلاقة التي افترضتها بينهما. افترض فروقًا أصغر بين المجموعات أو علاقة أخرى، أو اكتب ICC أكبر، أو اجعل المجموعة تقسم الناس داخل كل مكان.",
-    clash_inside: "ما افترضته لا يمكن أن يكون صحيحًا كله في هذا التصميم. الناس داخل المكان الواحد متشابهون هنا لدرجة أن ما يبقى من اختلاف بينهم قليل جدًا. اجعل ICC أصغر، أو افترض علاقات أضعف وفروقًا أصغر.",
+    clash_inside: "ما افترضته لا يمكن أن يكون صحيحًا كله في هذا التصميم. الناس داخل المكان الواحد متشابهون هنا لدرجة أن ما يبقى من اختلاف بينهم قليل جدًا. اجعل ICC أصغر، أو افترض فروقًا أصغر بين المجموعات أو علاقات أخرى.",
     rehearsal_timeout: "استغرقت البروفة وقتًا أطول من اللازم فتم إيقافها. جرّب عددًا أقل من الناس أو الفروض أو التصميمات.",
   },
 };

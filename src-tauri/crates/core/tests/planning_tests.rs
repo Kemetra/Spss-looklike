@@ -162,6 +162,39 @@ fn a_rehearsal_refuses_truths_that_cannot_all_hold() {
     assert!(run(json!([]), 100).contains("plan_number"));
 }
 
+/// Relationships that nobody supposed take what value they must, so they refuse no study.
+#[test]
+fn a_rehearsal_takes_every_study_whose_truths_can_all_hold() {
+    let Some(r) = rscript() else { return };
+    let run = |tests: Vec<Value>, people: u32| {
+        let mut plan = study(json!(tests), people);
+        plan["axes"] = json!(vec![json!({ "items": 1, "points": 5, "alpha": 0.8 }); 8]);
+        rehearse(&serde_json::from_value(plan).unwrap(), &r).unwrap()
+    };
+    let pair = |first: u32, second: u32, size: f64| json!({ "type": "pair", "first": first, "second": second, "size": size });
+    let near = |result: &PlanResult, test: usize, exact: f64| {
+        let found = result.value("tests", &test.to_string(), "found").unwrap();
+        assert!((found - exact).abs() < 5., "{test}: {found}");
+    };
+    // One axis with four strong relationships: the four others cannot be unrelated.
+    let star = run((1..=4).map(|i| pair(0, i, 0.5)).collect(), 30);
+    (1..=4).for_each(|test| near(&star, test, 82.6));
+    // Eight results of one group.
+    let group = |axis| json!({ "type": "groups", "axis": axis, "group": 0, "size": 0.8 });
+    let results = run((0..8).map(group).collect(), 60);
+    (1..=8).for_each(|test| near(&results, test, 86.2));
+    // A ring, which takes many rounds until everything fits.
+    let ring = [
+        (0, 1, -0.5),
+        (0, 2, -0.5),
+        (0, 3, 0.3),
+        (1, 2, -0.3),
+        (1, 3, 0.3),
+    ];
+    let ring = run(ring.map(|(a, b, size)| pair(a, b, size)).to_vec(), 100);
+    (3..=5).for_each(|test| near(&ring, test, 86.5));
+}
+
 /// Everybody one by one, unless the design says otherwise.
 fn compared(designs: Vec<Value>, seed: u32) -> Value {
     let tests = json!([
