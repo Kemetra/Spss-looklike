@@ -120,18 +120,20 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   const drawn = (figures: ReportFigure[] | undefined) => figures?.find((f): f is Extract<ReportFigure, { type: "structure" }> => f.type === "structure");
   const inner = drawn(report.figures);
   const measured = report.figures?.find((f): f is Extract<ReportFigure, { type: "measurement" }> => f.type === "measurement");
-  const names = constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs[i]?.name ?? c.name);
+  const names = constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs.find((_, k) => key(i) === `L${k + 1}`)?.name ?? c.name);
+  // The drawing of the items has every axis, also those that other axes are made of.
+  const joined = (measured?.joined ?? []).map((j) => ({ ...j, from: keys.indexOf(`L${j.from + 1}`), to: keys.indexOf(`L${j.to + 1}`) })).filter((j) => j.from >= 0 && j.to >= 0);
 
   const axes = constructs.map((c, i): ModelAxis => {
-    const quality = row(pls ? "pls_quality" : "sem_quality", key(i));
+    const quality = row(pls ? "pls_quality" : c.parts ? "sem_made" : "sem_quality", key(i));
     const share = row(pls ? "pls_r2" : "sem_r2", key(i));
-    const loadings = tables.find((t) => ["pls_loadings", "pls_weights", "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
+    const loadings = tables.find((t) => ["pls_loadings", "pls_weights", c.parts ? "sem_parts" : "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
     const column = loadings?.of!.id === "pls_weights" ? "weight_b" : pls ? "loading" : "beta";
     return {
       name: names[i],
       makes: c.formative,
       ...(share ? { r2: text(share, "r2") } : {}),
-      facts: [...(share ? factsOf(share, locale, []) : []), ...(quality ? factsOf(quality, locale, ["items"]) : [])],
+      facts: [...(share ? factsOf(share, locale, []) : []), ...(quality ? factsOf(quality, locale, ["items", "parts"]) : [])],
       items: c.items.map((name, n) => {
         const r = loadings && loadings.rows[n] ? { table: loadings, of: loadings.of!, i: n } : undefined;
         return { name: loadings?.rows[n]?.[0] ?? name, loading: r ? estimateOf(r, column) : { text: "", value: null }, facts: r ? factsOf(r, locale, [column]) : [] };
@@ -172,5 +174,5 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, changes, joined: measured?.joined ?? [], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
+  return { axes, arrows, changes, joined, routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
 }

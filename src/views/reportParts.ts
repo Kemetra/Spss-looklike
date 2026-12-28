@@ -62,7 +62,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
       [["Moderation", "المتغير المعدِّل"], [[LIST, "pls_moderation"], [["Simple slopes", "العلاقة عند قيم المعدِّل"], "pls_slopes"], [SAMPLES, "pls_moderation_boot"]]],
       [["Total effects", "العلاقات الكلية"], [[MATRIX, "total_square"], [RAW, "total_raw_square"], [LIST, "pls_total", "sem_total", "total_list"], [SAMPLES, "pls_total_boot"], [BELOW, "total_forest"]]],
       [["Outer loadings", "تشبعات الفقرات"], [[MATRIX, "loadings_square"], [LIST, "pls_loadings"], [SAMPLES, "pls_loadings_boot"], [DRAWN, "loadings_forest"]]],
-      [["Factor loadings", "تشبعات الفقرات على العوامل"], [[MATRIX, "sem_loadings_square"], [RAW, "sem_loadings_raw_square"], [LIST, "sem_loadings"], [ROBUST, "sem_loadings_robust"], [DRAWN, "sem_loadings_forest"]]],
+      [["Factor loadings", "تشبعات الفقرات على العوامل"], [[MATRIX, "sem_loadings_square"], [RAW, "sem_loadings_raw_square"], [LIST, "sem_loadings", "sem_parts"], [ROBUST, "sem_loadings_robust"], [DRAWN, "sem_loadings_forest"]]],
       [
         ["Factors", "المحاور (العوامل)"],
         [
@@ -119,7 +119,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
       [["f-square", "حجم الأثر (f²)"], [[MATRIX, "f2_square"], [LIST, "f2_list"], [SAMPLES, "pls_f2_boot"], [BELOW, "f2_bars"]]],
       [
         ["Construct reliability and validity", "الثبات والصدق التقاربي"],
-        [[LIST, "pls_quality", "sem_quality"], [["Raw and standardised", "أصلي ومعياري"], "sem_quality_two"], [SAMPLES, "pls_quality_boot"], [BELOW, "alpha_bars", "rho_a_bars", "rho_c_bars", "ave_bars"]],
+        [[LIST, "pls_quality", "sem_quality", "sem_made"], [["Raw and standardised", "أصلي ومعياري"], "sem_quality_two"], [SAMPLES, "pls_quality_boot"], [BELOW, "alpha_bars", "rho_a_bars", "rho_c_bars", "ave_bars"]],
       ],
       [
         ["Discriminant validity", "الصدق التمايزي"],
@@ -272,6 +272,7 @@ const GUIDED: Record<string, string[]> = {
   sem_loadings: ["loading"],
   pls_quality: ["rho_c", "rho_a", "alpha_std", "ave"],
   sem_quality: ["rho_c", "rho_sum", "alpha", "alpha_std", "ave"],
+  sem_made: ["rho_c", "ave"],
   sem_quality_two: ["rho_c", "rho_c_std", "alpha", "alpha_std"],
   sem_fit: ["cfi", "tli", "rmsea", "srmr", "usrmr"],
   sem_fit_all: ["cfi", "tli", "rmsea", "srmr", "cfi_robust", "tli_robust", "rmsea_robust"],

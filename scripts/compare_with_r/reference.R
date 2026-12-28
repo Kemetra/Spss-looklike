@@ -2,8 +2,6 @@
 here <- dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))); file_name <- commandArgs(TRUE)[1]; work <- commandArgs(TRUE)[2]
 source(file.path(here, "shared.R")); source(file.path(here, "reference_pairs.R")); suppressPackageStartupMessages({library(car);library(MASS);library(sandwich);library(survival);library(psych);library(lavaan);library(lme4)})
 options(contrasts=c("contr.treatment","contr.poly"), warn=-1); s <- as.integer(file_name); D <- read.csv(file.path(work, sprintf("d%d.csv", s)), na.strings="", stringsAsFactors=TRUE)
-cc <- function(...) { d <- D[c(...)]; droplevels(d[complete.cases(d),]) }
-I <- paste0("i",1:6)
 hc3 <- function(m) vcovHC(m, type="HC3")
 try1("aov", {d<-cc("y","g3"); a<-oneway.test(y~g3,d); add("aov",c("wf","wdf2","wp"),c(a$statistic,a$parameter[2],a$p.value)); l<-leveneTest(y~g3,d,center=mean); put("aov","levene","levene",f=l[1,2],p=l[1,3],df1=l[1,1],df2=l[2,1])})
 try1("paired", two_times("paired",cc("x1","x2")))
@@ -30,10 +28,6 @@ try1("cnt", {d<-cc("cnt","x1","g2","expo"); m<-glm.nb(cnt~x1+g2+offset(log(expo)
 try1("wait", {d<-cc("time","ev","g2","x1"); y<-Surv(d$time,d$ev=="seen"); mb<-coxph(y~g2+x1,d,ties="breslow"); if(anyDuplicated(d$time[d$ev=="seen"])) add("wait","hbx",exp(coef(mb)[2])); l<-survdiff(y~g2,d); add("wait","lr",l$chisq)
  f<-survfit(y~g2,d); half<-function(i) {x<-f[i]; x$time[which(x$surv<=.5+1e-9)[1]]}; add("wait",c("m1","m2"),c(half(1),half(2)),summary(f)$table[,"median"])})
 try1("wgt", {d<-D[!is.na(D$w)&!is.na(D$g3),]; des<-survey::svydesign(~1,weights=~w,data=d); des<-subset(des,!is.na(y)); m<-survey::svymean(~y,des); kept<-function(d) survey::svydesign(~1,weights=~w,data=d[!is.na(d$y),]); add("wgt","all",coef(m)); add("wgt","se",survey::SE(m),survey::SE(survey::svymean(~y,kept(d)))); des2<-subset(des,!is.na(g3)); b<-survey::svyby(~y,~g3,des2,survey::svymean); add("wgt",paste0("m",1:nrow(b)),b$y); add("wgt",paste0("s",1:nrow(b)),b$se,survey::svyby(~y,~g3,kept(d),survey::svymean)$se)})
-# With few people the discrepancy can have several low points, and one search ends in the nearest. The lowest counts.
-lowest <- function(fits) {fits<-Filter(function(m) !is.null(m) && lavInspect(m,"converged"),fits); if(length(fits)==0) stop("no solution"); fits[[which.min(sapply(fits,fitMeasures,"chisq"))]]}
-search <- function(model, d, ..., tries=24) {plain<-tryCatch(suppressWarnings(sem(model,d,...)),error=function(e) NULL); from<-parTable(suppressWarnings(sem(model,d,...,do.fit=FALSE))); at<-if(!is.null(plain)&&lavInspect(plain,"converged")) coef(plain) else from$start[from$free>0]
- lowest(c(list(plain),lapply(seq_len(tries),function(i) {set.seed(i); p<-from; x<-at*exp(rnorm(length(at),0,.7)); own<-p$op[p$free>0]=="~~"&p$lhs[p$free>0]==p$rhs[p$free>0]&!grepl("^i",p$lhs[p$free>0]); x[own]<-rnorm(sum(own),mean(at[own]),.5); p$ustart[p$free>0]<-x; p$start<-p$est<-NULL; tryCatch(suppressWarnings(sem(p,d,...)),error=function(e) NULL)})))}
 try1("icc", raters("icc",cc(I[1:4])))
 try1("kap", {d<-cc("i1","i2"); l<-sort(unique(unlist(d))); T<-table(factor(d$i1,l),factor(d$i2,l)); say<-function(row,w=NULL) {k<-suppressWarnings(psych::cohen.kappa(T,w=w)); o<-is.null(w); add("kap",paste("kappa",row,c("kappa","se"),sep="/"),if(o) c(k$kappa,sqrt(k$var.kappa)) else c(k$weighted.kappa,sqrt(k$var.weighted)))}
  if(s%%2) {q<-length(l)-1; say("linear",1-abs(outer(0:q,0:q,"-"))/q); say("quadratic",1-outer(0:q,0:q,"-")^2/q^2)} else say("plain")})

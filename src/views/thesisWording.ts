@@ -196,7 +196,7 @@ const ORDER: RemarkState[] = ["differs", "old", "wide", "missing", "unknown"];
 /** `stale`: results whose data have changed since. */
 export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: OutputItem[], stale: ReadonlySet<string>, locale: "ar" | "en"): Wording {
   const sentences = readSentences(lines);
-  const analyses = items.filter(isAnalysis);
+  const analyses = items.filter(isAnalysis).filter((i) => !i.result.joined);
   const names = [...new Set(analyses.flatMap((i) => findingsOf(i.result, locale).flatMap((f) => f.names)))];
   const texts = chapter?.hypotheses.map((h) => h.text) ?? [];
   const checked = [

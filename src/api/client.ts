@@ -45,6 +45,7 @@ import type { SettingsFile } from "../settingsFile";
 import type { SavedSession } from "../views/analysisChoices";
 import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
+import type { TemplateFile } from "../views/template";
 
 /** What the app keeps for studies in its own database. */
 type SavedPlan = "scales" | "rehearsal" | "choice_questions" | "responses";
@@ -144,7 +145,7 @@ export const STUDY_PACK = "tsmove";
 export async function pickAnyFileDialog(title: string, kind: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", STUDY_PACK, ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
+  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", STUDY_PACK, "tstemplate", ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
   return typeof chosen === "string" ? chosen : null;
 }
 
@@ -212,6 +213,7 @@ export const api = {
   saveOutputFile: (path: string, doc: OutputFile, replaces: string | null = null) => callBackend<void>("save_output_file", { path, doc, replaces }),
   /** The settings have a file of their own kind, written and checked in the same way. */
   saveSettingsFile: (path: string, doc: SettingsFile) => callBackend<void>("save_output_file", { path, doc }),
+  saveTemplateFile: (path: string, doc: TemplateFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   /** A name that no file has yet, for the second copy of a file. */
   freePath: (path: string, ending: string) => callBackend<string>("free_path", { path, ending }),

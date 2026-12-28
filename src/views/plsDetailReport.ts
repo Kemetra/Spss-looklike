@@ -156,7 +156,7 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
 
   const strength = new Map<string, number | null>();
   for (const t of result.tables) {
-    const column = { pls_loadings: "loading", pls_weights: "weight_b", sem_loadings: "beta" }[t.id];
+    const column = { pls_loadings: "loading", pls_weights: "weight_b", sem_loadings: "beta", sem_parts: "beta" }[t.id];
     if (!column) continue;
     const at = reader(t);
     t.rows.forEach((r, i) => strength.set(`${t.subject?.key}/${r.label.names[0]}`, at(i, column)));

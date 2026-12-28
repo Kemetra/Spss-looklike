@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toReportText } from "../i18n/toReport";
 import type { DataAnalysisResult, DesignRecord } from "../types/dataAnalysis";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
+import { resultOf, sourceOf } from "./joinedFit";
 import type { AnalysisItem } from "./outputs";
 import type { Standing } from "./planRecord";
 import { NO_PLANS, type PlansNow } from "./plansNow";
@@ -44,6 +45,17 @@ describe("what a thesis still has to report", () => {
     expect(one("design", apart)).toMatchObject({ lacks: [], found: ["Every row of the data is another person, and no two of them belong together."] });
     // The data say it before there is any result.
     expect(ids({ data: { design: design("times", "Code"), joined: null } })).toContain("times");
+  });
+
+  it("counts nothing twice for a table that is put together from results, and asks for no other look because of it", () => {
+    const items = ["welch", "regression", "reliability"].map((id) => item(id, { scores: [score("Trust"), score("Satisfaction")] }));
+    const table = { ...item("welch"), id: "table", result: resultOf({ sources: items.slice(0, 2).map(sourceOf), picked: { layout: "lines", table: "", columns: [], rows: [] }, digits: null, title: "", note: "" }) };
+    const ticks = Object.fromEntries(Object.keys(POINTS).map((id) => [id, "2026-12-28T12:00:00Z"]));
+    const early = items.map((i) => ({ ...i, result: { ...i.result, ranAt: "2026-12-28T10:00:00Z" } }));
+    const late = { ...table, result: { ...table.result, ranAt: "2026-12-28T14:00:00Z" } };
+    for (const chapter of [null, { ...NEW_CHAPTER, before: ["welch", "table"].map((id) => newLink(id)) }])
+      for (const locale of ["ar", "en"] as const) expect(points({ items: [...early, late], chapter }, ticks, locale)).toEqual(points({ items: early, chapter }, ticks, locale));
+    expect(points({ items: [...early, late] }, ticks).filter((p) => p.again)).toEqual([]);
   });
 
   it("asks how chance formed the groups only where it did", () => {

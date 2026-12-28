@@ -1,4 +1,5 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { outerModel } from "./axesOfAxes";
 import { intervalPercent, seedWord } from "./chosenSettings";
 import { LAVAAN_LINE, isOrdered } from "./orderedAnswers";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type NamedRow, type Pair, type Printed, type Tools } from "./printer";
@@ -119,10 +120,12 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   if (result.analysis !== "sem" || !structure || !result.printout?.length) return made;
 
   /** Every item with the key of its column, in the order of the axes. */
-  const items = ordered
+  const loaded = ordered
     ? of("sem_loadings").flatMap((t) => t.rows.map((r) => ({ key: r.label.key, name: r.label.names[0] ?? "", axis: t.subject?.key ?? "" })))
     : of("sem_loadings_robust").flatMap((t) => t.rows.map((r) => ({ key: r.label.key.split("|")[1], name: r.label.names[1] ?? "", axis: r.label.key.split("|")[0] })));
-  const owner = new Map(items.map((r) => [r.key, r.axis]));
+  // Under the items stand the axes that are inside another one.
+  const [items, parts] = [loaded.filter((r) => !axes.some((a) => a.key === r.key)), loaded.filter((r) => axes.some((a) => a.key === r.key))];
+  const owner = new Map(loaded.map((r) => [r.key, r.axis]));
 
   const arrows = (id: string, title: Pair, values: Map<string, number | null>) => matrix(id, title, "b", axes, (r, c) => values.get(`${r}|${c}`), "bias", ROW_TO_COLUMN);
   arrows("paths_raw_square", ["Direct relationships", "العلاقات المباشرة"], column("sem_paths", "b"));
@@ -146,10 +149,10 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   }
 
   const raw = column(ordered ? "sem_loadings" : "sem_loadings_robust", "b");
-  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", items, (r, c) => (ordered ? (owner.get(r) === c ? raw.get(r) : null) : raw.get(`${c}|${r}`)));
-  const loadings = column("sem_loadings", "beta");
+  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", loaded, (r, c) => (ordered ? (owner.get(r) === c ? raw.get(r) : null) : raw.get(`${c}|${r}`)));
+  const loadings = new Map([...column("sem_loadings", "beta"), ...column("sem_parts", "beta")]);
   // An axis with a single item is that item.
-  matrix("sem_loadings_square", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], "loading", items, (r, c) => (owner.get(r) === c ? (loadings.get(r) ?? 1) : null), "loading");
+  matrix("sem_loadings_square", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], "loading", loaded, (r, c) => (owner.get(r) === c ? (loadings.get(r) ?? 1) : null), "loading");
 
   grids(GRIDS);
   const errors = of("sem_errors_covariance")[0];
@@ -224,7 +227,9 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       const down: NamedRow[] = m === 0 || m === 3 ? items : axes;
       const across = m === 3 ? items : axes;
       if (last < 0 || cells.size === 0 || down.length > MOST_SQUARE) return;
-      const one = (r: string, c: string) => m === 0 && owner.get(r) === c && fixed.has(r);
+      // The arrow from an axis to the first of its axes gives it its unit too.
+      const one = (r: string, c: string) => (m === 0 && owner.get(r) === c && fixed.has(r)) || (m === 1 && parts.find((p) => p.axis === r)?.key === c);
+      const unit = m === 0 || (m === 1 && parts.length > 0);
       const name = (part: Pair): Pair => [`${sign}, ${title[0].toLowerCase()}: ${part[0]}`, `${title[1]} \u200e${sign}\u200e: ${part[1]}`];
       const legend = m === 1 ? ROW_TO_COLUMN : undefined;
       matrix(`${id}_found`, name(["estimated", "القيم المقدَّرة"]), "b", down, (r, c) => (one(r, c) ? 1 : cells.get(`${r}|${c}`)?.found), "bias", legend, across);
@@ -236,8 +241,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
         headers: ["", ...across.map((a) => a.name)],
         rows: down.map((r, i) => [r.name, ...written[i]]),
         legend: L([
-          `Each number is the place of this value in the list of free parameters. An empty cell is not in the model.${m === 0 ? " “= 1” is fixed, to give the axis its unit." : ""}`,
-          `كل رقم هو ترتيب هذه القيمة في قائمة القيم التي يقدّرها النموذج. الخلية الفارغة غير موجودة في النموذج.${m === 0 ? " و«\u200e= 1\u200e» قيمة ثابتة تعطي المحور وحدة قياسه." : ""}`,
+          `Each number is the place of this value in the list of free parameters. An empty cell is not in the model.${unit ? " “= 1” is fixed, to give the axis its unit." : ""}`,
+          `كل رقم هو ترتيب هذه القيمة في قائمة القيم التي يقدّرها النموذج. الخلية الفارغة غير موجودة في النموذج.${unit ? " و«\u200e= 1\u200e» قيمة ثابتة تعطي المحور وحدة قياسه." : ""}`,
         ]),
       });
       matrix(`${id}_start`, name(["starting values", "قيم البداية"]), "b", down, (r, c) => (one(r, c) ? 1 : cells.get(`${r}|${c}`)?.start), "bias", legend, across);
@@ -301,7 +306,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   // The same model with its t values.
   const t = ordered ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z") };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
-    const keyOf = new Map(items.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
+    const outer = outerModel(structure).keys;
+    const keyOf = new Map(loaded.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
     figures.push({
       id: ordered ? "whole_model_z" : "whole_model_t",
       figure: {
@@ -312,10 +318,10 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
           `كل الأرقام هي قيم ${ordered ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${ordered ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
         ]),
         paths: whole.paths.map((p) => {
-          const v = t.paths.get(`${axes[p.from].key}|${axes[p.to].key}`) ?? null;
+          const v = t.paths.get(`${outer[p.from]}|${outer[p.to]}`) ?? null;
           return { ...p, text: format("t", v), clear: v !== null && Math.abs(v) >= 1.96 };
         }),
-        items: whole.items.map((group, i) => ({ ...group, list: group.list.map((item) => ({ ...item, text: format("t", t.items.get(keyOf.get(`${axes[i].key}/${item.name}`) ?? "") ?? null) })) })),
+        items: whole.items.map((group, i) => ({ ...group, list: group.list.map((item) => ({ ...item, text: format("t", t.items.get(keyOf.get(`${outer[i]}/${item.name}`) ?? "") ?? null) })) })),
       },
     });
   }

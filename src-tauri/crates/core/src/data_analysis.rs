@@ -693,7 +693,7 @@ pub struct Construct {
     /// The lowest and highest answer that the items allow. Without it, those that were given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<[f64; 2]>,
-    /// PLS-SEM only: the places of the constructs that this one is made of. It then has no items.
+    /// PLS-SEM and CB-SEM: the places of the constructs that this one is made of. It then has no items.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<usize>,
 }
@@ -1484,6 +1484,8 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("constructs", &keys.iter().collect::<Vec<_>>());
             for (key, c) in keys.iter().zip(&structure.constructs) {
                 push(&format!("items_{key}"), &c.items.iter().collect::<Vec<_>>());
+                let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
+                push(&format!("parts_{key}"), &parts);
             }
             if req.analysis == AnalysisKind::Pls {
                 let formative = structure.constructs.iter().zip(&keys);
@@ -1492,10 +1494,6 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     .map(|(_, k)| k)
                     .collect();
                 push("formative", &formative);
-                for (key, c) in keys.iter().zip(&structure.constructs) {
-                    let parts: Vec<&String> = c.parts.iter().map(|i| &keys[*i]).collect();
-                    push(&format!("parts_{key}"), &parts);
-                }
                 let moderations: Vec<String> = structure
                     .moderations
                     .iter()
@@ -1985,9 +1983,12 @@ fn right_parts(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
     if req.group.is_some() {
         return Err(CoreError::data("parts_with_groups", ""));
     }
+    if req.analysis == AnalysisKind::Sem && req.details.ordered {
+        return Err(CoreError::data("parts_with_order", ""));
+    }
     let whole = |c: &Construct| c.parts.is_empty() || (c.parts.len() > 1 && c.items.is_empty());
     let has_items = |i: &usize| s.constructs.get(*i).is_some_and(|c| c.parts.is_empty());
-    let wrong = req.analysis != AnalysisKind::Pls
+    let wrong = !matches!(req.analysis, AnalysisKind::Pls | AnalysisKind::Sem)
         || !s.constructs.iter().all(whole)
         || !inner.iter().all(has_items)
         || (1..inner.len()).any(|i| inner[..i].contains(&inner[i]))

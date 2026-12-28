@@ -100,7 +100,7 @@ export const readPlans = (raw: unknown): PlanRecord[] =>
   });
 
 /** Results that describe the people or the measurements, or that check them. They say nothing about a hypothesis. */
-const NO_TEST: ReadonlySet<string> = new Set([...DESCRIBING, ...(["steadiness", "test_items", "missing_answers", "answer_signs", "raters", "readers", "fairness", "method_bias", "prediction", "checkup", "shake", "published"] satisfies AnalysisKind[])]);
+const NO_TEST: ReadonlySet<string> = new Set([...DESCRIBING, ...(["steadiness", "test_items", "missing_answers", "answer_signs", "raters", "readers", "fairness", "method_bias", "prediction", "checkup", "shake", "published", "joined"] satisfies AnalysisKind[])]);
 export const isTest = ({ analysis }: Pick<DataAnalysisResult, "analysis">) => !NO_TEST.has(analysis);
 
 /** How many tests of these data, or of an earlier version of the file, are in the list. */

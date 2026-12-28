@@ -2,18 +2,18 @@ import { useCallback, useRef, useState } from "react";
 import type { DataAnalysisResult, ReadAs } from "../types/dataAnalysis";
 import { fileColumnNames, namedLike, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
 import { isStopped, useStopper } from "./stopping";
-import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Notice, type Renames, type Reopened, type Step } from "./repeat";
+import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Asked, type Notice, type Renames, type Reopened, type Step } from "./repeat";
 
-/** One entry that was repeated: its numbers before and now. */
+/** One entry that was repeated: its numbers before and now. The first result of a step of a template has none before. */
 export interface Repeated {
   id: string;
   title: string;
-  before: DataAnalysisResult;
+  before: DataAnalysisResult | null;
   after: DataAnalysisResult;
   notices: Notice[];
 }
 export interface Job {
-  steps: { step: Step; title: string }[];
+  steps: { step: Asked; title: string }[];
   renames: Renames;
   /** The new results stand in the place of the old ones, which are kept with them. */
   inPlace: boolean;
@@ -127,6 +127,15 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     return work(opened, { steps: first.map((step) => ({ step, title: titleOf(step) })), renames: {}, inPlace: true, asNow: true }, 0);
   };
 
+  /** Calculates the steps of a template on a file that is read and prepared. The panel shows how far it is. */
+  const beginOn = (file: Reopened, job: Job) => {
+    setShown(true);
+    setAsked(null);
+    setFile(file);
+    setDone([]);
+    return work(file, job, 0);
+  };
+
   const close = () => {
     setShown(false);
     setAsked(null);
@@ -144,20 +153,21 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     void stop().catch(() => {});
   };
 
-  return { file, job, done, at, state, error, shown, asked, rest, show, todayOf, open, start, goOn, stop: stopNow, close };
+  return { file, job, done, at, state, error, shown, asked, rest, show, begin: beginOn, todayOf, open, start, goOn, stop: stopNow, close };
 }
 
 /** What has to be settled before `steps` can run on `file`: columns that are gone, and what each could be now. */
-export function questionsFor(steps: Step[], file: Reopened) {
-  const names = fileColumnNames(file.summary);
-  const needed = [...new Set(steps.flatMap((s) => columnsOf(s.made)))];
+export const questionsFor = (steps: Pick<Asked, "made">[], file: Reopened) => matchNames([...new Set(steps.flatMap((s) => columnsOf(s.made)))], fileColumnNames(file.summary));
+
+/** Which of the needed columns are gone from a file, and what each could be called there now. */
+export function matchNames(needed: string[], names: string[]) {
   const gone = needed.filter((n) => !names.includes(n));
   const free = names.filter((n) => !needed.includes(n));
   return { gone, free, suggested: suggestRenames(gone, free) };
 }
 
 /** Whether the file is the very one the entry came from, perhaps with other contents. */
-export const isOwnFile = (step: Step, file: Reopened) => sameSource(step.made.work.source, file.source) && step.made.work.sheet === file.summary.sheet;
+export const isOwnFile = (step: Pick<Asked, "made">, file: Reopened) => sameSource(step.made.work.source, file.source) && step.made.work.sheet === file.summary.sheet;
 
 /** The entries by the file they came from, the largest group first. */
 export function byFile(steps: Step[]): Step[][] {

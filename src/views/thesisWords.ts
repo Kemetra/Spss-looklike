@@ -63,7 +63,7 @@ export function sayIn({ names }: ThesisWords, locale: Locale): Say {
 }
 
 /** These hold marks for the app and never a text that people read. */
-const MARKS = new Set(["key", "id", "code", "fileName", "sheet", "fileSha256", "sha256", "rVersion", "appVersion", "ranAt", "analysis", "method", "task", "base", "extraction", "rotation", "rule", "type", "kind", "itemId", "addedAt", "replacedAt", "studyId", "finding", "token"]);
+const MARKS = new Set(["key", "id", "code", "fileName", "sheet", "fileSha256", "sha256", "rVersion", "appVersion", "ranAt", "analysis", "method", "task", "base", "extraction", "rotation", "rule", "type", "kind", "itemId", "addedAt", "replacedAt", "studyId", "finding", "token", "picked"]);
 
 const walkTexts = (value: unknown, say: Say): unknown => {
   if (typeof value === "string") return say(value);
@@ -213,7 +213,9 @@ export function namesIn({ items, chapter, papers, prior, viva, comments, data }:
     add("texts")(item.why);
     add("texts")(item.aiDraft);
     const { result: r } = item;
-    namesOf(r).forEach(add("columns"));
+    [r, ...(r.joined?.sources ?? []).map((s) => s.result)].flatMap(namesOf).forEach(add("columns"));
+    // The person's own words in a table that is put together.
+    [r.joined?.title, r.joined?.note, ...(r.joined?.sources ?? []).map((s) => s.name)].forEach(add("texts"));
   }
   for (const q of prior.questions) q.entries.forEach((e) => add("texts")(e.note));
   prior.studies.forEach((s) => [s.sample, s.tool].forEach(add("texts")));

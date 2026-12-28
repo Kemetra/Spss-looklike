@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Copy, FilePlus2, FolderOpen, NotebookText, Save, X } from "lucide-react";
+import { Copy, FilePlus2, FolderOpen, LayoutTemplate, NotebookText, Save, X } from "lucide-react";
 import { useI18n } from "../i18n";
+import { templateText } from "../i18n/template";
 import { thesesText } from "../i18n/theses";
 import { forgetThesis, samePlace, thesisName, useRecentTheses } from "../recentTheses";
 import type { useTheses } from "../views/useTheses";
@@ -12,7 +13,7 @@ import { Mixed } from "./Mixed";
 const SHOWN = 5;
 
 /** The person's theses, each a file with work of its own, and the way from one to another. */
-export const ThesisList: React.FC<{ theses: ReturnType<typeof useTheses> }> = ({ theses }) => {
+export const ThesisList: React.FC<{ theses: ReturnType<typeof useTheses>; onTemplate: () => void }> = ({ theses, onTemplate }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
   const recent = useRecentTheses();
@@ -42,12 +43,18 @@ export const ThesisList: React.FC<{ theses: ReturnType<typeof useTheses> }> = ({
           <h2 className="sheet-title" id="theses-title">{t.title}</h2>
           <p className="sheet-meta">{paths.length > 0 || fresh ? t.what : `${t.what} ${t.none}`}</p>
         </div>
-        {(path || hasWork) && (
-          <button type="button" className="btn" onClick={theses.start} disabled={busy}>
-            <FilePlus2 size={16} aria-hidden="true" />
-            {t.start}
+        <div className="row-wrap">
+          {(path || hasWork) && (
+            <button type="button" className="btn" onClick={theses.start} disabled={busy}>
+              <FilePlus2 size={16} aria-hidden="true" />
+              {t.start}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onTemplate} disabled={busy} title={templateText[locale].startHint}>
+            <LayoutTemplate size={16} aria-hidden="true" />
+            {templateText[locale].startAct}
           </button>
-        )}
+        </div>
       </div>
       {(paths.length > 0 || fresh) && (
         <ul className="recent">

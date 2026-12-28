@@ -10,6 +10,10 @@
 #
 # Options: constructs=C1,C2  items_C1=V1,V2  paths=C1:C2 (none: a confirmatory factor analysis)
 #          errors=V1:V2 (pairs of items whose errors may be correlated)
+#          parts_C3=C1,C2 (a construct of the second order: made of other constructs, without items)
+#
+# A construct of the second order is a cause of its parts (Bollen, 1989, chapter 7), so it needs no
+# matrix of its own: its arrows stand in B, and the first of them is 1, which gives it its unit.
 
 # A sample starts at the solution of the whole data, so most need only a few rounds. Some need many
 # more, and to stop early would keep only the samples that suit the model.
@@ -21,19 +25,34 @@ CHANGES_SHOWN <- 8L
 # Every number the model has to find, as one row: which matrix it is in, and where.
 #   L loading of item i on construct j, B arrow from construct j to construct i,
 #   P (co)variance of constructs or of what stays unexplained in them, T (co)variance of errors
+
+# The item that gives each construct its unit: its own first one, or that of its first part.
+sem_first_items <- function(m) {
+  first <- vapply(m$items, function(b) if (length(b) > 0L) b[[1L]] else NA_character_, "")
+  for (l in names(m$parts)) first[[l]] <- first[[m$parts[[l]][[1L]]]]
+  first
+}
+# Every construct of the second order with its parts, one row for each part.
+sem_parts <- function(m) {
+  data.frame(part = match(unlist(m$parts, use.names = FALSE), m$lv), of = match(rep(names(m$parts), lengths(m$parts)), m$lv),
+    first = unlist(lapply(unname(m$parts), seq_along)) == 1L)
+}
+
 sem_unknowns <- function(m) {
   items <- rownames(m$member)
   at <- function(kind, i, j) data.frame(kind = rep(kind, length(i)), i = as.integer(i), j = as.integer(j))
-  first <- match(vapply(m$items, function(b) b[[1L]], ""), items)
+  first <- match(sem_first_items(m), items)
+  made <- sem_parts(m)
+  open <- made[!made$first, ]
   single <- items %in% unlist(m$items[lengths(m$items) == 1L])
   loadings <- which(m$member == 1, arr.ind = TRUE)
   loadings <- loadings[!loadings[, 1L] %in% first, , drop = FALSE]
   arrows <- which(m$P == 1, arr.ind = TRUE)
-  free <- which(colSums(m$P) == 0)
+  free <- which(colSums(m$P) == 0 & !seq_along(m$lv) %in% made$part)
   pairs <- if (length(free) > 1L) t(combn(free, 2L)) else matrix(0L, 0L, 2L)
   errors <- matrix(match(unlist(strsplit(as.character(opts$errors), ":", fixed = TRUE)), items), ncol = 2L, byrow = TRUE)
   rbind(
-    at("L", loadings[, 1L], loadings[, 2L]), at("B", arrows[, 2L], arrows[, 1L]),
+    at("L", loadings[, 1L], loadings[, 2L]), at("B", arrows[, 2L], arrows[, 1L]), at("B", open$part, open$of),
     at("P", seq_along(m$lv), seq_along(m$lv)), at("P", pairs[, 1L], pairs[, 2L]),
     at("T", which(!single), which(!single)), at("T", errors[, 1L], errors[, 2L])
   )
@@ -44,12 +63,16 @@ sem_layout <- function(m, u) {
   k <- length(m$lv)
   p <- nrow(m$member)
   fixed <- matrix(0, p, k)
-  fixed[cbind(match(vapply(m$items, function(b) b[[1L]], ""), rownames(m$member)), seq_len(k))] <- 1
+  own <- which(lengths(m$items) > 0L)
+  fixed[cbind(match(sem_first_items(m)[own], rownames(m$member)), own)] <- 1
+  made <- sem_parts(m)
+  held <- matrix(0, k, k)
+  held[cbind(made$part, made$of)[made$first, , drop = FALSE]] <- 1
   spots <- lapply(c(L = "L", B = "B", P = "P", T = "T"), function(kind) {
     rows <- which(u$kind == kind)
     list(rows = rows, at = cbind(u$i[rows], u$j[rows]), back = cbind(u$j[rows], u$i[rows]))
   })
-  list(k = k, p = p, fixed = fixed, spots = spots, u = u, columns = sem_columns(u, p, k), arrows = any(u$kind == "B"))
+  list(k = k, p = p, fixed = fixed, held = held, spots = spots, u = u, columns = sem_columns(u, p, k), arrows = any(u$kind == "B") || nrow(made) > 0L)
 }
 
 # The matrices of the model at the values x, and the covariances they imply.
@@ -57,7 +80,8 @@ sem_matrices <- function(x, a) {
   s <- a$spots
   L <- a$fixed
   L[s$L$at] <- x[s$L$rows]
-  B <- P <- matrix(0, a$k, a$k)
+  B <- a$held
+  P <- matrix(0, a$k, a$k)
   B[s$B$at] <- x[s$B$rows]
   P[s$P$at] <- P[s$P$back] <- x[s$P$rows]
   E <- matrix(0, a$p, a$p)
@@ -165,6 +189,7 @@ sem_start <- function(R, m, a) {
   strength <- numeric(a$p)
   for (l in seq_len(k)) {
     b <- which(m$member[, l] == 1)
+    if (length(b) == 0L) next
     if (length(b) == 1L) strength[b] <- 1
     else {
       e <- eigen(R[b, b], symmetric = TRUE)
@@ -173,21 +198,25 @@ sem_start <- function(R, m, a) {
     }
   }
   w <- m$member * strength
+  # A construct of the second order goes with everything that its parts go with.
+  made <- sem_parts(m)
+  for (l in unique(made$of)) w[, l] <- rowSums(w[, made$part[made$of == l], drop = FALSE])
   sums <- crossprod(w, R %*% w)
   own <- colSums(w^2)
   C <- sums / tcrossprod(own)
   C <- C / sqrt(tcrossprod(pmax(diag(C), 1e-6)))
   C[] <- pmin(pmax(C, -0.8), 0.8)
   diag(C) <- 1
-  head <- strength[match(vapply(m$items, function(b) b[[1L]], ""), rownames(m$member))]
+  head <- strength[match(sem_first_items(m), rownames(m$member))]
+  head[unique(made$of)] <- 0.8 * head[unique(made$of)]
   x <- numeric(nrow(a$u))
   for (r in seq_along(x)) {
     i <- a$u$i[[r]]
     j <- a$u$j[[r]]
     x[[r]] <- switch(a$u$kind[[r]],
       L = strength[[i]] / head[[j]],
-      B = 0.5 * C[i, j] * head[[i]] / head[[j]],
-      P = if (i != j) 0.5 * C[i, j] * head[[i]] * head[[j]] else head[[i]]^2 * (if (any(m$P[, i] == 1)) 0.7 else 1),
+      B = (if (i %in% made$part) 1 else 0.5) * C[i, j] * head[[i]] / head[[j]],
+      P = if (i != j) 0.5 * C[i, j] * head[[i]] * head[[j]] else head[[i]]^2 * (if (i %in% made$part) 0.4 else if (any(m$P[, i] == 1)) 0.7 else 1),
       T = if (i == j) 1 - strength[[i]]^2 else 0)
   }
   x
@@ -211,13 +240,25 @@ sem_find_led <- function(R, m, a, start) {
   M <- sem_matrices(start, a)
   for (l in seq_along(m$lv)) {
     b <- m$items[[l]]
+    if (length(b) == 0L) next
     lead <- which.max(abs(M$L[match(b, rownames(m$member)), l]))
     other$items[[l]] <- c(b[[lead]], b[-lead])
+  }
+  for (l in names(m$parts)) {
+    b <- m$parts[[l]]
+    sums <- M$L[, match(b, m$lv)]
+    joined <- crossprod(sums, R %*% sums)
+    lead <- which.max(rowSums(abs(joined / sqrt(tcrossprod(diag(joined))))))
+    other$parts[[l]] <- c(b[[lead]], b[-lead])
   }
   layout <- sem_layout(other, sem_unknowns(other))
   fit <- sem_fit(R, layout, sem_start(R, other, layout))
   if (is.null(fit)) return(NULL)
-  unit <- fit$M$L[cbind(match(vapply(m$items, function(b) b[[1L]], ""), rownames(m$member)), seq_along(m$lv))]
+  unit <- fit$M$L[cbind(match(sem_first_items(m), rownames(m$member)), seq_along(m$lv))]
+  for (l in names(m$parts)) {
+    at <- match(c(m$parts[[l]][[1L]], l), m$lv)
+    unit[[at[[2L]]]] <- unit[[at[[1L]]]] * fit$M$B[at[[1L]], at[[2L]]]
+  }
   if (any(abs(unit) < 1e-6)) return(NULL)
   M <- list(L = fit$M$L / rep(unit, each = a$p), B = fit$M$B * outer(unit, 1 / unit), P = fit$M$P * outer(unit, unit), T = fit$M$E)
   x <- start
@@ -251,10 +292,11 @@ sem_find_slowly <- function(R, a, x) {
 # The model with only the measures. The model with the arrows lies inside it, so it can never fit worse. With few people
 # there can be several low points, and then the search from the first guess can end above that model. So it also starts
 # where that model ended, and the lower point counts. NULL without a solution, and where several say the same.
-sem_find_measures <- function(R, m, a, fit) {
+# `own`: the constructs of that model that have items, because this one holds no other.
+sem_find_measures <- function(R, m, a, fit, own) {
   found <- sem_find(R, m, a)
   x <- numeric(nrow(a$u))
-  M <- list(L = fit$M$L, P = fit$M$C, T = fit$M$E)
+  M <- list(L = fit$M$L[, own, drop = FALSE], P = fit$M$C[own, own, drop = FALSE], T = fit$M$E)
   for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
   other <- sem_fit(R, a, x)
   if (is.null(found) || !is.null(other) && other$f < found$f - 1e-9) found <- other
@@ -272,7 +314,7 @@ sem_flat <- function(fit, a) {
 
 # From correlations back to the units of the items: every construct has the unit of its first item.
 sem_units <- function(m, a, spread) {
-  head <- spread[vapply(m$items, function(b) b[[1L]], "")]
+  head <- spread[sem_first_items(m)]
   i <- a$u$i
   j <- a$u$j
   ifelse(a$u$kind == "L", spread[i] / head[j], ifelse(a$u$kind == "B", head[i] / head[j],
@@ -327,6 +369,7 @@ sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
 sem_leading_items <- function(m, X) {
   for (l in m$lv) {
     b <- m$items[[l]]
+    if (length(b) == 0L) next
     lead <- which(directions_of(X[, b, drop = FALSE]) > 0)[[1L]]
     if (lead == 1L) next
     note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
@@ -358,6 +401,7 @@ sem_fit_of <- function(fit, R, n, free) {
 
 sem <- function(data) {
   m <- read_pls_model()
+  m$parts <- Filter(length, lapply(setNames(m$lv, m$lv), function(l) opts[[paste0("parts_", l)]]))
   keys <- rownames(m$member)
   k <- length(m$lv)
   p <- length(keys)
@@ -375,6 +419,12 @@ sem <- function(data) {
     fail("overlapping_predictors", keys[[basis$pivot[[basis$rank + 1L]]]])
   }
   m <- sem_leading_items(m, X)
+  made <- sem_parts(m)
+  # Two parts have one covariance, and with nothing else in the model it cannot give two loadings.
+  for (l in names(m$parts)) {
+    others <- setdiff(m$lv, c(l, unlist(m$parts, use.names = FALSE)))
+    if (length(m$parts[[l]]) == 2L && length(m$parts) == 1L && length(others) == 0L) fail("two_parts_alone", l)
+  }
   u <- sem_unknowns(m)
   free <- nrow(u)
   df <- p * (p + 1) / 2 - free
@@ -419,16 +469,24 @@ sem <- function(data) {
   # Whether the axes are apart is a question about the measures alone, where every pair of axes may be
   # correlated. The arrows would only show the correlations that they allow (Anderson and Gerbing, 1988).
   measures <- list(z = z)
-  if (any(m$P > 0)) {
+  place <- seq_len(k)
+  if (any(m$P > 0) || nrow(made) > 0L) {
     loose <- m
     loose$P[] <- 0
+    own <- lengths(m$items) > 0L
+    # The constructs with items, each correlated with every other: what one of the second order explains.
+    if (nrow(made) > 0L) {
+      place <- match(m$lv, m$lv[own])
+      loose[c("lv", "items", "parts", "member", "P")] <- list(m$lv[own], m$items[own], list(), m$member[, own, drop = FALSE], loose$P[own, own, drop = FALSE])
+    }
     free_u <- sem_unknowns(loose)
     layout <- sem_layout(loose, free_u)
-    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find_measures(R, loose, layout, fit)
+    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find_measures(R, loose, layout, fit, own)
     measures <- NULL
     if (!is.null(alone)) {
       measures <- list(z = sem_standard(alone$M))
       by <- sem_fit_of(alone, R, n, nrow(free_u))
+      if (nrow(made) > 0L && by$df == df) note("parts_not_tested")
       # With an arrow or a curve between every two axes it is the same model.
       if (by$df < df && by$df > 0) put("sem_measurement", "measurement", chi2 = by$chi, df = by$df, p = by$p, chi2_df = by$chi / by$df, cfi = by$cfi, tli = by$tli, rmsea = by$rmsea$rmsea, srmr = by$srmr)
     }
@@ -453,7 +511,7 @@ sem <- function(data) {
     note("nothing_to_test")
   }
 
-  arrows <- which(u$kind == "B")
+  arrows <- which(u$kind == "B" & !u$i %in% made$part)
   arrows <- arrows[order(u$i[arrows], u$j[arrows])]
   joined <- which(u$kind == "P" & u$i != u$j)
   tied <- which(u$kind == "T" & u$i != u$j)
@@ -486,7 +544,7 @@ sem <- function(data) {
   pieces <- function(M, z, R) {
     e <- effects(z$B)
     list(
-      loadings = z$L[inside], paths = z$B[cbind(u$i[arrows], u$j[arrows])],
+      loadings = z$L[inside], parts = z$B[cbind(made$part, made$of)], paths = z$B[cbind(u$i[arrows], u$j[arrows])],
       joined = z$C[cbind(u$i[joined], u$j[joined])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
@@ -561,14 +619,24 @@ sem <- function(data) {
       row(paste0("sem_loadings:", m$lv[[l]]), keys[[inside[i, 1L]]], if (length(r)) r else NA_integer_, whole$loadings[[i]], "loadings", i)
     }
   }
+  for (l in unique(made$of)) {
+    rows <- which(made$of == l)
+    loading <- whole$parts[rows]
+    put("sem_made", m$lv[[l]], parts = length(rows), rho_c = sum(loading)^2 / (sum(loading)^2 + sum(1 - loading^2)), ave = mean(loading^2))
+    for (i in rows) {
+      r <- which(u$kind == "B" & u$i == made$part[[i]])
+      row(paste0("sem_parts:", m$lv[[l]]), m$lv[[made$part[[i]]]], if (length(r)) r else NA_integer_, whole$parts[[i]], "parts", i)
+    }
+    for (i in rows[against_the_rest(loading)]) note("negative_part", m$lv[[made$part[[i]]]])
+  }
   if (sum(many) > 1L) {
     # The same axes in the model of the measures.
     apart <- measures$z
     shown <- if (is.null(apart)) integer() else which(many)
     for (i in seq_along(shown)) {
       cells <- lapply(setNames(seq_along(shown), m$lv[shown]), function(j) {
-        if (j < i) apart$C[shown[[i]], shown[[j]]]
-        else if (j == i) sqrt(mean(apart$L[match(m$items[[shown[[i]]]], keys), shown[[i]]]^2)) else NA_real_
+        if (j < i) apart$C[place[shown[[i]]], place[shown[[j]]]]
+        else if (j == i) sqrt(mean(apart$L[match(m$items[[shown[[i]]]], keys), place[shown[[i]]]]^2)) else NA_real_
       })
       do.call(put, c(list("fornell_larcker", m$lv[[shown[[i]]]]), cells))
     }
@@ -582,8 +650,7 @@ sem <- function(data) {
   # The model.
   for (i in seq_along(m$explained)) do.call(put, c(list("sem_r2", m$explained[[i]], r2 = whole$r2[[i]]), interval("r2", i)))
   for (i in seq_along(arrows)) row("sem_paths", ref(u$j[[arrows[[i]]]], u$i[[arrows[[i]]]]), arrows[[i]], whole$paths[[i]], "paths", i)
-  raw <- effects(M$B * matrix(spread[vapply(m$items, function(b) b[[1L]], "")], k, k) /
-    matrix(spread[vapply(m$items, function(b) b[[1L]], "")], k, k, byrow = TRUE))
+  raw <- effects(M$B * matrix(spread[sem_first_items(m)], k, k) / matrix(spread[sem_first_items(m)], k, k, byrow = TRUE))
   for (i in seq_along(routes)) {
     do.call(put, c(list("sem_indirect", paste(routes[[i]], collapse = "|"), b = route_product(raw$B, routes[[i]]), beta = whole$routes[[i]]), interval("routes", i)))
   }
@@ -620,7 +687,7 @@ sem <- function(data) {
     if (length(arrows) > 0L) {
       # Only arrows into constructs that something already leads to, and never one that closes a circle.
       ends <- match(m$explained, m$lv)
-      offer("sem_add_paths", grid("B", ends, seq_len(k), function(i, j) i != j & m$P[cbind(j, i)] == 0 & reach[cbind(i, j)] == 0), function(i, j) ref(j, i))
+      offer("sem_add_paths", grid("B", ends, setdiff(seq_len(k), made$part), function(i, j) i != j & m$P[cbind(j, i)] == 0 & reach[cbind(i, j)] == 0), function(i, j) ref(j, i))
     }
   }
 

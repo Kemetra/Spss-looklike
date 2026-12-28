@@ -1,5 +1,5 @@
-# Reference values for the covariance model (sem). Read by reference.R, whose D, cc(), I, leading(), lowest() and search()
-# it uses.
+# Reference values for the covariance model (sem). Read by reference.R, and by reference_files.R for the files with an axis
+# that is made of axes.
 #
 # lavaan gives the solution, its tests and its errors; psych and semTools give the measures. What could be added to a model
 # and the samples need a solution to its last digit, and thousands of them: they come from settle() below, which has to
@@ -7,16 +7,23 @@
 #
 # As in AMOS, covariances divide by n and chi-square multiplies by n - 1. lavaan has one of the two for both: its solution
 # with likelihood = "wishart" is taken, and (co)variances and their errors are put on n.
+# With few people the discrepancy can have several low points, and one search ends in the nearest. The lowest counts.
+lowest <- function(fits) {fits<-Filter(function(m) !is.null(m) && lavInspect(m,"converged"),fits); if(length(fits)==0) stop("no solution"); fits[[which.min(sapply(fits,fitMeasures,"chisq"))]]}
+search <- function(model, d, ..., tries=24) {plain<-tryCatch(suppressWarnings(sem(model,d,...)),error=function(e) NULL); from<-parTable(suppressWarnings(sem(model,d,...,do.fit=FALSE))); at<-if(!is.null(plain)&&lavInspect(plain,"converged")) coef(plain) else from$start[from$free>0]
+ lowest(c(list(plain),lapply(seq_len(tries),function(i) {set.seed(i); p<-from; x<-at*exp(rnorm(length(at),0,.7)); own<-p$op[p$free>0]=="~~"&p$lhs[p$free>0]==p$rhs[p$free>0]&!grepl("^i",p$lhs[p$free>0]); x[own]<-rnorm(sum(own),mean(at[own]),.5); p$ustart[p$free>0]<-x; p$start<-p$est<-NULL; tryCatch(suppressWarnings(sem(p,d,...)),error=function(e) NULL)})))}
+
+# `parts` are the axes that an axis without items is made of: in lavaan a factor whose indicators are factors. `route` is one
+# way through the model, and `none` are the arrows that could be added to it.
 SEM_MODELS <- list(
   cfa = list(blocks = list(A = I[1:3], B = I[4:6]), causes = list(B = "A"), errors = list()),
   # An axis with two items and no arrow, two with a single item, a route and a pair of errors.
-  cfaw = list(blocks = list(A = I[1:3], B = I[4:6], C = c("x1", "x2"), D = "x3", Y = "y"), causes = list(B = "A", Y = c("B", "D")), errors = list(c("i1", "i4")))
+  cfaw = list(blocks = list(A = I[1:3], B = I[4:6], C = c("x1", "x2"), D = "x3", Y = "y"), causes = list(B = "A", Y = c("B", "D")), errors = list(c("i1", "i4")), route = c("A", "B", "Y"), none = list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y")))
 )
 
 # The model in the words of lavaan. Without arrows only the measures are left, where every two axes may be correlated.
 sem_words <- function(model, d, arrows = TRUE) {
   items <- vapply(model$blocks, function(b) paste(if (length(b) > 1) leading(b, d) else b, collapse = "+"), "")
-  paste(c(paste0(names(items), "=~", items), if (arrows) paste0(names(model$causes), "~", vapply(model$causes, paste, "", collapse = "+")),
+  paste(c(paste0(names(items), "=~", items), if (arrows && length(model$parts)) paste0(names(model$parts), "=~", vapply(model$parts, paste, "", collapse = "+")), if (arrows && length(model$causes)) paste0(names(model$causes), "~", vapply(model$causes, paste, "", collapse = "+")),
     vapply(model$errors, paste, "", collapse = "~~")), collapse = "\n")
 }
 
@@ -92,10 +99,12 @@ sem_numbers <- function(model, M, R) {
   z <- sem_standard_of(M); B <- z$B; out <- list(); at <- function(...) paste(..., sep = "|")
   for (l in names(model$blocks)) if (length(model$blocks[[l]]) > 1) for (v in model$blocks[[l]]) out[[paste0("sem_loadings/", v)]] <- z$L[v, l]
   for (l in names(model$causes)) { for (f in model$causes[[l]]) out[[paste0("sem_paths/", at(f, l))]] <- B[l, f]; out[[paste0("sem_r2/", l)]] <- 1 - M$psi[l, l] / M$axes[l, l] }
-  if ("C" %in% names(model$blocks)) {
-    by <- B["B", "A"] * B["Y", "B"]; out[c("sem_indirect/A|B|Y", "sem_total_indirect/A|Y", "sem_total/A|Y")] <- by; out[paste0("sem_total/", c("A|B", "B|Y", "D|Y"))] <- c(B["B", "A"], B["Y", "B"], B["Y", "D"])
-    out[paste0("sem_joined/", c("A|C", "A|D", "C|D"))] <- z$C[cbind(c("A", "A", "C"), c("C", "D", "D"))]
+  for (l in names(model$parts)) for (a in model$parts[[l]]) out[[paste0("sem_parts/", a)]] <- B[a, l]
+  if (length(r <- model$route)) {
+    for (l in names(model$causes)) for (f in model$causes[[l]]) out[[paste0("sem_total/", at(f, l))]] <- B[l, f]
+    by <- B[r[2], r[1]] * B[r[3], r[2]]; out[c(paste0("sem_indirect/", at(r[1], r[2], r[3])), paste0("sem_total_indirect/", at(r[1], r[3])))] <- by; out[[paste0("sem_total/", at(r[1], r[3]))]] <- by + B[r[3], r[1]]
   }
+  free <- setdiff(names(model$blocks), c(names(model$causes), unlist(model$parts))); if (length(free) > 1) for (p in combn(free, 2, simplify = FALSE)) out[[paste0("sem_joined/", at(p[1], p[2]))]] <- z$C[p[1], p[2]]
   for (e in model$errors) out[[paste0("sem_errors/", at(e[1], e[2]))]] <- z$E[e[1], e[2]]
   for (p in sem_pairs(model)) { out[[paste0("htmt/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], FALSE); out[[paste0("htmt2/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], TRUE) }
   unlist(out)
@@ -112,7 +121,7 @@ fit_by_hand <- function(chi, chi0, df, df0, size, by = 1, by0 = 1) {
 lavaan_ends <- function(chi, df, size, by) fit_by_hand(chi, chi, by * df, by * df, size)[c("low", "high")]
 
 sem_whole <- function(case) {
-  model <- SEM_MODELS[[case]]; items <- unlist(model$blocks, use.names = FALSE); d <- cc(items); n <- nrow(d); p <- length(items); axes <- names(model$blocks); many <- names(Filter(function(b) length(b) > 1, model$blocks))
+  model <- SEM_MODELS[[case]]; items <- unlist(model$blocks, use.names = FALSE); d <- cc(items); n <- nrow(d); p <- length(items); axes <- c(names(model$blocks), names(model$parts)); many <- names(Filter(function(b) length(b) > 1, model$blocks))
   on_n <- (n - 1) / n; words <- sem_words(model, d); R <- cor(d); S <- cov(d) * on_n
   # lavaan stops its search a little early. Its errors and tests have to belong to the point where it settles.
   settled <- function(words) {
@@ -134,15 +143,19 @@ sem_whole <- function(case) {
   for (i in seq_len(nrow(e))) {
     x <- e[i, ]; size <- if (x$op == "~~") on_n else 1; test <- if (is.na(x$se) || x$se <= 0) c() else c(se = x$se * size, z = x$z, p = x$pvalue); b <- x$est * size; pair <- paste(x$lhs, x$rhs, sep = "|"); own <- x$lhs == x$rhs
     if (x$op == "=~" && x$lhs %in% many) { put(case, "sem_loadings", x$rhs, b = b, test, beta = beta(paste0("sem_loadings/", x$rhs))) }
+    if (x$op == "=~" && x$lhs %in% names(model$parts)) { put(case, "sem_parts", x$rhs, b = b, test, beta = beta(paste0("sem_parts/", x$rhs))) }
     if (x$op == "~") { at <- paste(x$rhs, x$lhs, sep = "|"); put(case, "sem_paths", at, b = b, test, beta = beta(paste0("sem_paths/", at))) }
     if (x$op == "~~" && own && length(test)) put(case, "sem_variances", x$lhs, b = b, test)
     if (x$op == "~~" && !own) put(case, if (x$lhs %in% axes) "sem_joined" else "sem_errors", pair, b = b, test, r = beta(paste0(if (x$lhs %in% axes) "sem_joined/" else "sem_errors/", pair)))
-    if (length(test)) put(case, "sem_unknowns", if (own) x$lhs else if (x$op == "~") paste(x$rhs, x$lhs, sep = "|") else pair, matrix = switch(x$op, "=~" = 1, "~" = 2, if (x$lhs %in% axes) 3 else 4), b = b)
+    if (length(test)) put(case, "sem_unknowns", if (own) x$lhs else if (x$op == "~") paste(x$rhs, x$lhs, sep = "|") else pair, matrix = switch(x$op, "=~" = if (x$rhs %in% axes) 2 else 1, "~" = 2, if (x$lhs %in% axes) 3 else 4), b = b)
   }
   for (l in names(model$causes)) put(case, "sem_r2", l, r2 = beta(paste0("sem_r2/", l)))
-  if (case == "cfaw") {
-    b <- function(to, from) e$est[e$op == "~" & e$lhs == to & e$rhs == from]; by <- b("B", "A") * b("Y", "B"); put(case, "sem_indirect", "A|B|Y", b = by, beta = beta("sem_indirect/A|B|Y")); put(case, "sem_total_indirect", "A|Y", b = by, beta = beta("sem_total_indirect/A|Y"))
-    for (at in list(c("A", "B"), c("A", "Y"), c("B", "Y"), c("D", "Y"))) { row <- paste(at, collapse = "|"); put(case, "sem_total", row, b = if (row == "A|Y") by else b(at[2], at[1]), beta = beta(paste0("sem_total/", row))) }
+  # What the parts say together, from their loadings on it.
+  for (l in names(model$parts)) { w <- z$B[model$parts[[l]], l]; put(case, "sem_made", l, parts = length(w), rho_c = sum(w)^2 / (sum(w)^2 + sum(1 - w^2)), ave = mean(w^2)) }
+  if (length(r <- model$route)) {
+    b <- function(to, from) sum(e$est[e$op == "~" & e$lhs == to & e$rhs == from]); by <- b(r[2], r[1]) * b(r[3], r[2]); way <- paste(r, collapse = "|"); ends <- paste(r[c(1, 3)], collapse = "|")
+    put(case, "sem_indirect", way, b = by, beta = beta(paste0("sem_indirect/", way))); put(case, "sem_total_indirect", ends, b = by, beta = beta(paste0("sem_total_indirect/", ends)))
+    for (at in grep("^sem_total/", names(numbers), value = TRUE)) { row <- sub(".*/", "", at); to <- strsplit(row, "|", fixed = TRUE)[[1]]; put(case, "sem_total", row, b = b(to[2], to[1]) + (if (row == ends) by else 0), beta = beta(at)) }
   }
 
   # The measures. Whether the axes are apart rests on the measures alone, without the arrows.
@@ -162,14 +175,16 @@ sem_whole <- function(case) {
   describe(case, "sem_items_seen", as.matrix(d)); some_people(case, "sem_answers", as.matrix(d))
   score <- function(way) { x <- lavPredict(m, method = way); rownames(x) <- rownames(d); unclass(x) }
   some_people(case, "sem_scores_thurstone", score("regression"))
-  if (all(diag(E)[lengths(model$blocks)[match(rep(axes, lengths(model$blocks)), axes)] > 1] > 0) && length(many) == length(axes)) some_people(case, "sem_scores_bartlett", score("Bartlett"))
+  # These two take a score from the items of its axis, so an axis made of axes has none, and then lavaan has them for no axis.
+  own <- names(model$blocks); X <- scale(as.matrix(d), scale = FALSE); L <- M$lambda[items, own]
+  if (all(diag(E) > 0) && length(many) == length(own)) some_people(case, "sem_scores_bartlett", if (length(model$parts)) X %*% t(solve(crossprod(L, solve(E, L)), t(solve(E, L)))) else score("Bartlett"))
   # ten Berge and others (1999), formula 8: the scores that are nearest to the axes among all with their covariances.
   power <- function(A, by) { v <- eigen(A, symmetric = TRUE); if (min(v$values) < 1e-10) stop("not positive"); v$vectors %*% diag(v$values^by, nrow(A)) %*% t(v$vectors) }
-  berge <- tryCatch({ half <- power(M$axes, .5); side <- power(S, -.5); u <- svd(side %*% M$lambda[items, ] %*% half); w <- side %*% u$u %*% t(u$v) %*% half; x <- scale(as.matrix(d), scale = FALSE) %*% w; colnames(x) <- axes; x }, error = function(e) NULL)
+  berge <- tryCatch({ half <- power(M$axes[own, own], .5); side <- power(S, -.5); u <- svd(side %*% L %*% half); w <- side %*% u$u %*% t(u$v) %*% half; x <- X %*% w; colnames(x) <- own; x }, error = function(e) NULL)
   if (!is.null(berge)) some_people(case, "sem_scores_berge", berge)
 
   # Mardia (1970). The test of the skewness is that of psych; its kurtosis divides the covariances by n - 1.
-  X <- scale(as.matrix(d), scale = FALSE); far <- X %*% solve(S) %*% t(X); skew <- sum(far^3) / n^2; how <- p * (p + 1) * (p + 2) / 6; kurt <- mean(diag(far)^2); wide <- sqrt(8 * p * (p + 2) / n); small <- p * (p + 2) * (n - 1) / (n + 1)
+  far <- X %*% solve(S) %*% t(X); skew <- sum(far^3) / n^2; how <- p * (p + 1) * (p + 2) / 6; kurt <- mean(diag(far)^2); wide <- sqrt(8 * p * (p + 2) / n); small <- p * (p + 2) * (n - 1) / (n + 1)
   put(case, "sem_mardia", "skewness", size = skew, test = n * skew / 6, df = how, p = pchisq(n * skew / 6, how, lower.tail = FALSE)); put(case, "sem_mardia", "kurtosis", size = kurt - small, test = (kurt - small) / wide, p = 2 * pnorm(-abs(kurt - small) / wide)); put(case, "sem_normality", "multivariate", kurtosis = kurt - p * (p + 2), z = (kurt - p * (p + 2)) / wide)
 
   sem_additions(case, model, d, sure, S, n)
@@ -187,7 +202,7 @@ sem_additions <- function(case, model, d, sure, S, n) {
   M <- sure$M; x <- rownames(M$lambda); axes <- colnames(M$lambda); on_n <- (n - 1) / n; owner <- setNames(rep(names(model$blocks), lengths(model$blocks)), unlist(model$blocks))
   off <- c(sure$W %*% (M$S - S[x, x]) %*% sure$W); found <- list()
   # An arrow that stands in the model as 0 is among those that lavaan tries out.
-  none <- if (case == "cfaw") list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y")); words <- paste(c(sem_words(model, d), vapply(none, function(a) paste0(a[2], "~0*", a[1]), "")), collapse = "\n")
+  none <- model$none; words <- paste(c(sem_words(model, d), vapply(none, function(a) paste0(a[2], "~0*", a[1]), "")), collapse = "\n")
   g <- suppressWarnings(sem_indices(sem_at(words, d, sure$x, 1 / on_n, likelihood = "wishart")))
   WW <- sure$W %x% sure$W; H <- crossprod(sure$J, WW %*% sure$J); p <- function(chi) pchisq(chi, 1, lower.tail = FALSE)
   one <- function(table, row, own, kind, i, j) {

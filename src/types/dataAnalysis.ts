@@ -51,6 +51,8 @@ export type AnalysisKind =
   | "recipes"
   | "choices"
   | "published"
+  /** One table that is put together from results of the list. */
+  | "joined"
   | "ask"
   | "prediction"
   | "checkup"
@@ -485,7 +487,7 @@ export interface Construct {
   formative: boolean;
   /** The lowest and highest answer that the items allow. Without it, those that were given. */
   range?: [low: number, high: number] | null;
-  /** PLS-SEM only: the places of the constructs that this one is made of. It then has no items of its own. */
+  /** PLS-SEM and CB-SEM: the places of the constructs that this one is made of. It then has no items of its own. */
   parts?: number[];
 }
 
@@ -719,6 +721,33 @@ export interface ResultTable {
   rows: { label: ResultLabel; cells: (number | null)[] }[];
 }
 
+/** One table out of several results, as the person arranged it. */
+export interface JoinedRecord {
+  /** The results as they were when the table was made: newer numbers wait for the word of the person. `id`: their entry in the list. `name`: what the table calls them, when the person gave them a name. */
+  sources: { id: string; name: string | null; result: DataAnalysisResult; /** Missing where the app does not know what the axes were made of. */ axes?: AxisMade[] }[];
+  picked: JoinedPick;
+  /** Null: as many as the rest of the thesis has. */
+  digits: 2 | 3 | null;
+  /** The person's own words, over the table and under it. */
+  title: string;
+  note: string;
+  /** Entries that hold other numbers now than this table. */
+  changed?: string[];
+}
+/** The items of an axis by their names in the file. */
+export interface AxisMade {
+  name: string;
+  items: string[];
+  reversed: string[];
+}
+/** What stands in such a table. `lines`: one row for each result. Otherwise the same `table` of each: `under` one another, or `beside` one another. Columns and rows by their keys. */
+export interface JoinedPick {
+  layout: "lines" | "under" | "beside";
+  table: string;
+  columns: string[];
+  rows: string[];
+}
+
 export interface DataAnalysisResult {
   /** The person's name for the data, such as a copy with another preparation. Missing when it goes by the name of its file. */
   dataName?: string;
@@ -739,6 +768,8 @@ export interface DataAnalysisResult {
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Missing in results of an older version. */
   shake?: ShakeRecord | null;
+  /** Only of a table that is put together from other results. */
+  joined?: JoinedRecord | null;
   /** Missing in results of an older version. */
   matters?: number | null;
   /** The second grouping column. Missing in results of an older version, as is the next one. */
@@ -816,6 +847,8 @@ export interface AnalysisReport {
     note?: string;
     /** Which table of the result this is, with the names of its columns and rows, and which number each cell holds, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
     of?: { id: string; columns: string[]; rows: string[]; kinds?: string[][] };
+    /** In a table that is put together: where each cell of `numbers` stands in its own result. For the screen only, too. */
+    from?: (CellSource | null)[][];
   }[];
   footnotes: string[];
   /** Those of the footnotes that repeat the words of single cells, which the optional AI does not get. */
@@ -842,6 +875,14 @@ export interface AnalysisReport {
   blocks?: ReportBlock[];
   /** Every number in them is also in a table. Files get them as pictures. */
   figures?: ReportFigure[];
+}
+
+/** The place of a number in the result that it came from. `item`: the entry of the list. */
+export interface CellSource {
+  item: string;
+  table: string;
+  row: string;
+  column: string;
 }
 
 /** A part of the report, a card in it, and a tab of the card. What has no tab stands under the tabs. `at` puts them in order. */
@@ -919,19 +960,25 @@ type Drawing =
       type: "structure";
       caption: string;
       /** `note` is a second line, such as the share explained. */
-      constructs: { name: string; note: string }[];
-      paths: { from: number; to: number; text: string; clear: boolean }[];
+      constructs: { name: string; note: string; /** Beside another version of the model: only that one has this axis. */ gone?: boolean }[];
+      /** `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has. */
+      paths: { from: number; to: number; text: string; clear: boolean; only?: "here" | "there" }[];
+      /** The arrows that decide where everything stands, so that two versions have the same places. Without it, those of `paths`. */
+      places?: { from: number; to: number }[];
       /** Constructs that change an arrow: drawn from `by` to the middle of that arrow. */
       moderations?: Moderation[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
       wide?: boolean;
+      /** Drawn the way that needs less width: two of them stand side by side on the screen. */
+      narrow?: boolean;
     }
   | {
       type: "measurement";
       caption: string;
-      constructs: { name: string; items: { name: string; text: string }[] }[];
+      /** `axes`: it is made of axes, which stand in the place of its items. */
+      constructs: { name: string; axes?: true; items: { name: string; text: string }[] }[];
       /** Correlations, by places in `constructs`. */
       joined: { from: number; to: number; text: string; clear: boolean }[];
       /** For a printed page, where many axes stand in two columns. */

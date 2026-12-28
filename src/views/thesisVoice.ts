@@ -77,6 +77,8 @@ const ENGLISH: Rule[] = [
   ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
   [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
   ["so read it with the measures above", "so it is read together with the fit measures"],
+  [" Think again about whether they belong in one axis.", ""],
+  [/ If it measures the opposite, reverse its items first in “[^”]*”\./, " It may measure the opposite of the others."],
   [/Trust the (\d+)% intervals more than the P column\./, "The $1% intervals are more dependable here than the P column."],
   [
     "Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
@@ -248,6 +250,8 @@ const ARABIC: Rule[] = [
   [" اذكر في الرسالة القاعدة التي استخدمتها.", ""],
   [" إذا لم يكن توزيع الأشخاص عشوائيًا، فاعتمد على الفرق بين التغيرات: لأن تثبيت المرة الأولى (تحليل التغاير) قد يُظهر عندها أثرًا سببه هذا الفرق وحده.", " وتثبيت المرة الأولى (تحليل التغاير) قد يُظهر أثرًا سببه هذا الفرق وحده إذا لم يكن توزيع الأشخاص عشوائيًا."],
   [" راجع معناها.", ""],
+  [" راجع هل من المناسب جمعها في محور واحد.", ""],
+  [/ إذا كان يقيس العكس، فاعكس درجات فقراته أولًا من «[^»]*»\./, " ربما يقيس العكس."],
   [/ إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «[^»]*»\./, " قد تكون صياغتها عكسية."],
   ["تأكد أن أصحابها لا يختلفون عن الباقين.", "وقد يختلف أصحابها عن الباقين."],
   ["الجملة المكتوبة تعتمد على", "يعتمد التفسير على"],
@@ -287,7 +291,7 @@ const ARABIC: Rule[] = [
   [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)?عمود(ين|ان)?(?![\u0621-\u064a])(?! (?:القيمة|مستقل|خاص|قيمة|الأخير|النسب))/g, "$1$2متغير$3"],
   [/(?<![\u0621-\u064a])(?<!ترتيب )([وفبك]?)(ال|لل)?أعمد(?:ة|ت(ه|ها))(?![\u0621-\u064a])/g, "$1$2متغيرات$3"],
   [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)عوامل(?![\u0621-\u064a])/g, "$1$2متغيرات المستقلة"],
-  [/(?<![\u0621-\u064a])([وفبكل]?)عوامل(?![\u0621-\u064a])/g, "$1متغيرات مستقلة"],
+  [/(?<![\u0621-\u064a])([وفبكل]?)عوامل(?![\u0621-\u064a])(?! من الدرجة)/g, "$1متغيرات مستقلة"],
   [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)عامل(?![\u0621-\u064a])/g, "$1$2متغير المستقل"],
   [/(?<![\u0621-\u064a])([وفبكل]?)عامل(?![\u0621-\u064a])/g, "$1متغير مستقل"],
 ];

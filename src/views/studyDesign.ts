@@ -23,8 +23,8 @@ export interface Needs {
   /** "People inside places" answers the same question for rows that share a place. */
   nested?: boolean;
 }
-// A new kind of analysis does not compile until the file has an entry for it.
-export const NEEDS = (list satisfies Record<AnalysisKind, { rows: string; level: boolean }>) as Record<AnalysisKind, Needs>;
+// A new kind of analysis does not compile until the file has an entry for it. A table that is put together from results is made here and not in the engine.
+export const NEEDS = { ...(list satisfies Record<Exclude<AnalysisKind, "joined">, { rows: string; level: boolean }>), joined: { rows: "counted", level: false } } as Record<AnalysisKind, Needs>;
 
 /** What the person said, or null: nobody said it, or every row is another person. */
 export const sharedRows = (data: Pick<DatasetSummary, "design" | "joined"> | null | undefined): DesignRecord | null =>

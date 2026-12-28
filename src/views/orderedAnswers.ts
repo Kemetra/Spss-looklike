@@ -61,6 +61,12 @@ export function tooFewAnswers(result: DataAnalysisResult, ltr: Ltr): Pair | null
       `${whyAr} يمكن لنموذج المجموعة الواحدة أن يأخذ الإجابات كترتيب (${ltr("WLSMV")})، أما هذه المقارنة فلا يمكنها ذلك. وفي بيانات تجريبية لم تكن تلك الطريقة أفضل في مقارنة المجموعات.`,
     ];
   }
+  if (result.structure?.constructs.some((c) => c.parts)) {
+    return [
+      `${why} A method for ordered answers (WLSMV) suits such items better, and it cannot calculate a model with an axis made of axes in this version.`,
+      `${whyAr} والأنسب لهذه الفقرات طريقة للإجابات المرتبة (${ltr("WLSMV")})، لكنها لا تحسب في هذه النسخة نموذجًا فيه محور مكوَّن من محاور.`,
+    ];
+  }
   const lonely = result.structure?.constructs.some((c) => c.items.length < 2) ?? false;
   return [
     `${why} A method for ordered answers (WLSMV) suits such items better. To use it, choose “As an order” in the settings of this analysis. It needs at least ${ORDER_NEEDS} people${lonely ? " and two items for every axis" : ""}.`,

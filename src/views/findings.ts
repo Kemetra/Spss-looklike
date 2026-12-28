@@ -232,7 +232,9 @@ export const isRobust = (result: DataAnalysisResult) =>
 export const nameOfTest = (key: string, locale: Locale): string => TESTS[key]?.[locale === "ar" ? 1 : 0] ?? "";
 
 /** The test behind a result, in words. */
-export function testName(result: DataAnalysisResult, locale: Locale): string | null {
+export function testName(given: DataAnalysisResult, locale: Locale): string | null {
+  // All results of a table that is put together come from one test.
+  const result = given.joined?.sources[0].result ?? given;
   const key = testKey(result);
   if (!key) return null;
   const at = locale === "ar" ? 1 : 0;

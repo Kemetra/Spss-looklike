@@ -3,10 +3,11 @@ import { api } from "../api/client";
 import { useKeeper } from "../keep";
 import { getLook, keptLook, onLookChosen, takeLook } from "../look";
 import { rememberThesis, samePlace } from "../recentTheses";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { DataAnalysisResult, JoinedRecord } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { NO_SHELF, hasNewWork, isGlance, openEntry, withPlace, type DataEntry, type DataShelf } from "./dataShelf";
 import { NO_PREPARATION, inOrder, isObject, type Choices, type Made, type SavedSession } from "./analysisChoices";
+import { isTable, resultOf, withChanges, withNewNumbers } from "./joinedFit";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
@@ -89,7 +90,7 @@ export function useOutputs() {
   );
   const edit = useCallback(
     (change: (items: OutputItem[]) => OutputItem[], liveId = now.current.liveId) =>
-      put({ ...now.current, items: change(now.current.items), liveId, unsaved: true }),
+      put({ ...now.current, items: withChanges(change(now.current.items)), liveId, unsaved: true }),
     [put],
   );
 
@@ -138,7 +139,7 @@ export function useOutputs() {
     [edit, put],
   );
 
-  /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. */
+  /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. A step of a template has no entry yet, and the chapter knows it by its id. */
   const addRepeated = useCallback(
     (id: string, given: DataAnalysisResult, repeated: Made, names: Renames, title: string | null) => {
       const old = now.current.items.find((i) => i.id === id);
@@ -155,7 +156,7 @@ export function useOutputs() {
         edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
         return;
       }
-      edit((all) => [...all, { ...stamp(), title, kind: "analysis", result, made, aiDraft: null }]);
+      edit((all) => [...all, { ...stamp(), ...(title === null && !old && { id }), title, kind: "analysis", result, made, aiDraft: null }]);
     },
     [edit],
   );
@@ -190,6 +191,17 @@ export function useOutputs() {
     },
     [edit],
   );
+
+  /** One table out of results of the list, as an entry of its own, or in place of the one that it changes. */
+  const putTable = (record: JoinedRecord, id: string | null) => {
+    setRemoved(null);
+    if (id !== null) return edit((all) => all.map((i) => (i.id === id && isTable(i) ? { ...i, result: resultOf(record), aiDraft: null } : i)));
+    const item: OutputItem = { ...stamp(), kind: "analysis", result: resultOf(record), made: null, aiDraft: null };
+    edit((all) => [...all, item]);
+    setSelectedId(item.id);
+  };
+  /** The person takes the numbers that the results of a table have now. */
+  const renewTable = (id: string) => edit((all) => all.map((i) => (i.id === id && isTable(i) ? { ...i, result: resultOf(withNewNumbers(i.result.joined, all)), aiDraft: null } : i)));
 
   const setDraft = useCallback(
     (aiDraft: string | null, draftBy?: DraftWriter) =>
@@ -540,7 +552,7 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setReported, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
+    add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setReported, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
     /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
     which: () => thesis.current,
   };

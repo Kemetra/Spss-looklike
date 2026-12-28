@@ -90,6 +90,7 @@ python3 e2e/manova.py  # needs R; MANOVA: the sample's question, a second groupi
 python3 e2e/who_missing.py  # needs R; who is missing: from two measurements to those who left, how many were asked, late answers, the population
 python3 e2e/moderated_mediation.py  # needs R; mediation that changes with a moderator: picking it, its drawing and tables
 python3 e2e/pls_moderator.py  # needs R; a PLS-SEM axis that changes an arrow: picking it, its drawing and tables
+python3 e2e/model_drawing.py  # needs R; a model that is changed on its drawing, and two versions of it side by side
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/classic_analyses.py  # needs R; two answers, two groupings, axes behind items, check-up of a regression
@@ -129,6 +130,8 @@ python3 e2e/comments_studies.py  # needs R and python-docx 1.2; a Word file with
 python3 e2e/comments_to_replies.py  # needs R and python-docx 1.2; uses a pretend model; from the comments of a Word file to the changes, the replies and the way back
 python3 e2e/repeat.py files  # needs R; the output list on another data file
 python3 e2e/repeat.py every_kind  # needs R; every ready example again, with the same numbers
+python3 e2e/template.py  # needs R; a template of a thesis: nothing private in the file, and the same numbers in other data. Add every_kind for every ready example
+python3 e2e/whole_rehearsal.py  # needs R; one whole study from a template to the pack of evidence, with a count of what a person chose twice and of the calculations that were not needed
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 e2e/study_design.py  # needs R; a made-up study of pairs from the question to the chapter, in both languages
 python3 e2e/study_template.py  # needs R with nlme; the ready plan for pairs against another model in R, and the list of what is left to report, in both languages

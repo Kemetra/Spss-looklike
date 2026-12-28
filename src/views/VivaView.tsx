@@ -15,6 +15,7 @@ import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
 import type { AnalysisItem } from "./outputs";
 import type { PlanLine } from "../types/dataAnalysis";
+import { analysesIn } from "./papers";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
@@ -75,7 +76,7 @@ export const VivaView: React.FC<{
   const { items, chapter, viva, setViva } = outputs;
   const { files, save: write, saving, saved } = useThesisSave();
   const { words } = files;
-  const claims = useMemo(() => wideClaimsIn(lines, chapter, items.filter((i): i is AnalysisItem => i.kind === "analysis")), [lines, chapter, items]);
+  const claims = useMemo(() => wideClaimsIn(lines, chapter, analysesIn(items)), [lines, chapter, items]);
   const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l, claims), [items, chapter, words, claims]);
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
   const shownItems = useMemo(() => itemsIn(items, words, locale), [items, words, locale]);

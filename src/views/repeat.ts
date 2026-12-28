@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Design, Mend, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Design, Mend, OnlyGroup, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -18,7 +18,7 @@ import {
   type SavedSession,
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
-import { changedSince, checkNow, isOwnOnly, withMendsOf } from "./decisions";
+import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday, withMendsOf, type AxisToday } from "./decisions";
 import { NEEDS } from "./studyDesign";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -27,6 +27,12 @@ import { words } from "./thesisNumbers";
 /** An entry of the output list that can be made again. */
 export type Step = AnalysisItem & { made: Made };
 export const isStep = (item: OutputItem): item is Step => item.kind === "analysis" && item.made !== null;
+/** Something to calculate on another file. A step of a template has no result yet. */
+export interface Asked {
+  id: string;
+  made: Made;
+  result: DataAnalysisResult | null;
+}
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
 export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
@@ -55,6 +61,10 @@ const movedTarget = (target: string, move: (key: string) => string) => {
   return [move(key), ...value].join("=");
 };
 const moveShake = (shake: ShakeRecord, move: (key: string) => string): ShakeRecord => ({ ...shake, focal: shake.focal.map((f) => movedTarget(f, move)), debated: shake.debated.map(move) });
+
+/** What was asked about a result, with every column key put through `move`. */
+export const followUpBy = (followUp: Made["followUp"], move: (key: string) => string): Made["followUp"] =>
+  followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
 
 export function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
   const all = (keys: string[]) => keys.map(move);
@@ -141,9 +151,9 @@ export function suggestRenames(gone: string[], free: string[]): Renames {
   return found;
 }
 
-/** Only what decides the question. Codes for "no answer" and the test after a group comparison follow the data. */
+/** Only what decides the question. Codes for "no answer", the test after a group comparison and the order in which the questions were asked follow the data. */
 const questionOf = (request: DataAnalysisRequest | null) =>
-  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) =>
+  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false, ...(request.analysis === "answer_signs" && { variables: [...request.variables].sort() }) }, (k, v) =>
     k === "x" || k === "y"
       ? undefined
       : // Saved results come back with their fields in another order.
@@ -206,7 +216,26 @@ const withoutCodes = (request: DataAnalysisRequest, isMended: boolean): DataAnal
   more: request.more && { ...request.more, ...(isMended && { accepted: [], order: undefined }), right: undefined, sets: undefined },
 });
 
+/** Whether two requests ask the same, whatever numbers their answers have. */
+export const asksTheSame = (a: DataAnalysisRequest, b: DataAnalysisRequest) => questionOf(withoutCodes(a, false)) === questionOf(withoutCodes(b, false));
+
+/** The answers that a result is about, with their words: those that the person chose, and those that the app chose by itself. */
+export function answersIn({ made, result }: Pick<Asked, "made" | "result">, choices: Choices): { chosen: Choices; said: ChosenWords } {
+  const words = (codes: string[]) => (result ? wordsIn(result, codes) : []);
+  return {
+    // An answer that the app chose by itself has to stay the same one too.
+    chosen: { ...choices, event: choices.event || String(made.request.event ?? ""), against: choices.against || (words(["compared_with"])[0]?.[1] ?? "") },
+    said: { ...Object.fromEntries(words(["event", "right_answer", "set_member"])), ...made.work.said },
+  };
+}
+
 const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
+
+/** A group is called as its answer is written after these decisions. */
+export const groupNow = (only: OnlyGroup, mends: Mend[] = []): OnlyGroup => ({
+  ...only,
+  text: mends.reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text),
+});
 
 /** What is kept of a run, so that it can be made again. A version of the app that knows no groups finds the same people by their rows. */
 export function ofRun(request: DataAnalysisRequest, result: DataAnalysisResult): Pick<Made, "request" | "leaveOut"> {
@@ -275,7 +304,7 @@ export interface RepeatOptions {
   run?: string;
 }
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next, today, run }: RepeatOptions = {}) {
+export async function repeatStep({ made, result: before }: Pick<Asked, "made" | "result">, file: Reopened, renames: Renames, { next, today, run }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -289,8 +318,8 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   const byRows = made.request.only ? undefined : made.leaveOut;
   const leaveOut = same ? byRows : undefined;
   let asked = withKeys({ ...made.request, leaveOut }, move);
-  /** The items of its axis today, for a check of an axis that was put together in another way. */
-  let items: string[] | null = null;
+  /** The axes that it names by their items, where these are put together in another way today. */
+  let axes: AxisToday[] = [];
   const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
   let wanted = same && next ? next : mine;
   if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
@@ -314,18 +343,13 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     if (today.whole && !gone) {
       wanted = { ...theirs, excluded: theirs.excluded?.filter((e) => e.type !== "rows" || e.rows.length > 0) };
       codes = (known ? today.work.choices : moveChoices(today.work, summary)).noAnswer;
-      items = checkNow({ ...made, work }, today.work)?.items.map(known ? (key) => key : keyMover(today.work, summary)) ?? null;
-      if (items) asked = { ...asked, variables: items };
+      axes = axesToday({ ...made, work }, today.work).map((a) => (known ? a : { ...a, items: a.items.map(keyMover(today.work, summary)) }));
+      asked = requestToday(asked, axes);
     } else wanted = withMendsOf(wanted, theirs);
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
-  if (asked.only) {
-    const { only } = asked;
-    // The group is called as its answer is written now.
-    const text = (wanted.mends ?? []).reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text);
-    asked.only = { ...only, text };
-  }
+  if (asked.only) asked.only = groupNow(asked.only, wanted.mends);
 
   const mendsOf = (p: Preparation) => p.mends ?? [];
   const [was, is] = [mendsOf(mine), mendsOf(wanted)];
@@ -335,21 +359,18 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   const renumbered = mends.length > 0 || JSON.stringify(mine.orders ?? []) !== JSON.stringify(wanted.orders ?? []);
   /** A word more in a column gives its other words new numbers, so chosen answers are followed by their words. */
   const follow = (now: Choices): Choices => {
-    const said: ChosenWords = moveWords({ ...Object.fromEntries(wordsIn(before, ["event", "right_answer", "set_member"])), ...work.said }, move);
-    // An answer that the app chose by itself has to stay the same one too.
-    const chosen = { ...now, event: now.event || String(made.request.event ?? ""), against: now.against || (wordsIn(before, ["compared_with"])[0]?.[1] ?? "") };
-    const followed = followWords(chosen, said, data, was, is);
+    const { chosen, said } = answersIn({ made, result: before }, now);
+    const followed = followWords(chosen, moveWords(said, move), data, was, is);
     if (chosen.event && !followed.event) throw new CannotRepeat("answers_gone");
     return followed;
   };
   const own = same ? work.choices : moveChoices(work, summary);
-  const told = { ...own, ...(items && { chosen: items }), noAnswer: { ...own.noAnswer, ...codes } };
+  const told = { ...choicesToday(own, axes), noAnswer: { ...own.noAnswer, ...codes } };
   let choices: Choices = keepKnown(same && !renumbered ? told : follow(told), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
-  const { followUp } = made;
-  const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
+  const moved = followUpBy(made.followUp, move);
   const all = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
   const request = all && asked.only ? { ...all, only: asked.only } : all;
   const question = (r: DataAnalysisRequest | null) => questionOf(r && (!same || renumbered) ? withoutCodes(r, renumbered) : r);
@@ -363,7 +384,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   }
 
   const result = await api.runDataAnalysis(request, run);
-  if (!saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
+  if (before && !saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
     ...ofRun(request, result),

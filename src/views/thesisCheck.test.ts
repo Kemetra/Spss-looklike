@@ -3,6 +3,8 @@ import { sharedHeadings } from "../components/ReportBody";
 import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult, ReportTable, ResultTable, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { firstPick, resultOf, sourceOf } from "./joinedFit";
+import { sourcesOfTable } from "./joinedReport";
 import { NEW_CHAPTER, newLink } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem } from "./outputs";
@@ -288,6 +290,22 @@ describe("the tables that the app itself writes", () => {
       const wrong = t.rows.flat().find((c) => c.numbers[0]?.state === "differs")!;
       expect(wrong.text).toBe(to);
       expect(wrong.columnName).toContain(column);
+    }
+  });
+  it.each(["ar", "en"] as const)("have a source also in a table that was put together from several results, in %s", (locale) => {
+    const second = JSON.parse(JSON.stringify(kept.welch).replaceAll("Mean satisfaction", "Mean ease"), (key, v) => (key === "cells" ? (v as unknown[]).map((x) => (typeof x === "number" && !Number.isInteger(x) ? x + 0.0567 : x)) : v)) as DataAnalysisResult;
+    for (const parts of [[kept.welch, second], [kept.regression, { ...kept.robust, robust: false }], [kept.sem, kept.sem_left_out]]) {
+      const items = parts.map((result, i): AnalysisItem => ({ ...saved({}), id: `r${i}`, result }));
+      const sources = items.map(sourceOf);
+      const picked = firstPick(sourcesOfTable({ sources, digits: null }, "en", buildReport));
+      const joined: AnalysisItem = { ...saved({}), id: "joined", result: resultOf({ sources, picked, digits: null, title: "", note: "" }) };
+      const table = inWord(buildReport(joined.result, locale).tables[0]);
+      const { counts } = check(table, [...items, joined]);
+      expect({ ...counts, match: counts.match > 5 }).toEqual({ match: true, differs: 0, old: 0, unknown: 0 });
+      const wrong = structuredClone(table);
+      const cell = wrong.rows.slice(1).flat().find((c) => /^\D*\d\.\d{3}\D*$/.test(c.text))!;
+      cell.text = "7.777";
+      expect(check(wrong, [...items, joined]).counts).toMatchObject({ match: counts.match - 1, differs: 1 });
     }
   });
   it("are not taken for those of another study with the same rows and columns", () => {

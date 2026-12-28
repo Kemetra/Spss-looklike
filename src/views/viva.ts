@@ -59,7 +59,7 @@ const LONGEST_SENTENCE = 180;
 
 /** The analyses that the questions are about: those of the chapter, or all of them while it links none. */
 export function vivaItems(items: OutputItem[], chapter: Chapter | null): AnalysisItem[] {
-  const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
+  const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis" && !i.result.joined);
   const linked = new Set(chapter ? [...chapter.before, ...chapter.hypotheses.flatMap((h) => h.results)].map((l) => l.itemId) : []);
   const inChapter = analyses.filter((i) => linked.has(i.id));
   return inChapter.length > 0 ? inChapter : analyses;

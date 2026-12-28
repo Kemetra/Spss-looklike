@@ -15,6 +15,7 @@ import { calledIn, fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
+import { isTable } from "./joinedFit";
 import { axesWithout, calledAs } from "./otherNames";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
@@ -44,7 +45,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
   }
   const [path, setPath] = useState("");
   const next = items.filter(isStep).filter((s) => rest.includes(s.id));
-  const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i));
+  const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i) && !isTable(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
   const busy = state === "opening" || state === "running";
   const reason = (e: unknown) => (e instanceof CannotRepeat ? t.reasons[e.code](e.detail) : explainError(e, locale));
@@ -64,9 +65,12 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
     top.current?.focus({ preventScroll: true });
   }, [asked]);
 
+  /** The analyses of a template have no earlier result. */
+  const isFirst = job?.steps.every(({ step }) => step.result === null) ?? false;
+  const heading = isFirst ? t.firstTitle : asked ? t.againTitle : t.title;
   const header = (
     <div className="out-head" ref={top} tabIndex={-1}>
-      <h2 className="sheet-title out-grow">{asked ? t.againTitle : t.title}</h2>
+      <h2 className="sheet-title out-grow">{heading}</h2>
       <button
         type="button"
         className="btn btn-sm"
@@ -87,11 +91,11 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
   if (job) {
     const title = job.steps[at]?.title ?? "";
     return (
-      <section className="sheet stack" aria-label={asked ? t.againTitle : t.title}>
+      <section className="sheet stack" aria-label={heading}>
         {header}
         {state === "running" && (
           <div className="row-wrap" role="status">
-            <progress max={job.steps.length} value={at} aria-label={t.title} />
+            <progress max={job.steps.length} value={at} aria-label={heading} />
             <span>{t.running(at + 1, job.steps.length, title)}</span>
             <button type="button" className="btn btn-sm" onClick={repeat.stop}>
               {t.stop}
@@ -102,14 +106,14 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
           <div ref={outcome} tabIndex={-1} className={`callout ${state === "finished" ? "" : "callout-warn"}`} role="status">
             <div className="callout-lines stack">
               {state === "finished" ? (
-                <p>{(asked ? t.finishedAgain : t.finished)(done.length)}</p>
+                <p>{(isFirst ? t.finishedFirst : asked ? t.finishedAgain : t.finished)(done.length)}</p>
               ) : error === null ? (
                 <p>{t.stoppedByYou(done.length)}</p>
               ) : (
                 <>
                   <p>{t.stopped(title)}</p>
                   <p>{reason(error)}</p>
-                  <p>{t.keptSoFar(done.length)}</p>
+                  <p>{(isFirst ? t.keptFirst : t.keptSoFar)(done.length)}</p>
                 </>
               )}
               {state === "stopped" && (
@@ -147,16 +151,21 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
             </div>
           </div>
         )}
-        {done.map((r) => (
-          <Disclosure key={r.id} title={r.title} hint={`${sameNumbers(r.before, r.after) ? t.identical : t.changed}${r.notices.length > 0 ? ` ${t.check}` : ""}`} defaultOpen={job.steps.length === 1}>
-            {r.notices.map((n) => (
-              <p key={n.code + n.detail} className="callout callout-warn">
-                {t.notices[n.code](n.detail)}
-              </p>
-            ))}
-            <Comparison before={r.before} after={r.after} names={job.renames} />
-          </Disclosure>
-        ))}
+        {done.map((r) => {
+          const notices = r.notices.map((n) => (
+            <p key={n.code + n.detail} className="callout callout-warn">
+              {t.notices[n.code](n.detail)}
+            </p>
+          ));
+          // A first result has nothing to stand beside, so only what has to be checked is said here.
+          if (!r.before) return notices.length > 0 && <Disclosure key={r.id} title={r.title} hint={t.check} defaultOpen>{notices}</Disclosure>;
+          return (
+            <Disclosure key={r.id} title={r.title} hint={`${sameNumbers(r.before, r.after) ? t.identical : t.changed}${notices.length > 0 ? ` ${t.check}` : ""}`} defaultOpen={job.steps.length === 1}>
+              {notices}
+              <Comparison before={r.before} after={r.after} names={job.renames} />
+            </Disclosure>
+          );
+        })}
       </section>
     );
   }
@@ -254,8 +263,8 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
   const { locale } = useI18n();
   const t = repeatText[locale].inChapter;
   const d = documentText(locale, chapter.feminine);
-  const other = done.filter((r) => !sameNumbers(r.before, r.after));
-  const all = reconsidered(chapter, items, new Map(other.map((r) => [r.id, r.before])), locale);
+  const other = done.flatMap((r) => (r.before && !sameNumbers(r.before, r.after) ? [[r.id, r.before] as const] : []));
+  const all = reconsidered(chapter, items, new Map(other), locale);
   const nameOf = ({ hypothesis: { kind }, n }: Reconsidered) => (kind === "question" ? d.question(n) : d.hypothesis(n));
   const changed = all.filter((x) => x.before.kind !== x.now.kind);
   const written = all.filter((x) => x.hypothesis.comment.trim() !== "");

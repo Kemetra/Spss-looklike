@@ -38,7 +38,7 @@ from older_files import App
 from pack_rehearsal import agree, clean_r, sums, unpack
 from study_design import WORDS as DESIGN
 
-older_files.BRIDGE, older_files.UI = 14991, 14992
+older_files.BRIDGE, older_files.UI = 14993, 14994
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 MARKS = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 WORDS = {
@@ -151,6 +151,12 @@ def cells(result, name, row=0):
     return dict(zip([c["key"] for c in t["columns"]], t["rows"][row]["cells"]))
 
 
+def in_row(file, name, number):
+    """Whether a table of this Word file has the number in the row of this name."""
+    rows = ([MARKS.sub("", c.text).replace("\u2212", "-") for c in r.cells] for t in Document(file).tables for r in t.rows)
+    return any(name in row[0] and any(re.search(rf"(?<![\d.]){re.escape(number)}(?!\d)", c) for c in row[1:]) for row in rows)
+
+
 def write_thesis(file, language, method, *results):
     doc = Document()
     for title, paragraphs in ((("Method", "الفصل الثالث: منهج الدراسة")[language == "ar"], [method]), (("Results", "الفصل الرابع: نتائج الدراسة")[language == "ar"], results)):
@@ -230,12 +236,12 @@ def pairs(browser, work, language):
     names = [r["label"]["names"][0] for r in next(x for x in regression["tables"] if x["id"] == "coefficients")["rows"][1:]]
     climate, trust = (f"{cells(regression, 'coefficients', n)['b']:.3f}" for n in (1, 2))
     chapter = MARKS.sub("", app.save_word(work / "chapter.docx")).replace("\u2212", "-")
-    assert climate in chapter and regression["outcome"] in chapter, climate
+    assert regression["outcome"] in chapter and in_row(work / "chapter.docx", names[0], climate), climate
     app.pick(save=work / "results.xlsx")
     shell.file_menu(page, "xlsx")
     expect(page.locator(".thesis-notice")).to_contain_text("results.xlsx", timeout=60000)
-    shown = [c.value for s in load_workbook(work / "results.xlsx") for row in s.iter_rows() for c in row if isinstance(c.value, (int, float))]
-    assert any(abs(v - cells(regression, "coefficients", 1)["b"]) < 5e-4 for v in shown), climate
+    rows = [row for s in load_workbook(work / "results.xlsx") for row in s.iter_rows(values_only=True) if row[0] == names[0]]
+    assert any(isinstance(v, (int, float)) and abs(v - cells(regression, "coefficients", 1)["b"]) < 5e-4 for row in rows for v in row), rows
     folder, again = app.save_pack(work / "pack-1.zip")
     packed = json.loads((folder / "study.json").read_text(encoding="utf-8"))
     assert [h["text"] for h in packed["hypotheses"]] == [h["text"] for h in draft["chapter"]["hypotheses"]]
@@ -291,7 +297,7 @@ def pairs(browser, work, language):
     assert [s for s, _ in found] == [w["states"][2]], found
     now = f"{cells(next(second[i] for i, r in first.items() if r is regression), 'coefficients', 1)['b']:.3f}"
     chapter = MARKS.sub("", app.save_word(work / "chapter-2.docx")).replace("\u2212", "-")
-    assert now != climate and now in chapter and climate not in chapter, (climate, now)
+    assert now != climate and in_row(work / "chapter-2.docx", names[0], now) and climate not in chapter, (climate, now)
     folder, again = app.save_pack(work / "pack-2.zip")
     states = [json.loads(f.read_text(encoding="utf-8")).get("plan", {}).get("state") for f in sorted(folder.rglob("settings.json"))]
     assert states.count("changed") == sum(m == w["changed"] for m in marks.values()) and states.count("planned") == sum(m == w["planned"] for m in marks.values()), states
@@ -436,6 +442,7 @@ def questionnaire(browser, work):
     app.calculate_again(len(touched), len(first))
     second = app.results()
     assert {i for i in first if second[i] != first[i]} == touched
+    assert all(i["earlier"][0]["result"] == first[i["id"]] for i in app.draft()["items"] if i["id"] in touched)
     new = held(second, less=True)
     assert new != r
     marks = app.marks()
