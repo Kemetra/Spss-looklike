@@ -205,6 +205,42 @@ fn a_missing_or_altered_input_is_named_and_altered_code_never_runs() {
         assert!(said.contains(says), "{name}: {said}");
         assert!(!said.contains("Error"), "{name}: {said}");
     }
+    // A list that was cut or damaged is no list.
+    let cut = |to: &Path| {
+        let list = std::fs::read_to_string(to.join(MANIFEST)).unwrap();
+        let lines: Vec<&str> = list.lines().collect();
+        std::fs::write(to.join(MANIFEST), lines[..lines.len() - 1].join("\n")).unwrap();
+    };
+    let garbled = |to: &Path| std::fs::write(to.join(MANIFEST), b"\xe9\xff\n").unwrap();
+    let emptied = |to: &Path| std::fs::write(to.join(MANIFEST), "").unwrap();
+    for (how, spoil) in [
+        ("cut", &cut as &dyn Fn(&Path)),
+        ("garbled", &garbled),
+        ("emptied", &emptied),
+    ] {
+        let (status, said) = run(&files, "en", spoil);
+        assert_eq!(status, 1, "{how}: {said}");
+        assert!(
+            said.contains(&format!("Damaged file: {MANIFEST}")),
+            "{said}"
+        );
+        assert!(
+            !said.contains("Result 0") && !said.contains("Error"),
+            "{how}: {said}"
+        );
+    }
+    // The numbers of an earlier run do not stay.
+    run(&files, "en", &|to| {
+        std::fs::create_dir(to.join("again")).unwrap();
+        std::fs::write(to.join("again/01.csv"), "old").unwrap();
+        spoiled(to);
+        Command::new(&rscript)
+            .arg("--vanilla")
+            .arg(to.join(RUN_ALL))
+            .output()
+            .unwrap();
+        assert!(!to.join("again/01.csv").exists() && to.join("again/02.csv").exists());
+    });
     // Without the list, an altered script could not be told from the one of the app.
     let (status, said) = run(&files, "en", &|to| {
         spoiled(to);
@@ -240,4 +276,34 @@ fn a_missing_or_altered_input_is_named_and_altered_code_never_runs() {
             );
         }
     }
+    // The right answers, put where the page says.
+    let (status, said) = run(&bare, "en", &|to| {
+        for id in ["01", "02"] {
+            std::fs::write(to.join(format!("results/{id}/data.csv")), data).unwrap();
+        }
+    });
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Answers added to the pack: results/01/data.csv"));
+    assert!(!said.contains("Not a file of the pack"), "{said}");
+
+    // Where no sum can be made, nothing runs. A newer R makes them itself.
+    let folder = tempfile::tempdir().unwrap();
+    unpack(&pack(&files, "en").unwrap(), folder.path());
+    let script = std::fs::read_to_string(folder.path().join(RUN_ALL)).unwrap();
+    let blind = script.replace(
+        "asked <- commandArgs(TRUE)",
+        "sha256 <- function(files) NULL\nasked <- commandArgs(TRUE)",
+    );
+    assert_ne!(script, blind);
+    std::fs::write(folder.path().join(RUN_ALL), blind).unwrap();
+    let done = (Command::new(&rscript).arg("--vanilla"))
+        .arg(folder.path().join(RUN_ALL))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert_eq!(done.status.code(), Some(2), "{said}");
+    assert!(
+        said.contains("has no tool for SHA-256 sums") && !said.contains("Result 0"),
+        "{said}"
+    );
 }
