@@ -185,7 +185,7 @@ srmr_row <- function(k, form, n) {
     srmr <- get("srmr")
     fair <- get("fair")
     sure <- get("p") < 0.05
-    row[paste0(who, c("_mean", "_mean_fair", "_srmr", "_srmr_p", "_fair", "_fair_p", "_sure"))] <- list(mean(srmr), mean(fair), percent(srmr > 0.08), percent(srmr > 0.08 & sure), percent(fair > 0.08), percent(fair > 0.08 & sure),
+    row[paste0(who, c("_mean", "_mean_unbiased", "_srmr", "_srmr_p", "_unbiased", "_unbiased_p", "_sure"))] <- list(mean(srmr), mean(fair), percent(srmr > 0.08), percent(srmr > 0.08 & sure), percent(fair > 0.08), percent(fair > 0.08 & sure),
       percent(fair <= 0.08 & get("high") <= 0.08))
   }
   row$none <- percent(vapply(each, function(e) is.null(e$right), TRUE))

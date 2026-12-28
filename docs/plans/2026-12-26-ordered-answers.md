@@ -7,7 +7,7 @@ An answer from 1 to 5 is an order: "agree" stands above "neutral", and nobody kn
 ## In short
 
 - **Own code can do it.** A prototype in base R gives the numbers of `lavaan` 0.7-4, the version that comes with the app, on 108 files with one group: every number that is compared agrees to 0.00002.
-- **It helps with two to four answers, and with any scale when nearly everybody chose one end.** There the app's loadings are 7% to 29% too low, and the ordered ones are right. With five to seven answers otherwise, the app's are 3% to 6% too low.
+- **It helps with two to four answers, and with any scale when the answers lean strongly to one side.** There the app's loadings are 7% to 29% too low, and the ordered ones are right. With five to seven answers otherwise, the app's are 3% to 6% too low.
 - **It needs 200 people at the very least.** With 100 its intervals are too narrow, and with 200 those of the links between axes still are when answers lean.
 - **It is no better between groups.** Both find a changed item about equally often when answers are spread out, and the way of today finds it more often when they lean. The ordered one cannot run when an answer is missing in one group.
 - **The errors are those that `lavaan` has since 0.7-3.** Counted on arrows, links and routes, they hold more often than the classic ones.
@@ -15,7 +15,7 @@ An answer from 1 to 5 is an order: "agree" stands above "neutral", and nobody kn
 
 ## What the way of today costs
 
-Made-up people from a model that is known: three axes, four items each, standardised loadings .80, .70, .60 and .70, every two axes .40 together. 400 files for each line. "As numbers" is the app itself (`sem.R`), which goes by the scaled test when the answers are far from normal. "As ordered" is the prototype. "Leaning" means that most people are at one end, as in many questionnaires on satisfaction; "strong" that nearly everybody is. In the wrong model one item also belongs to a second axis (.35), which the model does not know.
+Made-up people from a model that is known: three axes, four items each, standardised loadings .80, .70, .60 and .70, every two axes .40 together. 400 files for each line. "As numbers" is the app itself (`sem.R`), which goes by the scaled test when the answers are far from normal. "As ordered" is the prototype. "Leaning" means that most people are at one end, as in many questionnaires on satisfaction; "strong" that they lean more: of two answers 89% chose the last one, of five 56% and of seven 44%. In the wrong model one item also belongs to a second axis (.35), which the model does not know.
 
 With 200 people:
 
@@ -111,12 +111,12 @@ All lines are in `scripts/ordered_study/groups.csv`. A share of fewer than 40 fi
 
 `sem_ordered.R` in the app, read by the covariance model when a request says `details.ordered`. The request without it gives every number that it gave before, and `ENGINE` stays the same.
 
-1. **The model.** One group, and only people who answered every item. Loadings, arrows, routes, total effects, links and joined errors, each as it is and standardised, with its error, test and interval from the formula. Chi-square, CFI, TLI, RMSEA with its interval, SRMR, AVE, composite reliability, the reliability of the sum of the answers (Green and Yang, 2009), HTMT and HTMT2, the cut points, and the correlations behind the answers.
+1. **The model.** One group, and only people who answered every item. Loadings, arrows, routes, total effects, links and joined errors, each as it is and standardised, with its error, test and interval from the formula. Chi-square, CFI, TLI, RMSEA with its interval, SRMR as it is usually counted and unbiased, AVE, composite reliability, the reliability of the sum of the answers (Green and Yang, 2009), HTMT and HTMT2, the cut points, and the correlations behind the answers.
 2. **No repeated samples.** They have not been tried for this method, so a request for them is dropped and does not stay with the result.
 3. **The search and the errors use the unit of the item that goes best with the others**, and the result is then written in the unit of the first one. When the first item hardly belongs to its axis, the usual way walks along an edge and can end nowhere. If the solution says that the first item goes against the rest of its axis, or has nothing to do with it, the next one that does not gives the unit, and the result says so (`other_first_item`). The model of the measures alone, behind the table of Fornell and Larcker, keeps the directions of the main one.
 4. **Stops, each with its reason:** fewer people than items, or as many (`too_few_rows`), an item with one answer only (`constant_column`), with more than ten different answers (`not_ordered_answers`), two items without a best correlation (`no_correlation`, both are named), an axis with one item (`axis_of_one_item`), more unknowns than correlations (`too_many_unknowns`), a model that cannot be told apart (`not_identified`), no solution (`no_solution`), and a solution in which an axis has no spread (`axis_without_variance`; its items hardly go together).
 5. **Cautions:** fewer than 200 people or five for each unknown, where the cut points do not count as unknowns (`few_people_for_model`); from 200 to 399 people when answers lean, the intervals of links and arrows (`narrow_links`); an impossible value (`negative_variance`, `constructs_not_apart`, `axes_impossible_together`); a loading whose 95% interval reaches 1 or more to each side, so that it says nothing (`loading_unknown`). Answers lean when the middle item has a skewness of .75 or more; in the trials the leaning shapes have .8 to 1.2 and the strong ones 1.2 to 2.5.
-6. **`lavaan` as the other side:** `scripts/compare_with_r` has eight files of 2 to 10 answers with four models each. 30,540 numbers agree, every column of the result among them, and one file is in the check of every pull request.
+6. **`lavaan` as the other side:** `scripts/compare_with_r` has eight files of 2 to 10 answers with four models each. 30,636 numbers agree, every column of the result among them, and one file is in the check of every pull request.
 
 This line of `lavaan` 0.7-3 or later repeats a result of the app, for an examiner:
 
@@ -145,13 +145,34 @@ The last two words matter. The app joins only the axes that no arrow reaches. Wi
 
 All lines are in `scripts/ordered_study/errors.csv` (`_new` for the newer errors).
 
+### Which SRMR
+
+The first form of the page, which nobody has used, called a model wrong as soon as SRMR stood above .08. The review of it found that chance alone does that: the correlations behind a few answers move a lot from one sample to the next, and SRMR counts every one of these moves as a fault. With two strongly leaning answers and 200 people it hit every right model, and the exact test found nothing in 98% of them. So `trials.R srmr` counts four rules on 400 files for each of 54 lines (two to seven answers, three shapes, 100, 200 and 400 people). What was asked of a rule was written into the script before the count: it may call at most 8% of right models wrong in every line with 200 people or more, and of the rules that meet this, the one that finds the badly wrong model most often is taken.
+
+The unbiased SRMR takes out the part that chance puts in (Maydeu-Olivares, [2017](https://doi.org/10.1007/s11336-016-9552-7)). It estimates the SRMR of the whole population, which is what the limit was compared for. `lavResiduals()` of `lavaan` has it as `usrmr`, with a 90% interval, and the numbers of the app are the same. In the badly wrong model the items of two axes are taken for one, which gives an SRMR of .090 in a population. In the mildly wrong one, one item also belongs to a second axis (.35), which gives .030.
+
+Lowest and highest line with 200 people or more:
+
+| "Does not fit" is said when | Of right models | Of mildly wrong ones | Of badly wrong ones | |
+|---|---|---|---|---|
+| SRMR is above .08 | 0% to 100% | 0% to 100% | 95% to 100% | the first form of the page |
+| SRMR is above .08 and p is below .05 | 0% to 10% | 0% to 26% | 58% to 100% | more than 8% in one line |
+| the unbiased SRMR is above .08 | 0% to 9% | 0% to 19% | 65% to 88% | more than 8% in one line |
+| **the unbiased SRMR is above .08 and p is below .05** | 0% to 2% | 0% to 7% | 57% to 88% | the only one that meets the rule |
+
+- **A badly wrong model near the limit is missed in 12% to 43% of the files.** Its SRMR in the population is .090, so an honest estimate falls below .08 now and then. The page then adds that a poorer fit is not ruled out: with 200 people or more, the whole interval stays below .08 in at most 5% of these files, and in 48% to 100% of the right ones.
+- **A mildly wrong model passes this limit nearly always**, because .030 is far below it. Only the exact test can find it (7% to 69% of them with 200 people, by the first table), and the page says when it does. Shi, Maydeu-Olivares and DiStefano ([2018](https://doi.org/10.1080/00273171.2018.1476221)) hold .08 for too kind for that reason.
+- **With 100 people** the rule calls at most 8% of right models wrong and finds 21% to 76% of the badly wrong ones.
+
+All lines are in `scripts/ordered_study/srmr.csv` (`_unbiased` for the unbiased one, `_p` with the exact test, `_sure` for the whole interval below .08).
+
 ### What the page says
 
 1. **The choice** stands in the settings of the covariance model: "As numbers with equal steps", which is the usual one, or "As an order (WLSMV)". With the order, the settings of repeated samples go away, because nothing is drawn again. A plan that is locked holds the choice by name.
-2. **The caution about few answers** names the choice, and says what it needs. It also comes with five answers or more when the middle item of the model has a skewness of 1 or more, to either side. With five to seven answers the shape "strong" of the study has 1.15 to 1.25, and there the loadings are 7% to 10% too low; "leaning" has 0.8. The app looks at this only where the result has the table of the answers. A comparison of groups gets the caution without the choice, because it does not have it.
-3. **Fit.** The verdict goes by SRMR alone (at most 0.08). CFI, TLI and RMSEA stand without a colour and without a verdict, and the page says why: their usual limits come from maximum likelihood and do not carry over, and a model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)).
+2. **The caution about few answers** names the choice, and says what it needs. It also comes with five answers or more when the middle item of the model has a skewness of 1 or more, to either side, which is what the app can measure of a strong lean. With five to seven answers the shape "strong" of the study has 1.15 to 1.25, and there the loadings are 7% to 10% too low; "leaning" has 0.8. The app looks at this only where the result has the table of the answers. A comparison of groups gets the caution without the choice, because it does not have it.
+3. **Fit.** The verdict goes by the unbiased SRMR alone (at most 0.08); see "Which SRMR". At or below the limit the model fits by the usual guide, and when the 90% interval reaches beyond it, the page adds that a poorer fit is not ruled out. Above the limit the model does not fit when the exact test finds a difference as well. When the test finds none, the page leaves the question open and gives the number no colour. The usual SRMR stands beside it, with the reason when chance has lifted it above the limit. CFI, TLI and RMSEA stand without a colour and without a verdict, and the page says why: their usual limits come from maximum likelihood and do not carry over, and a model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)).
 4. **Arrows and routes** go by their p. The intervals come from the formula and belong to the standardised values, so close to the limit the two can point two ways.
-5. **The line of `lavaan`** stands under the tables for whoever wants to check. It is left out of what is handed in.
+5. **The line of `lavaan`** stands under the tables for whoever wants to check. It is left out of the sentences that are handed in. The evidence for an examiner still has it, among the settings of the calculation.
 6. All reasons and cautions above are said in both languages, and so are the names of the method in the thesis, the sources and the questions of an examiner.
 
 ## The decision

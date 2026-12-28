@@ -192,7 +192,7 @@ def main():
             result.screenshot(path=SHOTS / "9-sem-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
 
-            # 6. The same model with its answers taken as an order: nothing is drawn again, and only SRMR has a limit.
+            # 6. The same model with its answers taken as an order: nothing is drawn again, and only the unbiased SRMR has a limit.
             settings = page.locator(".an-more", has_text="الإجابات كأرقام أو كترتيب")
             settings.locator("summary").click()
             expect(settings.locator("input[name=da-samples]")).to_have_count(2)
@@ -203,7 +203,9 @@ def main():
             for text in ("تُعرض هذه المؤشرات هنا بدون حكم", "ولا تنتقل إلى الإجابات المأخوذة كترتيب", "auto.cov.lv.x = TRUE, auto.cov.y = FALSE", "ثبات مجموع الفقرات"):
                 expect(result).to_contain_text(text)
             fit = result.locator("h3", has_text="مؤشرات جودة المطابقة").locator("..").locator("tbody tr")
-            assert [("▾" in t or "▴" in t, "is-good" in t) for t in fit.all_inner_texts()[:4]] == [(False, False)] * 4
+            assert [("▾" in t or "▴" in t, "is-good" in t) for t in fit.all_inner_texts()[:5]] == [(False, False)] * 5
+            expect(fit).to_have_count(6)
+            expect(fit.nth(5)).to_contain_text("غير المتحيز")
             page.set_viewport_size({"width": 1280, "height": 5200})
             result.screenshot(path=SHOTS / "10-ordered-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
