@@ -94,7 +94,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 ### Decided by the owner
 
-Written down here from the owner's instructions. There is no other record of them in the repository.
+Written down here from the owner's instructions. Some also stand in the ledger and in `docs/plans/`; there is no other full list.
 
 - An independent review, by somebody who did not write the change, before every merge. Then it may be merged without asking.
 - Routine decisions are delegated. Ask only about what stands in [section 6](#6-only-the-owner-can-decide).
