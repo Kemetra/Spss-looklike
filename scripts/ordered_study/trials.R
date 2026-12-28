@@ -22,7 +22,7 @@ for (line in as.list(parse(file.path(BRIDGE, "analyze_data.R"), encoding = "UTF-
   if (!is.call(line) || !identical(line[[1L]], as.name("<-"))) next
   if ((is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) || (is.name(line[[2L]]) && grepl("^[A-Z_0-9]+$", line[[2L]]))) eval(line)
 }
-for (part in c("models.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R", "sem_ordered.R", "fairness.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
+for (part in c("models.R", "share.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R", "sem_ordered.R", "fairness.R")) source(file.path(BRIDGE, part), encoding = "UTF-8")
 fail <- function(code, detail = "") stop(paste(code, detail), call. = FALSE)
 told <- list()
 put <- function(.table, .row, ...) told[[paste(.table, .row)]] <<- list(...)

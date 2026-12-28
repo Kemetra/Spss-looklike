@@ -139,9 +139,23 @@ fn a_stopped_analysis_ends_the_copies_too() {
         std::thread::sleep(Duration::from_millis(20));
         started = copies(&temporary);
     }
+    // It says how far it has come, and later more.
+    let mut before = 0;
+    for _ in 0..2 {
+        before = loop {
+            assert!(Instant::now() < deadline, "no progress is said");
+            match app.analysis_progress("long") {
+                Some((done, 10_000)) if done > before => break done,
+                Some((_, all)) => assert_eq!(all, 10_000),
+                None => {}
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+    }
     app.stop_analysis("long");
     let said = work.join().unwrap().unwrap_err().to_string();
     assert!(said.contains("|stopped|"), "{said}");
+    assert_eq!(app.analysis_progress("long"), None);
     assert_eq!(fs::read_dir(&temporary).unwrap().count(), 0);
     let deadline = Instant::now() + Duration::from_secs(5);
     while started.iter().any(|p| query_process_identity(*p).is_some()) {
