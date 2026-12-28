@@ -46,6 +46,10 @@ describe("data that were changed by hand after the first results", () => {
     expect(said([item("a", model(["V2", "V3"], made()), model(["V2", "R3"], reversed))])[0]).toContain("how these axes are calculated: “Belief”.");
     // An older version of the app calculated it again with the questions that it had.
     expect(said([item("a", model(["V2", "V3"], made()), model(["V2", "V3"], reversed))])).toEqual([]);
+    const ranged = (range: number[], m: Made): Made => ({ ...m, request: { ...m.request, analysis: "pls", variables: [], structure: { constructs: [{ name: "Belief", items: ["V2", "V3"], formative: false, range }], paths: [] } } as unknown as Made["request"] });
+    const wider = made({ axes: [axis({ max: 7 })] });
+    expect(said([item("a", ranged([1, 5], made()), ranged([1, 5], wider))])).toEqual([]);
+    expect(said([item("a", ranged([1, 5], made()), ranged([1, 7], wider))])[0]).toContain("“Belief”");
   });
 
   it("are told when the file itself is another one", () => {
