@@ -509,6 +509,11 @@ export function useOutputs() {
           return setError("data_error|output_newer|");
         }
         const kept = readOutputs(raw);
+        // Something is there, and nothing of it can be read. It stays until the person has seen the message.
+        if (!kept && raw !== null && raw !== undefined) {
+          stop();
+          return setError("data_error|draft_unreadable|");
+        }
         if (kept && isObject(raw)) {
           const early = now.current;
           put({
