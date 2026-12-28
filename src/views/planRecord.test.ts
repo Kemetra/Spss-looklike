@@ -194,13 +194,13 @@ describe("the time of a plan", () => {
   it("stays what it was when a change of the data calculates it again: nobody chose the test there", async () => {
     const plan = await locked([LINE]);
     const fewer = work({}, { excluded: [{ type: "answer", column: "V5", text: "x" }] });
-    const manova = request("manova", { group: "V2", variables: ["V3", "V4"] });
+    const weighted = request("weighted", { variables: ["V3"], group: "V2" });
     const at = "2026-12-27T11:00:00.000Z";
-    const change = await changed([GROUPS, manova], at, fewer);
+    const change = await changed([GROUPS, weighted], at, fewer);
     const of = (item: OutputItem, ...plans: PlanRecord[]) => standingOf(item, plans, false);
     expect(of(once(ran(GROUPS, AFTER), ran(GROUPS, LATER, fewer)), plan, change)).toMatchObject({ state: "exploratory", differences: [], approved: { id: change.id }, study: { id: plan.id } });
     expect(of(once(ran(GROUPS, BEFORE), ran(GROUPS, LATER, fewer)), plan, change)).toMatchObject({ state: "before", approved: { id: change.id } });
-    expect(of(once(ran(manova, AFTER), ran(manova, LATER, fewer)), plan, change)).toMatchObject({ state: "outside", approved: { id: change.id } });
+    expect(of(once(ran(weighted, AFTER), ran(weighted, LATER, fewer)), plan, change)).toMatchObject({ state: "outside", approved: { id: change.id } });
     // A test that the change itself added was chosen in it.
     const added = await changed([], at, fewer, { analyses: [{ hypotheses: [], request: GROUPS }] });
     expect(of(ran(GROUPS, LATER, fewer), plan, added)).toMatchObject({ state: "late", plan: { id: added.id } });
@@ -260,7 +260,23 @@ describe("what has no place beside a plan", () => {
   });
 
   it("is not called exploratory for a kind of analysis that no plan of the app can hold", async () => {
-    expect(says(ran(request("manova", { group: "V2", variables: ["V3", "V4"] }), AFTER), await locked([GROUPS]))).toEqual(["outside"]);
+    expect(says(ran(request("weighted", { group: "V2", variables: ["V3"] }), AFTER), await locked([GROUPS]))).toEqual(["outside"]);
+  });
+
+  it("goes by what a plan could hold when it was locked, not by what a plan can hold today", async () => {
+    const manova = ran(request("manova", { group: "V2", variables: ["V3", "V4"] }), AFTER);
+    const today = await locked([GROUPS]);
+    expect(readPlan(today)!.holds).toEqual(expect.arrayContaining(["compare_groups", "manova", "mixed_design", "nested"]));
+    expect(says(manova, today)).toEqual(["exploratory"]);
+    // A plan of a version before that has no such list.
+    const first = { ...readPlan(today)! };
+    delete first.holds;
+    const text = JSON.stringify(first);
+    const older: PlanRecord = { id: "older", text, fingerprint: await fingerprintOf(text), note: null };
+    expect(says(manova, older)).toEqual(["outside"]);
+    expect(says(ran(LINE, AFTER), older)).toEqual(["exploratory"]);
+    // The one of the two that could hold it decides.
+    expect(says(manova, older, today)).toEqual(["exploratory"]);
   });
 
   it("is said to be unknown where an older version kept the plan as a note", async () => {

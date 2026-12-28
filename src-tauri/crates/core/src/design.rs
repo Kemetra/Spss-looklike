@@ -5,9 +5,9 @@
 
 use crate::data_analysis::{AnalysisKind, DataAnalysisRequest};
 use crate::dataset::{Column, ColumnKind, Dataset};
+use crate::register::{needs, Rows as Takes};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -55,40 +55,13 @@ pub struct DesignSign {
     pub role: Option<String>,
 }
 
-/// How an analysis takes the rows of a file.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Takes {
-    /// Its tests and intervals need rows that have nothing to do with each other.
-    Apart,
-    /// It allows for rows that share the column in `group`.
-    Shared,
-    /// It counts or describes them. With groups it compares them, and then takes them for apart.
-    Counted,
-    /// Its own form says what a row is, such as a month or a case that was judged.
-    Own,
-}
-
-/// What an analysis needs. The page reads the same file.
-#[derive(Debug, Clone, Deserialize)]
-struct Needs {
-    rows: Takes,
-    /// Its intervals can have another level than 95%.
-    level: bool,
-}
-
-static NEEDS: LazyLock<HashMap<AnalysisKind, Needs>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../resources/analyses/needs.json"))
-        .expect("the list of what analyses need")
-});
-
 /// Whether the intervals of its result can have another level than 95%.
 pub(crate) fn has_level(kind: AnalysisKind) -> bool {
-    NEEDS[&kind].level
+    needs(kind).level
 }
 
 fn takes(req: &DataAnalysisRequest, unit: Option<&String>) -> Takes {
-    match NEEDS[&req.analysis].rows {
+    match needs(req.analysis).rows {
         Takes::Shared if unit.is_none() || req.group.as_ref() != unit => Takes::Apart,
         Takes::Counted if req.group.is_some() => Takes::Apart,
         takes => takes,
@@ -394,7 +367,7 @@ pub fn told_of_rows(data: &Dataset, req: &DataAnalysisRequest) -> Vec<(&'static 
 
 /// What the file shows, as long as nobody has said how its rows go together.
 fn guessed(data: &Dataset, req: &DataAnalysisRequest) -> Option<(&'static str, String)> {
-    let apart = match NEEDS[&req.analysis].rows {
+    let apart = match needs(req.analysis).rows {
         // Whoever names a place has said by what the rows go together.
         Takes::Shared => return None,
         _ => takes(req, None) == Takes::Apart,

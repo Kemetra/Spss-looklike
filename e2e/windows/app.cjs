@@ -20,17 +20,32 @@ const dirs = process.env.PATH.split(path.delimiter);
 say(`taken off PATH: ${dirs.filter(ofR).join(", ") || "nothing"}`);
 process.env.PATH = dirs.filter((dir) => !ofR(dir)).join(path.delimiter);
 
+const minute = 60 * 1000;
+/** Runs a program to its end, for so many minutes at most. While it waits nothing else happens here, giveUpAfter included. */
+const within = (minutes, program, args, options) => {
+  const run = spawnSync(program, args, { encoding: "utf8", ...options, timeout: minutes * minute });
+  // Also when it ended well, but something that it had started held on to its output.
+  if (run.error) say(`${path.basename(program)} ${args.join(" ")}: ${run.error.message}`);
+  return run;
+};
+/** The hands mostly give up by themselves before these limits, and say more then. */
 const hands = (...args) => {
-  const run = spawnSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots], { encoding: "utf8" });
-  if (run.stdout.trim()) console.log(run.stdout.trim());
-  need(run.status === 0, `hands ${args.join(" ")}: ${run.stderr}`);
+  const what = args[args.indexOf("-Do") + 1];
+  if (what === "wizard" || what === "file") say(`hands: ${what} ${args[args.indexOf("-Name") + 1]}`);
+  const run = within({ wizard: 10, file: 8, message: 2 }[what] ?? 1, "pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots]);
+  if (run.stdout?.trim()) console.log(run.stdout.trim());
+  need(run.status === 0, `hands ${args.join(" ")}: ${run.error ?? ""} ${run.stderr ?? ""}`);
   return run.stdout;
 };
-const python = (...args) => execFileSync("python", [path.join(__dirname, "make_excel.py"), ...args], { encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } }).trim();
-const instances = () => spawnSync("tasklist", ["/FI", "IMAGENAME eq thesis-studio.exe"], { encoding: "utf8" }).stdout.split("thesis-studio.exe").length - 1;
+const python = (...args) => execFileSync("python", [path.join(__dirname, "make_excel.py"), ...args], { encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" }, timeout: 2 * minute }).trim();
+const instances = () => {
+  const { error, stdout } = within(1, "tasklist", ["/FI", "IMAGENAME eq thesis-studio.exe"]);
+  need(!error, `Windows does not say what runs: ${error}`);
+  return stdout.split("thesis-studio.exe").length - 1;
+};
 const running = () => instances() > 0;
 const closeApp = async () => {
-  spawnSync("taskkill", ["/IM", "thesis-studio.exe"]);
+  within(1, "taskkill", ["/IM", "thesis-studio.exe"]);
   for (let i = 0; i < 40 && running(); i++) await sleep(250);
   need(!running(), "The app did not close when its window was closed");
 };
@@ -38,6 +53,26 @@ const closeApp = async () => {
 let last;
 /** What the window of the app says, for the log of a run that failed. */
 const lastWords = async () => (last ? (await last.locator("body").innerText({ timeout: 5000 })).replace(/\s+/g, " ").slice(0, 3000) : "no window was open yet");
+
+/**
+ * A journey can stand still without a word, and when the time of the job is over GitHub keeps neither its log nor its
+ * pictures. So after these minutes, more than it ever needs, it says where it stands and fails.
+ */
+function giveUpAfter(minutes) {
+  setTimeout(async () => {
+    // First of all, because each of the others can fail or hang too.
+    console.error(`Stuck: not at the end after ${minutes} minutes`);
+    try {
+      console.error(`The app says: ${await lastWords().catch((e) => e.message)}`);
+      console.error(within(0.5, "tasklist", ["/V", "/FI", "USERNAME ne NT AUTHORITY\\SYSTEM"]).stdout);
+      hands("-Do", "shot", "-Name", "stuck");
+    } catch (e) {
+      console.error(e);
+    } finally {
+      process.exit(1);
+    }
+  }, minutes * minute).unref();
+}
 
 async function windowOfApp() {
   for (let i = 0; ; i++) {
@@ -63,4 +98,4 @@ async function startApp() {
   return windowOfApp();
 }
 
-module.exports = { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp };
+module.exports = { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp, within };

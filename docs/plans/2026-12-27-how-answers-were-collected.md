@@ -103,7 +103,8 @@ assistant and the results take their rules from it. A new analysis without an en
 | Analyses whose intervals are always 95% | 2 (a list in Rust, a list in TypeScript) | 1 |
 | Analyses that take rows for independent | 1 list of seven in Rust, and none for the others, the form or the assistant | 1 for all, read by four |
 
-The other rules (kinds of columns, how many columns) still stand in `analysisChoices.ts`, `chooser.ts` and in Rust.
+How many columns an analysis takes, and its forms, came into the same list later
+([both counts](2026-12-28-plan-more-and-say-what-is-missing.md)). Which kinds of columns suit still stands in the pages and in the engine.
 
 ## What was tested
 

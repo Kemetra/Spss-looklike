@@ -8,6 +8,7 @@ use crate::design::{has_level, told_of_rows};
 use crate::error::{CoreError, CoreResult};
 use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
+use crate::register::{takes, Part};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -663,8 +664,6 @@ pub struct Further {
     pub count: Option<u8>,
 }
 
-pub(crate) const MOST_HIDDEN_GROUPS: u8 = 8;
-
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -729,8 +728,6 @@ pub struct MapNode {
     pub x: f64,
     pub y: f64,
 }
-
-const MAX_MAP_NODES: usize = 16;
 
 impl CauseMap {
     fn columns(&self) -> impl Iterator<Item = &String> {
@@ -1061,15 +1058,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         Ok(())
     };
-    let at_least = |n: usize| {
-        if variables.len() < n {
-            return Err(CoreError::data("choose_columns", ""));
-        }
-        Ok(())
-    };
+    let count = |task: &str| takes(req.analysis, Part::Columns, task).check(variables.len());
     match req.analysis {
         AnalysisKind::Descriptives => {
-            at_least(1)?;
+            count("")?;
             let mut numeric = Vec::new();
             let mut categorical = Vec::new();
             for v in &variables {
@@ -1117,10 +1109,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Repeated => {
-            at_least(2)?;
-            if variables.len() > 20 {
-                return Err(CoreError::data("too_many_columns", "20"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1142,10 +1131,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("group", &[&second]);
         }
         AnalysisKind::Correlation | AnalysisKind::Reliability => {
-            at_least(2)?;
-            if variables.len() > 60 {
-                return Err(CoreError::data("too_many_columns", "60"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1167,16 +1153,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Prediction
         | AnalysisKind::Checkup
         | AnalysisKind::Importance => {
-            if req.analysis == AnalysisKind::Importance {
-                at_least(2)?;
-                if variables.len() > MAX_SHARED_FACTORS {
-                    return Err(CoreError::data(
-                        "too_many_columns",
-                        MAX_SHARED_FACTORS.to_string(),
-                    ));
-                }
-            }
-            at_least(1)?;
+            count("")?;
             let outcome = chosen(&req.outcome)?;
             quantity(&outcome)?;
             if variables.contains(&&outcome) {
@@ -1205,7 +1182,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Logistic => {
-            at_least(1)?;
+            count("")?;
             let outcome = chosen(&req.outcome)?;
             let place = known_column(data, &outcome)?;
             if variables.contains(&&outcome) {
@@ -1236,12 +1213,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             let outcome = chosen(&req.outcome)?;
             let group = chosen(&req.group)?;
             quantity(&outcome)?;
-            if req.second.is_none() {
-                at_least(1)?;
+            if req.second.is_none() && variables.is_empty() {
+                return Err(CoreError::data("choose_columns", ""));
             }
-            if variables.len() > 10 {
-                return Err(CoreError::data("too_many_columns", "10"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1265,10 +1240,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::FindFactors => {
-            at_least(3)?;
-            if variables.len() > MAX_ITEMS {
-                return Err(CoreError::data("too_many_columns", MAX_ITEMS.to_string()));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1303,18 +1275,13 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         AnalysisKind::Raters => {
             let rating =
                 (req.rating.as_ref()).ok_or_else(|| CoreError::data("choose_columns", ""))?;
-            let experts = rating.task == RatingTask::Experts;
-            at_least(if experts { 1 } else { 2 })?;
-            let limit = if experts { 300 } else { MAX_JUDGES };
-            if variables.len() > limit {
-                return Err(CoreError::data("too_many_columns", limit.to_string()));
-            }
             let task = match rating.task {
                 RatingTask::Names => "names",
                 RatingTask::Ordered => "ordered",
                 RatingTask::Amounts => "amounts",
                 RatingTask::Experts => "experts",
             };
+            count(task)?;
             push("task", &[&task.to_string()]);
             push("variables", &variables);
             match rating.task {
@@ -1361,13 +1328,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::Outcomes => {
-            at_least(2)?;
-            if variables.len() > MAX_OUTCOMES {
-                return Err(CoreError::data(
-                    "too_many_columns",
-                    MAX_OUTCOMES.to_string(),
-                ));
-            }
+            count("")?;
             let by = chosen(&req.group)?;
             if variables.contains(&&by) {
                 return Err(CoreError::data("same_column_twice", ""));
@@ -1384,10 +1345,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::ItemTable => {
-            at_least(1)?;
-            if variables.len() > 30 {
-                return Err(CoreError::data("too_many_columns", "30"));
-            }
+            count("")?;
             push("axes", &variables);
             let (totals, axes): (Vec<&String>, Vec<&String>) =
                 variables.iter().partition(|v| is_total(data, v));
@@ -1463,10 +1421,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
         }
         AnalysisKind::AnswerSigns => {
-            at_least(MIN_SIGN_ITEMS)?;
-            if variables.len() > 300 {
-                return Err(CoreError::data("too_many_columns", "300"));
-            }
+            count("")?;
             for v in &variables {
                 quantity(v)?;
             }
@@ -1603,10 +1558,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("group", &[group]);
                 push("targets", &values.iter().collect::<Vec<_>>());
             } else {
-                at_least(1)?;
-                if variables.len() > 30 {
-                    return Err(CoreError::data("too_many_columns", "30"));
-                }
+                count("")?;
                 if variables.contains(&&outcome) {
                     return Err(CoreError::data("same_column_twice", ""));
                 }
@@ -1628,7 +1580,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("categorical", &categorical);
                 push("targets", &targets);
             }
-            if targets.is_empty() || targets.len() > MAX_THEORY_PARTS {
+            if !takes(req.analysis, Part::Claims, "").hold(targets.len()) {
                 return Err(CoreError::data("choose_columns", ""));
             }
             for (i, theory) in theories.iter().enumerate() {
@@ -1680,12 +1632,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
         AnalysisKind::Readers => {
             let others: Vec<&String> = req.further.others.iter().collect();
-            at_least(1)?;
+            count("")?;
             if variables.len() != others.len() {
                 return Err(CoreError::data("choose_columns", ""));
-            }
-            if variables.len() > MOST_PAIRS {
-                return Err(CoreError::data("too_many_columns", MOST_PAIRS.to_string()));
             }
             let mut seen: Vec<&String> = Vec::new();
             for v in variables.iter().chain(&others) {
@@ -1714,10 +1663,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Profiles => {
             let further = &req.further;
             let growth = req.analysis == AnalysisKind::Growth;
-            let columns = further.others.len() + variables.len();
-            if columns > 30 {
-                return Err(CoreError::data("too_many_columns", "30"));
-            }
+            count("")?;
+            let both = further.others.len() + variables.len();
+            takes(req.analysis, Part::Together, "").check(both)?;
             let mut seen: Vec<&String> = Vec::new();
             for v in req.columns() {
                 known_column(data, v)?;
@@ -1726,20 +1674,14 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 }
                 seen.push(v);
             }
-            match req.analysis {
-                AnalysisKind::Growth => {
-                    at_least(3)?;
-                    let rising = further.times.windows(2).all(|t| t[0] < t[1]);
-                    if further.times.len() != variables.len()
-                        || !rising
-                        || !further.times.iter().all(|t| t.is_finite())
-                    {
-                        return Err(CoreError::data("wrong_times", ""));
-                    }
+            if growth {
+                let rising = further.times.windows(2).all(|t| t[0] < t[1]);
+                if further.times.len() != variables.len()
+                    || !rising
+                    || !further.times.iter().all(|t| t.is_finite())
+                {
+                    return Err(CoreError::data("wrong_times", ""));
                 }
-                AnalysisKind::Profiles => at_least(2)?,
-                AnalysisKind::MissingAnswers => at_least(1)?,
-                _ => {}
             }
             if growth || req.analysis == AnalysisKind::Profiles {
                 for v in &variables {
@@ -1768,7 +1710,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 .count
                 .filter(|_| req.analysis == AnalysisKind::Profiles)
             {
-                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                if !takes(req.analysis, Part::Kinds, "").hold(count.into()) {
                     return Err(CoreError::data("choose_columns", ""));
                 }
                 push("count", &[&count.to_string()]);
@@ -1824,16 +1766,8 @@ fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
     }
 }
 
-/// Every set of factors is estimated, and each factor doubles the sets.
-const MAX_SHARED_FACTORS: usize = 10;
-const MAX_JUDGES: usize = 30;
-const MAX_OUTCOMES: usize = 60;
 /// More different answers than this are not categories to agree on.
 const MAX_ANSWERS: usize = 50;
-/// Fewer items than this show no pattern of answering.
-const MIN_SIGN_ITEMS: usize = 8;
-/// The most groups or factors that the two theories may speak about.
-const MAX_THEORY_PARTS: usize = 10;
 
 /// The answers in a column that count in this analysis: the code that R sees and the text.
 pub(crate) fn answers_of(
@@ -1858,8 +1792,6 @@ pub(crate) fn answers_of(
         .collect())
 }
 
-/// The most pairs of columns in one comparison of two readers.
-const MOST_PAIRS: usize = 60;
 /// More different answers than this are not categories that two people can agree on.
 const MOST_AGREED_ANSWERS: usize = 20;
 
@@ -2000,11 +1932,6 @@ fn chosen_question(req: &DataAnalysisRequest) -> CoreResult<&Question> {
         .ok_or_else(|| CoreError::data("incomplete_question", ""))
 }
 
-/// Every indirect route is one more bootstrap interval, and mediators in sequence double the
-/// routes each time.
-const MAX_MEDIATORS: usize = 10;
-const MAX_SERIAL_MEDIATORS: usize = 4;
-
 /// The model of a request, if it has the parts that its analysis needs and no others.
 fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     let incomplete = || CoreError::data("choose_columns", "");
@@ -2033,26 +1960,20 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     if wrong {
         return Err(CoreError::InvalidArgument("Invalid moderator".into()));
     }
-    let limit = if model.serial {
-        MAX_SERIAL_MEDIATORS
-    } else {
-        MAX_MEDIATORS
+    // Every indirect route is one more bootstrap interval, and mediators in sequence double the routes
+    // each time. The least of a sequence needs no check: one mediator makes the same model either way.
+    let part = match model.serial && model.mediators.len() > 1 {
+        true => Part::Chain,
+        false => Part::Mediators,
     };
-    if model.mediators.len() > limit {
-        return Err(CoreError::data("too_many_columns", limit.to_string()));
-    }
-    if req.variables.len() > 30 {
-        return Err(CoreError::data("too_many_columns", "30"));
-    }
+    takes(req.analysis, part, "").check(model.mediators.len())?;
+    takes(req.analysis, Part::Columns, "").check(req.variables.len())?;
     Ok(model)
 }
 
-const MAX_CONSTRUCTS: usize = 15;
 const MAX_ITEMS: usize = 100;
 /// The work for a covariance model grows much faster with its items.
 const MAX_SEM_ITEMS: usize = 60;
-/// More arrows that change than this cannot be read, nor told apart in most samples.
-const MAX_MODERATIONS: usize = 8;
 
 /// An axis made of axes has at least two of them and no items. Each of them has items, belongs to one axis
 /// only, and leaves its arrows to that axis.
@@ -2096,7 +2017,7 @@ fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()>
         from == by || !s.paths.contains(&[from, to]) || !s.paths.contains(&[by, to]) || again(i, *m)
     };
     if req.analysis != AnalysisKind::Pls
-        || s.moderations.len() > MAX_MODERATIONS
+        || !takes(req.analysis, Part::Moderations, "").hold(s.moderations.len())
         || s.moderations.iter().enumerate().any(wrong)
     {
         return Err(CoreError::InvalidArgument("Invalid moderation".into()));
@@ -2119,8 +2040,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     {
         return Err(incomplete());
     }
-    if count < if sem { 1 } else { 2 }
-        || (s.paths.is_empty() && !sem && !bias)
+    if (s.paths.is_empty() && !sem && !bias)
         || s.constructs
             .iter()
             .any(|c| (c.items.is_empty() && c.parts.is_empty()) || c.name.trim().is_empty())
@@ -2129,13 +2049,10 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     }
     right_parts(req, s)?;
     let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
-    for (found, limit) in [
-        (count, MAX_CONSTRUCTS),
-        (items.len(), if sem { MAX_SEM_ITEMS } else { MAX_ITEMS }),
-    ] {
-        if found > limit {
-            return Err(CoreError::data("too_many_columns", limit.to_string()));
-        }
+    takes(req.analysis, Part::Axes, "").check(count)?;
+    let limit = if sem { MAX_SEM_ITEMS } else { MAX_ITEMS };
+    if items.len() > limit {
+        return Err(CoreError::data("too_many_columns", limit.to_string()));
     }
     let grouped = req.group.as_ref().is_some_and(|g| items.contains(&g));
     if grouped || (1..items.len()).any(|i| items[..i].contains(&items[i])) {
@@ -2186,12 +2103,7 @@ fn chosen_map(req: &DataAnalysisRequest) -> CoreResult<&CauseMap> {
         .map
         .as_ref()
         .ok_or_else(|| CoreError::data("choose_columns", ""))?;
-    if map.nodes.len() > MAX_MAP_NODES {
-        return Err(CoreError::data(
-            "too_many_columns",
-            MAX_MAP_NODES.to_string(),
-        ));
-    }
+    takes(req.analysis, Part::Places, "").check(map.nodes.len())?;
     let columns: Vec<_> = map.columns().collect();
     let twice = (1..columns.len()).any(|i| columns[..i].contains(&columns[i]));
     if twice || map.focal == map.outcome {

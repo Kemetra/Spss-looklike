@@ -45,6 +45,7 @@ pub mod published;
 pub mod r_code;
 pub mod r_commands;
 pub mod r_jobs;
+mod register;
 mod reply;
 pub mod report;
 pub mod responses;

@@ -21,8 +21,16 @@ export interface AiAnalysis {
   needsOutcome: boolean;
   needsGroup: boolean;
   minVariables: number;
+  /** The most that the calculation takes; nothing when it takes them all. */
+  maxVariables?: number;
   /** What the fields mean, where their names do not say it. */
   fields?: string;
+}
+
+/** An analysis that the app has and no step can name. The person opens it. */
+export interface AiOther {
+  id: string;
+  name: string;
 }
 
 export interface AiResultText {
@@ -33,10 +41,10 @@ export interface AiResultText {
 
 type Language = "ar" | "en";
 export type AiTask =
-  | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
-  | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
-  | { task: "change"; language: Language; request: string; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
-  | { task: "comments"; language: Language; comments: { text: string; marked?: string }[]; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
+  | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[]; by_hand: AiOther[] }
+  | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[]; by_hand: AiOther[] }
+  | { task: "change"; language: Language; request: string; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[]; by_hand: AiOther[] }
+  | { task: "comments"; language: Language; comments: { text: string; marked?: string }[]; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[]; by_hand: AiOther[] }
   | { task: "explain" | "draft"; language: Language; result: AiResultText }
   | { task: "answer"; language: Language; question: string; hypotheses: AiDecided[]; changes: string[]; results: AiResultText[]; columns: string[]; analyses: string[] }
   | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
@@ -149,7 +157,7 @@ export interface AiChanges {
 export type AiChangeReply = AiChanges & { type: "change" };
 
 export type AiReply =
-  | { type: "plan"; steps: AiStep[]; dropped: number; note: string }
+  | { type: "plan"; steps: AiStep[]; dropped: number; note: string; by_hand: string[] }
   | { type: "map"; hypotheses: AiHypothesis[]; axes: AiAxis[]; steps: AiStep[]; dropped: number; lost: number; note: string }
   | AiChangeReply
   /** `number`: the place of the comment in the list that was sent, from 1. One that was passed over is not there. */

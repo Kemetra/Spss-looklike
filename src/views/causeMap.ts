@@ -5,6 +5,7 @@
  * and construction of adjustment sets", JMLR 18, for one factor and one result. The smallest sets are
  * the minimal separators of an undirected graph, listed as in Shen and Liang (1997).
  */
+import { takes } from "./register";
 
 export interface MapArrow {
   from: string;
@@ -18,7 +19,7 @@ export interface CauseGraph {
 }
 
 /** A map this size is still readable, and its answer still instant. */
-export const MAX_MAP_NODES = 16;
+export const MAX_MAP_NODES = takes("cause_map", "places").most;
 const MAX_SETS = 200;
 
 type Links = Map<string, Set<string>>;

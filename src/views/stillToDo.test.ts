@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
-import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
-import { LEAST, stillToDo } from "./stillToDo";
+import { takes } from "./register";
+import { COUNTED, stillToDo } from "./stillToDo";
 
 const column = (key: string, answers = 0): DataColumn => ({
   key, name: key, description: null, kind: answers ? "text" : "numeric", valid: 60, missing: 0, distinct: answers || 40, strayText: [], categorical: answers > 0, labelled: false, suspectCodes: [], origin: null,
@@ -21,7 +22,8 @@ const read = (choices: Partial<Choices>) => {
 };
 
 describe("what the form still waits for", () => {
-  it.each(Object.entries(LEAST) as [AnalysisKind, number][])("counts the columns of %s as the form does", (kind, least) => {
+  it.each(COUNTED)("counts the columns of %s as the form does", (kind) => {
+    const { least } = takes(kind, "columns");
     const outcome = kind === "logistic" ? "V1" : ["regression", "importance", "missing_answers"].includes(kind) ? "V6" : "";
     const group = kind === "outcomes" ? "V2" : "";
     const from = kind === "item_table" ? ["S1", "S2"] : scores;

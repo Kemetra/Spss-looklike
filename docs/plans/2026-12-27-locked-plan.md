@@ -27,7 +27,7 @@ The draft of an assistant gets `draftBy`: the service, the model and the time.
 | Planned after other tests | The plan was approved when tests of the same answers were in the list already, or this one was |
 | Not as planned | The plan has this analysis, and something differs. Each difference is named: a setting with both values, a column, the preparation, people left out, one group alone, other answers |
 | Exploratory | No plan of the thesis that was approved in the app has it. **It still runs, and nothing asks twice** |
-| Not in the plan | The same, for a kind of analysis that a plan of the app cannot hold (such as PLS-SEM or MANOVA). The app cannot know whether the research plan has it, so it does not judge |
+| Not in the plan | The same, for a kind of analysis that this plan could not hold (such as PLS-SEM). The app cannot know whether the research plan has it, so it does not judge. A plan says which kinds it could hold; one from before that is read with [the 15 kinds of that time](2026-12-28-plan-more-and-say-what-is-missing.md) |
 | Before the plan | It ran before the plan of the hypotheses was approved |
 | Plan without a known time | The thesis comes from an older version, which kept the plan only as a note |
 

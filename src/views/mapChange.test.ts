@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { mapChangeText } from "../i18n/mapChange";
 import { DEFAULT_LOOK } from "../look";
 import type { AiChangeReply } from "../types/ai";
 import type { DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
@@ -42,6 +43,16 @@ const made = (id: string, choices: Partial<Choices>, request: string[]): Analysi
   }) as unknown as AnalysisItem;
 const saved = [made("a", {}, ["S1", "V1"]), made("b", {}, ["S2", "V1"]), made("c", {}, ["S3", "V1"]), made("alone", {}, ["S1", "V1"])];
 const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: ["a", "b", "c"].map((id) => ({ id: `h${id}`, text: `توجد علاقة ${id}`, kind: "research", results: [newLink(id)], comment: "" })) };
+
+describe("a hypothesis that the page writes for a test", () => {
+  it("names every part of the test, in both languages", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const { sentence } = mapChangeText[locale];
+      for (const kind of ["manova", "mixed_design", "nested"] as const) for (const part of ["GROUP", "ONE", "TWO"]) expect(sentence(kind, "OUT", "GROUP", ["ONE", "TWO"]), kind).toContain(part);
+      expect(sentence("nested", "OUT", "GROUP", ["ONE"])).toContain("OUT");
+    }
+  });
+});
 
 describe("a request that was read", () => {
   it("finds the answers that are meant, and leaves two that could be to the person", () => {

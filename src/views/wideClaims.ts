@@ -373,7 +373,7 @@ const LOT_NAMED = any(
   "(?:هذه|الحاليه|اجري|صمم|استخدم|تم|اعتمد|تعد)\\p{L}*[^.؛،]{0,40}(?:تجربه|دراسه) (?:ال)?(?:عشوائيه|معشاه)",
 );
 /** People, or the groups they make. */
-const PEOPLE = any(`\\b(?:${PERSON}|participants?|respondents?|subjects|volunteers?|samples?|groups?|class(?:es)?|sections?|schools?|half|they|them|everyone|each)\\b`, `(?<!\\p{L})[وفبل]?(?:ال|ل)?(?:${PERSON_AR}|مدرسه|مدارس|عين[هت]|مشارك\\p{L}*|مبحوث\\p{L}*|مجموع\\p{L}*|شعب\\p{L}*|فصل\\p{L}*|فصول|صفوف|صفين)(?!\\p{L})`);
+const PEOPLE = any(`\\b(?:${PERSON}|participants?|respondents?|subjects|volunteers?|samples?|groups?|class(?:es)?|sections?|schools?|half|they|them|everyone|each)\\b`, `(?<!\\p{L})[وفبل]?(?:ال|ل)?(?:(?:${PERSON_AR})ا?|مدرسه|مدارس|عين[هت]|مشارك\\p{L}*|مبحوث\\p{L}*|مجموع\\p{L}*|شعب\\p{L}*|فصل\\p{L}*|فصول|صفوف|صفين)(?!\\p{L})`);
 const GROUPS = any("\\b(?:groups?|conditions?|classes|(?:a|one|either) class|methods?|training|teaching|treatments?|control|arms?|courses?)\\b", "مجموعتين|مجموعتان|مجموعتي|مجموعات|مجموعه تجريبي|مجموعه ضابط|شعبتين|شعبتان|شعب|فصلين|صفين|تجريبي|ضابطه|احداهما|(?:طريقت|برنامج|معالجت|حالت|ظرف)ين?(?!\\p{L})");
 /** What can be handed out or split by chance and is nobody: papers, numbers, a half of the answers for a second analysis. */
 const PAPERS = "questionnaires?|surveys?|instruments?|tools?|forms?|items?|questions?|tasks?|texts?|versions?|residuals?|errors?|values?|answers?|data|points?|scores?|folds?";

@@ -3,6 +3,7 @@ import { resultForAi } from "../ai";
 import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
 import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { findingsFor, findingsOf } from "./findings";
 
 const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
@@ -68,6 +69,36 @@ describe("the sentences", () => {
     expect(text).toContain("“score” is lower by 2.000 for “girl”");
     expect(text).toContain("no sufficient evidence of a relationship for: “hours”");
     expect(text).toContain("Ignoring the places would change the conclusion about: “hours”.");
+  });
+
+  it("answer a hypothesis about a factor with the factor, and one about the places with the places", () => {
+    const result = {
+      analysis: "nested", method: "pearson", outcome: "score", group: "class", notes: [], preparation: { codings: [], reversed: [], scores: [] },
+      tables: [
+        table("place_share", ["icc", "chi2", "p"], [["icc", [], [0.3, 20, 0.001]]]),
+        table("nested_coefficients", ["b", "se", "t", "df", "p"], [["constant", [], [1, 1, 1, 20, 0.5]], ["V2", ["hours"], [0.4, 0.3, 1.33, 40, 0.2]]]),
+      ],
+    } as unknown as DataAnalysisResult;
+    const keys = (text: string) => findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
+    expect(keys("There is a relationship between hours and score")).toEqual(["factor:V2"]);
+    expect(keys("The score differs by class")).toEqual(["places"]);
+    // Words that name no column: the places, whatever their column is called, where the words speak of them.
+    for (const said of ["The places differ in achievement", "Achievement differs between schools", "توجد فروق في التحصيل بين المدارس", "تختلف المدارس في التحصيل", "The school has an effect on achievement", "Achievement depends on the school", "Lower secondary schools reach less", "توجد فروق في التحصيل تعزى لمتغير المدرسة"]) expect(keys(said), said).toEqual(["places"]);
+    // A difference between other groups is not one between places. The result knows a group by its answer ("girl") and not by its column.
+    for (const said of ["توجد فروق ذات دلالة إحصائية في التحصيل تعزى لمتغير الجنس", "توجد فروق في التحصيل بين الذكور والإناث", "توجد فروق بين طلاب المدارس تعزى لمتغير الجنس", "There are differences in achievement by sex", "Achievement differs between men and women", "School pupils differ in achievement by sex", "Work affects results in schools", "Work matters"])
+      expect(keys(said), said).toEqual(["factor:V2"]);
+  });
+
+  it("answer the same where the column has the plain name of the place", () => {
+    const keys = (group: string, factor: string, text: string) => {
+      const tables = [table("place_share", ["icc", "chi2", "p"], [["icc", [], [0.3, 20, 0.001]]]), table("nested_coefficients", ["b", "se", "t", "df", "p"], [["constant", [], [1, 1, 1, 20, 0.5]], ["V5=2", [factor], [0.4, 0.3, 1.33, 40, 0.2]]])];
+      const result = { analysis: "nested", method: "pearson", outcome: "total mark", group, notes: [], preparation: { codings: [], reversed: [], scores: [] }, tables } as unknown as DataAnalysisResult;
+      return findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
+    };
+    for (const said of ["Achievement differs between schools", "Schools differ in achievement", "There are differences in achievement by school", "Achievement depends on the school", "The school has an effect on achievement"]) expect(keys("School", "girl", said), said).toEqual(["places"]);
+    for (const said of ["There are differences in achievement by sex", "There are differences by sex across all schools", "Achievement differs by place of residence", "Boys and girls differ in achievement in all schools"]) expect(keys("School", "girl", said), said).toEqual(["factor:V5=2"]);
+    for (const said of ["توجد فروق في التحصيل تعزى لمتغير المدرسة", "يختلف التحصيل باختلاف المدرسة", "تؤثر المدرسة في التحصيل", "توجد فروق في التحصيل بين المدارس"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["places"]);
+    for (const said of ["توجد فروق في التحصيل تعزى لمتغير مكان السكن", "توجد فروق في التحصيل تعزى لمتغير الفصل الدراسي", "توجد فروق بين الذكور والإناث في جميع المدارس", "توجد فروق تعزى لمتغير الجنس بالمدارس الثانوية", "توجد فروق في الالتزام تعزى للجنس لدى أساتذة الجامعات"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["factor:V5=2"]);
   });
 
   it("keep the two sides of a factor apart", () => {

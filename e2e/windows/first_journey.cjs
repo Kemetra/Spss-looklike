@@ -4,11 +4,11 @@
 // computer that make trouble, a damaged R, and removing the app. Runs only on a throw-away GitHub Windows machine.
 //
 // node first_journey.cjs SETUP.exe SHOTS
-const { spawnSync, spawn, execFileSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp, within } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -57,7 +57,7 @@ async function installR() {
   // bare_computer.ps1 closed the way to the site of R.
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
-  spawnSync("ipconfig", ["/flushdns"]);
+  within(1, "ipconfig", ["/flushdns"]);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
   const { answer, content: text } = await download((page) => page.text(), address);
   const next = /url=([^"'\s>]+\.exe)/i.exec(text);
@@ -93,7 +93,7 @@ async function holdOpen(file) {
 /** Takes the right to write in a folder away from everybody. Returns how to give it back. */
 function lock(folder) {
   const icacls = (...args) => {
-    const run = spawnSync("icacls", [folder, ...args], { encoding: "utf8" });
+    const run = within(1, "icacls", [folder, ...args]);
     need(run.status === 0, `icacls ${args.join(" ")}: ${run.stdout} ${run.stderr}`);
   };
   // Everybody, whatever the language of Windows: new files and new folders.
@@ -107,6 +107,7 @@ function lock(folder) {
   throw new Error("The folder can still be written, so the step would prove nothing");
 }
 
+giveUpAfter(31);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });
@@ -376,7 +377,7 @@ function lock(folder) {
   await page.getByText(/برنامج R [\d.]+ جاهز، ويمكنك/).waitFor({ timeout: 120000 });
   const other = await snapshot();
   if (!other.rAvailable || other.rscriptPath.startsWith(installed)) {
-    const damaged = spawnSync(r.rscriptPath, ["--vanilla", "-e", "cat(R.home())"], { encoding: "utf8", timeout: 30000 });
+    const damaged = within(0.5, r.rscriptPath, ["--vanilla", "-e", "cat(R.home())"]);
     throw new Error(`The app uses ${other.rscriptPath}, which ${other.rAvailable ? "starts" : "does not start"}. The damaged R ends with ${damaged.status}: ${damaged.stdout} ${damaged.stderr}`);
   }
   say(`the app found the R of the person by itself: ${other.rscriptPath}`);
@@ -385,13 +386,17 @@ function lock(folder) {
   await closeApp();
 
   // 12. If WebView2 disappears later, the app says so.
-  console.log(execFileSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")], { encoding: "utf8" }));
+  say("removing WebView2");
+  const removed = within(5, "pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")]);
+  need(removed.status === 0, `WebView2 was not removed: ${removed.stdout} ${removed.stderr}`);
+  console.log(removed.stdout);
   spawn(app, { detached: true, stdio: "ignore" }).unref();
   need(hands("-Do", "message", "-Name", "13-without-webview2").includes("WebView2"), "The message does not name WebView2");
   for (let i = 0; i < 20 && running(); i++) await sleep(250);
 
   // 13. Removing the app leaves the person's files alone, and takes its R along.
-  spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
+  say("removing the app");
+  within(3, path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 60 && fs.existsSync(app); i++) await sleep(500);
   need(!fs.existsSync(app), "The app was not removed");
   for (let i = 0; i < 60 && fs.existsSync(path.join(installed, "r-runtime")); i++) await sleep(1000);

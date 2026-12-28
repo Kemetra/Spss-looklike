@@ -6,6 +6,7 @@ import { codebookOf } from "./codebook";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
+import { takes, tasksOf } from "./register";
 import { NEEDS } from "./studyDesign";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
@@ -18,21 +19,17 @@ export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.in
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" =>
   kind === "mediation" || kind === "moderation" || kind === "agreement" || kind === "turning";
 const isStructural = (kind: AnalysisKind) => kind === "pls" || kind === "sem" || kind === "fairness" || kind === "method_bias";
-/** Mirrors the limits in `data_analysis.rs`. */
-export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
-export const MAX_CONSTRUCTS = 15;
+export const MAX_MEDIATORS = { parallel: takes("mediation", "mediators").most, serial: takes("mediation", "chain").most };
+export const MAX_CONSTRUCTS = takes("pls", "axes").most;
 /** Arrows of one model that change with an axis. */
-export const MAX_MODERATIONS = 8;
-export const MAX_SHARES = 10;
-export const MIN_SIGN_ITEMS = 8;
-export const MIN_FACTOR_ITEMS = 3;
+export const MAX_MODERATIONS = takes("pls", "moderations").most;
+export const MAX_SHARES = takes("importance", "columns").most;
+export const MIN_SIGN_ITEMS = takes("answer_signs", "columns").least;
 /** The most groups of one column where two columns are read together. */
 const MAX_CELL_GROUPS = 10;
 /** Fewer different values than this cannot show a turning point. */
 const MIN_TURN_VALUES = 5;
-export const MAX_HIDDEN_GROUPS = 8;
-const MAX_FURTHER_COLUMNS = 30;
-const MAX_PAIRS = 60;
+export const MAX_HIDDEN_GROUPS = takes("profiles", "kinds").most;
 export const MAX_COMPARED = 6;
 export type Role = "amount" | "code";
 
@@ -165,7 +162,7 @@ export interface Choices extends TheoryChoices {
   cut: string;
   least: string;
 }
-export const RATING_TASKS: RatingTask[] = ["names", "ordered", "amounts", "experts"];
+export const RATING_TASKS = tasksOf("raters") as RatingTask[];
 
 export const NO_CHOICES: Choices = {
   kind: "descriptives",
@@ -246,8 +243,8 @@ export const groupOptions = (columns: DataColumn[], outcome: string) =>
   columns.filter((c) => c.key !== outcome && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
 
 /** Columns that can say where each person belongs: a class, a school, a company. Several people must share an answer. */
-const placeOptions = (columns: DataColumn[], outcome: string) =>
-  columns.filter((c) => c.key !== outcome && c.distinct >= 2 && c.distinct <= c.valid / 1.5 && (c.origin === null || c.origin.type === "coded"));
+export const placeOptions = (columns: DataColumn[], outcome: string) =>
+  columns.filter((c) => c.key !== outcome && c.distinct >= 2 && c.distinct <= c.valid / 1.5 && (!c.origin || c.origin.type === "coded"));
 
 /** Columns that hold a judgement about each case: a category, not an amount. */
 const judgedColumns = (columns: DataColumn[]) => columns.filter((c) => c.valid > 0 && c.categorical && c.distinct <= 20);
@@ -269,7 +266,7 @@ function readFurther(columns: DataColumn[], choices: Choices, outcome: string, v
     const partners = variables.map((k) => partnerOf(choices.partners, k, options));
     return {
       options, others: partners.filter(Boolean), partners, times: [], timesWrong: false, split: false, count: null,
-      tooMany: variables.length > MAX_PAIRS,
+      tooMany: variables.length > takes(kind, "columns").most,
       unpaired: partners.includes(""),
       samePartner: new Set(partners.filter(Boolean)).size < partners.filter(Boolean).length,
     };
@@ -282,7 +279,7 @@ function readFurther(columns: DataColumn[], choices: Choices, outcome: string, v
   return {
     options, others, times, partners: [], unpaired: false, samePartner: false,
     timesWrong: times.some((t, i) => !Number.isFinite(t) || (i > 0 && t <= times[i - 1])),
-    tooMany: variables.length + others.length > MAX_FURTHER_COLUMNS,
+    tooMany: variables.length + others.length > takes(kind, kind === "nested" ? "columns" : "together").most,
     /** Only an amount or a category that differs inside places can be looked at in both ways. */
     split: kind === "nested" && variables.length > 0 && choices.split,
     count: kind === "profiles" ? choices.count : null,
@@ -381,7 +378,7 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   const free = fair ? released.filter((k) => taken.has(k)) : [];
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
-  const enough = bias ? usable.length > 1 && taken.size > 2 : fair ? usable.length > 0 && fewEqual.length === 0 && group !== "" : sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
+  const enough = usable.length >= takes(kind, "axes").least && (bias ? taken.size > 2 : fair ? fewEqual.length === 0 && group !== "" : sem || alone.length === 0);
   return { sem, fair, bias, layered, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
 }
 
@@ -620,6 +617,8 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const said = both.every(saysSomething);
   const same = theoretical && said && sameTheory(both[0], both[1]);
   const theories = theoretical ? { targets, both, same } : null;
+  /** How many columns the list of this analysis needs. */
+  const { least, most } = takes(kind, "columns", judging ? choices.rating : "");
   const theoriesReady = !theoretical || (said && !same && targets.length <= MAX_PARTS);
   const enough = matters === "wrong"
     ? false
@@ -638,13 +637,13 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
             : association
               ? Boolean(outcome && group) && (!maybeTwice || choices.askedTwice !== null)
               : judging
-                ? variables.length >= (experts ? 1 : 2) && (!experts || accepted.length > 0)
+                ? variables.length >= least && (!experts || accepted.length > 0)
               : repeating
-                ? variables.length >= 2 && group !== ""
+                ? variables.length >= least && group !== ""
               : further
-                ? !further.tooMany && !further.timesWrong && !further.unpaired && !further.samePartner && (!single || Boolean(outcome)) && (nested ? Boolean(group) : variables.length >= { growth: 3, missing_answers: 1, profiles: 2, readers: 1 }[kind as "growth"])
-              : factorCount !== "wrong" && variables.length >= (signs ? MIN_SIGN_ITEMS : finding ? MIN_FACTOR_ITEMS : kind === "correlation" || kind === "reliability" || kind === "repeated" || kind === "importance" ? 2 : 1) &&
-                (kind !== "importance" || variables.length <= MAX_SHARES) && (!asRegression || Boolean(outcome));
+                ? !further.tooMany && !further.timesWrong && !further.unpaired && !further.samePartner && (!single || Boolean(outcome)) && (!nested || Boolean(group)) && variables.length >= least
+              : factorCount !== "wrong" && variables.length >= least &&
+                (kind !== "importance" || variables.length <= most) && (!asRegression || Boolean(outcome));
 
   /** Only a relationship, or the difference between two, has a direction that a test to one side can look to. */
   const hasSides = kind === "pls" || kind === "correlation" || (kind === "compare_groups" && answersOf(group).length === 2) || (kind === "repeated" && variables.length === 2);
