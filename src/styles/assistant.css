@@ -1,3 +1,11 @@
+/* A plan, and the exact text of what is sent, can be longer than the window, and their buttons stand below them. The page scrolls as a whole then. */
+.main-content:is(:has(> .an-page > .as-plan ~ .cat), :has(> .an-page > .as-ask [aria-expanded="true"])) {
+  overflow-y: auto;
+}
+.main-content > .an-page:is(:has(> .as-plan ~ .cat), :has(> .as-ask [aria-expanded="true"])) {
+  height: auto;
+  min-height: 100%;
+}
 .as-steps {
   list-style: none;
   margin: 0;

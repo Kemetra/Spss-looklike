@@ -44,6 +44,8 @@ export interface PlanRecord {
   fingerprint: string;
   /** The note in Output that says the same for people. */
   note: string | null;
+  /** What is needed to go on with it, until it has come to its end: `restOf` in planRest.ts. */
+  rest?: unknown;
 }
 
 export async function fingerprintOf(text: string): Promise<string> {
@@ -51,9 +53,9 @@ export async function fingerprintOf(text: string): Promise<string> {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function lock(plan: Omit<LockedPlan, "format" | "v">, note: string | null = null): Promise<PlanRecord> {
+export async function lock(plan: Omit<LockedPlan, "format" | "v">, note: string | null = null, id: string = crypto.randomUUID()): Promise<PlanRecord> {
   const text = JSON.stringify({ format: "thesis-studio-plan", v: 1, ...plan } satisfies LockedPlan, inOrder, 1);
-  return { id: crypto.randomUUID(), text, fingerprint: await fingerprintOf(text), note };
+  return { id, text, fingerprint: await fingerprintOf(text), note };
 }
 
 const FROM: unknown[] = ["request", "hypotheses", "claude", "map", "change"] satisfies LockedPlan["from"][];
