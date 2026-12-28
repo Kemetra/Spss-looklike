@@ -3,6 +3,7 @@ import { DEFAULT_LOOK } from "../look";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { planLine } from "./chapterPlan";
 import { buildChapter } from "./chapterReport";
+import { resultOf, sourceOf } from "./joinedFit";
 import type { AnalysisItem } from "./outputs";
 import { standingOf, type PlanRecord } from "./planRecord";
 import { AFTER, BEFORE, changed, GROUPS, LATER, LINE, locked, once, ran, real, request, work } from "./testData/plans";
@@ -32,6 +33,26 @@ describe("the plan in the results chapter", () => {
     for (const text of [...en, ar]) expect(text).not.toMatch(TO_THE_PERSON);
     // The fingerprint is for the supervisor, in the pack of evidence.
     expect([...en, ar].join()).not.toContain(plan.fingerprint);
+  });
+
+  it("is told for each result behind one table of several, which is no analysis of its own", async () => {
+    const plan = await locked([GROUPS]);
+    const [planned, not] = [real(ran(GROUPS, AFTER)), { ...real(ran(RELATED, AFTER)), title: "Ease" }];
+    const table = { ...planned, id: "table", made: null, result: resultOf({ sources: [planned, not].map(sourceOf), picked: { layout: "lines", table: "", columns: [], rows: [] }, digits: null, title: "", note: "" }) } as AnalysisItem;
+    const all = [planned, not, table];
+    const lines = (["en", "ar"] as const).map((locale) => said(all, [plan], locale, chapterOf([table])).filter((t) => /exploratory|استكشافية/.test(t)));
+    // The plan of the results behind it is named, and what stands beside a result already is not said again for the table.
+    expect(said(all, [plan], "en", chapterOf([table])).join()).toContain("The analyses were fixed in a plan on 27 December 2026");
+    // The table keeps the numbers of its day, so an entry that changed since cannot lend it a plan.
+    const since = { ...table, result: { ...table.result, joined: { ...table.result.joined!, changed: [planned.id] } } } as AnalysisItem;
+    expect(said([planned, not, since], [plan], "en", chapterOf([since])).join()).not.toContain("The analyses were fixed");
+    const second = { ...table, id: "second" } as AnalysisItem;
+    for (const shown of [[not, table], [table, not], [table, second]]) {
+      const chapter = chapterOf(shown);
+      const together = { ...chapter, hypotheses: [{ ...chapter.hypotheses[0], results: chapter.hypotheses.flatMap((h) => h.results) }] };
+      expect(said([...all, second], [plan], "en", together).filter((t) => t.includes("exploratory"))).toHaveLength(1);
+    }
+    expect(lines).toEqual([["Ease: This analysis was not in the plan of 27 December 2026, so its result is exploratory."], ["Ease: لم يكن هذا التحليل في الخطة المعتمدة بتاريخ 27 ديسمبر 2026، لذلك تُعد نتيجته استكشافية."]]);
   });
 
   it("does not promise a look before the results where there was one", async () => {

@@ -141,6 +141,11 @@ describe("a template that is opened", () => {
     expect(readTemplate({ ...file, columns: "x" })).toBeNull();
     const newer = opened({ ...file, steps: [...file.steps, { ...file.steps[0], choices: { kind: "of_tomorrow" } }] });
     expect([newer.steps.length, newer.unread]).toEqual([6, 1]);
+    // A step that lost a part would stop the page where its columns are looked for.
+    for (const damage of [{ categories: undefined }, { missingCodes: undefined }, { theories: undefined }, { variables: [5] }, { categories: [5] }, { outcome: 5 }, { only: { text: "x" } }]) {
+      const damaged = opened({ ...file, steps: [...file.steps, { ...file.steps[0], request: { ...file.steps[0].request, ...damage } }] });
+      expect([damage, damaged.steps.length, damaged.unread]).toEqual([damage, 6, 1]);
+    }
   });
 
   const other = (patch: Record<string, [string, Partial<DataColumn>] | null>) => FIELDS.slice(1, 8).flatMap(([name, p]) => (patch[name] === null ? [] : [patch[name] ?? ([name, p] as [string, Partial<DataColumn>])]));

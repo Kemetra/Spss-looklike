@@ -130,6 +130,20 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect([touchedBy([model()], () => less).length, touchedBy([model("Belief")], () => less).length]).toEqual([1, 0]);
   });
 
+  it("gives a model the answers that its axis allows today, unless the model had others", () => {
+    const wide = { ...TRUST, max: 7 };
+    const then = work(axes(wide));
+    const model = (range: [number, number] | null, axisThen: Axis) => result("ranged", { analysis: "pls", structure: { constructs: [{ ...construct("Trust", axisThen.items.map((k) => (axisThen.reversed.includes(k) ? `R${k.slice(1)}` : k))), range }, construct("Work", [W1, W2])], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, work(axes(axisThen)));
+    const ranges = (item: AnalysisItem, now: SavedSession) => requestToday(item.made!.request, axesToday(item.made!, now)).structure!.constructs[0].range;
+    const now = work(axes({ ...TRUST, max: 5 }));
+    expect(touchedBy([model([wide.min, 7], wide), model(null, wide), model([0, 10], wide)], () => now)).toHaveLength(1);
+    expect(ranges(model([wide.min, 7], wide), now)).toEqual([TRUST.min, 5]);
+    expect(touchedBy([model([wide.min, 7], wide)], () => then)).toEqual([]);
+    const turned = { ...wide, reversed: [T3] };
+    const turnedNow = work(axes({ ...TRUST, reversed: [T3], max: 5 }));
+    expect([ranges(model([wide.min, 7], turned), turnedNow), ranges(model([0, 10], turned), turnedNow)]).toEqual([[TRUST.min, 5], [0, 10]]);
+  });
+
   it("reaches no result of other data", () => {
     const now = work(axes({ ...TRUST, reversed: [T3] }));
     expect(touchedBy(items, (made) => (made === items[7].made ? now : null))).toEqual([]);

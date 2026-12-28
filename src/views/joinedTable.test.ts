@@ -280,6 +280,10 @@ describe("an entry of the list like any other", () => {
   it("is read back from a file as it was, and a damaged one waits unread", () => {
     const file = JSON.parse(JSON.stringify({ v: 1, items: all })) as { items: AnalysisItem[] };
     const back = readOutputs(file)!;
+    // Only a table of several results has such a part.
+    const strange = JSON.parse(JSON.stringify(file)) as { items: AnalysisItem[] };
+    strange.items.find((i) => i.result.analysis !== "joined")!.result.joined = 5 as unknown as JoinedRecord;
+    expect(readOutputs(strange)!.items).toHaveLength(back.items.length - 1);
     expect(back.items).toHaveLength(4);
     expect(buildReport((back.items[3] as AnalysisItem).result, "ar")).toEqual(buildReport(table.result, "ar"));
     for (const damage of [{ sources: [] }, { picked: null }, { digits: 7 }, { title: null }, { sources: [table.result.joined!.sources[0], { id: "x", name: null, result: table.result }] }]) {

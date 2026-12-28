@@ -270,7 +270,7 @@ function isResult(x: unknown): boolean {
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.analysis === "shake" ? isShakeRecord(x.shake) : true) &&
-    (x.analysis === "joined" ? isJoinedTable(x.joined) : true) &&
+    (x.analysis === "joined" ? isJoinedTable(x.joined) : x.joined === undefined || x.joined === null) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }
