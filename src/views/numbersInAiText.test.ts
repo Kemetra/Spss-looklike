@@ -283,6 +283,7 @@ describe("what an assistant writes about a result", () => {
     ["pls", "The explained variance of satisfaction was 0.065.", "0.065", "that of interaction"],
     ["reliability", "Alpha should be α = 0.70.", "α = 0.70", "no result and no limit"],
     ["cfa_ordered", "The model fits by the usual guide for SRMR, at most 0.07.", "0.07", "no usual limit"],
+    ["cfa_ordered", "The loadings of the model are at least 0.08.", "0.08", "a limit of fit only"],
     ["mediation", "Workload significantly predicted commitment (p = .027).", "p = .027", "that of trust on workload"],
     ["regression", "كانت النتائج واضحة: 0.476 و0.045.", "0.476, 0.045", "no name, and the second is written beside its and"],
     ["welch", "The difference was significant (p < .01).", "p < .01", "no p is below it"],

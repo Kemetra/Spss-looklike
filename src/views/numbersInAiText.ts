@@ -163,6 +163,7 @@ const ABOVE = /(?:[>≥]|(?<!\p{L})(?:above|over|(?:more|greater|larger|higher) 
 const GUIDELINE = /(?:above|below|over|under|than|at least|at most|exceed\p{L}*|guideline|threshold|limit|cut-?off|benchmark|minimum|criterion|(?:usual|common|recommended|accepted|critical) (?:value|level)|(?:اعلي|اقل|اكبر|اصغر) من|[يت]زيد عن|[يت]قل عن|تجاوز|حد|الحد|المعيار|المحك|(?:القيمه|المستوي) ال\p{L}+)(?:\s(?:of|is|was|the|usual|common|recommended|ال\p{L}+|هو|هي|وهو|وهي|البالغ|عليها?|بها?|لمؤشر [a-z]+،?))*\s?$/u;
 /** What the fit of a model is held against, besides round numbers such as 0.70. */
 const FIT_LIMITS = new Set([0.06, 0.08]);
+const FIT = /\b(?:srmr|rmsea)\b/;
 const LEVELS = new Set([0.05, 0.01, 0.001, 0.1]);
 /** Numbers that no letter and no word tells of, such as that of "a coefficient of 0.41" or the ends of an interval. */
 const bareIn = (read: string, equations: Equation[]) =>
@@ -283,7 +284,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     return asked
       .filter((e) => {
         const mine = cellsWith(e);
-        const isGuideline = (Number.isInteger(Math.round(e.value * 1e6) / 1e5) || FIT_LIMITS.has(e.value)) && GUIDELINE.test(read.slice(0, e.from));
+        const isGuideline = (Number.isInteger(Math.round(e.value * 1e6) / 1e5) || (FIT_LIMITS.has(e.value) && FIT.test(read))) && GUIDELINE.test(read.slice(0, e.from));
         // A number that stands in no line comes from a note, such as a usual limit. An invented one is marked where the reply is read.
         if (mine.length === 0) return doubted.has(e) && !isGuideline && !(e.bound && DENIED.test(read));
         if (isGuideline) return false;

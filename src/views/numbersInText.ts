@@ -694,21 +694,22 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   };
   return idsOf(mentions.filter(isLabelled));
 }
-/** A sentence about one name, "•", that makes it the next outcome: "Next came workload", "workload had only one predictor". */
+/** A sentence about one name, "•", that makes it the next outcome: "We then turned to workload", "workload had only one predictor". */
 const NEXT_TOPIC = new RegExp(
-  "\\bnext\\b|\\bthen (?:came )?•|\\b(?:turn(?:ed)?|moved|come) (?:on )?to •|^ (?:what about|(?:as )?for) [\"“«]?•" +
-    "|\\b(?:second|separate|same|similar) (?:analysis|model|picture|regression)\\b|•.* (?:followed|outcome|explained|predicted|affected|did not (?:differ|behave)|(?:had|has|have) .*(?:model|predictors?))\\b|•.* r2 " +
-    "|(?<!\\p{L})(?:ثم|وننتقل|وماذا|وجاء بعد(?:ها?)?)(?!\\p{L}).*•|لم [يت]ختلف •|•.*(?<!\\p{L})(?:المتغير (?:التابع|التالي)|نموذج|تفسيرا)(?!\\p{L})",
+  "\\b(?:turn(?:ed)?|moved|come) (?:on )?to •|\\b(?:analysis|model|regression) was \\p{L}+ for •" +
+    "|•.* (?:was|is|as) (?:the |an? )?(?:\\p{L}+ )?outcome\\b|• was (?:(?:only|less|\\p{L}+ly) )*(?:explained|predicted|affected)\\b" +
+    "|•.* (?:had|has|have) (?:(?:an?|its|only|one|no|the same|other) )*(?:\\p{L}+ )?(?:model|predictors?)\\b|• had an r2 " +
+    "|(?<!\\p{L})وننتقل(?!\\p{L}).*•|• المتغير التابع|• فله نموذج",
   "u",
 );
 /** A sentence that can only be about how a predictor did: "The coefficient of workload was small", "workload (B = 0.14) was weaker", "workload added little". */
 const REPORTS = new RegExp(
-  "\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
-    "|•[\"”»]? (?:\\([^()]*\\) )?(?:also )?(?:" +
-    "(?:was|is) (?:(?:not|also|much|a little|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ )?predictor|(?:non-?|in)?significant|(?:weak|strong)(?:er)?|negligible|unimportant|less important)\\b" +
-    "|did not (?:contribute|matter|predict|add|reach)\\b|had (?:no|little|only|an?) (?:\\p{L}+ ){0,2}(?:effect|influence|impact|coefficient)\\b" +
+  "^(?!.*(?:\\b(?:also|too|as well)\\b|(?<!\\p{L})(?:ايضا|كذلك))).*(?:\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
+    "|•[\"”»]? (?:\\([^()]*\\) )?(?:" +
+    "(?:was|is) (?:(?:not|much|a little|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ )?predictor|(?:non-?|in)?significant|(?:weak|strong)(?:er)?|negligible|unimportant|less important)\\b" +
+    "|did not (?:contribute|matter|predict|reach)\\b|had (?:no|little|only|an?) (?:\\p{L}+ ){0,2}(?:effect|influence|impact|coefficient)\\b" +
     "|(?:played|made|added|contributed) (?:no|little|nothing|only)\\b|(?:hardly )?mattered\\b|failed\\b)" +
-    "|(?<!\\p{L})(?:معامل|اثر|تاثير) •|•[,،]? \\(?(?:(?:ف?لم|[يت]كن|غير) )*(?:(?:دال|معنوي|ضعيف|منبئ)[اه]?(?!\\p{L})|ب = )|(?<!\\p{L})(?:يكن|يوجد) • (?:اثر|تاثير)|(?<!\\p{L})(?:[يت]سهم|[يت]ؤثر|[يت]ضف) •",
+    "|(?<!\\p{L})(?:معامل|اثر|تاثير) •|•[,،]? \\(?(?:(?:ف?لم|[يت]كن|غير) )*(?:(?:دال|معنوي|ضعيف|منبئ)[اه]?(?!\\p{L}| واحد)|ب = )|(?<!\\p{L})(?:يكن|يوجد) • (?:اثر|تاثير)|(?<!\\p{L})(?:[يت]سهم|[يت]ؤثر|[يت]ضف) •)",
   "u",
 );
 /** A sentence before that with the number. */
@@ -728,8 +729,9 @@ export function* leadsIn(before: Heard[], acts: (id: string) => boolean, isHeade
     const [ids, own] = [idsOf(pointed), labelledIn(read, words)];
     const [one] = ids;
     const at = ids.size === 1 ? `${beforeOf(read, pointed[0])}•${read.slice(pointed[0].to)}` : "";
-    if (own.size > 0 || ids.size === 0 || (at && (!acts(one) || NEXT_TOPIC.test(at)))) yield { ids: own.size > 0 ? own : ids, isSure: true };
-    else if (at && REPORTS.test(at)) yield { ids: new Set(), isSure: true };
+    const [isNext, isReport] = [NEXT_TOPIC, REPORTS].map((form) => at !== "" && form.test(at));
+    if (own.size > 0 || ids.size === 0 || (at && !acts(one)) || (isNext && !isReport)) yield { ids: own.size > 0 ? own : ids, isSure: true };
+    else if (isReport && !isNext) yield { ids: new Set(), isSure: true };
     else yield { ids, isSure: !isHeaded && !before.slice(i + 1).some((s) => s.words.mentions.some((m) => !ids.has(m.id))) };
   }
 }
