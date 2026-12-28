@@ -39,24 +39,26 @@ export async function askDirections(data: DatasetSummary, items: string[]): Prom
 }
 
 /**
- * Which suggested axes can be made as they are, and which a person has to look at: an item seems worded in reverse, the
- * file marks one as turned, the name is a whole question, or nobody gave the answer at the end of a usual scale. Without
- * R nothing is known about the directions, and the axis is made all the same, as when it is saved alone.
+ * Which suggested axes can be made as they are, and which a person has to look at first. An axis is made only when all of
+ * it is known: R looked at the directions and found one axis whose items go the same way, the file marks none as turned,
+ * the name is no whole question, and somebody gave the answer at the end of the scale, so its length is no guess.
  */
 export async function sortSuggested(data: DatasetSummary, axes: Axis[], onLooked: (count: number) => void): Promise<{ ready: Axis[]; open: Axis[] }> {
   const ready: Axis[] = [];
   const open: Axis[] = [];
   for (const [i, axis] of axes.entries()) {
     const columns = data.columns.filter((c) => axis.items.includes(c.key));
-    let isPlain = axis.reversed.length === 0 && isAxisName(axis.name) && widestRange(columns)[1] <= axis.max;
-    if (isPlain) {
+    // Whoever gave the answers their numbers knew the scale.
+    const isCoded = columns.every((c) => c.origin?.type === "coded");
+    const highest = Math.max(...columns.flatMap((c) => c.answers.map((a) => a.value)));
+    const isKnown = widestRange(columns)[1] === axis.max && (isCoded || highest === axis.max);
+    const isClear = async () => {
       const result = await askDirections(data, axis.items).catch(() => null);
-      if (result) {
-        const { against, doubled } = directionsOf(result, axis);
-        isPlain = against.length + doubled.length === 0;
-      }
-    }
-    (isPlain ? ready : open).push(axis);
+      if (!result || codes(result, "several_axes").length > 0) return false;
+      const { against, doubled } = directionsOf(result, axis);
+      return against.length + doubled.length === 0;
+    };
+    (axis.reversed.length === 0 && isAxisName(axis.name) && isKnown && (await isClear()) ? ready : open).push(axis);
     onLooked(i + 1);
   }
   return { ready, open };

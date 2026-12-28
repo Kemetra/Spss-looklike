@@ -243,6 +243,15 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSaved(false);
   };
 
+  /** The columns of the question before, for whoever wants them again. */
+  const [before, setBefore] = useState<{ file: string; keys: string[] } | null>(null);
+  /** Another analysis from a list. Once the question before has its answer, its columns are not taken along without a word. */
+  const askNew = (patch: Partial<Choices> & Pick<Choices, "kind">) => {
+    const isAnswered = shown !== null && patch.kind !== choices.kind;
+    if (isAnswered && data && choices.chosen.length > 0) setBefore({ file: data.fileName, keys: choices.chosen });
+    change({ others: [], ...(isAnswered && { chosen: [] }), ...patch });
+  };
+
   const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
@@ -927,7 +936,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     data,
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
-    source, look, form, choices, change, error, setError, busy, setBusy, stop, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
+    source, look, form, choices, change, askNew, columnsBefore: before && before.file === data?.fileName ? before.keys : [], error, setError, busy, setBusy, stop, stopped, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,

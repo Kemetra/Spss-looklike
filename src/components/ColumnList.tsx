@@ -17,6 +17,8 @@ export const ColumnList: React.FC<{
   columns: DataColumn[];
   /** In the order in which they were chosen. */
   chosen: string[];
+  /** The columns of the question before. They are offered while nothing is chosen. */
+  before?: string[];
   onToggle: (key: string) => void;
   onChosen: (keys: string[]) => void;
   /** The order means something, such as the first and the second time. */
@@ -26,7 +28,7 @@ export const ColumnList: React.FC<{
   /** Which columns the other places of the form take. */
   places: DropPlaces;
   onDrop: (place: DropPlace, key: string) => void;
-}> = ({ columns, chosen, onToggle, onChosen, ordered = false, all, places, onDrop }) => {
+}> = ({ columns, chosen, before = [], onToggle, onChosen, ordered = false, all, places, onDrop }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const id = useId();
@@ -35,6 +37,7 @@ export const ColumnList: React.FC<{
   const wanted = plain(find);
   const shown = wanted ? columns.filter((c) => plain(`${c.name} ${besideName(c) ?? c.question ?? ""}`).includes(wanted)) : columns;
   const names = new Map(columns.map((c) => [c.key, c.name]));
+  const again = chosen.length === 0 ? before.filter((key) => names.has(key)) : [];
   const elsewhere = Object.keys(places).some((p) => p !== "chosen");
 
   return (
@@ -44,6 +47,11 @@ export const ColumnList: React.FC<{
         {all && (
           <button type="button" className="link" onClick={() => onChosen(all.filter((key) => !wanted || chosen.includes(key) || shown.some((c) => c.key === key)))}>
             {t.selectAll}
+          </button>
+        )}
+        {again.length > 0 && (
+          <button type="button" className="link" onClick={() => onChosen(again)}>
+            {t.takeBefore(again.length)}
           </button>
         )}
         <button type="button" className="link" disabled={chosen.length === 0} onClick={() => onChosen([])}>

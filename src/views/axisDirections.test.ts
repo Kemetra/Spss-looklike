@@ -38,28 +38,43 @@ describe("the direction of the items of an axis", () => {
 
 describe("making all suggested axes at once", () => {
   afterEach(() => vi.restoreAllMocks());
-  const column = (key: string, most = 5) => ({ key, name: key, kind: "numeric", valid: 9, missing: 0, distinct: most, categorical: true, suspectCodes: [], origin: null, answers: Array.from({ length: most }, (_, i) => ({ value: i + 1, text: String(i + 1), count: 1 })) });
-  const data = { token: "t", rows: 9, columns: ["V1", "V2", "V3", "V4", "V5", "V6"].map((k) => column(k)).concat(["V7", "V8", "V9"].map((k) => column(k, 6))) } as unknown as DatasetSummary;
+  const coded = { type: "coded", from: "V1", answers: [1, 2, 3, 4, 5].map((value) => ({ text: String(value), value })) };
+  const column = (key: string, most: number, origin: unknown = null) => ({ key, name: key, kind: "numeric", valid: 9, missing: 0, distinct: most, categorical: true, suspectCodes: [], origin, answers: Array.from({ length: most }, (_, i) => ({ value: i + 1, text: String(i + 1), count: 1 })) });
+  const three = (first: number) => [0, 1, 2].map((i) => `V${first + i}`);
+  const data = {
+    token: "t",
+    rows: 9,
+    columns: [...three(1).map((k) => column(k, 5)), ...three(4).map((k) => column(k, 6)), ...three(7).map((k) => column(k, 4)), ...three(10).map((k) => column(k, 4, coded)), ...three(13).map((k) => column(k, 5))],
+  } as unknown as DatasetSummary;
   const axis = (name: string, items: string[], more: Partial<Axis> = {}): Axis => ({ key: "S1", name, items, reversed: [], min: 1, max: 5, minAnswered: 0.8, ...more });
-  const [good, turned] = [axis("Good", ["V1", "V2", "V3"]), axis("Turned", ["V4", "V5", "V6"])];
+  const good = axis("Good", three(1));
   const names = (axes: Axis[]) => axes.map((a) => a.name);
+  const answer = (notes: (about13: boolean) => [string, string][]) => vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r: DataAnalysisRequest) => said(notes(JSON.stringify(r).includes("V13"))));
+  const sort = (axes: Axis[]) => sortSuggested(data, axes, () => {});
 
-  it("makes what is clear and leaves the rest to the person", async () => {
-    const run = vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r: DataAnalysisRequest) => said(JSON.stringify(r).includes("V4") ? [["reversed_item", "V6"]] : []));
+  it("makes what is clear and leaves an item that goes the other way to the person", async () => {
+    answer((about13) => (about13 ? [["reversed_item", "V15"]] : []));
     const looked: number[] = [];
-    const marked = axis("Marked in the file", ["V1", "V2", "V3"], { reversed: ["V3"] });
-    const question = axis("How far do you agree with these?", ["V1", "V2", "V3"]);
-    // Somebody answered 6, so the scale does not end at 5.
-    const wider = axis("Wider", ["V7", "V8", "V9"]);
-    const { ready, open } = await sortSuggested(data, [good, turned, marked, question, wider], (n) => looked.push(n));
-    expect(names(ready)).toEqual(["Good"]);
-    expect(names(open)).toEqual(["Turned", "Marked in the file", "How far do you agree with these?", "Wider"]);
-    expect(looked).toEqual([1, 2, 3, 4, 5]);
-    expect(run).toHaveBeenCalledTimes(2);
+    // Nobody gave the highest of the numbers that the person approved, but the scale is known.
+    const { ready, open } = await sortSuggested(data, [good, axis("Turned", three(13)), axis("Approved numbers", three(10))], (n) => looked.push(n));
+    expect(names(ready)).toEqual(["Good", "Approved numbers"]);
+    expect(names(open)).toEqual(["Turned"]);
+    expect(looked).toEqual([1, 2, 3]);
   });
 
-  it("makes them without R too, as each one is saved then", async () => {
+  it("leaves a scale whose end is a guess, a marked item and a name that is a question", async () => {
+    answer(() => []);
+    const unclear = [axis("Somebody answered 6", three(4)), axis("Nobody answered 5", three(7)), axis("Marked in the file", three(1), { reversed: ["V3"] }), axis("How far do you agree with these?", three(1))];
+    expect((await sort([...unclear, good])).ready).toEqual([good]);
+  });
+
+  it("never makes an axis whose directions nobody could look at", async () => {
+    // Two items say nothing about which of them is reversed.
+    answer(() => []);
+    expect((await sort([axis("Two", ["V1", "V2"])])).ready).toEqual([]);
+    answer((about13) => (about13 ? [["several_axes", "2"]] : []));
+    expect(names((await sort([good, axis("More than one", three(13))])).ready)).toEqual(["Good"]);
     vi.spyOn(api, "runDataAnalysis").mockRejectedValue("no R");
-    expect(names((await sortSuggested(data, [good, turned], () => {})).ready)).toEqual(["Good", "Turned"]);
+    expect((await sort([good])).ready).toEqual([]);
   });
 });

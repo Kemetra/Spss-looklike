@@ -385,13 +385,13 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
   );
 };
 
-/** The axes that the column names show: all at once, or one by one. */
+/** The axes that the column names show: all at once, or one by one. What was done is said here also when none is left. */
 const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolean; onMake: (axes: Axis[]) => Promise<unknown>; onReview: (axis: Axis) => void }> = ({ data, axes, busy, onMake, onReview }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].axis;
   const [looked, setLooked] = useState<number | null>(null);
-  /** The axes that were not made with the others. */
-  const [open, setOpen] = useState<string[]>([]);
+  /** How many were made, and the names of those that wait for the person. "changed": the data changed before anything was made. */
+  const [done, setDone] = useState<{ made: number; open: string[] } | "changed" | null>(null);
   const [error, setError] = useState<unknown>(null);
   // Looking takes some seconds. What it finds is about these columns, so it is dropped when they are gone.
   const now = useRef<string | null>(data.token);
@@ -404,42 +404,45 @@ const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolea
   const makeAll = async () => {
     const { token } = data;
     setError(null);
+    setDone(null);
     setLooked(0);
-    const { ready, open: rest } = await sortSuggested(data, axes, (n) => now.current === token && setLooked(n));
-    if (now.current !== token) return;
+    const { ready, open } = await sortSuggested(data, axes, (n) => now.current === token && setLooked(n));
     setLooked(null);
-    setOpen(rest.map((a) => a.name));
-    if (ready.length > 0) setError(await onMake(ready));
+    if (now.current !== token) return setDone("changed");
+    const problem = ready.length > 0 ? await onMake(ready) : null;
+    setError(problem);
+    setDone(problem === null ? { made: ready.length, open: open.map((a) => a.name) } : null);
+    // The button that was pressed may be gone, and the keyboard goes on from here.
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById("qn-axes")?.focus({ preventScroll: true });
   };
   const working = busy || looked !== null;
-  const left = axes.filter((a) => open.includes(a.name));
-  if (axes.length === 0) return null;
+  const left = done === null || done === "changed" ? [] : axes.filter((a) => done.open.includes(a.name));
+  const comma = locale === "ar" ? "، " : ", ";
+  const said = looked !== null ? t.looking(looked, axes.length) : done === "changed" ? t.dataChanged : done ? [done.made > 0 && t.made(done.made), left.length > 0 && t.leftOpen(left.map((a) => isolated(a.name, locale)).join(comma))].filter(Boolean).join(" ") : "";
   return (
     <div className="stack">
-      <p>{t.suggested}</p>
       <ErrorText error={error} />
-      {left.length > 0 && looked === null && (
-        <p className="callout callout-info" role="status">
-          {t.leftOpen(left.map((a) => isolated(a.name, locale)).join(locale === "ar" ? "، " : ", "))}
-        </p>
-      )}
+      <p role="status" className={left.length > 0 && looked === null ? "callout callout-info" : "sheet-meta"} hidden={said === "" && axes.length === 0}>
+        {said}
+      </p>
+      {axes.length > 0 && <p>{t.suggested}</p>}
       {axes.length > 1 && left.length < axes.length && (
         <div className="row-wrap">
           <button type="button" className="btn btn-primary" disabled={working} onClick={makeAll}>
             {t.makeAll(axes.length)}
           </button>
-          <span className="sheet-meta" role="status">
-            {looked === null ? t.makeAllHint : t.looking(looked, axes.length)}
-          </span>
+          <span className="sheet-meta">{t.makeAllHint}</span>
         </div>
       )}
-      <div className="row-wrap">
-        {axes.map((a) => (
-          <button key={a.name} type="button" className="btn" disabled={working} onClick={() => onReview(isAxisName(a.name) ? a : { ...a, name: "" })}>
-            {t.review(a.name, a.items.length)}
-          </button>
-        ))}
-      </div>
+      {axes.length > 0 && (
+        <div className="row-wrap">
+          {axes.map((a) => (
+            <button key={a.name} type="button" className="btn" disabled={working} onClick={() => onReview(isAxisName(a.name) ? a : { ...a, name: "" })}>
+              {t.review(a.name, a.items.length)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
