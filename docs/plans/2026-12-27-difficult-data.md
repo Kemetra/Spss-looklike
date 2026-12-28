@@ -301,7 +301,7 @@ PLS chooses the weights of the items so that the axes go together well. Where th
 | So that the loadings of the axis add up to more than zero | .087 | .076 | .074 | .981 | .706 | .648 |
 | Left as it comes | .087 | .080 | .088 | .981 | .715 | .705 |
 
-The Monte Carlo error is about .009 for the false alarms and up to .015 for the true arrow. The interval of the true arrow holds what PLS aims at equally often in all three (.95, .95 and .91). With weak items the second way takes nearly half of the false alarms away. It also finds the true arrow in fewer files, because the present rule makes that error too small as well. `reference_pls.R`, the second source, uses the rule of the app, so the comparison of the two could not show this.
+The Monte Carlo error is about .009 for the false alarms and up to .015 for the true arrow. The interval of the true arrow holds what PLS aims at equally often in all three (.95, .95 and .91). With weak items the second way takes nearly half of the false alarms away. The price is that it finds a true arrow of weak items in fewer files. `reference_pls.R`, the second source, uses the rule of the app, so the comparison of the two could not show this.
 
 ## What each failure becomes
 
