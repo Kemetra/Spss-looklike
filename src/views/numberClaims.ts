@@ -82,6 +82,8 @@ export function saidIn(words: Words): Said | null {
     const found = form.exec(words)?.groups;
     if (!found) continue;
     const { sig = found.sig2, way = found.way2 } = found;
+    // "It was not insignificant", in Arabic two words of denial.
+    if (found.no && found.no2) return null;
     const isDenied = (found.no ?? found.no2) !== undefined;
     // "No significant negative effect" does not say which of the two is missing.
     if (isDenied) return sig && !way ? { tie, significance: "not", direction: null } : null;
@@ -152,7 +154,8 @@ export function intervalsOf({ item, row }: Pick<Place, "item" | "row">): { mine:
     others: item.result.tables.flatMap((t) => t.rows.flatMap((r) => inRow(t.columns, r.cells, t.columns.flatMap((c) => (c.key.endsWith("_low") ? [c.key.slice(0, -4)] : []))))),
   };
 }
-const near = (said: number, decimals: number, saved: number) => Math.abs(said - saved) <= 0.5 * 10 ** -decimals + 1e-9;
+/** The ends of an interval are rounded, or cut. */
+const near = (said: number, decimals: number, saved: number) => Math.abs(said - saved) < 10 ** -decimals;
 /** `turned`: the difference may be taken the other way round. */
 export const isInterval = ({ ends, decimals }: Interval, [low, high]: [number, number], turned: boolean) =>
   (near(ends[0], decimals[0], low) && near(ends[1], decimals[1], high)) || (turned && near(ends[0], decimals[0], -high) && near(ends[1], decimals[1], -low));

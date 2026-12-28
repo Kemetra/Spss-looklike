@@ -1051,7 +1051,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
 
   function saidAgainst(): NumberRemark | null {
     // "Negative affect" is a name.
-    const bare = words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "_".repeat(q.length)));
+    const bare = words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "#".repeat(q.length)));
     /** With another name in the sentence, its words may be said of that one. */
     const isAbout = (p: Owned) => isWithin(own, new Set([...p.ways.flat(), ...p.outcome]));
     const tested = right.map((r) => ({ ...r, tests: r.now.filter((q) => q.statistic === "p" && r.places.some((p) => rowKey(p) === rowKey(q))) })).filter(({ tests }) => tests.length > 0);
@@ -1063,7 +1063,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       // A sentence about a factor with several answers is no sentence about the number of one of them.
       if (plain && one.block.some((e) => BY_TIE[plain.tie].includes(e.statistic)) && !one.places.some((p) => plain.tie === "effect" && p.row.includes("="))) {
         const { significance, direction } = plain;
-        if (significance && one.tests.every((p) => p.value < LEVEL !== (significance === "significant"))) return remarkOf(from, text, one.tests[0], significance);
+        if (significance && one.tests.every((p) => (significance === "significant" ? p.value > LOOSEST : p.value < STRICTEST))) return remarkOf(from, text, one.tests[0], significance);
         const signed = one.places.filter((p) => SIGNED.has(p.statistic));
         if (direction && signed.length > 0 && signed.every((p) => (direction === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], direction);
       }
@@ -1128,7 +1128,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   }
 }
 
-const LEVEL = 0.05;
+/** Whoever chose the level .001 or .10 says so once, somewhere in the thesis. Between the two nobody can tell from one sentence who is right. */
+const [STRICTEST, LOOSEST] = [0.001, 0.1];
 const rowKey = (p: Place) => `${p.item.id}|${p.row}`;
 /** A part of a sentence whose numbers all fit, with the places that have them. */
 interface Right {

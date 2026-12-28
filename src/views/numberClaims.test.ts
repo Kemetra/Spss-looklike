@@ -15,7 +15,6 @@ describe("what a sentence says of a right number", () => {
     ["not", "correlation", "لا توجد علاقة ذات دلالة إحصائية بين الثقة والالتزام، حيث بلغ معامل الارتباط (0.505)."],
     ["not", "correlation", "Trust was not significantly related to commitment, r(118) = .505."],
     ["not", "regression", "لا يوجد أثر دال إحصائيا للثقة في الالتزام (ب = 0.476)."],
-    ["not", "anova", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى للسنة الدراسية، ف = 6.96، القيمة الاحتمالية = 0.002."],
     ["significant", "regression", "يؤثر عبء العمل في الالتزام تأثيرا دالا إحصائيا (ب = 0.137، الدلالة = 0.126)."],
     ["significant", "regression", "Workload was a significant predictor of commitment (B = 0.137)."],
     ["significant", "welch", "توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21) ومستوى الدلالة (0.831)."],
@@ -59,6 +58,13 @@ describe("what a sentence says of a right number", () => {
     ["regression", "The effect of trust on commitment was not negative (B = 0.476)."],
     ["regression", "Trust was the only predictor of commitment, B = .476, whereas the others were not significant."],
     // One strange word can turn a sentence round.
+    // Another level can be named elsewhere in the thesis.
+    ["anova", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى للسنة الدراسية، ف = 6.96، القيمة الاحتمالية = 0.002."],
+    ["mediation", "The effect of trust on workload was not significant (B = 0.182, p > .01)."],
+    ["steps", "Workload was a significant predictor of commitment (B = 0.160, p < .10)."],
+    ["regression", "لم يكن أثر الثقة في الالتزام غير دال إحصائيا (ب = 0.476)."],
+    ["regression", "“Low trust” had a negative effect on commitment (B = 0.476)."],
+    ["regression", "Trust predicted commitment (B = 0.476, 95% CI [0.31, 0.63])."],
     // What is said belongs to the whole model, to a direction, to another level or to a question.
     ["regression", "The regression analysis was significant, and workload had a coefficient of B = 0.137, p = .126."],
     ["regression", "كان الانحدار دالا إحصائيا، وبلغ معامل عبء العمل (ب = 0.137)."],
