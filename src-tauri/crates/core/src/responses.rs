@@ -373,10 +373,25 @@ fn day_first(all: &[Written]) -> Option<bool> {
     (days != months && sorted).then_some(days < months)
 }
 
-/// The moment behind each written date, in seconds; `None` when one of them is no date, or when nothing
-/// tells the day from the month. A date without a time is the start of its day.
-pub(crate) fn moments_of(texts: &[String]) -> Option<Vec<i64>> {
-    let written: Option<Vec<Written>> = (texts.iter())
+/// The moments of the written dates of one column.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Moments {
+    /// In seconds, and `None` for a cell that holds no date, such as "unknown".
+    Read(Vec<Option<i64>>),
+    /// Nothing tells the day from the month, but the dates follow each other in the same order either way.
+    OrderOnly(Vec<Option<i64>>),
+    /// Nothing tells the day from the month, and the order hangs on it.
+    DayOrMonth,
+    /// No column of dates.
+    NoDates,
+}
+
+/// Fewer cells without a date than one in this many are cells where somebody wrote something else.
+const OTHER_WORDS: usize = 10;
+
+/// The moment behind each written date. A date without a time is the start of its day.
+pub(crate) fn moments_of(texts: &[String]) -> Moments {
+    let all: Vec<Option<Written>> = (texts.iter())
         .map(|t| {
             read_written(t).map(|w| Written {
                 seconds: w.seconds.or(Some(0)),
@@ -384,9 +399,29 @@ pub(crate) fn moments_of(texts: &[String]) -> Option<Vec<i64>> {
             })
         })
         .collect();
-    let written = written.filter(|w| !w.is_empty())?;
-    let order = day_first(&written);
-    written.iter().map(|w| moment(*w, order)).collect()
+    let written: Vec<Written> = all.iter().flatten().copied().collect();
+    if written.is_empty() || (all.len() - written.len()) * OTHER_WORDS > all.len() {
+        return Moments::NoDates;
+    }
+    let read = |order: Option<bool>| -> Option<Vec<Option<i64>>> {
+        (all.iter())
+            .map(|w| w.map_or(Some(None), |w| moment(w, order).map(Some)))
+            .collect()
+    };
+    if let Some(moments) = read(day_first(&written)) {
+        return Moments::Read(moments);
+    }
+    let (Some(days), Some(months)) = (read(Some(true)), read(Some(false))) else {
+        return Moments::NoDates;
+    };
+    let mut both: Vec<_> = days.iter().flatten().zip(months.iter().flatten()).collect();
+    both.sort();
+    both.dedup();
+    if both.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1) {
+        Moments::OrderOnly(days)
+    } else {
+        Moments::DayOrMonth
+    }
 }
 
 fn time_text(moment: i64) -> String {

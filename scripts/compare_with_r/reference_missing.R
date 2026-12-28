@@ -6,8 +6,9 @@
 # draws as well.
 DRAWN <- 100000
 by_chance <- function(p, own = Inf) 4 * sqrt(max(p * (1 - p), 1 / DRAWN) * (1 / DRAWN + 1 / own)) + 1 / DRAWN
-# The smallest difference that is found in four studies of five, by the F test of two groups, which is the same test.
-least_seen <- function(n) { df <- sum(n) - 2; uniroot(function(d) pf(qf(.95, 1, df), 1, df, d^2 * prod(n) / sum(n), lower.tail = FALSE) - .8, c(1e-6, 50), tol = 1e-13)$root }
+# The smallest difference that is found in four studies of five, by the F test of two groups, which is the same test. Its
+# p-value has to stay below .05 after a correction for all the columns.
+least_seen <- function(n, columns) { df <- sum(n) - 2; uniroot(function(d) pf(qf(1 - .05 / columns, 1, df), 1, df, d^2 * prod(n) / sum(n), lower.tail = FALSE) - .8, c(1e-6, 50), tol = 1e-13)$root }
 # A table of counts by the rule of the app: the usual test, for four cells in the form with N - 1, and the exact one when
 # many cells expect few people (Cochran, 1954; Campbell, 2007).
 of_counts <- function(T) {
@@ -21,7 +22,7 @@ of_counts <- function(T) {
 put_chances <- function(case, tests) {
   p <- vapply(tests, `[[`, 0, "p"); drawn <- vapply(tests, function(t) if (is.null(t$drawn)) NA_real_ else t$drawn, 0); h <- p.adjust(p, "holm")
   for (i in seq_along(tests)) {
-    at <- paste(tests[[i]]$table, tests[[i]]$row, sep = "/"); put(case, tests[[i]]$table, tests[[i]]$row, tests[[i]]$cells)
+    at <- paste(tests[[i]]$table, tests[[i]]$row, sep = "/"); put(case, tests[[i]]$table, tests[[i]]$row, tests[[i]]$cells); if (!is.null(tests[[i]]$sides)) put(case, tests[[i]]$table, tests[[i]]$row, least_d = least_seen(tests[[i]]$sides, length(p)))
     add(case, paste0(at, "/p"), p[i], within = drawn[i]); add(case, paste0(at, "/p_holm"), h[i], within = if (all(is.na(drawn))) NA else length(p) * max(drawn, na.rm = TRUE))
   }
 }
@@ -33,23 +34,24 @@ two_sides_of <- function(case, gone, columns) {
   put(case, "gone_people", "here", n = sum(!gone), percent = 100 * mean(!gone)); put(case, "gone_people", "gone", n = sum(gone), percent = 100 * mean(gone))
   for (v in columns) {
     x <- d[[v]]; g <- factor(gone, c(FALSE, TRUE), c("here", "gone"))[!is.na(x)]; x <- x[!is.na(x)]; n <- table(g); if (min(n) < 2 || length(unique(x)) < 2) next
-    if (is.factor(x)) {
-      x <- droplevels(x); T <- table(x, g); S <- 100 * prop.table(T, 2); L <- 100 * prop.table(T, 1)
+    # Numbers without any spread in both sides are compared as groups.
+    if (is.factor(x) || all(tapply(x, g, function(a) length(unique(a))) == 1)) {
+      x <- factor(x); T <- table(x, g); S <- 100 * prop.table(T, 2); L <- 100 * prop.table(T, 1)
       for (l in levels(x)) put(case, "gone_shares", paste(v, l, sep = "|"), n_here = T[l, "here"], here_percent = S[l, "here"], n_gone = T[l, "gone"], gone_percent = S[l, "gone"], lost_percent = L[l, "gone"])
       tests[[v]] <- c(list(table = "gone_tests", row = v), of_counts(T))
     } else {
-      M <- tapply(x, g, mean); S <- tapply(x, g, sd); if (all(S == 0)) next
+      M <- tapply(x, g, mean); S <- tapply(x, g, sd)
       put(case, "gone_means", v, n_here = n[["here"]], mean_here = M[["here"]], sd_here = S[["here"]], n_gone = n[["gone"]], mean_gone = M[["gone"]], sd_gone = S[["gone"]])
       back <- factor(g, c("gone", "here")); w <- t.test(x ~ back); e <- t.test(x ~ back, var.equal = TRUE); far <- ends_of_d(e$statistic[[1]], e$parameter[[1]], sqrt(sum(1 / n)))
-      tests[[v]] <- list(table = "gone_gaps", row = v, p = w$p.value, cells = c(diff = w$estimate[[1]] - w$estimate[[2]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], t = w$statistic[[1]], df = w$parameter[[1]],
-        cohen_d = effectsize::cohens_d(x ~ back)$Cohens_d, effect_low = far[1], effect_high = far[2], least_d = least_seen(as.vector(n))))
+      tests[[v]] <- list(table = "gone_gaps", row = v, p = w$p.value, sides = as.vector(n), cells = c(diff = w$estimate[[1]] - w$estimate[[2]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], t = w$statistic[[1]], df = w$parameter[[1]],
+        cohen_d = effectsize::cohens_d(x ~ back)$Cohens_d, effect_low = far[1], effect_high = far[2]))
     }
   }
   put_chances(case, tests)
   # All columns together: the likelihood ratio of a logistic regression, with enough people for each of its columns.
   if (length(tests) < 2) return(invisible()); whole <- complete.cases(d[names(tests)]); d <- droplevels(d[whole, names(tests)]); d <- d[vapply(d, function(x) length(unique(x)) > 1, NA)]; d$gone <- gone[whole]
   full <- suppressWarnings(glm(gone ~ ., binomial, d, control = list(epsilon = 1e-14, maxit = 200))); asked <- length(coef(full)) - 1
-  if (min(table(factor(d$gone, c(FALSE, TRUE)))) < 10 * asked || !full$converged || any(pmin(fitted(full), 1 - fitted(full)) < 1e-10)) return(invisible())
+  if (min(table(factor(d$gone, c(FALSE, TRUE)))) < 10 * asked) return(invisible())
   a <- anova(update(full, . ~ 1), full, test = "LRT"); put(case, "gone_together", "together", n = nrow(d), chi2 = a$Deviance[2], df = a$Df[2], p = a$`Pr(>Chi)`[2])
 }
 
@@ -92,16 +94,17 @@ moved_answers <- function(case, q, d, model, terms, m = q$m) {
   # The verdict turns where t crosses its limit. The two sides have to meet between the last amount where it surely has not
   # turned and the first one where it surely has. Without a sure place within two standard deviations nothing is said.
   steps <- seq(-2, 2, by = .1); start <- which(steps == 0)
-  turns <- function(i, who, name) {
+  turns <- function(i, who, side) {
     each <- lapply(steps, at, who); over <- function(a) abs(a$t[i]) - qt(.975, a$df[i]); far <- vapply(each, over, 0); near <- vapply(each, function(a) a$near_t[i], 0); same <- sign(far) == sign(far[start]); if (abs(far[start]) <= near[start]) return()
     for (way in c("low", "high")) {
       side <- if (way == "low") start:1 else start:length(steps); first <- which(!same[side] & abs(far[side]) > near[side])[1]; if (is.na(first)) next
       doubt <- which(!same[side] | abs(far[side]) <= near[side])[1]; ends <- steps[side[c(doubt - 1, first)]]; turned <- which(!same[side])[1]
       place <- uniroot(function(by) over(at(by, who)), sort(steps[side[c(turned - 1, turned)]]), tol = 1e-6)$root
-      put_near <- function(last, unit) add(case, paste0("missing_tips/", names(terms)[i], "/", name, "_", way, last), place * unit, within = max(abs(ends - place)) * unit); put_near("", size); put_near("_sd", 1)
+      put_near <- function(last, unit) add(case, paste0("missing_tips/", names(terms)[i], side, "/turn_", way, last), place * unit, within = max(abs(ends - place)) * unit); put_near("", size); put_near("_sd", 1)
     }
   }
-  for (i in 1:k) { turns(i, everyone, "turn"); if (is.factor(d[[terms[i]]])) turns(i, function(x) gap & x[[terms[i]]] == names(terms)[i], "own") }
+  # For a group also where only its own missing people differ, and only those of the group that it is compared with.
+  for (i in 1:k) { turns(i, everyone, ""); if (is.factor(d[[terms[i]]])) { turns(i, function(x) gap & x[[terms[i]]] == names(terms)[i], "|own"); turns(i, function(x) gap & x[[terms[i]]] == levels(d[[terms[i]]])[1], "|ref") } }
 }
 # The same regression with a group among the reasons. The groups are filled by logistic regression.
 grouped_answers <- function() {

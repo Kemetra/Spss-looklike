@@ -1,4 +1,4 @@
-import type { Axis, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
+import type { Axis, DataColumn, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
 import type { Combined, CombinedFrom, Combining, Place, Time } from "../types/measurements";
 import { NO_PREPARATION, fileColumns, isObject, isTotal, moverBy, preparationBy, sameContents, type SavedSession } from "./analysisChoices";
 import type { FilesNow } from "./filesNow";
@@ -158,10 +158,14 @@ export function whoLeft(data: DatasetSummary, { columns: places, times }: Pick<C
   const at = (wanted: (p: Place) => boolean) => places.flatMap((p, i) => (columns[i] && wanted(p) ? [columns[i]] : []));
   const empty = at((p) => p.time === last).filter((c) => c.missing > 0).slice(0, MOST_EMPTY);
   if (times[last].missing === 0 || empty.length === 0) return null;
-  const scores = data.columns.filter((c) => c.origin?.type === "score" && c.name.endsWith(` (${names[0].trim()})`));
-  const asked = at((p) => p.time === 0);
+  const [asked, askedOnce] = [at((p) => p.time === 0), at((p) => p.time === 0 && p.from.slice(1).every((name) => name === null))];
+  const itemsOf = ({ origin }: DataColumn) => (origin?.type === "score" ? origin.items : []);
+  const scores = data.columns.filter((c) => c.origin?.type === "score" && (c.name.endsWith(` (${names[0].trim()})`) || itemsOf(c).every((k) => askedOnce.some((o) => o.key === k))));
+  // An axis stands for its questions. What only the first measurement asked, such as age, is in none of the axes over time.
+  const behind = scores.flatMap(itemsOf);
+  const alone = scores.length > 0 ? askedOnce.filter((c) => !behind.includes(c.key)) : asked;
   // Somebody who joined later has the columns that stand there once too, and nobody can say of them that they stayed.
   const once = times[0].missing > 0 ? [] : at((p) => p.time === null && p.from[0] !== times[0].by);
-  const known = [...once, ...(scores.length > 0 ? scores : asked)].filter((c) => COMPARED.wanted(c) && c.distinct > 1);
+  const known = [...once, ...scores, ...alone].filter((c) => COMPARED.wanted(c) && c.distinct > 1);
   return { empty: empty.map((c) => c.key), known: known.length > MOST_KNOWN ? [] : known.map((c) => c.key) };
 }

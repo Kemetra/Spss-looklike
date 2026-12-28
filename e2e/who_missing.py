@@ -43,6 +43,11 @@ def left(n):
     return TRUST[n] <= 2 and n % 4 != 0
 
 
+def day(n):
+    """The day of March on which somebody answered. Some come after the 12th, so nobody takes it for a month."""
+    return 1 + n * 7 % 15
+
+
 def write(path, head, rows):
     book = openpyxl.Workbook()
     for r in (head, *rows):
@@ -59,9 +64,11 @@ def main():
     work = Path(tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     before, after, both = work / "قبل التدريب.xlsx", work / "بعد التدريب.xlsx", work / "التدريب.xlsx"
+    sent = work / "sent.xlsx"
     head = ["الكود", "المدينة", "العمر", "الثقة", "الأداء"]
     write(before, head, [[code(n), city(n), AGE[n], TRUST[n], SKILL[n]] for n in range(PEOPLE)])
     write(after, head, [[code(n), city(n), AGE[n], max(1, TRUST[n] - n % 2), SKILL[n] + CHANGE[n] + 2 * TRUST[n]] for n in range(PEOPLE - 1, -1, -1) if not left(n)])
+    write(sent, ["Sent", "Trust"], [[f"{day(n):02}/03/2026", TRUST[n]] for n in range(PEOPLE)])
     started = [
         subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
         subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
@@ -200,6 +207,28 @@ def main():
             shell.tables(page)
             settled("From where the conclusion would change")
             shot("6-tables")
+
+            # 6. Written days. Late begins after the moment by which half of the people had answered, or at a day.
+            shell.go(page, shell.DATA)
+            drop(sent)
+            button("Use this file").click()
+            page.wait_for_timeout(500)
+            shell.pick(page, "who_missing")
+            form.get_by_role("radio", name=re.compile("late", re.I)).check()
+            page.locator("#da-group").select_option(label="Sent")
+            box("What to compare them on", "Trust").check()
+            form.get_by_role("radio", name="An amount or score").first.check()
+            button("Run the analysis").click()
+            settled("by which at least half of them had answered")
+            form.get_by_label("Late begins at").fill("2026-03-09")
+            page.wait_for_timeout(700)
+            if button("Run the analysis").count() and button("Run the analysis").is_enabled():
+                button("Run the analysis").click()
+            settled("Late means from 2026-03-09 on")
+            late = sum(day(n) >= 9 for n in range(PEOPLE))
+            shell.answer(page)
+            assert f"{late} people ({100 * late / PEOPLE:.1f}%) answered late" in said(), said()
+            shot("7-days", page.locator(".work-area"))
             assert not errors, errors
         print("ok: who is missing", SHOTS)
     finally:

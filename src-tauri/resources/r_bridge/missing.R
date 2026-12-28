@@ -269,8 +269,8 @@ missing_answers <- function(data) {
 # The filled results are moved by the same amount for all of them (delta adjustment; Rubin 1987; van Buuren 2018,
 # section 9.2) and everything is combined again. The amounts are in standard deviations of the answered results. Then
 # the smallest movement that turns the verdict of a coefficient is looked for (the tipping point), up to two standard
-# deviations. For a group of a category it is looked for a second time, where only the missing people of that group
-# differ. When factors have gaps too, they stay as they were filled beside the results that were not moved.
+# deviations. For a group of a category it is looked for twice more: where only the missing people of that group differ,
+# and where only those of the group that it is compared with do. When factors have gaps too, they stay as they were filled beside the results that were not moved.
 SHIFTS <- c(lower_1 = -1, lower_half = -0.5, as_filled = 0, higher_half = 0.5, higher_1 = 1)
 FARTHEST_SHIFT <- 2
 
@@ -331,16 +331,17 @@ what_if_they_differ <- function(copies, fits, empty, data) {
       to
     }, 0)
   }
+  told <- function(row, at, term) {
+    ends <- verdict(at, term)
+    put("missing_tips", row, turn_low = ends[[1L]] * spread, turn_low_sd = ends[[1L]], turn_high = ends[[2L]] * spread, turn_high_sd = ends[[2L]])
+  }
   for (term in terms) {
-    ends <- verdict(everyone, term)
-    cells <- list("missing_tips", term, turn_low = ends[[1L]] * spread, turn_low_sd = ends[[1L]], turn_high = ends[[2L]] * spread, turn_high_sd = ends[[2L]])
-    if (grepl("=", term, fixed = TRUE)) {
-      v <- sub("=.*", "", term)
-      own <- moved_by(fits, copies, function(d) empty & level_ref(v, d[[v]]) == term)
-      ends <- verdict(own, term)
-      cells <- c(cells, own_low = ends[[1L]] * spread, own_low_sd = ends[[1L]], own_high = ends[[2L]] * spread, own_high_sd = ends[[2L]])
-    }
-    do.call(put, cells)
+    told(term, everyone, term)
+    # For a group also where only its own missing people differ, and only those of the group that it is compared with.
+    if (!grepl("=", term, fixed = TRUE)) next
+    v <- sub("=.*", "", term)
+    alone <- list(own = term, ref = level_ref(v, min(data[[v]], na.rm = TRUE)))
+    for (side in names(alone)) told(paste(term, side, sep = "|"), moved_by(fits, copies, function(d) empty & level_ref(v, d[[v]]) == alone[[side]]), term)
   }
 }
 

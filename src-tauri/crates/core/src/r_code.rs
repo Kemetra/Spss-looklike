@@ -627,7 +627,7 @@ impl<'a> Writer<'a> {
                 self.tr("عدد الأشخاص وحده", "The number of people alone")
             );
         }
-        if let Some((column, at)) = crate::more::moments(self.data, self.request) {
+        if let Some((column, at)) = crate::more::moments(self.data, self.request)? {
             let about = &self.data.summary.columns[column];
             let last = self.data.columns[column].labels.len();
             let seconds = (1..=last).map(|code| {

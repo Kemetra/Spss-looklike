@@ -18,6 +18,9 @@ export interface Question {
   options: { text: Pair; example?: Pair; next: Question | Advice }[];
 }
 
+/** A number that was typed for another analysis is no number of people. */
+const AFRESH = { known: "", shares: {} };
+
 export const isAdvice = (x: Question | Advice): x is Advice => "kind" in x;
 
 const describe: Question = {
@@ -66,10 +69,10 @@ const describe: Question = {
       next: {
         ask: ["What do you know about them?", "ماذا تعرف عنهم؟"],
         options: [
-          { text: ["They answered something, and left the rest empty", "أجابوا عن شيء وتركوا الباقي فارغًا"], example: ["The test before, but not the one after", "الاختبار القبلي دون البعدي"], next: { kind: "who_missing", set: { task: "left" }, why: ["It compares those who left with those who stayed on what both have answered. What the others would have answered later stays unknown.", "يقارن من تركوا الدراسة بمن بقوا فيما أجاب عنه الطرفان. أما ما كانوا سيجيبون به بعد ذلك فيبقى غير معروف."] } },
-          { text: ["How many people were asked", "عدد من وصلهم الاستبيان"], example: ["600 forms, 200 for each branch", "600 استمارة، 200 لكل فرع"], next: { kind: "who_missing", set: { task: "asked" }, why: ["It gives the response rate, and shows whether some groups answered less than others.", "يعطي نسبة الاستجابة، ويبيّن هل أجابت بعض المجموعات أقل من غيرها."] } },
-          { text: ["The real percentages of the population", "نسب المجتمع الحقيقية"], next: { kind: "who_missing", set: { task: "population" }, why: ["It shows where the sample does not look like the population.", "يبيّن أين لا تشبه العينة المجتمع."] } },
-          { text: ["Only when each person answered", "وقت إجابة كل شخص فقط"], next: { kind: "who_missing", set: { task: "late" }, why: ["People who answered late, or only after a reminder, give a hint about those who never did. It is no proof.", "من أجابوا متأخرين أو بعد تذكير يعطون إشارة إلى من لم يجيبوا، وليست دليلًا."] } },
+          { text: ["They answered something, and left the rest empty", "أجابوا عن شيء وتركوا الباقي فارغًا"], example: ["The test before, but not the one after", "الاختبار القبلي دون البعدي"], next: { kind: "who_missing", set: { ...AFRESH, task: "left" }, why: ["It compares those who left with those who stayed on what both have answered. What the others would have answered later stays unknown.", "يقارن من تركوا الدراسة بمن بقوا فيما أجاب عنه الطرفان. أما ما كانوا سيجيبون به بعد ذلك فيبقى غير معروف."] } },
+          { text: ["How many people were asked", "عدد من وصلهم الاستبيان"], example: ["600 forms, 200 for each branch", "600 استمارة، 200 لكل فرع"], next: { kind: "who_missing", set: { ...AFRESH, task: "asked" }, why: ["It gives the response rate, and shows whether some groups answered less than others.", "يعطي نسبة الاستجابة، ويبيّن هل أجابت بعض المجموعات أقل من غيرها."] } },
+          { text: ["The real percentages of the population", "نسب المجتمع الحقيقية"], next: { kind: "who_missing", set: { ...AFRESH, task: "population" }, why: ["It shows where the sample does not look like the population.", "يبيّن أين لا تشبه العينة المجتمع."] } },
+          { text: ["Only when each person answered", "وقت إجابة كل شخص فقط"], next: { kind: "who_missing", set: { ...AFRESH, task: "late" }, why: ["People who answered late, or only after a reminder, give a hint about those who never did. It is no proof.", "من أجابوا متأخرين أو بعد تذكير يعطون إشارة إلى من لم يجيبوا، وليست دليلًا."] } },
         ],
       },
     },

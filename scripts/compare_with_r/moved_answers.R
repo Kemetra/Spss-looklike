@@ -48,21 +48,25 @@ for (seed in 1:8) {
   opts <- list(outcome = "y", predictors = c("x", "g"), others = NULL, categorical = "g")
   got <- list()
   missing_answers(data.frame(y, x, g))
-  terms <- sub("missing_tips/", "", grep("^missing_tips/", names(got), value = TRUE))
+  rows <- sub("missing_tips/", "", grep("^missing_tips/", names(got), value = TRUE))
+  terms <- rows[!grepl("|", rows, fixed = TRUE)]
   everyone <- function(d) gap
   far <- max(vapply(names(SHIFTS), function(k) {
     mine <- again(everyone, SHIFTS[[k]] * got[["missing_shift/shift"]][["sd"]])
     max(abs(t(vapply(terms, function(v) got[[paste0("missing_if/", v, "|", k)]][colnames(mine)], numeric(4))) - mine))
   }, 0))
   away <- 0
-  for (i in 1:3) {
-    found <- got[[paste0("missing_tips/", terms[[i]])]]
+  for (row in rows) {
+    i <- match(sub("[|].*", "", row), terms)
+    side <- sub("^[^|]*", "", row)
+    found <- got[[paste0("missing_tips/", row)]]
     found <- found[is.finite(found) & !endsWith(names(found), "_sd")]
     for (where in names(found)) {
-      who <- if (startsWith(where, "own")) function(d) gap & d$g == i else everyone
+      group <- switch(side, "|own" = i, "|ref" = 1L)
+      who <- if (is.null(group)) everyone else function(d) gap & d$g == group
       away <- max(away, abs(again(who, found[[where]])[i, "p"] - .05))
     }
-    turned <- c(turned, names(found))
+    turned <- c(turned, paste0(names(found), side)[seq_along(found)])
   }
   cat(sprintf("%3d people, %2d without a result: apart by %.1e at most; p at the turning points is %.1e away from .05 at most\n", n, sum(gap), far, away))
   if (far > 1e-9 || away > 1e-5) stop("The app and the regressions that were worked out again are apart.")

@@ -2269,7 +2269,7 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
         return Ok(());
     }
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
-    let moments = more::moments(data, req);
+    let moments = more::moments(data, req)?;
     // One row is read across several columns, so no single column can be iterated instead.
     #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {

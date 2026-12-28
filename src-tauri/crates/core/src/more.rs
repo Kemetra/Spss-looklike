@@ -7,7 +7,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::responses::moments_of;
+use crate::responses::{moments_of, Moments};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -578,15 +578,14 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 asked.push("empty", others);
             } else {
                 if let Some(time) = &req.group {
-                    let place = known_column(data, time)?;
-                    if data.summary.columns[place].kind == ColumnKind::Text
-                        && moments(data, req).is_none()
-                    {
-                        return Err(CoreError::data("no_time", asked.name_of(time)?));
-                    }
+                    known_column(data, time)?;
                     asked.push("group", &[time]);
+                    if moments(data, req)?.is_some() {
+                        asked.push("written", &["1"]);
+                    }
                 }
-                if let Some(first) = more.number.filter(|n| n.is_finite()) {
+                // Without a column of times it would be a number of the row, which nobody asked for.
+                if let Some(first) = more.number.filter(|n| n.is_finite() && req.group.is_some()) {
                     asked.push("number", &[first.to_string()]);
                 }
             }
@@ -708,24 +707,36 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
 
 /// The column that says when each person answered, when it holds written dates, and the moment behind
 /// each of its codes. R sees numbers only, and the codes of texts say nothing about their order in time.
+/// `None` for a column of numbers, and an error where the texts are no dates.
 pub(crate) fn moments(
     data: &Dataset,
     req: &DataAnalysisRequest,
-) -> Option<(usize, HashMap<u64, i64>)> {
+) -> CoreResult<Option<(usize, HashMap<u64, i64>)>> {
     if req.analysis != AnalysisKind::WhoMissing || req.more.task != "late" {
-        return None;
+        return Ok(None);
     }
-    let column = data.index_of(req.group.as_ref()?)?;
-    if data.summary.columns[column].kind != ColumnKind::Text {
-        return None;
+    let Some(column) = req.group.as_ref().and_then(|g| data.index_of(g)) else {
+        return Ok(None);
+    };
+    let about = &data.summary.columns[column];
+    if about.kind != ColumnKind::Text {
+        return Ok(None);
     }
-    let values = &data.columns[column].values;
-    let texts: Vec<String> = (values.iter().flatten())
-        .map(|v| data.value_text(column, *v))
+    let codes: Vec<f64> = (data.columns[column].values.iter().flatten().copied())
+        .filter(|v| !is_left_out(data, req, column, *v))
         .collect();
-    let read = moments_of(&texts)?;
-    let codes = values.iter().flatten().map(|v| v.to_bits());
-    Some((column, codes.zip(read).collect()))
+    let texts: Vec<String> = codes.iter().map(|v| data.value_text(column, *v)).collect();
+    let read = match moments_of(&texts) {
+        Moments::Read(read) => read,
+        // The later half is the same either way. A day to begin at is not.
+        Moments::OrderOnly(read) if req.more.number.is_none() => read,
+        Moments::OrderOnly(_) | Moments::DayOrMonth => {
+            return Err(CoreError::data("day_or_month", about.name.clone()));
+        }
+        Moments::NoDates => return Err(CoreError::data("no_time", about.name.clone())),
+    };
+    let at = (codes.iter().map(|v| v.to_bits()).zip(read)).filter_map(|(v, at)| Some((v, at?)));
+    Ok(Some((column, at.collect())))
 }
 
 /// The options of every question as its title describes them: the place of each level in the list of

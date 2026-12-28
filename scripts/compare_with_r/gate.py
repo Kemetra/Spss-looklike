@@ -25,7 +25,6 @@ REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
     ("sem", "sem_settings/*rounds/value"): "How many rounds the app allows and how many it took on its own way.",
     ("sem", "sem_unknowns/*/start"): "The first guess of the app. No result keeps it; the value at the end is compared.",
-    ("missing_answers", "missing_tips/*/own_high*"): "Where the verdict turns so close to its limit, two runs with other draws need not turn at the same place, and no made-up file is sure enough. moved_answers.R works these places out again on the very copies of the app.",
     ("pls", "pls_settings/most_rounds/value"): "A limit that the app sets itself, printed as it is.",
     ("pls", "pls_settings/tolerance/value"): "The point where the app stops, set by itself and printed as it is; the weights at the end and the number of rounds are compared.",
 }

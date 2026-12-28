@@ -33,15 +33,16 @@ late_ones <- function(data) {
   middle <- sort(at)[[ceiling(sum(!is.na(at)) / 2)]]
   late <- if (!is.null(opts$number)) at >= as.numeric(opts$number) else if (middle < max(at, na.rm = TRUE)) at > middle else at >= middle
   if (length(unique(late[!is.na(late)])) < 2L) fail("no_late_ones")
+  if (!is.null(opts$number) && !is.null(opts$written)) note("late_from_day")
   late
 }
 
-# The smallest difference, in standard deviations, that a usual t-test finds in four studies of five. It hangs on the
-# numbers of people alone and not on what was found.
-least_difference <- function(n) {
+# The smallest difference, in standard deviations, that a usual t-test finds in four studies of five when its p-value is
+# corrected for this many columns. It hangs on these numbers alone and not on what was found.
+least_difference <- function(n, columns) {
   df <- sum(n) - 2
   if (df < 1) return(NA_real_)
-  limit <- qt(0.975, df)
+  limit <- qt(1 - 0.025 / columns, df)
   power <- function(d) {
     ncp <- d / sqrt(sum(1 / n))
     pt(limit, df, ncp, lower.tail = FALSE) + pt(-limit, df, ncp)
@@ -63,6 +64,8 @@ two_sides <- function(data, gone) {
   tests <- list()
   kept <- character()
   few <- FALSE
+  seen <- !is.na(data[opts$variables])
+  if (!any(seen[gone, ]) || !any(seen[!gone, ])) fail("nothing_known_of_gone")
   for (v in opts$variables) {
     known <- !is.na(data[[v]])
     x <- data[[v]][known]
@@ -75,23 +78,23 @@ two_sides <- function(data, gone) {
       note("skipped_outcome", v)
       next
     }
-    test <- if (v %in% opts$categorical) compare_shares(v, x, side) else compare_means(v, x, side)
-    if (is.null(test)) {
-      note("skipped_outcome", v)
-      next
-    }
+    # Where all of one side gave one number and all of the other side another, there is no spread to test the averages
+    # with. The two numbers are then compared as groups.
+    apart <- length(unique(x[side])) == 1L && length(unique(x[!side])) == 1L
+    test <- if (v %in% opts$categorical || apart) compare_shares(v, x, side) else compare_means(v, x, side)
     few <- few || sum(side) < 10L || sum(!side) < 10L
     tests[[length(tests) + 1L]] <- test
     kept <- c(kept, v)
   }
-  if (length(kept) == 0L) fail("nothing_known_of_gone")
+  if (length(kept) == 0L) fail("too_few_to_compare")
   if (few) note("few_missing")
   # One correction for all the columns, whichever test they had.
   holm <- p.adjust(vapply(tests, function(t) t$cells$p, 0), "holm")
   for (i in seq_along(tests)) {
     cells <- tests[[i]]$cells
     at <- match("p", names(cells))
-    do.call(put, c(list(tests[[i]]$table, kept[[i]]), cells[seq_len(at)], p_holm = holm[[i]], cells[-seq_len(at)]))
+    least <- if (is.null(tests[[i]]$n)) list() else list(least_d = least_difference(tests[[i]]$n, length(tests)))
+    do.call(put, c(list(tests[[i]]$table, kept[[i]]), cells[seq_len(at)], p_holm = holm[[i]], cells[-seq_len(at)], least))
   }
   if (length(kept) > 1L) all_together(data[kept], gone)
 }
@@ -102,13 +105,12 @@ compare_means <- function(v, x, side) {
   b <- x[!side]
   n <- c(length(a), length(b))
   s <- c(sd(a), sd(b))
-  if (all(s == 0)) return(NULL)
   put("gone_means", v, n_here = n[[2L]], mean_here = mean(b), sd_here = s[[2L]], n_gone = n[[1L]], mean_gone = mean(a), sd_gone = s[[1L]])
   welch <- t.test(a, b, conf.level = LEVEL)
   ci <- cohen_d_ci(t.test(a, b, var.equal = TRUE)$statistic[[1L]], n)
-  list(table = "gone_gaps", cells = list(
+  list(table = "gone_gaps", n = n, cells = list(
     diff = mean(a) - mean(b), ci_low = welch$conf.int[[1L]], ci_high = welch$conf.int[[2L]], t = welch$statistic[[1L]], df = welch$parameter[[1L]], p = welch$p.value,
-    cohen_d = (mean(a) - mean(b)) / sqrt(sum((n - 1) * s^2) / (sum(n) - 2)), effect_low = ci[[1L]], effect_high = ci[[2L]], least_d = least_difference(n)))
+    cohen_d = (mean(a) - mean(b)) / sqrt(sum((n - 1) * s^2) / (sum(n) - 2)), effect_low = ci[[1L]], effect_high = ci[[2L]]))
 }
 
 # The test of a table of counts by the rule of table_test().
@@ -153,8 +155,14 @@ all_together <- function(data, gone) {
   Q <- qr(scale(X))
   X <- X[, sort(Q$pivot[seq_len(Q$rank)]), drop = FALSE]
   fit <- fit_logit(as.numeric(gone), X)
-  if (is.null(fit)) return(note("apart_together"))
-  chi2 <- 2 * (fit$logLik - log_likelihood(as.numeric(gone), rep(qlogis(mean(gone)), n)))
+  # A group that left as a whole has no finite slope, yet the likelihood still comes to its highest value.
+  left <- if (!is.null(fit)) -2 * fit$logLik else {
+    far <- suppressWarnings(glm.fit(cbind(1, X), as.numeric(gone), family = binomial(), control = list(epsilon = 1e-14, maxit = 200L)))
+    if (!far$converged) return(invisible())
+    far$deviance
+  }
+  if (left < 1e-6) note("apart_together")
+  chi2 <- -2 * log_likelihood(as.numeric(gone), rep(qlogis(mean(gone)), n)) - left
   put("gone_together", "together", n = n, chi2 = chi2, df = ncol(X), p = pchisq(chi2, ncol(X), lower.tail = FALSE))
 }
 
@@ -167,7 +175,7 @@ against_the_list <- function(data) {
   whole <- lapply(opts$rake, function(v) as.numeric(opts[[paste0("shares_", v)]]))
   if (counted) {
     sums <- unique(c(total, vapply(whole, sum, 0)))
-    if (length(sums) > 1L) note("totals_differ", max(sums))
+    for (other in sums[-1L]) note("totals_differ", other)
     if (sums[[1L]] < n) fail("fewer_asked")
     put("asked_people", "asked", asked = sums[[1L]], answered = n, rate_percent = 100 * n / sums[[1L]])
   }

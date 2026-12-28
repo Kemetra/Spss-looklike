@@ -206,7 +206,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           {form.numberWrong && <span role="status">{t.knownWrong}</span>}
         </div>
       )}
-      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? (form.kind === "trend_change" ? t.noTime : form.kind === "who_missing" ? t.noMoment : t.noGroup) : dataAnalysisText[locale].choose} onPick={(group) => change({ group })} />}
+      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? (form.kind === "trend_change" ? t.noTime : form.kind === "who_missing" ? t.noMoment : t.noGroup) : dataAnalysisText[locale].choose} onPick={(group) => change(form.task === "late" ? { group, known: "" } : { group })} />}
       {form.kind === "trend_change" && (
         <div className="stack" style={{ gap: 4 }}>
           <label className="ask-part">
@@ -220,9 +220,9 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
         <div className="stack" style={{ gap: 4 }}>
           <label className="ask-part">
             <span>{t.lateFrom}</span>
-            <input className="input ask-number" type="number" step="any" dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
+            <input className="input ask-number" type={form.byDay ? "date" : "number"} step={form.byDay ? undefined : "any"} dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
           </label>
-          <span className="sheet-meta">{t.lateFromHint}</span>
+          <span className="sheet-meta">{form.byDay ? t.lateFromDayHint : t.lateFromHint}</span>
         </div>
       )}
       {form.kind === "clusters" && (

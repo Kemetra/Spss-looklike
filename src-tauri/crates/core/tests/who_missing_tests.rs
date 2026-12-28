@@ -171,6 +171,13 @@ fn what_nobody_measured_in_them_is_said_and_not_guessed() {
     assert!(noted(&result, "nothing_known").is_none());
     let only = ask(&data, &of(json!(["V2"]))).unwrap();
     assert_eq!(code(only).0, "nothing_known_of_gone");
+    // One person who is missing is known, and still too few to compare.
+    let one = open(&(0..20).fold("before,after\n".to_string(), |text, i| {
+        text + &format!("{},{}\n", i % 5, if i == 7 { "" } else { "3" })
+    }));
+    let alone =
+        json!({"variables": ["V1"], "more": {"task": "left"}, "further": {"others": ["V2"]}});
+    assert_eq!(code(ask(&one, &alone).unwrap()).0, "too_few_to_compare");
     // Nobody left the first column empty.
     let nobody =
         json!({"variables": ["V3"], "more": {"task": "left"}, "further": {"others": ["V1"]}});
@@ -212,6 +219,153 @@ fn late_answers_can_be_told_by_a_number_a_written_day_a_reminder_or_the_rows() {
         code(late(words).unwrap()),
         ("no_time".to_string(), "way".to_string())
     );
+}
+
+/// A limit that was typed for another column must not cut the rows.
+#[test]
+fn a_limit_without_a_column_of_times_does_not_count() {
+    let data = course();
+    let by_row = json!({"variables": ["V1"], "more": {"task": "late", "number": 15}});
+    let Some(result) = ask(&data, &by_row) else {
+        return;
+    };
+    let gone = cell(&result.unwrap(), "gone_people", "gone", "n");
+    assert_eq!(gone, Some(100.0));
+}
+
+/// One group of the last wave is far less than half, and people of one moment stay together.
+#[test]
+fn a_few_late_answers_after_one_early_wave_are_the_late_ones() {
+    let text = (0..200).fold("wave,trust\n".to_string(), |text, i| {
+        text + &format!("{},{}\n", if i < 190 { 1 } else { 2 }, i % 5)
+    });
+    let asked = json!({"variables": ["V2"], "group": "V1", "more": {"task": "late"}});
+    let Some(result) = ask(&open(&text), &asked) else {
+        return;
+    };
+    let gone = cell(&result.unwrap(), "gone_people", "gone", "n");
+    assert_eq!(gone, Some(10.0));
+}
+
+#[test]
+fn a_difference_between_all_of_them_is_the_clearest_one() {
+    // Nobody of the second group came back. The group is a number here, and no spread is left in either side.
+    let mut text = String::from("group,trust,branch,after\n");
+    for i in 0..200 {
+        let second = i % 2 == 1;
+        let trust = 1 + (i * 7) % 5;
+        let branch = ["a", "b", "c"][(i / 2 % 3) as usize];
+        text += &format!(
+            "{},{trust},{branch},{}\n",
+            i % 2,
+            if second { "" } else { "4" }
+        );
+    }
+    let data = open(&text);
+    let of = |variables: Value| json!({"variables": variables, "more": {"task": "left"}, "further": {"others": ["V4"]}});
+    let Some(result) = ask(&data, &of(json!(["V1", "V2"]))) else {
+        return;
+    };
+    let result = result.unwrap();
+    assert!(noted(&result, "skipped_outcome").is_none());
+    assert!(cell(&result, "gone_tests", "V1", "p_holm").unwrap() < 1e-10);
+    assert_eq!(
+        cell(&result, "gone_shares", "V1|V1=1", "lost_percent"),
+        Some(100.0)
+    );
+    // Together they say of everybody on which side they are: chi-square is all that there was to explain.
+    assert!(noted(&result, "apart_together").is_some());
+    let chi2 = cell(&result, "gone_together", "together", "chi2").unwrap();
+    assert!((chi2 - 400.0 * 2.0_f64.ln()).abs() < 1e-5, "{chi2}");
+}
+
+/// The slope of a branch that left as a whole has no end, and the test of all the columns has one all the same.
+#[test]
+fn a_group_that_left_as_a_whole_does_not_stop_the_joint_test() {
+    let mut text = String::from("branch,trust,after\n");
+    for i in 0..240 {
+        let branch = i % 3;
+        let gone = branch == 2 || (i * 11) % 23 < 6;
+        let after = if gone { "" } else { "4" };
+        text += &format!("{},{},{after}\n", ["a", "b", "c"][branch], 1 + (i * 7) % 5);
+    }
+    let asked =
+        json!({"variables": ["V1", "V2"], "more": {"task": "left"}, "further": {"others": ["V3"]}});
+    let Some(result) = ask(&open(&text), &asked) else {
+        return;
+    };
+    let result = result.unwrap();
+    assert!(noted(&result, "apart_together").is_none());
+    // glm() with anova(test = "LRT") in R 4.3.3 says 151.025900697.
+    let chi2 = cell(&result, "gone_together", "together", "chi2").unwrap();
+    assert!((chi2 - 151.025_900_697).abs() < 1e-6, "{chi2}");
+}
+
+#[test]
+fn the_smallest_difference_allows_for_the_correction() {
+    let data = course();
+    let least = |variables: Value| {
+        let result = ask(&data, &left(json!({"variables": variables})))?.unwrap();
+        cell(&result, "gone_gaps", "V1", "least_d")
+    };
+    let Some(alone) = least(json!(["V1"])) else {
+        return;
+    };
+    // More columns make the test of each stricter, so only a larger difference is found as often.
+    assert!(least(json!(["V1", "V2", "V3"])).unwrap() > alone + 0.05);
+}
+
+#[test]
+fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
+    let sent = |days: &dyn Fn(i32) -> String| {
+        let rows = (0..60).fold("sent,trust\n".to_string(), |text, i| {
+            text + &format!(
+                "{},{}\n",
+                days(i),
+                if i % 12 < 6 { 1 + i % 3 } else { 3 + i % 3 }
+            )
+        });
+        open(&rows)
+    };
+    let late = |data: &Dataset, number: Value| {
+        ask(
+            data,
+            &json!({"variables": ["V2"], "group": "V1", "more": {"task": "late", "number": number}}),
+        )
+    };
+    // From the 1st to the 12th of March, or of January to December: the later half is the same one.
+    let march = sent(&|i| format!("{:02}/03/2026", 1 + i % 12));
+    let Some(result) = late(&march, Value::Null) else {
+        return;
+    };
+    let result = result.unwrap();
+    assert_eq!(cell(&result, "gone_people", "gone", "n"), Some(30.0));
+    // A day to begin at is another day in the two readings.
+    let day = json!(1_772_841_600); // 7 March 2026
+    let sent_code = |found: Option<CoreResult<DataAnalysisResult>>| code(found.unwrap());
+    let doubt = ("day_or_month".to_string(), "sent".to_string());
+    assert_eq!(sent_code(late(&march, day.clone())), doubt);
+    // Here the order hangs on the reading.
+    let two = sent(&|i| format!("{:02}/{:02}/2026", 1 + i * 5 % 12, 3 + i % 2));
+    assert_eq!(sent_code(late(&two, Value::Null)), doubt);
+    // The year first leaves no doubt, and the late ones begin at a day.
+    let plain = sent(&|i| format!("2026-03-{:02}", 1 + i % 12));
+    let result = late(&plain, day).unwrap().unwrap();
+    assert_eq!(cell(&result, "gone_people", "gone", "n"), Some(30.0));
+    assert!(noted(&result, "late_from_day").is_some());
+    // Where a few people wrote something else, only they are left out.
+    let words = sent(&|i| {
+        if i % 20 == 5 {
+            "unknown".into()
+        } else {
+            format!("2026-03-{:02}", 1 + i % 12)
+        }
+    });
+    let result = late(&words, Value::Null).unwrap().unwrap();
+    let away = result.notes.iter().find(|n| n.code == "excluded_rows");
+    assert_eq!(away.unwrap().detail.key, "3");
+    let none = sent(&|i| ["soon", "later"][(i % 2) as usize].into());
+    assert_eq!(sent_code(late(&none, Value::Null)).0, "no_time");
 }
 
 /// The codes of texts follow the letters, so 2 October would come before 3 March.
@@ -292,7 +446,10 @@ fn groups_that_were_asked_are_set_beside_those_who_answered() {
     let other = ask(&data, &beside("asked", json!(500), list))
         .unwrap()
         .unwrap();
-    assert!(noted(&other, "totals_differ").is_some());
+    // The rate goes by the total that was given, and the one that differs from it is named.
+    assert_eq!(cell(&other, "asked_people", "asked", "asked"), Some(500.0));
+    let differs = other.notes.iter().find(|n| n.code == "totals_differ");
+    assert_eq!(differs.unwrap().detail.key, "450");
     let few = ask(&data, &json!({"more": {"task": "asked", "number": 100}})).unwrap();
     assert_eq!(code(few).0, "fewer_asked");
     let few = json!([share(1, 100.0), share(2, 20.0), share(3, 100.0)]);
@@ -435,7 +592,21 @@ fn a_result_with_missing_people_says_how_different_they_would_have_to_be() {
     assert!(filled("p") < 0.05);
     let turn = cell(&result, "missing_tips", term, "turn_low_sd").unwrap();
     assert!(turn < 0.0 && turn > -2.0, "{turn}");
+    // Only people of the second group are missing, so they are all that moves, and nobody of the first one does.
+    let alone = |r: &DataAnalysisResult, side: &str, column: &str| {
+        cell(r, "missing_tips", &format!("{term}|{side}"), column)
+    };
+    assert_eq!(alone(&result, "own", "turn_low_sd"), Some(turn));
+    assert!(alone(&result, "ref", "turn_low_sd").is_none());
+    assert!(alone(&result, "ref", "turn_high_sd").is_none());
     assert!(moved("lower_1", "p") > 0.05 || turn < -1.0);
+
+    // With the names of the groups exchanged the missing people are in the group that the other is compared with.
+    let exchanged = text.replace("course", "zero").replace("none", "course");
+    let result = run(&exchanged, json!(["V1", "V2"]));
+    let moved = alone(&result, "ref", "turn_low_sd").unwrap();
+    assert!((moved - turn).abs() < 0.3, "{moved} {turn}");
+    assert!(alone(&result, "own", "turn_low_sd").is_none());
 
     let without = run(&whole, json!(["V1", "V2"]));
     assert!(noted(&without, "result_complete").is_some());

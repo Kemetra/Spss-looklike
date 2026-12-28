@@ -216,8 +216,11 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const otherOptions = second ? usable.filter((c) => c.distinct > 1 && second.wanted(c) && (second.again || ![outcome, group, ...variables].includes(c.key))) : [];
   const others = choices.others.filter((k) => otherOptions.some((c) => c.key === k)).slice(0, second?.one ? 1 : undefined);
 
-  const number = choices.known.trim() === "" ? NaN : Number(choices.known);
-  const needsNumber = form.number !== undefined;
+  /** Written dates begin at a day, which is sent as its seconds since 1970. */
+  const byDay = task === "late" && byKey.get(group)?.kind === "text";
+  const number = choices.known.trim() === "" ? NaN : byDay ? Date.parse(`${choices.known}T00:00:00Z`) / 1000 : Number(choices.known);
+  // Without a column of times nothing begins there, whatever was typed for another column.
+  const needsNumber = form.number !== undefined && (task !== "late" || group !== "");
   const isPeople = (n: number) => Number.isInteger(n) && n > 0;
   const numberWrong = needsNumber && choices.known.trim() !== "" && !(Number.isFinite(number) && (task !== "share" || (number > 0 && number < 100)) && (task !== "asked" || isPeople(number)));
 
@@ -311,7 +314,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
     ...(sets.length > 0 && { sets: sets.map((s) => ({ column: s.key, ...(s.answers ? { member: s.member } : { marks: s.marks }) })), expected, cut: cut / 100, least }),
   };
   return {
-    kind, task, needsNumber, items, sets, expected, cut, leastPeople: least, limitsWrong, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
+    kind, task, needsNumber, byDay, items, sets, expected, cut, leastPeople: least, limitsWrong, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
     many: list !== undefined, exact: list && list.least === list.most ? list.least : null, least: list?.least ?? 0, most: list?.most ?? 0, listed, variables, otherOptions, others, one: second?.one === true, otherOptional: second?.optional === true, asked: form.asked === "list" ? variables : form.asked === "others" ? others : [],
     crossed, answers, event, opinions, accepted, numberWrong, stepsWrong, order, ranked, against, wrongNumber, raked, tooMany, complete, record,
   };

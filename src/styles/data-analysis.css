@@ -498,6 +498,10 @@
 .ask-number {
   width: 6.5rem;
 }
+/* A day needs room for the year and for the button of the calendar. */
+.ask-number[type="date"] {
+  width: 9.5rem;
+}
 
 .ask-answer {
   padding-top: var(--sp-4);

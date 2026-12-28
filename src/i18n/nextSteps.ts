@@ -30,7 +30,7 @@ const en = {
     cells: ["Look for the cells that stand out.", "The test says that the two go together. The cells say where."],
     ticks: ["Read each percentage alone.", "Each person could choose several answers, so they add up to more than 100."],
     weights: ["Write where the real shares came from, beside the uncorrected numbers.", "The correction rests on them, and the reader wants to see how much it changed."],
-    unlike: ["Write what differs, and also what cannot be judged.", "A reader has to know whom your results describe. That nothing clear was found does not prove that nobody important is missing."],
+    unlike: ["Write what differs, and also what cannot be judged.", "A reader has to know whom your results describe. That nothing clear was found does not prove that their absence changes nothing."],
     whatIf: ["See whether your main result would change if the missing people had answered differently.", "The regression with missing answers moves their answers up and down, and says from where the conclusion changes."],
     realShares: ["Give each group its real share.", "The averages and percentages then speak of the population, as far as these columns can correct them."],
     map: ["Check each closeness on the map in the table.", "The drawing leaves some of the information out, so what looks close may not be."],
