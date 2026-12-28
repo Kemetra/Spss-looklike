@@ -119,6 +119,29 @@ describe("a ready plan", () => {
     expect(a.current.plan.plan!.hypotheses[0].text).toMatch(/^How closely/);
   });
 
+  it("goes away when the columns that its questions name change, and not for a change that they do not show", async () => {
+    const a = await offered();
+    const prepared = async (data: typeof pairs) => {
+      vi.spyOn(api, "prepareDataset").mockResolvedValue(data);
+      await act(async () => void (await a.current.session.prepareWith(() => ({}))));
+      await settle();
+    };
+    // A meaning of a column, and another column that no question names.
+    await prepared({ ...pairs, columns: [...pairs.columns.map((c) => (c.key === "S1a" ? { ...c, description: "How it is to work there" } : c)), { ...pairs.columns[0], key: "V99", name: "new" }] });
+    expect(a.current.plan.plan?.template).toBe("pairs");
+    expect(a.current.plan.outdated).toBe(false);
+    // The two roles changed places: the keys are the same, and hold the answers of the other person.
+    const swapped = (name: string) => name.replace(/\((manager|deputy)\)/, (_, role: string) => `(${role === "manager" ? "deputy" : "manager"})`);
+    await prepared({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: swapped(c.name) })) });
+    expect(a.current.plan.plan).toBeNull();
+    expect(a.current.plan.outdated).toBe(true);
+    act(() => a.current.plan.offer("pairs", pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "own" }, "en")!, "x"));
+    expect(a.current.plan.outdated).toBe(false);
+    // An axis under the same key and name, made of other items.
+    await prepared({ ...pairs, columns: pairs.columns.map((c) => (c.key === "S1a" ? { ...c, origin: { ...c.origin, items: ["V4a"] } as typeof c.origin } : c)) });
+    expect([a.current.plan.plan, a.current.plan.outdated]).toEqual([null, true]);
+  });
+
   it("does not run while a question has no words, or the words of another", async () => {
     const a = await offered();
     const approve = async () => {
@@ -212,11 +235,11 @@ describe("the card of a ready plan", () => {
 });
 
 describe("the form of the ready plan", () => {
-  const show = (data: typeof pairs, design: Parameters<typeof PairsTemplate>[0]["design"], locale: "ar" | "en" = "en") => {
+  const show = (data: typeof pairs, design: Parameters<typeof PairsTemplate>[0]["design"], locale: "ar" | "en" = "en", outdated = false) => {
     const on = { offer: vi.fn(), join: vi.fn() };
     render(
       <I18nProvider initialLocale={locale}>
-        <PairsTemplate data={data} design={design} have={() => []} busy={false} onOffer={on.offer} onJoin={on.join} />
+        <PairsTemplate data={data} design={design} have={() => []} busy={false} outdated={outdated} onOffer={on.offer} onJoin={on.join} />
       </I18nProvider>,
     );
     return on;
@@ -254,8 +277,13 @@ describe("the form of the ready plan", () => {
     expect(screen.getByText(t.state.nameless)).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
     cleanup();
-    show(pairs, { rows: "places", unit: "V1" });
+    // The page cannot know whether pairs share a place, so it always says what the plan leaves out.
+    show(pairs, { rows: "pairs", unit: "V1" });
     expect(screen.getByText(t.places)).toBeInTheDocument();
+    expect(screen.queryByText(t.outdated)).toBeNull();
+    cleanup();
+    show(pairs, { rows: "pairs", unit: "V1" }, "en", true);
+    expect(screen.getByText(t.outdated).closest("details")).toHaveAttribute("open");
     cleanup();
     show(people, { rows: "apart", unit: null });
     expect(screen.queryByText(t.title)).toBeNull();

@@ -33,7 +33,7 @@ export function thesisProgress({ items, chapter, papers, prior, words, comments,
   });
   const claims = wideClaimsIn(lines, chapter, items.filter((i): i is AnalysisItem => i.kind === "analysis"));
   const questions = chosen.length > 0 ? vivaQuestions(itemsIn(items, words, locale), chapter && chapterIn(chapter, items, words, locale), locale, claims) : [];
-  const open = Object.keys(reported).length > 0 ? openPoints(reportPoints({ items, chapter, prior, data, plans }, reported, locale)).length : null;
+  const open = Object.keys(reported).length > 0 ? openPoints(reportPoints({ items, words, chapter, prior, data, plans }, reported, locale)).length : null;
   const all: Record<ThesisPart, string | false> = {
     chapter: chapter !== null && chapter.hypotheses.length > 0 && chapterText[locale].progress(testedCount(chapter, items), chapter.hypotheses.length),
     papers: chosen.length > 0 && say(`From your results: ${chosen.length}`, `من نتائجك: ${chosen.length}`),

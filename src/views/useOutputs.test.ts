@@ -414,7 +414,7 @@ it("brings a removed copy back once, also when going back in time was faster", a
 it("refuses a file whose data wait for an analysis that only a later version knows", async () => {
   readFile.mockResolvedValue({ format: "thesis-studio-output", v: 2, items: [], work, data: { open: null, all: [{ id: "1", name: null, from: null, madeAt: "x", work: { ...work, choices: { ...NO_CHOICES, kind: "later" } } }] } });
   const o = await started();
-  await act(() => o.current.openFrom("/later.tsout"));
+  await act(() => o.current.openFrom("/odd.tsout"));
   expect(o.current.error).toBe("data_error|output_newer|");
 });
 
@@ -892,7 +892,10 @@ describe("what the person said stands in the thesis", () => {
     expect(other.current.reported).toEqual({ ethics: at, later_point: at });
     act(() => other.current.setReported("ethics", null));
     act(() => other.current.setReported("later_point", null));
-    expect(other.current.asFile()).not.toHaveProperty("reported");
+    // An answer in the form of a later version stays, until the person gives one here.
+    expect(other.current.asFile()).toMatchObject({ reported: { when: 5 } });
+    act(() => other.current.setReported("when", next));
+    expect(other.current.asFile().reported).toEqual({ when: next });
   });
 
   it("is there again after a restart, and an answer from before the list was read wins", async () => {
@@ -905,6 +908,13 @@ describe("what the person said stands in the thesis", () => {
     act(() => result.current.setReported("when", next));
     await wait(0);
     expect(result.current.reported).toEqual({ ethics: at, when: next });
+  });
+
+  it("opens a file that has nothing else to show", async () => {
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: at, work: null, items: [{ id: "9", kind: "text", title: null, addedAt: "x", text: 5 }], reported: { ethics: at } });
+    const o = await started();
+    await act(async () => void (await o.current.openFrom("/odd.tsout")));
+    expect([o.current.reported, o.current.unread]).toEqual([{ ethics: at }, 1]);
   });
 
   it("belongs to one thesis", async () => {

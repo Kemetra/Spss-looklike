@@ -34,6 +34,8 @@ From the answers come, in this order:
 **The plan waits.** Its questions are proposals and can be written anew in the plan itself. A question without words, or two with the
 same, keep the plan from being approved. An analysis that is taken out takes its question with it. The approved plan is locked like
 every other one, and it says that the app proposed it from a template (`template: "pairs"`, optional; a file without it is read as before).
+When the columns change before the approval, such as an axis made anew or the two roles in the other order, the plan goes away and the
+page says why: its questions would stand beside other columns.
 
 **Held against another way of calculating.** `e2e/study_template.py` makes 70 made-up branches, runs the plan in the app in both
 languages, and fits one model of both people at once in R (`nlme::gls`, errors of a pair may go together, each role has its own
@@ -44,8 +46,12 @@ spread). All coefficients and standard errors of the two regressions agree withi
 - It does not test whether the link of one role is stronger than that of the other. Two separate models cannot say that. The one
   significant and the other not is no proof of a difference.
 - Two people without different roles (twins, friends) need another method. The page says so and names "People inside places".
-- Pairs inside schools or companies: the plan allows for the two of a pair being alike, and not for the pairs of a place. The page says so.
-- More measures than one table can hold (30 for each role) are refused.
+- Pairs inside schools or companies: the plan allows for the two of a pair being alike, and not for the pairs of a place. The app cannot
+  know whether it is so, and the page always says it.
+- More measures than one table of levels can hold for both roles (15) are refused.
+- Single items, and columns with few different whole numbers, such as a number of visits, are not offered: they could be codes. The page
+  says so. A study that has only such columns gets no ready plan.
+- A link between the answers of the two people is not agreement, and the page says that beside it.
 - It cannot tell whether the plan suits the study, and says that beside the plan.
 
 ### No further templates, and why
@@ -71,9 +77,12 @@ apply: groups formed by chance, pairs, places, repeated answers, raters.
   says the opposite, and the check of wide claims has shown how little a list of words finds (14 of 90).
 - **What the app adds** comes from the saved results: how the answers were collected, the scores, the tests, the version of R, who was
   left out, how many results are as planned, where a warning stands.
-- **What it names as missing** is only what it looked for among all saved results: how the answers were collected, a count of who the
-  people are, an average and a reliability for each scale by its name, a result or a decision for each hypothesis. A tick does not
-  hide this.
+- **What it names as missing** is only what it looked for among the analyses of the app: how the answers were collected, a count of the
+  people by some column, an average and a reliability for each scale by its name, a result or a decision for each hypothesis. A tick does
+  not hide this. Files of SPSS and scripts of R in Output are not looked into. Where there are some, the page says so and how many.
+- **It decides by the words that were written.** Names in the other language are only shown.
+- **As planned** is counted only where a plan can tell. Results beside a plan of an older version, or one that was changed outside the
+  app, are counted apart.
 - **A tick has a time.** When a result that the point rests on is calculated later, the page asks for another look.
 - **No share, no bar, no "ready".** With every point ticked the page says that this does not make the thesis ready, and why.
   A test holds the texts to that.
@@ -88,7 +97,7 @@ Read on 28 December 2026. The page has the full references.
 | Standard | For | State on that day |
 | --- | --- | --- |
 | STROBE (2007) | Studies that observe | Still the version in force |
-| CROSS (2021) | Studies with a questionnaire | Still the version in force |
+| CROSS (2021) | Studies with a questionnaire | Still the version in force. The table of the article goes from 9a to 9c, so the page says 9c |
 | JARS–Quant (2018; table 1 of the APA, 2024) | Quantitative studies in psychology | Still the version in force |
 | CONSORT 2025 | Groups formed by chance | Takes the place of the version of 2010 |
 | GRRAS (2011) | Raters and their agreement | Cited without numbers of items, because we read only its summary |
@@ -104,6 +113,7 @@ The translation of a questionnaire is not a point of its own, because none of th
   nothing from such results.
 - A scale is known by its name. A check of reliability that does not say which scale it is about is counted and not matched. A mean that
   was calculated before the file was opened is not known to be a scale.
+- "Counts the people" means any table of people by the answers of a column. Whether it is the right column for the study is not judged.
 - An older result that is linked to the chapter after the tick does not ask for another look. Only a later calculation does.
 - What a person did with an AI tool outside the app is unknown to it, and the page says so.
 - The list cannot be saved as a file of its own.

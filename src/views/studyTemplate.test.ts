@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices } from "./analysisChoices";
 import { isTest } from "./planRecord";
+import { takes } from "./register";
 import { MOST_MEASURES, pairMeasures, pairsPlan, pairsState, startAnswers, stillOpen, type PairAnswers } from "./studyTemplate";
 import { pairs, people } from "./testData/pairs";
 
@@ -82,6 +83,8 @@ describe("the answers of the person", () => {
     const many = Array.from({ length: MOST_MEASURES + 1 }, (_, i) => ({ name: `m${i}`, keys: [`S${i}a`, `S${i}b`] as [string, string], isScore: true, parts: [] }));
     expect(stillOpen(many, answers({ chosen: many.map((m) => m.keys[0]) }))).toBe("many");
     expect(startAnswers(many).chosen).toHaveLength(MOST_MEASURES);
+    // Every table that holds both people of each measure can take that many.
+    for (const kind of ["item_table", "correlation"] as const) expect(MOST_MEASURES * 2).toBeLessThanOrEqual(takes(kind, "columns").most);
   });
 });
 

@@ -78,8 +78,8 @@ export function startAnswers(measures: PairMeasure[]): PairAnswers {
   return { chosen: chosen.map((m) => m.keys[0]), about: null, same: [], outcome: "", by: [] };
 }
 
-/** Both people's columns of every measure stand in one table of correlations. */
-export const MOST_MEASURES = Math.floor(takes("correlation", "columns").most / 2);
+/** Both people's columns of every measure stand in one table of correlations, and in one table of levels. */
+export const MOST_MEASURES = Math.floor(Math.min(takes("correlation", "columns").most, takes("item_table", "columns").most) / 2);
 
 export interface TemplateStep {
   /** The place of its question, from 1; 0 for a description. */

@@ -465,7 +465,7 @@ export function useOutputs() {
       if (isFromNewerVersion(raw)) throw "data_error|output_newer|";
       const file = readOutputs(raw);
       // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
-      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0 || file.screens.length > 0);
+      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0 || file.screens.length > 0 || Object.keys(file.reported).length > 0);
       if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
       thesis.current += 1;
       put({ ...file, liveId: null, path, unsaved: false });

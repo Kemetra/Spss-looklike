@@ -7,7 +7,6 @@ import { sayWhen } from "../i18n/planRecord";
 import { toReportText } from "../i18n/toReport";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { usePlansNow } from "./plansNow";
-import { itemsIn } from "./thesisWords";
 import { REPORT_PARTS, STANDARDS, lackingPoints, openPoints, reportPoints, type ReportPlace, type ReportPoint } from "./toReport";
 import type { useOutputs } from "./useOutputs";
 import "../styles/reporting.css";
@@ -74,8 +73,8 @@ export const ReportingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; d
   const t = toReportText[locale];
   const { items, chapter, prior, words, reported, setReported } = outputs;
   const plans = usePlansNow();
-  const shown = useMemo(() => itemsIn(items, words, locale), [items, words, locale]);
-  const points = useMemo(() => reportPoints({ items: shown, chapter, prior, data, plans }, reported, locale), [shown, chapter, prior, data, plans, reported, locale]);
+  const points = useMemo(() => reportPoints({ items, words, chapter, prior, data, plans }, reported, locale), [items, words, chapter, prior, data, plans, reported, locale]);
+  const unread = (["spss", "script"] as const).map((kind) => items.filter((i) => i.kind === kind).length);
   // What was open when the person asked for it: a point must not go away under the hand that ticks it.
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
   const [open, lacking] = [openPoints(points), lackingPoints(points)];
@@ -91,6 +90,7 @@ export const ReportingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; d
           {t.tick} {t.limit}
         </p>
         {!items.some((i) => i.kind === "analysis") && <p>{t.noResults}</p>}
+        {unread.some((n) => n > 0) && <p>{t.unread(unread[0], unread[1])}</p>}
       </div>
       <div className="rep-top">
         <p role="status">

@@ -508,7 +508,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </div>
       )}
       {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onOther={openKind} onShowResult={onShowResult} />}
-      {data && !plan.plan && <PairsTemplate key={`pairs ${data.token}`} data={data} design={preparation.design} have={() => haveOfPairs(chapter ?? NEW_CHAPTER, items, data, outputs.shelf.open)} busy={busy !== null} onOffer={plan.offer} onJoin={goJoin} />}
+      {data && !plan.plan && <PairsTemplate key={`pairs ${data.token}`} data={data} design={preparation.design} have={() => haveOfPairs(chapter ?? NEW_CHAPTER, items, data, outputs.shelf.open)} busy={busy !== null} outdated={plan.outdated} onOffer={plan.offer} onJoin={goJoin} />}
       {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} onOpen={openKind} />}
 
       <CataloguePanel

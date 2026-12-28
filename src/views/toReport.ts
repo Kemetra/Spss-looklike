@@ -12,6 +12,7 @@ import type { PlansNow } from "./plansNow";
 import type { PriorBoard } from "./priorStudies";
 import { scaleOf } from "./scaleName";
 import { sayChance, sayDesign } from "./studyDesign";
+import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { vivaItems } from "./viva";
 import { sayWriter } from "../i18n/planRecord";
 import { toReportText } from "../i18n/toReport";
@@ -40,7 +41,7 @@ export const POINTS = {
   given: { part: "method", from: "CROSS 7a, 7c · JARS: Data Collection" },
   raters: { part: "method", from: "GRRAS · JARS: Psychometrics" },
   scoring: { part: "method", from: "STROBE 11 · CROSS 5b, 10b" },
-  missing: { part: "method", from: "STROBE 12c · CROSS 10c · JARS: Data Diagnostics" },
+  missing: { part: "method", from: "STROBE 12c, 14b · CROSS 10c · JARS: Data Diagnostics" },
   tests: { part: "method", from: "STROBE 12a · CROSS 10a · JARS: Analytic Strategy" },
   planned: { part: "method", from: "STROBE 17 · JARS: Analytic Strategy" },
   software: { part: "method", from: "CROSS 10a · JARS: Statistics and Data Analysis" },
@@ -79,7 +80,7 @@ export interface ReportPoint {
   from: string;
   /** What the saved results already say about it, to write down. */
   found: string[];
-  /** What the app looked for among the saved results and did not find. */
+  /** What the app looked for among its own analyses and did not find. */
   lacks: string[];
   /** Null: nothing in the app helps with it. */
   go: ReportPlace | null;
@@ -96,36 +97,61 @@ export type Reported = Record<string, string>;
 export const readReported = (raw: unknown): Reported =>
   isObject(raw) ? Object.fromEntries(Object.entries(raw).flatMap(([id, at]) => (typeof at === "string" && !Number.isNaN(Date.parse(at)) ? [[id, at]] : []))) : {};
 
+/** The rest of what a file says about points, such as an answer in the form of a later version. It stays in the file. */
+export function unreadReported(raw: unknown): Record<string, unknown> {
+  const read = readReported(raw);
+  return isObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([id]) => !Object.hasOwn(read, id))) : {};
+}
+
 const unique = <T,>(all: T[]) => [...new Set(all)];
-/** Tables whose rows are scales with a coefficient of reliability of their own. */
-const RELIABLE = ["pls_quality", "sem_quality"];
+/** Tables whose rows are scales with a coefficient of reliability of their own, or the same measure at two times. */
+const RELIABLE = ["pls_quality", "sem_quality", "twice"];
 const namesOfRows = (t: ResultTable) => t.rows.flatMap((r) => r.label.names);
 
 /** The scales whose reliability a result shows, and whether it shows one that has no name. */
 function reliableIn(r: DataAnalysisResult): { names: string[]; nameless: boolean } {
   const scale = scaleOf(r);
-  return { names: [...(scale?.name ? [scale.name] : []), ...r.tables.filter((t) => RELIABLE.includes(t.id)).flatMap(namesOfRows)], nameless: scale !== null && !scale.name };
+  // The items of a test give one coefficient for the whole test, which has no name there.
+  return { names: [...(scale?.name ? [scale.name] : []), ...r.tables.filter((t) => RELIABLE.includes(t.id)).flatMap(namesOfRows)], nameless: r.analysis === "test_items" || (scale !== null && !scale.name) };
 }
 
-/** Everything in a result that stands beside a mean or a median. A comparison of groups names it as its outcome. */
+/** An average of answers. One of ranks, of a gap or of drawn samples is none. */
+const AVERAGE = /^(plain_|weighted_)?(mean|median)(_(here|gone|seen|filled))?(\||$)/;
+/** Everything in a result that stands beside an average. A comparison of groups names it as its outcome. */
 function averagedIn(r: DataAnalysisResult): string[] {
-  const shown = r.tables.filter((t) => t.columns.some((c) => /^(plain_|weighted_)?(mean|median)(\||$)/.test(c.key)));
+  // The table of places has the average number of people in a place.
+  const shown = r.tables.filter((t) => t.id !== "places" && t.columns.some((c) => AVERAGE.test(c.key)));
   return shown.length === 0 ? [] : [...(r.outcome ? [r.outcome] : []), ...shown.flatMap((t) => [...(t.subject?.names ?? []), ...namesOfRows(t)])];
 }
+
+/** Tables whose rows are a column and one of its answers, with the people who gave it. */
+const COUNTED_ROWS = ["asked_groups", "gone_shares", "weight_shares"];
+/** The columns by which a result counts people. */
+const countedIn = (r: DataAnalysisResult): string[] =>
+  r.tables.flatMap((t) => {
+    if (t.id === "frequencies") return t.subject?.names ?? [];
+    if (t.id === "crosstab") return [r.outcome, r.group].filter((n): n is string => Boolean(n));
+    return COUNTED_ROWS.includes(t.id) ? t.rows.flatMap((row) => row.label.names.slice(0, 1)) : [];
+  });
 
 export interface Study {
   items: OutputItem[];
   chapter: Chapter | null;
   prior: PriorBoard;
+  /** The names in both languages. What is there and what is missing is settled in the words that were written. */
+  words: ThesisWords;
   /** The open data, for a study that has no result yet. */
   data: Pick<DatasetSummary, "design" | "joined"> | null;
   plans: Pick<PlansNow, "plans" | "old" | "standing" | "broken">;
 }
 
 /** The points for this study. Nothing here is ever ticked by the app. */
-export function reportPoints({ items, chapter, prior, data, plans }: Study, reported: Reported, locale: Locale): ReportPoint[] {
+export function reportPoints({ items, words, chapter, prior, data, plans }: Study, reported: Reported, locale: Locale): ReportPoint[] {
   const t = toReportText[locale].facts;
   const at = locale === "ar" ? 1 : 0;
+  const say = sayIn(words, locale);
+  const said = (names: string[]) => names.map(say);
+  const titles = (some: AnalysisItem[]) => itemsIn(some, words, locale).map((i) => titleOf(i, locale));
   // Numbers of published studies have no people of this one behind them.
   const own = vivaItems(items, chapter).filter((i) => i.result.analysis !== "published");
   const all = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.result.analysis !== "published");
@@ -143,7 +169,8 @@ export function reportPoints({ items, chapter, prior, data, plans }: Study, repo
     pairs: rows.has("pairs"),
     places: rows.has("places"),
     times: rows.has("times"),
-    raters: results.some((r) => r.analysis === "raters") || results.some((r) => (r.preparation.themes ?? []).some((q) => q.second)),
+    // How closely the two of a pair agree is calculated in the same way, and neither of them rates anything.
+    raters: results.some((r) => r.analysis === "raters" && !r.preparation.joined) || results.some((r) => (r.preparation.themes ?? []).some((q) => q.second)),
   };
 
   const scores = results.flatMap((r) => r.preparation.scores);
@@ -153,11 +180,15 @@ export function reportPoints({ items, chapter, prior, data, plans }: Study, repo
   const reliable = new Set(checks.flatMap((c) => c.names));
   const nameless = checks.filter((c) => c.nameless).length;
   const averaged = new Set(all.flatMap((i) => averagedIn(i.result)));
-  const counted = unique(all.flatMap((i) => i.result.tables.flatMap((x) => (i.result.analysis === "descriptives" && x.id === "frequencies" ? (x.subject?.names ?? []) : []))));
-  const without = (names: string[], have: Set<string>) => names.filter((n) => !have.has(n));
+  const counted = unique(all.flatMap((i) => countedIn(i.result)));
+  const without = (have: Set<string>) => scales.filter((n) => !have.has(n));
 
-  const hasPlan = plans.plans.length > 0 || plans.old;
-  const asPlanned = tests.filter((i) => plans.standing(i)?.state === "planned").length;
+  const standings = tests.map((i) => plans.standing(i)?.state ?? null);
+  // A plan of an older version, and one that was changed outside the app, show nothing about a result.
+  const told = standings.filter((s) => s !== null && s !== "unknown" && s !== "broken");
+  const planned = standings.every((s) => s === null)
+    ? [plans.plans.length > 0 || plans.old ? t.planSilent : t.noPlan]
+    : [told.length > 0 && t.planned(told.filter((s) => s === "planned").length, tests.length), told.length < tests.length && t.plannedUnknown(tests.length - told.length)];
   // What was changed outside the app says nothing about who proposed it.
   const proposers = unique(plans.plans.flatMap((p) => (plans.broken.has(p.id) ? [] : (readPlan(p)?.by ?? []))).map((by) => sayWriter(by, locale)));
   const drafts = all.filter((i) => i.aiDraft);
@@ -173,39 +204,39 @@ export function reportPoints({ items, chapter, prior, data, plans }: Study, repo
   type Facts = { found?: (string | false | null)[]; lacks?: (string | false | null)[]; go?: ReportPlace; rests?: AnalysisItem[] };
   const facts: Partial<Record<PointId, Facts>> = {
     design: {
-      found: [...unique(designs.map((d) => sayDesign(d.design, d.joined)?.[at] ?? "")), ...unique(chances.map((c) => sayChance(c)[at]))],
+      found: [...unique(designs.map((d) => sayDesign(translated(d.design, say), d.joined)?.[at] ?? "")), ...unique(chances.map((c) => sayChance(translated(c, say))[at]))],
       lacks: [designs.length === 0 && (results.length > 0 || data !== null) && t.designUnsaid],
       go: "prepare",
     },
     chance: { go: "prepare" },
-    pairs: { found: unique(joins.map((j) => t.pairs(j.unit, j.roles, j.units))), go: "prepare" },
+    pairs: { found: unique(joins.map((j) => t.pairs(say(j.unit), said(j.roles), j.units))), go: "prepare" },
     raters: { rests: own.filter((i) => i.result.analysis === "raters") },
-    scoring: { found: [scales.length > 0 && t.scores(scales)], go: "papers", rests: own.filter((i) => i.result.preparation.scores.length > 0) },
+    scoring: { found: [scales.length > 0 && t.scores(said(scales))], go: "papers", rests: own.filter((i) => i.result.preparation.scores.length > 0) },
     missing: { found: [gaps > 0 && t.gaps(gaps, ofPeople.length)], go: "papers", rests: own },
     tests: { found: [names.length > 0 && t.tests(names)], go: "papers", rests: tests },
-    planned: { found: [tests.length > 0 && (hasPlan ? t.planned(asPlanned, tests.length) : t.noPlan)], go: "chapter", rests: tests },
+    planned: { found: tests.length > 0 ? planned : [], go: "chapter", rests: tests },
     software: { found: [versions.length > 0 && t.software(versions)], go: "papers" },
     flow: { found: [...excluded.map(t.excluded), ...unpaired.map(t.unpaired)], rests: own },
     people: {
-      found: [counted.length > 0 && t.counted(counted)],
+      found: [counted.length > 0 && t.counted(said(counted))],
       lacks: [counted.length === 0 && tests.length > 0 && t.notCounted],
       go: "analyse",
-      rests: all.filter((i) => i.result.analysis === "descriptives"),
+      rests: all.filter((i) => i.result.analysis === "descriptives" || countedIn(i.result).length > 0),
     },
-    level: { lacks: [without(scales, averaged).length > 0 && t.noAverage(without(scales, averaged))], go: "analyse", rests: all.filter((i) => averagedIn(i.result).some((n) => scales.includes(n))) },
+    level: { lacks: [without(averaged).length > 0 && t.noAverage(said(without(averaged)))], go: "analyse", rests: all.filter((i) => averagedIn(i.result).some((n) => scales.includes(n))) },
     reliability: {
       found: [nameless > 0 && t.nameless(nameless)],
-      lacks: [without(scales, reliable).length > 0 && t.noReliability(without(scales, reliable))],
+      lacks: [without(reliable).length > 0 && t.noReliability(said(without(reliable)))],
       go: "analyse",
       rests: all.filter((i) => reliableIn(i.result).names.length > 0),
     },
     questions: {
-      lacks: yours ? [yours.untested.length > 0 && t.untested(yours.untested.map((h) => h.text)), yours.unfit.length > 0 && t.unfit(yours.unfit.map((h) => h.text)), yours.direction.length > 0 && t.undecided(yours.direction.map((h) => h.text))] : [],
+      lacks: yours ? [yours.untested.length > 0 && t.untested(said(yours.untested.map((h) => h.text))), yours.unfit.length > 0 && t.unfit(said(yours.unfit.map((h) => h.text))), yours.direction.length > 0 && t.undecided(said(yours.direction.map((h) => h.text)))] : [],
       go: "chapter",
       rests: tests,
     },
     numbers: { go: "chapter", rests: tests },
-    assumptions: { found: [doubted.length > 0 && t.doubted(doubted.map((i) => titleOf(i, locale)))], go: "chapter", rests: tests },
+    assumptions: { found: [doubted.length > 0 && t.doubted(titles(doubted))], go: "chapter", rests: tests },
     answers: { go: "chapter", rests: tests },
     others: { found: [prior.studies.length > 0 && t.studies(prior.studies.length)], go: "prior" },
     ai: { found: [proposers.length > 0 && t.aiPlans(proposers), drafts.length > 0 && t.aiDrafts(drafts.length, writers)] },
@@ -215,8 +246,8 @@ export function reportPoints({ items, chapter, prior, data, plans }: Study, repo
     const { found = [], lacks = [], go = null, rests = [] } = facts[id] ?? {};
     const ticked = Object.hasOwn(reported, id) ? reported[id] : null;
     const newest = Math.max(...rests.map((i) => Date.parse(i.result.ranAt)).filter((x) => !Number.isNaN(x)));
-    const said = (all: (string | false | null)[]) => all.filter((x): x is string => Boolean(x));
-    return { id, part: POINTS[id].part, from: POINTS[id].from + (id === "flow" && some.chance ? " · CONSORT 22a, 22b" : ""), found: said(found), lacks: said(lacks), go, ticked, again: ticked !== null && newest > Date.parse(ticked) };
+    const only = (texts: (string | false | null)[]) => texts.filter((x): x is string => Boolean(x));
+    return { id, part: POINTS[id].part, from: POINTS[id].from + (id === "flow" && some.chance ? " · CONSORT 22a, 22b" : ""), found: only(found), lacks: only(lacks), go, ticked, again: ticked !== null && newest > Date.parse(ticked) };
   });
 }
 

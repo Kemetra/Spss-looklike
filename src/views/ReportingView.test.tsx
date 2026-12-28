@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import { toReportText } from "../i18n/toReport";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import type { AnalysisItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_BOARD } from "./priorStudies";
 import { ReportingView } from "./ReportingView";
 import sample from "./testData/sampleResults.json";
@@ -17,13 +17,13 @@ const results = sample as unknown as Record<string, DataAnalysisResult>;
 const welch: AnalysisItem = { id: "welch", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: { ...results.welch, ranAt: "2026-12-20T10:00:00Z" } };
 const onOpen = vi.fn();
 
-const Page: React.FC<{ items: AnalysisItem[]; first?: Reported }> = ({ items, first = {} }) => {
+const Page: React.FC<{ items: OutputItem[]; first?: Reported }> = ({ items, first = {} }) => {
   const [reported, keep] = useState(first);
   const setReported = (id: string, at: string | null) => keep(({ [id]: _, ...others }) => (at ? { ...others, [id]: at } : others));
   const outputs = { items, chapter: null, prior: NO_BOARD, words: NO_WORDS, reported, setReported } as unknown as ReturnType<typeof useOutputs>;
   return <ReportingView outputs={outputs} data={null} onOpen={onOpen} onBack={() => {}} />;
 };
-const show = (items: AnalysisItem[], first?: Reported, locale: "ar" | "en" = "en") => render(<I18nProvider initialLocale={locale}><Page items={items} first={first} /></I18nProvider>).container;
+const show = (items: OutputItem[], first?: Reported, locale: "ar" | "en" = "en") => render(<I18nProvider initialLocale={locale}><Page items={items} first={first} /></I18nProvider>).container;
 const point = (name: string) => screen.getByRole("heading", { level: 3, name }).closest("li")!;
 const tickOf = (name: string) => screen.getByRole("checkbox", { name });
 const { points, onlyOpen, notReady, noResults, stillFine, go } = toReportText.en;
@@ -86,6 +86,19 @@ describe("the page of what is left to report", () => {
     expect(link).toHaveAccessibleDescription(points.design.name);
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledWith("prepare");
+  });
+
+  it("says that it did not look into files of SPSS and scripts, and claims nothing about them", () => {
+    const spss: OutputItem = { id: "s", kind: "spss", title: null, addedAt: "x", output: { fileName: "old.spv", version: "20.0", parts: [] } };
+    const script: OutputItem = { id: "r", kind: "script", title: null, addedAt: "x", code: "1", result: { blocks: [] } as never };
+    const { unread } = toReportText.en;
+    expect(show([welch]).textContent).not.toContain("not looked into");
+    cleanup();
+    expect(show([spss, { ...spss, id: "s2" }, script]).textContent).toContain(unread(2, 1));
+    expect(unread(2, 1)).toContain("files of SPSS (2), scripts of R (1).");
+    cleanup();
+    expect(show([welch, spss]).textContent).toContain(unread(1, 0));
+    expect(point(points.people.name).textContent).toContain("No analysis in the app counts the people");
   });
 
   it.each(["en", "ar"] as const)("works without a result, and names its sources (%s)", (locale) => {

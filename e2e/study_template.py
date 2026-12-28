@@ -33,7 +33,7 @@ WORDS = {
         "card": "Proposed plan: a study of pairs", "caution": "It does not know what your study asks", "question": "Question 1, in your words", "own": "Do the manager and the deputy of a branch see its climate alike?",
         "approve": re.compile(r"^Approve and run \((\d+)\)$"), "finished": "Finished. The results are in Output.", "chapter": "Write the results chapter", "note": "The app proposed the questions and the analyses from its ready plan for a study of pairs.",
         "planned": "As planned",
-        "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “branch”, with", "people": "Who the people are", "nobody": "No saved result counts who the people are.",
+        "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “branch”, with", "people": "Who the people are", "nobody": "No analysis in the app counts the people, for example by age or gender.",
         "money": "Who paid, and what could take sides", "reliability": "Reliability in this study", "open": re.compile(r"Still open: (\d+) points"), "not_ready": "That does not make the thesis ready.", "only": "Show only what is open",
     },
     "ar": {
@@ -45,7 +45,7 @@ WORDS = {
         "card": "خطة مقترحة: دراسة أزواج", "caution": "وهو لا يعرف ما تسأل عنه دراستك", "question": "السؤال 1 بكلامك", "own": "هل يرى المدير والنائب مناخ فرعهما بالطريقة نفسها؟",
         "approve": re.compile(r"^موافق، شغّلها \((\d+)\)$"), "finished": "انتهت الخطة، والنتائج في المخرجات.", "chapter": "اكتب فصل النتائج", "note": "اقترح البرنامج الأسئلة والتحليلات من خطته الجاهزة لدراسة الأزواج.",
         "planned": "كما في الخطة",
-        "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "كل زوج هو «الفرع» واحد، وفيه", "people": "من هم المشاركون", "nobody": "لا توجد نتيجة محفوظة تعد المشاركين حسب صفاتهم.",
+        "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "يحدد «الفرع» كل زوج، وفيه", "people": "من هم المشاركون", "nobody": "لا يوجد في البرنامج تحليل يعد المشاركين، مثلًا حسب العمر أو النوع.",
         "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
     },
 }
@@ -153,7 +153,7 @@ def main():
 
                 # 4. The plan waits: it says that it does not know the study, and its questions can be written anew.
                 card = page.locator(".as-plan")
-                expect(card.get_by_role("heading", name=w["card"])).to_be_visible()
+                expect(card.get_by_role("heading", name=w["card"])).to_be_focused()
                 expect(card).to_contain_text(w["caution"])
                 question = card.get_by_label(w["question"])
                 question.fill(w["own"])

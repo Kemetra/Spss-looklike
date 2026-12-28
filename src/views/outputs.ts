@@ -4,7 +4,7 @@ import type { SpssOutput } from "../types/spssFiles";
 import type { KeptLook } from "../look";
 import { readWriter, type AiWriter } from "../ai";
 import { readChapter, type Chapter } from "./chapter";
-import { readReported, type Reported } from "./toReport";
+import { readReported, unreadReported, type Reported } from "./toReport";
 import { readViva, type Viva } from "./viva";
 import { readPapers, type Papers } from "./papers";
 import { readDesk, type Desk } from "./comments";
@@ -107,6 +107,8 @@ export interface Unread {
   items: unknown[];
   parts: Record<string, unknown>;
   screens?: unknown[];
+  /** What a later version says in another form about the points of the reporting list. */
+  reported?: Record<string, unknown>;
 }
 export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
 /** Everything a file or the automatic saving can hold, as far as this version knows. */
@@ -115,14 +117,16 @@ const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "pa
 export function joinUnread(a: Unread, b: Unread): Unread {
   const once = (all: unknown[]) => [...new Map(all.map((x) => [JSON.stringify(x), x])).values()];
   const screens = once([...(a.screens ?? []), ...(b.screens ?? [])]);
-  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }) };
+  const reported = { ...a.reported, ...b.reported };
+  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }), ...(Object.keys(reported).length > 0 && { reported }) };
 }
 /** The list as it is written, with what could not be shown. */
-export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[] }>(list: T, { items, parts, screens = [] }: Unread): T => ({
+export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[]; reported?: Reported }>(list: T, { items, parts, screens = [], reported }: Unread): T => ({
   ...parts,
   ...list,
   items: [...list.items, ...(items as OutputItem[])],
   ...(screens.length > 0 && { screens: [...(list.screens ?? []), ...(screens as SavedScreen[])] }),
+  ...(reported && { reported: { ...(reported as Reported), ...list.reported } }),
   // Screens in a form that only a later version knows stay, as long as nobody saves one here.
   ...(!list.screens?.length && screens.length === 0 && parts.screens !== undefined && { screens: parts.screens as SavedScreen[] }),
 });
@@ -322,7 +326,8 @@ export function readOutputs(raw: unknown): SavedList | null {
   const known = raw.items.filter(isItem);
   const kept: unknown[] = Array.isArray(raw.screens) ? raw.screens : [];
   const later = kept.filter((s) => !isScreen(s));
-  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
+  const said = unreadReported(raw.reported);
+  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), ...(Object.keys(said).length > 0 && { reported: said }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
   const ids = new Set<string>();
   // Two entries with one name would move and disappear together.
   const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>

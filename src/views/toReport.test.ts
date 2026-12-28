@@ -3,10 +3,12 @@ import { toReportText } from "../i18n/toReport";
 import type { DataAnalysisResult, DesignRecord } from "../types/dataAnalysis";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import type { AnalysisItem } from "./outputs";
+import type { Standing } from "./planRecord";
 import { NO_PLANS, type PlansNow } from "./plansNow";
 import { NO_BOARD } from "./priorStudies";
 import sample from "./testData/sampleResults.json";
-import { POINTS, STANDARDS, lackingPoints, openPoints, readReported, reportPoints, type PointId, type Reported, type Study } from "./toReport";
+import { NO_WORDS } from "./thesisWords";
+import { POINTS, STANDARDS, lackingPoints, openPoints, readReported, reportPoints, unreadReported, type PointId, type Reported, type Study } from "./toReport";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
 const results = sample as unknown as Record<string, DataAnalysisResult>;
@@ -14,7 +16,7 @@ type Record_ = DataAnalysisResult["preparation"];
 const item = (id: string, preparation: Partial<Record_> = {}, more: Partial<DataAnalysisResult> = {}): AnalysisItem => ({
   id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: { ...results[id], ...more, preparation: { ...results[id].preparation, ...preparation } },
 });
-const NOTHING: Study = { items: [], chapter: null, prior: NO_BOARD, data: null, plans: NO_PLANS };
+const NOTHING: Study = { items: [], words: NO_WORDS, chapter: null, prior: NO_BOARD, data: null, plans: NO_PLANS };
 const design = (rows: DesignRecord["rows"], unit: string | null = null): DesignRecord => ({ rows, unit, units: unit ? 70 : 0, shared: 0 });
 const score = (name: string, items = 3): Record_["scores"][number] => ({ name, items, min: 1, max: 5, minAnswered: 1, partial: 0, unscored: 0 });
 const points = (study: Partial<Study>, reported: Reported = {}, locale: "ar" | "en" = "en") => reportPoints({ ...NOTHING, ...study }, reported, locale);
@@ -85,11 +87,63 @@ describe("what a thesis still has to report", () => {
     expect(one("people", { items: [item("welch"), item("descriptives")], chapter })).toMatchObject({ lacks: [], found: [text.counted(["Gender"])] });
   });
 
+  it("decides by the words that were written, and only shows the other language", () => {
+    // The first answer of the hypothesis is found by the names in the result. In another language it would not be.
+    const hypotheses = [{ id: "a", text: "Mean ease goes with Mean satisfaction, and more ease goes with more satisfaction", kind: "research" as const, results: [newLink("correlation")], comment: "" }];
+    const chapter = { ...NEW_CHAPTER, hypotheses };
+    const items = [item("correlation", { scores: [score("Mean ease"), score("Trust")] })];
+    const names = ["Mean ease", "Mean satisfaction", "Mean interaction", "Trust"].map((name, i) => ({ name, ar: `مقياس ${i}`, en: "" }));
+    const plain = points({ items, chapter }, {}, "ar");
+    const said = points({ items, chapter, words: { ...NO_WORDS, names } }, {}, "ar");
+    const lacks = (all: typeof plain) => all.filter((p) => p.lacks.length > 0).map((p) => [p.id, p.lacks.length]);
+    expect(lacks(said)).toEqual(lacks(plain));
+    expect(said.find((p) => p.id === "reliability")!.lacks).toEqual([toReportText.ar.facts.noReliability(["مقياس 0", "مقياس 3"])]);
+    expect(said.find((p) => p.id === "level")!.lacks).toEqual([toReportText.ar.facts.noAverage(["مقياس 3"])]);
+  });
+
+  it("knows the other ways in which a result shows a reliability or an average, and no false ones", () => {
+    const of = (id: PointId, names: string[], ...others: string[]) => one(id, { items: [item("welch", { scores: names.map((n) => score(n)) }, { outcome: "x", tables: [] }), ...others.map((o) => item(o))] });
+    // The same scale at two times.
+    expect(of("reliability", ["Before", "After", "Other"], "steady_twice").lacks).toEqual([text.noReliability(["Other"])]);
+    // A test has one coefficient, and no name for it.
+    expect(of("reliability", ["Knowledge"], "test_items")).toMatchObject({ lacks: [text.noReliability(["Knowledge"])], found: [text.nameless(1)] });
+    expect(of("level", ["Trust", "Other"], "who_left").lacks).toEqual([text.noAverage(["Other"])]);
+    expect(of("level", ["After 1", "Other"], "missing_what_if").lacks).toEqual([text.noAverage(["Other"])]);
+    // Its only average is the number of people in a place.
+    expect(of("level", ["distance"], "nested").lacks).toEqual([text.noAverage(["distance"])]);
+    // An average of ranks is none of the answers.
+    expect(of("level", ["tea"], "prefer_ranks").lacks).toEqual([text.noAverage(["tea"])]);
+  });
+
+  it("sees who the people are also in a table of two columns", () => {
+    expect(one("people", { items: [item("association")] })).toMatchObject({ lacks: [], found: [text.counted(["Study year", "Gender"])] });
+    expect(one("people", { items: [item("welch"), item("weighted_groups")] }).found).toEqual([text.counted(["Gender"])]);
+  });
+
+  it("does not take the two people of a pair for raters", () => {
+    const joined = { unit: "Branch", roles: ["manager", "deputy"], units: 60, leftOut: 3, otherRows: 0 };
+    expect(ids({ items: [item("raters_amounts")] })).toContain("raters");
+    const items = [item("raters_amounts", { joined, design: design("pairs", "Branch") })];
+    expect(ids({ items })).not.toContain("raters");
+    // Tests can use fewer pairs than there are, so the number is said of the data.
+    expect(one("pairs", { items }).found).toEqual(["One pair is one “Branch”, with manager and deputy. Pairs in the data: 60."]);
+    expect(one("flow", { items }).found).toEqual([text.unpaired(3)]);
+  });
+
   it("says what is as planned only beside a plan", () => {
     const items = [item("welch"), item("anova"), item("descriptives")];
     expect(one("planned", { items }).found).toEqual([text.noPlan]);
-    const plans: PlansNow = { ...NO_PLANS, old: true, standing: (i) => ({ state: i.id === "welch" ? "planned" : "exploratory", differences: [] }) };
-    expect(one("planned", { items, plans }).found).toEqual([text.planned(1, 2)]);
+    const record = { id: "p", at: "x", text: "{}", fingerprint: "", note: null } as unknown as PlansNow["plans"][number];
+    const plans = (...states: (Standing["state"] | null)[]): PlansNow => ({ ...NO_PLANS, plans: [record], standing: (i) => { const state = states[i.id === "welch" ? 0 : 1]; return state && { state, differences: [] }; } });
+    const found = (...states: (Standing["state"] | null)[]) => one("planned", { items, plans: plans(...states) }).found;
+    expect(found("planned", "exploratory")).toEqual([text.planned(1, 2)]);
+    expect(found("late", "changed")).toEqual([text.planned(0, 2)]);
+    // Where nobody can tell, it is no result against the plan.
+    expect(found("unknown", "unknown")).toEqual([text.plannedUnknown(2)]);
+    expect(found("planned", "broken")).toEqual([text.planned(1, 2), text.plannedUnknown(1)]);
+    // Only a change of the data is locked, which is no plan of analyses.
+    expect(found(null, null)).toEqual([text.planSilent]);
+    expect(one("planned", { items: [item("descriptives")], plans: plans(null) }).found).toEqual([]);
   });
 
   it("keeps a tick, and asks again only when something it rests on was calculated later", () => {
@@ -143,6 +197,9 @@ describe("what a thesis still has to report", () => {
   it("reads what a file holds, and keeps the points of a later version", () => {
     const at = "2026-12-20T10:00:00.000Z";
     expect(readReported({ tests: at, later_point: at, when: "soon", who: 3, size: null })).toEqual({ tests: at, later_point: at });
+    // What it cannot read is kept apart, for the file.
+    expect(unreadReported({ tests: at, when: "soon", who: 3, later_point: { at } })).toEqual({ when: "soon", who: 3, later_point: { at } });
+    expect(unreadReported(null)).toEqual({});
     for (const raw of [undefined, null, 5, "x", [at]]) expect(Object.keys(readReported(raw)).filter((k) => k in POINTS)).toEqual([]);
     expect(points({}, { later_point: at }).some((p) => p.ticked)).toBe(false);
     // No word that every object knows is an answer.

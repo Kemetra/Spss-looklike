@@ -16,9 +16,11 @@ export const PairsTemplate: React.FC<{
   /** What the chapter tells of these pairs already. */
   have: () => Have[];
   busy: boolean;
+  /** Its last plan was taken away because the columns changed. */
+  outdated: boolean;
   onOffer: PlanSession["offer"];
   onJoin: () => void;
-}> = ({ data, design, have, busy, onOffer, onJoin }) => {
+}> = ({ data, design, have, busy, outdated, onOffer, onJoin }) => {
   const { locale } = useI18n();
   const t = studyTemplateText[locale];
   const id = useId();
@@ -37,8 +39,10 @@ export const PairsTemplate: React.FC<{
   const open = stillOpen(measures, answers);
   const make = () => {
     const plan = pairsPlan(data, answers, locale, have());
-    if (plan && plan.hypotheses.length > 0) onOffer("pairs", plan, t.caution);
-    else setNone(true);
+    if (!plan || plan.hypotheses.length === 0) return setNone(true);
+    onOffer("pairs", plan, t.caution);
+    // The plan takes the place of these questions, and with them of the button that was pressed.
+    setTimeout(() => document.querySelector<HTMLElement>(".as-plan h2")?.focus(), 0);
   };
   const ticks = (legend: React.ReactNode, list: typeof measures, on: string[], put: (keys: string[]) => void, hint?: string) => (
     <fieldset className="da-question">
@@ -57,9 +61,10 @@ export const PairsTemplate: React.FC<{
   );
 
   return (
-    <details className="sheet qn-join pairs-plan">
+    <details className="sheet qn-join pairs-plan" open={outdated}>
       <summary>{t.title}</summary>
       <div className="stack">
+        {outdated && <p className="callout callout-warn">{t.outdated}</p>}
         <p>{t.about}</p>
         {state !== "ready" ? (
           <>
@@ -75,7 +80,6 @@ export const PairsTemplate: React.FC<{
           </>
         ) : (
           <>
-            {design?.rows === "places" && <p className="callout callout-warn">{t.places}</p>}
             {ticks(t.measures, measures, answers.chosen, (keys) => change({ chosen: keys }), t.measuresHint)}
             <fieldset className="da-question">
               <legend>{t.aboutWhat}</legend>
@@ -112,6 +116,7 @@ export const PairsTemplate: React.FC<{
                 {t.make}
               </button>
             </div>
+            <p className="sheet-meta">{t.places}</p>
           </>
         )}
       </div>

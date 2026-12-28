@@ -230,7 +230,7 @@ export const PlanCard: React.FC<{
   return (
     <section className="sheet stack as-plan" aria-label={t.card}>
       <div>
-        <h2 className="sheet-title">{left ? t.left.card : plan.from === "claude" ? t.fromClaude : plan.template ? own.card : t.card}</h2>
+        <h2 className="sheet-title" tabIndex={-1}>{left ? t.left.card : plan.from === "claude" ? t.fromClaude : plan.template ? own.card : t.card}</h2>
         {plan.request && (
           <p>
             {t.asked} <Mixed>{plan.request}</Mixed>
@@ -251,7 +251,8 @@ export const PlanCard: React.FC<{
           </div>
         </div>
       )}
-      {plan.note && (
+      {/* What to do before approving a ready plan is over once it was approved. */}
+      {plan.note && (open || !plan.template) && (
         <p className="callout callout-info" dir="auto">
           {plan.note}
         </p>

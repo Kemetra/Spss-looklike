@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiStep } from "../types/ai";
+import type { DatasetSummary } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
 import { proposedChoices } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, withHypotheses, type Hypothesis } from "./chapter";
@@ -78,6 +79,16 @@ export function wordsOpen({ template, hypotheses, steps }: Plan): "empty" | "sam
   const texts = hypotheses.flatMap(({ text }, n) => (steps.some((s) => s.wanted && isFor(s, n + 1)) ? [text.trim()] : []));
   return texts.includes("") ? "empty" : new Set(texts).size < texts.length ? "same" : null;
 }
+
+/** What the questions and the steps of a ready plan were written from. */
+const asWritten = (data: DatasetSummary | null, { steps }: Plan) =>
+  JSON.stringify([
+    data?.joined?.roles,
+    [...new Set(steps.flatMap(({ choices }) => [choices.outcome, ...choices.chosen]))].map((key) => {
+      const column = data?.columns.find((c) => c.key === key);
+      return column && [column.name, column.origin?.type === "score" ? column.origin.items : null];
+    }),
+  ]);
 
 /** The steps at these places that R can be asked, each with its request. */
 const asked = (places: number[], steps: PlanStep[], requests: (Asked | null)[]) =>
@@ -164,9 +175,23 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   const file = data ? `${data.sha256}|${data.sheet}` : null;
   const last = useRef(file);
   useEffect(() => {
-    if (last.current !== file) put(null);
+    if (last.current !== file) {
+      put(null);
+      setOutdated(false);
+    }
     last.current = file;
   }, [file]);
+
+  // The questions of a ready plan were written from the names of its columns, so they could stand beside other columns now.
+  const written = useRef(data);
+  const [outdated, setOutdated] = useState(false);
+  useEffect(() => {
+    const [before, open] = [written.current, now.current];
+    written.current = data;
+    if (!open?.template || open.state !== "open" || asWritten(before, open) === asWritten(data, open)) return;
+    put(null);
+    setOutdated(true);
+  }, [data]);
 
   /** Shows a proposal; null when no step of it fits the open file. */
   const propose = ({ steps, dropped, ...rest }: Proposal): Plan | null => {
@@ -181,8 +206,10 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   };
 
   /** Shows a ready plan of the app, which the person can change before approving it. */
-  const offer = (template: Template, { hypotheses, steps }: TemplatePlan, note: string) =>
+  const offer = (template: Template, { hypotheses, steps }: TemplatePlan, note: string) => {
+    setOutdated(false);
     put({ id: crypto.randomUUID(), from: "hypotheses", by: null, template, request: "", hypotheses, steps: steps.map((s): PlanStep => ({ ...s, wanted: true, state: "waiting", itemId: null, error: null })), dropped: 0, note, state: "open" });
+  };
   /** Other words for a question of a ready plan. */
   const reword = (place: number, text: string) =>
     plan && patch(plan.id, (p) => (p.template && p.state === "open" ? { ...p, hypotheses: p.hypotheses.map((h, i) => (i === place ? { text, kind: kindOf(text) } : h)) } : p));
@@ -302,7 +329,7 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   };
 
   return {
-    plan, propose, offer, reword, editStep, answer, isReady, ready, approve, goOn,
+    plan, outdated, propose, offer, reword, editStep, answer, isReady, ready, approve, goOn,
     /** The newest approved plan that did not come to its end, whichever data it is for. A stopped one waits on its page without a word. */
     unfinished: own ? null : (unfinished.find(({ rest }) => !rest.stopped) ?? null),
     /** Offers nothing of this plan any more. The plan and its results stay. */
