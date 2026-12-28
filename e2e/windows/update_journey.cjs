@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { closeApp, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
+const { closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
 
 const [older, newer] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -74,6 +74,7 @@ function personAt(page) {
   };
 }
 
+giveUpAfter(15);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });

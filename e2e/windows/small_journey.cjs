@@ -7,7 +7,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const { version, sha256 } = JSON.parse(fs.readFileSync(path.join(__dirname, "../../scripts/r_runtime.json"), "utf8")).r;
@@ -27,6 +27,7 @@ const beside = (file, ...args) =>
     });
   });
 
+giveUpAfter(12);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });

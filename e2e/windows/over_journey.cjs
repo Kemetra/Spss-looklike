@@ -6,7 +6,7 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, closeApp, hands, installed, lastWords, need, running, say, shots, sleep, startApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, need, say, shots, sleep, startApp } = require("./app.cjs");
 
 const [full, small] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const own = path.join(installed, "r-runtime");
@@ -25,17 +25,7 @@ async function look() {
   return seen;
 }
 
-// It has stood still a few times without a word. This says where, before the time of the step is over.
-setTimeout(async () => {
-  console.error(`Stuck. The app ${running() ? "runs" : "does not run"}, and says: ${await lastWords().catch((e) => e.message)}`);
-  console.error(spawnSync("tasklist", ["/V", "/FI", "USERNAME ne NT AUTHORITY\\SYSTEM"], { encoding: "utf8", timeout: 30000 }).stdout);
-  try {
-    hands("-Do", "shot", "-Name", "stuck");
-  } finally {
-    process.exit(1);
-  }
-}, 12 * 60 * 1000).unref();
-
+giveUpAfter(12);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   const { work } = await look();

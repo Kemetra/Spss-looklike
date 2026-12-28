@@ -8,7 +8,7 @@ const { spawnSync, spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -107,6 +107,7 @@ function lock(folder) {
   throw new Error("The folder can still be written, so the step would prove nothing");
 }
 
+giveUpAfter(29);
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
   fs.mkdirSync(work, { recursive: true });

@@ -20,10 +20,15 @@ const dirs = process.env.PATH.split(path.delimiter);
 say(`taken off PATH: ${dirs.filter(ofR).join(", ") || "nothing"}`);
 process.env.PATH = dirs.filter((dir) => !ofR(dir)).join(path.delimiter);
 
+const minute = 60 * 1000;
+/** The hands give up by themselves long before these limits. Without a limit, hands that hang would hold the whole job. */
 const hands = (...args) => {
-  const run = spawnSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots], { encoding: "utf8" });
-  if (run.stdout.trim()) console.log(run.stdout.trim());
-  need(run.status === 0, `hands ${args.join(" ")}: ${run.stderr}`);
+  const what = args[args.indexOf("-Do") + 1];
+  if (what === "wizard" || what === "file") say(`hands: ${what} ${args[args.indexOf("-Name") + 1]}`);
+  const timeout = { wizard: 10, file: 3, message: 2 }[what] ?? 1;
+  const run = spawnSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots], { encoding: "utf8", timeout: timeout * minute });
+  if (run.stdout?.trim()) console.log(run.stdout.trim());
+  need(run.status === 0, `hands ${args.join(" ")}: ${run.error ?? ""} ${run.stderr ?? ""}`);
   return run.stdout;
 };
 const python = (...args) => execFileSync("python", [path.join(__dirname, "make_excel.py"), ...args], { encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } }).trim();
@@ -38,6 +43,22 @@ const closeApp = async () => {
 let last;
 /** What the window of the app says, for the log of a run that failed. */
 const lastWords = async () => (last ? (await last.locator("body").innerText({ timeout: 5000 })).replace(/\s+/g, " ").slice(0, 3000) : "no window was open yet");
+
+/**
+ * A journey can stand still without a word, and when the time of the job is over GitHub keeps neither its log nor its
+ * pictures. So after these minutes, more than it ever needs, it says where it stands and fails.
+ */
+function giveUpAfter(minutes) {
+  setTimeout(async () => {
+    try {
+      console.error(`Stuck after ${minutes} minutes. The app ${running() ? "runs" : "does not run"}, and says: ${await lastWords().catch((e) => e.message)}`);
+      console.error(spawnSync("tasklist", ["/V", "/FI", "USERNAME ne NT AUTHORITY\\SYSTEM"], { encoding: "utf8", timeout: minute / 2 }).stdout);
+      hands("-Do", "shot", "-Name", "stuck");
+    } finally {
+      process.exit(1);
+    }
+  }, minutes * minute).unref();
+}
 
 async function windowOfApp() {
   for (let i = 0; ; i++) {
@@ -63,4 +84,4 @@ async function startApp() {
   return windowOfApp();
 }
 
-module.exports = { app, closeApp, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp };
+module.exports = { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp };
