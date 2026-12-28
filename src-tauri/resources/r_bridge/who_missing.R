@@ -230,7 +230,7 @@ answered_or_not <- function(v, seen, know, unknown = 0) {
     seen[[lowest]] <- seen[[lowest]] + 1
   }
   counts <- unname(cbind(seen, know - seen))
-  if (any(colSums(counts) == 0)) return(if (unknown > 0) list())
+  if (any(colSums(counts) == 0)) return(NULL)
   if (unknown > 0) {
     found <- table_test(counts)
     if (found$exact_leads || counts_p(found, counts) >= 0.05) {

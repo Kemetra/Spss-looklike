@@ -67,7 +67,6 @@ two_sides_of <- function(case, gone, columns) {
 # so far add when they take t of these people, and each group is tried with every number that it has room for.
 where_answered <- function(v, seen, know, unknown) {
   seen <- as.vector(seen); know <- as.vector(know)
-  if (sum(seen) + unknown >= sum(know)) return(NULL)
   if (unknown > 0) {
     rate <- (sum(seen) + unknown) / sum(know); best <- c(0, rep(Inf, unknown)); ways <- list()
     for (i in seq_along(know)) {
@@ -87,17 +86,18 @@ where_answered <- function(v, seen, know, unknown) {
 # group that nobody of the file belongs to.
 beside_known <- function(case, known, counted) {
   if (counted) { asked <- sum(known[[1]]); put(case, "asked_people", "asked", asked = asked, answered = nrow(D), rate_percent = 100 * nrow(D) / asked) }
-  tests <- list()
+  # Where everybody answered there is nothing to compare, so such a column takes no part.
+  tests <- list(); silent <- 0
   for (v in names(known)) {
     know <- known[[v]]; x <- factor(D[[v]], names(know)); seen <- table(x); n <- sum(seen)
     for (l in names(know)) { w <- suppressWarnings(prop.test(seen[[l]], n, correct = FALSE)); put(case, "asked_groups", paste(v, l, sep = "|"), if (counted) c(asked = know[[l]], rate_percent = 100 * seen[[l]] / know[[l]]), n = seen[[l]], sample_percent = 100 * w$estimate[[1]],
       low_percent = 100 * w$conf.int[1], high_percent = 100 * w$conf.int[2], known_percent = 100 * know[[l]] / sum(know), gap_points = 100 * (w$estimate[[1]] - know[[l]] / sum(know))) }
-    if (counted) { tests[[v]] <- where_answered(v, seen, know, nrow(D) - n); next }
+    if (counted) { if (nrow(D) < sum(know)) { tests[[v]] <- where_answered(v, seen, know, nrow(D) - n); silent <- silent + is.null(tests[[v]]) }; next }
     w <- suppressWarnings(chisq.test(seen, p = know / sum(know))); p <- w$p.value; drawn <- NA
     if (any(w$expected < 1) || mean(w$expected < 5) > .2) { same_draws(77); p <- chisq.test(seen, p = know / sum(know), simulate.p.value = TRUE, B = 200000)$p.value; drawn <- by_chance(p, 200000) }
     tests[[v]] <- list(table = "asked_tests", row = v, p = p, drawn = drawn, cells = c(chi2 = w$statistic[[1]], df = length(know) - 1, cohen_w = sqrt(w$statistic[[1]] / n)))
   }
-  put_chances(case, tests, length(known) - length(tests))
+  put_chances(case, tests, silent)
 }
 # The same numbers as in compare.py.
 known_of <- function(v, first, step, nobody) { l <- levels(D[[v]]); k <- setNames(first + step * (seq_along(l) - 1), l); if (s %% 2 == 1) c(k, nobody = nobody) else k }

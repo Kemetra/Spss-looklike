@@ -799,3 +799,32 @@ fn a_column_that_stays_silent_still_counts_in_the_correction_of_the_others() {
         assert!((holm - 2.0 * p).abs() < 1e-12, "{holm}");
     }
 }
+
+#[test]
+fn a_column_in_which_everybody_answered_takes_no_part_in_the_correction() {
+    // The totals of the two columns differ, and all 115 people that V3 counts have answered.
+    for blank in [0, 3] {
+        let mut text = String::from("trust,sex,way\n");
+        for i in 0..115 {
+            let way = if i < blank { "" } else { ["c", "d"][i % 2] };
+            text += &format!("{},{},{way}\n", 1 + i % 5, ["a", "b"][usize::from(i >= 50)]);
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let of = |column: &str, value: u32, asked: u32| json!({"column": column, "value": value, "percent": asked});
+        let list = json!([
+            of("V2", 1, 100),
+            of("V2", 2, 100),
+            of("V3", 1, 58),
+            of("V3", 2, 57)
+        ]);
+        let mut parts = beside("asked", json!(200), list);
+        parts["further"]["others"] = json!(["V2", "V3"]);
+        let Some(result) = ask(&data, &parts) else {
+            return;
+        };
+        let result = result.unwrap();
+        assert_eq!(cell(&result, "asked_tests", "V3", "p"), None);
+        let of_v2 = |column| cell(&result, "asked_tests", "V2", column).unwrap();
+        assert_eq!(of_v2("p"), of_v2("p_holm"));
+    }
+}
