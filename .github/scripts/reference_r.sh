@@ -8,7 +8,7 @@ folder=${1:?a folder for the packages that Ubuntu lacks}
 
 ubuntu=(car mass sandwich survival psych lavaan semtools lme4 lmertest emmeans ordinal nnet survey metafor mclust cluster
   coin lmtest nlme numderiv effectsize performance proc vcd mvtnorm gparotation mice nortest)
-sudo apt-get install -y --no-install-recommends r-base-core unzip zstd "${ubuntu[@]/#/r-cran-}"
+"$(dirname "$0")/apt.sh" --no-install-recommends r-base-core unzip zstd "${ubuntu[@]/#/r-cran-}"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

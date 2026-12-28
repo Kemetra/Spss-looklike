@@ -1,6 +1,6 @@
 import { planRecordText, sayDay, sayDifference } from "../i18n/planRecord";
 import type { Chapter } from "./chapter";
-import type { AnalysisItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { firstRun, isOfStudy, readPlan, type Difference, type PlanRecord, type Standing } from "./planRecord";
 import type { PlansNow } from "./plansNow";
 
@@ -50,5 +50,28 @@ export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { 
     // The older plan is only a note. What the locked one says of this analysis is known.
     case "unknown": return t.chapter[firstRun(item) < Date.parse(readPlan(is.study)?.at ?? "") ? "before" : "outside"](dayOf(is.study, locale));
     default: return "";
+  }
+}
+
+/**
+ * What a file of single results says of one of them beside the locked plan; nothing in a study without a plan. Such a file
+ * has no part about later changes of the data, so every difference is named here.
+ */
+export function planLine(item: OutputItem, { standing, broken }: Pick<PlansNow, "standing" | "broken">, locale: Locale, called: (name: string) => string = (name) => name): string {
+  const is = standing(item);
+  if (!is || item.kind !== "analysis") return "";
+  const { chapter: t, file, and } = planRecordText[locale];
+  const base = is.plan ?? is.study;
+  // Where no single plan is named, the sentence rests on all of them.
+  if (base ? broken.has(base.id) : is.state !== "unknown" && broken.size > 0) return file.broken;
+  const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
+  switch (is.state) {
+    case "planned": return file.planned(day(is.plan));
+    case "late": return t.late(day(is.plan));
+    case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved && !broken.has(is.approved.id) ? [file.approved(day(is.approved))] : [])].join(" ");
+    case "exploratory": return is.study ? t.exploratory(day(is.study)) : file.exploratory;
+    case "outside": return is.study ? t.outside(day(is.study)) : file.exploratory;
+    case "before": return is.study ? t.before(day(is.study)) : file.before;
+    case "unknown": return is.study ? besidePlan(item, standing, { hypothesis: false, analysis: false }, locale, called) : file.unknown;
   }
 }

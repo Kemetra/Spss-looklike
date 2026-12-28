@@ -1,6 +1,6 @@
-# Ordered answers in a model of axes: a study
+# Ordered answers in a model of axes: a study, and what was built
 
-**The study changes nothing in the app. What it leads to stands under "The decision".**
+**The study led to a choice in the covariance model, never the default. The engine has it; the page still has to offer it. See "What was built".**
 
 An answer from 1 to 5 is an order: "agree" stands above "neutral", and nobody knows by how much. The covariance model (CFA and SEM) and the comparison of a scale between groups take such answers as numbers with equal steps, by maximum likelihood, as AMOS does. Mplus and `lavaan` also have a method for ordered answers (WLSMV), and an examiner may ask for it. This page compares two ways to have it, `lavaan` and own code in base R, on scales of two to seven answers.
 
@@ -10,6 +10,7 @@ An answer from 1 to 5 is an order: "agree" stands above "neutral", and nobody kn
 - **It helps with two to four answers, and with any scale when nearly everybody chose one end.** There the app's loadings are 7% to 29% too low, and the ordered ones are right. With five to seven answers otherwise, the app's are 3% to 6% too low.
 - **It needs 200 people at the very least.** With 100 its intervals are too narrow, and with 200 those of the links between axes still are when answers lean.
 - **It is no better between groups.** Both find a changed item about equally often when answers are spread out, and the way of today finds it more often when they lean. The ordered one cannot run when an answer is missing in one group.
+- **The errors are those that `lavaan` has since 0.7-3.** Counted on arrows, links and routes, they hold more often than the classic ones.
 - **Decision:** build it in base R, for one group, as a choice and never the default. `lavaan` stays the program that the app is checked against.
 
 ## What the way of today costs
@@ -65,7 +66,7 @@ All 54 lines are in `scripts/ordered_study/fit.csv`. They go with Rhemtulla, Bro
 | When a version changes | Numbers can move. Since 0.7-3 the standard errors of WLSMV are [worked out in another way](https://lavaan.ugent.be/history/dot7.html): on the 108 files the middle change is +1.4%, and single errors move from -9% to +56% | Numbers move only when we change them |
 | Who checks it | Another program has to be found. `lavaan` is the second source for `sem` and `fairness` today, and it cannot check itself | `lavaan` |
 
-The table compares with the classic errors (`information.bread = "expected"`). The prototype also gives the errors that `lavaan` has since 0.7-3, and they agree to 0.00001. In the trials above the intervals from the new errors held the true loading a little more often (92, 93.5 and 94 times in 100 with 100, 200 and 400 people, against 91, 93 and 94), and from 200 people on they met the limit of 92 in every line. Which of the two the app shows is left to the build.
+The table compares with the classic errors (`information.bread = "expected"`). The prototype also gives the errors that `lavaan` has since 0.7-3, and they agree to 0.00001. In the trials above the intervals from the new errors held the true loading a little more often (92, 93.5 and 94 times in 100 with 100, 200 and 400 people, against 91, 93 and 94), and from 200 people on they met the limit of 92 in every line. Which of the two the app shows was left to the build, see "Which errors".
 
 ## Files that go wrong
 
@@ -106,21 +107,56 @@ With even answers the way of today is ahead with three and four of them, and the
 
 All lines are in `scripts/ordered_study/groups.csv`. A share of fewer than 40 files stands as NA there. Nothing should be built here.
 
-## What has to be built
+## What was built
 
-1. A choice in the form of the covariance model. The default and every number of today stay as they are.
-2. One group, and only people who answered every item, as today. Standardised arrows with their errors are still to be written; the prototype gives the arrows only before they are standardised.
-3. The caution that stands under five answers today should also look at how far the answers lean, and name this choice.
-4. Below 200 people a caution, and one on the intervals of the links when answers lean and there are fewer than 400; the stops and cautions of the table above, each with its reason.
-5. No repeated samples until they have been tried for this method. The errors come from the formula.
-6. The usual limits for CFI and RMSEA come from maximum likelihood and do not carry over. A model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)). The page has to say this.
-7. `scripts/compare_with_r` gets the method with `lavaan` as the other side, and the result names the line of `lavaan` that repeats it, for an examiner.
+`sem_ordered.R` in the app, read by the covariance model when a request says `details.ordered`. The request without it gives every number that it gave before, and `ENGINE` stays the same.
+
+1. **The model.** One group, and only people who answered every item. Loadings, arrows, routes, total effects, links and joined errors, each as it is and standardised, with its error, test and interval from the formula. Chi-square, CFI, TLI, RMSEA with its interval, SRMR, AVE, composite reliability, the reliability of the sum of the answers (Green and Yang, 2009), HTMT and HTMT2, the cut points, and the correlations behind the answers.
+2. **No repeated samples.** They have not been tried for this method, so a request for them is dropped and does not stay with the result.
+3. **The search and the errors use the unit of the item that goes best with the others**, and the result is then written in the unit of the first one. When the first item hardly belongs to its axis, the usual way walks along an edge and can end nowhere. If the solution says that the first item goes against the rest of its axis, or has nothing to do with it, the next one that does not gives the unit, and the result says so (`other_first_item`). The model of the measures alone, behind the table of Fornell and Larcker, keeps the directions of the main one.
+4. **Stops, each with its reason:** fewer people than items, or as many (`too_few_rows`), an item with one answer only (`constant_column`), with more than ten different answers (`not_ordered_answers`), two items without a best correlation (`no_correlation`, both are named), an axis with one item (`axis_of_one_item`), more unknowns than correlations (`too_many_unknowns`), a model that cannot be told apart (`not_identified`), no solution (`no_solution`), and a solution in which an axis has no spread (`axis_without_variance`; its items hardly go together).
+5. **Cautions:** fewer than 200 people or five for each unknown, where the cut points do not count as unknowns (`few_people_for_model`); from 200 to 399 people when answers lean, the intervals of links and arrows (`narrow_links`); an impossible value (`negative_variance`, `constructs_not_apart`, `axes_impossible_together`); a loading whose 95% interval reaches 1 or more to each side, so that it says nothing (`loading_unknown`). Answers lean when the middle item has a skewness of .75 or more; in the trials the leaning shapes have .8 to 1.2 and the strong ones 1.2 to 2.5.
+6. **`lavaan` as the other side:** `scripts/compare_with_r` has eight files of 2 to 10 answers with four models each. 30,540 numbers agree, every column of the result among them, and one file is in the check of every pull request.
+
+This line of `lavaan` 0.7-3 or later repeats a result of the app, for an examiner:
+
+    sem(model, data, ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, auto.cov.y = FALSE)
+
+The last two words matter. The app joins only the axes that no arrow reaches. Without `auto.cov.y = FALSE`, `lavaan` also joins what is left over of two results that no arrow connects, which is another model with other numbers.
+
+### Which errors
+
+`lavaan` changed the standard errors of this method in 0.7-3. The classic ones (Mplus, and the papers) take the slopes that the model expects; the newer ones also count how these slopes move. The rule was written into `trials.R` before the count, though the repository cannot show it, because both came in with the same change: the app takes the classic errors, unless the newer ones meet the limits (intervals 92% to 97%, tests 3% to 8%) in at least three more of the 18 lines with 200 people or more.
+
+800 files for each of 27 lines: two, three and five answers in the three shapes, the axes and items of the trials above, once with arrows of .40 between all three axes and once with none. Lowest and highest line:
+
+| People | Errors | Loadings held | Links held | Arrows held | Route over an axis held | An arrow that is not there taken for one |
+|---|---|---|---|---|---|---|
+| 100 | classic | 87% to 92% | 84% to 92% | 85% to 92% | 88% to 94% | 8% to 16% |
+| | newer | 90% to 93% | 85% to 93% | 87% to 93% | 89% to 95% | 6% to 13% |
+| 200 | classic | 92% to 94% | 90% to 94% | 90% to 94% | 89% to 94% | 7% to 11% |
+| | newer | 92% to 94% | 91% to 94% | 90% to 94% | 90% to 95% | 6% to 9% |
+| 400 | classic | 93% to 95% | 92% to 94% | 92% to 94% | 92% to 96% | 6% to 9% |
+| | newer | 94% to 95% | 93% to 95% | 92% to 94% | 92% to 96% | 5% to 7% |
+
+- **The newer errors meet all limits in 15 of the 18 lines, the classic ones in 10.** So the app has the newer ones. The three lines that neither meets are those with 200 people and strongly leaning answers, where the caution stands.
+- **With 100 people neither is good enough:** the newer errors meet the limits in one of the nine lines, the classic ones in none. That is what the caution below 200 people is for.
+- A route over an axis that is not there is hardly ever found (at most 3 files in 800), because both of its arrows have to be wrong at once.
+
+All lines are in `scripts/ordered_study/errors.csv` (`_new` for the newer errors).
+
+### What the page still has to do
+
+1. Offer the choice in the form of the covariance model, name it in the caution about few answers, and let that caution look at how far the answers lean as well.
+2. Say the reasons and cautions above in both languages.
+3. Say that the usual limits for CFI and RMSEA come from maximum likelihood and do not carry over. A model can look better here with the same faults (Xia and Yang, 2019, as the next paper reports them). For SRMR one limit fits every method, as far as whole populations go (Shi and Maydeu-Olivares, [2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7221491)).
+4. Show the line of `lavaan` with the result.
 
 ## The decision
 
-The first line of the table below. It keeps the rule that the analyses of the menu are the app's own base R, so the rule does not have to be opened. The other two were weighed and left.
+The first line of the table below. It keeps the rule that the analyses of the menu are the app's own base R, so the rule does not have to be opened. The other two were weighed and left. This was decided on 2026-12-27, before the build; the table says what was known then.
 
-The first form of this page advised not to build it. It took the usual questionnaire of five answers as the measure and expected as much R as the whole covariance model. The app is meant for any scale of two to seven answers, and the calculation turned out to be less than half of that and is written. No researcher has asked for it yet, so it stands behind the work on what is there already. The owner passed decisions of this kind on to the project on 2026-12-27 and can change this one until it is built.
+The first form of this page advised not to build it. It took the usual questionnaire of five answers as the measure and expected as much R as the whole covariance model. The app is meant for any scale of two to seven answers, and the calculation turned out to be less than half of that and is written. No researcher has asked for it yet, so it stands behind the work on what is there already. The owner passed decisions of this kind on to the project on 2026-12-27.
 
 | Choice | What it means |
 |---|---|
@@ -132,12 +168,12 @@ The first form of this page advised not to build it. It took the usual questionn
 
 - Mplus, which has the method from its authors, was not at hand. The second source is `lavaan` alone.
 - The feelings behind the answers were normal in every made-up file. With others the ordered way can be off as well; by how much was not counted.
-- Arrows between axes and their errors were compared with `lavaan`, but there are none in the trials of 400 files.
-- Nothing was tried with more than 40 items or more than three groups.
+- Repeated samples (bootstrap) for this method.
+- More than three groups, and how often the method is right with more than 12 items. Twelve axes of five items take about 5 seconds with 1,000 people and half a minute with 20,000.
 
 ## How to repeat it
 
-`scripts/ordered_study/` holds everything: `ordered.R` (the prototype, which reads `sem.R` of the app), `made_up.R`, `side_by_side.R` (needs `lavaan`; about three minutes at most for each of its parts `numbers`, `groups`, `awkward` and `time`) and `trials.R` (`fit 400` and `groups 400`, together about two hours on one processor; the numbers at the end divide the work). Run on 2026-12-27 with R 4.6.2 and the `lavaan` 0.7-4 of the installer, on Linux.
+`scripts/ordered_study/` holds everything: `ordered.R` (reads the calculation from `sem.R` and `sem_ordered.R` of the app, and adds the comparison between groups, which the app does not have), `made_up.R`, `side_by_side.R` (needs `lavaan`; about three minutes at most for each of its parts `numbers`, `groups`, `awkward` and `time`) and `trials.R` (`fit 400` and `groups 400`, together about two hours on one processor, and `errors 800`, about 50 minutes; the numbers at the end divide the work). Run on 2026-12-27 with R 4.6.2 and the `lavaan` 0.7-4 of the installer, on Linux.
 
 Two things were put right after trials had run, and all of them were run again. At first only the plain p-value of the app was counted; its results are now read as its pages read them, with the scaled test when answers are far from normal and with the limits for CFI and RMSEA between groups. Then a second look by another Claude session, which had not written any of it, found that the study had read those limits wrongly, as if passing one of them were enough.
 
