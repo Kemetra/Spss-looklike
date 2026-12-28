@@ -258,6 +258,34 @@ function lock(folder) {
   for (const mean of means) need(again.includes(mean), `The average ${mean} is not in the thesis that was opened again`);
   await shot("11-thesis-again");
   say("the saved thesis opened again with both results");
+
+  // How long three calculations take here, for docs/plans/2026-12-27-speed-baseline.md. The two models share their
+  // samples with other copies of R. Too long is only what passes the limit of the app: this machine is not a laptop.
+  const axes = Array.from({ length: 6 }, (_, axis) => axis);
+  let seed = 7;
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647 + (seed = (seed * 48271) % 2147483647) / 2147483647 - 1;
+  const people = Array.from({ length: 300 }, () => {
+    const mind = axes.map(chance);
+    mind[5] = 0.6 * mind[0] + 0.4 * mind[1] + 0.6 * chance();
+    return mind.flatMap((m) => [0, 1, 2, 3].map(() => Math.min(5, Math.max(1, Math.round(3 + 2 * m + chance())))));
+  });
+  const answers = path.join(work, "times.csv");
+  fs.writeFileSync(answers, [people[0].map((_, i) => `Q${i + 1}`), ...people].map((row) => row.join(",")).join("\n") + "\n");
+  const structure = { constructs: axes.map((axis) => ({ name: `L${axis + 1}`, items: [1, 2, 3, 4].map((item) => `V${axis * 4 + item}`) })), paths: axes.slice(0, 5).map((axis) => [axis, 5]) };
+  for (const [name, request] of [
+    ["a correlation", { analysis: "correlation", variables: ["V1", "V2"] }],
+    ["PLS-SEM, six axes", { analysis: "pls", variables: [], structure }],
+    ["a covariance model, six axes", { analysis: "sem", variables: [], structure }],
+  ]) {
+    const seconds = await page.evaluate(async ([path, request]) => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      const { token } = await invoke("open_dataset", { path });
+      const start = performance.now();
+      await invoke("run_data_analysis", { request: { token, ...request } });
+      return (performance.now() - start) / 1000;
+    }, [answers, request]);
+    say(`${name}: ${seconds.toFixed(1)} s with ${os.cpus().length} processors`);
+  }
   await browser.close();
   await closeApp();
 
