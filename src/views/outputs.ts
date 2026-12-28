@@ -369,3 +369,16 @@ export function takesPlaceOf(next: Ran, old: Ran): boolean {
   const { variables } = next.made.request;
   return separate && old.made.request.variables.every((v) => variables.includes(v));
 }
+
+/** A result without the time and the programs of its run. */
+export const withoutRun = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, ranAt: "", appVersion: "", engine: 0 });
+/** The entry that holds the result of the page. The list keeps the first of two runs that gave the same, so the time of the page can be a later one. Then `liveId` tells apart entries that differ only in what was asked. */
+export function entryOf(items: OutputItem[], result: DataAnalysisResult | null, liveId: string | null): AnalysisItem | null {
+  if (!result) return null;
+  const same = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.result.analysis === result.analysis);
+  const now = same.find((i) => i.result.ranAt === result.ranAt);
+  if (now) return now;
+  const said = (r: DataAnalysisResult) => JSON.stringify(withoutRun(r), inOrder);
+  const alike = same.filter((i) => said(i.result) === said(result));
+  return alike.find((i) => i.id === liveId) ?? alike[0] ?? null;
+}

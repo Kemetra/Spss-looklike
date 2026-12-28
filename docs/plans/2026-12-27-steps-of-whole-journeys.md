@@ -5,7 +5,7 @@ that is opened again, for four made-up studies, an empty app and four things tha
 changed for it. The repairs at the end are a proposal, in the order of what they are worth.
 
 `python e2e/journeys.py` walks every journey in both languages and counts again. After a repair, compare with the
-table here. Repairs 4, 6, 7 and 9 change the way itself, so the script has to walk the new way first. It takes about three and a half minutes, and stops with a picture when a journey no longer reaches its end.
+table here. A repair that changes the way itself needs a script that walks the new way. It takes about three and a half minutes, and stops with a picture when a journey no longer reaches its end.
 
 ## The journeys
 
@@ -46,7 +46,17 @@ English / Arabic.
   writing. Scrolling, reading and thinking about the study are not in it, so a real person needs much longer. It is good for
   comparing two versions and not for telling somebody how long it takes.
 
-These are the numbers before any repair. What a repair changed stands beside it below.
+These are the numbers before any repair. After repairs 1 to 8 and 10, on 28 December 2026:
+
+| Journey | Steps | Out of view | Missing thing not named | Hands, seconds |
+| --- | --- | --- | --- | --- |
+| questionnaire | 40 → 39 | 8 → 7 | 1 → 0 | 108 → 106 |
+| pairs | 39 → 36 | 10 → 9 | 2 → 0 | 107 → 98 |
+| model | 47 → 48 | 8 → 8 | 1 → 0 | 127 → 129 |
+
+The other journeys have the numbers that they had. "model" has one step more, because the way before was a short cut: it
+passed over the 12 axes that the page asked for, two presses each. Whoever followed the page needed 24 presses for them,
+and needs one now. The gain in steps is small elsewhere too. What the first four repairs are worth is that nothing misleads any more.
 
 **The empty app.** The window that opens a file is one press away on Start, Thesis map, My data and Analysis, and two on
 Output, Thesis and R scripts. The Plan page has no way to a file. It needs none: it is for the time before the data.
@@ -68,7 +78,15 @@ First what can mislead, then what costs steps. All were seen in both languages, 
 
 - **1.** Each analysis has only the columns of its own places, also when the app looks whether it was run already. An
   analysis that no plan can name, such as PLS, is called as its result is. "supervisor" fails if a foreign name comes back.
+- **2.** The button before the questionnaire leads to "How were these answers collected?" while nobody has answered it.
+- **3.** "Check the data" says when several rows have the same branch, person or place, with a button to that question.
+- **4.** Once a question has its answer, the next one from the list, the chooser or the search begins without its columns.
+  One press takes them again. "pairs" has no press on "Clear".
 - **5.** The page says how many columns or axes are still missing, and which axes have no arrow. "Missing thing not named" is 0 in every journey.
+- **6.** One press makes all suggested axes of which everything is known. An axis waits for the person, by name, when an
+  item goes against the others or hardly goes with them, when R cannot tell, when the answers do not show where the scale
+  begins and ends, when a 99 stands among them, or when the name is a whole question.
+- **7.** Where two people or two times stand in one row, the comparison offers the two halves of each axis: one press for two ticks.
 - **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
 - **10.** The box lies above the notices.
 
@@ -99,16 +117,27 @@ equally long.
 
 - The journeys take the shortest way that was found by walking them by hand. A new person takes detours, which a
   script cannot count. Only watching people can, and nobody was watched.
-- Pressing with a mouse in one window size. The keyboard and screen readers were not tried.
+- Pressing with a mouse in one window size. The keyboard and screen readers were not tried; for what a program can see of them, read on below.
 - "Out of view" looks at the middle of the thing to press, so something that is half covered counts as seen. That is why
   repair 10 is in the list and not in the table.
 - The short fixed pauses of the script are not in the seconds of the app.
 - A caution that comes and goes between two steps can be missed.
 
-## Proposed, not added: axe-core
+## Barriers: what axe-core finds
 
-A program that looks for barriers on each page (names of buttons, contrast, order of headings) would find what these
-journeys cannot. axe-core 4.14.1 has the licence MPL-2.0; axe-playwright-python 0.1.10, which carries it for Python,
-is MIT. Used only in the checks, it would not be in the installer. Our own code stays under its licence, and only
-changes to the files of axe-core itself would have to be published. Such a program finds a part of the barriers, not all.
-It is a new package, so it waits for a decision.
+`python e2e/barriers.py` lets axe-core look at every page of an empty app, at the way of the questionnaire from the file to
+the chapter, and at the form of every analysis in the list, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
+AA and those that it calls best practice.
+
+It found no barrier. Three things that it reports are none here, and the script names each with its reason: the hint on the
+cards of the thesis map, which a screen reader hears as a description; the empty corner of a table; and a tick box with
+little free space around it, where the whole row can be pressed. Anything new stops the script, which runs every night.
+
+It could not decide about some 200 places, nearly all of them the contrast of text over another layer. These do not stop the script. They
+are written to `barriers.json`, and no person has looked at them yet. Not looked at are menus and dialogs that are open, narrow windows,
+and the pages that begin from a result. Such a program finds a part of the barriers. Whether the app can be used with a
+screen reader or without a mouse is shown only by trying.
+
+axe-core 4.14.1 has the licence MPL-2.0. axe-playwright-python 0.1.10, which carries it for Python, is MIT. Its version is
+fixed in `.github/requirements.txt`. It is used only in the checks and is not in the installer, so the list of licences beside
+the app stays as it is.

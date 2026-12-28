@@ -91,5 +91,5 @@ couple <- function() {
   try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount")))
 }
 
-switch(kind, couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(), period = period())
+switch(kind, couple = couple(), test = test(), scale = {items(); signs()}, rank = rank_files(), pair = pair_files(), offer = offer(), period = period(), order = {suppressPackageStartupMessages(library(lavaan)); source(file.path(here, "reference_ordered.R")); for (case in names(ORDERED_WAYS)) try1(case, ordered(case))})
 finish(work)

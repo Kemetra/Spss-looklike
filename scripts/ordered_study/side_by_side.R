@@ -10,7 +10,7 @@ cat(R.version.string, "| lavaan", as.character(packageVersion("lavaan")), "\n")
 # What lavaan says, with its warnings.
 by_lavaan <- function(X, m, ...) {
   said <- character()
-  fit <- tryCatch(withCallingHandlers(lavaan::sem(words_for(m), as.data.frame(X), ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, ...),
+  fit <- tryCatch(withCallingHandlers(lavaan::sem(words_for(m), as.data.frame(X), ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, auto.cov.y = FALSE, ...),
     warning = function(w) { said <<- c(said, conditionMessage(w)); invokeRestart("muffleWarning") }),
     error = function(e) { said <<- c(said, paste("STOP:", conditionMessage(e))); NULL })
   list(fit = fit, said = gsub("\\s+", " ", said))
