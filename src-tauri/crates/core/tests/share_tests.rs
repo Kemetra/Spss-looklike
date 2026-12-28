@@ -31,6 +31,45 @@ writeLines(c(sprintf("%.17g", numbers), sum(vapply(found, is.null, NA))), "numbe
 writeLines(as.character(length(unique(unlist(lapply(found, `[[`, "by"))))), "workers")
 "#;
 
+/// A thousand short steps, and the computer is busy with something else during the first one.
+const BUSY: &str = r#"
+source("share.R")
+SHARE_FROM <- 0.5
+share_start <- function(job, helpers) {
+  writeLines(as.character(length(job$steps)), "parts")
+  FALSE
+}
+set.seed(7)
+found <- share_work(1000L, function(i) {
+  if (i == 1L) Sys.sleep(0.6)
+  rnorm(1L)
+}, function(i) rnorm(1L))
+set.seed(7)
+stopifnot(identical(unlist(found), rnorm(1000L)))
+"#;
+
+/// Each part costs files, and those of a thousand take longer than the work on Windows.
+fn one_slow_step_does_not_cut_the_work_into_crumbs(rscript: &Path) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("share.R"), SHARE).unwrap();
+    fs::write(dir.path().join("busy.R"), BUSY).unwrap();
+    let done = Command::new(rscript)
+        .args(["--vanilla", "busy.R"])
+        .current_dir(dir.path())
+        .env("TMPDIR", ".")
+        .env("THESIS_STUDIO_HELPERS", "3")
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    let parts = fs::read_to_string(dir.path().join("parts")).unwrap();
+    let parts: usize = parts.trim().parse().unwrap();
+    assert!(parts <= 200, "{parts} parts");
+}
+
 fn worked(rscript: &Path, helpers: &str, room: &str, ends: bool) -> (String, usize) {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("share.R"), SHARE).unwrap();
@@ -99,11 +138,14 @@ fn a_stopped_analysis_ends_the_copies_too() {
     for name in ["TMPDIR", "TMP", "TEMP"] {
         std::env::set_var(name, &temporary);
     }
-    // Two axes of four questions each, for people who lean a little one way.
-    let mut text = String::from("A,B,C,D,E,F,G,H\n");
+    // Axes of four questions each, for people who lean a little one way. With so many, one R needs far longer than
+    // the three seconds from which work is shared (SHARE_FROM), also on a computer that is several times faster.
+    const AXES: u32 = 10;
+    let names: Vec<String> = (1..=4 * AXES).map(|q| format!("Q{q}")).collect();
+    let mut text = names.join(",") + "\n";
     for person in 0..400_u32 {
         let answer = |q: u32| 1 + (person * 7 % 5 + (person * (q + 3) * 31 + q * 17) % 97 % 3) % 5;
-        let row: Vec<String> = (0..8).map(|q| answer(q).to_string()).collect();
+        let row: Vec<String> = (0..4 * AXES).map(|q| answer(q).to_string()).collect();
         text += &(row.join(",") + "\n");
     }
     let data = dir.path().join("answers.csv");
@@ -112,14 +154,15 @@ fn a_stopped_analysis_ends_the_copies_too() {
     let open = app
         .open_dataset(data.to_str().unwrap(), None, None, None)
         .unwrap();
+    let axis = |a: u32| {
+        let items: Vec<String> = (1..=4).map(|q| format!("V{}", 4 * a + q)).collect();
+        serde_json::json!({"name": format!("Axis {a}"), "items": items})
+    };
     let request: DataAnalysisRequest = serde_json::from_value(serde_json::json!({
         "token": open.token, "analysis": "pls", "variables": [],
         "structure": {
-            "constructs": [
-                {"name": "Ease", "items": ["V1", "V2", "V3", "V4"]},
-                {"name": "Loyalty", "items": ["V5", "V6", "V7", "V8"]},
-            ],
-            "paths": [[0, 1]],
+            "constructs": (0..AXES).map(axis).collect::<Vec<_>>(),
+            "paths": (1..AXES).map(|a| [a - 1, a]).collect::<Vec<_>>(),
         },
         "details": {"samples": 10000},
     }))
@@ -173,5 +216,6 @@ fn long_work_is_shared() {
         return;
     };
     the_numbers_are_the_same_however_many_copies_help(&rscript);
+    one_slow_step_does_not_cut_the_work_into_crumbs(&rscript);
     a_stopped_analysis_ends_the_copies_too();
 }
