@@ -376,6 +376,20 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
       asked ? `بعض الأشخاص تركوا هذا فارغًا فلا تُعرف مجموعتهم، ولذلك تبدو نسب الاستجابة لمجموعاته أقل من الحقيقة: ${without}.` : `بعض الأشخاص تركوا هذا فارغًا، ولا يدخلون في نسبه: ${without}.`,
     );
   }
+  const open = named("group_unknown_open");
+  if (open) {
+    say(
+      `Whether the groups answered equally often cannot be said for ${open}. The people who left it empty can account for the whole difference.`,
+      `لا يمكن القول هل تساوت المجموعات في نسبة الاستجابة في ${open}، فمن تركوه فارغًا يمكن أن يفسروا الفرق كله.`,
+    );
+  }
+  const even = named("group_unknown_even");
+  if (even) {
+    foot(
+      `The test counts the people who left it empty in the groups that answered least, so its difference is the smallest that there can have been: ${even}.`,
+      `الاختبار يحسب من تركوه فارغًا ضمن المجموعات الأقل استجابة، فالفرق فيه هو أصغر فرق ممكن: ${even}.`,
+    );
+  }
   if (everybody) {
     warn(
       "Whether the people who were asked stand for everybody that the study is about cannot be judged from these numbers. That hangs on how they were chosen.",

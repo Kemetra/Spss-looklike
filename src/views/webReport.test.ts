@@ -120,6 +120,8 @@ describe("places and marks", () => {
     expect(legend).toContain("▾");
     expect(legend).not.toContain("HTMT");
     expect(marksOf("pls_quality", [[0.9]], [["rho_c"]], () => false, "en").legend).not.toContain("▾");
+    // A reliability above 1 is a failed estimate, and no very good one.
+    expect(marksOf("pls_quality", [[5.9, 1]], [["rho_a", "rho_c"]], () => false, "en").marks).toEqual([["high", "good"]]);
     // A guide belongs to its own table only.
     expect(marksOf("frequencies", [[0.1]], [["ave"]], () => false, "en")).toEqual({});
   });

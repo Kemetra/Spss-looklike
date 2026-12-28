@@ -68,6 +68,6 @@ export const schemeOf = ({ details }: Settled): Pair => (details?.factorScheme ?
 export const seedWord = ({ details }: Settled): Pair => (details?.seed === undefined ? ["Fixed", "ثابتة"] : ["Fixed, chosen", "ثابتة، باختيارك"]);
 
 export const ONE_SIDED: Pair = [
-  "The main tests look at one side only, so each p is half of the usual one. This is right only when the direction was stated in the hypothesis before the data were seen.",
-  "الاختبارات الأساسية من طرف واحد، لذلك فكل قيمة احتمالية نصف القيمة المعتادة. وهذا صحيح فقط إذا كان اتجاه العلاقة مذكورًا في الفرضية قبل رؤية البيانات.",
+  "The main tests look at one side only, so each p is half of the usual one. This is right only when the direction was stated in the hypothesis before the data were seen, and the result came out in that direction. If it came out the other way, it does not support the hypothesis, however small p is.",
+  "الاختبارات الأساسية من طرف واحد، لذلك فكل قيمة احتمالية نصف القيمة المعتادة. وهذا صحيح فقط إذا كان اتجاه العلاقة مذكورًا في الفرضية قبل رؤية البيانات، وجاءت النتيجة في الاتجاه نفسه. فإذا جاءت في الاتجاه المعاكس فهي لا تدعم الفرضية مهما صغرت القيمة.",
 ];

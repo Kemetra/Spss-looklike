@@ -286,6 +286,10 @@ nested <- function(data) {
     # A place says nothing more about a factor that is the same for everyone in it.
     fixed <- vapply(colnames(coded$X), function(v) all(abs(coded$X[, v] - coded$X[match(id, id), v]) < 1e-12), NA)
     if (sum(fixed) + 1L >= places) fail("too_few_places_for_factors")
+    # The error inside places comes from what the factors leave open there. With nothing left the search runs to an error of
+    # almost zero, and any chance pattern then looks certain.
+    inside <- X - (rowsum(X, id) / size)[id, , drop = FALSE]
+    if (qr(inside)$rank >= length(y) - places) fail("nothing_left_inside", gv)
     fit <- fit_mixed(y, cbind(one, X), one, id)
     put_mixed_coefficients("nested_coefficients", fit)
     put_factor_tests("nested_tests", fit, coded$parts)

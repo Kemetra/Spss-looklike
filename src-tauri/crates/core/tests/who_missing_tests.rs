@@ -673,3 +673,42 @@ fn a_result_with_missing_people_says_how_different_they_would_have_to_be() {
     assert!(noted(&without, "result_complete").is_some());
     assert!(without.tables.iter().all(|t| t.id != "missing_if"));
 }
+
+#[test]
+fn people_who_did_not_name_their_group_make_no_difference_between_the_groups() {
+    // `answered` of 100 people of each of two groups; of those of the second, `blank` left the group empty.
+    let result = |answered: [usize; 2], blank: usize| {
+        let mut text = String::from("trust,age,way\n");
+        for (g, n) in answered.into_iter().enumerate() {
+            for i in 0..n {
+                let way = if g == 1 && i < blank {
+                    ""
+                } else {
+                    ["a", "b"][g]
+                };
+                text += &format!("{},{},{way}\n", 1 + i % 5, 20 + i % 30);
+            }
+        }
+        let data = load_built_in_csv("asked.csv", text.as_bytes()).unwrap();
+        let list = json!([share(1, 100.0), share(2, 100.0)]);
+        Some(ask(&data, &beside("asked", json!(200), list))?.unwrap())
+    };
+    let told = |r: &DataAnalysisResult, code: &str| r.notes.iter().any(|n| n.code == code);
+    // Everybody answered, so there is no difference at all.
+    let Some(all) = result([100, 100], 30) else {
+        return;
+    };
+    assert_eq!(cell(&all, "asked_tests", "V3", "p"), None);
+    assert!(told(&all, "group_unknown") && !told(&all, "group_unknown_open"));
+    // The same share of both answered. The rates of the table differ only by the blanks.
+    let same = result([60, 60], 30).unwrap();
+    assert_eq!(cell(&same, "asked_tests", "V3", "p"), None);
+    assert!(told(&same, "group_unknown_open"));
+    // 90 of 100 against 20 to 30 of 100: true wherever the ten belong. The test is that of 90 against 30.
+    let far = result([90, 30], 10).unwrap();
+    assert!(told(&far, "group_unknown_even"));
+    let known = result([90, 30], 0).unwrap();
+    let chi2 = |r| cell(r, "asked_tests", "V3", "chi2").unwrap();
+    assert!((chi2(&far) - chi2(&known)).abs() < 1e-9);
+    assert!(!told(&known, "group_unknown"));
+}

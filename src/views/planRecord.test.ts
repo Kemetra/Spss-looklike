@@ -45,6 +45,31 @@ describe("a result beside the plan", () => {
     expect(says(ran(request("compare_groups", { outcome: "V1", group: "V2" }), AFTER, moved), plan)).toEqual(["planned"]);
   });
 
+  it("is as planned when the same test is asked the other way round, and only then", async () => {
+    const swapped = async (analysis: "association" | "factorial" | "compare_groups", planned: object, done: object) => says(ran(request(analysis, done), AFTER), await locked([request(analysis, planned)]));
+    expect(await swapped("association", { outcome: "V2", group: "V5" }, { outcome: "V5", group: "V2" })).toEqual(["planned"]);
+    expect(await swapped("factorial", { outcome: "V4", group: "V2", second: "V5" }, { outcome: "V4", group: "V5", second: "V2" })).toEqual(["planned"]);
+    // Which column is the result matters everywhere else.
+    expect(await swapped("factorial", { outcome: "V4", group: "V2", second: "V5" }, { outcome: "V5", group: "V2", second: "V4" })).not.toEqual(["planned"]);
+    expect(await swapped("compare_groups", { outcome: "V4", group: "V2" }, { outcome: "V2", group: "V4" })).not.toEqual(["planned"]);
+  });
+
+  it("knows a model whatever the order in which it was drawn, and tells another range of its answers", async () => {
+    const [a, b, c] = [{ name: "A", items: ["V1", "V2"], range: [1, 5] }, { name: "B", items: ["V3", "V4"], range: [1, 5] }, { name: "C", items: ["V5"] }];
+    const pls = (structure: object) => request("pls", { structure: { moderations: [], errors: [], ...structure } as never });
+    const plan = await locked([pls({ constructs: [a, b, c], paths: [[0, 2], [1, 2]] })]);
+    const said = (structure: object) => says(ran(pls(structure), AFTER), plan);
+    expect(said({ constructs: [a, b, c], paths: [[1, 2], [0, 2]] })).toEqual(["planned"]);
+    expect(said({ constructs: [c, b, a], paths: [[2, 0], [1, 0]] })).toEqual(["planned"]);
+    expect(said({ constructs: [a, b, c], paths: [[0, 1], [1, 2]] })).toEqual(["changed", "model"]);
+    expect(said({ constructs: [a, b, c], paths: [[2, 0], [1, 2]] })).toEqual(["changed", "model"]);
+    expect(said({ constructs: [{ ...a, range: [0, 10] }, b, c], paths: [[0, 2], [1, 2]] })).toEqual(["changed", "model"]);
+    const model = (moderates: string[]) => request("moderation", { outcome: "V4", model: { focal: "V1", mediators: ["V3"], moderator: "V5", serial: false, moderates } as never });
+    const moderated = await locked([model(["first", "last"])]);
+    expect(says(ran(model(["last", "first"]), AFTER), moderated)).toEqual(["planned"]);
+    expect(says(ran(model(["first"]), AFTER), moderated)).toEqual(["changed", "model"]);
+  });
+
   it("names every setting that was changed after the plan", async () => {
     const plan = await locked([{ ...LINE, details: { samples: 10000 } }]);
     expect(says(ran({ ...LINE, robust: true, details: { level: 99 } }, AFTER), plan)).toEqual(["changed", "robust: false -> true", "details.samples: 10000 -> undefined", "details.level: undefined -> 99"]);

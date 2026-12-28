@@ -438,6 +438,51 @@ fn people_past_a_limit_are_left_out() {
 }
 
 #[test]
+fn a_number_that_means_no_answer_is_past_no_limit() {
+    let file = open("age,y\n30,1\n60,2\n99,3\n-9,4\n70,5\n25,6\n");
+    let decided = |missing: &[f64], below, above| Preparation {
+        excluded: vec![Exclusion::Range {
+            column: "V1".into(),
+            below,
+            above,
+        }],
+        missing: (missing.iter())
+            .map(|value| MissingCode {
+                column: "V1".into(),
+                value: *value,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let left = |p: &Preparation| {
+        let data = prepare(&file, p).unwrap();
+        let counted = data.summary.excluded.as_ref().unwrap().answers[0].count;
+        (
+            counted,
+            values(&data, "V2")
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+        )
+    };
+    let none = [99.0, -9.0];
+    assert_eq!(
+        left(&decided(&none, None, Some(55.0))),
+        (2, vec![1.0, 3.0, 4.0, 6.0])
+    );
+    assert_eq!(
+        left(&decided(&none, Some(27.0), None)),
+        (1, vec![1.0, 2.0, 3.0, 4.0, 5.0])
+    );
+    // As long as nobody says what 99 means, it is an age.
+    assert_eq!(left(&decided(&[], None, Some(55.0))).0, 3);
+    // The same number in another column says nothing here.
+    let mut other = decided(&[99.0], None, Some(55.0));
+    other.missing[0].column = "V2".into();
+    assert_eq!(left(&other).0, 3);
+}
+
+#[test]
 fn an_answer_of_people_left_out_needs_no_number() {
     let file = open(WORDS);
     let mut decisions = Preparation {

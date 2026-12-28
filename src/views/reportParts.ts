@@ -265,6 +265,8 @@ export const explainedIn = (analysis: AnalysisKind, locale: "ar" | "en"): Place 
 /** The usual guides: Cohen (1988), Hair et al. (2019), Henseler et al. (2015), Hu & Bentler (1999). Conventions, not laws. */
 const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_sum: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
 const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, usrmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
+/** A share of what is shared cannot be more than the whole. Above it the estimate failed, and is no better than a low one. */
+const IMPOSSIBLE: Record<string, number> = Object.fromEntries(["rho_c", "rho_sum", "rho_a", "alpha_std", "alpha", "rho_c_std", "ave"].map((k) => [k, 1 + 1e-9]));
 const GUIDED: Record<string, string[]> = {
   pls_loadings: ["loading", "vif"],
   loadings_square: ["loading"],
@@ -372,6 +374,7 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
       // Bold, never green or red: a small p is no success, and a large one no failure.
       if (isP(key)) return v < 0.05 ? mark("p", "clear") : null;
       if (!guided.includes(key) || !(key in LOWEST || key in HIGHEST)) return null;
+      if (v > (IMPOSSIBLE[key] ?? Infinity)) return mark(key, "high");
       if (v < (LOWEST[key] ?? -Infinity)) return mark(key, "low");
       if (v > (HIGHEST[key] ?? Infinity)) return mark(key, "high");
       return mark(key, "good");
