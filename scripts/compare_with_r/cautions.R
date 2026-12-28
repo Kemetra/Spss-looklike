@@ -122,7 +122,8 @@ if ("everybody" %in% models) for (model in c("regression", "logistic", "ordered"
   cat(sprintf("%-10s  50 people  warned %d, missed %d of %d files\n", model, sum(found[, "app"]), sum(found[, "everybody"] & !found[, "app"]), nrow(found)))
 }
 
-# The other checks: one line for each case, with the share of files whose p is below .05 and of those with each note.
+# The other checks: one line for each case, with the share of files whose p is below .05 and of those with each note. Welch's
+# test is not there where everybody in a group gave the same answer.
 count <- function(what, analysis, make, choices, p_of, codes) {
   found <- do.call(rbind, each(seq_len(files), function(i) {
     set.seed(i)
@@ -132,10 +133,10 @@ count <- function(what, analysis, make, choices, p_of, codes) {
     names(d) <- paste0("V", seq_along(d))
     opts <<- choices
     get(analysis)(d)
-    c(vapply(p_of, function(row) told[[row]]$p < 0.05, NA), vapply(codes, function(k) k %in% said, NA))
+    c(vapply(p_of, function(row) if (is.null(told[[row]]$p)) NA else told[[row]]$p < 0.05, NA), vapply(codes, function(k) k %in% said, NA))
   }))
   if (is.character(found)) stop(found[[1L]])
-  cat(sprintf("%-14s %-66s %s\n", analysis, what, paste(sprintf("%s %.3f", c(paste0("p<.05", if (length(p_of) > 1L) names(p_of)), codes), colMeans(found)), collapse = "  ")))
+  cat(sprintf("%-14s %-66s %s\n", analysis, what, paste(sprintf("%s %.3f", c(paste0("p<.05", if (length(p_of) > 1L) names(p_of)), codes), colMeans(found, na.rm = TRUE)), collapse = "  ")))
 }
 
 # Answers from 1 to 5 of which half are the highest.

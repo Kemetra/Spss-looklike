@@ -231,6 +231,7 @@ By Spearman the uneven spread gives .09 / .09 / .11 instead of about .20, and it
   smaller. So one error counts only when it changes what a reader would take away.
 - **Places that differ a little** are found in a tenth to a fifth of the files, although p is then below .05 twice as often
   as it should be. With 400 people an interaction can come from the end of a scale even where only 15% stand there.
-- **A real interaction can be doubted** when it is weak and most people stand at the end of the scale. The warning says "may".
-- **Time**: the pairs of a correlation take about as long as before. 50,000 people and 8 factors take 0.6 seconds more in a regression, 2.5 in a logistic one, 4 with choices, 7
-  with ordered answers and 8 with counts.
+- **A real interaction can be doubted** when it is weak, the file is small and many people stand at the end of the scale: in
+  the review 20 of 100 weak ones with 120 people of whom 30% stood there, and 9 of 100 with 300. The warning says "may".
+- **Time**: 50,000 people and 8 factors take 0.6 seconds more in a regression, 2.5 in a logistic one, 4 with choices, 7 with
+  ordered answers and 8 with counts. The pairs of a correlation take about as long as before.

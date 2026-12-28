@@ -1281,6 +1281,34 @@ fn an_interaction_at_the_end_of_a_scale_is_doubted() {
         vec![(0.4 * (x + w) + 0.5 * bell.next()).exp(), x, w]
     });
     assert!(told(&multiplied).is_empty());
+    // A fifth at the end is a common sight, and no reason for doubt yet.
+    let fifth = file_from(25, "y,x,w", 300, |_, bell| {
+        let (x, w) = (bell.next(), bell.next());
+        vec![
+            (3.3 + x + w + 0.7 * bell.next()).round().clamp(1.0, 5.0),
+            x,
+            w,
+        ]
+    });
+    assert!(told(&fifth).is_empty());
+    // Where a curve explains it as well, the curve is said and nothing else.
+    let bent_at_the_end = file_from(11, "y,x,w,m", 400, |_, bell| {
+        let x = bell.next();
+        let w = 0.3 * x + 0.954 * bell.next();
+        let m = 0.3 * x + bell.next();
+        let z = (0.5 * x + 0.5 * w + bell.next()) / 1.285;
+        let limits = [-0.126, -0.613, -1.103, -1.7];
+        let answer = 1 + limits.iter().filter(|limit| z > **limit).count();
+        vec![answer as f64, x, w, m]
+    });
+    let both = |result: DataAnalysisResult| {
+        [
+            notes(&result, "curve_or_interaction"),
+            notes(&result, "end_of_scale"),
+        ]
+    };
+    let [curve, end] = both(run(&bent_at_the_end, &r, ask.clone()));
+    assert_eq!((curve, end), (vec!["V2|V3".to_string()], vec![]));
     // The same in a mediation with a moderator, where the result is reached with and without the mediator.
     let changed = json!({"analysis": "mediation", "outcome": "V1", "variables": [],
         "model": {"focal": "V2", "mediators": ["V4"], "moderator": "V3", "moderates": ["first", "direct"], "serial": false}});
@@ -1297,6 +1325,8 @@ fn an_interaction_at_the_end_of_a_scale_is_doubted() {
         notes(&run(&data, &r, changed.clone()), "end_of_scale")
     };
     assert_eq!(doubted(5.0, 1.0, 0.0), ["V1|V2|V3"]);
+    let [curve, end] = both(run(&bent_at_the_end, &r, changed.clone()));
+    assert_eq!((curve, end), (vec!["V1|V2|V3".to_string()], vec![]));
     assert!(doubted(5.0, 0.15, 0.0).is_empty());
     assert!(doubted(3.0, 1.0, 0.5).is_empty());
 }

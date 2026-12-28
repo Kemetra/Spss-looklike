@@ -47,13 +47,25 @@ describe("a doubt about a model", () => {
     expect(said("route_changed", "end_of_scale", "V1|V2|V3", "Sales", "Trust", "Age")).toContain("only from the end of the scale: Trust × Age → Sales.");
   });
 
+  it("does not make one of several interactions, also in a thesis", () => {
+    for (const code of ["curve_or_interaction", "end_of_scale"]) for (const locale of ["en", "ar"] as const) {
+      const two = buildReport(noted("route_changed", [code, "V1|V2|V3", "Sales", "Trust", "Age"], [code, "V1|V4|V3", "Sales", "Ease", "Age"]), locale).cautions ?? [];
+      const said = two.find((t) => t.includes("Ease"))!;
+      expect(said, code).toMatch(locale === "en" ? /^These interactions may (be only curves|come only from the end of the scale): Trust × Age .?→.? Sales, Ease × Age .?→.? Sales\./ : /هذه التفاعلات/);
+      expect(said, code).not.toMatch(/This interaction|هذا التفاعل/);
+      expect(inThesisVoice(said, locale), code).not.toMatch(TO_THE_PERSON);
+      expect(inThesisVoice(said, locale), code).toMatch(/They are no evidence|فهي ليست دليلًا/);
+    }
+  });
+
   it("does not send to Welch's test where it was not calculated", () => {
     const { welch } = results;
-    const without = { ...noted("welch", ["uneven_by_group", "V1", "Trust"]), tables: welch.tables.map((t) => (t.id === "t_test" ? { ...t, rows: t.rows.filter((r) => r.label.key !== "welch") } : t)) };
+    const without = { ...noted("welch", ["uneven_by_group", "V1", "Trust"], ["leaning_small_group", "V1", "Trust"]), tables: welch.tables.map((t) => (t.id === "t_test" ? { ...t, rows: t.rows.filter((r) => r.label.key !== "welch") } : t)) };
     expect(plain(buildReport(noted("welch", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
     expect(plain(buildReport(noted("anova", ["uneven_by_group", "V1", "Trust"]), "en").cautions)).toContain("Welch's test allows for that");
     expect(plain(buildReport(without, "en").cautions)).toContain("The usual test does not allow for that: it finds a difference too often.");
-    expect(plain(buildReport(without, "ar").cautions)).not.toContain("ولش يراعي");
+    expect(plain(buildReport(without, "en").cautions)).toContain("Then the test finds a difference too often");
+    for (const locale of ["en", "ar"] as const) expect(plain(buildReport(without, locale).cautions)).not.toMatch(/Welch|ولش/);
   });
 
   it("does not make one person of two", () => {

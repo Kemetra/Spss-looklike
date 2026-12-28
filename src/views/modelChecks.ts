@@ -222,7 +222,10 @@ export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResu
       `This arrow is bent and not a straight line: ${x}. One number does not describe it, nor an indirect relationship that goes through it. The analysis “Turning point” can show where it changes.`,
       `هذا السهم منحنٍ وليس خطًا مستقيمًا: ${x}. رقم واحد لا يصفه، ولا يصف علاقة غير مباشرة تمر به. ويمكن لتحليل «نقطة التحول» أن يوضح أين يتغير.`,
     ],
-    end_of_scale: (x) => [
+    end_of_scale: (x) => several("end_of_scale") ? [
+      `These interactions may come only from the end of the scale: ${x}. Many people have the highest or the lowest value of the result. Nobody can go beyond it, so a factor seems to matter less for whoever is near it. When only the order of the results counts, each of these interactions is no longer significant. Do not take them as evidence that one changes the effect of the other.`,
+      `قد يكون سبب هذه التفاعلات طرف المقياس وحده: ${x}. فكثير من الأشخاص عند أعلى قيمة للنتيجة أو أدناها. ولا يمكن لأحد أن يتجاوزها، فيبدو أثر العامل أضعف عند من هو قريب منها. وعندما يُحسب ترتيب النتائج فقط لا يعود أي من هذه التفاعلات دالًا. فلا تعتبرها دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ] : [
       `This interaction may come only from the end of the scale: ${x}. Many people have the highest or the lowest value of the result. Nobody can go beyond it, so a factor seems to matter less for whoever is near it. When only the order of the results counts, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
       `قد يكون سبب هذا التفاعل طرف المقياس وحده: ${x}. فكثير من الأشخاص عند أعلى قيمة للنتيجة أو أدناها. ولا يمكن لأحد أن يتجاوزها، فيبدو أثر العامل أضعف عند من هو قريب منها. وعندما يُحسب ترتيب النتائج فقط لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
     ],
@@ -234,8 +237,8 @@ export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResu
       `أحجام المجموعات مختلفة، وإجابات مجموعة أصغر أوسع انتشارًا: ${x}. ${welch ? "واختبار ولش يراعي ذلك، أما الاختبار المعتاد فلا يراعيه ويُظهر فرقًا أكثر من اللازم." : "والاختبار المعتاد لا يراعي ذلك ويُظهر فرقًا أكثر من اللازم."} وحجم الفرق محسوب بانتشار واحد للجميع، ففترة الثقة له أضيق من اللازم هنا.`,
     ],
     leaning_small_group: (x) => [
-      `The answers lean far to one side, and one group is much smaller than another: ${x}. So few people rarely include one of the far answers. Without them their average lies too far to the other side and their spread is too small. Then even Welch's test finds a difference too often, and its interval is too narrow. Compare the groups by ranks as well, and say so if the two answers differ.`,
-      `الإجابات تميل كثيرًا إلى جهة واحدة، وإحدى المجموعات أصغر بكثير من غيرها: ${x}. وهذا العدد القليل نادرًا ما يضم إجابة من الإجابات البعيدة. ومن دونها يميل متوسطه إلى الجهة الأخرى ويصغر انتشاره عن حقيقته. وعندها يُظهر حتى اختبار ولش فرقًا أكثر من اللازم، وتكون فترة الثقة أضيق من اللازم. قارن المجموعات بالرتب أيضًا، واذكر ذلك إذا اختلفت الإجابتان.`,
+      `The answers lean far to one side, and one group is much smaller than another: ${x}. So few people rarely include one of the far answers. Without them their average lies too far to the other side and their spread is too small. Then ${welch ? "even Welch's test" : "the test"} finds a difference too often, and its interval is too narrow. Compare the groups by ranks as well, and say so if the two answers differ.`,
+      `الإجابات تميل كثيرًا إلى جهة واحدة، وإحدى المجموعات أصغر بكثير من غيرها: ${x}. وهذا العدد القليل نادرًا ما يضم إجابة من الإجابات البعيدة. ومن دونها يميل متوسطه إلى الجهة الأخرى ويصغر انتشاره عن حقيقته. وعندها يُظهر ${welch ? "حتى اختبار ولش" : "الاختبار"} فرقًا أكثر من اللازم، وتكون فترة الثقة أضيق من اللازم. قارن المجموعات بالرتب أيضًا، واذكر ذلك إذا اختلفت الإجابتان.`,
     ],
     uneven_pair: (x) => analysis === "correlation" && method !== "pearson" ? [
       `One of the two columns is spread more widely where the other one is far from its middle: ${x}. By ranks this does less harm, but the test can still find a relationship too often. Take a p-value just below .05 with care.`,
@@ -251,7 +254,10 @@ export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResu
       `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. Look at the relationship in each place, and write how much it differs.`,
       `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
     ],
-    curve_or_interaction: (x) => [
+    curve_or_interaction: (x) => several("curve_or_interaction") ? [
+      `These interactions may be only curves: ${x}. In each, the two go together, and when each may bend, the interaction is no longer significant. Do not take them as evidence that one changes the effect of the other.`,
+      `قد تكون هذه التفاعلات مجرد علاقات منحنية: ${x}. ففي كل منها يرتبط الاثنان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبرها دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ] : [
       `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
       `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
     ],
