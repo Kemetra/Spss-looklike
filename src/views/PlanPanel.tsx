@@ -3,10 +3,12 @@ import { Play } from "lucide-react";
 import type { AiSettingsValue, AiWriter } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { Differences } from "../components/PlanMark";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { sayWhen } from "../i18n/planRecord";
 import type { AiReply, AiTask } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { asksLevel, readChoices, type Choices } from "./analysisChoices";
@@ -15,7 +17,7 @@ import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
 import { groundOf } from "./planGround";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
-import type { PlanSession, PlanStep, Proposal } from "./usePlan";
+import { asksAgain, isAnother, isFor, isLeft, type Plan, type PlanSession, type PlanStep, type Proposal } from "./usePlan";
 import "../styles/assistant.css";
 
 type Mode = "request" | "hypotheses";
@@ -107,8 +109,8 @@ export const AiPlanForm: React.FC<{
   );
 };
 
-/** What is written in Output before the first result exists. */
-export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", by: "ai" | "app" | null = "ai"): string {
+/** What is written in Output before the first result exists. `rest`: when the plan was approved whose rest this is. */
+export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", by: "ai" | "app" | null = "ai", rest?: string): string {
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
   const when = new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
@@ -120,7 +122,7 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
   const choices = planned.flatMap((h) => h.steps.map((s) => s.choices));
   const levels = [...new Set(choices.map((c) => (asksLevel(c) ? c.level : 95)))].sort((a, b) => a - b);
   const ground = groundOf(data, planned.length, new Set(choices.map((c) => c.kind)), locale, levels.length > 0 ? levels : undefined);
-  return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
+  return [t.recordTime(when), ...(rest ? [t.left.record(sayWhen(rest, locale))] : []), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
 }
 
 /** The note of a locked plan ends with its fingerprint. Without a lock it says only what was decided. */
@@ -139,6 +141,15 @@ export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "cho
   return parts.flatMap(([label, names]): [string, string][] => (names.length > 0 ? [[label, names.join(locale === "ar" ? "، " : ", ")]] : []));
 };
 
+/** The note for what is left of a plan that is approved again. Hypotheses that have their results already are not in it. */
+function recordOfRest({ from, by, request, hypotheses, left }: Plan, run: PlanStep[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
+  const t = assistantText[locale].plan;
+  const about = hypotheses.map((h, i) => ({ text: h.text, steps: run.filter((s) => isFor(s, i + 1)) })).filter((h) => h.steps.length > 0);
+  const others = run.filter((s) => !about.some((h) => h.steps.includes(s)));
+  const rest = others.length > 0 ? [{ text: about.length > 0 ? t.left.others : request || t.card, steps: others }] : [];
+  return recordOf([...about, ...rest], data, items, locale, by ? "ai" : from === "map" ? "app" : null, left!.at);
+}
+
 /** The proposed analyses: read, answered, approved, and then each with its result. */
 export const PlanCard: React.FC<{
   session: PlanSession;
@@ -155,9 +166,11 @@ export const PlanCard: React.FC<{
   const { plan } = session;
   if (!plan) return null;
   const open = plan.state === "open";
+  const left = plan.state === "left" ? plan.left : undefined;
+  const again = asksAgain(plan);
   const wanted = plan.steps.filter((s) => s.wanted);
   const complete = wanted.length > 0 && wanted.every(session.isReady);
-  const missing = plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
+  const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
 
   /** Questions about a column stand once, below the steps, for all steps that use it. */
   const forms = wanted.map((s) => readChoices(data, s.choices));
@@ -167,14 +180,27 @@ export const PlanCard: React.FC<{
   return (
     <section className="sheet stack as-plan" aria-label={t.card}>
       <div>
-        <h2 className="sheet-title">{plan.from === "claude" ? t.fromClaude : t.card}</h2>
+        <h2 className="sheet-title">{left ? t.left.card : plan.from === "claude" ? t.fromClaude : t.card}</h2>
         {plan.request && (
           <p>
             {t.asked} <Mixed>{plan.request}</Mixed>
           </p>
         )}
         {open && plan.steps.length > 0 && <p className="sheet-meta">{t.review}</p>}
+        {left && <p>{t.left.about(sayWhen(left.at, locale), plan.steps.filter((s) => !isLeft(s)).length, plan.steps.length)}</p>}
       </div>
+      {left && again && (
+        <div className="callout callout-warn" role="note">
+          <div>
+            <p>{t.left.first}</p>
+            <ul>
+              {(["stopped", "rules", "altered"] as const).map((why) => left[why] && <li key={why}>{t.left[why]}</li>)}
+              {plan.steps.some((s) => isLeft(s) && s.differences?.length !== 0) && <li>{t.left.changed}</li>}
+            </ul>
+            {isAnother(plan) && <p>{t.left.another}</p>}
+          </div>
+        </div>
+      )}
       {plan.note && (
         <p className="callout callout-info" dir="auto">
           {plan.note}
@@ -184,16 +210,29 @@ export const PlanCard: React.FC<{
         {plan.steps.map((step, i) => {
           const form = readChoices(data, step.choices);
           const [name] = kinds[step.choices.kind];
-          const about = plan.hypotheses[step.hypothesis - 1];
+          const about = plan.hypotheses.flatMap(({ text }, n) => (isFor(step, n + 1) ? [{ text, now: left && isLeft(step) ? left.words[n] : [] }] : []));
           const asks = form.asGroups && step.choices.paired !== false;
           const answered = !asks && !(form.maybeTwice && step.choices.askedTwice === null) && form.askRole.every((c) => step.choices.roles[c.key]);
           return (
             <li key={i} className={`as-step${step.wanted ? "" : " as-out"}`}>
-              {about && (
-                <p className="as-hypothesis">
-                  <Mixed>{about.text}</Mixed>
-                </p>
-              )}
+              {about.map(({ text, now }) => (
+                <React.Fragment key={text}>
+                  <p className="as-hypothesis">
+                    <Mixed>{text}</Mixed>
+                  </p>
+                  {now === null ? (
+                    <p className="callout callout-warn">{t.left.wordsGone}</p>
+                  ) : (
+                    now.map((words) => (
+                      <p key={words} className="callout callout-warn">
+                        <span>
+                          {t.left.wordsNow} <Mixed>{words}</Mixed>
+                        </span>
+                      </p>
+                    ))
+                  )}
+                </React.Fragment>
+              ))}
               <div className="as-head">
                 {open ? (
                   <label className="da-check">
@@ -205,7 +244,7 @@ export const PlanCard: React.FC<{
                 )}
                 {!open && step.wanted && (
                   <span className="sheet-meta" role="status">
-                    {step.state === "running" ? t.running : step.state === "done" ? t.done : step.state === "waiting" && plan.state === "running" ? t.waiting : ""}
+                    {step.state === "running" ? t.running : step.state === "done" ? t.done : step.state === "waiting" ? (plan.state === "running" ? t.waiting : plan.state === "finished" ? t.left.notRun : "") : ""}
                   </span>
                 )}
                 {step.itemId && items.some((x) => x.id === step.itemId) && (
@@ -234,6 +273,13 @@ export const PlanCard: React.FC<{
                   {explainError(step.error, locale)}
                 </p>
               )}
+              {left && isLeft(step) && !!step.differences?.length && (
+                <div>
+                  <p className="sheet-meta">{t.left.differs}</p>
+                  <Differences list={step.differences} data={data} />
+                </div>
+              )}
+              {left && isLeft(step) && !session.isReady(step) && <p className="callout callout-warn">{t.left.unfit}</p>}
               {open && step.wanted && (
                 <>
                   {form.asGroups && (
@@ -245,7 +291,7 @@ export const PlanCard: React.FC<{
                   {answered && !form.request && <p className="callout callout-warn">{t.incomplete}</p>}
                 </>
               )}
-              {open && (
+              {(open || (left && isLeft(step))) && (
                 <div>
                   <button type="button" className="link" onClick={() => onOpen(step.choices, step.reason)}>
                     {t.openForm}
@@ -294,7 +340,14 @@ export const PlanCard: React.FC<{
       {open && plan.steps.length > 0 && <p className="sheet-meta">{t.recorded}</p>}
       {open && wanted.length > 0 && !complete && <p role="status">{t.answerFirst}</p>}
       {plan.state === "finished" && <p role="status">{t.finished}</p>}
+      {left && <p className="sheet-meta">{t.left.leaveHint}</p>}
       <div className="row-wrap">
+        {left && (
+          <button type="button" className="btn btn-primary" disabled={busy || session.ready.length === 0} onClick={() => session.goOn({ record: signed(recordOfRest(plan, session.ready, data, items, locale), locale), title: t.recordTitle })}>
+            <Play size={15} aria-hidden="true" />
+            {(again ? t.left.again : t.left.goOn)(session.ready.length)}
+          </button>
+        )}
         {open && plan.steps.length > 0 && (
           <button
             type="button"
@@ -311,8 +364,8 @@ export const PlanCard: React.FC<{
             {t.stop}
           </button>
         ) : (
-          <button type="button" className="btn" onClick={session.clear}>
-            {open ? t.cancel : t.close}
+          <button type="button" className="btn" disabled={left && busy} onClick={() => (left ? session.leave(plan.id) : session.clear())}>
+            {left ? t.left.leave : open ? t.cancel : t.close}
           </button>
         )}
       </div>

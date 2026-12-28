@@ -50,7 +50,7 @@ export function answerCall(tool: string, args: unknown, { data, items, locale, p
 function propose(args: unknown, data: DatasetSummary, plan: ClaudeContext["plan"]): ClaudeAnswer {
   // A list that changes while the person reads it could be approved without being read.
   const now = plan.current();
-  if (now && now.state !== "finished") return no("A list of analyses already waits for the person, or is running. Ask them to approve or dismiss it in Thesis Studio first.");
+  if (now && now.state !== "finished") return no(now.state === "left" ? "A list of analyses that the person approved did not come to its end. Ask them to go on with it, or to leave the rest, in Thesis Studio first." : "A list of analyses already waits for the person, or is running. Ask them to approve or dismiss it in Thesis Studio first.");
   const given = field(args, "steps");
   if (!Array.isArray(given) || given.length === 0 || given.length > MAX_STEPS) return no(`Give between 1 and ${MAX_STEPS} steps.`);
   const steps = given.map((s) => {
@@ -73,13 +73,13 @@ function propose(args: unknown, data: DatasetSummary, plan: ClaudeContext["plan"
 function check(id: unknown, items: OutputItem[], locale: "ar" | "en", plan: ClaudeContext["plan"]): ClaudeAnswer {
   const now = plan.current();
   if (!now || now.id !== id) return no("This proposal is no longer open: the person dismissed it or began something else. Results that it gave are in list_results.");
-  const state = { open: "waiting for approval", running: "running", finished: "finished" }[now.state];
+  const state = { open: "waiting for approval", running: "running", finished: "finished", left: "interrupted: the person can go on with it, or leave the rest, in Thesis Studio, under Analysis" }[now.state];
   const results = resultsForAi(items, locale);
   return yes({
     state,
     steps: now.steps.map((s) => ({
       analysis: s.choices.kind,
-      state: !s.wanted ? "left out by the person" : s.state === "waiting" ? (now.state === "finished" ? "not run" : state) : s.state,
+      state: !s.wanted ? "left out by the person" : s.state === "waiting" ? (now.state === "finished" || now.state === "left" ? "not run" : state) : s.state,
       ...(s.itemId && { result: s.itemId, numbers: results.find(({ item }) => item.id === s.itemId)?.text ?? "The person deleted this result." }),
     })),
   });
