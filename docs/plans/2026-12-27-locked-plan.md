@@ -71,7 +71,7 @@ data of the plan and the plan itself: what ran, with its result, and what is lef
 | --- | --- |
 | Everything is as it was approved | "Go on" runs what is left, as a part of the same plan. A result that is there is never calculated again |
 | The person pressed Stop, or the app calculates by other rules now | It says so and asks for the approval again. The plan stays the same one |
-| Other answers in the file, another preparation, a column that is gone | Each analysis that is left names what differs. After a new approval, what is left is locked as a second plan, and the first one stays word for word. Its results are "not as planned" beside the first plan, with the approval of the change named |
+| Other answers in the file, another preparation, a column that is gone | Each analysis that is left names what differs. After a new approval, what is left is locked as a second plan, and the first one stays word for word. Its results are "not as planned" beside the first plan, with the approval of the change named. What a column means changes no number, so writing that down does not ask again |
 | The text is not the one that was locked | Nothing runs. It says so, and only a new approval locks what is left as a second plan |
 | An analysis does not fit the data any more | It says so and does not run it. Once the others have run, it is not offered again |
 | The person ran the very same analysis since, by hand or in another plan | It counts as done, and its hypothesis gets it at once, also after Stop. When nothing is left, the plan has come to its end |

@@ -34,6 +34,7 @@ import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { PlanView } from "./views/PlanView";
+import { workFor } from "./views/planRest";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
 import { VivaView } from "./views/VivaView";
@@ -364,7 +365,7 @@ const WorkspaceApp: React.FC = () => {
   const showUnfinished = async ({ record, rest }: NonNullable<typeof plan.unfinished>) => {
     openMenu("analyse");
     if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();
-    if (plan.plan?.id !== record.id) await dataAnalysis.openWork(rest.work, rest.entry);
+    if (plan.plan?.id !== record.id) await dataAnalysis.openWork(workFor(rest, dataAnalysis.offer), rest.entry);
     dataAnalysis.setPicking(true);
   };
   const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
