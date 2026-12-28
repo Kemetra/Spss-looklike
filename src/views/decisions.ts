@@ -88,7 +88,9 @@ export function axesToday({ request, work }: Pick<Made, "request" | "work">, now
     return !axis || about(before, then) === about(axis, today) ? [] : [{ axis, items: checked(axis, side), at }];
   });
   // One item cannot measure two axes of a model, so such a model keeps the items that it has.
-  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(today.nameOf) ?? c.items.map(then.nameOf));
+  // The same question of two people in one row is two items.
+  const own = ({ nameOf }: typeof then) => (key: string) => `${nameOf(key)}${sideOf([key], work.preparation)}`;
+  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(own(today)) ?? c.items.map(own(then)));
   return new Set(all).size < all.length ? [] : found;
 }
 
@@ -129,7 +131,7 @@ export function changedSince(made: Made, now: SavedSession, notes: DataAnalysisR
     if (!axis) found.push({ what: "axis_gone", name: before.name });
     else if (text(then.axis(before)) !== text(today.axis(axis))) found.push({ what: "axis", name: axis.name });
   }
-  for (const { axis } of axesToday(made, now)) found.push({ what: "axis", name: axis.name });
+  for (const name of new Set(axesToday(made, now).map((a) => a.axis.name))) found.push({ what: "axis", name });
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });

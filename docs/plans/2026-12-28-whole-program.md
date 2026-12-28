@@ -27,8 +27,8 @@ two, are now recognised for each person (`decisions.ts`, a test in `touched.test
 
 **Looked at afterwards.** Pull request #186 (one table from several results, changes on the drawing, templates of a study, an axis
 made of axes in the covariance model) was merged on 28 December without a review that can be seen on GitHub. Somebody who did not
-write it went through it later. 171,990 numbers of ordinary models came out the same before and after it, the new model agrees with
-`lavaan`, and older files open unchanged. Six faults were found, and are open until their repair is merged:
+write it went through it later. In a trial of their own, whose files are not kept here, 171,990 numbers of ordinary
+models came out the same before and after it, and the new model agreed with `lavaan`. Older files open unchanged (`older_files.py`). Six faults were found, and are open until their repair is merged:
 
 1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only
    the range changed and no question is turned, the model is not named as old at all.
@@ -41,8 +41,9 @@ write it went through it later. 171,990 numbers of ordinary models came out the 
 ## The lines of the program
 
 "Run" names a script of `e2e/` or a test. Two commits stand behind it. `58548f2` is `main` with #188, where the
-[tests](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943001) (842 of Rust and R on Linux, and the same on Windows) and the
-[installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943106) passed. `e0913a0` is the same with the repair above, where
+[tests](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943001) (842 of Rust and R on Linux, 828 on Windows) and the
+[installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943106) passed. `e0913a0` is the same with the repair above, except that a model
+with both people in it was not recognised yet; that part is held by the test. There
 [all browser scripts](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998) (103 runs), the
 [whole comparison with R](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846) and the
 [tests of the pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352367927) (5,617) passed.
@@ -59,7 +60,7 @@ write it went through it later. 171,990 numbers of ordinary models came out the 
 | **4e.** An approved plan with limits, and nothing beyond it | Shown with a pretend service | `ai_abilities.py`, `going_on.py`; at most 12 steps, and none runs before the plan is approved | How well a real model chooses |
 | **4, with a real service** | **NOT RUN** | None: it needs a key and a budget from the owner | All of it |
 | **5.** A change marks what it reaches and keeps the rest | Shown, with the first fault above still open | Both studies above; `what_it_touches.py`, `locked_plan.py`, `whole_rehearsal.py` | A model whose axis the person renamed or put together otherwise keeps its own questions, and nothing is said about it |
-| **6.** Work survives an update, Stop, a restart and recovery, without the internet | Shown for the work, on Linux and on GitHub's Windows Server | `keep_work.py`, `going_on.py`, `older_files.py`, `interrupted_tests.rs`, `stop_analysis_tests.rs`; `update` and `first-journey` of the installer | The whole way with the network cut off is **NOT RUN**: only the R libraries were opened so on Windows. Also **NOT RUN:** a person's own Windows computer, SmartScreen, Microsoft Word itself ([guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)). A kill can lose the change that was being written |
+| **6.** Work survives an update, Stop, a restart and recovery, without the internet | Shown for the work. On GitHub's Windows Server: the update, a second install, a saved thesis opened again, and Stop. On Linux only: an app that is ended while it writes, and going on after it was closed in the middle of a plan | `keep_work.py`, `going_on.py`, `older_files.py`, `interrupted_tests.rs`, `stop_analysis_tests.rs`; `update` and `first-journey` of the installer | The whole way with the network cut off is **NOT RUN**: only the R libraries were opened so on Windows. Also **NOT RUN:** a person's own Windows computer, SmartScreen, Microsoft Word itself ([guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)). A kill can lose the change that was being written |
 | **7.** Files look right and say the same; faster and easier without losing accuracy | Shown | `same_everywhere.py`, `saved_files.py`; [speed](2026-12-27-speed-baseline.md), with the same numbers to the last digit; [steps](2026-12-27-steps-of-whole-journeys.md) before and after | No person was watched at work, no screen reader was used, and axe-core left 201 places open. Speed on an ordinary laptop is **NOT RUN** |
 | **8a.** The codebook keeps its meaning | Shown | `codebook.py` | Attributes that an SPSS file defines itself are lost |
 | **8b.** Invented answers never reach real data | Shown | `planning.py`: stamped, no way out, and nothing of them is stored | |
@@ -74,5 +75,3 @@ write it went through it later. 171,990 numbers of ordinary models came out the 
 
 - A key and a budget for a real assistant service.
 - A public release and a certificate that signs it.
-- The rule on GitHub that no pull request is merged while a check fails. The checks are ready; the list of rules is empty
-  today, so nothing enforces them.

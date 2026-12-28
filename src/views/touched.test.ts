@@ -104,6 +104,9 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(touchedBy(models, () => now).map((t) => t.step.id)).toEqual(["m0", "m2"]);
     const { request } = models[0].made!;
     expect(requestToday(request, axesToday(models[0].made!, now)).structure!.constructs.map((c) => [c.name, c.items])).toEqual([["Trust (manager)", [`${T1}b`, `R${T2.slice(1)}b`]], ["Support (deputy)", on(SUPPORT, "a")]]);
+    const pair = result("pair", { analysis: "pls", structure: { constructs: [construct("Trust (deputy)", on(TRUST, "a")), construct("Trust (manager)", on(TRUST, "b"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START));
+    expect(touchedBy([pair], () => now)[0].changed).toEqual([{ what: "axis", name: "Trust" }]);
+    expect(axesToday(pair.made!, now).map((a) => a.items)).toEqual(["a", "b"].map((side) => [T1 + side, `R${T2.slice(1)}${side}`]));
   });
 
   it("leaves a model alone that has other items than the axis, another name for it, or no place for the item", () => {
