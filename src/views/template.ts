@@ -210,6 +210,16 @@ export interface Template extends Pick<TemplateFile, "columns" | "reading" | "pr
 const isText = (x: unknown): x is string => typeof x === "string";
 const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter(isObject) : []);
 
+/** Whether a request has every part that is read when its columns are looked for in another file. */
+function isWhole(request: DataAnalysisRequest): boolean {
+  try {
+    const { only } = request;
+    return [...keysOf(withKeys(request, (key) => key), NO_PREPARATION)].every(isText) && (!only || (isText(only.column) && isText(only.text)));
+  } catch {
+    return false;
+  }
+}
+
 /** The contents of a template file; null when it is none. */
 export function readTemplate(raw: unknown): Template | null {
   if (!isObject(raw) || raw.format !== FORMAT || !Array.isArray(raw.columns) || !Array.isArray(raw.steps) || !raw.columns.every((c) => isObject(c) && isText(c.name))) return null;
@@ -223,7 +233,7 @@ export function readTemplate(raw: unknown): Template | null {
   const steps = list(raw.steps).flatMap((s) => {
     const made = readMade({ work: work(s.choices, s.said), request: s.request, followUp: s.followUp ?? null });
     const title = isObject(s.title) && isText(s.title.ar) && isText(s.title.en) ? { ar: s.title.ar, en: s.title.en } : null;
-    return made && title && isText(s.id) ? [{ id: s.id, title, made }] : [];
+    return made && title && isText(s.id) && isWhole(made.request) ? [{ id: s.id, title, made }] : [];
   });
   const plain = readMade({ work: work({}, undefined), request: { analysis: "descriptives", variables: [] }, followUp: null });
   if (!plain) return null;

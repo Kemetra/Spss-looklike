@@ -42,6 +42,35 @@ fn answers() -> Dataset {
     load_built_in_csv("data.csv", text.as_bytes()).unwrap()
 }
 
+/// The same shape with more people and values like a bell, where a search that begins in the wrong place finds nothing.
+/// `turned`: the axis whose answers run the other way.
+fn like_a_bell(turned: Option<usize>) -> Dataset {
+    let mut state = 23u32;
+    let mut chance = move || {
+        let mut sum = 0.0;
+        for _ in 0..12 {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            sum += f64::from(state >> 8) / f64::from(1u32 << 24);
+        }
+        sum - 6.0
+    };
+    let mut text = String::from("a1,a2,a3,b1,b2,b3,c1,c2,c3,y1,y2,y3\n");
+    for _ in 0..300 {
+        let shared = chance();
+        let axes = [(0.8, 0.6), (0.7, 0.7), (0.75, 0.65), (0.5, 0.8)]
+            .map(|(a, b)| a * shared + b * chance());
+        let row: Vec<String> = (0..12)
+            .map(|i| {
+                let answer = 3.0 + (1.0 + (i % 3) as f64) * (0.8 * axes[i / 3] + 0.6 * chance());
+                let is_turned = turned == Some(i / 3);
+                format!("{:.3}", if is_turned { 20.0 - answer } else { answer })
+            })
+            .collect();
+        text += &format!("{}\n", row.join(","));
+    }
+    load_built_in_csv("data.csv", text.as_bytes()).unwrap()
+}
+
 fn axis(name: &str, first: usize) -> Value {
     let items: Vec<String> = (first..first + 3).map(|i| format!("V{i}")).collect();
     json!({ "name": name, "items": items })
@@ -57,13 +86,22 @@ fn model(
     paths: &[[usize; 2]],
     group: Option<&str>,
 ) -> CoreResult<DataAnalysisResult> {
-    let data = answers();
+    model_of(&answers(), analysis, constructs, paths, group)
+}
+
+fn model_of(
+    data: &Dataset,
+    analysis: &str,
+    constructs: &[Value],
+    paths: &[[usize; 2]],
+    group: Option<&str>,
+) -> CoreResult<DataAnalysisResult> {
     let request: DataAnalysisRequest = serde_json::from_value(json!({
         "token": data.summary.token, "analysis": analysis, "variables": [], "group": group,
         "structure": { "constructs": constructs, "paths": paths },
     }))
     .unwrap();
-    run_analysis(&data, &request, &find_rscript_executable(None).unwrap())
+    run_analysis(data, &request, &find_rscript_executable(None).unwrap())
 }
 
 fn ordered(constructs: &[Value], paths: &[[usize; 2]]) -> CoreResult<DataAnalysisResult> {
@@ -167,6 +205,35 @@ fn an_axis_made_of_axes_has_the_numbers_of_lavaan() {
         (own.items.len(), own.parts.as_slice()),
         (0, [0usize, 1, 2].as_slice())
     );
+}
+
+/// The model is the same one, whichever part runs the other way: only signs change.
+#[test]
+fn a_part_that_runs_the_other_way_changes_only_signs() {
+    if !has_r() {
+        return;
+    }
+    let straight = model_of(&like_a_bell(None), "sem", &whole(), &[[4, 3]], None).unwrap();
+    for turned in 0..3 {
+        let data = like_a_bell(Some(turned));
+        let result = model_of(&data, "sem", &whole(), &[[4, 3]], None)
+            .unwrap_or_else(|e| panic!("part {turned}: {e:?}"));
+        let both = |table: &str, row: &str, col: &str| {
+            let [a, b] = [&straight, &result].map(|r| cell(r, table, row, col));
+            assert!((a.abs() - b.abs()).abs() < 1e-6, "{turned} {row}: {a}, {b}");
+            b
+        };
+        both("sem_test", "model", "chi2");
+        both("sem_paths", "L5|L4", "beta");
+        for part in 0..3 {
+            let b = both("sem_parts:L5", &format!("L{}", part + 1), "beta");
+            // The first part gives the axis its direction.
+            assert_eq!(
+                b < 0.0,
+                turned != 0 && part == turned || turned == 0 && part != 0
+            );
+        }
+    }
 }
 
 #[test]

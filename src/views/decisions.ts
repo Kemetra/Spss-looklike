@@ -67,6 +67,8 @@ export interface AxisToday {
   axis: Axis;
   items: string[];
   at: number | null;
+  /** The answers that the axis allows today, for a model that had them from the axis. */
+  range?: [number, number];
 }
 
 /**
@@ -75,17 +77,19 @@ export interface AxisToday {
  */
 export function axesToday({ request, work }: Pick<Made, "request" | "work">, now: SavedSession): AxisToday[] {
   const constructs = request.structure?.constructs ?? [];
-  const asked = CHECKS.includes(request.analysis) ? [{ name: null, items: request.variables, at: null }] : constructs.map(({ name, items }, at) => ({ name, items, at }));
+  const asked = CHECKS.includes(request.analysis) ? [{ name: null, items: request.variables, at: null, range: null }] : constructs.map(({ name, items, range }, at) => ({ name, items, at, range }));
   const [then, today] = [byName(work), byName(now)];
-  const about = (a: Axis, { nameOf }: typeof then) => text([sorted(checked(a).map(nameOf)), ...(a.reversed.length > 0 ? [a.min, a.max] : [])]);
-  const found = asked.flatMap(({ name, items, at }): AxisToday[] => {
+  const about = (a: Axis, { nameOf }: typeof then, isRanged: boolean) => text([sorted(checked(a).map(nameOf)), ...(isRanged || a.reversed.length > 0 ? [a.min, a.max] : [])]);
+  const found = asked.flatMap(({ name, items, at, range }): AxisToday[] => {
     const side = sideOf(items, work.preparation);
     const { first, second } = work.preparation?.joined ?? {};
     const role = side === "a" ? first : side === "b" ? second : undefined;
     const isNamed = (a: Axis) => name === null || name === a.name || (role !== undefined && name === `${a.name} (${role})`);
     const before = then.preparation.axes.find((a) => isNamed(a) && text(sorted(checked(a, side))) === text(sorted(items)));
     const axis = before && axisNow(before, then, today);
-    return !axis || about(before, then) === about(axis, today) ? [] : [{ axis, items: checked(axis, side), at }];
+    // Another range was typed for this model alone, so it stays.
+    const isRanged = Boolean(before && range && range[0] === before.min && range[1] === before.max);
+    return !axis || about(before, then, isRanged) === about(axis, today, isRanged) ? [] : [{ axis, items: checked(axis, side), at, ...(isRanged && { range: [axis.min, axis.max] }) }];
   });
   // One item cannot measure two axes of a model, so such a model keeps the items that it has.
   // The same question of two people in one row is two items.
@@ -97,7 +101,10 @@ export function axesToday({ request, work }: Pick<Made, "request" | "work">, now
 /** A model with the items that its axes have today. What was said about an item goes with it. */
 function modelToday<M extends { constructs: Construct[]; errors?: [string, string][]; released?: string[] }>(model: M, axes: AxisToday[]): M {
   if (!axes.some((a) => a.at !== null)) return model;
-  const constructs = model.constructs.map((c, i) => ({ ...c, items: axes.find((a) => a.at === i)?.items ?? c.items }));
+  const constructs = model.constructs.map((c, i) => {
+    const own = axes.find((a) => a.at === i);
+    return own ? { ...c, items: own.items, ...(own.range && { range: own.range }) } : c;
+  });
   const isIn = (key: string) => constructs.some((c) => c.items.includes(key));
   return { ...model, constructs, ...(model.errors && { errors: model.errors.filter((pair) => pair.every(isIn)) }), ...(model.released && { released: model.released.filter(isIn) }) };
 }
