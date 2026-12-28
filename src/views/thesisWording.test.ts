@@ -211,14 +211,18 @@ describe("the text of a thesis beside its results", () => {
 
   it("lets an experiment with groups by lot speak of causes, and asks where the method does not say how the groups were made", () => {
     const { items } = study("en");
-    const speaks = (method: string) =>
-      run("en", CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", "Gender leads to a difference in satisfaction with the site."), { items });
+    const speaks = (method: string, sentence = "The study year leads to a difference in satisfaction with the site.") =>
+      run("en", CLEAN.en.replace("## Statistical analysis", `${method}\n## Statistical analysis`).replace("Ease of use may influence satisfaction with the site, and an experiment would tell.", sentence), { items });
     const found = (method: string) => speaks(method).remarks.map((r) => [r.state, r.about.kind, r.itemId]);
     expect(found("The students were randomly assigned to two groups.")).toEqual([]);
-    expect(found("There was a control group.")).toEqual([["unknown", "cause", "t"]]);
-    expect(found("")).toEqual([["wide", "cause", "t"]]);
+    expect(found("There was a control group.")).toEqual([["unknown", "cause", "f"]]);
+    expect(found("")).toEqual([["wide", "cause", "f"]]);
     const [asked] = speaks("There was a control group.").remarks;
     for (const shown of ["ar", "en"] as const) expect(reasonOf(asked.state, asked.about, true, shown)).toMatch(/chance decided|عشوائيًا/);
+    // Where the test found no difference, there is none to explain, however the groups were made.
+    const [none] = speaks("There was a control group.", "Gender leads to a difference in satisfaction with the site.").remarks;
+    expect(none).toMatchObject({ state: "wide", itemId: "t", about: { clear: false } });
+    for (const shown of ["ar", "en"] as const) expect(reasonOf(none.state, none.about, true, shown)).toMatch(/not give enough evidence of a difference|لا تعطي النتيجة أدلة كافية على فرق/);
   });
 
   /** Every fault that the rules claim to find: the sentence of the clean thesis, the same with the fault, and what is said. */

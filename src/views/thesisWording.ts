@@ -22,9 +22,10 @@ export type About =
   | { kind: "decision"; names: string[]; all: boolean; said: Verdict; now: Decision[] }
   | { kind: "people"; said: number; now: number[] }
   | { kind: "test"; method: MethodId; instead: string[] }
-  | { kind: "cause"; names: string[]; link: Link }
-  /** `people`: how many the result comes from. */
-  | { kind: "everyone"; people: number }
+  /** `clear`: the test found enough evidence that they go together. */
+  | { kind: "cause"; names: string[]; link: Link; clear: boolean }
+  /** `people`: how many the result comes from; null when its rows are not people. */
+  | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
   | { kind: "unread"; why: Doubt };
 export interface Remark {
@@ -177,7 +178,7 @@ const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null
   remarks: wideClaims(sentences, lines, chapter, items).map((c) => ({
     ...at(c.said),
     state: c.kind === "cause" && c.unclear ? "unknown" : "wide",
-    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link } : { kind: "everyone", people: c.item.result.rowsUsed },
+    about: c.kind === "cause" ? { kind: "cause", names: c.names, link: c.link, clear: c.clear } : { kind: "everyone", people: c.people },
     itemId: c.item.id,
   })),
 });

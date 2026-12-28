@@ -39,11 +39,18 @@ const en = {
     ({
       relation: `The result shows only a relationship between ${names}. It does not show that one causes the other.`,
       model: `The result shows how ${names} go together. Which of them changes the other is an assumption of the model, and not something that it finds out.`,
-      groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the text does not say so.`,
+      groups: `The result shows a difference between groups (${names}). It shows a cause only when chance decided who came into which group, and the app did not find that in the text.`,
     }) as Record<Link, string>,
   causeTodo: "Write “is related to”, or say that it is only possible.",
+  causeNotFound: (names: string) =>
+    ({
+      relation: `The result does not give enough evidence that ${names} go together, so it cannot show that one causes the other.`,
+      model: `The result does not give enough evidence that ${names} go together, so it cannot show that one causes the other.`,
+      groups: `The result does not give enough evidence of a difference between the groups (${names}), so it cannot show what causes one.`,
+    }) as Record<Link, string>,
+  causeNotFoundTodo: "Write what the test found.",
   causeUnclear: (names: string) => `The method speaks of an experiment, but the app did not find in it that chance decided who came into which group. If it did, this sentence about ${names} can stay, and the method should say so. If not, the result does not show a cause.`,
-  everyone: (n: number) => `Your results come from ${n} people. They speak for others only when chance drew these people from all those the sentence names.`,
+  everyone: (n: number | null) => `Your results come from ${n === null ? "a sample" : `${n} people`}. They speak for others only when chance drew the sample from all those the sentence names.`,
   everyoneTodo: "Write whom your sample stands for.",
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
   numberOld: (said: string, now: string) => `${said} came from the data before it changed. The result is now: ${now}.`,
@@ -90,11 +97,17 @@ const ar: typeof en = {
   cause: (names) => ({
     relation: `النتيجة تُظهر علاقة فقط بين ${names}، ولا تُظهر أن أحدهما سبب للآخر.`,
     model: `النتيجة تُظهر أن ${names} يتغيران معًا. أما أيهما يغيّر الآخر فهو افتراض في النموذج، وليس شيئًا يكتشفه.`,
-    groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، والنص لا يذكر ذلك.`,
+    groups: `النتيجة تُظهر فرقًا بين مجموعات (${names}). ولا تدل على السبب إلا إذا كان توزيع الأشخاص على المجموعات عشوائيًا، ولم نجد ذلك في النص.`,
   }),
   causeTodo: "اكتب «يرتبط بـ»، أو وضّح أن السبب احتمال فقط.",
+  causeNotFound: (names) => ({
+    relation: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
+    model: `لا تعطي النتيجة أدلة كافية على أن ${names} يتغيران معًا، ولذلك لا تُظهر أن أحدهما سبب للآخر.`,
+    groups: `لا تعطي النتيجة أدلة كافية على فرق بين المجموعات (${names})، ولذلك لا تُظهر سببًا له.`,
+  }),
+  causeNotFoundTodo: "اكتب ما وجده الاختبار.",
   causeUnclear: (names) => `يتحدث المنهج عن تجربة، لكننا لم نجد فيه أن توزيع الأشخاص على المجموعات كان عشوائيًا. إذا كان كذلك فيمكن أن تبقى هذه الجملة عن ${names}، ويحسن ذكر ذلك في المنهج. وإلا فالنتيجة لا تدل على السبب.`,
-  everyone: (n) => `نتائجك مأخوذة من عينة عددها ${n}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
+  everyone: (n) => `نتائجك مأخوذة من عينة${n === null ? "" : ` عددها ${n}`}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
   everyoneTodo: "اكتب من الذين تمثلهم عينتك.",
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
   numberOld: (said, now) => `${said} من البيانات قبل أن تتغيّر. والنتيجة الآن: ${now}.`,
@@ -125,6 +138,7 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
   if (about.kind === "unread") return t.doubt[about.why];
   if (about.kind === "cause") {
     const names = quotedNames(about.names, locale);
+    if (!about.clear) return `${t.causeNotFound(names)[about.link]} ${t.causeNotFoundTodo}`;
     return state === "unknown" ? t.causeUnclear(names) : `${t.cause(names)[about.link]} ${t.causeTodo}`;
   }
   if (about.kind === "everyone") return `${t.everyone(about.people)} ${t.everyoneTodo}`;

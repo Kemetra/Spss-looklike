@@ -1281,7 +1281,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   }
 
   // The limits of the whole. First the person's own sentences that go further than the study.
-  const inWords = ({ said: { text } }: WideClaim) => quote(cutAround(text, 0, LONGEST_SENTENCE));
+  const inWords = ({ said: { text }, at }: WideClaim) => quote(cutAround(text, Math.round(at * text.length), LONGEST_SENTENCE));
   const alsoIn = (rest: WideClaim[]): Piece[] => rest.map((c) => ({ item: null, text: L(`You also write: ${inWords(c)}`, `وكتبت أيضًا: ${inWords(c)}`) }));
   const itemOf = (c: WideClaim) => items.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === c.item.id) ?? c.item;
   const causes = claims.filter((c): c is CauseClaim => c.kind === "cause");
@@ -1293,7 +1293,9 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       ...findingsOf(item.result, locale).filter((f) => f.key === first.key).map((f) => from(item, said(f))),
       ...alsoIn(rest),
     ], [
-      first.link === "groups"
+      !first.clear
+        ? L("That this test did not find enough evidence, so there is no result yet whose cause could be asked for.", "أن هذا الاختبار لم يجد أدلة كافية، فلا توجد نتيجة بعد يمكن السؤال عن سببها.")
+        : first.link === "groups"
         ? L("How people came into the groups. Only when chance decided it are the groups alike in everything else.", "كيف توزع الأشخاص على المجموعات. فقط إذا كان التوزيع عشوائيًا تتشابه المجموعات في كل ما عدا ذلك.")
         : L("That the result shows the two going together. Which one comes first is your reasoning, and not a finding.", "أن النتيجة تُظهر أن الأمرين يتغيران معًا. أما أيهما يأتي أولًا فهو تفسيرك، وليس نتيجة."),
       L("What else could be behind this result.", "ما الذي قد يكون وراء هذه النتيجة غير ذلك."),
@@ -1303,9 +1305,9 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const [widest, ...alsoWide] = claims.filter((c): c is EveryoneClaim => c.kind === "everyone");
   if (widest) {
     const item = itemOf(widest);
-    const n = item.result.rowsUsed;
+    const people = widest.people === null ? L("a sample", "عينة") : L(`${widest.people} people`, `عينة عددها ${widest.people}`);
     const about = findingsOf(item.result, locale).filter((f) => (widest.key ? f.key === widest.key : f.main));
-    add("limits", "wide:everyone", L(`You write: ${inWords(widest)} Your results come from ${n} people. What lets you say it of everybody?`, `كتبت: ${inWords(widest)} ونتائجك مأخوذة من عينة عددها ${n}. ما الذي يسمح لك بقول ذلك عن الجميع؟`), [
+    add("limits", "wide:everyone", L(`You write: ${inWords(widest)} Your results come from ${people}. What lets you say it of everybody?`, `كتبت: ${inWords(widest)} ونتائجك مأخوذة من ${people}. ما الذي يسمح لك بقول ذلك عن الجميع؟`), [
       from(item, ofTheFile(item)),
       ...about.map((f) => from(item, said(f))),
       ...alsoIn(alsoWide),
