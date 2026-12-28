@@ -28,7 +28,7 @@ service, the model, the time, and whether the researcher changed the words. The 
 the assistant is a tool and no author, and that the researcher answers for the study. The texts themselves stay out.
 
 Other help leaves no trace in a thesis, and the pack says this in every case, also when nothing was kept: an analysis that an
-assistant suggested and the person ran by hand from the form, what it said about the results or the text (questions, review,
+assistant suggested and the person ran by hand from the form, what else it said about the results or the text (questions, review,
 examiner), topics for written answers, copied words, and an assistant outside the app. A comment that an assistant read is
 named only when a change came of it. An older version kept a plan only as a note, so the pack says that nobody can tell who
 proposed it.

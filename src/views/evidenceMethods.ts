@@ -60,4 +60,4 @@ export function packedMethods(named: Named[], analyses: AnalysisItem[], folderOf
 }
 
 /** The methods that the plan names for the question of this result, where it is another one. */
-export const insteadOf = (named: Named[], { result }: AnalysisItem, locale: Locale): string[] => plannedInstead(named, result).map((id) => methodName(id, locale));
+export const insteadOf = (named: Named[], item: AnalysisItem, locale: Locale): string[] => plannedInstead(fitting(named, item), item.result).map((id) => methodName(id, locale));

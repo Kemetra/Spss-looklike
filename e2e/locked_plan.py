@@ -202,6 +202,8 @@ def main():
             button("احفظ في Word").click()
             expect(page.get_by_text(twice.name).first).to_be_visible(timeout=30000)
             assert "لذلك تُعد نتيجته استكشافية" in "\n".join(p.text for p in Document(twice).paragraphs)
+            page.get_by_role("tab", name="معاينة النشر").click()
+            expect(page.locator(".publish")).to_contain_text("لذلك تُعد نتيجته استكشافية")
             shell.go(page, "outputs")
             expect(app.entries).to_have_count(planned + 2)
             (SHOTS / "locked-pack.html").write_text(readme, encoding="utf-8")

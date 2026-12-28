@@ -518,7 +518,14 @@ describe("the methods of the written research plan in a pack of evidence", () =>
 
   it("call no model a mediation analysis that has no route over a third concept", () => {
     expect(inStudy(packed(["mediation"], [item("sem")]))).toMatchObject({ list: [{ state: "there", results: ["01"] }] });
-    expect(inStudy(packed(["mediation"], [item("cfa")]))).toMatchObject({ list: [{ state: "missing", results: [] }] });
+    const { structure } = results.pls;
+    const oneArrow = item("pls", { result: { ...results.pls, structure: { ...structure!, paths: [[0, 1]] } } });
+    expect(inStudy(packed(["mediation"], [item("pls")]))).toMatchObject({ list: [{ state: "there", results: ["01"] }] });
+    expect(inStudy(packed(["mediation"], [oneArrow]))).toMatchObject({ list: [{ state: "missing", results: [] }] });
+    // The part of the result says the same as the table.
+    const files = packed(["mediation", "moderation"], [oneArrow]);
+    expect(inStudy(files)).toMatchObject({ list: [{ state: "missing" }, { state: "other", results: ["01"] }] });
+    expect(page(files).querySelector("#r01")!.textContent).toContain(evidencePackText.en.page.insteadOf(methodName("moderation", "en")));
   });
 
   it("are not made up where no plan was read, and are left out without hypotheses", () => {

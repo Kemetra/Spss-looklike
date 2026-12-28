@@ -62,12 +62,13 @@ export function planLine(item: OutputItem, { standing, broken }: Pick<PlansNow, 
   if (!is || item.kind !== "analysis") return "";
   const { chapter: t, file, and } = planRecordText[locale];
   const base = is.plan ?? is.study;
-  if (base && broken.has(base.id)) return file.broken;
+  // Where no single plan is named, the sentence rests on all of them.
+  if (base ? broken.has(base.id) : is.state !== "unknown" && broken.size > 0) return file.broken;
   const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
   switch (is.state) {
     case "planned": return file.planned(day(is.plan));
     case "late": return t.late(day(is.plan));
-    case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved ? [file.approved(day(is.approved))] : [])].join(" ");
+    case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved && !broken.has(is.approved.id) ? [file.approved(day(is.approved))] : [])].join(" ");
     case "exploratory": return is.study ? t.exploratory(day(is.study)) : file.exploratory;
     case "outside": return is.study ? t.outside(day(is.study)) : file.exploratory;
     case "before": return is.study ? t.before(day(is.study)) : file.before;

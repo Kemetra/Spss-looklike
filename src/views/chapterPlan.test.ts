@@ -150,6 +150,9 @@ describe("the plan in a file of single results", () => {
     const later = await changed([GROUPS], "2026-12-28T11:00:00.000Z", fewer);
     const again = once(ran(GROUPS, AFTER), ran(GROUPS, "2026-12-28T12:00:00Z", fewer));
     expect(line(again, [plan, later])).toContain("The change was approved on 28 December 2026.");
+    // A change that was altered outside the app vouches for nothing.
+    expect(line(again, [plan, later], "en", false, [later.id])).toContain("This analysis differs from the plan of 27 December 2026. ");
+    expect(line(again, [plan, later], "en", false, [later.id])).not.toContain("was approved on");
   });
 
   it("claims nothing from a plan that was changed outside the app", async () => {
@@ -159,6 +162,10 @@ describe("the plan in a file of single results", () => {
       expect(line(ran(asked, AFTER), [plan], "ar", false, [plan.id])).toContain("من خارج البرنامج بعد إقفالها");
       expect(line(ran(asked, AFTER), [plan], "en", false, ["another"])).not.toContain("outside the app");
     }
+    // Without hypotheses no plan is named beside a result from before it, and its time is worth nothing either.
+    const bare = await locked([GROUPS], { hypotheses: [] });
+    expect(line(ran(GROUPS, BEFORE), [bare])).not.toContain("outside the app");
+    expect(line(ran(GROUPS, BEFORE), [bare], "en", false, [bare.id])).toContain("outside the app");
   });
 
   it("is nothing without a plan, and beside what tests nothing", async () => {
