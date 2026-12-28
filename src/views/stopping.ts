@@ -12,5 +12,7 @@ export function useStopper() {
   const stop = useCallback(async () => {
     if (run.current) await api.stopAnalysis(run.current);
   }, []);
-  return { begin, stop };
+  /** How far it has come, for those that say it. */
+  const progress = useCallback(async () => (run.current ? api.analysisProgress(run.current) : null), []);
+  return { begin, stop, progress };
 }

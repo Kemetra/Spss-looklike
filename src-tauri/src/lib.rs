@@ -770,6 +770,12 @@ fn stop_analysis(state: State<'_, AppState>, run: String) {
     state.service.stop_analysis(&run);
 }
 
+/// Not `async` either, for the same reason.
+#[tauri::command]
+fn analysis_progress(state: State<'_, AppState>, run: String) -> Option<(u32, u32)> {
+    state.service.analysis_progress(&run)
+}
+
 // The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
 #[tauri::command(async)]
 fn start_script(
@@ -1177,6 +1183,7 @@ pub fn run() {
             groups_apart,
             analyse_published,
             stop_analysis,
+            analysis_progress,
             start_script,
             start_library_job,
             get_r_job,

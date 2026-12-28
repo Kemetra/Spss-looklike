@@ -465,13 +465,14 @@ sem <- function(data) {
   solved <- function(found) sum(lengths(found) > 0L)
   # What the first samples show decides about the others, so they are never shared.
   tried <- min(samples, 200L)
-  found <- lapply(seq_len(min(tried, 50L)), again)
+  each_told <- function(count, before) share_work(max(0L, count), again, NULL, alone = Inf, before = before, after = samples - before - max(0L, count))
+  found <- each_told(min(tried, 50L), 0L)
   # When more than one in twenty has none, searching each to the end would pass the limit of the app.
   if (solved(found) < 48L) tries <- SAMPLE_TRIES
-  found <- c(found, lapply(seq_len(tried - length(found)), again))
+  found <- c(found, each_told(tried - 50L, 50L))
   # Most of the first 200 had no solution: the rest would take minutes and say the same.
   if (tried < samples && solved(found) >= 100L) {
-    found <- c(found, share_work(samples - tried, again, function(i) sample.int(n, n, replace = TRUE)))
+    found <- c(found, share_work(samples - tried, again, function(i) sample.int(n, n, replace = TRUE), before = tried))
     tried <- samples
   }
   boot <- do.call(rbind, found)

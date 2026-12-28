@@ -165,6 +165,16 @@ describe("the Stop button", () => {
     expect(button).toHaveProperty("disabled", true);
   });
 
+  it("says how many samples are done, for a calculation that counts them", async () => {
+    const progress = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("x")).mockResolvedValue([1200, 5000]);
+    render(<StopCalculation onStop={vi.fn()} progress={progress} />);
+    await wait(1100);
+    expect(document.querySelector("progress")).toBeNull();
+    await wait(600);
+    expect(screen.getByText("1,200 of 5,000 samples")).toBeTruthy();
+    expect(document.querySelector("progress")?.value).toBe(1200);
+  });
+
   it("can be pressed again when the stop did not arrive", async () => {
     render(<StopCalculation onStop={() => Promise.reject(new Error("x"))} />);
     await wait(1500);
