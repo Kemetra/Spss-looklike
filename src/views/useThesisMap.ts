@@ -5,15 +5,15 @@ import type { AiWriter } from "../ai";
 import type { AiReply } from "../types/ai";
 import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
-import { NEW_CHAPTER, newLink, withDescription, withHypotheses, type Hypothesis } from "./chapter";
+import { NEW_CHAPTER, withHypotheses, type Hypothesis } from "./chapter";
 import type { OnMap } from "../components/PlannedMethods";
 import { describingLeft, keysOfChapter, type Describing } from "./chapterNeeds";
 import { saidBefore, withName, type Meaning } from "./mapNames";
-import type { OutputItem } from "./outputs";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
+import { runPlan } from "./runPlan";
 import { compareMethods, isExtra, isUsual, keysOfChoices, methodsIn, type MethodId, type Named } from "./plannedMethods";
 import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
-import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
+import { NO_ANSWERS, analysesIn, answered, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -63,10 +63,6 @@ const planOf = (file: PlanFile): PlanText => {
   return { fileName: file.fileName, words: file.words, sections, ticked: tickedFirst(sections) };
 };
 const questionnaireOf = ({ fileName, words, lines }: PlanFile): QuestionnaireText => ({ fileName, words, lines: lines.map((l) => l.text) });
-/** Whether a new result answers the very question that an earlier one did. */
-const isSameQuestion = (a: OutputItem | undefined, b: OutputItem | undefined) =>
-  a?.kind === "analysis" && b?.kind === "analysis" && a.made !== null && b.made !== null && JSON.stringify(a.made?.request) === JSON.stringify(b.made?.request);
-
 /** The road from a research plan to the results chapter. Lives in the app, so that a look at another page loses nothing. */
 export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
   const [plan, setPlan] = useState<PlanText | null>(null);
@@ -249,16 +245,20 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       ...ready.map((step) => ({ rows: map.rows.filter((r) => r.steps.some((s) => sameChoices(s.choices, step.choices))), step })),
     ];
     const planned = session.planned(places.map(({ step }) => answered(step.choices, answers)));
-    if (planned) {
-      const analyses = planned.asked.flatMap((asked, n) => (asked ? [{ hypotheses: places[n].rows.map((r) => map.rows.indexOf(r)), request: asked }] : []));
-      try {
-        // Another thesis or another file was opened meanwhile.
-        if (!(await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses, work: planned.work }, record, title)) || now.current?.id !== id) return;
-      } catch (e) {
-        setError(e);
-        return patch(id, (m) => ({ ...m, state: "open" }));
-      }
+    if (!planned) return;
+    const all = places.flatMap((p, n) => {
+      const request = planned.asked[n];
+      return request ? [{ ...p, choices: answered(p.step.choices, answers), request }] : [];
+    });
+    let lockedAs: string | null;
+    try {
+      lockedAs = await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses: all.map(({ rows, request }) => ({ hypotheses: rows.map((r) => map.rows.indexOf(r)), request })), work: planned.work, toRun: { choices: all.map((p) => p.choices), inChapter: true } }, record, title);
+    } catch (e) {
+      setError(e);
+      return patch(id, (m) => ({ ...m, state: "open" }));
     }
+    // Another thesis or another file was opened meanwhile.
+    if (lockedAs === null) return;
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
         .filter((r, i) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)) && map.rows.findIndex((o) => sameHypothesis(o.text, r.text)) === i)
@@ -270,33 +270,23 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       const named = [...(chapter.named ?? []).filter((n) => !map.named.some((m) => m.id === n.id)), ...map.named];
       return named.length > 0 ? { ...next, named } : next;
     });
-    const set = ({ rows, step }: (typeof places)[number], change: Partial<MapStep>) => {
+    outputs.placePlan(lockedAs);
+    if (now.current?.id !== id) return outputs.endPlan(lockedAs, "broken");
+    const set = ({ rows, step }: (typeof all)[number], change: Partial<MapStep>) => {
       if (rows.length === 0) return patch(id, (m) => ({ ...m, before: m.before.map((d) => (d.step.choices === step.choices ? { ...d, step: { ...d.step, ...change } } : d)) }));
       patch(id, (m) => ({ ...m, rows: m.rows.map((r) => ({ ...r, steps: r.steps.map((s) => (sameChoices(s.choices, step.choices) ? { ...s, ...change } : s)) })) }));
     };
-    await session.runSteps(
-      places.map(({ step }) => answered(step.choices, answers)),
+    await runPlan(
+      session,
+      outputs,
+      lockedAs,
+      all.map(({ choices }, place) => ({ place, choices })),
       {
         stopped: () => stopping.current,
-        start: (n) => set(places[n], { state: "running" }),
+        start: (n) => set(all[n], { state: "running" }),
         end: (n, outcome) => {
-          const { rows, step } = places[n];
-          if ("error" in outcome) return set(places[n], { state: "failed", error: outcome.error });
-          const { itemId } = outcome;
-          set(places[n], { state: "done", itemId });
-          if (!itemId) return;
-          if (rows.length === 0) return outputs.changeChapter((chapter, items) => withDescription(chapter, itemId, items));
-          outputs.changeChapter((chapter, items) => {
-            const itemOf = (key: string) => items.find((i) => i.id === key);
-            return {
-              ...chapter,
-              hypotheses: chapter.hypotheses.map((h) => {
-                const row = rows.find((r) => sameHypothesis(h.text, r.text));
-                // An older answer to the same question gives way. It stays in Output.
-                return row ? { ...h, results: [...h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId))), { ...newLink(itemId), expected: directionOf(row.text, step.choices.kind) }] } : h;
-              }),
-            };
-          });
+          if ("error" in outcome) return set(all[n], { state: "failed", error: outcome.error });
+          set(all[n], { state: "done", itemId: outcome.itemId });
         },
       },
     );

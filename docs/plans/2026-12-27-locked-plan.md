@@ -54,6 +54,42 @@ The answer to [how the answers were collected](2026-12-27-how-answers-were-colle
 locked text has it. Whoever gives it only after the plan has changed nothing in the plan, because the app asks for it at any
 time. Another answer than the one in the plan is a difference.
 
+## Going on after the app was closed
+
+A plan of a thesis map, of a request, of the hypotheses or of Claude can be interrupted: the app is closed, the computer goes
+off, or another file is opened while R works. Until such a plan has come to its end, the thesis keeps beside its locked text
+what is needed to go on (`rest`, written and read by `src/views/planRest.ts`): the filled form of each analysis, the result of
+each one that ran, the hypotheses of the chapter that it is about, new names of columns, the data as they were prepared, where the file is on this
+computer (a saved thesis has this place for its data anyway), the number of the calculation rules, and whether the person
+pressed Stop. It is not a part of the locked text and proves nothing. When the last analysis has ended, also with an error,
+`rest` goes and the plan stays. Only when R itself is not there does the plan go on waiting.
+
+At the next start a line above every page says that a plan is not finished. **Nothing runs by itself.** "Look at it" opens the
+data of the plan and the plan itself: what ran, with its result, and what is left.
+
+| What the app finds | What it does |
+| --- | --- |
+| Everything is as it was approved | "Go on" runs what is left, as a part of the same plan. A result that is there is never calculated again |
+| The person pressed Stop, or the app calculates by other rules now | It says so and asks for the approval again. The plan stays the same one |
+| Other answers in the file, another preparation, a column that is gone | Each analysis that is left names what differs. After a new approval, what is left is locked as a second plan, and the first one stays word for word. Its results are "not as planned" beside the first plan, with the approval of the change named |
+| The text is not the one that was locked | Nothing runs. It says so, and only a new approval locks what is left as a second plan |
+| An analysis does not fit the data any more | It says so and does not run it. Once the others have run, it is not offered again |
+| The person ran the very same analysis since, by hand or in another plan | It counts as done, and its hypothesis gets it at once, also after Stop. When nothing is left, the plan has come to its end |
+| The person gave a column a new name after a newer file was opened | The plan follows the name, and knows the first file by its first name |
+| A hypothesis has other words in the chapter by now | The plan shows both. Whoever goes on gives the result to the hypothesis as it is now. A result that was run by hand is not given to it, because nobody saw both. A second plan keeps the words of the first one |
+| A hypothesis was taken out of the chapter | The plan says so, and the result goes to Output only |
+| The data file is not in its place | The message of the app for a file that is gone. The offer stays |
+
+"Leave the rest" ends the offer for good; the plan and its results stay. A stopped plan waits on the page of the analysis and
+does not come forward by itself. While a plan is not finished, Claude cannot put another list in its place.
+
+An older version of the app keeps `rest` without reading it, and a thesis that an older version saved has none, so nothing of
+it is offered. This part never goes into the evidence pack.
+
+**Not offered again: a change that is asked for later** (such as "leave out people with less than a year"). It calculates
+results again in their place, so a half of it cannot be told from the whole by the list alone. Its plan is locked and the
+chapter names the change, which can be taken back there and asked for once more.
+
 ## Results of older calculation rules
 
 `src/views/engineRules.ts` says which analyses each change of the rules could reach. A result of older rules whose numbers
@@ -73,11 +109,12 @@ number of the rules equal to `ENGINE` in Rust.
 
 `planRecord.test.ts` (comparison), `planRecordPage.test.tsx` (page, both languages), `chapterPlan.test.ts`,
 `evidencePack.test.ts`, `engineRules.test.ts`, `useOutputs.test.ts` (saved and opened again), `thesisMapPage.test.tsx` (locked
-before the first run, also when that run fails), `olderFiles.test.ts` (files that older versions saved), and
-`e2e/locked_plan.py` in the whole app.
+before the first run, also when that run fails, and an interrupted map that ends like a whole one), `goingOn.test.tsx`
+(everything about going on), `olderFiles.test.ts` (files that older versions saved), and
+`e2e/locked_plan.py` and `e2e/going_on.py` (closed in the middle of the second of four analyses) in the whole app.
 
 ## Not built
 
 - Locking a plan without running it.
-- Going on with a plan after a restart (B2 of the ledger). The locked text has every choice that this needs.
+- Going on with an interrupted change of the data or the chapter (see above).
 - The plan among what an assistant is told about the results.
