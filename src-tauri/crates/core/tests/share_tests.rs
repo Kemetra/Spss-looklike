@@ -31,6 +31,45 @@ writeLines(c(sprintf("%.17g", numbers), sum(vapply(found, is.null, NA))), "numbe
 writeLines(as.character(length(unique(unlist(lapply(found, `[[`, "by"))))), "workers")
 "#;
 
+/// A thousand short steps, and the computer is busy with something else during the first one.
+const BUSY: &str = r#"
+source("share.R")
+SHARE_FROM <- 0.5
+share_start <- function(job, helpers) {
+  writeLines(as.character(length(job$steps)), "parts")
+  FALSE
+}
+set.seed(7)
+found <- share_work(1000L, function(i) {
+  if (i == 1L) Sys.sleep(0.6)
+  rnorm(1L)
+}, function(i) rnorm(1L))
+set.seed(7)
+stopifnot(identical(unlist(found), rnorm(1000L)))
+"#;
+
+/// Each part costs files, and those of a thousand take longer than the work on Windows.
+fn one_slow_step_does_not_cut_the_work_into_crumbs(rscript: &Path) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("share.R"), SHARE).unwrap();
+    fs::write(dir.path().join("busy.R"), BUSY).unwrap();
+    let done = Command::new(rscript)
+        .args(["--vanilla", "busy.R"])
+        .current_dir(dir.path())
+        .env("TMPDIR", ".")
+        .env("THESIS_STUDIO_HELPERS", "3")
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    let parts = fs::read_to_string(dir.path().join("parts")).unwrap();
+    let parts: usize = parts.trim().parse().unwrap();
+    assert!(parts <= 200, "{parts} parts");
+}
+
 fn worked(rscript: &Path, helpers: &str, room: &str, ends: bool) -> (String, usize) {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("share.R"), SHARE).unwrap();
@@ -177,5 +216,6 @@ fn long_work_is_shared() {
         return;
     };
     the_numbers_are_the_same_however_many_copies_help(&rscript);
+    one_slow_step_does_not_cut_the_work_into_crumbs(&rscript);
     a_stopped_analysis_ends_the_copies_too();
 }
