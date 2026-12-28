@@ -4,7 +4,7 @@ import { getLook, keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
-import { disagreeing, isLimited, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
+import { disagreeing, isLimited, leftOut, leftOutLine, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { laterChanges } from "./chapterLater";
 import { NOT_BESIDE, behind, besidePlan, lockedOn, wholeBehind, type Beside } from "./chapterPlan";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
@@ -103,7 +103,9 @@ export function decisionRow(name: string, h: Hypothesis, linked: Linked[], local
   // Of several, the size stands in the text of the chapter.
   const stats = found.map((f, i) => (found.length > 1 ? `${short[i] ?? inThesisVoice(f.label, locale)}: ${numbersOf([f.stat])}` : numbersOf([f.stat, f.size])));
   const tests = [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(locale === "ar" ? "، " : ", ");
-  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${isLimited(linked, locale) ? " *" : ""}`];
+  const out = h.kind === "question" ? 0 : leftOut(linked, h.text).length;
+  const only = out > 0 ? ` (${d.chosenOnly(found.length, found.length + out)})` : "";
+  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${only}${isLimited(linked, locale) ? " *" : ""}`];
 }
 
 type ReportOf = (r: DataAnalysisResult) => AnalysisReport;
@@ -330,6 +332,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     disagreeing(linked, d, locale).forEach((sentence) => say(sentence));
     const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
+      say(leftOutLine(linked, h.text, d, locale));
       say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
       summary.push(decisionRow(name, h, linked, locale, d));
     }

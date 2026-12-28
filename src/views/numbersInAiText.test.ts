@@ -77,7 +77,7 @@ describe("a number in a text of the assistant", () => {
   });
 
   it("does not fit: an interval of another test beside a right number", () => {
-    expect(read("Trust had an effect (B = 0.41, 95% CI [-0.50, 0.68]).").wrong).toMatchObject([{ said: "95% CI [-0.50, 0.68]" }]);
+    expect(read("Trust had an effect (B = 0.41, 95% CI [-0.50, 0.68]).").wrong).toEqual(["95% CI [-0.50, 0.68]"]);
   });
 
   it.each(AIMED)("belongs to what is acted upon, in %s: %s", (ids, right, wrong) => {

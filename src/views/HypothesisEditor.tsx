@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
-import { disagreeing, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
+import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import type { ChapterEntry } from "./chapterEntries";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
@@ -40,6 +40,7 @@ export const HypothesisEditor: React.FC<{
   const own = disagreeing(linked, d, locale);
   const planned = [...new Set(linked.map((l) => plannedFor(chapter, l.item, locale)).filter(Boolean))];
   const limits = [...new Set(linked.filter((l) => l.chosen.length > 0).flatMap((l) => limitsOf(l.item.result, locale)))];
+  const narrowed = h.kind === "question" ? "" : leftOutLine(linked, h.text, d, locale);
   const again = rereadOf(h, chapter, items, locale);
   const now = () => new Date().toISOString();
   const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
@@ -136,6 +137,11 @@ export const HypothesisEditor: React.FC<{
           {t.planned(names)}
         </p>
       ))}
+      {narrowed && (
+        <p className="callout callout-warn">
+          <Mixed>{narrowed}</Mixed>
+        </p>
+      )}
       {linked.length === 0 && h.lacks && <p className="callout callout-warn">{t.lacks(h.lacks)}</p>}
       {h.kind !== "question" && (
         <p role="status" className="ch-decision">

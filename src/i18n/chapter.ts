@@ -273,6 +273,10 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** Several results about the same columns that do not say the same. Each is a test with its numbers. */
     disagree: (clear: string, unclear: string) => L(`These results concern the same variables and do not agree. Statistically significant: ${clear}. Not statistically significant: ${unclear}.`, `تتناول هذه النتائج المتغيرات نفسها ولا تتفق فيما بينها. الدالة إحصائيًا: ${clear}. وغير الدالة إحصائيًا: ${unclear}.`),
     opposed: (one: string, other: string) => L(`These results concern the same variables and point in opposite directions: ${one}, against ${other}.`, `تتناول هذه النتائج المتغيرات نفسها وتشير إلى اتجاهين متعاكسين: ${one}، مقابل ${other}.`),
+    /** `more`: how many further ones are not named. */
+    leftOut: (tests: string, more: number) =>
+      L(`The decision below does not count every test that the hypothesis names. These were left out of it: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي لا يشمل كل الاختبارات التي ${f ? "تذكرها الفرضية" : "يذكرها الفرض"}. والمستبعد منه: ${tests}${more > 0 ? `؛ وغيرها، وعددها ${more}` : ""}.`),
+    chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} tests it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
     planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
     many: (n: number) =>
       L(

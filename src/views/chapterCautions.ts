@@ -3,10 +3,11 @@ import { methodName } from "../i18n/plannedMethods";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { getLook, type Look } from "../look";
 import { decide, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
-import { testName, type Finding } from "./findings";
+import { findingsNamed, testName, type Finding } from "./findings";
 import { buildReport } from "./analysisReport";
 import { MODEL_DOUBTS } from "./modelChecks";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { inThesisVoice } from "./thesisVoice";
 import { isCorrected, plannedInstead } from "./plannedMethods";
 
 /** What a reader has to know beside a decision: found in the saved results alone, and said in the voice of a thesis. */
@@ -38,6 +39,16 @@ export function disagreeing(linked: Linked[], d: ChapterWords, locale: Locale): 
       ...(other.length > 0 ? [d.opposed(said(clear.filter((x) => !other.includes(x))), said(other))] : []),
     ];
   });
+}
+
+/** The findings that the hypothesis names and that the person took out of its decision: with them it could be another one. */
+export const leftOut = (linked: Linked[], text: string): Finding[] => linked.flatMap(({ link, all, chosen }) => (link.findings && chosen.length > 0 ? findingsNamed(all, text).filter((f) => !f.withheld && !chosen.includes(f)) : []));
+const MOST = 5;
+/** The same in a sentence of the chapter; "" when nothing was taken out. */
+export function leftOutLine(linked: Linked[], text: string, d: ChapterWords, locale: Locale): string {
+  const out = leftOut(linked, text);
+  const said = out.slice(0, MOST).map((f) => `${inThesisVoice(f.label, locale)} (${f.stat}${locale === "ar" ? "، " : ", "}${f.clear ? d.clear : d.unclear})`);
+  return out.length > 0 ? d.leftOut(said.join(locale === "ar" ? "؛ " : "; "), out.length - said.length) : "";
 }
 
 /** The methods that the plan names where this result used another one, in words. "" when it kept to the plan. */
