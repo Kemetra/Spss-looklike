@@ -3,11 +3,12 @@ import { evidencePackText } from "../i18n/evidencePack";
 import { planRecordText } from "../i18n/planRecord";
 import core from "../../src-tauri/crates/core/src/r_code.rs?raw";
 import type { DataAnalysisResult, RCode, ResultTable } from "../types/dataAnalysis";
-import type { Made } from "./analysisChoices";
+import { NO_CHOICES, type Made } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
 import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { standingOf, type PlanRecord } from "./planRecord";
+import { restFor, restOf } from "./planRest";
 import { AFTER, GROUPS, LINE, locked, ran as planned, real, request, work } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 
@@ -402,6 +403,15 @@ describe("the locked plans in a pack of evidence", () => {
       for (const words of [plan.fingerprint, t.planned, t.changed, t.exploratory]) expect(text).toContain(words);
       expect(text).not.toContain(evidencePackText[locale].page.planChanged);
     }
+  });
+
+  it("say nothing of what the app keeps to go on with a plan, such as the place of the file", async () => {
+    const plan = await locked([GROUPS]);
+    const items = [real(planned(GROUPS, AFTER))];
+    const text = (p: PlanRecord) => packed([p], items, { answers: true }).map((f) => `${f.name}\n${f.text}`);
+    const waits = { ...plan, rest: restFor([NO_CHOICES], { inChapter: true, places: [], work: work(), entry: "zz-entry" }) };
+    expect(restOf(waits)?.work.source).toEqual({ type: "file", path: "/secret/f.csv" });
+    expect(text(waits)).toEqual(text(plan));
   });
 
   it("stay out of a pack without answers where they name what people answered, and the numbers of the others do not move", async () => {

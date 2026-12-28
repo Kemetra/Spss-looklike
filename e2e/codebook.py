@@ -24,7 +24,7 @@ from data_analysis import ROOT, wait
 from two_languages import WINDOW, words_of
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14961, 14962
+BRIDGE, UI = 14971, 14972
 ITEMS = ["The house is calm", "We eat together", "We talk in the evening", "We quarrel"]
 AXIS, REVERSED = "Calm home", ITEMS[-1]
 WORDS = {
