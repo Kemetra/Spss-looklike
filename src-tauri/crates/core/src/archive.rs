@@ -6,7 +6,7 @@ use crate::models::{
 use crate::security::{is_executable_extension, sha256_bytes, validate_relative_safe_path};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -112,8 +112,8 @@ pub fn export_archive(
     }
 
     let ws_root = Path::new(&workspace.root_path);
-    let file = File::create(destination_zip)?;
-    let mut zip = ZipWriter::new(file);
+    // Whole in memory first, so that an older copy in the same place stays when this one cannot be written.
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     let local_paths = LocalPaths::new(workspace, runs);
@@ -127,7 +127,7 @@ pub fn export_archive(
     let mut files_sha = BTreeMap::new();
     let mut omissions = Vec::new();
     let mut add_bytes =
-        |zip_writer: &mut ZipWriter<File>, rel: &str, bytes: &[u8]| -> CoreResult<()> {
+        |zip_writer: &mut ZipWriter<Cursor<Vec<u8>>>, rel: &str, bytes: &[u8]| -> CoreResult<()> {
             zip_writer.start_file(rel, opts)?;
             zip_writer.write_all(bytes)?;
             files_sha.insert(rel.to_string(), sha256_bytes(bytes));
@@ -267,7 +267,8 @@ pub fn export_archive(
 
     zip.start_file("archive_manifest.json", opts)?;
     zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
-    zip.finish()?;
+    let bytes = zip.finish()?.into_inner();
+    crate::output_file::replace(destination_zip, &bytes)?;
 
     Ok(manifest)
 }

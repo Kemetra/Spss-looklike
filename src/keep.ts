@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { isDiskFull } from "./i18n/unknownError";
 
 /** Long enough for a few quick changes, short enough that hardly anything is ever waiting. */
 const SOON = 400;
@@ -8,11 +9,12 @@ const LATEST = 2000;
 const AGAIN = 5000;
 
 const waiting = new Set<() => Promise<unknown>>();
-const failing = new Set<object>();
+/** Whose last write failed, and whether that was for want of room on the disk. */
+const failing = new Map<object, boolean>();
 const watchers = new Set<() => void>();
-const mark = (who: object, failed: boolean) => {
-  if (failing.has(who) === failed) return;
-  if (failed) failing.add(who);
+const mark = (who: object, failed: boolean, full = false) => {
+  if (failing.get(who) === (failed ? full : undefined)) return;
+  if (failed) failing.set(who, full);
   else failing.delete(who);
   watchers.forEach((tell) => tell());
 };
@@ -30,8 +32,8 @@ export const keepNow = async () => {
   return failing.size === 0;
 };
 
-/** Whether some of the work is not being kept on this computer at the moment. */
-export const useNotKept = () => useSyncExternalStore(watch, () => failing.size > 0);
+/** Whether some of the work is not being kept on this computer at the moment, and whether a full disk is why. */
+export const useNotKept = () => useSyncExternalStore(watch, (): boolean | "full" => ([...failing.values()].includes(true) ? "full" : failing.size > 0));
 
 /** Keeps a changing value on this computer: soon after a change, one write after another, so an older value never lands after a newer one. */
 export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
@@ -49,8 +51,8 @@ export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
     next.current = null;
     writes.current = writes.current.then(() => latest.current(due.value)).then(
       () => (mark(who.current, false), true),
-      () => {
-        if (here.current) mark(who.current, true);
+      (error) => {
+        if (here.current) mark(who.current, true, isDiskFull(error));
         // Nothing newer is on its way, so this value still has to be kept.
         if (here.current && !next.current) next.current = { value: due.value, since: Date.now(), timer: window.setTimeout(now, AGAIN), done: [] };
         return false;

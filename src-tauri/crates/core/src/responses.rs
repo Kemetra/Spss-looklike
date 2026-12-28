@@ -1080,9 +1080,10 @@ pub fn add(how: &Addition, seen: &Look) -> CoreResult<Followed> {
     if added.look != *seen {
         return Err(CoreError::data("responses_changed", ""));
     }
-    let failed = |e: String| CoreError::data("responses_save_failed", e);
-    let bytes = workbook(&table).map_err(|e| failed(e.to_string()))?;
-    crate::output_file::replace(path, &bytes).map_err(|e| failed(e.to_string()))?;
+    let bytes =
+        workbook(&table).map_err(|e| CoreError::data("responses_save_failed", e.to_string()))?;
+    crate::output_file::replace(path, &bytes)
+        .map_err(|e| CoreError::not_saved("responses_save_failed", e))?;
     Ok(Followed {
         sha256: sha256_bytes(&bytes),
         added,
