@@ -1,5 +1,5 @@
 import type { DataAnalysisResult, FileVersion, ResultLabel, ResultTable, VersionChanges } from "../types/dataAnalysis";
-import { NO_PREPARATION, contentsOf, inOrder, isDrawn, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { NO_PREPARATION, contentsOf, inOrder, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import type { Chapter, Decision } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import type { Changed } from "./decisions";
@@ -32,12 +32,18 @@ export type Cause =
   | { what: "data"; added: number; removed: number; columns: string[]; isOrder: boolean }
   /** The rows stand in another order, which moves what is drawn by chance. */
   | { what: "order" }
+  /** The question names its columns in another order, and some numbers of this analysis go by it. */
+  | { what: "places" }
   /** The data files differ, and nobody could look at both. */
   | { what: "files"; was: number; is: number }
   | { what: "rules"; was: number; is: number }
   | { what: "shake" }
   /** A table that is put together: a result in it has other numbers. */
   | { what: "sources" }
+  /** A table that is put together: it holds other results. */
+  | { what: "inside" }
+  /** A script that read another data file. */
+  | { what: "read" }
   /** Numbers that a person typed from a study. */
   | { what: "typed" }
   | { what: "code" }
@@ -129,67 +135,165 @@ function match<T>(before: T[], after: T[], nameOf: (x: T, isAfter: boolean) => s
   return { both, gone: left, added };
 }
 
+/** A number that differs. `far`: by how much of itself. */
+interface Moved {
+  table: string;
+  row: string;
+  /** Null: rows, columns or tables that only one of them has. */
+  column: string | null;
+  far: number;
+}
 interface Numbers {
   state: Pair["numbers"];
   names: [string, string][];
   isMore: boolean;
+  moved: Moved[];
 }
 type Row = ResultTable["rows"][number];
+
+/** Rows about two things in one direction: the way from A to B is not the way from B to A. */
+const ONE_WAY = /path|indirect|total|loading|simple|through|^effects$/;
+/** A table of differences: "A and B" is "B and A" with the other sign. */
+const LEADS = ["diff", "rank_diff", "difference", "difference_percent"];
+const isSigned = (t: ResultTable) => t.id === "signed_rank_pairs" || t.columns.some((c) => LEADS.includes(c.key));
+const WITH_SIGN = [...LEADS, "t", "z", "rank_r", "cohen_d", "d"];
+/** Where the cell of a turned row stands, and its sign there. */
+function turnedCell(row: Row, columns: ResultTable["columns"], at: number): number | null {
+  const { key } = columns[at];
+  const other = /low/.test(key) ? key.replace("low", "high") : /high/.test(key) ? key.replace("high", "low") : null;
+  const from = other === null ? at : columns.findIndex((c) => c.key === other && same(c.names, columns[at].names));
+  const cell = row.cells[from < 0 ? at : from];
+  return cell !== null && cell !== undefined && (other !== null || WITH_SIGN.includes(key)) ? -cell : (cell ?? null);
+}
+
+/** Half of a table that says each thing about two axes once: the other half is the same, and which half is shown goes by the order of the axes. */
+function filled(t: ResultTable): ResultTable {
+  const at = (key: string) => t.columns.findIndex((c) => c.key === key);
+  const cells = (r: Row) => r.cells.map((c, i) => c ?? t.rows.find((x) => x.label.key === t.columns[i].key)?.cells[at(r.label.key)] ?? null);
+  return t.columns.some((c) => t.rows.some((r) => r.label.key === c.key)) ? { ...t, rows: t.rows.map((r) => ({ ...r, cells: cells(r) })) } : t;
+}
 
 function compareNumbers(before: DataAnalysisResult, after: DataAnalysisResult, was: Say, is: Say): Numbers {
   const say = (label: ResultLabel, isAfter: boolean) => (isAfter ? is : was)(label);
   const nameOf = (label: ResultLabel, isAfter: boolean) => text(say(label, isAfter));
   const names: [string, string][] = [];
-  let [isOther, isDigits, isMore] = [before.rowsUsed !== after.rowsUsed, false, false];
-  const cell = (a: number | null, b: number | null) => {
-    if (a === b) return;
-    if (isNear(a, b)) isDigits = true;
-    else isOther = true;
-  };
-  const tables = (r: DataAnalysisResult) => r.tables.filter((t) => !DRAWN_ONLY.includes(t.id));
+  const moved: Moved[] = [];
+  let [isDigits, isMore] = [false, false];
+  const other = (table: string, row = "", column: string | null = null, far = Infinity) => void moved.push({ table, row, column, far });
+  if (before.rowsUsed !== after.rowsUsed) other("");
+  const tables = (r: DataAnalysisResult) => r.tables.filter((t) => !DRAWN_ONLY.includes(t.id)).map(filled);
   const found = match(tables(before), tables(after), (t, isAfter) => text([t.id, t.subject && say(t.subject, isAfter)]));
   const isWhole = (t: ResultTable, others: ResultTable[]) => !others.some((o) => o.id === t.id);
   // A kind of table that one of them does not have at all comes from another version or another choice. One axis more is another result.
   if (found.gone.length + found.added.length > 0) {
     if (found.gone.every((t) => isWhole(t, after.tables)) && found.added.every((t) => isWhole(t, before.tables))) isMore = true;
-    else isOther = true;
+    else other([...found.gone, ...found.added][0].id);
   }
   for (const [b, a] of found.both) {
+    const cell = (row: Row, column: string, x: number | null, y: number | null) => {
+      if (x === y) return;
+      if (isNear(x, y)) isDigits = true;
+      else other(b.id, row.label.key, column, x === null || y === null ? Infinity : Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y)));
+    };
     const columns = match(b.columns.map((c, at) => ({ c, at })), a.columns.map((c, at) => ({ c, at })), ({ c }, isAfter) => nameOf(c, isAfter));
-    for (const { c } of [...columns.gone, ...columns.added]) if (c.names.length > 0) isOther = true; else isMore = true;
+    for (const { c } of [...columns.gone, ...columns.added]) if (c.names.length > 0) other(b.id); else isMore = true;
     const rows = match(b.rows, a.rows, (r, isAfter) => nameOf(r.label, isAfter));
-    const each = (r: Row, x: Row) => columns.both.forEach(([p, q]) => cell(r.cells[p.at], x.cells[q.at]));
+    const each = (r: Row, x: Row) => columns.both.forEach(([p, q]) => cell(r, p.c.key, r.cells[p.at], x.cells[q.at]));
     rows.both.forEach(([r, x]) => each(r, x));
     // "A and B" is "B and A": the same row, where a difference has the other sign and its limits change places.
-    const turned = match(rows.gone, rows.added, (r, isAfter) => text([...say(r.label, isAfter)].sort()));
-    const sizes = ({ cells }: Row) => cells.map((c) => (c === null ? -1 : Math.abs(c))).sort((x, y) => x - y);
+    const turned = ONE_WAY.test(b.id) ? { both: [], gone: rows.gone, added: rows.added } : match(rows.gone, rows.added, (r, isAfter) => text([...say(r.label, isAfter)].sort()));
     for (const [r, x] of turned.both) {
-      const [p, q] = [sizes(r), sizes(x)];
-      if (columns.gone.length + columns.added.length === 0) p.forEach((n, i) => cell(n, q[i]));
-      else isOther = true;
+      if (isSigned(b)) columns.both.forEach(([p, q]) => cell(r, p.c.key, r.cells[p.at], turnedCell(x, a.columns, q.at)));
+      else each(r, x);
     }
     // The same rows under other names, such as a group that is called something else now.
-    if (turned.gone.length !== turned.added.length) isOther = true;
+    if (turned.gone.length !== turned.added.length) other(b.id);
     else
       turned.gone.forEach((r, i) => {
         const x = turned.added[i];
         each(r, x);
+        // A row without a name is another test.
+        if (r.label.names.length + x.label.names.length === 0 && !/\d/.test(r.label.key + x.label.key)) other(b.id, r.label.key);
         const [from, to] = [say(r.label, false), say(x.label, true)];
+        // The same names the other way round, which is another arrow.
+        if (r.label.names.length > 0 && same([...from].sort(), [...to].sort())) other(b.id, r.label.key);
         r.label.names.forEach((n, k) => {
           const pair: [string, string] = [n, x.label.names[k] ?? ""];
           if (n !== pair[1] && from.some((s) => !to.includes(s)) && !names.some((known) => same(known, pair))) names.push(pair);
         });
       });
   }
-  return { state: isOther ? "other" : isDigits ? "digits" : "same", names, isMore };
+  return { state: moved.length > 0 ? "other" : isDigits ? "digits" : "same", names, isMore, moved };
 }
 
-/** Whether both hold the same numbers, whatever row or column they stand in. */
-function isArranged(before: DataAnalysisResult, after: DataAnalysisResult): boolean {
-  const all = (r: DataAnalysisResult) => r.tables.filter((t) => !DRAWN_ONLY.includes(t.id)).flatMap((t) => t.rows.flatMap((x) => x.cells.filter((c) => c !== null))).sort((a, b) => a - b);
-  const [a, b] = [all(before), all(after)];
-  return before.rowsUsed === after.rowsUsed && a.length === b.length && a.every((n, i) => isNear(n, b[i]));
+/**
+ * A table that counts answers has shares of each row, which are other numbers once its two columns change places. They
+ * follow from the counts, so they are held against those and left out.
+ */
+function withoutShares(result: DataAnalysisResult): { result: DataAnalysisResult; wrong: Moved[] } {
+  const wrong: Moved[] = [];
+  // The two shares that a small table sets beside each other are of other people then. They cannot be compared.
+  const tables = result.tables.filter((t) => t.id !== "share_difference").map((t) => {
+    if (t.id !== "crosstab") return t;
+    const total = t.columns.findIndex((c) => c.key === "n");
+    const kept = t.columns.map((c, at) => ({ c, at })).filter(({ c }) => !c.key.startsWith("percent|"));
+    t.columns.forEach((c, at) => {
+      const count = t.columns.findIndex((x) => x.key === c.key.replace("percent|", "count|"));
+      if (!c.key.startsWith("percent|")) return;
+      for (const r of t.rows) {
+        const [n, all, share] = [r.cells[count], r.cells[total], r.cells[at]];
+        if (!isNear(share, n == null || !all ? null : (100 * n) / all)) wrong.push({ table: t.id, row: r.label.key, column: c.key, far: Infinity });
+      }
+    });
+    return { ...t, columns: kept.map(({ c }) => c), rows: t.rows.map((r) => ({ ...r, cells: kept.map(({ at }) => r.cells[at]) })) };
+  });
+  return { result: { ...result, tables }, wrong };
 }
+/** The same counts with rows as columns and columns as rows. */
+function flipped(result: DataAnalysisResult): DataAnalysisResult {
+  const tables = result.tables.map((t): ResultTable => {
+    if (!["crosstab", "expected_counts", "residuals"].includes(t.id)) return t;
+    const isCounts = t.id === "crosstab";
+    const asRow = ({ key, names }: ResultLabel): ResultLabel => (key === "n" ? { key: "total", names } : { key: key.replace(/^count\|/, ""), names });
+    const asColumn = ({ key, names }: ResultLabel): ResultLabel => (key === "total" ? { key: "n", names } : { key: isCounts ? `count|${key}` : key, names });
+    return { ...t, columns: t.rows.map((r) => asColumn(r.label)), rows: t.columns.map((c, at) => ({ label: asRow(c), cells: t.rows.map((r) => r.cells[at]) })) };
+  });
+  return { ...result, tables };
+}
+
+/** The numbers that can differ when only an order does: [analysis, table and row, columns]. Taken from what the scripts of the app draw and from runs with R. */
+type Loose = [analysis: RegExp, place: RegExp, column: RegExp];
+const FILLED: Loose = [/^missing_answers$/, /^missing_(model|coefficients|filled)\//, /^(?!n$|mean_seen$)/];
+const SHUFFLED: Loose = [/^must_have$/, /^must_effects\//, /^(line_)?p(_holm)?$/];
+/** The order of the rows in the file: whom a random sample takes. */
+const BY_ROWS: Loose[] = [
+  FILLED, SHUFFLED,
+  [/./, /./, /^(boot|bc)_|^bias$/],
+  [/^pls$/, /^pls_(spread|predict|cvpat)/, /./],
+  [/^pls$/, /^pls_/, /^(t|p|p_holm|limit|same_p|mean_p|spread_p)$/],
+  [/^importance$/, /^importance/, /^(ci_|leads_)/],
+  [/^steadiness$/, /^omega\//, /^ci_/],
+  [/^choices$/, /^choice_importance\//, /^ci_/],
+  [/^turning$/, /^turning_point\//, /^p$/],
+  [/^recipes$/, /^recipe_chance\//, /^(chance_|p$)/],
+  [/^profiles$/, /^profile_test\//, /^p$/],
+];
+/** The order of the columns in the question: which halves, which item sets the scale, who is hidden with whom. */
+const BY_PLACES: Loose[] = [
+  FILLED, SHUFFLED,
+  [/^steadiness$/, /^(halves\/|lambdas\/lambda4$)/, /./],
+  [/^prediction$/, /^prediction\/new_tenths$/, /./],
+  [/^clusters$/, /^(cluster_counts|cluster_check)\//, /^(?!clouds$)/],
+  [/^clusters$/, /^cluster_sizes\//, /^kept_percent$/],
+  [/^profiles$/, /^profile_test\//, /^p$/],
+  [/^(sem|method_bias)$/, /./, /^(b|se|z|p|change)$/],
+  [/^fairness$/, /^fair_(items|means)/, /^(change|diff|se|z|p|p_holm|ci_low|ci_high)$/],
+  [/^association$/, /^chi_square\/fisher_simulated$/, /^p$/],
+];
+/** Models that are fitted step by step end at a point that is only so sharp. */
+const STEPWISE = /^(profiles|sem|fairness|method_bias|find_factors)$/;
+const isLoose = (analysis: string, { table, row, column, far }: Moved, all: Loose[]) =>
+  column !== null && ((STEPWISE.test(analysis) && far < 1e-4) || all.some(([a, place, c]) => a.test(analysis) && place.test(`${table}/${row}`) && c.test(column)));
 
 /* ---- the choices behind them ---- */
 
@@ -232,8 +336,10 @@ function together(causes: Cause[]): Cause[] {
 interface Choices {
   causes: Cause[];
   renames: Renames;
-  /** The request names its columns in another order, or in other places. */
+  /** The question names its columns in another order. */
   isMoved: boolean;
+  /** The two columns of a table that counts answers changed places. */
+  isFlipped: boolean;
   /** Numbers that mean no answer in both runs, and were taken out once for the whole file and once for this analysis. */
   steps: Cause[];
 }
@@ -266,10 +372,12 @@ function choicesOf(before: Step, after: Step, renames: Renames): Choices | null 
     const [a, b] = [names(old.items, made.work), names(axis.items, now.work)];
     const [x, y] = [names(old.reversed, made.work), names(axis.reversed, now.work)];
     const range = (o: typeof old) => `${o.min}-${o.max}`;
-    return {
-      what: "axis", name, added: b.filter((n) => !a.includes(n)), gone: a.filter((n) => !b.includes(n)), turned: a.filter((n) => b.includes(n) && x.includes(n) !== y.includes(n)),
-      range: range(old) === range(axis) ? null : [range(old), range(axis)], least: old.minAnswered === axis.minAnswered ? null : [old.minAnswered, axis.minAnswered],
+    const cause = {
+      what: "axis" as const, name, added: b.filter((n) => !a.includes(n)), gone: a.filter((n) => !b.includes(n)), turned: a.filter((n) => b.includes(n) && x.includes(n) !== y.includes(n)),
+      range: range(old) === range(axis) ? null : ([range(old), range(axis)] as [string, string]), least: old.minAnswered === axis.minAnswered ? null : ([old.minAnswered, axis.minAnswered] as [number, number]),
     };
+    // The same items in another order give the same score.
+    return cause.added.length + cause.gone.length + cause.turned.length === 0 && !cause.range && !cause.least ? null : cause;
   };
   const decided = (c: Changed): Cause[] => {
     if (c.what === "missing") return [];
@@ -314,43 +422,108 @@ function choicesOf(before: Step, after: Step, renames: Renames): Choices | null 
     const own = drawn.filter((x) => x.items === c.items);
     if (own.length === 1 && own[0].name !== c.name) called[c.name] = own[0].name;
   }
-  return { causes: together(causes), renames: called, isMoved: !same(was.made.request, is.made.request), steps: together(steps) };
+  // Which axis comes first does not matter to a model. Which item comes first in an axis can.
+  const orderOf = ({ request, work }: Made) => {
+    const label = labelIn(work);
+    return [request.variables.map(label), (request.structure?.constructs ?? []).map((c) => text(c.items.map(label))).sort(), (request.model?.mediators ?? []).map(label)];
+  };
+  const sides = ({ request, work }: Made) => [request.outcome, request.group].map((k) => k && labelIn(work)(k));
+  const isFlipped = now.request.analysis === "association" && !same(sides(made), sides(now)) && same(sides(made), sides(now).reverse());
+  return { causes: together(causes), renames: called, isMoved: isFlipped || !same(orderOf(made), orderOf(now)), isFlipped, steps: together(steps) };
 }
 
 /* ---- one result beside the other ---- */
 
 const NOTHING = { isUnexplained: false, isUnknown: false, isMore: false, isUnseen: false, names: {}, r: null } as const;
-/** Analyses that draw samples from the rows also where nobody is asked about it. */
-const BY_CHANCE = ["prediction", "shake", "profiles", "missing_answers", "importance", "turning", "agreement", "must_have", "recipes", "choices", "clusters", "raters", "steadiness", "preferences", "test_items", "answer_map", "moderation", "fairness", "method_bias", "counts", "who_missing", "find_factors"];
-
 const changesFor = (before: AnalysisItem, after: AnalysisItem, all: VersionChanges[]) =>
   all.find((c) => c.old.sha256 === before.result.fileSha256 && c.old.sheet === before.result.sheet && c.new.sha256 === after.result.fileSha256 && c.new.sheet === after.result.sheet);
 const renamesIn = (changes: VersionChanges | undefined): Renames => Object.fromEntries((changes?.columnsRenamed ?? []).map((r) => [r.from, r.to]));
 
-function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionChanges[]): Pair | null {
+/** What a result says of itself, also where nothing was kept of the choices behind it. */
+function recorded(a: DataAnalysisResult, b: DataAnalysisResult): Cause[] {
+  const kept = [
+    ...(["correlation", "partial"].includes(a.analysis) ? [["method", a.method, b.method] as const] : []),
+    ["robust", a.robust ?? false, b.robust ?? false] as const,
+    ["completeRows", a.completeRows ?? false, b.completeRows ?? false] as const,
+  ];
+  return kept.filter(([, x, y]) => x !== y).map(([setting, planned, done]) => ({ what: "setting", setting, planned, done }));
+}
+/** Whether two results without the choices behind them can be about the same question. */
+function isAkin(a: DataAnalysisResult, b: DataAnalysisResult, renames: Renames): boolean {
+  const sides = (r: DataAnalysisResult, names: Renames) => [r.outcome, r.group, r.second].map((n) => (n ? renamed(n, names) : null));
+  const [x, y] = [sides(a, renames), sides(b, {})];
+  if (a.analysis !== b.analysis) return false;
+  if (!same(x, y) && !(a.analysis === "association" && same([x[1], x[0]], [y[0], y[1]]))) return false;
+  if (a.group) return true;
+  // Without groups, the columns are told by the rows of the tables.
+  const about = (r: DataAnalysisResult, names: Renames) => new Set(r.tables.filter((t) => !DRAWN_ONLY.includes(t.id)).flatMap((t) => t.rows.flatMap(({ label }) => label.names.map((n) => renamed(n, names)))));
+  const [mine, theirs] = [about(a, renames), about(b, {})];
+  return Math.min(mine.size, theirs.size) === 0 || [...mine].filter((n) => theirs.has(n)).length * 2 >= Math.min(mine.size, theirs.size);
+}
+
+/** Pairs of results that were compared already, by the entries of both. */
+type Links = ReadonlyMap<string, Pair>;
+const linkOf = (before: string, after: string) => text([before, after]);
+
+/** A table that is put together from results, which it holds as they were when it was made. */
+function pairJoined(before: AnalysisItem, after: AnalysisItem, links: Links): Pair | null {
+  const [x, y] = [before.result.joined!, after.result.joined!];
+  type Source = (typeof x.sources)[number];
+  const say = sayer(before, {});
+  const near = x.sources.flatMap((s, i) => y.sources.flatMap((t, k) => {
+    const link = links.get(linkOf(s.id, t.id));
+    if (s.result.analysis !== t.result.analysis || (!link && !isAkin(s.result, t.result, {}))) return [];
+    const numbers = compareNumbers(s.result, t.result, sayer(before, link?.names ?? {}), say);
+    const own = recorded(s.result, t.result);
+    return [{ s, t, i, k, link, numbers, own, far: (numbers.state === "other" ? 2 : 0) + own.length + (s.id === t.id ? 0 : 0.5) }];
+  }));
+  near.sort((p, q) => p.far - q.far || Math.abs(p.i - p.k) - Math.abs(q.i - q.k));
+  const [taken, given] = [new Set<number>(), new Set<number>()];
+  const kept = near.filter(({ i, k }) => !taken.has(i) && !given.has(k) && (taken.add(i), given.add(k), true));
+  if (kept.length === 0) return null;
+  // The reason stands with the result itself, as long as the table holds the numbers of that result.
+  const isOwn = (s: Source, item: OutputItem, changed: string[] | undefined) => changed?.includes(s.id) || (isAnalysis(item) && compareNumbers(s.result, item.result, say, say).state !== "other");
+  const isKnown = ({ s, t, link, own }: (typeof kept)[number]) =>
+    own.length > 0 || (link !== undefined && !link.isUnexplained && link.causes.some((c) => c.what !== "names") && isOwn(s, link.before, x.changed) && isOwn(t, link.after, y.changed));
+  const moved = kept.filter(({ numbers }) => numbers.state === "other");
+  const own = kept.flatMap((p) => p.own).filter((c, i, all) => all.findIndex((o) => same(o, c)) === i);
+  const isInside = kept.length < Math.max(x.sources.length, y.sources.length);
+  return {
+    ...NOTHING, before, after, numbers: moved.length > 0 || isInside ? "other" : kept.some(({ numbers }) => numbers.state === "digits") ? "digits" : "same",
+    causes: [...own, ...(isInside ? [{ what: "inside" } as const] : []), ...(moved.length > 0 ? [{ what: "sources" } as const] : [])],
+    isMore: kept.some(({ numbers }) => numbers.isMore), isUnexplained: !moved.every(isKnown),
+  };
+}
+
+/** What a person types from a study, in the tables that show it. All other numbers are calculated from it. */
+const TYPED: Record<string, string[]> = {
+  group_stats: ["n", "mean", "sd"], correlation_pairs: ["r", "n"], meta_studies: ["effect", "ci_low", "ci_high"], joint_studies: ["n", "given"], joint_pooled: ["studies", "n", "r"], published_means: ["reported", "answers"], published_tests: ["reported_p"],
+};
+
+function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionChanges[], links: Links): Pair | null {
   const [a, b] = [before.result, after.result];
   const r: Pair["r"] = a.rVersion === b.rVersion ? null : [a.rVersion, b.rVersion];
   const base = { ...NOTHING, before, after, r };
-  if (a.joined || b.joined) {
-    if (!a.joined || !b.joined) return null;
-    const [x, y] = [a.joined.sources, b.joined.sources];
-    const plain = sayer(before, {});
-    const isSame = x.length === y.length && x.every((s, i) => compareNumbers(s.result, y[i].result, plain, plain).state !== "other");
-    return { ...base, r: null, numbers: isSame ? "same" : "other", causes: isSame ? [] : [{ what: "sources" }] };
-  }
+  if (a.joined || b.joined) return a.joined && b.joined ? pairJoined(before, after, links) : null;
   if (a.analysis === "published" || b.analysis === "published") {
     if (a.analysis !== b.analysis) return null;
-    const { state } = compareNumbers(a, b, sayer(before, {}), sayer(after, {}));
-    return { ...base, r: null, numbers: state, causes: state === "other" ? [{ what: "typed" }] : [] };
+    const { state, names, isMore, moved } = compareNumbers(a, b, sayer(before, {}), sayer(after, {}));
+    const isTyped = moved.some((m) => m.column === null || TYPED[m.table]?.includes(m.column));
+    const causes: Cause[] = [...(isTyped ? [{ what: "typed" } as const] : []), ...(names.length > 0 ? [{ what: "names", pairs: names } as const] : [])];
+    return { ...base, numbers: state, causes, isMore, isUnexplained: state === "other" && !isTyped };
   }
   const changes = changesFor(before, after, all);
   const isKnown = isStep(before) && isStep(after);
-  if (!isKnown && (a.analysis !== b.analysis || a.outcome !== b.outcome || a.group !== b.group)) return null;
-  const choices = isKnown ? choicesOf(before, after, renamesIn(changes)) : { causes: [], renames: renamesIn(changes), isMoved: false, steps: [] };
+  if (!isKnown && !isAkin(a, b, renamesIn(changes))) return null;
+  const alone = { causes: [], renames: renamesIn(changes), isMoved: false, isFlipped: a.analysis === "association" && a.outcome !== a.group && renamed(a.outcome ?? "", renamesIn(changes)) === b.group, steps: [] };
+  const choices: Choices | null = isKnown ? choicesOf(before, after, renamesIn(changes)) : alone;
   if (!choices) return null;
-  const { state, names, isMore } = compareNumbers(a, b, sayer(before, choices.renames), sayer(after, {}));
-  let numbers = state;
+  const [mine, theirs] = choices.isFlipped ? [withoutShares(a), withoutShares(b)] : [{ result: a, wrong: [] }, { result: b, wrong: [] }];
+  const { state, names, isMore, moved } = compareNumbers(choices.isFlipped ? flipped(mine.result) : a, theirs.result, sayer(before, choices.renames), sayer(after, {}));
+  moved.push(...mine.wrong, ...theirs.wrong);
+  const numbers = moved.length > 0 ? "other" : state;
   const causes = [...choices.causes];
+  for (const c of recorded(a, b)) if (!causes.some((o) => o.what === "analysis" || (o.what === "setting" && c.what === "setting" && o.setting === c.setting))) causes.push(c);
   const isSameFile = sameContents(contentsOf(before), contentsOf(after));
   if (!isSameFile && changes && isKnown) {
     const touched = touchedBy([before], changes).touched[0];
@@ -360,30 +533,38 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
     }
   }
   const isUnseen = !isSameFile && !(changes && isKnown);
-  // The two factors of a table that changed places turn the table, and nothing else.
-  if (numbers === "other" && causes.length === 0 && choices.isMoved && isArranged(a, b)) numbers = "same";
   if (numbers === "other") {
     const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
     if (canDiffer(older, rulesOf(newer))) causes.push({ what: "rules", was: rulesOf(a), is: rulesOf(b) });
     if (isUnseen) causes.push({ what: "files", was: a.rowsTotal, is: b.rowsTotal });
-    const byChance = isKnown && (BY_CHANCE.includes(a.analysis) || isDrawn({ kind: a.analysis, ordered: before.made.request.details?.ordered === true }));
     if (causes.length === 0) causes.push(...choices.steps);
-    if (causes.length === 0 && changes?.reordered && byChance) causes.push({ what: "order" });
+    // An order explains only the numbers that go by it. One other number, and nothing is explained.
+    if (causes.length === 0) {
+      const rows = changes?.reordered ? moved.filter((m) => isLoose(a.analysis, m, BY_ROWS)) : [];
+      const places = choices.isMoved ? moved.filter((m) => isLoose(a.analysis, m, BY_PLACES) && !rows.includes(m)) : [];
+      // What is drawn from the rows of the changed scale moves in its last digits.
+      if (moved.every((m) => rows.includes(m) || places.includes(m) || (choices.isMoved && m.column !== null && /^(boot|bc)_/.test(m.column) && m.far < 1e-3))) {
+        if (rows.length > 0) causes.push({ what: "order" });
+        if (places.length > 0) causes.push({ what: "places" });
+      }
+    }
   }
   // Another word for the same people is no other number, and still not the same result.
   if (causes.length === 0 && names.length > 0) causes.push({ what: "names", pairs: names });
   const isUnexplained = numbers === "other" && causes.every((c) => c.what === "names");
-  return { ...base, causes, numbers, isMore, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isUnexplained };
+  const isLeft = choices.isFlipped && [a, b].some((x) => x.tables.some((t) => t.id === "share_difference"));
+  return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isUnexplained };
 }
 
-function pairItems(before: OutputItem, after: OutputItem, changes: VersionChanges[]): Pair | null {
-  if (isAnalysis(before) && isAnalysis(after)) return pairAnalyses(before, after, changes);
+function pairItems(before: OutputItem, after: OutputItem, changes: VersionChanges[], links: Links): Pair | null {
+  if (isAnalysis(before) && isAnalysis(after)) return pairAnalyses(before, after, changes, links);
   const base = { ...NOTHING, before, after };
   if (before.kind === "script" && after.kind === "script") {
     if (before.id !== after.id && before.code !== after.code && (!before.title || before.title !== after.title)) return null;
     const isSame = same(before.result.blocks, after.result.blocks);
-    const causes: Cause[] = before.code === after.code ? [] : [{ what: "code" }];
-    return { ...base, numbers: isSame ? "same" : "other", causes, isUnexplained: !isSame && causes.length === 0, r: before.result.rVersion === after.result.rVersion ? null : [before.result.rVersion, after.result.rVersion] };
+    const isRead = before.result.fileSha256 !== after.result.fileSha256;
+    const causes: Cause[] = [...(before.code === after.code ? [] : [{ what: "code" } as const]), ...(isRead && !isSame ? [{ what: "read" } as const] : [])];
+    return { ...base, numbers: isSame ? "same" : "other", causes, isUnseen: isRead && isSame, isUnexplained: !isSame && causes.length === 0, r: before.result.rVersion === after.result.rVersion ? null : [before.result.rVersion, after.result.rVersion] };
   }
   if (before.kind === "spss" && after.kind === "spss") {
     if (before.id !== after.id && before.output.fileName !== after.output.fileName) return null;
@@ -419,13 +600,20 @@ function hypothesesOf(before: Run, after: Run, locale: "ar" | "en"): HypothesisP
 export function compareRuns(before: Run, after: Run, changes: VersionChanges[], locale: "ar" | "en"): TwoRuns {
   const isResult = (i: OutputItem) => i.kind !== "text";
   const [was, is] = [before.items.filter(isResult), after.items.filter(isResult)];
-  const near = was.flatMap((b, i) => is.flatMap((a, k) => {
-    const pair = pairItems(b, a, changes);
-    return pair ? [{ pair, i, k, far: farness(pair) }] : [];
-  }));
-  near.sort((x, y) => x.far - y.far || Math.abs(x.i - x.k) - Math.abs(y.i - y.k) || x.k - y.k);
+  const isJoined = (i: OutputItem) => isAnalysis(i) && Boolean(i.result.joined);
   const [taken, given] = [new Set<number>(), new Set<number>()];
-  const kept = near.filter(({ i, k }) => !taken.has(i) && !given.has(k) && (taken.add(i), given.add(k), true)).sort((x, y) => x.k - y.k);
+  const links = new Map<string, Pair>();
+  // Tables that are put together come last: the reason for a number in them stands with the result that it came from.
+  const kept = [false, true].flatMap((joined) => {
+    const near = was.flatMap((b, i) => is.flatMap((a, k) => {
+      const pair = isJoined(b) === joined && isJoined(a) === joined ? pairItems(b, a, changes, links) : null;
+      return pair ? [{ pair, i, k, far: farness(pair) }] : [];
+    }));
+    near.sort((x, y) => x.far - y.far || Math.abs(x.i - x.k) - Math.abs(y.i - y.k) || x.k - y.k);
+    const found = near.filter(({ i, k }) => !taken.has(i) && !given.has(k) && (taken.add(i), given.add(k), true));
+    for (const { pair } of found) links.set(linkOf(pair.before.id, pair.after.id), pair);
+    return found;
+  }).sort((x, y) => x.k - y.k);
   const pairs = kept.map((x) => x.pair);
 
   const form = new Set<Form>();

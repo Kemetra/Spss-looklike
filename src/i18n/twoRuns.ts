@@ -22,7 +22,8 @@ const en = {
   comparing: "Comparing...",
   nothingOpen: "The open thesis has no results yet. Open the later run first, then choose the earlier one here.",
   nothingShared: "The two have no result about the same question, so there is nothing to compare. Are they two runs of one study?",
-  allSame: (n: number) => `No difference in the study: ${n === 1 ? "the one result" : `all ${n} results`} in both runs came from the same choices and have the same numbers.`,
+  allSame: (n: number) => `No difference in the study: ${n === 1 ? "the one result in both runs came from the same choices and has" : `all ${n} results in both runs came from the same choices and have`} the same numbers.`,
+  partSame: (n: number) => `No difference was found in the results of both runs (${n}), but the app could not compare everything. “What the app could not see” says what is left.`,
   summary: (other: number, all: number) => `Results in both runs: ${all}. With a difference in the study: ${other}.`,
   unexplained: "Other numbers, and nothing recorded says why",
   unexplainedHint: "The question, the choices and the answers are the same in both runs as far as the app knows, but the numbers are not. Calculate these results again before you rely on either run.",
@@ -40,7 +41,7 @@ const en = {
   unknown: "An older version of the app kept nothing of the choices behind these results, so only their numbers were compared:",
   more: "Only one of the two runs has some of the tables or columns of these results. Those were not compared:",
   unseen: "The data files of these results differ, and the app could not open both to see how. The numbers are the same:",
-  limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers.",
+  limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers. Where random samples explain a number, the app does not check how far it may move.",
   forms: {
     order: "The results stand in another order.",
     titles: "Results have other titles.",
@@ -74,6 +75,7 @@ const ar: typeof en = {
   nothingOpen: "لا توجد نتائج في الرسالة المفتوحة. افتح التشغيل الأحدث أولًا، ثم اختر السابق من هنا.",
   nothingShared: "لا توجد في الملفين نتيجة عن السؤال نفسه، فلا يوجد ما يُقارن. هل هما تشغيلان لدراسة واحدة؟",
   allSame: (n) => `لا اختلاف في الدراسة. عدد النتائج الموجودة في التشغيلين: ${n}، وكلها من الاختيارات نفسها وبالأرقام نفسها.`,
+  partSame: (n) => `لم يظهر اختلاف في النتائج الموجودة في التشغيلين (${n})، لكن البرنامج لم يستطع مقارنة كل شيء. تجد الباقي تحت «ما لم يستطع البرنامج رؤيته».`,
   summary: (other, all) => `النتائج الموجودة في التشغيلين: ${all}. منها ما فيه اختلاف في الدراسة: ${other}.`,
   unexplained: "أرقام مختلفة ولا يوجد سبب مسجّل",
   unexplainedHint: "السؤال والاختيارات والإجابات واحدة في التشغيلين حسب ما يعرفه البرنامج، لكن الأرقام مختلفة. احسب هذه النتائج من جديد قبل أن تعتمد على أي من التشغيلين.",
@@ -91,7 +93,7 @@ const ar: typeof en = {
   unknown: "لم تحفظ نسخة أقدم من البرنامج الاختيارات وراء هذه النتائج، لذلك قورنت أرقامها فقط:",
   more: "بعض جداول هذه النتائج أو أعمدتها موجود في أحد التشغيلين فقط، فلم يُقارن:",
   unseen: "ملفا البيانات لهذه النتائج مختلفان، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف. لكن الأرقام واحدة:",
-  limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام.",
+  limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام. وإذا كان السبب عينات عشوائية، فلا يفحص البرنامج إلى أي حد يمكن أن يتحرك الرقم.",
   forms: {
     order: "ترتيب النتائج مختلف.",
     titles: "عناوين بعض النتائج مختلفة.",
@@ -145,10 +147,13 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
         c.isOrder && L("the rows of the data file stand in another order, and this result goes by it", "ترتيب الصفوف في ملف البيانات مختلف، وهذه النتيجة تعتمد عليه"),
       ].filter(Boolean).join(semi);
     case "order": return L("the order of the rows in the data file, which moves numbers from random samples a little", "ترتيب الصفوف في ملف البيانات، وهو يحرّك قليلًا الأرقام التي تأتي من عينات عشوائية");
+    case "places": return L("the order of the columns in the question, and some numbers of this analysis go by it", "ترتيب الأعمدة في السؤال، وبعض أرقام هذا التحليل تعتمد عليه");
     case "files": return L(`the data files are not the same, and the app could not open both to see what differs (rows before: ${c.was}, now: ${c.is})`, `ملفا البيانات ليسا واحدًا، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف (عدد الصفوف من قبل: ${c.was}، والآن: ${c.is})`);
     case "rules": return L("the app's own rules for this analysis, which a newer version changed", "قواعد البرنامج نفسه في هذا التحليل، وقد غيّرتها نسخة أحدث");
     case "shake": return L("what was tried in other ways", "ما جُرّب بطرق أخرى");
     case "sources": return L("results in this table have other numbers", "نتائج داخل هذا الجدول أرقامها مختلفة");
+    case "inside": return L("this table holds other results", "هذا الجدول يضم نتائج أخرى");
+    case "read": return L("the data file that the script read", "ملف البيانات الذي قرأه السكربت");
     case "typed": return L("the numbers that were typed from the studies", "الأرقام المكتوبة من الدراسات");
     case "code": return L("the code of the script", "كود السكربت");
     case "names": return L(`another name for the same numbers: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} is ${quoted(called(b), locale)} now`), locale)}`, `اسم آخر للأرقام نفسها: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} صار ${quoted(called(b), locale)}`), locale)}`);

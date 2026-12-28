@@ -121,11 +121,11 @@ const Found: React.FC<{ found: ReturnType<typeof compareRuns>; feminine: boolean
   const moved = pairs.filter((p) => p.numbers === "other" && p.before.kind === "analysis");
   const open = ([["unknown", "isUnknown"], ["more", "isMore"], ["unseen", "isUnseen"]] as const).map(([text, key]) => [text, pairs.filter((p) => p[key])] as const).filter(([, all]) => all.length > 0);
 
-  if (pairs.length === 0) return <p className="callout callout-info">{t.nothingShared}</p>;
-  const nothing = other.length === 0 && gone.length + added.length + hypotheses.length === 0;
+  const nothing = pairs.length > 0 && other.length === 0 && gone.length + added.length + hypotheses.length === 0;
+  const isAll = nothing && open.length === 0 && unread === 0;
   return (
     <div className="stack blocks">
-      <p className={nothing ? "callout callout-ok" : "callout callout-info"}>{nothing ? t.allSame(pairs.length) : t.summary(other.length, pairs.length)}</p>
+      <p className={isAll ? "callout callout-ok" : "callout callout-info"}>{pairs.length === 0 ? t.nothingShared : isAll ? t.allSame(pairs.length) : nothing ? t.partSame(pairs.length) : t.summary(other.length, pairs.length)}</p>
       {alarms.length > 0 && (
         <section className="callout callout-warn stack" role="alert">
           <h2 className="sheet-title">{t.unexplained}</h2>

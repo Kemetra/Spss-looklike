@@ -128,8 +128,11 @@ describe("the data file", () => {
     expect([isOther(pairs[0]), form]).toEqual([false, ["rows"]]);
     // The alarm stays for a test that draws nothing.
     expect(said(run(GROUPS), run(GROUPS, {}, other, second), [seen({ reordered: true })])).toEqual(["UNEXPLAINED"]);
+    // It explains the numbers that come from random samples, and no others.
     const road = request("mediation", { outcome: "V4", model: { focal: "V1", mediators: ["V3"], moderator: null, serial: false } });
-    expect(said(run(road), run(road, {}, other, second), [seen({ reordered: true })])[0]).toMatch(/order of the rows/);
+    const drawn = (b: number, low: number) => ({ tables: [table("indirect", [["V3", ["trust"], [b, low]]], ["b", "boot_low"])] });
+    expect(said(run(road, {}, drawn(0.3, 0.1)), run(road, {}, drawn(0.3, 0.11), second), [seen({ reordered: true })])[0]).toMatch(/order of the rows/);
+    expect(said(run(road, {}, drawn(0.3, 0.1)), run(road, {}, drawn(0.4, 0.11), second), [seen({ reordered: true })])).toEqual(["UNEXPLAINED"]);
   });
 
   it("says when it could not look at both files", () => {
@@ -207,6 +210,165 @@ describe("what only looks different is no difference", () => {
   });
 });
 
+const SAMPLE = sample as unknown as Record<string, DataAnalysisResult>;
+const copy = <T,>(x: T): T => structuredClone(x);
+const cellOf = (r: DataAnalysisResult, id: string, column: string, row = 0) => {
+  const t = r.tables.find((x) => x.id === id)!;
+  return [t.rows[row].cells, t.columns.findIndex((c) => c.key === column)] as const;
+};
+const altered = (r: DataAnalysisResult, id: string, column: string, by = 1.2) => {
+  const now = copy(r);
+  const [cells, at] = cellOf(now, id, column);
+  cells[at] = cells[at]! * by;
+  return now;
+};
+/** A real result as an entry, with the question it is taken to answer. */
+const held = (r: DataAnalysisResult, asked: Partial<DataAnalysisRequest> = {}, made = true): AnalysisItem => {
+  const item = run(request(r.analysis, asked), {}, { ...r, engine: ENGINE, fileSha256: "one" });
+  return made ? item : { ...item, made: null };
+};
+const one = (before: AnalysisItem, after: AnalysisItem) => compare([before], [after]).pairs[0];
+
+describe("an order explains only what goes by it", () => {
+  it("exchanged numbers are other numbers, also where the question names its columns in another order", () => {
+    const now = copy(SAMPLE.regression);
+    const t = now.tables.find((x) => x.id === "coefficients")!;
+    [t.rows[1].cells, t.rows[2].cells] = [t.rows[2].cells, t.rows[1].cells];
+    const [asked, back] = [["V1", "V3"], ["V3", "V1"]].map((variables) => ({ outcome: "V4", variables }));
+    expect(one(held(SAMPLE.regression, asked), held(SAMPLE.regression, back)).numbers).toBe("same");
+    expect(one(held(SAMPLE.regression, asked), held(now, back))).toMatchObject({ numbers: "other", isUnexplained: true });
+  });
+
+  it("takes the two factors of a table in either order", () => {
+    const now = copy(SAMPLE.two_way);
+    const t = now.tables.find((x) => x.id === "between_effects")!;
+    const both = t.rows.find((r) => r.label.names.length === 2)!;
+    both.label = { key: both.label.key.split("|").reverse().join("|"), names: [...both.label.names].reverse() };
+    expect(one(held(SAMPLE.two_way), held(now)).numbers).toBe("same");
+  });
+
+  it("a difference that is turned has the other sign, and an arrow is never turned", () => {
+    const turned = (id: string, cells: (at: ResultTable, row: ResultTable["rows"][number]) => (number | null)[]) => {
+      const now = copy(id === "pls_paths" ? SAMPLE.pls : SAMPLE.anova);
+      const t = now.tables.find((x) => x.id === id)!;
+      const [r] = t.rows;
+      r.label = { key: r.label.key.split("|").reverse().join("|"), names: [...r.label.names].reverse() };
+      r.cells = cells(t, r);
+      return held(now);
+    };
+    const flip = (t: ResultTable, r: ResultTable["rows"][number]) => {
+      const of = (key: string) => r.cells[t.columns.findIndex((c) => c.key === key)];
+      return t.columns.map(({ key }, i) => (key === "diff" ? -r.cells[i]! : key === "ci_low" ? -of("ci_high")! : key === "ci_high" ? -of("ci_low")! : r.cells[i]));
+    };
+    expect(one(held(SAMPLE.anova), turned("games_howell", flip)).numbers).toBe("same");
+    expect(one(held(SAMPLE.anova), turned("games_howell", (_, r) => r.cells)).isUnexplained).toBe(true);
+    expect(one(held(SAMPLE.pls), turned("pls_paths", (_, r) => r.cells)).isUnexplained).toBe(true);
+  });
+
+  it("names the order of the columns where the calculation goes by it", () => {
+    const [asked, back] = [["V1", "V3", "V4"], ["V4", "V3", "V1"]].map((variables) => ({ variables }));
+    const halves = one(held(SAMPLE.steady_once, asked), held(altered(SAMPLE.steady_once, "halves", "r"), back));
+    expect([halves.causes, halves.isUnexplained]).toEqual([[{ what: "places" }], false]);
+    // The very same change in the same order, and a number that no order moves.
+    expect(one(held(SAMPLE.steady_once, asked), held(altered(SAMPLE.steady_once, "halves", "r"), asked)).isUnexplained).toBe(true);
+    expect(one(held(SAMPLE.steady_once, asked), held(altered(SAMPLE.steady_once, "omega", "omega"), back)).isUnexplained).toBe(true);
+    // The first item of an axis sets the scale of a model. The standardised numbers stay.
+    const model = (items: string[]) => ({ structure: { constructs: [{ name: "A", items }, { name: "B", items: ["V4", "V5"] }], paths: [[0, 1]] } as never });
+    expect(one(held(SAMPLE.sem, model(["V1", "V3"])), held(altered(SAMPLE.sem, "sem_paths", "b"), model(["V3", "V1"]))).causes).toEqual([{ what: "places" }]);
+    expect(one(held(SAMPLE.sem, model(["V1", "V3"])), held(altered(SAMPLE.sem, "sem_paths", "beta"), model(["V3", "V1"]))).isUnexplained).toBe(true);
+  });
+
+  it("takes an axis whose items stand in another order for the same axis", () => {
+    expect(said(run(SCORE, { axes: [TRUST] }), run(SCORE, { axes: [{ ...TRUST, items: ["V4", "V1", "V3"] }] }))).toEqual([]);
+  });
+
+  it("reads a table that counts answers the other way round", () => {
+    const counts = (rows: string, columns: string, all: number[][]): ResultTable => {
+      const total = (r: number[]) => r.reduce((a, b) => a + b, 0);
+      const level = (of: string, i: number) => ({ key: `${of}=${i + 1}`, names: [`${of} ${i + 1}`] });
+      const cells = (r: number[]) => [...r.flatMap((n) => [n, (100 * n) / total(r)]), total(r)];
+      const sums = all[0].map((_, i) => total(all.map((r) => r[i])));
+      return {
+        id: "crosstab", subject: null, columns: [...all[0].flatMap((_, i) => ["count", "percent"].map((k) => ({ ...level(columns, i), key: `${k}|${level(columns, i).key}` }))), { key: "n", names: [] }],
+        rows: [...all.map((r, i) => ({ label: level(rows, i), cells: cells(r) })), { label: { key: "total", names: [] }, cells: cells(sums) }],
+      };
+    };
+    const asked = (outcome: string, group: string, t: ResultTable) => run(request("association", { outcome, group }), {}, { analysis: "association", outcome, group, tables: [t] });
+    const before = asked("V2", "V5", counts("V2", "V5", [[26, 24], [23, 27], [24, 26]]));
+    const back = counts("V5", "V2", [[26, 23, 24], [24, 27, 26]]);
+    expect(one(before, asked("V5", "V2", back))).toMatchObject({ numbers: "same", causes: [], isUnexplained: false });
+    expect(one({ ...before, made: null }, { ...asked("V5", "V2", back), made: null })).toMatchObject({ numbers: "same", isUnexplained: false });
+    expect(one(before, asked("V5", "V2", counts("V5", "V2", [[26, 23, 25], [24, 27, 26]]))).isUnexplained).toBe(true);
+    // A share that does not follow from its counts.
+    back.rows[0].cells[1] = 50;
+    expect(one(before, asked("V5", "V2", back)).isUnexplained).toBe(true);
+  });
+
+  it("hears every kind of number of every kind of result", () => {
+    const silent: string[] = [];
+    for (const [name, result] of Object.entries(SAMPLE)) {
+      expect(one(held(result), held(copy(result))), name).toMatchObject({ numbers: "same", causes: [], isUnexplained: false });
+      for (const [i, t] of result.tables.entries()) {
+        if (["group_ranges", "group_dots"].includes(t.id)) continue;
+        for (const [k, { key }] of t.columns.entries()) {
+          const row = t.rows.findIndex((r) => r.cells[k] !== null && Math.abs(r.cells[k]!) > 1e-6);
+          if (row < 0) continue;
+          const now = copy(result);
+          now.tables[i].rows[row].cells[k]! *= 1.03;
+          const pair = one(held(result), held(now));
+          const isTyped = result.analysis === "published" && pair?.causes[0]?.what === "typed";
+          if (!pair?.isUnexplained && !isTyped) silent.push(`${name} ${t.id}.${key}`);
+        }
+      }
+    }
+    expect(silent).toEqual([]);
+  });
+});
+
+describe("results that hold other results, and published ones", () => {
+  const joined = (id: string, ...sources: [id: string, result: DataAnalysisResult][]): AnalysisItem => {
+    const item = held({ ...SAMPLE.regression, analysis: "joined", tables: [], joined: { sources: sources.map(([i, result]) => ({ id: i, name: null, result })), picked: {} as never, digits: null, title: "", note: "" } }, {}, false);
+    return { ...item, id };
+  };
+  const [A, B] = [SAMPLE.regression, SAMPLE.welch];
+  const table = (before: OutputItem[], after: OutputItem[]) => compare(before, after).pairs.find((p) => p.before.id === "j")!;
+
+  it("sounds the alarm for a number that differs only inside the table", () => {
+    const now = altered(A, "coefficients", "b");
+    expect(table([joined("j", ["a", A], ["b", B])], [joined("j", ["b", B], ["a", A])])).toMatchObject({ numbers: "same", causes: [], isUnexplained: false });
+    expect(table([joined("j", ["a", A])], [joined("j", ["a", now])]).isUnexplained).toBe(true);
+    // The result itself is as it was, so it says nothing about the number in the table.
+    const own = (r: DataAnalysisResult, robust = false) => ({ ...held(r, { outcome: "V4", variables: ["V1"], robust }), id: "a" });
+    expect(table([own(A), joined("j", ["a", A])], [own(A), joined("j", ["a", now])]).isUnexplained).toBe(true);
+    expect(table([own(A), joined("j", ["a", A])], [own(now, true), joined("j", ["a", now])])).toMatchObject({ causes: [{ what: "sources" }], isUnexplained: false });
+    // Another number than the one of the result.
+    expect(table([own(A), joined("j", ["a", A])], [own(now, true), joined("j", ["a", altered(A, "coefficients", "b", 3)])]).isUnexplained).toBe(true);
+  });
+
+  it("names a source that was calculated in another way, and other results in the table", () => {
+    expect(table([joined("j", ["a", A])], [joined("j", ["a", { ...A, robust: true }])]).causes).toMatchObject([{ what: "setting", setting: "robust" }]);
+    expect(table([joined("j", ["a", A], ["b", B])], [joined("j", ["a", A])]).causes).toEqual([{ what: "inside" }]);
+    expect(compare([joined("j", ["a", A])], [joined("j", ["b", B])])).toMatchObject({ pairs: [], gone: [{}], added: [{}] });
+  });
+
+  it("does not blame the typing for a number that the app calculated", () => {
+    const studies = SAMPLE.studies_means;
+    expect(one(held(studies), held(altered(studies, "meta_without", "effect")))).toMatchObject({ causes: [], isUnexplained: true });
+    expect(one(held(studies), held(altered(studies, "meta_studies", "effect")))).toMatchObject({ causes: [{ what: "typed" }], isUnexplained: false });
+    const named = JSON.parse(JSON.stringify(studies).replaceAll("A 2019", "Z 1999"));
+    expect(one(held(studies), held(named)).causes).toEqual([{ what: "names", pairs: [["A 2019", "Z 1999"]] }]);
+  });
+});
+
+it("tells results without their choices apart by what they say of themselves", () => {
+  const old = (r: DataAnalysisResult) => held(r, {}, false);
+  const { correlations } = SAMPLE;
+  const elsewhere = JSON.parse(JSON.stringify(correlations).replace(/"names":\["([^"]+)"/g, '"names":["x $1"').replace(/, ?"([^"]+)"\]/g, ',"x $1"]'));
+  expect(compare([old(correlations)], [old(elsewhere)]).pairs).toEqual([]);
+  expect(one(old(correlations), old({ ...altered(correlations, "correlation_pairs", "r"), method: "kendall" }))).toMatchObject({ causes: [{ setting: "method" }], isUnexplained: false });
+  expect(one(old(SAMPLE.regression), old({ ...altered(SAMPLE.regression, "coefficients", "se"), robust: true }))).toMatchObject({ causes: [{ setting: "robust" }], isUnexplained: false });
+});
+
 it("says one decision about several columns once, also where a result uses only some of them", () => {
   const all = ["V1", "V3", "V4"];
   const { pairs } = compare([run(GROUPS, codings(1, all)), run(LINE, codings(1, all))], [run(GROUPS, codings(2, all), other), run(LINE, { ...codings(2, all) }, other)]);
@@ -236,6 +398,9 @@ describe("which results belong together", () => {
     expect(pair(script("1", "1"), script("1", "1"))).toEqual([[[], false]]);
     expect(pair(script("1", "1"), script("2", "2"))).toEqual([[["code"], false]]);
     expect(pair(script("1", "1"), script("1", "2"))).toEqual([[[], true]]);
+    const on = (item: OutputItem, fileSha256: string) => ({ ...item, result: { ...(item as { result: object }).result, fileSha256 } }) as OutputItem;
+    expect(pair(on(script("1", "1"), "one"), on(script("1", "2"), "two"))).toEqual([[["read"], false]]);
+    expect(compare([on(script("1", "1"), "one")], [on(script("1", "1"), "two")]).pairs[0]).toMatchObject({ causes: [], isUnseen: true });
     const note = (text: string): OutputItem => ({ id: "n", kind: "text", title: null, addedAt: "", text });
     expect(compare([note("a")], [note("b")])).toMatchObject({ pairs: [], gone: [], added: [], form: ["notes"] });
   });
