@@ -59,8 +59,8 @@ RULES = [
     (r"\.github/workflows/ci\.yml$", {"pages", "pages_windows", "rust", "windows"}),
     (r"\.github/workflows/numbers-and-pages\.yml$", {"numbers", "browser"}),
     (r"\.github/workflows/windows-installer\.yml$", {"installer"}),
-    # Starts itself when it changes.
-    (r"\.github/workflows/browser-nightly\.yml$", set()),
+    # Each starts itself when it changes.
+    (r"\.github/workflows/(browser|compare)-nightly\.yml$", set()),
 ]
 
 
