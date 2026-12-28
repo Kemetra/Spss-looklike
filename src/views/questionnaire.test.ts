@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { blankCoding, guessRange, itemColumns, otherTextColumns, readRows, suggestAxes, suggestCodings } from "./questionnaire";
+import { blankCoding, guessRange, itemColumns, otherTextColumns, readRows, suggestAxes, suggestCodings, withAxis } from "./questionnaire";
 
 const column = (key: string, name: string, answers: Record<string, number> | number[], patch: Partial<DataColumn> = {}): DataColumn => {
   const list = Array.isArray(answers)
@@ -119,4 +119,12 @@ describe("axes", () => {
 it("reads row numbers the way people write them", () => {
   expect(readRows("12, 40 - 42 ،٥")).toEqual([5, 12, 40, 41, 42]);
   expect(["", "x", "9-3", "3-"].map(readRows)).toEqual([null, null, null, null]);
+});
+
+it("gives a new axis a key of its own when another one was saved meanwhile, and changes a saved axis in its place", () => {
+  const axis = (key: string, name: string) => ({ key, name, items: ["V1", "V2"], reversed: [], min: 1, max: 5, minAnswered: 0.8 });
+  const calm = axis("S1", "Calm");
+  expect(withAxis([], calm, true)).toEqual([calm]);
+  expect(withAxis([calm], axis("S1", "Trust"), true)).toEqual([calm, axis("S2", "Trust")]);
+  expect(withAxis([calm, axis("S2", "Trust")], axis("S1", "Calm home"), false)).toEqual([axis("S1", "Calm home"), axis("S2", "Trust")]);
 });

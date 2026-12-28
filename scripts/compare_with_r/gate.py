@@ -165,6 +165,13 @@ def number(text):
         return math.nan
 
 
+def share(files, long, part):
+    """The files of one machine out of several: "2/6" is the second of six. The long ones are dealt out first."""
+    number, count = map(int, part.split("/"))
+    if not 1 <= number <= count: raise ValueError(f"There is no part {part}")
+    return sorted(files, key=lambda file: file not in long)[number - 1::count]
+
+
 def digest(path, how="sha256"):
     return hashlib.new(how, Path(path).read_bytes()).hexdigest()
 

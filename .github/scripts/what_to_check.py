@@ -33,6 +33,8 @@ RULES = [
     (r"docs/|README\.md$|LICENSE$", set()),
     # Tools that a person runs by hand. No check runs them.
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
+    # Times and memory depend on the computer, so a person measures them by hand.
+    (r"scripts/measure/", set()),
     # A study beside the app, run by hand. Nothing of the app reads it.
     (r"scripts/ordered_study/", set()),
     # What only the installer and the window of the app use.
@@ -57,8 +59,8 @@ RULES = [
     (r"\.github/workflows/ci\.yml$", {"pages", "pages_windows", "rust", "windows"}),
     (r"\.github/workflows/numbers-and-pages\.yml$", {"numbers", "browser"}),
     (r"\.github/workflows/windows-installer\.yml$", {"installer"}),
-    # Starts itself when it changes.
-    (r"\.github/workflows/browser-nightly\.yml$", set()),
+    # Each starts itself when it changes.
+    (r"\.github/workflows/(browser|compare)-nightly\.yml$", set()),
 ]
 
 

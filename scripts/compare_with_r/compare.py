@@ -8,6 +8,7 @@ mvtnorm, GPArotation, mice, nortest. From conda-forge (r-...): plspm, poLCA, bai
   python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
   python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
   python scripts/compare_with_r/compare.py run WORK [FILE ...]     only makes the files and runs both sides
+  python scripts/compare_with_r/compare.py run WORK --part 2/6     the same for one share of the files; `check` then needs all shares in one folder
   python scripts/compare_with_r/compare.py check WORK [quick]      only compares what is there
   python scripts/compare_with_r/compare.py expect WORK             writes expected.json, columns.json and the lists in the matrix again,
                                                                    after a change on purpose
@@ -33,6 +34,8 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
 QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1"], "slow": ["miss"]}
+# The questionnaires whose samples of people are drawn as well. They take many times as long as the others.
+LONG = [str(s) for s in range(40) if s % 8 == 1 or s == 20]
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
 PORT = int(os.environ.get("COMPARE_PORT", "14900"))
 
@@ -245,7 +248,7 @@ def later_cases(s, d):
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if s % 8 == 1 or s == 20: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if str(s) in LONG: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 
@@ -473,7 +476,7 @@ if __name__ == "__main__":
     task, work, *rest = sys.argv[1:]
     work = Path(work).resolve()
     if task == "run":
-        run(work, rest or FILES)
+        run(work, gate.share(FILES, LONG, rest[1]) if rest[:1] == ["--part"] else rest or FILES)
     elif task == "quick":
         run(work, QUICK["files"], QUICK["slow"])
         sys.exit(not check(work, True))
