@@ -164,7 +164,7 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
       const [size, high, plain] = [found.size, found.high, found.plain].map(shown);
       const unsure =
         found.high === null
-          ? [" It has no dependable interval here, because the model has few degrees of freedom or few people stand behind it. So a poorer fit is not ruled out.", " ولا توجد له هنا فترة ثقة يُعتمد عليها، لأن درجات الحرية أو عدد الأشخاص قليل. لذلك لا يمكن استبعاد مطابقة أضعف."]
+          ? [" It has no dependable interval here, because the model has few degrees of freedom. So a poorer fit is not ruled out.", " ولا توجد له هنا فترة ثقة يُعتمد عليها، لأن درجات الحرية في هذا النموذج قليلة. لذلك لا يمكن استبعاد مطابقة أضعف."]
           : found.high > ORDERED_SRMR
             ? [` Its 90% interval goes up to ${high}, so a poorer fit is not ruled out.`, ` وتصل فترة ثقته 90% إلى ${high}، فلا يمكن استبعاد مطابقة أضعف.`]
             : ["", ""];

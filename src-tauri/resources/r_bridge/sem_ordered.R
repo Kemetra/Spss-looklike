@@ -254,7 +254,7 @@ ordered_test <- function(chi, df, UG) {
 # zero, and the interval would end at 17 or have no width at all. So below a half there is none.
 ordered_usrmr <- function(left, doubt, p) {
   size <- sum(left^2)
-  if (size == 0) return(c(0, 0, 0))
+  if (size == 0) return(c(0, NA_real_, NA_real_))
   pairs <- p * (p + 1) / 2
   moves <- sum(doubt^2) + 2 * sum(left * (doubt %*% left))
   bend <- 1 - moves / (4 * size^2)
