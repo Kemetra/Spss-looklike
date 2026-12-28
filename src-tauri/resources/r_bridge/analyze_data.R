@@ -276,6 +276,8 @@ compare_groups <- function(data) {
     put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss), ci_low = ci[[1L]], ci_high = ci[[2L]])
   }
   put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
+  if (isTRUE(attempt(uneven_by_group(y, as.integer(g))))) note("uneven_by_group", yv)
+  if (isTRUE(attempt(leans_in_small_group(y, as.integer(g))))) note("leaning_small_group", yv)
   # SPSS prints no interval for each of two groups. The app only draws these, so they come last.
   if (k == 2L) for (i in 1:2) {
     half <- qt(ENDS[[2L]], n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
@@ -415,6 +417,14 @@ correlation <- function(data) {
     put("correlation_descriptives", v, mean = mean(x), sd = sd(x), n = length(x))
   }
   r <- diag(length(vars))
+  tests <- length(vars) * (length(vars) - 1)
+  bent <- function(x, y) is_bent(bend_of(x, y, wary = TRUE), tests)
+  spread <- function(x, y, p) {
+    if (length(x) < 20L || length(unique(y)) < 3L) return(NULL)
+    if (isFALSE(matters_to_a_pair(larger_error(x, y), p, length(x)))) return(character())
+    uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
+  }
+  looked <- c(spread = FALSE, bends = FALSE)
   pairs <- list()
   for (i in seq_len(length(vars) - 1L)) {
     for (j in seq(i + 1L, length(vars))) {
@@ -431,8 +441,13 @@ correlation <- function(data) {
         x <- rank(signif(x, 12L))
         y <- rank(signif(y, 12L))
       }
-      if (is_bent(bend_of(x, y), length(vars) * (length(vars) - 1)) || is_bent(bend_of(y, x), length(vars) * (length(vars) - 1)))
-        note("bent_pair", paste(vars[[i]], vars[[j]], sep = "|"))
+      ref <- paste(vars[[i]], vars[[j]], sep = "|")
+      # Neither column is the result here, so each of them is taken for it once.
+      is_curve <- isTRUE(attempt(bent(x, y) || bent(y, x)))
+      wider <- attempt(list(spread(x, y, found$p), spread(y, x, found$p)))
+      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x))
+      if (is_curve) note("bent_pair", ref) else if (is.list(wider) && any(lengths(wider) > 0L)) note("uneven_pair", ref)
+      if (length(vars) > 2L && n < (1 - MANY_LEFT_OUT) * nrow(data)) note("pair_left_out", ref)
       r[i, j] <- r[j, i] <- found$r
       pairs[[length(pairs) + 1L]] <- list(ref = paste(vars[[i]], vars[[j]], sep = "|"), r = found$r, ci = found$ci, p = found$p, n = n)
     }
@@ -442,6 +457,8 @@ correlation <- function(data) {
       do.call(put, c(list("correlation_matrix", vars[[i]]), stats::setNames(as.list(r[i, ]), vars)))
     }
   }
+  looked_at(spread = looked[["spread"]], bends = looked[["bends"]])
+  if (length(vars) == 2L && pairs[[1L]]$n < nrow(data)) note("excluded_rows", nrow(data) - pairs[[1L]]$n)
   holm <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
   for (i in seq_along(pairs)) {
     q <- pairs[[i]]
@@ -449,6 +466,51 @@ correlation <- function(data) {
     if (length(pairs) > 1L) cells$p_holm <- holm[[i]]
     do.call(put, c(cells, n = q$n))
   }
+}
+
+# One spread for all groups is too small for the small ones when these are the widely spread ones. The usual error of
+# the averages is then smaller than Welch's, and Cohen's d, the usual tests and tests on ranks find too much. Around the
+# median the spreads are compared without being misled by answers that lean to one side.
+uneven_by_group <- function(y, g) {
+  n <- tabulate(g)
+  v <- as.numeric(tapply(y, g, var))
+  k <- length(n)
+  pooled <- sum((n - 1) * v) / (sum(n) - k) * sum(1 / n)
+  if (pooled == 0 || sqrt(sum(v / n) / pooled) < TOO_SMALL_ERRORS) return(FALSE)
+  away <- abs(y - ave(y, g, FUN = median))
+  p <- suppressWarnings(anova(lm(away ~ factor(g))))[["Pr(>F)"]][[1L]]
+  isTRUE(p < 0.05)
+}
+
+# How far the difference of two averages leans, from how far the answers lean in all groups together. With groups of the
+# same size it cancels out. A small group rarely holds one of the few high answers, so its average and its spread come out
+# too low, and Welch's test finds too much.
+LEANS <- 0.3
+leans_in_small_group <- function(y, g) {
+  s <- as.numeric(tapply(y, g, sd))
+  there <- s[g] > 0
+  if (!any(there)) return(FALSE)
+  z <- ((y - ave(y, g)) / s[g])[there]
+  n <- range(tabulate(g))
+  size <- (1 / n[[1L]]^2 - 1 / n[[2L]]^2) / sum(1 / n)^1.5
+  leans <- function(z) isTRUE(abs(mean((z - mean(z))^3)) / mean((z - mean(z))^2)^1.5 * size > LEANS)
+  # One person far out does not make the answers of everybody lean.
+  leans(z) && leans(z[-which.max(abs(z))])
+}
+
+# How many times as large the error of the slope of y on x is when the errors need not be alike (HC3).
+larger_error <- function(x, y) {
+  x <- x - mean(x)
+  s <- sum(x^2)
+  e <- y - mean(y) - x * sum(x * y) / s
+  free <- 1 - 1 / length(x) - x^2 / s
+  sqrt(sum((x * e / free)^2) * (length(x) - 2) / (s * sum(e^2)))
+}
+# A table of correlations holds many pairs, and answers near the end of a scale are always a little uneven. So a pair is
+# named only where that matters: with the larger error p is no longer below .05, or the error is half as large again.
+HALF_AS_LARGE_AGAIN <- 1.5
+matters_to_a_pair <- function(larger, p, n) {
+  larger >= HALF_AS_LARGE_AGAIN || (larger >= TOO_SMALL_ERRORS && p < 0.05 && 2 * pt(qt(p / 2, n - 2) / larger, n - 2) >= 0.05)
 }
 
 # The factor that a column of a model belongs to: a category has a column for each group after the first, and an
@@ -517,19 +579,23 @@ TOO_SMALL_ERRORS <- 1.15
 warn_about_spread <- function(X, y, say = function(v) note("uneven_spread", v)) {
   # Robust errors allow for it, and a result with two values has another word of caution.
   if (!is.null(opts$errors) || length(unique(y)) < 3L) return(NA)
-  all <- uneven_in(X, y)
-  if (is.null(all)) return(FALSE)
-  if (length(all$factors) == 0L) return(TRUE)
-  # One person far out is no uneven spread of everybody, so it also has to be there without them.
-  others <- if (all$far) uneven_in(X[-all$heaviest, , drop = FALSE], y[-all$heaviest]) else all
-  if (is.null(others)) return(FALSE)
-  for (v in intersect(all$factors, others$factors)) say(v)
-  TRUE
+  uneven <- uneven_for_all(X, y)
+  for (v in uneven) say(v)
+  !is.null(uneven)
+}
+
+# The factors with too small errors, NULL when it cannot be looked at. One person far out is no uneven spread of
+# everybody, so it also has to be there without them.
+uneven_for_all <- function(X, y, sure = SURE_OF_IT) {
+  all <- uneven_in(X, y, sure)
+  if (is.null(all) || length(all$factors) == 0L || !all$far) return(all$factors)
+  others <- uneven_in(X[-all$heaviest, , drop = FALSE], y[-all$heaviest], sure)
+  if (!is.null(others)) intersect(all$factors, others$factors)
 }
 
 # The factors whose errors are too small, who weighs most (Cook) and whether that person is far from the others. NULL when
 # it cannot be looked at.
-uneven_in <- function(X, y) {
+uneven_in <- function(X, y, sure = SURE_OF_IT) {
   n <- length(y)
   if (any(apply(X, 2L, is_constant))) return(NULL)
   out <- far_in(X)
@@ -548,7 +614,7 @@ uneven_in <- function(X, y) {
   found <- function(factors) list(factors = factors, heaviest = i, far = far)
   spread <- lm.fit(cbind(D, squares), e^2)
   chi2 <- n * (1 - sum(spread$residuals^2) / sum((e^2 - mean(e^2))^2))
-  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= SURE_OF_IT) return(found(character()))
+  if (pchisq(chi2, spread$rank - 1, lower.tail = FALSE) >= sure) return(found(character()))
   B <- chol2inv(qr.R(q))
   usual <- sqrt(diag(B) * sum(e^2) / (n - ncol(D)))
   own <- sqrt(rowSums((B %*% t(D * (e / free)))^2))
@@ -556,9 +622,12 @@ uneven_in <- function(X, y) {
   found(unique(factor_of(X)[larger >= TOO_SMALL_ERRORS]))
 }
 
-# Does the result bend with x, where a straight line is drawn? How much more a curve explains, and its p-value.
-bend_of <- function(x, y, Z = NULL) {
-  if (length(unique(x)) < 5L || length(unique(y)) < 3L || length(x) < 20L + NCOL(Z)) return(c(more = 0, p = 1))
+# Does the result bend with x, where a straight line is drawn? How much more a curve explains, and its p-value. Where the
+# errors are uneven the usual test finds curves that are not there, because whoever is far out decides the curve and is
+# guessed worst. `wary` asks for the larger of the usual p-value and that with HC3 errors.
+room_for_curve <- function(x, y, others = 0L) length(unique(x)) >= 5L && length(unique(y)) >= 3L && length(x) >= 20L + others
+bend_of <- function(x, y, Z = NULL, wary = FALSE) {
+  if (!room_for_curve(x, y, NCOL(Z))) return(c(more = 0, p = 1))
   x <- as.vector(scale(x))
   D <- qr(cbind(1, Z, x))
   line <- qr.resid(D, y)
@@ -567,7 +636,14 @@ bend_of <- function(x, y, Z = NULL) {
   bent <- sum(curve * line)^2 / sum(curve^2)
   df <- length(x) - D$rank - 1L
   left <- max(sum(line^2) - bent, 0)
-  c(more = bent / sum((y - mean(y))^2), p = pf(bent / (left / df), 1, df, lower.tail = FALSE))
+  p <- pf(bent / (left / df), 1, df, lower.tail = FALSE)
+  if (wary && p < SURE_OF_IT) {
+    rest <- line - curve * sum(curve * line) / sum(curve^2)
+    free <- pmax(1 - rowSums(qr.Q(D)[, seq_len(D$rank), drop = FALSE]^2) - curve^2 / sum(curve^2), 1e-8)
+    robust <- sum(curve * line) / sqrt(sum((curve * rest / free)^2))
+    p <- max(p, 2 * pt(-abs(robust), df))
+  }
+  c(more = bent / sum((y - mean(y))^2), p = p)
 }
 BENDS_ENOUGH <- 0.05
 is_bent <- function(bend, tests = 1L) bend[["p"]] < SURE_OF_IT / tests && bend[["more"]] >= BENDS_ENOUGH
@@ -589,14 +665,14 @@ warn_about_bends <- function(X, y, say = function(v) note("bent_relation", v), t
   X <- scale(X)
   quantity <- which(is_amount(X))
   if (is.null(tests)) tests <- length(quantity)
-  bent <- function(i, rows) is_bent(bend_of(X[rows, i], y[rows], X[rows, -i, drop = FALSE]), tests)
+  bent <- function(i, rows, wary) is_bent(bend_of(X[rows, i], y[rows], X[rows, -i, drop = FALSE], wary), tests)
   line <- qr(cbind(1, X))
   chance <- chance_beside(qr.resid(line, y), pmax(1 - rowSums(qr.Q(line)^2), 1e-8), n - line$rank)
   ran <- TRUE
-  for (i in quantity) if (bent(i, seq_len(n))) {
+  for (i in quantity) if (bent(i, seq_len(n), FALSE)) {
     end <- end_of_curve(X, i)
     alone <- far[[end]] || isTRUE(n * chance[[end]] < SURE_OF_IT)
-    if (alone && n == enough) ran <- FALSE else if (!alone || bent(i, -end)) say(colnames(X)[[i]])
+    if (alone && n == enough) ran <- FALSE else if (bent(i, if (alone) -end else seq_len(n), TRUE)) say(colnames(X)[[i]])
   }
   ran
 }
@@ -1082,6 +1158,7 @@ about_the_people <- function(data) {
 
 if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
 if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation")) for (part in c("estimates.R", "answers.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
 if (mode == "profiles") for (part in c("share.R", "profiles.R")) source(part, encoding = "UTF-8")

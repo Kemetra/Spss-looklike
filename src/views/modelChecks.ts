@@ -1,4 +1,5 @@
 import type { AnalysisKind, DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
+import { isOrdered } from "./orderedAnswers";
 
 /** What a model takes for granted, what the app looked for, and what it says when the data do not keep to it.
     The limits are in `warn_about_*` of analyze_data.R; how often they are right is counted by scripts/compare_with_r/cautions.R. */
@@ -6,7 +7,7 @@ import type { AnalysisKind, DataAnalysisResult, ResultLabel } from "../types/dat
 type Pair = readonly [en: string, ar: string];
 
 /** Notes that say that a model does not hold for these data. Nothing is repaired: the person decides. */
-export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction"];
+export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction", "end_of_scale", "uneven_by_group", "leaning_small_group", "uneven_pair", "changes_by_place"];
 
 const LOOKS = {
   spread: ["errors that are larger for some people than for others (Koenker's test, beside HC3 errors)", "أخطاء أكبر عند بعض الأشخاص من غيرهم (اختبار Koenker مع أخطاء HC3)"],
@@ -21,6 +22,8 @@ const OF_PERIODS: Record<Look, Pair> = {
   person: ["one period that decides a number alone", "فترة واحدة تحسم رقمًا وحدها"],
 };
 const ALL = Object.keys(LOOKS) as Look[];
+/** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
+const BEHIND_THE_ANSWERS: Pair = ["opinions behind the answers that do not have the shape of a bell", "آراء وراء الإجابات لا يأخذ توزيعها شكل الجرس"];
 
 /** What the app does not look for in each kind of analysis. Saying nothing would look as if the model had passed.
     A new kind has to be sorted here, or the types fail. */
@@ -56,7 +59,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   mixed_design: ["person"],
   fairness: ["person"],
   choices: ["person"],
-  // Comparisons and correlations of amounts: a curve between two columns is looked for, and Levene's test is there.
+  // Comparisons and correlations of amounts. A correlation looks for both and notes it; one from before looked for curves only.
   correlation: ["spread", "person"],
   compare_groups: ["person"],
   repeated: ["person"],
@@ -117,19 +120,21 @@ export function modelChecks(result: DataAnalysisResult): Pair[] {
   const en = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][0]).join("; ");
   const ar = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][1]).join("؛ ");
   const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
-  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result)];
+  const pairs = result.analysis === "correlation";
+  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
+  const lacks = [...not.map((l) => words[l].map((t) => t.replace(/ \(.*/, ""))), ...(isOrdered(result) ? [BEHIND_THE_ANSWERS] : [])];
   return [
     ...(looked.length > 0 ? [[
-      `Looked for in this model, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that the model suits the data.`,
-      `تم البحث في هذا النموذج عما قد يجعل نتيجته مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن النموذج يناسب البيانات.`,
+      `Looked for ${pairs ? "between these columns, where at least 20 people answered both" : "in this model"}, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that ${pairs ? "a correlation" : "the model"} suits the data.`,
+      `تم البحث ${pairs ? "بين هذه الأعمدة، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا،" : "في هذا النموذج"} عما قد يجعل ${pairs ? "النتيجة" : "نتيجته"} مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن ${pairs ? "الارتباط" : "النموذج"} يناسب البيانات.`,
     ] as const] : []),
     ...(could.length > 0 ? [[
       `Could not be looked for in these data: ${en(could)}. So the result says nothing about it.`,
       `تعذر البحث في هذه البيانات عن: ${ar(could)}. لذلك لا تقول النتيجة شيئًا عن ذلك.`,
     ] as const] : []),
-    ...(not.length > 0 ? [[
-      `This analysis has no check for: ${not.map((l) => words[l][0].replace(/ \(.*/, "")).join("; ")}. Look at drawings of your data before you rely on the result.`,
-      `لا يوجد في هذا التحليل فحص لما يلي: ${not.map((l) => words[l][1].replace(/ \(.*/, "")).join("؛ ")}. انظر إلى رسوم بياناتك قبل الاعتماد على النتيجة.`,
+    ...(lacks.length > 0 ? [[
+      `This analysis has no check for: ${lacks.map((l) => l[0]).join("; ")}. Look at drawings of your data before you rely on the result.`,
+      `لا يوجد في هذا التحليل فحص لما يلي: ${lacks.map((l) => l[1]).join("؛ ")}. انظر إلى رسوم بياناتك قبل الاعتماد على النتيجة.`,
     ] as const] : []),
   ];
 }
@@ -150,7 +155,7 @@ export function doubtAbout({ key, names }: ResultLabel, arrow: string | null): s
 }
 
 /** What each doubt means for the result, and what can be done. */
-export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<string, (x: string) => Pair> {
+export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResult): Record<string, (x: string) => Pair> {
   const several = (code: string) => notes.filter((n) => n.code === code).length > 1;
   const who: Pair =
     analysis === "regression" || analysis === "ask"
@@ -162,6 +167,9 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
     "If it is a mistake, correct it. If it is a real answer, keep it, and report the result with and without this person. Do not leave anyone out because the result looks better that way.",
     "إذا كانت إجابته خطأ فصححها. وإذا كانت حقيقية فأبقِها، واذكر النتيجة به ومن دونه. ولا تستبعد أحدًا لأن النتيجة تبدو أفضل من دونه.",
   ];
+  const byRanks = tables.some((t) => t.id === "group_ranks");
+  // It is not calculated where everybody in a group gave the same answer.
+  const welch = tables.some((t) => t.id === "welch_anova" || (t.id === "t_test" && t.rows.some((r) => r.label.key === "welch")));
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
   return {
     one_person_group: (x) => several("one_person_group") ? [
@@ -215,7 +223,42 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
       `This arrow is bent and not a straight line: ${x}. One number does not describe it, nor an indirect relationship that goes through it. The analysis “Turning point” can show where it changes.`,
       `هذا السهم منحنٍ وليس خطًا مستقيمًا: ${x}. رقم واحد لا يصفه، ولا يصف علاقة غير مباشرة تمر به. ويمكن لتحليل «نقطة التحول» أن يوضح أين يتغير.`,
     ],
-    curve_or_interaction: (x) => [
+    end_of_scale: (x) => several("end_of_scale") ? [
+      `These interactions may come only from the end of the scale: ${x}. Many people have the highest or the lowest value of the result. Nobody can go beyond it, so a factor seems to matter less for whoever is near it. When only the order of the results counts, each of these interactions is no longer significant. Do not take them as evidence that one changes the effect of the other.`,
+      `قد يكون سبب هذه التفاعلات طرف المقياس وحده: ${x}. فكثير من الأشخاص عند أعلى قيمة للنتيجة أو أدناها. ولا يمكن لأحد أن يتجاوزها، فيبدو أثر العامل أضعف عند من هو قريب منها. وعندما يُحسب ترتيب النتائج فقط لا يعود أي من هذه التفاعلات دالًا. فلا تعتبرها دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ] : [
+      `This interaction may come only from the end of the scale: ${x}. Many people have the highest or the lowest value of the result. Nobody can go beyond it, so a factor seems to matter less for whoever is near it. When only the order of the results counts, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
+      `قد يكون سبب هذا التفاعل طرف المقياس وحده: ${x}. فكثير من الأشخاص عند أعلى قيمة للنتيجة أو أدناها. ولا يمكن لأحد أن يتجاوزها، فيبدو أثر العامل أضعف عند من هو قريب منها. وعندما يُحسب ترتيب النتائج فقط لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ],
+    uneven_by_group: (x) => byRanks ? [
+      `The groups differ in size, and the answers of a smaller group are spread more widely: ${x}. The test of ranks can then find a difference too often, also where the middle is the same. Compare the averages as well: Welch's test allows for such a spread.`,
+      `أحجام المجموعات مختلفة، وإجابات مجموعة أصغر أوسع انتشارًا: ${x}. وعندها قد يُظهر اختبار الرتب فرقًا أكثر من اللازم، حتى لو كان الوسط واحدًا. قارن المتوسطات أيضًا، فاختبار ولش يراعي هذا الانتشار.`,
+    ] : [
+      `The groups differ in size, and the answers of a smaller group are spread more widely: ${x}. ${welch ? "Welch's test allows for that, and the usual one does not: it finds a difference too often." : "The usual test does not allow for that: it finds a difference too often."} The size of the difference is measured with one spread for everyone, so its interval is too narrow here.`,
+      `أحجام المجموعات مختلفة، وإجابات مجموعة أصغر أوسع انتشارًا: ${x}. ${welch ? "واختبار ولش يراعي ذلك، أما الاختبار المعتاد فلا يراعيه ويُظهر فرقًا أكثر من اللازم." : "والاختبار المعتاد لا يراعي ذلك ويُظهر فرقًا أكثر من اللازم."} وحجم الفرق محسوب بانتشار واحد للجميع، ففترة الثقة له أضيق من اللازم هنا.`,
+    ],
+    leaning_small_group: (x) => [
+      `The answers lean far to one side, and one group is much smaller than another: ${x}. So few people rarely include one of the far answers. Without them their average lies too far to the other side and their spread is too small. Then ${welch ? "even Welch's test" : "the test"} finds a difference too often, and its interval is too narrow. Compare the groups by ranks as well, and say so if the two answers differ.`,
+      `الإجابات تميل كثيرًا إلى جهة واحدة، وإحدى المجموعات أصغر بكثير من غيرها: ${x}. وهذا العدد القليل نادرًا ما يضم إجابة من الإجابات البعيدة. ومن دونها يميل متوسطه إلى الجهة الأخرى ويصغر انتشاره عن حقيقته. وعندها يُظهر ${welch ? "حتى اختبار ولش" : "الاختبار"} فرقًا أكثر من اللازم، وتكون فترة الثقة أضيق من اللازم. قارن المجموعات بالرتب أيضًا، واذكر ذلك إذا اختلفت الإجابتان.`,
+    ],
+    uneven_pair: (x) => analysis === "correlation" && method !== "pearson" ? [
+      `One of the two columns is spread more widely where the other one is far from its middle: ${x}. By ranks this does less harm, but the test can still find a relationship too often. Take a p-value just below .05 with care.`,
+      `أحد العمودين أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه: ${x}. وضرر ذلك أقل عند الحساب بالرتب، لكن الاختبار قد يظل يُظهر ارتباطًا أكثر من اللازم. فلا تطمئن إلى قيمة احتمالية أقل من 0.05 بقليل.`,
+    ] : [
+      `One of the two columns is spread more widely where the other one is far from its middle: ${x}. The interval is then too narrow, and the usual test can find a relationship that is not there. A regression of one on the other with “robust standard errors (HC3)” allows for that.`,
+      `أحد العمودين أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه: ${x}. وعندها تكون فترة الثقة أضيق من اللازم، وقد يُظهر الاختبار المعتاد ارتباطًا غير موجود. ويراعي ذلك انحدار أحدهما على الآخر مع «أخطاء معيارية متينة (HC3)».`,
+    ],
+    changes_by_place: (x) => several("changes_by_place") ? [
+      `These factors do not matter alike in every place: ${x}. The model gives all places the same lines, so the errors of these numbers are too small, and they are called clear too often. Each number is only an average of these places. Look at the relationships in each place, and write how much they differ.`,
+      `أثر هذه العوامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن الخطوط نفسها، لذلك فالأخطاء المعيارية لأرقامها أصغر من اللازم، وتظهر دالة أكثر من اللازم. وكل رقم منها متوسط هذه الأماكن فقط. انظر إلى العلاقات في كل مكان على حدة، واكتب كم تختلف.`,
+    ] : [
+      `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. Look at the relationship in each place, and write how much it differs.`,
+      `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
+    ],
+    curve_or_interaction: (x) => several("curve_or_interaction") ? [
+      `These interactions may be only curves: ${x}. In each, the two go together, and when each may bend, the interaction is no longer significant. Do not take them as evidence that one changes the effect of the other.`,
+      `قد تكون هذه التفاعلات مجرد علاقات منحنية: ${x}. ففي كل منها يرتبط الاثنان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبرها دليلًا على أن أحدهما يغيّر أثر الآخر.`,
+    ] : [
       `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
       `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
     ],

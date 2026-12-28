@@ -307,6 +307,45 @@ nested <- function(data) {
     do.call(put, now)
   }
   if (fit$spread[[1L]] == 0) note("places_alike")
+  if (length(xs) > 0L) attempt(for (v in changes_by_place(y, coded$X[, !fixed, drop = FALSE], id)) note("changes_by_place", v))
+}
+
+# The model gives every place the same line. Where a factor matters more in some places than in others, its error counts
+# people as if they had one line, and comes out too small. Two things together say so: lines of their own fit clearly
+# better, and errors that take each place as one piece are clearly larger. Gives the factors. Places differ in their
+# level anyway, so everything is taken from the average of the place.
+changes_by_place <- function(y, X, id) {
+  size <- tabulate(id)
+  inside <- function(x) x - (rowsum(x, id) / size)[id, , drop = FALSE]
+  X <- inside(X)
+  y <- inside(cbind(y))
+  line <- qr(X)
+  left <- qr.resid(line, y)
+  factors <- unique(sub("=.*", "", colnames(X)))
+  Filter(function(v) {
+    own <- which(sub("=.*", "", colnames(X)) == v)
+    if (length(own) > 1L) return(FALSE)
+    x <- X[, own]
+    others <- X[, -own, drop = FALSE]
+    varies <- as.vector(rowsum(x^2, id))
+    lines <- sum(varies > 1e-10 * max(varies))
+    df <- length(y) - length(size) - lines - ncol(others)
+    if (lines < 3L || df < 10L) return(FALSE)
+    # What a line for each place leaves over, of the result and of the other factors.
+    beyond <- function(m) m - x * (rowsum(m * x, id) / ifelse(varies > 1e-10 * max(varies), varies, Inf))[id, , drop = FALSE]
+    rest <- qr(beyond(others))
+    own_lines_fit <- function(left) {
+      left <- qr.resid(line, inside(cbind(left)))
+      over <- sum(qr.resid(rest, beyond(left))^2)
+      p <- pf(max(sum(left^2) - over, 0) / (lines - 1) / (over / df), lines - 1, df, lower.tail = FALSE)
+      isTRUE(p < SURE_OF_IT / length(factors))
+    }
+    # A few people far from the line can look like a place of its own, but not by ranks.
+    if (!own_lines_fit(left) || !own_lines_fit(rank(left))) return(FALSE)
+    x <- qr.resid(qr(others), x)
+    whole <- sqrt(sum(rowsum(x * left, id)^2) * lines / (lines - 1))
+    whole >= TOO_SMALL_ERRORS * sqrt(sum(x^2) * sum(left^2) / (df + lines - 1))
+  }, factors)
 }
 
 # The slope of each person and how sure it is, with the uncertainty of the coefficients included.
