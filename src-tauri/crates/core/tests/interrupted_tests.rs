@@ -142,7 +142,8 @@ fn a_damaged_store_is_set_aside_and_the_app_opens() {
         assert_eq!(app.load_outputs_draft().unwrap(), None);
         // Nothing is deleted: somebody may still get the work out of it.
         let aside = app.damaged_store().expect(name);
-        assert_eq!(fs::read(aside).unwrap(), bytes);
+        assert!(!aside.partly, "{name}");
+        assert_eq!(fs::read(aside.place).unwrap(), bytes);
         app.save_outputs_draft(&serde_json::json!({"items": ["y"]}))
             .unwrap();
         drop(app);
@@ -150,4 +151,65 @@ fn a_damaged_store_is_set_aside_and_the_app_opens() {
         assert_eq!(app.damaged_store(), None);
         assert_eq!(app.load_outputs_draft().unwrap().unwrap()["items"][0], "y");
     }
+}
+
+/// One damaged page of the store, whichever it is. Work that cannot be read is named and kept, and the rest goes on.
+#[test]
+fn a_store_with_one_damaged_page_opens_and_says_what_it_lost() {
+    const PAGE: usize = 4096;
+    const KEPT: &str = "tests/data/saved/2026-12-28-before-joined-tables.sqlite";
+    type Loads =
+        fn(&AppService) -> thesis_studio_core::error::CoreResult<Option<serde_json::Value>>;
+    let parts: [Loads; 3] = [
+        AppService::load_outputs_draft,
+        AppService::load_analysis_session,
+        AppService::load_analysis_history,
+    ];
+    let whole = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(KEPT)).unwrap();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let all = |app: &AppService| parts.map(|load| load(app).unwrap());
+    fs::write(&path, &whole).unwrap();
+    let before = all(&AppService::open(&path, None).unwrap());
+    assert!(before.iter().all(Option::is_some));
+
+    let (mut without, mut lost) = ([0; 3], 0);
+    for page in 0..whole.len() / PAGE {
+        for file in fs::read_dir(dir.path()).unwrap() {
+            fs::remove_file(file.unwrap().path()).unwrap();
+        }
+        let mut bytes = whole.clone();
+        bytes[page * PAGE..][..PAGE].fill(0);
+        fs::write(&path, &bytes).unwrap();
+        let app = AppService::open(&path, None).unwrap_or_else(|e| panic!("page {page}: {e}"));
+        let now = all(&app);
+        for (i, (now, before)) in now.iter().zip(&before).enumerate() {
+            assert!(now.is_none() || now == before, "page {page}");
+            without[i] += usize::from(now.is_none());
+        }
+        let Some(damaged) = app.damaged_store() else {
+            assert_eq!(now, before, "page {page}: lost without a word");
+            continue;
+        };
+        lost += 1;
+        assert!(
+            fs::read(&damaged.place).unwrap() == bytes,
+            "page {page}: the damaged store was changed"
+        );
+        assert_eq!(
+            damaged.partly,
+            now.iter().any(Option::is_some),
+            "page {page}"
+        );
+        // The app keeps work again, and says it only once.
+        app.save_outputs_draft(&serde_json::json!({ "items": [] }))
+            .unwrap();
+        drop(app);
+        let app = AppService::open(&path, None).unwrap();
+        assert_eq!(app.damaged_store(), None, "page {page}");
+        assert!(damaged.place.exists());
+    }
+    println!("{lost} pages, without {without:?}");
+    // Each part is lost with its own pages only, and not with those of the others.
+    assert!(without.iter().all(|n| (1..whole.len() / PAGE).contains(n)));
 }

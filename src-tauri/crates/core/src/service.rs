@@ -7,7 +7,7 @@ use crate::data_check::DataCheck;
 use crate::dataset::{
     extension, load_built_in_csv, load_table_file, look_at_table_file, Dataset, DatasetSummary,
 };
-use crate::db::SqliteStore;
+use crate::db::{Damaged, SqliteStore};
 use crate::error::{CoreError, CoreResult};
 use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
 use crate::explainer::generate_advisory_explanation;
@@ -165,7 +165,8 @@ impl AppService {
         let store = SqliteStore::open(db_path)?;
         // If the chosen R is gone, for example after an update of R, the app looks for another itself.
         let place = store
-            .load_state(R_PLACE)?
+            .load_state(R_PLACE)
+            .unwrap_or_default()
             .and_then(|v| v.as_str().map(PathBuf::from))
             .filter(|p| rscript_at(p).is_some());
         let svc = Self {
@@ -194,8 +195,8 @@ impl AppService {
         Ok(svc)
     }
 
-    /// Where the store of the app was put when it was damaged beyond opening. The app started without it.
-    pub fn damaged_store(&self) -> Option<PathBuf> {
+    /// The store of the app that could not be read whole. The app started without it, or with what is left of it.
+    pub fn damaged_store(&self) -> Option<Damaged> {
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         db.damaged.clone()
     }
