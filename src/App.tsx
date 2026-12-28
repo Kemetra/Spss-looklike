@@ -495,14 +495,20 @@ const WorkspaceApp: React.FC = () => {
   };
   /** Asks where the data of the open thesis are now. Whoever closes the window stays where they were, with the notice. */
   const findData = async () => {
-    const canAsk = api.isTauri() && dataAnalysis.offer?.source.type === "file";
-    const path = canAsk ? await pickDataFileDialog(dataAnalysisText[locale].openFile) : null;
+    const { offer, farPlace } = dataAnalysis;
+    // A place on another computer was never looked at. The page says why, and offers to open it.
+    const canAsk = api.isTauri() && offer?.source.type === "file" && !farPlace;
+    const path = canAsk ? await pickDataFileDialog(thesesText[locale].findNamed(offer.fileName)) : null;
     if (canAsk && !path) return;
+    // Something else was opened while the window stood there.
+    if (waiting.current.offer !== offer) return;
     theses.setNotice(null);
     // The page says whether it is the right file.
     openMenu("analyse");
-    if (path) await dataAnalysis.restore(path);
+    if (path) await waiting.current.restore(path);
   };
+  const waiting = useRef(dataAnalysis);
+  waiting.current = dataAnalysis;
   const saveForSpss = useDataForSpss(dataAnalysis, theses);
   /** The result whose R code is open, from its menu on the page or in the list at the side. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -588,6 +594,8 @@ const WorkspaceApp: React.FC = () => {
         <ThesisNotices
           theses={theses}
           error={outputs.error}
+          missingFile={dataAnalysis.data ? null : (dataAnalysis.offer?.fileName ?? null)}
+          busy={dataAnalysis.busy !== null}
           onFindData={() => void findData()}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
