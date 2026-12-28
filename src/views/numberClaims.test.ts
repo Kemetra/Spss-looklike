@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { reasonOf } from "../i18n/thesisWording";
+import { savedOf, type Locale } from "./testData/sentences";
+import { checkWording } from "./thesisWording";
+
+const localeOf = (text: string): Locale => (/[\u0600-\u06ff]/.test(text) ? "ar" : "en");
+function read(ids: string, text: string) {
+  const locale = localeOf(text);
+  const lines = [locale === "ar" ? "نتائج الدراسة" : "Results", text].map((t, i) => ({ text: t, level: i === 0 ? 1 : null, bold: false, table: false }));
+  return checkWording(lines, null, savedOf(ids, locale), new Set(), locale).remarks.filter((r) => r.about.kind === "number");
+}
+
+describe("what a sentence says of a right number", () => {
+  it.each([
+    ["not", "correlation", "لا توجد علاقة ذات دلالة إحصائية بين الثقة والالتزام، حيث بلغ معامل الارتباط (0.505)."],
+    ["not", "correlation", "Trust was not significantly related to commitment, r(118) = .505."],
+    ["not", "regression", "لا يوجد أثر دال إحصائيا للثقة في الالتزام (ب = 0.476)."],
+    ["not", "anova", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى للسنة الدراسية، ف = 6.96، القيمة الاحتمالية = 0.002."],
+    ["significant", "regression", "يؤثر عبء العمل في الالتزام تأثيرا دالا إحصائيا (ب = 0.137، الدلالة = 0.126)."],
+    ["significant", "regression", "Workload was a significant predictor of commitment (B = 0.137)."],
+    ["significant", "welch", "توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21) ومستوى الدلالة (0.831)."],
+    ["negative", "correlation", "توجد علاقة سالبة (عكسية) بين الثقة والالتزام، حيث بلغ معامل الارتباط (0.505)."],
+    ["negative", "regression", "Trust had a significant negative effect on commitment (B = 0.476, p < .001)."],
+    ["negative", "correlation", "Trust was negatively correlated with commitment, r(118) = .505."],
+    ["higher", "welch", "كان متوسط الالتزام لدى الإناث (3.44) أعلى من الذكور (3.48)."],
+    ["higher", "welch", "Women (M = 3.44, SD = 0.84) scored higher in commitment than men (M = 3.48, SD = 0.87)."],
+  ])("goes against it (%s), %s: %s", (claim, ids, text) => {
+    const [remark, ...more] = read(ids, text);
+    expect(more).toEqual([]);
+    expect(remark).toMatchObject({ state: "differs", about: { claim } });
+    expect(reasonOf(remark.state, remark.about, false, localeOf(text))).toMatch(localeOf(text) === "ar" ? /الرقم صحيح.*ونتائجك تعطي/ : /number is right.*Your results give/);
+  });
+
+  it.each([
+    ["welch", "Women and men did not differ in commitment, t(84) = -0.21.", "t(84) = -0.21"],
+    ["anova", "Commitment differed by study year, F(2, 90) = 6.96.", "F(2, 90) = 6.96"],
+    ["regression", "The model explained 27.1% of the variance in commitment, F(3, 216) = 14.36.", "F(3, 216) = 14.36"],
+    ["regression", "Trust predicted commitment (B = 0.476, 95% CI [0.05, 0.20]).", "95% CI [0.05, 0.20]"],
+    ["regression", "أثرت الثقة في الالتزام (ب = 0.476، فترة الثقة 95% [0.05، 0.20]).", "95% CI [0.05, 0.20]"],
+  ])("finds other degrees of freedom and another interval, %s: %s", (ids, text, said) => {
+    expect(read(ids, text)).toMatchObject([{ state: "differs", about: { said } }]);
+  });
+
+  it.each([
+    ["welch", "Women (M = 3.44, SD = 0.84) scored lower in commitment than men (M = 3.48, SD = 0.87)."],
+    ["welch", "كان متوسط الالتزام لدى الذكور (3.48) أعلى من الإناث (3.44)."],
+    ["welch", "Male participants (M = 3.48) did not score significantly higher in commitment than female participants (M = 3.44)."],
+    ["welch", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21) ومستوى الدلالة (0.831)، وهي أكبر من 0.05."],
+    ["correlation", "نرفض الفرضية الصفرية التي تنص على عدم وجود علاقة ذات دلالة إحصائية بين الثقة والالتزام (ر = 0.505)."],
+    ["correlation", "The null hypothesis of no significant relationship between trust and commitment was rejected (r = .505)."],
+    ["correlation", "توجد علاقة طردية ذات دلالة إحصائية بين الثقة والالتزام (ر = 0.505)."],
+    ["correlation", "The relationship between trust and commitment was not only positive, it was significant (r = .505)."],
+    ["correlation", "There is no doubt that trust and commitment are significantly related (r = .505)."],
+    ["correlation", "The higher the trust, the higher the commitment (r = .505)."],
+    ["correlation", "Trust and commitment were related, r(120) = .505."],
+    ["regression", "لم يكن أثر عبء العمل في الالتزام دالا إحصائيا (ب = 0.137، الدلالة = 0.126)."],
+    ["regression", "The effect of trust on commitment was not negative (B = 0.476)."],
+    ["regression", "Trust was the only predictor of commitment, B = .476, whereas the others were not significant."],
+  ])("blames no right sentence, %s: %s", (ids, text) => {
+    expect(read(ids, text)).toEqual([]);
+  });
+});

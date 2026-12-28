@@ -1,6 +1,7 @@
 import type { About, RemarkState } from "../views/thesisWording";
 import type { PartKind } from "../views/thesisSentences";
 import type { Doubt, Verdict } from "../views/thesisVerdicts";
+import type { Claim } from "../views/numberClaims";
 import type { Link } from "../views/wideClaims";
 import { nameOfTest } from "../views/findings";
 import { documentText } from "./chapter";
@@ -60,6 +61,8 @@ const en = {
   everyone: (n: number | null) => `Your results come from ${n === null ? "a sample" : `${n} people`}. They speak for others only when chance drew the sample from all those the sentence names.`,
   everyoneTodo: "Write whom your sample stands for.",
   number: (said: string, now: string) => `The text gives ${said}. The same test in your results gives: ${now}.`,
+  claim: (c: Claim) => ({ significant: "this is significant", not: "this is not significant", positive: "this goes in the positive direction", negative: "this goes in the negative direction", higher: "the first average is higher", lower: "the first average is lower" })[c],
+  claimed: (said: string, claim: string, now: string) => `The number is right (${said}), but the text says that ${claim}. Your results give: ${now}.`,
   numberOld: (said: string, now: string) => `${said} came from before a change. The result is now: ${now}.`,
   numberAgain: (said: string) => `${said} was calculated before the data, your decisions about them or the rules of the calculation changed. Run its analysis again.`,
   numberElsewhere: (said: string, owner: string, names: string) => `Your results have ${said} for ${owner}, and not for ${names}.`,
@@ -123,6 +126,8 @@ const ar: typeof en = {
   everyone: (n) => `نتائجك مأخوذة من عينة${n === null ? "" : ` عددها ${n}`}. ولا تنطبق على غيرهم إلا إذا اختيرت العينة عشوائيًا من كل من تذكرهم الجملة.`,
   everyoneTodo: "اكتب من الذين تمثلهم عينتك.",
   number: (said, now) => `يذكر النص ${said}. والاختبار نفسه في نتائجك يعطي: ${now}.`,
+  claim: (c) => ({ significant: "النتيجة دالة إحصائيا", not: "النتيجة غير دالة إحصائيا", positive: "الاتجاه موجب", negative: "الاتجاه سالب", higher: "المتوسط الأول أعلى", lower: "المتوسط الأول أقل" })[c],
+  claimed: (said, claim, now) => `الرقم صحيح (${said})، لكن النص يقول إن ${claim}. ونتائجك تعطي: ${now}.`,
   numberOld: (said, now) => `${said} محسوب قبل تغيير لاحق. والنتيجة الآن: ${now}.`,
   numberAgain: (said) => `${said} محسوب قبل أن تتغيّر البيانات أو قراراتك فيها أو قواعد الحساب. شغّل تحليله من جديد.`,
   numberElsewhere: (said, owner, names) => `${said} في نتائجك خاص بـ${owner}، وليس بـ${names}.`,
@@ -161,6 +166,7 @@ export function reasonOf(state: RemarkState, about: About, feminine: boolean, lo
   if (about.kind === "everyone") return `${t.everyone(about.people)} ${t.everyoneTodo}`;
   if (about.kind === "number") {
     const said = ltr(about.said);
+    if (about.claim && about.now) return t.claimed(said, t.claim(about.claim), ltr(about.now));
     if (state === "old") return about.now ? t.numberOld(said, ltr(about.now)) : t.numberAgain(said);
     const now = about.now && ltr(about.now);
     const here = now && about.here ? ` ${t.numberHere(quotedNames(about.here, locale), now)}` : "";

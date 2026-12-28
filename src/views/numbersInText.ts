@@ -1,5 +1,7 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { formatNumber } from "./analysisReport";
 import { cutAround } from "./planText";
+import { directionIn, intervalIn, intervalsOf, isInterval, orderIn, significanceIn, type Claim } from "./numberClaims";
 import { equationsIn, isLevel, isNumber, QUOTED, sameDf, type Equation, type Statistic } from "./equations";
 import { cellsOf, levelsOf, placesOf, type Place } from "./numberPlaces";
 import { findingsOf } from "./findings";
@@ -32,6 +34,8 @@ export interface NumberRemark {
     names?: string[];
     /** The columns that `now` belongs to, which may be more: the average of one group. */
     here?: string[];
+    /** The number itself is right, and the sentence says this of it. */
+    claim?: Claim;
   };
   itemId: string | null;
 }
@@ -932,6 +936,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   );
   const out: { remarks: NumberRemark[]; fits: number } = { remarks: [], fits: 0 };
   const unsure: NumberRemark[] = [];
+  const right: Right[] = [];
+  const remarkOf = (from: number, text: string, now: Owned, claim?: Claim): NumberRemark => ({ said, text: cutAround(said.text, from, LONGEST), state: "differs", about: { kind: "number", said: text, now: now.shown, ...(claim && { claim }) }, itemId: now.item.id });
   const kindsIn = (text: string) => KINDS.filter(([, form]) => form.test(text)).map(([kind]) => kind);
   const nearAssumption = ASSUMPTION.test(said.read);
   let assumption = false;
@@ -1003,7 +1009,12 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       return [doubtOf(e, { near, before, inSentence, fitting, isMine })];
     });
     if (doubts.length === 0) {
-      out.fits++;
+      const wrong = otherDf(block, fits, now);
+      if (wrong) out.remarks.push(remarkOf(wrong.e.from, wrong.e.text, wrong.now));
+      else {
+        out.fits++;
+        right.push({ block, places: [...new Set(block.flatMap((e) => fits.get(e)!))], fits, now });
+      }
       continue;
     }
     const worst = doubts.find((d) => d.state === "differs") ?? doubts.find((d) => d.state === "old") ?? doubts[0];
@@ -1025,10 +1036,50 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     };
     (worst.state === "unknown" ? unsure : out.remarks).push(remark);
   }
+  // The numbers are right; the words around them may still say the opposite.
+  if (out.remarks.length === 0 && unsure.length === 0 && !isOpen && !nearAssumption && right.length === groups.length) {
+    const against = saidAgainst();
+    if (against) {
+      out.remarks.push(against);
+      out.fits--;
+    }
+  }
   // What could not be checked in one sentence is one entry.
   if (unsure.length === 1) out.remarks.push({ ...unsure[0], itemId: null });
   else if (unsure.length > 1) out.remarks.push({ ...unsure[0], about: { kind: "number", said: unsure.map((u) => u.about.said).join(", "), now: null, ...(unsure.some((u) => u.about.owner) && { owner: [] }) }, itemId: null });
   return out;
+
+  function saidAgainst(): NumberRemark | null {
+    // "Negative affect" is a name.
+    const bare = words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "_".repeat(q.length)));
+    /** With another name in the sentence, its words may be said of that one. */
+    const isAbout = (p: Owned) => isWithin(own, new Set([...p.ways.flat(), ...p.outcome]));
+    const tested = right.map((r) => ({ ...r, tests: r.now.filter((q) => q.statistic === "p" && r.places.some((p) => rowKey(p) === rowKey(q))) })).filter(({ tests }) => tests.length > 0);
+    const [one] = tested;
+    if (tested.length === 1 && one.places.every(isAbout)) {
+      const from = one.block[0].from;
+      const text = one.block.map((e) => e.text).join(", ");
+      const claimed = significanceIn(bare);
+      if (claimed && one.tests.every((p) => p.value < LEVEL !== (claimed === "significant"))) return remarkOf(from, text, one.tests[0], claimed);
+      const way = directionIn(bare);
+      const signed = one.places.filter((p) => SIGNED.has(p.statistic));
+      if (way && signed.length > 0 && signed.every((p) => (way === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], way);
+      const interval = intervalIn(said.read);
+      const measured = one.places.filter((p) => ["b", "r", "t"].includes(p.statistic));
+      const saved = measured.flatMap((p) => intervalsOf(p).map((ends) => ({ p, ends })));
+      if (interval && saved.length > 0 && !saved.some(({ p, ends }) => isInterval(interval, ends, p.statistic === "t"))) {
+        const [{ p, ends }] = saved;
+        return remarkOf(from, interval.text, { ...p, shown: `${p.shown}, 95% CI [${ends.map((x) => formatNumber("b", x)).join(", ")}]` });
+      }
+    }
+    const mean = right.flatMap(({ block, fits }) => block.filter((e) => e.statistic === "mean").map((e) => ({ e, place: fits.get(e)![0] })))[0];
+    const compared = mean?.place && orderIn(bare, mean.e);
+    if (compared && (compared.order === "higher" ? mean.e.value < compared.than.value : mean.e.value > compared.than.value)) {
+      const other = context.now.find((p) => p.item === mean.place.item && p.statistic === "mean" && isNumber(compared.than, p.value));
+      if (other) return remarkOf(mean.e.from, `${mean.e.text}, ${compared.than.text}`, { ...mean.place, shown: `${mean.place.shown}, ${other.shown}` }, compared.order);
+    }
+    return null;
+  }
 
   /** Why a number does not fit. */
   function doubtOf(e: Equation, { near, before, inSentence, fitting, isMine }: { near: Near; before: string; inSentence: Level[]; fitting: (e: Equation, places: Owned[]) => Owned[]; isMine: (p: Owned) => boolean }): Doubted {
@@ -1071,6 +1122,26 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     if (sure && !isSomeOne && owner && e.statistic !== "p" && isSaid && !owners.some(isHere) && !owners.some((p) => p.ways.some((w) => w.some((n) => near.behind.has(n)))) && !(near.passing && (last || above.size > 0))) return { e, state: "differs", now: one, owner, names: [...near.names] };
     return { e, state: "unknown", owner, found: cells.some((c) => c.statistic === e.statistic && isNumber(e, c.value)), ...(!owner && one && !nearAssumption && { now: one, names: [...near.names] }) };
   }
+}
+
+const LEVEL = 0.05;
+const rowKey = (p: Place) => `${p.item.id}|${p.row}`;
+/** A part of a sentence whose numbers all fit, with the places that have them. */
+interface Right {
+  block: Equation[];
+  places: Owned[];
+  fits: ReadonlyMap<Equation, Owned[]>;
+  now: Owned[];
+}
+/** "F(2, 90) = 6.96", where the results have 6.96 with other degrees of freedom. Some write the number of people behind an r. */
+function otherDf(block: Equation[], fits: ReadonlyMap<Equation, Owned[]>, now: Owned[]): { e: Equation; now: Owned } | null {
+  for (const e of block) {
+    if (e.df.length === 0) continue;
+    const known = fits.get(e)!.filter((p) => p.df.length > 0);
+    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051));
+    if (known.length > 0 && !known.some(isSame) && !now.some((p) => p.statistic === e.statistic && isNumber(e, p.value) && isSame(p))) return { e, now: known[0] };
+  }
+  return null;
 }
 
 interface Doubted {
