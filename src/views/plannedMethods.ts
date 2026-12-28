@@ -73,14 +73,14 @@ const METHODS = {
   simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:and multiple )?(?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
   multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
   missing: { words: /تحيز (?:عدم|لا) (?:ال)?استجابه|(?:المستجيبين|المستجيبون|المجيبين|المجيبون) (?:ال)?(?:مبكر|متاخر|اوائل)|\bnon ?response bias\b|\battrition (?:analys[ei]s|bias)\b|\b(?:early|late) (?:and|versus|vs|with) (?:early|late) respond\w*/, is: ["who_left", "who_late", "who_asked", "who_population"] },
-  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, needs: /انحدار|طريقه|اسلوب|تدريجي|متدرج|regress|\bmethod\b|\bselect\w*\b|\bentry\b|\belimination\b|\bprocedure\b|\bpredictors?\b/, unless: /\bteach|تدريس/, alone: /\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
+  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, needs: /^ *stepwise *$|انحدار|طريقه|اسلوب|تدريجي|متدرج|regress|\benter\w*\b|\bmethod\b|\bselect\w*\b|\bentry\b|\belimination\b|\bprocedure\b|\bpredictors?\b/, unless: /\bteach|تدريس/, alone: /\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
   mediation: { words: /تحليل (?:ال)?(?:وساطه|متغير الوسيط)|الاثر غير المباشر|الاثار غير المباشره|سوبل|\bsobel\b|\bmediation analys[ei]s\b|\bindirect effects?\b/, is: ["mediation", "pls", "sem"] },
   moderation: { words: /تحليل (?:ال)?(?:متغير (?:ال)?معدل|تفاعل)|انحدار(?: \S+){0,2} (?:ال)?تفاعلي|\bmoderation analys[ei]s\b|\bmoderated regressions?\b/, is: ["moderation"], near: ["pls"] },
   pls: { words: /(?:المعادلات (?:ال)?(?:بنائيه|هيكليه)(?: \S+){0,3} )?(?:ب?المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b)|\bstructural equations?(?: \S+){0,4} (?:pls|partial least squares)\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
-  sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار(?! (?:ال)?(?:وظيفي|مهني|تعليمي|دراسي|اكاديمي))|\bstructural equations?\b|(?<!\b(?:called|named|mr|dr|prof) )\bamos\b(?! (?:s|(?:and|with) (?:his|her|et|others)|et al|(?:19|20)\d\d)\b)|(?<!\bcareer )\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
+  sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار(?! (?:ال)?(?:وظيفي|مهني|تعليمي|دراسي|اكاديمي))|\bstructural equations?\b|(?<!\b(?:called|named|mr|dr|prof) )\bamos\b(?! (?:s|(?:and|with) (?:his|her|et|others)|et al)\b)|(?<!\bcareer )\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
   correction: { words: /بون?فيرون|بونفرون|(?<!\p{L})(?:ب|ل|لل)?هولم(?!\p{L})|تصحيح(?: \S+){0,3} (?:ال)?(?:متعدده|تعدد)|\bbonferroni\b|\bholm\b|\bbenjamini\b|\bfalse discovery rate\b|\b(?:correct|adjust)\S*(?: \S+){0,3} multiple (?:tests|testing|comparisons)\b/u, is: [], near: ["corrected"] },
   // The same number as Friedman's test, where yes is 1 and no is 0. Many plans name his formula for the size of a sample, which is another thing.
   cochran: { words: /(?:اختبار|احصاء|احصائي|احصاءه) (?:q |كيو )?(?:كوكران|كوشران)|(?:كوكران|كوشران) (?:q|كيو)(?!\p{L})|\bcochran(?: s)? q\b/u, unless: /معادله|حجم (?:ال)?عينه|تجانس|sample size|formula|heterogene|homogene|meta analy/, alone: /كوكران|كوشران|\bcochran\b/, is: ["friedman"], absent: true },
@@ -132,8 +132,8 @@ const NOT =
  * "I do not know how to run …" refuse no method. An answer too many does less harm than silence about a method that somebody wants.
  */
 const REFUSED_BEFORE = new RegExp(
-  "(?:(?<!\\p{L})[وف]?(?:(?:لا|لم|لن) [اتين]?(?:ستخدم|ريد|رغب|طبق|جر|عمل|ستعمل|حتاج|فضل)\\S*|(?:عدم|بدون|دون|من غير|بلا|ليس|ليست|بدلا? (?:من|عن)|عوضا عن|تجنب\\S*|احذف\\S*|حذف|ازل|ازاله|استبدل\\S*|استبدال|الغ|الغاء)(?!\\p{L}))" +
-    "|\\b(?:(?:do|does|did|is|are|was|were|could|would|should|must|wo|ca)n t|cannot|never|not|without|(?<!\\b(?:is|are|was|were|has|have) )no|skip|omit|drop|avoid\\w*|remov\\w*|delet\\w*|replac\\w*|instead of|rather than))" +
+  "(?:(?<!\\p{L})[وف]?(?:لا داعي|(?:لا|لم|لن) [اتين]?(?:ستخدم|ريد|رغب|طبق|جر|عمل|ستعمل|حتاج|فضل)\\S*|(?:عدم|بدون|دون|من غير|بلا|ليس|ليست|بدلا? (?:من|عن)|عوضا عن|تجنب\\S*|احذف\\S*|حذف|ازل|ازاله|استبدل\\S*|استبدال|الغ|الغاء)(?!\\p{L}))" +
+    "|\\b(?:(?:do|does|did|is|are|was|were|could|would|should|must|wo|ca)n t|cannot|never|(?<!\\bwhy )not|neither|without|no need (?:for|to)|leave out|(?<!\\b(?:is|are|was|were|has|have) )no|skip|omit|drop|avoid\\w*|remov\\w*|delet\\w*|replac\\w*|instead of|rather than))" +
     "(?: (?:to|use|using|want|need|run|running|apply|do|doing|like|include|perform|the|a|an|any|s|test|استخدام|استخدم|تطبيق|اجراء|الي|ان|في|اي|(?:ال|ل|لل|ب)?اختبار\\S*|طريقه|اسلوب|تحليل|مقارنات|نموذج|معامل))* ?(?:ال|ل|لل|ب)?$",
   "u",
 );
@@ -141,7 +141,7 @@ const REFUSED_BEHIND = /^(?: \S+){0,2} (?:(?:should|must|will|may|can) not be|(?
 /** "Do not use LSD, Duncan or Dunnett" refuses all three. */
 const JOINED = /^(?: (?:and|or|nor|the|s|tests?|او|ولا|و|اختبار\S*|(?:و|ول|وب)اختبار\S*))* ?و?(?:ال)?$/;
 /** A name that belongs to a source or a theory: "Friedman (1962)", "نظرية سبيرمان". */
-const CITED_BEHIND = /^(?: s)?(?: (?:and|et|و)? ?\S+)? (?:(?:19|20)\d\d|(?:١٩|٢٠)[٠-٩]{2})(?!\p{N})|^ (?:et al|واخرون)(?!\p{L})/u;
+const CITED_BEHIND = /^(?: s)?(?: (?:and|et|و) ?\S+)? (?:(?:19|20)\d\d|(?:١٩|٢٠)[٠-٩]{2})(?!\p{N})|^ (?:et al|واخرون)(?!\p{L})/u;
 const CITED_BEFORE = /(?:نظري(?:ه|ات)|كتاب|مرجع|\b(?:theory|theories|book) (?:of|by)) $/;
 /** A finished thesis: where a table stands, or what came out. */
 const TOLD = /(?:\b(?:tables?|figures?)|جدول|الجداول|شكل)\s*[(\d٠-٩]|=|[.٫][\d٠-٩]{2,}.*[.٫][\d٠-٩]{2,}/i;
@@ -226,11 +226,13 @@ export function askedFor(text: string): MethodId[] {
   return METHOD_IDS.filter((id) => found.has(id));
 }
 
-/** Whether a request names something by these words, read after `plainText`, and does not refuse it. */
+/** Whether a request names something by these words, read after `plainText`, and neither refuses it nor means a source. */
 export const wants = (text: string, words: RegExp) =>
   text.split("\n").flatMap(sentencesOf).map(plainText).some((said) => {
     const found = words.exec(said);
-    return found !== null && !REFUSED_BEFORE.test(said.slice(0, found.index)) && !REFUSED_BEHIND.test(said.slice(found.index + found[0].length));
+    if (!found) return false;
+    const [before, behind] = [said.slice(0, found.index), said.slice(found.index + found[0].length)];
+    return !REFUSED_BEFORE.test(before) && !REFUSED_BEHIND.test(behind) && !CITED_BEHIND.test(behind) && !CITED_BEFORE.test(before);
   });
 
 /** The methods that a search is for. Whoever types only "Duncan" into it means the method. */

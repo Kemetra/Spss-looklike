@@ -89,6 +89,18 @@ describe("the sentences", () => {
       expect(keys(said), said).toEqual(["factor:V2"]);
   });
 
+  it("answer the same where the column has the plain name of the place", () => {
+    const keys = (group: string, factor: string, text: string) => {
+      const tables = [table("place_share", ["icc", "chi2", "p"], [["icc", [], [0.3, 20, 0.001]]]), table("nested_coefficients", ["b", "se", "t", "df", "p"], [["constant", [], [1, 1, 1, 20, 0.5]], ["V5=2", [factor], [0.4, 0.3, 1.33, 40, 0.2]]])];
+      const result = { analysis: "nested", method: "pearson", outcome: "total mark", group, notes: [], preparation: { codings: [], reversed: [], scores: [] }, tables } as unknown as DataAnalysisResult;
+      return findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
+    };
+    for (const said of ["Achievement differs between schools", "Schools differ in achievement", "There are differences in achievement by school", "Achievement depends on the school", "The school has an effect on achievement"]) expect(keys("School", "girl", said), said).toEqual(["places"]);
+    for (const said of ["There are differences in achievement by sex", "There are differences by sex across all schools", "Achievement differs by place of residence", "Boys and girls differ in achievement in all schools"]) expect(keys("School", "girl", said), said).toEqual(["factor:V5=2"]);
+    for (const said of ["توجد فروق في التحصيل تعزى لمتغير المدرسة", "يختلف التحصيل باختلاف المدرسة", "تؤثر المدرسة في التحصيل", "توجد فروق في التحصيل بين المدارس"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["places"]);
+    for (const said of ["توجد فروق في التحصيل تعزى لمتغير مكان السكن", "توجد فروق في التحصيل تعزى لمتغير الفصل الدراسي", "توجد فروق بين الذكور والإناث في جميع المدارس", "توجد فروق تعزى لمتغير الجنس بالمدارس الثانوية", "توجد فروق في الالتزام تعزى للجنس لدى أساتذة الجامعات"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["factor:V5=2"]);
+  });
+
   it("keep the two sides of a factor apart", () => {
     const shown = report("nested", [table("nested_coefficients", ["b", "p"], [["V2|within", ["hours"], [0.4, 0.01]], ["V2|between", ["hours"], [-1, 0.01]]])]);
     expect(shown.paragraphs.join("\n")).toMatch(/Inside a place: .*“hours” has “score” higher by 0.400[\s\S]*Between places: .*lower by 1.000/);

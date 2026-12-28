@@ -53,7 +53,7 @@ A plan held 15 of the 50 analyses that a person can pick. It holds 18 now:
   companies or the like, and where they say what a difference goes by, that part decides: "differences by sex among school pupils" is
   about sex. The result knows a group by its answer ("girl") and not by its column ("sex"), so without this rule the places would have
   answered. A saved thesis with such a hypothesis beside this analysis can show another decision than before; the person can still pick
-  the finding. A direction in the words is held to the sign, as with a regression.
+  the finding. Words that speak of the climate of a school or of departments and teams can still be read wrongly. A direction in the words is held to the sign, as with a regression.
 - The other 32 need parts that a step cannot name, such as axes with arrows, weights or a map. The assistant gets the list of
   their names and must say that the person opens them, not that the app lacks them.
 
@@ -89,7 +89,7 @@ The offer opens the form and chooses nothing about the people. Whether the same 
 
 **A choice in the form is no missing method.** Spearman, Kendall, Mann-Whitney, Kruskal-Wallis, Wilcoxon, Friedman, ANCOVA and MANCOVA are in
 the app, but a step of a plan always takes the usual form of its analysis. Whoever asks for one of them reads that, with a button that
-opens the form with this choice made.
+opens the form with this choice made. For MANCOVA the person still picks the control variables there.
 
 A test holds these offers to what the app itself takes for the same method when it compares a research plan with the results. An
 offer that this comparison would call missing stops the tests.

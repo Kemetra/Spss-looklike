@@ -200,7 +200,7 @@ export const PlanCard: React.FC<{
   const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
 
   // The plan can hold the analysis that answers the same question already. Then only the reason stays.
-  const named = open ? notHereIn([plan.request, ...plan.hypotheses.map((h) => h.text)].join("\n"), locale, plan.byHand).map((n) => (n.open && plan.steps.some((s) => isOpened(n.open!, s.choices)) ? { ...n, open: null } : n)) : [];
+  const named = open ? notHereIn([plan.request, ...plan.hypotheses.map((h) => h.text)].join("\n"), locale, plan.byHand).map((n) => (n.open && !n.stays && plan.steps.some((s) => isOpened(n.open!, s.choices)) ? { ...n, open: null } : n)) : [];
 
   /** Questions about a column stand once, below the steps, for all steps that use it. */
   const forms = wanted.map((s) => readChoices(data, s.choices));

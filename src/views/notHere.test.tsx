@@ -49,20 +49,20 @@ describe("a method that the app lacks", () => {
   });
 
   it.each([
-    "Do not use Duncan's test", "Compare the groups without LSD", "Use Scheffe instead of the Duncan test", "Remove the random forest", "No LSD please", "Skip the Duncan test", "The stepwise regression should not be used", "Do not use LSD, Duncan's test or Dunnett", "Replace LSD with Tukey",
+    "Do not use Duncan's test", "Compare the groups without LSD", "Use Scheffe instead of the Duncan test", "Remove the random forest", "No LSD please", "There is no need for LSD", "Leave out the stepwise regression", "Use neither LSD nor Dunnett", "لا داعي لاختبار دنكان", "Skip the Duncan test", "The stepwise regression should not be used", "Do not use LSD, Duncan's test or Dunnett", "Replace LSD with Tukey",
     "قارن المجموعات بدون اختبار دنكان", "لا تستخدم اختبار دنكان", "لا أريد أن أستخدم اختبار دنكان", "استبدل اختبار دنكان بغيره", "احذف الغابة العشوائية", "ليس اختبار دنكان", "من غير اختبار دنكان", "استخدم توكي وليس اختبار دنكان", "بدون LSD والغابة العشوائية",
   ])("is not answered where somebody does not want it: %s", (said) => expect(absentFrom(said, "en")).toEqual([]));
 
   it.each([
     ["Do not use LSD, use Dunnett", "dunnett"], ["Not LSD but Dunnett", "dunnett"], ["لا تستخدم LSD، واستخدم اختبار دانيت", "dunnett"], ["لا أريد LSD بل اختبار دانيت", "dunnett"], ["لا تستخدم LSD واستخدم اختبار دانيت", "dunnett"], ["The groups do not differ (Dunnett's test)", "dunnett"], ["لا توجد فروق بين المجموعات في اختبار دانيت", "dunnett"],
-    ["Replace Tukey with LSD", "loose_pairs"], ["استبدل توكي باختبار دنكان", "loose_pairs"], ["بدلا من توكي استخدم اختبار LSD", "loose_pairs"], ["There is no LSD in the app", "loose_pairs"], ["لا أعرف كيف أستخدم اختبار دنكان", "loose_pairs"], ["لا بد من اختبار دنكان", "loose_pairs"], ["لا يوجد LSD في البرنامج", "loose_pairs"],
+    ["Why not LSD", "loose_pairs"], ["Replace Tukey with LSD", "loose_pairs"], ["استبدل توكي باختبار دنكان", "loose_pairs"], ["بدلا من توكي استخدم اختبار LSD", "loose_pairs"], ["There is no LSD in the app", "loose_pairs"], ["لا أعرف كيف أستخدم اختبار دنكان", "loose_pairs"], ["لا بد من اختبار دنكان", "loose_pairs"], ["لا يوجد LSD في البرنامج", "loose_pairs"],
     ["Remove the outliers and run a stepwise regression", "stepwise"], ["احذف القيم المتطرفة ونفذ الانحدار التدريجي", "stepwise"],
     ["The data are not normal so use quantile regression", "quantile"], ["البيانات لا تتبع التوزيع الطبيعي فاستخدم الانحدار الكميني", "quantile"], ["لا أجد الانحدار الكميني في البرنامج", "quantile"],
     ["I do not know how to run a Rasch analysis", "item_response"],
   ])("is answered where the refusal is about something else: %s", (said, id) => expect(absentFrom(said, "en").map((n) => n.id)).toEqual([id]));
 
   it("is found by its name alone in a search, and there only", () => {
-    for (const [typed, id] of [["دنكان", "loose_pairs"], ["Duncan", "loose_pairs"], ["كوكران", "cochran"], ["دانيت", "dunnett"], ["راش", "item_response"], ["IRT", "item_response"], ["تعلم الآلة", "learning"], ["شجرة القرار", "learning"], ["stepwise", "stepwise"], ["propensity", "matching"], ["جرانجر", "long_series"], ["هوسمان", "panel"]]) {
+    for (const [typed, id] of [["دنكان", "loose_pairs"], ["Duncan", "loose_pairs"], ["كوكران", "cochran"], ["دانيت", "dunnett"], ["راش", "item_response"], ["IRT", "item_response"], ["تعلم الآلة", "learning"], ["شجرة القرار", "learning"], ["propensity", "matching"], ["جرانجر", "long_series"], ["هوسمان", "panel"]]) {
       expect(absentFrom(typed, "en", true).map((n) => n.id), typed).toEqual([id]);
       expect(absentFrom(typed, "en"), typed).toEqual([]);
     }
@@ -83,7 +83,7 @@ describe("a method that is a choice in a form", () => {
   it("is found too where no plan is read for it", () => {
     const ids = (text: string) => notHereIn(text, "ar").map((n) => n.id);
     expect([ids("Run a MANCOVA"), ids("تحليل التباين المصاحب المتعدد"), ids("Relate them with Kendall"), ids("معامل كندال")]).toEqual([["mancova"], ["mancova"], ["kendall"], ["kendall"]]);
-    for (const other of ["Run a MANOVA", "Kendall's W of the raters", "Without Kendall's tau", "Trust is measured as in Friedman (1962)", "نظرية سبيرمان في الذكاء"]) expect(ids(other), other).toEqual([]);
+    for (const other of ["Run a MANOVA", "Kendall's W of the raters", "Without Kendall's tau", "Trust is measured as in Friedman (1962)", "As Kendall (1938) says", "نظرية كندال", "نظرية سبيرمان في الذكاء"]) expect(ids(other), other).toEqual([]);
   });
 
   it("is not taken for the usual form of the same analysis", () => {

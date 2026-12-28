@@ -54,8 +54,8 @@ export const CHOSEN_IN: Partial<Record<MethodId, Opened>> = {
 };
 
 /** The same for two that no plan is read for. */
-const FORMS: { id: "mancova" | "kendall"; words: RegExp; open: Opened }[] = [
-  { id: "mancova", words: /\bmancovas?\b|(?:ال)?مانكوفا|\bmultivariate analys[ei]s of covariance\b|التباين (?:ال)?(?:مصاحب (?:ال)?متعدد|متعدد (?:ال)?مصاحب)/, open: { kind: "manova" } },
+const FORMS: { id: "mancova" | "kendall"; words: RegExp; open: Opened; stays?: true }[] = [
+  { id: "mancova", words: /\bmancovas?\b|(?:ال)?مانكوفا|\bmultivariate analys[ei]s of covariance\b|التباين (?:ال)?(?:مصاحب (?:ال)?متعدد|متعدد (?:ال)?مصاحب)/, open: { kind: "manova" }, stays: true },
   // His W is about the agreement of raters.
   { id: "kendall", words: /\bkendall\b(?!(?: s)? (?:w|coefficient of concordance)\b)|كندال(?! (?:w|للاتفاق|للتوافق)(?!\p{L}))/u, open: { kind: "correlation", set: { method: "kendall" } } },
 ];
@@ -68,6 +68,8 @@ export interface NotHere {
   why: string;
   /** What the person can open: the analysis itself, or the one that answers the same question. */
   open: Opened | null;
+  /** The person must still choose what makes it this method, so a step of the same analysis does not take its place. */
+  stays?: true;
 }
 
 export function absentIn(id: AbsentId, locale: "ar" | "en"): NotHere {
@@ -93,7 +95,7 @@ export function notHereIn(text: string, locale: "ar" | "en", byHand: readonly st
   return [
     ...asked.filter(isAbsent).map((id) => absentIn(id, locale)),
     ...asked.flatMap((id) => (CHOSEN_IN[id] ? [{ id, name: methodName(id, locale), why: notHereText[locale].inForm, open: CHOSEN_IN[id] }] : [])),
-    ...FORMS.filter((f) => wants(text, f.words)).map(({ id, open }) => ({ id, name: notHereText[locale][id], why: notHereText[locale].inForm, open })),
+    ...FORMS.filter((f) => wants(text, f.words)).map(({ words: _, ...form }) => ({ ...form, name: notHereText[locale][form.id], why: notHereText[locale].inForm })),
     ...BY_HAND.filter((k) => opened.has(k)).map((kind) => ({ id: kind, name: dataAnalysisText[locale].kinds[kind][0], why: notHereText[locale].byHand, open: { kind } })),
   ];
 }

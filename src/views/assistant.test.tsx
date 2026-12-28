@@ -223,6 +223,13 @@ describe("a plan", () => {
     expect(onOther).toHaveBeenCalledWith({ kind: "clusters" });
   });
 
+  it("keeps the way to a MANCOVA beside a MANOVA, because its control variables are still to choose", async () => {
+    const a = await app();
+    act(() => void a.current.plan.propose({ ...proposal([step("manova", null, "V1", ["V2", "V3"])]), request: "Run a MANCOVA", byHand: [] }));
+    render(<PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onOther={() => {}} onShowResult={() => {}} />);
+    expect(within(screen.getByRole("note", { name: "Methods that were named" })).getAllByRole("button")).toHaveLength(1);
+  });
+
   it("says the same where no step came of the request", async () => {
     ask.mockResolvedValue({ type: "plan", steps: [], dropped: 0, note: "No step can hold this.", by_hand: ["pls"] });
     const onOpen = vi.fn();
