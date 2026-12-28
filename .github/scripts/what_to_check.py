@@ -30,6 +30,8 @@ ENGINE = EVERYTHING - {"pages_windows"}
 RULES = [
     # A browser script follows this page word by word.
     (r"docs/TRY-IT-YOURSELF\.md$", {"browser"}),
+    # test_gate.py finds a reason there for every column that is compared with nothing.
+    (r"docs/VERIFICATION-MATRIX\.md$", {"numbers"}),
     (r"docs/|README\.md$|LICENSE$", set()),
     # Tools that a person runs by hand. No check runs them.
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
@@ -43,6 +45,8 @@ RULES = [
     # Every other part of the engine: Rust, R, and the files that both, the pages and their tests read.
     (r"src-tauri/", ENGINE),
     (r"scripts/compare_with_r/|scripts/reference_values\.py$|\.github/scripts/reference_r\.sh$", {"numbers"}),
+    # The part that gets R has the list built into it.
+    (r"scripts/r_runtime\.json$", {"pages", "rust", "windows", "installer"}),
     # A test of the pages reads the list of libraries.
     (r"scripts/r_runtime\.", {"pages", "installer"}),
     (r"scripts/licences\.py$", {"installer"}),

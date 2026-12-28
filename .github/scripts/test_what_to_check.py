@@ -46,6 +46,13 @@ class Examples(unittest.TestCase):
         for file in ["scripts/compare_with_r/compare.py", "scripts/compare_with_r/expected.json", ".github/scripts/reference_r.sh"]:
             self.assertIn("numbers", choose([file]), file)
 
+    def test_a_page_that_a_test_reads_is_checked(self):
+        self.assertEqual(choose(["docs/VERIFICATION-MATRIX.md", "docs/UX-SPECIFICATION.md"]), {"numbers"})
+
+    def test_the_list_that_is_built_into_the_app_is_checked_with_it(self):
+        self.assertEqual(choose(["scripts/r_runtime.json"]), {"pages", "rust", "windows", "installer"})
+        self.assertEqual(choose(["scripts/r_runtime.py"]), {"pages", "installer"})
+
     def test_what_installs_on_linux_is_tried_by_every_check_on_linux_that_uses_it(self):
         self.assertEqual(choose([".github/scripts/apt.sh"]), {"rust", "numbers", "browser"})
 
