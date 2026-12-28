@@ -209,18 +209,22 @@ ordered_implied <- function(x, a, pairs) {
 # The model fitted to the correlations behind the answers. NULL when no solution is found.
 # The item that goes best with the others gives an axis its unit here, for the search and for the errors. When the first item
 # hardly belongs to its axis, numbers in its unit differ by many orders of magnitude, and the search walks along an edge.
+# Of two items neither goes better with the other, and the weaker one can stand first. So the next item gets a try as well.
 ordered_fit <- function(s, m) {
-  for (l in seq_along(m$lv)) {
-    b <- m$items[[l]]
-    lead <- which.max(rowSums(abs(s$R[b, b])))
-    m$items[[l]] <- c(b[[lead]], b[-lead])
-  }
-  u <- ordered_unknowns(m)
-  a <- sem_layout(m, u)
   seen <- s$R[s$pairs]
   weight <- 1 / diag(s$doubt)
-  fit <- ordered_search(seen, weight, sem_start(s$R, m, a), function(x) ordered_implied(x, a, s$pairs))
-  if (!is.null(fit)) c(fit, list(u = u, a = a, weight = weight, seen = seen, M = ordered_matrices(fit$x, a)))
+  for (place in 1:2) {
+    for (l in seq_along(m$lv)) {
+      b <- m$items[[l]]
+      lead <- order(-rowSums(abs(s$R[b, b])))[[place]]
+      m$items[[l]] <- c(b[[lead]], b[-lead])
+    }
+    u <- ordered_unknowns(m)
+    a <- sem_layout(m, u)
+    fit <- ordered_search(seen, weight, sem_start(s$R, m, a), function(x) ordered_implied(x, a, s$pairs))
+    if (!is.null(fit)) return(c(fit, list(u = u, a = a, weight = weight, seen = seen, M = ordered_matrices(fit$x, a))))
+  }
+  NULL
 }
 
 # The matrices of the same solution when the first item of each axis gives the unit, as the result shows them.
