@@ -293,7 +293,7 @@ it("saves to a file with the work it belongs to, and opens it with the same full
   readFile.mockResolvedValue(written);
   const other = await started();
   const opened = await act(() => other.current.openFrom("/x.tsout"));
-  expect(opened).toEqual({ work, id: expect.any(String) });
+  expect(opened).toEqual({ work, id: expect.any(String), unread: 0, damaged: [] });
   expect(other.current.items).toEqual(o.current.items);
   expect(other.current.unsaved).toBe(false);
   // Nothing on the analysis page belongs to an item of an opened file.

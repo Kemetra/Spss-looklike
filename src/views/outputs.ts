@@ -15,6 +15,8 @@ import { KINDS, contentsOf, inOrder, isChance, isDesign, isObject, isModerations
 import { NO_FILES, type FilesNow } from "./filesNow";
 import { isScreen, joinScreens, readUsed, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { readPlans, type PlanRecord } from "./planRecord";
+import { buildReport } from "./analysisReport";
+import { isWhole } from "./repeat";
 
 interface Common {
   id: string;
@@ -75,6 +77,8 @@ export interface OutputFile {
   /** The points of a thesis that the person has answered, with the time. */
   reported?: Reported;
   look?: KeptLook;
+  /** What an earlier opening could not read of these parts. Nothing reads it but a person, or a later version. */
+  damaged?: Damaged;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */
@@ -109,21 +113,37 @@ export interface Unread {
   screens?: unknown[];
   /** What a later version says in another form about the points of the reporting list. */
   reported?: Record<string, unknown>;
+  /** Parts that could be read only in part, or not at all, as they came. */
+  damaged?: Damaged;
 }
+/** The names of these parts. "results": what made a result, or what it said before; the result itself is shown. */
+export const DAMAGED_PARTS = ["results", "work", "data", "chapter", "viva", "papers", "comments", "prior", "words", "plans"] as const;
+export type DamagedPart = (typeof DAMAGED_PARTS)[number];
+export type Damaged = Partial<Record<DamagedPart, unknown[]>>;
 export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
 /** Everything a file or the automatic saving can hold, as far as this version knows. */
-const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "reported", "look", "liveId", "path", "unsaved", "data", "shelf", "workId"];
+const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "reported", "look", "liveId", "path", "unsaved", "data", "shelf", "workId", "damaged"];
+const once = (all: unknown[]) => [...new Map(all.map((x) => [JSON.stringify(x), x])).values()];
+function joinDamaged(...all: (Damaged | undefined)[]): { damaged?: Damaged } {
+  const found = DAMAGED_PARTS.flatMap((part) => {
+    const parts = once(all.flatMap((d) => d?.[part] ?? []));
+    return parts.length > 0 ? [[part, parts]] : [];
+  });
+  return found.length > 0 ? { damaged: Object.fromEntries(found) } : {};
+}
+/** The parts that could be read only in part. */
+export const damagedIn = ({ damaged }: Unread): DamagedPart[] => DAMAGED_PARTS.filter((part) => damaged?.[part]);
 /** What two lists could not show, once each. */
 export function joinUnread(a: Unread, b: Unread): Unread {
-  const once = (all: unknown[]) => [...new Map(all.map((x) => [JSON.stringify(x), x])).values()];
   const screens = once([...(a.screens ?? []), ...(b.screens ?? [])]);
   const reported = { ...a.reported, ...b.reported };
-  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }), ...(Object.keys(reported).length > 0 && { reported }) };
+  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }), ...(Object.keys(reported).length > 0 && { reported }), ...joinDamaged(a.damaged, b.damaged) };
 }
 /** The list as it is written, with what could not be shown. */
-export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[]; reported?: Reported }>(list: T, { items, parts, screens = [], reported }: Unread): T => ({
+export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[]; reported?: Reported }>(list: T, { items, parts, screens = [], reported, damaged }: Unread): T => ({
   ...parts,
   ...list,
+  ...(damaged && { damaged }),
   items: [...list.items, ...(items as OutputItem[])],
   ...(screens.length > 0 && { screens: [...(list.screens ?? []), ...(screens as SavedScreen[])] }),
   ...(reported && { reported: { ...(reported as Reported), ...list.reported } }),
@@ -193,6 +213,7 @@ function isPreparationRecord(x: unknown): boolean {
     (x.design === undefined || (isDesign(x.design) && isObject(x.design) && [x.design.units, x.design.shared].every(isCount))) &&
     (x.chance === undefined || (isChance(x.chance) && isObject(x.chance) && Array.isArray(x.chance.here) && x.chance.here.every(isText))) &&
     (x.excluded === undefined || x.excluded === null || isExcluded(x.excluded)) &&
+    (x.themes === undefined || (Array.isArray(x.themes) && x.themes.every((t) => isObject(t) && isText(t.question) && typeof t.second === "boolean" && [t.read, t.unread].every(isCount)))) &&
     (x.differences === undefined || (Array.isArray(x.differences) && x.differences.every((d) => isObject(d) && isText(d.name) && typeof d.absolute === "boolean")))
   );
 }
@@ -244,7 +265,23 @@ const isJoinedTable = (x: unknown): boolean =>
   [null, 2, 3].includes(x.digits as number | null) && [x.title, x.note].every(isText) &&
   (x.changed === undefined || (Array.isArray(x.changed) && x.changed.every(isText)));
 
-function isResult(x: unknown): boolean {
+const isFactor = (x: unknown) =>
+  isObject(x) && [x.key, x.name].every(isText) && (x.range === null || (Array.isArray(x.range) && x.range.every(isCount))) && Array.isArray(x.groups) && x.groups.every((g) => isObject(g) && isCount(g.value) && isText(g.text));
+
+/** Whether the page can say the result in words. Each kind reads tables and numbers of its own, so only that shows whether one is missing. */
+function canBeSaid(result: DataAnalysisResult): boolean {
+  try {
+    buildReport(withPreparation(result), "en");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A part that most kinds of results do not have. Some of them read it all the same when it is there. */
+const isNoneOr = (is: (x: unknown) => boolean, x: unknown) => x === undefined || x === null || is(x);
+
+function isResult(x: unknown): x is DataAnalysisResult {
   return (
     isObject(x) &&
     KNOWN.some((k) => k === x.analysis) &&
@@ -261,17 +298,20 @@ function isResult(x: unknown): boolean {
     Array.isArray(x.missingCodes) &&
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
-    (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
+    (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : isNoneOr(isModelRecord, x.model)) &&
     (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
     (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
     (x.only === undefined || (isObject(x.only) && [x.only.column, x.only.text].every(isText) && isCount(x.only.groups))) &&
-    (["pls", "sem", "fairness", "method_bias"].some((k) => k === x.analysis) ? isStructureRecord(x.structure) : true) &&
-    (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
-    (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
+    (["pls", "sem", "fairness", "method_bias"].some((k) => k === x.analysis) ? isStructureRecord(x.structure) : isNoneOr(isStructureRecord, x.structure)) &&
+    (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : isNoneOr((all) => Array.isArray(all) && all.every(isTheory), x.theories)) &&
+    (x.analysis === "cause_map" ? isMapRecord(x.map) : isNoneOr(isMapRecord, x.map)) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.analysis === "shake" ? isShakeRecord(x.shake) : true) &&
     (x.analysis === "joined" ? isJoinedTable(x.joined) : x.joined === undefined || x.joined === null) &&
-    (x.robust === undefined || typeof x.robust === "boolean")
+    isNoneOr((all) => Array.isArray(all) && all.every(isFactor), x.factors) &&
+    isNoneOr((f) => isObject(f) && isNoneOr(areTexts, f.others), x.further) &&
+    (x.robust === undefined || typeof x.robust === "boolean") &&
+    canBeSaid(x as unknown as DataAnalysisResult)
   );
 }
 
@@ -320,6 +360,12 @@ export function isItem(x: unknown): x is OutputItem {
   return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && (x.why === undefined || isText(x.why)) && isResult(x.result);
 }
 
+/** What made a result, with every part of the request that a repeat reads. */
+function wholeMade(raw: unknown): Made | null {
+  const made = readMade(raw);
+  return made && isWhole(made.request) ? made : null;
+}
+
 const withPreparation = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, preparation: result.preparation ?? { codings: [], reversed: [], scores: [] } });
 
 /** A writer that cannot be read is no writer, and the draft stays. */
@@ -329,9 +375,17 @@ const writerOf = ({ draftBy }: { draftBy?: unknown }) => (draftBy === undefined 
 const readEarlier = (raw: unknown): EarlierResult[] =>
   (Array.isArray(raw) ? raw : [])
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
-    .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made), ...writerOf(e) }));
+    .map((e) => ({ ...e, result: withPreparation(e.result), made: wholeMade(e.made), ...writerOf(e) }));
 
 type SavedList = Pick<OutputsDraft, "items" | "savedAt" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "plans" | "screens" | "reported" | "unread">;
+/** Whether something that a file said is gone from what was read of it, or says something else now. What this version adds is no loss. */
+function saysLess(old: unknown, now: unknown): boolean {
+  if (old === null || old === undefined || old === "") return false;
+  if (Array.isArray(old)) return old.length > 0 && !(Array.isArray(now) && now.length === old.length && old.every((x, i) => !saysLess(x, now[i])));
+  if (!isObject(old)) return !Object.is(old, now);
+  return Object.entries(old).some(([key, x]) => saysLess(x, isObject(now) ? now[key] : undefined));
+}
+
 /** The list in a file or in the automatic saving; null when it is neither. One entry that cannot be shown leaves the others as they are. */
 export function readOutputs(raw: unknown): SavedList | null {
   if (!isObject(raw) || !Array.isArray(raw.items)) return null;
@@ -339,18 +393,30 @@ export function readOutputs(raw: unknown): SavedList | null {
   const kept: unknown[] = Array.isArray(raw.screens) ? raw.screens : [];
   const later = kept.filter((s) => !isScreen(s));
   const said = unreadReported(raw.reported);
-  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), ...(Object.keys(said).length > 0 && { reported: said }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
+  const held: Unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), ...(Object.keys(said).length > 0 && { reported: said }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
   const ids = new Set<string>();
   // Two entries with one name would move and disappear together.
   const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>
-    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...writerOf(i), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
+    i.kind === "analysis" ? { ...i, made: wholeMade(i.made), result: withPreparation(i.result), ...writerOf(i), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
   const work = readSession(raw.work);
   const saved = readShelf(raw.data ?? raw.shelf, work);
   // In a file the open entry says the same as `work`. An older version changed only `work`, perhaps to another file.
   const shelf = raw.data && work ? withOpen(saved, work, entryFor(saved, work)) : saved;
   const workId = typeof raw.workId === "string" ? raw.workId : work && shelf.open;
-  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans), screens: joinScreens([], kept.filter(isScreen)), reported: readReported(raw.reported), unread };
+  const read = { work, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans) };
+  const listed = raw.data ?? raw.shelf;
+  const less = (Object.keys(read) as (keyof typeof read)[]).filter((part) => saysLess(raw[part], read[part]));
+  const before = isObject(raw.damaged) ? raw.damaged : {};
+  const unread: Unread = {
+    ...held,
+    ...joinDamaged(
+      Object.fromEntries(DAMAGED_PARTS.flatMap((part) => (Array.isArray(before[part]) ? [[part, before[part]]] : []))),
+      Object.fromEntries(less.map((part) => [part, [raw[part]]])),
+      { results: known.filter((i, n) => i.kind === "analysis" && saysLess({ made: i.made, earlier: i.earlier }, items[n])), data: isObject(listed) && saysLess(listed.all, saved.all) ? [listed] : [] },
+    ),
+  };
+  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, ...read, workId, shelf, screens: joinScreens([], kept.filter(isScreen)), reported: readReported(raw.reported), unread };
 }
 
 /** Whether a list holds an entry or an analysis that only a later version knows. */

@@ -118,6 +118,17 @@ export function keysOf(request: DataAnalysisRequest, preparation: Preparation): 
   return keys;
 }
 
+/** Whether a request from a file has every part that is read when its columns are looked for in another file. */
+export function isWhole(request: DataAnalysisRequest): boolean {
+  const isText = (x: unknown) => typeof x === "string";
+  try {
+    const { only } = request;
+    return [...keysOf(withKeys(request, (key) => key), NO_PREPARATION)].every(isText) && (!only || (isText(only.column) && isText(only.text)));
+  } catch {
+    return false;
+  }
+}
+
 export const numberOf = (key: string) => /^[VCRTU](\d+)(?:x\d+)?[abdg]?$/.exec(key)?.[1];
 
 /** The columns of the file that a result needs, by name. */

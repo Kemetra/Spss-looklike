@@ -17,6 +17,7 @@ import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { evidencePackText } from "../i18n/evidencePack";
 import { joinedText } from "../i18n/joined";
+import { sayDamaged } from "../i18n/damaged";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
@@ -176,7 +177,7 @@ export const OutputsView: React.FC<{
 }> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile, plansAsked = 0, onClosePlans = () => {} }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
-  const { items, selected, removed, error, work, unread } = outputs;
+  const { items, selected, removed, error, work, unread, damaged } = outputs;
   const [effects, setEffects] = useState(false);
   const [packing, setPacking] = useState(false);
   /** The table of several results that is made or changed: its entry, or null for a new one, with the results that it begins with. */
@@ -266,6 +267,7 @@ export const OutputsView: React.FC<{
       )}
       {missing && missing === work && <p className="callout callout-warn">{t.dataMissing}</p>}
       {unread > 0 && <p className="callout callout-warn">{t.unread(unread)}</p>}
+      {damaged.length > 0 && <p className="callout callout-warn">{sayDamaged(damaged, locale)}</p>}
 
       <PracticeNotice outputs={outputs} />
       {removed && (

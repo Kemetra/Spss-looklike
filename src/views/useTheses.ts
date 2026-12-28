@@ -4,7 +4,8 @@ import type { TakenAlong } from "../components/MoveStudy";
 import { whyNotOpened } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
 import { explainMove, moveText } from "../i18n/moveStudy";
-import { explainOutputError } from "../i18n/outputs";
+import { sayDamaged } from "../i18n/damaged";
+import { explainOutputError, outputsText } from "../i18n/outputs";
 import { shortVersion } from "../i18n/rSetup";
 import { thesesText, type ThesesText } from "../i18n/theses";
 import { rememberThesis, samePlace, thesisName } from "../recentTheses";
@@ -178,14 +179,16 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
       const opened = await outputs.openFrom(file);
       if (opened === undefined) return setNotice({ lines: before, failed: "open" });
       switched();
-      const { work, id } = opened;
-      const lines: Line[] = [...before, ...(arrived ? [] : [(t: ThesesText) => t.opened(thesisName(file))])];
+      const { work, id, unread, damaged } = opened;
+      const hurt: Line[] = [...(unread > 0 ? [(_: ThesesText, l: "ar" | "en") => outputsText[l].unread(unread)] : []), ...(damaged.length > 0 ? [(_: ThesesText, l: "ar" | "en") => sayDamaged(damaged, l)] : [])];
+      const warn = hurt.length > 0;
+      const lines: Line[] = [...before, ...(arrived ? [] : [(t: ThesesText) => t.opened(thesisName(file))]), ...hurt];
       const mine = outputs.which();
       shown.current = false;
       let found = work ? await analysis.continueWith(work, id, false, file) : (analysis.close(), true);
       if (outputs.which() !== mine) return;
       // Many large files take a moment to be looked for.
-      setNotice(found ? { lines } : null);
+      setNotice(found || warn ? { lines, ...(warn && { warn }) } : null);
       const looked = await lookBeside(file, file);
       if (!looked) return;
       const { moved, beside, gone, lost } = looked;
@@ -200,7 +203,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
       if (found && !arrived && beside.length === 0 && gone.length === 0) return;
       if (beside.length > 0) lines.push((_, l) => moveText[l].beside(beside));
       const alone = !found && gone.length === 1 && !gone[0].other;
-      const notice: Notice = { lines, dataMissing: !found, ...(gone.length > 0 && !alone && { missing: gone }) };
+      const notice: Notice = { lines, ...(warn && { warn }), dataMissing: !found, ...(gone.length > 0 && !alone && { missing: gone }) };
       const more = arrived ? await compared(lines, lost) : {};
       if (outputs.which() === mine) setNotice((now) => joined(now, { ...notice, ...more }));
     } finally {

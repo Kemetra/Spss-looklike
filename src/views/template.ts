@@ -11,7 +11,7 @@ import { isTable } from "./joinedFit";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { guessRange } from "./questionnaire";
-import { answersIn, asksTheSame, followUpBy, groupNow, isStep, keysOf, numberOf, withKeys, type Asked, type Renames, type Reopened, type Step } from "./repeat";
+import { answersIn, asksTheSame, followUpBy, groupNow, isStep, isWhole, keysOf, numberOf, withKeys, type Asked, type Renames, type Reopened, type Step } from "./repeat";
 import { applyEach, decisionsIn, type Decided } from "./replay";
 
 type InBoth = Record<"ar" | "en", string>;
@@ -209,16 +209,6 @@ export interface Template extends Pick<TemplateFile, "columns" | "reading" | "pr
 
 const isText = (x: unknown): x is string => typeof x === "string";
 const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter(isObject) : []);
-
-/** Whether a request has every part that is read when its columns are looked for in another file. */
-function isWhole(request: DataAnalysisRequest): boolean {
-  try {
-    const { only } = request;
-    return [...keysOf(withKeys(request, (key) => key), NO_PREPARATION)].every(isText) && (!only || (isText(only.column) && isText(only.text)));
-  } catch {
-    return false;
-  }
-}
 
 /** The contents of a template file; null when it is none. */
 export function readTemplate(raw: unknown): Template | null {
