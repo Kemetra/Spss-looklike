@@ -203,6 +203,10 @@ describe("the questions of a committee", () => {
     expect(together("en", ["ancova", by("Study year")], ["regression", { ...by("Mean ease") }])).toContain("Only for “Study year” and “Mean ease”, because");
     expect(together("en", ["welch", by("Gender")], ["regression", none])).toBe("No. Chance formed groups in this study, but none of these findings is about them. So they show relationships.");
     expect(together("ar", ["welch", by("Gender")], ["regression", none])).toContain("لا تتعلق به أي نتيجة من هذه النتائج");
+    // Where the answer does not reach every result, nothing is said of the others.
+    expect(together("en", ["ancova"], ["regression", none])).toMatch(/^Only when people were assigned/);
+    expect(together("en", ["ancova"], ["regression", by("Mean ease")])).toBe("For “Mean ease”, because chance formed these groups. For the other results only when people were assigned to the groups at random.");
+    expect(together("ar", ["ancova"], ["regression", by("Mean ease")])).toContain("أما النتائج الأخرى فلا، إلا إذا");
     // One file with a no says nothing of another one where nobody said it.
     expect(together("en", ["regression", no], ["ancova"])).toMatch(/^Only when people were assigned/);
   });

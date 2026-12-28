@@ -74,7 +74,7 @@ assignment says nothing about how the rows go together, and the other way round.
   ([what follows](2026-12-28-claims-wider-than-the-study.md#asking-instead-of-reading)). The method chapter says it in a sentence.
 - When the file changes, the named columns go along. When all of them are gone, the question is open again and the answer about the rows stays.
   The other way round it does not hold: when the column of the pairs or places is gone, both answers are asked again, because the second stands inside the first.
-- When several measurements are put together, both answers go along. After "the same people several times" the rows are others, so both are asked again.
+- When several measurements are put together, both answers go along where every file has the column of the pairs or places. After "the same people several times" the rows are others, so both are asked again.
 
 ## Why pairs are withheld and places only warned about
 

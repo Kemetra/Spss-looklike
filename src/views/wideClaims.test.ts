@@ -662,6 +662,26 @@ describe("what the person said of chance and the groups", () => {
     expect(effects("regression")).toEqual([]);
   });
 
+  it("knows a column that the result names only by an answer", () => {
+    const asked = (id: string, columns: string[], chance: ChanceRecord) => {
+      const one = item(id, "en");
+      return { ...one, made: { work: { columns }, request: {}, followUp: null } as unknown as AnalysisItem["made"], result: { ...one.result, preparation: { ...one.result.preparation, chance } } };
+    };
+    const said = (sentence: string, one: AnalysisItem) => wideClaimsIn([heading("Discussion"), paragraph(sentence)], null, [one]);
+    // "girl" is all that this result says of the second column of its file.
+    const nested = asked("nested", ["child", "sex", "age", "distance"], by("sex"));
+    expect(effectsIn(nested)).toEqual(["sex"]);
+    expect(said("After controlling for age, sex led to a larger distance.", nested)).toEqual([]);
+    expect(said("Age led to a larger distance.", nested)).toHaveLength(1);
+    // Another column of this kind stays unknown, as without an answer.
+    expect(said("Sex led to a larger distance.", asked("nested", ["child", "sex", "age", "distance"], by("age")))).toEqual([]);
+    expect(effectsIn(asked("growth", ["sex", "age8"], by("sex")))).toEqual(["sex"]);
+    // Where the test found nothing, there is no effect to speak of.
+    const weak = asked("regression", ["Gender"], by("Gender"));
+    expect(effectsIn(weak)).toEqual([]);
+    expect(said("Gender led to higher satisfaction.", weak)).toMatchObject([{ names: expect.arrayContaining(["Gender", "Mean satisfaction"]), clear: false }]);
+  });
+
   it("goes with the claim, so that the reason can say it", () => {
     const [no] = wideClaimsIn([heading("Discussion"), paragraph(TAUGHT.en)], null, [item("before_after_groups", "en")].map((i) => ({ ...i, result: { ...i.result, preparation: { ...i.result.preparation, chance: NOT } } })));
     expect(no).toMatchObject({ chance: { decided: false, groups: null }, unclear: false });

@@ -1332,16 +1332,20 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     // Without the name of a column every difference between groups can be one that chance formed.
     const unnamed = chances.some((c) => c.decided && c.groups === null);
     const formed = [...new Set(used.flatMap(effectsIn))];
+    // A result can be one that the answer does not reach.
+    const all = chances.length === used.length;
     add("limits", "cause", L("Do your results show that one thing causes the other?", "هل تدل نتائجك على أن أحد الأمرين سبب للآخر؟"), related, unnamed || formed.length > 0 ? [
       unnamed
         ? L("Only between the groups that chance formed. Everything else is a relationship.", "فقط بين المجموعات التي كان التوزيع عليها عشوائيًا. وكل ما عدا ذلك علاقة.")
-        : L(`Only for ${quotedNames(formed, locale)}, because chance formed these groups. Everything else is a relationship.`, `فقط في ${quotedNames(formed, locale)}، لأن التوزيع على هذه المجموعات كان عشوائيًا. وكل ما عدا ذلك علاقة.`),
+        : all
+        ? L(`Only for ${quotedNames(formed, locale)}, because chance formed these groups. Everything else is a relationship.`, `فقط في ${quotedNames(formed, locale)}، لأن التوزيع على هذه المجموعات كان عشوائيًا. وكل ما عدا ذلك علاقة.`)
+        : L(`For ${quotedNames(formed, locale)}, because chance formed these groups. For the other results only when people were assigned to the groups at random.`, `في ${quotedNames(formed, locale)}، لأن التوزيع على هذه المجموعات كان عشوائيًا. أما النتائج الأخرى فلا، إلا إذا تم توزيع الأشخاص على المجموعات عشوائيًا.`),
       L("How the lots were drawn, and whether the groups were alike before the study began.", "كيف تم التوزيع العشوائي، وهل كانت المجموعات متشابهة قبل بدء الدراسة."),
       L("Who left before the end, and whether one group lost more people than the other.", "من ترك الدراسة قبل نهايتها، وهل فقدت مجموعة أشخاصًا أكثر من الأخرى."),
     ] : [
-      decided
+      all && decided
         ? L("No. Chance formed groups in this study, but none of these findings is about them. So they show relationships.", "لا. كان في الدراسة توزيع عشوائي على مجموعات، لكن لا تتعلق به أي نتيجة من هذه النتائج، فهي تُظهر علاقات.")
-        : chances.length === used.length
+        : all
         ? L("No. The study did not assign people to groups by chance, so it shows a relationship.", "لا. لم يكن في الدراسة توزيع عشوائي على المجموعات، فهي تُظهر علاقة.")
         : L("Only when people were assigned to the groups at random. Otherwise it is a relationship.", "فقط إذا تم توزيع الأشخاص على المجموعات عشوائيًا، وإلا فهي علاقة."),
       L("Other causes that could be behind both.", "أسباب أخرى قد تكون وراء الاثنين."),

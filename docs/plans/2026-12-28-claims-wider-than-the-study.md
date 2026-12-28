@@ -190,18 +190,19 @@ question [how the answers were collected](2026-12-27-how-answers-were-collected.
 - **Another column in the same sentence is not taken for the cause.** After a yes for the teaching, "After controlling for ease, the new teaching led to higher
   scores" gets no remark about ease. The price is that "ease and the new teaching led to higher scores" gets none either.
 - The answer belongs to the data file. It holds at once for every result of this file that knows how it was made, also from before
-  the answer. For two kinds of results the method is read as before: those of the first versions, which kept no request, and those that use a column which has another
-  name today or is gone, until they are calculated again. The app cannot tell whether it is the same column.
+  the answer. Results of the first versions, which kept no request, are read by the method as before. So are, after a yes with named columns, those that use a column
+  which has another name today or is gone, until they are calculated again. The app cannot tell whether it is the same column.
 - It changes no number, makes no result out of date, and the engine only keeps it. It is saved as `chance` in the answer about the rows.
   An older version of the app opens such a thesis and does not show the answer. It can get lost when the preparation is changed there.
-- It can also be given while two people stand in one row.
+- It can also be given while two people stand in one row, unless they were put there before the app asked how the answers were collected.
 - The method chapter says it in a sentence, which the check itself understands. After a yes the general question of the viva room names the columns for which a
   result finds something, and asks how the lots were drawn and who left, instead of for a milder word.
 - When an analysis is repeated on another file, a yes goes along and the app says so, with the columns that it was taken for.
 
 **Limits.** The app takes the person's word. It does not know whether chance was used well, whether people left one group more than the
 other, or whether whole classes were assigned. For classes, the answer "people inside places" gives its own warnings. A
-column that the person made outside the app from the column of the groups has to be named too. The assistant is told the answer only as the examiner, with the
+column that the person made outside the app from the column of the groups has to be named too. A regression and "People inside places" name a column with two answers
+only by one of them. The check knows such a column when it is named here, by its short name in a file of SPSS, and not otherwise. The assistant is told the answer only as the examiner, with the
 points of the question that it asks, and nowhere else.
 
 ### How long it takes

@@ -3,6 +3,7 @@ import type { Chapter } from "./chapter";
 import { findingsOf, mentioned, mentions, type Finding } from "./findings";
 import { levelsOf, placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
+import { numberOf } from "./repeat";
 import { NEEDS } from "./studyDesign";
 import { isCited, readSentences, spelled, type Said } from "./thesisSentences";
 import { hypothesisOf, numberingOf } from "./thesisVerdicts";
@@ -114,6 +115,16 @@ function clearInTables(item: AnalysisItem, pair: string[]): boolean | null {
   return tests.length > 0 ? tests.some((at) => at.value < 0.05) : null;
 }
 
+/**
+ * The columns that chance filled and that a finding names only by an answer: in a regression, "Usual" for the way of teaching.
+ * The result does not keep the name of such a column, but its request does.
+ */
+function formedIn({ made, result }: AnalysisItem, key: string): string[] {
+  const here = result.preparation.chance?.here ?? [];
+  const names = made && here.length > 0 ? [...key.matchAll(/(?<![^:|])([A-Z]\d+)=/g)].map(([, column]) => made.work.columns[Number(numberOf(column)) - 1]) : [];
+  return names.filter((n) => here.includes(n));
+}
+
 function pairsOf(item: AnalysisItem, findings: Finding[]): Pair[] {
   const r = item.result;
   const usual = LINKS[r.analysis];
@@ -134,7 +145,7 @@ function pairsOf(item: AnalysisItem, findings: Finding[]): Pair[] {
   return findings.flatMap(({ key, names, clear, withheld }) => {
     // That everybody changed says nothing about the groups.
     if (r.analysis === "mixed_design" && (!key.startsWith("effect:") || key === "effect:times")) return [];
-    const columns = [...new Set((ROUTE.test(key) ? names.slice(0, key.split("|").length) : names).flatMap(column))];
+    const columns = [...new Set((ROUTE.test(key) ? names.slice(0, key.split("|").length) : names).flatMap(column).concat(formedIn(item, key)))];
     const all = columns.flatMap((a, i) => columns.slice(i + 1).map((b) => [a, b]));
     // The columns of a route follow one another. Elsewhere the others are joined to the outcome, or to the column of the groups.
     const joined = columns.length <= 2 || ROUTE.test(key) ? all : all.filter((p) => p.some((n) => (r.analysis === "mixed_design" ? groups.includes(n) : n === r.outcome)));
@@ -163,8 +174,11 @@ function besidesChance(pairs: Pair[]): { others: Pair[]; nothing: Pair[]; effect
 export function effectsIn(item: AnalysisItem): string[] {
   const findings = findingsOf(item.result, "en");
   const pairs = pairsOf(item, findings);
-  const names = pairs.length > 0 ? pairs.filter((p) => p.clear !== false).flatMap((p) => p.names) : findings.filter((f) => f.clear && !f.withheld).flatMap((f) => f.names);
-  return (item.result.preparation.chance?.here ?? []).filter((n) => names.includes(n));
+  return (item.result.preparation.chance?.here ?? []).filter((name) => {
+    const own = pairs.filter((p) => p.names.includes(name));
+    if (own.length > 0) return own.some((p) => p.clear !== false);
+    return findings.some((f) => f.clear && !f.withheld && [...f.names, ...formedIn(item, f.key)].includes(name));
+  });
 }
 
 /* Words of cause */
