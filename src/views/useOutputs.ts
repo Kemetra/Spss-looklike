@@ -14,7 +14,7 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { lock, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
 
@@ -22,7 +22,7 @@ const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
-  const said = ({ result, made }: typeof a) => JSON.stringify([{ ...result, ranAt: "", appVersion: "", engine: 0 }, made?.request ?? null], inOrder);
+  const said = ({ result, made }: typeof a) => JSON.stringify([withoutRun(result), made?.request ?? null], inOrder);
   return said(a) === said(b);
 };
 

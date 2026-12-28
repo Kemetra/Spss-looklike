@@ -1,7 +1,7 @@
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
-import { hasOldPlan, standingOf, type PlanRecord, type Standing } from "./planRecord";
+import { fingerprintOf, hasOldPlan, standingOf, type PlanRecord, type Standing } from "./planRecord";
 
 /** What every page says about a result beside the plans of the thesis. */
 export interface PlansNow {
@@ -9,10 +9,12 @@ export interface PlansNow {
   /** Whether an older version left a plan whose time nobody can tell. */
   old: boolean;
   standing: (item: OutputItem) => Standing | null;
+  /** The ids of the plans whose text does not fit its fingerprint any more. */
+  broken: ReadonlySet<string>;
   /** Shows the plans; null where there is no page for them. */
   open: (() => void) | null;
 }
-export const NO_PLANS: PlansNow = { plans: [], old: false, standing: () => null, open: null };
+export const NO_PLANS: PlansNow = { plans: [], old: false, standing: () => null, broken: new Set(), open: null };
 export const PlansContext = createContext<PlansNow>(NO_PLANS);
 export const usePlansNow = () => useContext(PlansContext);
 
@@ -27,5 +29,14 @@ export function usePlans(plans: PlanRecord[], items: OutputItem[], chapter: Chap
       return found.is;
     };
   }, [plans, old]);
-  return useMemo(() => ({ plans, old, standing, open }), [plans, old, standing, open]);
+  const [broken, setBroken] = useState(NO_PLANS.broken);
+  useEffect(() => {
+    let live = true;
+    void Promise.all(plans.map(({ text }) => fingerprintOf(text))).then((prints) => {
+      const found = plans.flatMap(({ id, fingerprint }, i) => (prints[i] === fingerprint ? [] : [id]));
+      if (live) setBroken((was) => (found.length + was.size === 0 ? was : new Set(found)));
+    });
+    return () => void (live = false);
+  }, [plans]);
+  return useMemo(() => ({ plans, old, standing, broken, open }), [plans, old, standing, broken, open]);
 }

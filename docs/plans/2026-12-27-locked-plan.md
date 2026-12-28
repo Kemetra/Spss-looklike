@@ -50,6 +50,11 @@ the results chapter, and in the evidence pack, which also holds the exact text o
 answers leaves out a text that names what people answered, keeps its fingerprint, and says so. The words of a request, which
 can be a comment of the supervisor, are in no pack; the exact text of such a plan is left out for the same reason.
 
+A file of single results says it too: Word, Excel, PDF and the page for a browser, from the list, from the publication view
+and from the page of the analysis. The line is the last but one of the notes, and no choice about the file takes it out
+(`planLine` in `chapterPlan.ts`). Such a file has no part about later changes of the data, so there every difference is named. When the text
+of the plan does not fit its fingerprint, the line says only that this plan proves nothing. The chapter does not say that yet.
+
 The answer to [how the answers were collected](2026-12-27-how-answers-were-collected.md) is a part of the preparation, so the
 locked text has it. Whoever gives it only after the plan has changed nothing in the plan, because the app asks for it at any
 time. Another answer than the one in the plan is a difference.
@@ -101,7 +106,6 @@ number of the rules equal to `ENGINE` in Rust.
 - **The time comes from the clock of the computer.** Whoever can change the file can write another plan with a fingerprint
   that fits. The fingerprint proves something only when it was sent to somebody on that day, and the page and the pack say this.
 - What a person ran outside the app, or deleted before the plan, is not known.
-- The Word and Excel files of single results do not carry the line. The chapter and the evidence pack do.
 - When two analyses of a plan are alike, a changed result stands with the one that it is nearest to.
 - With a new data file, a choice that the form derives from the data can be named as a difference beside the new answers.
 
