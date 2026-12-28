@@ -45,6 +45,9 @@ read_manifest <- function() {
   list(files = files, sums = tolower(substr(lines, 1L, 64L)))
 }
 
+# <<أرقام النتائج التي لها كود في الحزمة|The numbers of the results that have code in the pack>>
+with_code <- function(files) sub("/code\\.R$", "", sub("^results/", "", grep("^results/[^/]+/code\\.R$", files, value = TRUE)))
+
 # <<good: هل الملفات كما حُفظت. intact: ما يمكن الاعتماد عليه. listed: كل ملفات الحزمة|good: whether the files are as they were saved. intact: what can be relied on. listed: every file of the pack>>
 check_files <- function(listed) {
   files <- listed$files
@@ -56,14 +59,14 @@ check_files <- function(listed) {
   others <- setdiff(list.files(recursive = TRUE, all.files = TRUE), c(files, "manifest-sha256.txt"))
   others <- others[!startsWith(others, "again/")]
   # <<إجابات أُضيفت كما يطلب README.html. تُراجع بصمتها قبل كل كود|Answers that were added, as README.html asks. Their sums are checked before each script>>
-  added <- grepl("^results/[^/]+/data\\.csv$", others)
+  added <- others %in% file.path("results", with_code(files), "data.csv")
   for (file in others[added]) cat("<<إجابات أُضيفت إلى الحزمة: |Answers added to the pack: >>", file, "\n", sep = "")
   others <- others[!added]
   for (file in files[!there]) cat("<<ملف ناقص: |Missing file: >>", file, "\n", sep = "")
   for (file in changed) cat("<<ملف تغيّر: |Changed file: >>", file, "\n", sep = "")
   for (file in others) cat("<<ملف ليس من الحزمة: |Not a file of the pack: >>", file, "\n", sep = "")
   # <<ملف من ملفات البرنامج ليس في القائمة: القائمة ليست كاملة|A file as the app writes them that is not on the list: the list is not whole>>
-  good <- all(there) && length(changed) == 0L && !any(grepl("^(README\\.html|study\\.json|results/[^/]+/[^./][^/]*)$", others))
+  good <- all(there) && length(changed) == 0L && !any(grepl("^(README\\.html|study\\.json|(codebook|results/[^/]+)/[^./][^/]*)$", others))
   if (good) cat("<<الملفات كما حفظها البرنامج، وعددها |The files are as the app saved them: >>", length(files), "\n", sep = "")
   list(good = good, intact = setdiff(files[there], changed), listed = files)
 }
@@ -75,13 +78,13 @@ run_all <- function() {
     return(1L)
   }
   if (!file.exists("manifest-sha256.txt")) stop("<<افتح مجلد الحزمة أولًا باستخدام setwd|Go to the folder of the pack first, with setwd>>", call. = FALSE)
-  # <<أرقام تشغيل سابق لا تبقى بجانب هذا التشغيل|The numbers of an earlier run do not stay beside this one>>
-  unlink(list.files("again", "^([0-9]+\\.(csv|txt)|summary\\.csv)$", full.names = TRUE))
   listed <- read_manifest()
   if (is.null(listed)) {
     cat("<<ملف تالف: |Damaged file: >>manifest-sha256.txt\n<<بدونه لا يمكن معرفة إن كانت الملفات تغيّرت، لذلك لم يُشغَّل أي كود.|Without it nobody can tell whether a file was changed, so no script was run.>>\n", sep = "")
     return(1L)
   }
+  # <<أرقام تشغيل سابق لا تبقى بجانب هذا التشغيل. لا يُحذف إلا ما يكتبه هذا الملف|The numbers of an earlier run do not stay beside this one. Only what this file writes is removed>>
+  unlink(file.path("again", c("summary.csv", outer(with_code(listed$files), c(".csv", ".txt"), paste0))))
   checked <- check_files(listed)
   if (is.null(checked)) {
     cat("<<لا توجد على هذا الجهاز أداة لحساب البصمة SHA-256، فلا يمكن معرفة إن كانت الملفات تغيّرت، لذلك لم يُشغَّل أي كود.|This computer has no tool for SHA-256 sums. Nobody can tell whether a file was changed, so no script was run.>>\n")
@@ -156,6 +159,7 @@ run_all <- function() {
   } else {
     cat("<<بعض الأرقام غير متطابقة أو لم تُحسب. انظر مجلد again.|Some numbers differ or were not calculated. Look in the folder again.>>\n")
   }
+  if (done && !good) cat("<<لكن ملفات الحزمة ليست كما حفظها البرنامج. انظر الملفات المذكورة في الأعلى.|But the files of the pack are not as the app saved them. Look at the files named above.>>\n")
   if (done && good) 0L else 1L
 }
 
