@@ -1001,3 +1001,231 @@ fn the_only_one_with_a_choice_holds_no_factor() {
     ask["variables"] = json!(["V2", "V3"]);
     assert_eq!(about_one(&run(&data, &r, ask)), ["one_person_holds V3"]);
 }
+
+/// The groups of one comparison: how many people each has.
+fn in_groups(sizes: &[usize], mut answer: impl FnMut(usize, &mut Bell) -> f64) -> Dataset {
+    let group: Vec<usize> = (sizes.iter().enumerate())
+        .flat_map(|(g, n)| std::iter::repeat_n(g, *n))
+        .collect();
+    file("y,group", group.len(), |i, bell| {
+        vec![answer(group[i], bell), group[i] as f64]
+    })
+}
+
+#[test]
+fn a_small_group_that_is_spread_more_widely_is_told() {
+    let Some(r) = rscript() else { return };
+    let ask =
+        json!({"analysis": "compare_groups", "outcome": "V1", "group": "V2", "variables": []});
+    let mut by_ranks = ask.clone();
+    by_ranks["ranks"] = true.into();
+    let wider = |sizes: &[usize], which: usize| {
+        in_groups(sizes, |g, bell| {
+            bell.next() * if g == which { 2.5 } else { 1.0 }
+        })
+    };
+    let code = "uneven_by_group";
+    for parts in [ask, by_ranks] {
+        let told = |data: &Dataset| notes(&run(data, &r, parts.clone()), code);
+        assert_eq!(told(&wider(&[15, 120], 0)), ["V1"]);
+        assert_eq!(told(&wider(&[15, 60, 80], 0)), ["V1"]);
+        // The usual tests find too little, and not too much, when the large group is the wide one.
+        assert!(told(&wider(&[15, 120], 1)).is_empty());
+        // With groups of one size they are right either way.
+        assert!(told(&wider(&[60, 60], 0)).is_empty());
+        assert!(told(&wider(&[15, 120], 9)).is_empty());
+        // Eight people can seem to be spread more widely by chance, and nothing is said of that.
+        let by_luck = file_from(2, "y,group", 68, |i, bell| {
+            vec![bell.next(), f64::from(u8::from(i >= 8))]
+        });
+        assert!(told(&by_luck).is_empty());
+    }
+}
+
+#[test]
+fn a_small_group_of_leaning_answers_is_told() {
+    let Some(r) = rscript() else { return };
+    let ask =
+        json!({"analysis": "compare_groups", "outcome": "V1", "group": "V2", "variables": []});
+    let told = |sizes: &[usize], leaning: bool| {
+        let data = in_groups(sizes, |_, bell| {
+            let z = bell.next();
+            if leaning {
+                z.exp()
+            } else {
+                z
+            }
+        });
+        notes(&run(&data, &r, ask.clone()), "leaning_small_group")
+    };
+    assert_eq!(told(&[12, 150], true), ["V1"]);
+    assert_eq!(told(&[150, 60, 12], true), ["V1"]);
+    // Two groups of one size lean alike, and what leans cancels out in their difference.
+    assert!(told(&[80, 80], true).is_empty());
+    assert!(told(&[12, 150], false).is_empty());
+}
+
+#[test]
+fn a_correlation_tells_an_uneven_spread_from_a_curve() {
+    let Some(r) = rscript() else { return };
+    let data = file_from(1, "x,uneven,even,curve", 150, |_, bell| {
+        let x = bell.next();
+        let wide = (0.1 + 0.9 * x * x).sqrt();
+        vec![
+            x,
+            wide * bell.next(),
+            0.5 * x + bell.next(),
+            x * x + bell.next(),
+        ]
+    });
+    for method in ["pearson", "spearman", "kendall"] {
+        let with = |other: &str| {
+            let parts =
+                json!({"analysis": "correlation", "variables": ["V1", other], "method": method});
+            run(&data, &r, parts)
+        };
+        let uneven = with("V2");
+        assert_eq!(notes(&uneven, "uneven_pair"), ["V1|V2"], "{method}");
+        assert!(notes(&uneven, "bent_pair").is_empty(), "{method}");
+        assert_eq!(notes(&uneven, "looked_at"), ["spread", "bends"], "{method}");
+        let even = with("V3");
+        assert!(notes(&even, "uneven_pair").is_empty(), "{method}");
+        assert!(notes(&even, "bent_pair").is_empty(), "{method}");
+        // A curve is said once, and not as an uneven spread too.
+        let curve = with("V4");
+        assert_eq!(notes(&curve, "bent_pair"), ["V1|V4"], "{method}");
+        assert!(notes(&curve, "uneven_pair").is_empty(), "{method}");
+    }
+    let few = file("x,y", 12, |_, bell| vec![bell.next(), bell.next()]);
+    let parts = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    assert_eq!(
+        notes(&run(&few, &r, parts), "not_looked_at"),
+        ["spread", "bends"]
+    );
+}
+
+/// An uneven spread throws the ends of a line about, and that must not be called a curve.
+#[test]
+fn an_uneven_spread_is_not_called_a_curve() {
+    let Some(r) = rscript() else { return };
+    let mut called = [0, 0];
+    for start in 1..=20 {
+        let data = file_from(start, "x,y", 100, |_, bell| {
+            let x = bell.next();
+            vec![x, x.abs() * bell.next()]
+        });
+        for (i, parts) in [
+            json!({"analysis": "correlation", "variables": ["V1", "V2"]}),
+            json!({"analysis": "regression", "outcome": "V2", "variables": ["V1"]}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let result = run(&data, &r, parts);
+            called[i] += notes(&result, ["bent_pair", "bent_relation"][i]).len();
+        }
+    }
+    assert!(called.iter().all(|n| *n <= 4), "{called:?}");
+}
+
+#[test]
+fn people_who_were_left_out_of_a_correlation_are_counted() {
+    let Some(r) = rscript() else { return };
+    let row = |bell: &mut Bell| (bell.next(), bell.next(), bell.next());
+    let mut text = String::from("a,b,c\n");
+    let mut bell = Bell(7);
+    for i in 0..100 {
+        let (a, b, c) = row(&mut bell);
+        // A third did not answer the second question, and one person the third.
+        let b = if i % 3 == 0 {
+            String::new()
+        } else {
+            b.to_string()
+        };
+        let c = if i == 1 { String::new() } else { c.to_string() };
+        text += &format!("{a},{b},{c}\n");
+    }
+    let data = load_built_in_csv("data.csv", text.as_bytes()).unwrap();
+    let with = |variables: Value| {
+        run(
+            &data,
+            &r,
+            json!({"analysis": "correlation", "variables": variables}),
+        )
+    };
+    let two = with(json!(["V1", "V2"]));
+    assert_eq!(notes(&two, "excluded_rows"), ["34"]);
+    assert!(notes(&two, "pair_left_out").is_empty());
+    assert!(notes(&with(json!(["V1", "V3"])), "pair_left_out").is_empty());
+    let three = with(json!(["V1", "V2", "V3"]));
+    assert_eq!(notes(&three, "pair_left_out"), ["V1|V2", "V2|V3"]);
+}
+
+#[test]
+fn a_factor_that_matters_differently_in_each_place_is_told() {
+    let Some(r) = rscript() else { return };
+    let places = |start: u32, (places, people): (usize, usize), differ: f64, far: f64| {
+        let (mut level, mut own) = (0.0, 0.0);
+        file_from(start, "y,place,x,w", places * people, move |i, bell| {
+            if i % people == 0 {
+                (level, own) = (bell.next(), bell.next());
+            }
+            let (x, w) = (bell.next(), bell.next());
+            let e = bell.next();
+            let e = if far > 0.0 { (far * e).exp() } else { e };
+            let y = 0.7 * level + (0.3 + differ * own) * x + 0.3 * w + e;
+            vec![y, (i / people) as f64, x, w]
+        })
+    };
+    let ask =
+        json!({"analysis": "nested", "outcome": "V1", "group": "V2", "variables": ["V3", "V4"]});
+    let told = |data: Dataset| notes(&run(&data, &r, ask.clone()), "changes_by_place");
+    assert_eq!(told(places(7, (20, 15), 0.6, 0.0)), ["V3"]);
+    assert!(told(places(7, (20, 15), 0.0, 0.0)).is_empty());
+    // Places that seem to differ by chance: larger errors alone, and a few people far from the line, say nothing.
+    assert!(told(places(3, (20, 15), 0.0, 0.0)).is_empty());
+    assert!(told(places(17, (20, 15), 0.0, 1.5)).is_empty());
+    // Many small places show that they differ, but by too little to matter for the error.
+    assert!(told(places(10, (150, 6), 0.2, 0.0)).is_empty());
+}
+
+#[test]
+fn an_interaction_at_the_end_of_a_scale_is_doubted() {
+    let Some(r) = rscript() else { return };
+    // Nobody can answer more than 5. The factors add up, and neither changes what the other does.
+    let answers = |most: f64, real: f64| {
+        file("y,x,w", 300, |_, bell| {
+            let (x, w) = (bell.next(), bell.next());
+            let y = most + x + w + real * x * w + 0.7 * bell.next();
+            vec![y.round().clamp(1.0, 5.0), x, w]
+        })
+    };
+    let ask = json!({"analysis": "moderation", "outcome": "V1", "variables": [],
+        "model": {"focal": "V2", "mediators": [], "moderator": "V3", "serial": false}});
+    let told = |data: &Dataset| notes(&run(data, &r, ask.clone()), "end_of_scale");
+    assert_eq!(told(&answers(5.0, 0.0)), ["V1"]);
+    assert!(told(&answers(3.0, 0.0)).is_empty());
+    // A real interaction in the middle of the scale is not doubted.
+    assert!(told(&answers(3.0, 0.5)).is_empty());
+    // The same in a mediation with a moderator, where the result is reached with and without the mediator.
+    let changed = json!({"analysis": "mediation", "outcome": "V1", "variables": [],
+        "model": {"focal": "V2", "mediators": ["V4"], "moderator": "V3", "moderates": ["first", "direct"], "serial": false}});
+    let with_mediator = |most: f64, real: f64| {
+        file("y,x,w,m", 300, |_, bell| {
+            let (x, w) = (bell.next(), bell.next());
+            let m = 0.5 * x + bell.next();
+            let y = most + x + w + real * x * w + 0.3 * m + 0.7 * bell.next();
+            vec![y.round().clamp(1.0, 5.0), x, w, m]
+        })
+    };
+    let doubted = |most: f64, real: f64| {
+        let mut said = notes(
+            &run(&with_mediator(most, real), &r, changed.clone()),
+            "end_of_scale",
+        );
+        said.dedup();
+        said
+    };
+    assert_eq!(doubted(5.0, 0.0), ["V1"]);
+    assert!(doubted(3.0, 0.5).is_empty());
+}

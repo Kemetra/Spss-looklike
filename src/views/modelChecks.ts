@@ -6,7 +6,7 @@ import type { AnalysisKind, DataAnalysisResult, ResultLabel } from "../types/dat
 type Pair = readonly [en: string, ar: string];
 
 /** Notes that say that a model does not hold for these data. Nothing is repaired: the person decides. */
-export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction"];
+export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction", "end_of_scale", "uneven_by_group", "leaning_small_group", "uneven_pair", "changes_by_place"];
 
 const LOOKS = {
   spread: ["errors that are larger for some people than for others (Koenker's test, beside HC3 errors)", "أخطاء أكبر عند بعض الأشخاص من غيرهم (اختبار Koenker مع أخطاء HC3)"],
@@ -56,7 +56,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   mixed_design: ["person"],
   fairness: ["person"],
   choices: ["person"],
-  // Comparisons and correlations of amounts: a curve between two columns is looked for, and Levene's test is there.
+  // Comparisons and correlations of amounts. A correlation looks for both and notes it; one from before looked for curves only.
   correlation: ["spread", "person"],
   compare_groups: ["person"],
   repeated: ["person"],
@@ -116,11 +116,12 @@ export function modelChecks(result: DataAnalysisResult): Pair[] {
   const en = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][0]).join("; ");
   const ar = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][1]).join("؛ ");
   const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
-  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result)];
+  const pairs = result.analysis === "correlation";
+  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
   return [
     ...(looked.length > 0 ? [[
-      `Looked for in this model, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that the model suits the data.`,
-      `تم البحث في هذا النموذج عما قد يجعل نتيجته مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن النموذج يناسب البيانات.`,
+      `Looked for ${pairs ? "between these columns" : "in this model"}, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that ${pairs ? "a correlation" : "the model"} suits the data.`,
+      `تم البحث ${pairs ? "بين هذه الأعمدة" : "في هذا النموذج"} عما قد يجعل ${pairs ? "النتيجة" : "نتيجته"} مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن ${pairs ? "الارتباط" : "النموذج"} يناسب البيانات.`,
     ] as const] : []),
     ...(could.length > 0 ? [[
       `Could not be looked for in these data: ${en(could)}. So the result says nothing about it.`,
@@ -149,7 +150,7 @@ export function doubtAbout({ key, names }: ResultLabel, arrow: string | null): s
 }
 
 /** What each doubt means for the result, and what can be done. */
-export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<string, (x: string) => Pair> {
+export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResult): Record<string, (x: string) => Pair> {
   const several = (code: string) => notes.filter((n) => n.code === code).length > 1;
   const who: Pair =
     analysis === "regression" || analysis === "ask"
@@ -161,6 +162,7 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
     "If it is a mistake, correct it. If it is a real answer, keep it, and report the result with and without this person. Do not leave anyone out because the result looks better that way.",
     "إذا كانت إجابته خطأ فصححها. وإذا كانت حقيقية فأبقِها، واذكر النتيجة به ومن دونه. ولا تستبعد أحدًا لأن النتيجة تبدو أفضل من دونه.",
   ];
+  const byRanks = tables.some((t) => t.id === "group_ranks");
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
   return {
     one_person_group: (x) => several("one_person_group") ? [
@@ -213,6 +215,32 @@ export function doubtNotes({ analysis, notes }: DataAnalysisResult): Record<stri
     ] : [
       `This arrow is bent and not a straight line: ${x}. One number does not describe it, nor an indirect relationship that goes through it. The analysis “Turning point” can show where it changes.`,
       `هذا السهم منحنٍ وليس خطًا مستقيمًا: ${x}. رقم واحد لا يصفه، ولا يصف علاقة غير مباشرة تمر به. ويمكن لتحليل «نقطة التحول» أن يوضح أين يتغير.`,
+    ],
+    end_of_scale: (x) => [
+      `Many people have the highest or the lowest value that there is of: ${x}. Nobody can go beyond the end of a scale, so a factor seems to matter less for whoever is near it. That alone can look like an interaction. Do not take it as evidence that one changes the effect of the other. A measure with more room at that end could tell the two apart.`,
+      `كثير من الأشخاص عند أعلى قيمة موجودة أو أدناها في: ${x}. ولا يمكن لأحد أن يتجاوز طرف المقياس، فيبدو أثر العامل أضعف عند من هو قريب منه. وهذا وحده قد يظهر كأنه تفاعل. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر. ويمكن لقياس فيه متسع عند هذا الطرف أن يفرّق بين الأمرين.`,
+    ],
+    uneven_by_group: (x) => byRanks ? [
+      `The groups differ in size, and the smaller ones are spread more widely: ${x}. The test of ranks can then find a difference too often, also where the middle is the same. Compare the averages as well: Welch's test allows for such a spread.`,
+      `أحجام المجموعات مختلفة، والمجموعات الأصغر أوسع انتشارًا: ${x}. وعندها قد يُظهر اختبار الرتب فرقًا أكثر من اللازم، حتى لو كان الوسط واحدًا. قارن المتوسطات أيضًا، فاختبار ولش يراعي هذا الانتشار.`,
+    ] : [
+      `The groups differ in size, and the smaller ones are spread more widely: ${x}. Welch's test allows for that, and the usual one does not: it finds a difference too often. The size of the difference is measured with one spread for everyone, so its interval is too narrow here.`,
+      `أحجام المجموعات مختلفة، والمجموعات الأصغر أوسع انتشارًا: ${x}. واختبار ولش يراعي ذلك، أما الاختبار المعتاد فلا يراعيه ويُظهر فرقًا أكثر من اللازم. وحجم الفرق محسوب بانتشار واحد للجميع، ففترة الثقة له أضيق من اللازم هنا.`,
+    ],
+    leaning_small_group: (x) => [
+      `The answers lean far to one side, and one group is much smaller than another: ${x}. So few people rarely include one of the far answers. Their average and their spread then come out too low, the test finds a difference too often, and its interval is too narrow. Compare the groups by ranks as well, and say so if the two answers differ.`,
+      `الإجابات تميل كثيرًا إلى جهة واحدة، وإحدى المجموعات أصغر بكثير من غيرها: ${x}. وهذا العدد القليل نادرًا ما يضم إجابة من الإجابات البعيدة. فيخرج متوسطه وانتشاره أقل من اللازم، ويُظهر الاختبار فرقًا أكثر من اللازم، وتكون فترة الثقة أضيق من اللازم. قارن المجموعات بالرتب أيضًا، واذكر ذلك إذا اختلفت الإجابتان.`,
+    ],
+    uneven_pair: (x) => analysis === "correlation" && method !== "pearson" ? [
+      `One of the two columns is spread more widely where the other one is far from its middle: ${x}. By ranks this does less harm, but the test still finds a relationship a little too often. Take a p-value just below .05 with care.`,
+      `أحد العمودين أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه: ${x}. وضرر ذلك أقل عند الحساب بالرتب، لكن الاختبار يظل يُظهر ارتباطًا أكثر من اللازم قليلًا. فلا تطمئن إلى قيمة احتمالية أقل من 0.05 بقليل.`,
+    ] : [
+      `One of the two columns is spread more widely where the other one is far from its middle: ${x}. The usual test then finds a relationship too often, and its interval is too narrow. A regression of one on the other with “robust standard errors (HC3)” allows for that.`,
+      `أحد العمودين أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه: ${x}. وعندها يُظهر الاختبار المعتاد ارتباطًا أكثر من اللازم، وتكون فترة الثقة أضيق من اللازم. ويراعي ذلك انحدار أحدهما على الآخر مع «أخطاء معيارية متينة (HC3)».`,
+    ],
+    changes_by_place: (x) => [
+      `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. Look at the relationship in each place, and write how much it differs.`,
+      `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
     ],
     curve_or_interaction: (x) => [
       `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,

@@ -436,7 +436,13 @@ moderation <- function(data) {
   check_line(design, data[[y]])
   bends <- cbind(if (!two_values(X)) as.vector(X)^2, if (!grouped) as.vector(W)^2)
   if (!is.null(bends) && test$p < 0.05 && is_only_a_curve(data[[y]], design, colnames(XW), bends)) note("curve_or_interaction", paste(x, w, sep = "|"))
+  else if (test$p < 0.05 && ends_too_soon(data[[y]])) note("end_of_scale", y)
 }
+
+# Nobody can go beyond the end of a scale. Where many people stand there, a factor seems to matter less for whoever has
+# much of the other one, and that looks like an interaction.
+AT_THE_END <- 0.25
+ends_too_soon <- function(y) length(unique(y)) > 2L && max(mean(y == max(y)), mean(y == min(y))) >= AT_THE_END
 
 # How different is the expected result at two values of one factor? The regression is the one the
 # person has just read: same people, same factors, same kind of standard errors. The other factors

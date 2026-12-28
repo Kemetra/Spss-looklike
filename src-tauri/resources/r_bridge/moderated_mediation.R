@@ -67,9 +67,10 @@ moderated_mediation <- function(data) {
     # A curve in what stands in a product can look like one.
     parts <- setdiff(colnames(design), c(names(products), colnames(C)))
     bends <- design[, parts[!vapply(parts, function(v) two_values(design[, v]), NA)], drop = FALSE]^2
-    if (ncol(bends) > 0L) for (term in names(products)) {
-      if (isTRUE(wald(fit, term)$p < 0.05) && isTRUE(attempt(is_only_a_curve(value, design, term, bends)))) note("curve_or_interaction", paste(to, products[[term]], w, sep = "|"))
-    }
+    clear <- Filter(function(term) isTRUE(wald(fit, term)$p < 0.05), names(products))
+    curves <- if (ncol(bends) > 0L) Filter(function(term) isTRUE(attempt(is_only_a_curve(value, design, term, bends))), clear)
+    for (term in curves) note("curve_or_interaction", paste(to, products[[term]], w, sep = "|"))
+    if (length(clear) > length(curves) && ends_too_soon(value)) note("end_of_scale", to)
     fit
   }
   equations <- list()

@@ -565,7 +565,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && (code !== "curve_or_interaction" || n.detail.names.length > 2) ? doubtAbout(n.detail, result.analysis === "mediation" ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && code !== "uneven_pair" && (code !== "curve_or_interaction" || n.detail.names.length > 2) ? doubtAbout(n.detail, result.analysis === "mediation" ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1302,6 +1302,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     many_filled: (x) => [
       `More than 5% of the answers in one column were filled with its mean: ${x}. That is too many for this way. Compare with the result without these people${result.analysis === "regression" ? ", or use the regression that fills missing answers many times" : ""}.`,
       `أُكمل أكثر من 5% من إجابات أحد الأعمدة بمتوسطه: ${x}. وهذا كثير على هذه الطريقة. قارن بالنتيجة بعد استبعاد هؤلاء الأشخاص${result.analysis === "regression" ? "، أو استخدم الانحدار الذي يكمل الإجابات الناقصة مرات كثيرة" : ""}.`,
+    ],
+    pair_left_out: (x) => [
+      `More than a fifth of the people were left out here because an answer is missing: ${x}. If they differ from the rest, the number does not describe everyone.`,
+      `تم استبعاد أكثر من خُمس الأشخاص هنا لنقص إجابة عندهم: ${x}. إذا كانوا مختلفين عن الباقي، فهذا الرقم لا يصف الجميع.`,
     ],
     most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
     far_value: (x) => [`This value is very far from all the others: ${x}. Check it in your file, because one such value can change the whole result.`, `هذه القيمة بعيدة جدًا عن كل القيم الأخرى: ${x}. راجعها في ملفك، لأن قيمة واحدة كهذه يمكن أن تغيّر النتيجة كلها.`],

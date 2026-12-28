@@ -79,7 +79,7 @@ describe("a doubt about a model", () => {
   });
 
   it("speaks of the study, and not to the person, in a thesis", () => {
-    for (const locale of ["en", "ar"] as const) for (const name of MODELS) for (const code of MODEL_DOUBTS) {
+    for (const locale of ["en", "ar"] as const) for (const name of [...MODELS, "welch", "mann_whitney", "correlation", "correlations", "nested"]) for (const code of MODEL_DOUBTS) {
       const doubt = noted(name, [code, "V2|V3", "Trust", "Age"]);
       const before = new Set(buildReport(results[name], locale).paragraphs);
       const added = buildReport(doubt, locale).paragraphs.filter((p) => !before.has(p));
@@ -121,6 +121,16 @@ describe("the checks of a model", () => {
     bends: "partial_many",
   };
   const missing = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => notes(r, locale).find((f) => f.startsWith(locale === "en" ? NO_CHECK : "لا يوجد في هذا التحليل فحص"));
+
+  it("are looked for between the columns of a correlation, which has no model", () => {
+    const now = noted("correlation", ["looked_at", "spread"], ["looked_at", "bends"]);
+    expect(notes(now).find((f) => f.startsWith("Looked for between these columns"))).toMatch(/errors that are larger.*bent relationships.*no proof that a correlation suits the data/);
+    expect(missing(now)).not.toMatch(/errors that are larger/);
+    expect(missing(now)).toMatch(/one person who decides/);
+    const could_not = noted("correlation", ["not_looked_at", "spread"], ["looked_at", "bends"]);
+    expect(notes(could_not).find((f) => f.startsWith(COULD_NOT))).toContain("errors that are larger");
+    expect(missing(could_not)).not.toMatch(/errors that are larger/);
+  });
 
   it("are missed aloud where an analysis has none, and only there", () => {
     const words = { spread: /errors that are larger/, bends: /\bbent\b/, person: /decides a number alone/ };
