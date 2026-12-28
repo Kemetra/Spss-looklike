@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Coverage, CoverageForm, Pairs } from "../types/coverage";
 import { coverageText } from "../i18n/coverage";
-import { askedIn, frameOf, judge, NO_COVERAGE, percent, readCoverage, withAsked, withoutGroup } from "./coverage";
+import { askedIn, frameOf, judge, NO_COVERAGE, percent, readCount, readCoverage, withAsked, withoutGroup } from "./coverage";
 
 const pairs = (patch: Partial<Pairs> = {}): Pairs => ({ codes: 40, whole: 30, halves: [6, 4, 0], sameRole: 0, tooMany: 0, unclearRole: 0, byRole: [36, 34], unnamed: 0, alike: 0, twoPlaces: 0, ...patch });
 const found = (patch: Partial<Coverage> = {}): Coverage => ({
@@ -102,6 +102,53 @@ describe("pairs", () => {
     const { rows, lines, unit } = judge(f, found({ groups: [], refused: ["pair"] }), null);
     expect([unit, rows[0].answered, rows[0].share]).toEqual(["pairs", null, null]);
     expect(lines.map((l) => `${l.state} ${l.code}`)).toEqual(["unknown pairsGone"]);
+  });
+});
+
+describe("what a first reviewer found", () => {
+  const six = [{ text: "North", people: 12, pairs: 6, whole: 6 }, { text: "South", people: 12, pairs: 6, whole: 6 }];
+  const base = (patch: Partial<Coverage> = {}, more: Partial<Pairs> = {}) => found({ rows: 24, groups: six, pairs: pairs({ codes: 12, whole: 12, halves: [0, 0, 0], byRole: [12, 12], ...more }), ...patch });
+  const f = (asked: ReturnType<typeof numbers>) => form({ pair: "Pair", role: "Role", roles: ["Mother", "Father"], needed: "9", pairs: asked });
+  it("a place where people answered without a whole code is not a silent one", () => {
+    const c = base({ groups: [...six, { text: "West", people: 2, pairs: 0, whole: 0 }] }, { unnamed: 2 });
+    expect(line(f(numbers("", "")), c, "groupsNobody")).toBeUndefined();
+  });
+  it("gives no share and no fit from numbers that contradict one another", () => {
+    const list = judge(f(numbers("20", "24")), base(), null);
+    expect([list.rows[0].share, list.rows[0].wholeShare]).toEqual([null, null]);
+    expect(list.lines.map((l) => l.code)).not.toContain("askedShare");
+    const sum = judge(f(numbers("100", "24", [["North", "", "20"], ["South", "", "20"]])), base(), null);
+    expect(sum.rows.map((r) => r.share)).toEqual([null, null, null]);
+    expect(sum.lines.filter((l) => l.state === "fits").map((l) => l.code)).toEqual(["pairsFit", "neededReached"]);
+    const lists = judge(f(numbers("30", "24", [["North", "20", ""], ["South", "20", ""]])), base(), null);
+    expect(lists.lines.map((l) => l.code)).toContain("askedShare");
+    expect(lists.lines.map((l) => l.code)).not.toContain("eligibleShare");
+    const north = judge(f(numbers("", "", [["North", "10", "20"], ["South", "", "20"]])), base(), null);
+    expect(north.rows.map((r) => r.share)).toEqual([null, null, 0.3]);
+  });
+  it("does not warn about nothing", () => {
+    const { rows, lines } = judge(f(numbers("", "")), base({ groups: [...six, { text: "", people: 1, pairs: 0, whole: 0 }] }), null);
+    expect(rows.map((r) => r.name)).toEqual([null, "North", "South"]);
+    expect(lines.map((l) => l.code)).not.toContain("groupsBlank");
+  });
+  it("cannot judge zero of zero", () => {
+    expect(codes(form({ group: "", people: numbers("0", "0") }), found({ groups: [] }))).toEqual(["look askedMore", "look eligibleAnswered"]);
+    expect(codes(form({ group: "", people: numbers("0", "0") }), found({ rows: 0, groups: [] }))).toEqual(["unknown askedUnknown", "unknown eligibleUnknown"]);
+  });
+  it("speaks of pairs where it counts pairs, and says how many are whole", () => {
+    const l = line(f(numbers("50", "24")), base({}, { codes: 12, whole: 8 }), "askedShare")!;
+    expect(l).toMatchObject({ n: 12, of: 24, whole: 8, unit: "pairs" });
+    expect(coverageText.en.lines.askedShare(l, "", percent(l.n! / l.of!))).toMatch(/24 pairs.*12 \(50%\).*both.*8/);
+    expect(coverageText.ar.lines.askedShare(l, "", "50%")).toMatch(/24 زوج.*8/);
+  });
+  it("names one person of a pair whose role is not one of the two", () => {
+    expect(line(f(numbers("", "")), base({}, { codes: 13, halves: [0, 0, 1] }), "pairsHalfUnclear")).toMatchObject({ state: "look", n: 1 });
+  });
+  it("knows roles as the file does: in any digits and with marks of direction", () => {
+    for (const roles of [["1", "١"], ["Mother", "\u200fmother"]] as [string, string][]) expect(codes({ ...f(numbers("", "")), roles }, base())).toContain("unknown rolesUnknown");
+  });
+  it("does not take a sign between thousands for a decimal", () => {
+    expect(["1،000", "1.000", "1٫000", "1,000", "-1", "", "٠", " 12 "].map(readCount)).toEqual([null, null, null, null, null, null, 0, 12]);
   });
 });
 

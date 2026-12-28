@@ -93,7 +93,7 @@ def main():
             page.get_by_text(f"عدد الردود في الملف: {len(clean)}").wait_for()
             pick(total)
             button("اختر مكان الحفظ وأضف").click()
-            line("unknown", "عدد من وصلهم الاستبيان غير مكتوب")
+            line("unknown", "عدد من وصلهم الاستبيان غير مكتوب أو صفر")
             line("unknown", "عدد من في قائمتك غير مكتوب")
             expect(row("الكل")).to_contain_text("لا يمكن الحكم")
 
@@ -117,7 +117,7 @@ def main():
             who.get_by_label("الأماكن أو المجموعات، مثل الفروع").select_option("الفرع")
             field("في القائمة: الكل").fill("100")
             field("وصلهم الاستبيان: الكل").fill("50")
-            line("fits", "أجاب 25 من 50 وصلهم الاستبيان (50%)")
+            line("fits", "إلى 50 زوجًا: أجاب شخص على الأقل في 25 منها (50%)، وأجاب الاثنان في 20")
             field("وصلهم الاستبيان: شمال").fill("20")
             field("وصلهم الاستبيان: جنوب").fill("20")
             field("مكان لم يجب منه أحد بعد").fill("غرب")
@@ -134,7 +134,7 @@ def main():
             field("وصلهم الاستبيان: غرب").fill("11")
             line("look", "مجموع من وصلهم الاستبيان في الأماكن 51")
             field("وصلهم الاستبيان: الكل").fill("24")
-            line("look", "عدد من أجابوا (25) أكبر من عدد من وصلهم الاستبيان (24)")
+            line("look", "(25) أكبر من عدد الأزواج التي وصلها الاستبيان (24)")
             field("وصلهم الاستبيان: غرب").fill("10")
             field("وصلهم الاستبيان: الكل").fill("50")
 
@@ -172,7 +172,7 @@ def main():
             # 9. One by one again: the numbers of the pairs are not taken for people.
             who.get_by_label("The column with the code of the pair").select_option("")
             expect(field("Got the questionnaire: All")).to_have_value("")
-            line("unknown", "the number who got the questionnaire is not written")
+            line("unknown", "the number that got the questionnaire is not written")
             assert errors == [], errors
             browser.close()
     finally:

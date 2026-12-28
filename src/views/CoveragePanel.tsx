@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../api/client";
 import { Mixed, NameOption } from "../components/Mixed";
@@ -25,17 +25,22 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; onC
   const [error, setError] = useState<unknown>(null);
   const [place, setPlace] = useState("");
   const { path } = following;
+  /** One reading at a time: a choice that is already out of date is never read. */
+  const reading = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     let still = true;
     const timer = setTimeout(() => {
-      api.responsesCoverage(path, JSON.parse(frame)).then(
-        (now) => {
+      reading.current = reading.current.then(async () => {
+        if (!still) return;
+        try {
+          const now = await api.responsesCoverage(path, JSON.parse(frame));
           if (!still) return;
           setFound({ frame, now });
           setError(null);
-        },
-        (e) => still && setError(e),
-      );
+        } catch (e) {
+          if (still) setError(e);
+        }
+      });
     }, WAIT);
     return () => {
       still = false;
