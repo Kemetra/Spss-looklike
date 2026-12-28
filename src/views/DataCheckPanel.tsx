@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
+import { studyDesignText } from "../i18n/studyDesign";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Codes, Mended, SameWords, StrayWords } from "../components/MendAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
@@ -138,7 +139,7 @@ const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; 
 };
 
 /** `goTo`: a column whose words the person wants to give a meaning, a new object for each press. `onCount`: counts the choices that stand together in the cells of a column. */
-export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; goTo?: { column: string } | null; onCount: (column: string) => void }> = ({ session, goTo = null, onCount }) => {
+export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; goTo?: { column: string } | null; onCount: (column: string) => void; /** Leads to the question how the answers were collected. */ onDesign?: () => void }> = ({ session, goTo = null, onCount, onDesign }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].check;
   const { data, preparation, prepareWith, busy } = session;
@@ -222,7 +223,10 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const empty = fileColumns(data)
     .filter((c) => c.missing > 0 && !c.aboutReply && !notChosen.has(c.key))
     .sort((a, b) => b.missing - a.missing);
+  /** The column whose answers repeat, while nobody has said whether its rows belong together. */
+  const together = preparation.design || data.joined ? undefined : data.designSign?.unit;
   const clean =
+    !together &&
     strays.length + found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.twice.length + found.below.length + found.hidden.length + found.several.length + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;
 
   return (
@@ -233,6 +237,20 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       </div>
       {errorMessage}
       {clean && error === null && <p className="callout callout-ok">{t.clean}</p>}
+
+      {together && (
+        <div>
+          <h3>{t.togetherTitle}</h3>
+          <p className="row-wrap">
+            <span>{studyDesignText[locale].sign(nameOf(together))}</span>
+            {onDesign && (
+              <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={onDesign}>
+                {t.togetherGo}
+              </button>
+            )}
+          </p>
+        </div>
+      )}
 
       {found.below.length > 0 && (
         <div>

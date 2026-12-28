@@ -124,7 +124,8 @@ def main():
             # 4. The share of each factor.
             kind("أي العوامل أهم؟")
             page.locator("#da-outcome").select_option("V5")
-            button("مسح").click()
+            # Another question begins without the columns of the one before.
+            expect(page.locator(".da-columns input:checked")).to_have_count(0)
             names = page.locator(".da-columns bdi").all_inner_texts()
             for name in ["ساعات المذاكرة", "المتوقع", "النوع"]:
                 page.locator(".da-columns input").nth(names.index(name)).check()
