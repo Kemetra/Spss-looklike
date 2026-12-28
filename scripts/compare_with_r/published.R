@@ -1,6 +1,6 @@
 # Reference values from metafor for the made-up published studies. Usage: published.R WORK
 work <- commandArgs(TRUE)[1]; file_name <- "published"; source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))), "shared.R"))
-suppressPackageStartupMessages(library(metafor)); I<-read.csv(file.path(work, "dpublished.csv"))
+suppressPackageStartupMessages(library(metafor)); I<-read.csv(file.path(work, "dpublished.csv"), comment.char = "#")
 for(j in unique(I$j)){ d<-I[I$j==j,]; kind<-d$kind[1]; k<-nrow(d)
  e<-switch(kind,means=escalc("SMD",m1i=a,sd1i=b,n1i=c,m2i=d,sd2i=e,n2i=f,data=d),correlations=escalc("ZCOR",ri=a,ni=b,data=d),events=escalc("OR",ai=a,n1i=b,ci=c,n2i=d,data=d),ratios=data.frame(yi=log(d$a),vi=((log(d$c)-log(d$b))/(2*qnorm(.975)))^2))
  back<-switch(kind,means=identity,correlations=tanh,exp)
@@ -22,7 +22,7 @@ for(j in unique(I$j)){ d<-I[I$j==j,]; kind<-d$kind[1]; k<-nrow(d)
 
 # A printed table of correlations holds a regression: lm on made-up people whose answers go together exactly so. And printed
 # tests: every value that rounds to the printed one is allowed, so p lies between the p-values of the two ends.
-said <- jsonlite::fromJSON(file.path(work, "dprinted.json"), simplifyVector = FALSE)
+said <- jsonlite::fromJSON(sub("^# ", "", grep("^# ", readLines(file.path(work, "dpublished.csv")), value = TRUE)), simplifyVector = FALSE)
 for (case in grep("^regr", names(said), value = TRUE)) { s <- said[[case]]; s$names <- unlist(s$names); k <- length(s$names); n <- s$people; R <- diag(k); for (a in 2:k) for (b in seq_len(a - 1)) R[a, b] <- R[b, a] <- s$correlations[[a - 1]][[b]]
  known <- length(s$sds) > 0; size <- if (known) unlist(s$sds) else rep(1, k); set.seed(1); X <- MASS::mvrnorm(n, rep(0, k), R * outer(size, size), empirical = TRUE, tol = 1e-12); colnames(X) <- s$names; X <- as.data.frame(X); y <- s$names[k]; xs <- s$names[-k]
  for (i in seq_len(k - 1)) for (j in (i + 1):k) { h <- cor.test(X[[i]], X[[j]]); put(case, "correlation_pairs", paste(s$names[i], s$names[j], sep = "|"), r = h$estimate[[1]], ci_low = h$conf.int[1], ci_high = h$conf.int[2], p = h$p.value, n = n) }

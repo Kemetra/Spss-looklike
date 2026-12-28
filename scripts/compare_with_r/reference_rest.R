@@ -308,13 +308,26 @@ rest_several_lines <- function() {
   waves <- c("i1", "i2", "i3"); d <- D[!is.na(D$g3) & rowSums(!is.na(D[waves])) > 0, ]; l <- do.call(rbind, lapply(1:3, function(i) data.frame(id = seq_len(nrow(d)), t = c(0, 1, 3)[i], v = d[[waves[i]]], g3 = d$g3))); l <- l[!is.na(l$v), ]
   f <- v ~ t * g3 + (t | id); m <- to_the_end(f, l, lmerTest::lmer(f, l, control = close_search(1e-10))); h <- anova(m, type = 3)["t:g3", ]; put("gro3", "growth_tests", "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`)
 }
-# survey::rake() for the weights of a population in which each group is one part larger than the one before.
+# Several results in one table: each as if it stood alone, by oneway.test and by cor.test, and Holm over all of them.
+rest_outcomes <- function() {
+  all <- c("y", "x1", "x2"); p <- c(); for (v in all) {
+    d <- cc(v, "g3"); d$g3 <- factor(d$g3, levels(droplevels(D$g3))); n <- table(d$g3); s <- tapply(d[[v]], d$g3, sd); if (any(n < 2) || any(s == 0)) next
+    w <- oneway.test(d[[v]] ~ d$g3); a <- anova(lm(d[[v]] ~ d$g3)); p[v] <- w$p.value; for (l in names(n)) put("out3", "outcome_groups", v, setNames(c(n[[l]], mean(d[[v]][d$g3 == l]), s[[l]]), paste0(c("n|", "mean|", "sd|"), l)))
+    put("out3", "outcome_tests", v, f = w$statistic[[1]], df1 = w$parameter[[1]], df2 = w$parameter[[2]], p = w$p.value, eta_squared = effectsize::eta_squared(lm(d[[v]] ~ d$g3), ci = NULL, verbose = FALSE)$Eta2); far <- ends_of_f(a[1, 4], a[1, 1], a[2, 1]); put_low_high("out3", "outcome_tests", v, far / (far + nrow(d)), "effect")
+  }
+  for (v in names(p)) put("out3", "outcome_tests", v, p_holm = holm(p)[[v]])
+}
+rest_relations <- function() {
+  all <- c("y", "x1", "x2", "i1"); h <- lapply(all, function(v) { d <- cc(v, "x3"); w <- cor.test(~ d[[v]] + d$x3); put("outn", "outcome_relations", v, n = nrow(d), mean = mean(d[[v]]), sd = sd(d[[v]]), r = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value); w$p.value })
+  for (i in seq_along(all)) put("outn", "outcome_relations", all[i], p_holm = holm(unlist(h))[[i]])
+}
 # What a map says about the answers when an arrow is not there: two columns share nothing once others are held, so the
 # one adds nothing to a line for the other.
 rest_gaps <- function() {
   of <- function(a, b, held) { d <- cc(a, b, held); small <- lm(reformulate(c("1", held), a), d); big <- lm(reformulate(c("1", held, b), a), d); f <- anova(small, big); r <- sqrt(f$`Sum of Sq`[2] / f$RSS[1]); if (f$Df[2] == 1) r <- r * sign(coef(big)[[b]]); c(r = r, n = nrow(d), p = f$`Pr(>F)`[2]) }
   all <- rbind(of("y", "x2", c("x1", "g3")), of("x1", "g3", "x2"), of("x2", "g3", character())); rows <- c("x2|y|x1|g3", "g3|x1|x2", "x2|g3"); for (i in 1:3) put("cgap", "map_checks", rows[i], all[i, 1:3], p_holm = holm(all[, "p"])[[i]])
 }
+# survey::rake() for the weights of a population in which each group is one part larger than the one before.
 rest_rake <- function() {
   d <- D[!is.na(D$g2) & !is.na(D$g3), ]; d$g2 <- droplevels(d$g2); d$g3 <- droplevels(d$g3); known <- list(g2 = 3 + 0:(nlevels(d$g2) - 1), g3 = 2 + 0:(nlevels(d$g3) - 1)); known <- lapply(known, function(x) x / sum(x)); margin <- function(v) setNames(data.frame(factor(levels(d[[v]]), levels(d[[v]])), nrow(d) * known[[v]]), c(v, "Freq"))
   w <- weights(survey::rake(survey::svydesign(~1, weights = ~1, data = d), list(~g2, ~g3), list(margin("g2"), margin("g3")), control = list(maxit = 5000, epsilon = 1e-11, verbose = FALSE))); w <- w / mean(w)
@@ -330,4 +343,4 @@ rest_cells <- function() {
 rest <- list(agr = rest_agreement, mixd = rest_mixed, nested = rest_nested, grow = rest_growth, gro2 = function() rest_growth("gro2", c("i1", "i2", "i3")), miss = rest_missing,
   t = rest_groups, chi = rest_crosstab, desc = rest_descriptives, two = rest_factorial, wait = rest_waiting, cnt = rest_counts, logit = rest_logit, ordr = rest_answers, chk = rest_checkup, efa = rest_factors, wgt = rest_weighted, kap = rest_raters, omega = rest_omega, cmap = rest_causes, mod = rest_moderation,
   blocks = rest_steps, part = rest_partial, rep = rest_repeated, ticks = rest_ticks, amap = rest_map, imp = rest_importance, med = rest_paths,
-  jud3 = rest_judges, exp = rest_experts, twi = rest_twice, wai3 = rest_waiting_pairs, nes3 = rest_several, gro3 = rest_several_lines, rake = rest_rake, share = rest_share, map2 = rest_cells, cgap = rest_gaps)
+  jud3 = rest_judges, exp = rest_experts, twi = rest_twice, wai3 = rest_waiting_pairs, nes3 = rest_several, gro3 = rest_several_lines, rake = rest_rake, share = rest_share, map2 = rest_cells, cgap = rest_gaps, out3 = rest_outcomes, outn = rest_relations)

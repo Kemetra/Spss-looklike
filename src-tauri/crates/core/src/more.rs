@@ -702,7 +702,8 @@ fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A question that was asked twice got a number behind its title when the file was opened: "... speed = fast (2)".
+/// A question that was asked twice got a number behind its title when the file was opened: "... speed = fast (2)". An
+/// option that is really called "fast (2)" is only taken for a copy when the same title without it is there too.
 fn title_as_written<'a>(data: &Dataset, name: &'a str) -> &'a str {
     let numbered = (name.strip_suffix(')')).and_then(|n| n.rsplit_once(" ("));
     match numbered {

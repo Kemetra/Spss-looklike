@@ -258,6 +258,8 @@ sem_find_measures <- function(R, m, a, fit) {
   for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
   other <- sem_fit(R, a, x)
   if (is.null(found) || !is.null(other) && other$f < found$f - 1e-9) found <- other
+  # The slower search only goes down from where it starts.
+  if (!is.null(found) && found$f > fit$f + 1e-9) found <- sem_find_slowly(R, a, x)
   if (!is.null(found) && sem_flat(found, a)) NULL else found
 }
 

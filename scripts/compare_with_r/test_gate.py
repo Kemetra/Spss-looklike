@@ -353,7 +353,13 @@ class Columns(unittest.TestCase):
         code = {f.name: re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in bridge.glob("*.R") if f.name != "planning.R"}
         # Everything that takes the name of a table first writes one.
         writers = "|".join({"put"} | set(re.findall(r"((?:put|grid)\w*) <- function\(\.?table(?:_id)?\b", "\n".join(code.values()))))
-        written = {(name, script) for script, text in code.items() for name in re.findall(rf'\b(?:{writers})(?:\(|, c\(list\(|, list\()\s*(?:paste0\()?"(?:full/)?([a-z][a-z0-9_]*)(?=[":@])', text)}
+        written = set()
+        for script, text in code.items():
+            for call in re.finditer(rf"\b(?:{writers})(?:\(|, c\(list\(|, list\()", text):
+                # The first argument, which can be a choice between two names.
+                deep, end = 0, call.end()
+                while deep or text[end] not in ",)": deep += (text[end] in "([{") - (text[end] in ")]}"); end += 1
+                written |= {(name, script) for name in re.findall(r'"([a-z][a-z0-9_]*)[:@]?"', text[call.end():end])}
         self.assertGreater(len(written), 200)
         self.assertEqual([], sorted((name, script) for name, script in written if not any(t == name or name.endswith("_") and t.startswith(name) for t in shown)))
 

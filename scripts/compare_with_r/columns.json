@@ -192,7 +192,7 @@
   "nowhere": []
  },
  "outcomes": {
-  "quick": ["outcome_groups/*/mean|*", "outcome_groups/*/n|*", "outcome_groups/*/sd|*", "outcome_tests/*/ci_high", "outcome_tests/*/ci_low", "outcome_tests/*/cohen_d", "outcome_tests/*/df", "outcome_tests/*/diff", "outcome_tests/*/effect_high", "outcome_tests/*/effect_low", "outcome_tests/*/p", "outcome_tests/*/p_holm", "outcome_tests/*/t"],
+  "quick": ["outcome_groups/*/mean|*", "outcome_groups/*/n|*", "outcome_groups/*/sd|*", "outcome_relations/*/ci_high", "outcome_relations/*/ci_low", "outcome_relations/*/mean", "outcome_relations/*/n", "outcome_relations/*/p", "outcome_relations/*/p_holm", "outcome_relations/*/r", "outcome_relations/*/sd", "outcome_tests/*/ci_high", "outcome_tests/*/ci_low", "outcome_tests/*/cohen_d", "outcome_tests/*/df", "outcome_tests/*/df1", "outcome_tests/*/df2", "outcome_tests/*/diff", "outcome_tests/*/effect_high", "outcome_tests/*/effect_low", "outcome_tests/*/eta_squared", "outcome_tests/*/f", "outcome_tests/*/p", "outcome_tests/*/p_holm", "outcome_tests/*/t"],
   "whole": [],
   "stored": [],
   "nowhere": []

@@ -3,9 +3,9 @@
 Needs a built bridge (`cargo build -p preview_bridge`), numpy and R with packages that the app itself never uses.
 From the system (apt, r-cran-...): car, MASS, sandwich, survival, psych, lavaan, semTools, lme4, lmerTest, emmeans,
 ordinal, nnet, survey, metafor, mclust, cluster, coin, lmtest, nlme, numDeriv, effectsize, performance, pROC, vcd,
-mvtnorm, GPArotation, mice, nortest. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
+mvtnorm, GPArotation, mice, nortest, jsonlite. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
 
-  python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
+  python scripts/compare_with_r/compare.py quick WORK   one file of each shape, about three minutes; use it after any change to the numbers
   python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
   python scripts/compare_with_r/compare.py run WORK [FILE ...]     only makes the files and runs both sides
   python scripts/compare_with_r/compare.py run WORK --part 2/6     the same for one share of the files; `check` then needs all shares in one folder
@@ -268,6 +268,9 @@ def other_ways(s, d):
       twi=("steadiness", dict(variables=V("i1","i2"), more=dict(task="twice"))),
       # A category of several groups, whose groups are tested together and in pairs.
       wai3=("waiting", dict(outcome="@time", group="@g3", event="seen", variables=V("x1"), further=dict(others=V("ev")))),
+      # Several results beside three to five groups, and beside a number.
+      out3=("outcomes", dict(group="@g3", variables=V("y","x1","x2"))),
+      outn=("outcomes", dict(group="@x3", variables=V("y","x1","x2","i1"))),
       nes3=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"))),
       gro3=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g3")))),
       # Weights from what is known about the population; a share beside a known one; two columns that go together.
@@ -395,9 +398,10 @@ def published(work):
             j+=1
     others = dict(printed(np.random.default_rng(11)))
     for case, numbers in others.items(): out += [["published", case, t, i, l, c, "" if v is None else v, k] for t, i, l, c, v, k in flat(one(numbers))]
-    write_json(work / "dprinted.json", others)
     file = work / "dpublished.csv"
-    with open(file, "w", newline="") as h: csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
+    with open(file, "w", newline="") as h:
+        csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
+        h.write("# " + json.dumps(others) + "\n")
     with open(work / "app_published.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
     write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last, {case: "published" for case in [f"p{i}" for i in range(j)] + list(others)}))
     subprocess.run(["Rscript", HERE / "published.R", work], check=True)
