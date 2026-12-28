@@ -7,7 +7,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::responses::{moments_of, Moments};
+use crate::responses::{moments_of, start_of, Moments};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -19,6 +19,9 @@ pub struct More {
     pub task: String,
     /// The number that is known already.
     pub number: Option<f64>,
+    /// Who is missing: the day on which late answers begin, as 2026-03-07, where the times are written dates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day: Option<String>,
     /// A regression in steps: the step of each factor, counting from 1.
     pub steps: Vec<usize>,
     /// The answers, as people read them, that mean "chosen".
@@ -580,13 +583,18 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 if let Some(time) = &req.group {
                     known_column(data, time)?;
                     asked.push("group", &[time]);
-                    if moments(data, req)?.is_some() {
-                        asked.push("written", &["1"]);
+                    let first = if moments(data, req)?.is_none() {
+                        more.number.filter(|n| n.is_finite()).map(|n| n.to_string())
+                    } else if let Some(day) = &more.day {
+                        let start = start_of(day);
+                        Some(start.ok_or_else(|| CoreError::data("wrong_day", day.clone()))?)
+                            .map(|s| s.to_string())
+                    } else {
+                        None
+                    };
+                    if let Some(first) = first {
+                        asked.push("number", &[first]);
                     }
-                }
-                // Without a column of times it would be a number of the row, which nobody asked for.
-                if let Some(first) = more.number.filter(|n| n.is_finite() && req.group.is_some()) {
-                    asked.push("number", &[first.to_string()]);
                 }
             }
         }
@@ -729,7 +737,7 @@ pub(crate) fn moments(
     let read = match moments_of(&texts) {
         Moments::Read(read) => read,
         // The later half is the same either way. A day to begin at is not.
-        Moments::OrderOnly(read) if req.more.number.is_none() => read,
+        Moments::OrderOnly(read) if req.more.day.is_none() => read,
         Moments::OrderOnly(_) | Moments::DayOrMonth => {
             return Err(CoreError::data("day_or_month", about.name.clone()));
         }

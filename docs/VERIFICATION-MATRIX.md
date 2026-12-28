@@ -62,7 +62,7 @@ Two kinds of comparison stand behind each row:
 | `counts` | PASS | 19 Python | 1,560 (MASS) |
 | `waiting` | PASS | 15 Python | 1,398 (survival) |
 | `weighted` | PASS | 11 Python | 402 (survey) |
-| `who_missing` | PASS | 14 printed by Stata (Hernán and Robins, 2020, program 12.7) | 9,996 (stats, effectsize, by hand) |
+| `who_missing` | PASS | 14 printed by Stata (Hernán and Robins, 2020, program 12.7) | 9,996 (stats, effectsize, vcd, by hand) |
 | `test_items` | PASS | 7 Python | 3,734 (psych, by hand) |
 | `preferences` | PASS | 11 Python | 1,835 (survival, by hand) |
 | `answer_map` | PASS | 6 Python | 80 (MASS) |

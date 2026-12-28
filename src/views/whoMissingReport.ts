@@ -95,15 +95,26 @@ export function missingGaps(result: DataAnalysisResult): MissingGap[] {
 /** One person moves the percentage of a smaller group by more than twenty points. */
 const FEWEST_IN_GROUP = 5;
 
-/** The groups of one column with the highest and the lowest percentage, and how many of how many people that is. Small groups are left to the table. */
-function endsOf(t: ResultTable | undefined, key: string, value: string, counts: (row: number) => [some: number, all: number]) {
+interface Share {
+  /** Null for the small groups, taken together. */
+  name: string | null;
+  some: number;
+  all: number;
+}
+
+/** The groups of one column with the highest and the lowest percentage, and how many of how many people that is. A few people
+    in small groups can make the whole difference, so those stand beside them, taken together. */
+function endsOf(t: ResultTable | undefined, key: string, counts: (row: number) => [some: number, all: number]): Share[] {
   const groups = (t?.rows ?? []).flatMap((r, row) => {
     const [some, all] = counts(row);
-    return r.label.key.startsWith(`${key}|`) && !r.label.key.endsWith("|nobody") ? [{ label: r.label, value: at(t, row, value) ?? 0, some, all }] : [];
-  });
+    return r.label.key.startsWith(`${key}|`) && !r.label.key.endsWith("|nobody") ? [{ name: groupName(r.label), some, all }] : [];
+  }).sort((a, b) => b.some / b.all - a.some / a.all);
+  const small = groups.filter((g) => g.all < FEWEST_IN_GROUP);
   const large = groups.filter((g) => g.all >= FEWEST_IN_GROUP);
-  const told = (large.length > 1 ? large : groups).sort((a, b) => b.value - a.value);
-  return told.length > 0 ? { top: told[0], low: told[told.length - 1], small: told.length < groups.length } : null;
+  const ends = (of: Share[]) => (of.length > 1 ? [of[0], of[of.length - 1]] : of);
+  if (large.length === 0) return ends(groups);
+  const sum = (of: "some" | "all") => small.reduce((n, g) => n + g[of], 0);
+  return [...ends(large), ...(small.length > 1 ? [{ name: null, some: sum("some"), all: sum("all") }] : small)];
 }
 
 /** The numbers of one test, as a thesis writes them. */
@@ -128,10 +139,17 @@ interface Tools {
   notes: (code: string) => string[];
 }
 
-const SMALL_GROUPS: Pair = [
-  `Groups of fewer than ${FEWEST_IN_GROUP} people stand in the table only, because one person changes their percentage a lot.`,
-  `المجموعات التي فيها أقل من ${FEWEST_IN_GROUP} أشخاص تظهر في الجدول فقط، لأن شخصًا واحدًا يغيّر نسبتها كثيرًا.`,
-];
+/** "60.0% of “home” (12 of 20), 20.0% of “campus” (8 of 40)". */
+function sharesIn(ends: Share[], percent: (v: number | null) => string, quote: (s: string) => string): Pair {
+  const each = ends.map(({ name, some, all }): Pair => {
+    const share = percent((100 * some) / all);
+    return [
+      `${share} of ${name === null ? `the groups of fewer than ${FEWEST_IN_GROUP} people, taken together` : quote(name)} (${some} of ${all})`,
+      `${share} من ${name === null ? `المجموعات التي فيها أقل من ${FEWEST_IN_GROUP} أشخاص معًا` : quote(name)} (${some} من ${all})`,
+    ];
+  });
+  return [each.map((x) => x[0]).join(", "), each.map((x) => x[1]).join("، ")];
+}
 
 /** More sentences than this about single columns say less than the table. */
 const MOST_SENTENCES = 6;
@@ -160,9 +178,7 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     if (part) say(`People who answered some of these and not all count as people who were there: ${part}.`, `من أجابوا عن بعض هذه الخانات فقط يُحسبون من الحاضرين، وعددهم ${part}.`);
   } else {
     const by = result.group ? quote(result.group) : null;
-    const typed = by ? (result.more?.number ?? null) : null;
-    // A day was sent as its seconds since 1970.
-    const start = typed === null ? null : result.notes.some((n) => n.code === "late_from_day") ? new Date(typed * 1000).toISOString().slice(0, 10) : String(typed);
+    const start = by ? (result.more?.day ?? result.more?.number?.toString() ?? null) : null;
     // Where most people share the last moment, the engine takes that moment itself as the late one.
     const how: Pair =
       start !== null ? [`from ${ltr(start)} on in ${by}`, `من ${ltr(start)} وما بعده في ${by}`]
@@ -177,7 +193,6 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
   const [them, others]: [Pair, Pair] = left ? [["the missing people", "الغائبين"], ["those who answered", "من أجابوا"]] : [["the late ones", "المتأخرين"], ["the early ones", "المبكرين"]];
   const all = missingGaps(result);
   const [clear, unclear] = [all.filter((g) => g.clear), all.filter((g) => !g.clear)];
-  let small = false;
   if (clear.length > 0) {
     say(
       `There is a clear difference between ${them[0]} and ${others[0]} in ${list(clear.map((g) => quote(g.name)))}.`,
@@ -194,20 +209,17 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
           `${quote(g.name)}: متوسط ${them[1]} ${theirs}، ومتوسط ${others[1]} ${rest}. والفرق ${diff} (فترة الثقة 95% ${interval}، ${pText(g.p)}، ${d}).`,
         );
       } else {
-        const ends = endsOf(shares, g.key, "lost_percent", (row) => {
+        const ends = endsOf(shares, g.key, (row) => {
           const [away, there] = ["n_gone", "n_here"].map((c) => at(shares, row, c) ?? 0);
           return [away, away + there];
         });
-        if (!ends) continue;
-        const [top, low] = [ends.top, ends.low].map((x) => ({ ...x, name: quote(groupName(x.label)) }));
-        small = small || ends.small;
+        const told = sharesIn(ends, percent, quote);
         say(
-          `${quote(g.name)}: ${percent(top.value)} of ${top.name} ${left ? "are missing" : "answered late"} (${top.some} of ${top.all}), and ${percent(low.value)} of ${low.name} (${low.some} of ${low.all}; ${pText(g.p)}).`,
-          `${quote(g.name)}: نسبة ${them[1]} من ${top.name} هي ${percent(top.value)} (${top.some} من ${top.all})، ومن ${low.name} هي ${percent(low.value)} (${low.some} من ${low.all}، ${pText(g.p)}).`,
+          `${quote(g.name)} (${pText(g.p)}). ${left ? "Missing" : "Answered late"}: ${told[0]}.`,
+          `${quote(g.name)} (${pText(g.p)}). نسبة ${them[1]}: ${told[1]}.`,
         );
       }
     }
-    if (small) foot(...SMALL_GROUPS);
     if (clear.length > MOST_SENTENCES) say(...MORE_IN_TABLE);
     if (left) {
       warn(
@@ -262,7 +274,7 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
 
   if (gaps) {
     foot(
-      `Averages by Welch's t-test, which does not need equal spreads. A difference is ${left ? "missing minus answered" : "late minus early"}. The last column has the smallest Cohen's d that a test at .05 finds in four studies of five with this many people. ${all.length > 1 ? "It allows for the number of columns that are compared. " : ""}It hangs on the numbers of people and not on what was found.`,
+      `Averages by Welch's t-test, which does not need equal spreads. A difference is ${left ? "missing minus answered" : "late minus early"}. The last column has the smallest Cohen's d that this test finds at .05 in four studies of five with this many people. ${all.length > 1 ? "It allows for the number of columns that are compared. " : ""}It hangs on the numbers of people and not on what was found.`,
       `المتوسطات باختبار ولش (Welch) الذي لا يشترط تساوي الانتشار. والفرق هو ${left ? "الغائبون ناقص من أجابوا" : "المتأخرون ناقص المبكرين"}. والعمود الأخير فيه أصغر قيمة لكوهين د يجدها الاختبار عند مستوى 0.05 في أربع دراسات من كل خمس بهذا العدد من الأشخاص${all.length > 1 ? "، بعد التصحيح حسب عدد الأعمدة" : ""}، وهو يعتمد على العدد لا على النتيجة.`,
     );
   }
@@ -270,6 +282,7 @@ function describeSides(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
   if (all.length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");
   const [needed] = notes("few_for_together");
   if (needed) foot(`There is no test of all the columns together: it needs at least ${needed} people on each side who answered all of them. With fewer it finds too much.`, `لا يوجد هنا اختبار لكل الأعمدة معًا، لأنه يحتاج في كل طرف إلى ${needed} شخصًا على الأقل أجابوا عنها كلها. ومع عدد أقل يُظهر فروقًا أكثر من اللازم.`);
+  if (notes("together_unsettled").length > 0) foot("There is no test of all the columns together, because its calculation did not come to an end with these answers.", "لا يوجد هنا اختبار لكل الأعمدة معًا، لأن حسابه لم يصل إلى نهاية مع هذه الإجابات.");
   if (notes("apart_together").length > 0) foot("Together the columns separate the two sides completely: they tell of everybody here on which side they are.", "الأعمدة معًا تفصل بين الطرفين تمامًا، فمنها يُعرف كل شخص هنا في أي طرف هو.");
 }
 
@@ -287,7 +300,7 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
   const percent = (v: number | null) => ltr(`${plain("percent", v)}%`);
   const asked = task === "asked";
   const [all, answered, rate] = ["asked", "answered", "rate_percent"].map((c) => at(people, 0, c));
-  const everybody = asked && all !== null && all === answered;
+  const everybody = asked && all !== null && all === answered && notes("totals_differ").length === 0;
   if (everybody) {
     say(`All of the ${all} people who were asked answered, so nobody is missing among them.`, `كل من وصلهم الاستبيان أجابوا، وعددهم ${all}، فلا يوجد بينهم غائب.`);
   } else if (people) {
@@ -296,17 +309,13 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
   const gaps = missingGaps(result);
   const [clear, unclear] = [gaps.filter((g) => g.clear), gaps.filter((g) => !g.clear)];
   const nobody = groups?.rows.some((r) => r.label.key.endsWith("|nobody")) ?? false;
-  let small = false;
   for (const g of clear.slice(0, MOST_SENTENCES)) {
     const numbers = `${ltr(missingTest(result, g, plain))}${ar ? "، " : ", "}${pText(g.p)}`;
     if (asked) {
-      const ends = endsOf(groups, g.key, "rate_percent", (row) => [at(groups, row, "n") ?? 0, at(groups, row, "asked") ?? 0]);
-      if (!ends) continue;
-      const [top, low] = [ends.top, ends.low].map((x) => ({ ...x, name: quote(groupName(x.label)) }));
-      small = small || ends.small;
+      const told = sharesIn(endsOf(groups, g.key, (row) => [at(groups, row, "n") ?? 0, at(groups, row, "asked") ?? 0]), percent, quote);
       say(
-        `The groups of ${quote(g.name)} did not answer equally often (${numbers}): ${percent(top.value)} of ${top.name} answered (${top.some} of ${top.all}), and ${percent(low.value)} of ${low.name} (${low.some} of ${low.all}).`,
-        `لم تتساوَ مجموعات ${quote(g.name)} في نسبة الاستجابة (${numbers}): أجاب ${percent(top.value)} من ${top.name} (${top.some} من ${top.all})، و${percent(low.value)} من ${low.name} (${low.some} من ${low.all}).`,
+        `The groups of ${quote(g.name)} did not answer equally often (${numbers}). Answered: ${told[0]}.`,
+        `لم تتساوَ مجموعات ${quote(g.name)} في نسبة الاستجابة (${numbers}). نسبة من أجابوا: ${told[1]}.`,
       );
     } else {
       const gapOf = (row: number) => Math.abs(at(groups, row, "gap_points") ?? 0);
@@ -328,7 +337,6 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
     }
   }
   if (clear.length > MOST_SENTENCES) say(...MORE_IN_TABLE);
-  if (small) foot(...SMALL_GROUPS);
   groups?.rows.forEach((r, i) => {
     if (!r.label.key.endsWith("|nobody")) return;
     const [name, count, known] = [quote(r.label.names[0] ?? ""), at(groups, i, "asked"), percent(at(groups, i, "known_percent"))];
@@ -392,11 +400,13 @@ function describeKnown(result: DataAnalysisResult, { ar, plain, pText, ltr, say,
       "لا نعرف هنا عدد من وصلهم الاستبيان ولم يجيبوا، لذلك لا يمكن الحكم هل يختلفون عمن أجابوا. وقد تشبه العينة المجتمع في هذه الأعمدة وتختلف عنه في موضوع الدراسة.",
     );
   }
-  if (groups) {
+  if (groups && gaps.length > 0) {
     foot(
       asked ? "Chi-square on who answered and who did not in each group. The intervals are Wilson's, for the share of each group in the sample." : "Chi-square for goodness of fit. It takes the percentages of the population as exact. The intervals are Wilson's.",
       asked ? "مربع كاي على من أجابوا ومن لم يجيبوا في كل مجموعة. وفترات الثقة بطريقة ويلسون (Wilson) لنسبة كل مجموعة في العينة." : "مربع كاي لحسن المطابقة، وهو يعتبر نسب المجتمع دقيقة. وفترات الثقة بطريقة ويلسون (Wilson).",
     );
+  } else if (groups) {
+    foot("The intervals are Wilson's, for the share of each group in the sample.", "فترات الثقة بطريقة ويلسون (Wilson) لنسبة كل مجموعة في العينة.");
   }
   shareNotes({ foot, notes, named }, Boolean(groups));
   if (gaps.length > 1) foot("The p-values are corrected for the number of columns that were compared (Holm).", "القيم الاحتمالية مصححة حسب عدد الأعمدة التي تمت مقارنتها (هولم).");

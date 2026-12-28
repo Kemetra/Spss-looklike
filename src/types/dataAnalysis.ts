@@ -69,6 +69,8 @@ export interface More {
   task: string;
   /** The number that is known already. */
   number: number | null;
+  /** Who is missing: the day on which late answers begin, as 2026-03-07, where the times are written dates. */
+  day?: string;
   /** A regression in steps: the step of each factor, counting from 1. */
   steps: number[];
   /** The answers that mean "chosen", as people read them. */

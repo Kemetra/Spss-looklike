@@ -29,15 +29,16 @@ show, so that "no clear difference" with nine missing people is not read as "no 
 - **Averages** are compared by Welch's test, with Cohen's d and its interval. **Groups** are compared by the chi-square
   test, by the N - 1 form for four cells, and by an exact test where few people are expected: the rule that the app has for
   every table of counts. One Holm correction covers all the columns, and the smallest difference that is usually seen
-  allows for it. Where everybody of one side gave one number and everybody of the other side another, no spread is left to
+  allows for it and for sides of different size. Where everybody of one side gave one number and everybody of the other side another, no spread is left to
   test averages with, so the two numbers are compared as groups.
 - **All the columns together**: a likelihood ratio test of a logistic regression. It needs at least 10 people on the
   smaller side for each column. In 4,000 made-up samples for each of seven cases without any difference it raised a false
   alarm in 5.2 to 5.9 of 100, where 5 is right. It is also given where a whole group left.
 - **Late answers** begin after the moment by which at least half of the people had answered, or at a number or a day that
   the person gives. Many people can share that moment, so the late ones can be far fewer than half, and the page says so.
-  Written days are read as days. Where nothing tells the day from the month, they are used only if both readings put the
-  people in the same order; otherwise the page asks for dates with the year first.
+  Written days are read as days. Only a number above 12 tells the day from the month; the order of the rows does not, because
+  a file can be sorted by anything. Without such a number the days are used only if both readings put the people in the same
+  order; otherwise the page asks for dates with the year first.
 - **The groups of those who were asked** are compared with those who answered; **the groups of the population** by the
   chi-square test of fit. Groups with nobody in the file can be added in one row, because they are the ones that matter most.
 - Only people who left **all** of the chosen columns empty count as missing. Whoever answered one of them was there. The

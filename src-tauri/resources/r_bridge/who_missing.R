@@ -33,15 +33,13 @@ late_ones <- function(data) {
   middle <- sort(at)[[ceiling(sum(!is.na(at)) / 2)]]
   late <- if (!is.null(opts$number)) at >= as.numeric(opts$number) else if (middle < max(at, na.rm = TRUE)) at > middle else at >= middle
   if (length(unique(late[!is.na(late)])) < 2L) fail("no_late_ones")
-  if (!is.null(opts$number) && !is.null(opts$written)) note("late_from_day")
   late
 }
 
-# The smallest difference, in standard deviations, that a usual t-test finds in four studies of five when its p-value is
-# corrected for this many columns. It hangs on these numbers alone and not on what was found.
+# The smallest difference, in standard deviations, that Welch's test finds in four studies of five when its p-value is
+# corrected for this many columns and both sides spread alike. It hangs on these numbers alone and not on what was found.
 least_difference <- function(n, columns) {
-  df <- sum(n) - 2
-  if (df < 1) return(NA_real_)
+  df <- sum(1 / n)^2 / sum(1 / (n^2 * (n - 1)))
   limit <- qt(1 - 0.025 / columns, df)
   power <- function(d) {
     ncp <- d / sqrt(sum(1 / n))
@@ -64,6 +62,7 @@ two_sides <- function(data, gone) {
   tests <- list()
   kept <- character()
   few <- FALSE
+  few_people <- FALSE
   seen <- !is.na(data[opts$variables])
   if (!any(seen[gone, ]) || !any(seen[!gone, ])) fail("nothing_known_of_gone")
   for (v in opts$variables) {
@@ -76,6 +75,7 @@ two_sides <- function(data, gone) {
     }
     if (sum(side) < 2L || sum(!side) < 2L || is_constant(x)) {
       note("skipped_outcome", v)
+      few_people <- few_people || !is_constant(x)
       next
     }
     # Where all of one side gave one number and all of the other side another, there is no spread to test the averages
@@ -86,7 +86,10 @@ two_sides <- function(data, gone) {
     tests[[length(tests) + 1L]] <- test
     kept <- c(kept, v)
   }
-  if (length(kept) == 0L) fail("too_few_to_compare")
+  if (length(kept) == 0L) {
+    if (few_people) fail("too_few_to_compare")
+    fail("constant_column", opts$variables[[which(colSums(seen[gone, , drop = FALSE]) > 0L)[[1L]]]])
+  }
   if (few) note("few_missing")
   # One correction for all the columns, whichever test they had.
   holm <- p.adjust(vapply(tests, function(t) t$cells$p, 0), "holm")
@@ -157,8 +160,9 @@ all_together <- function(data, gone) {
   fit <- fit_logit(as.numeric(gone), X)
   # A group that left as a whole has no finite slope, yet the likelihood still comes to its highest value.
   left <- if (!is.null(fit)) -2 * fit$logLik else {
-    far <- suppressWarnings(glm.fit(cbind(1, X), as.numeric(gone), family = binomial(), control = list(epsilon = 1e-14, maxit = 200L)))
-    if (!far$converged) return(invisible())
+    far <- suppressWarnings(glm.fit(cbind(1, scale(X)), as.numeric(gone), family = binomial(), control = list(epsilon = 1e-14, maxit = 200L)))
+    # Nothing is left to explain where the columns tell the two sides apart, however far the slopes still run.
+    if (!far$converged && far$deviance >= 1e-6) return(note("together_unsettled"))
     far$deviance
   }
   if (left < 1e-6) note("apart_together")

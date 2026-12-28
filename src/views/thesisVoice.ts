@@ -3,7 +3,7 @@ type Rule = readonly [RegExp | string, string];
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
   // Who is missing.
-  [" The analysis “Who is missing?” compares them.", ""],
+  [/ For people who left a whole part empty, .*“Who is missing\?” can compare them with the others\.$/, ""],
   [" If you know how many of each group were asked, such as each branch, write it too.", ""],
   [/ Check them\.$/, ""],
   [/^“Correct the sample” can (?:give each group its real share|do nothing for groups).*$/, ""],
@@ -130,7 +130,7 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
-  [" ويقارنهم تحليل «من الغائب؟».", ""],
+  [/ ومن ترك جزءًا كاملًا فارغًا، .*«من الغائب؟» أن يقارنه بالباقين\.$/, ""],
   [" إذا كنت تعرف عدد من وصلهم الاستبيان من كل مجموعة، مثل كل فرع، فاكتبه أيضًا.", ""],
   [/ راجعها\.$/, ""],
   [/^(?:يمكن لتحليل «تصحيح العينة» أن يعطي كل مجموعة|تحليل «تصحيح العينة» لا يستطيع شيئًا).*$/, ""],

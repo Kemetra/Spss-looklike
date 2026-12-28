@@ -989,7 +989,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Whom your results describe, and whom they do not.", "من الذين تصفهم نتائجك، ومن الذين لا تصفهم."),
       L("What nobody can judge from the file: how the missing people would have answered.", "ما لا يمكن الحكم عليه من الملف: كيف كان الغائبون سيجيبون."),
       L("What you did to reach everyone, such as reminders.", "ما فعلته للوصول إلى الجميع، مثل رسائل التذكير."),
-      L("That no difference was found does not prove that nobody important is missing.", "عدم ظهور فرق لا يثبت أن الغياب بلا أثر."),
+      L("That no difference was found does not prove that their absence changes nothing.", "عدم ظهور فرق لا يثبت أن الغياب بلا أثر."),
     ],
   );
   method(

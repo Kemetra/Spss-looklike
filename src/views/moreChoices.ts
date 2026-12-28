@@ -216,13 +216,17 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const otherOptions = second ? usable.filter((c) => c.distinct > 1 && second.wanted(c) && (second.again || ![outcome, group, ...variables].includes(c.key))) : [];
   const others = choices.others.filter((k) => otherOptions.some((c) => c.key === k)).slice(0, second?.one ? 1 : undefined);
 
-  /** Written dates begin at a day, which is sent as its seconds since 1970. */
+  /** Among written dates, late answers begin on a day and not at a number. */
   const byDay = task === "late" && byKey.get(group)?.kind === "text";
-  const number = choices.known.trim() === "" ? NaN : byDay ? Date.parse(`${choices.known}T00:00:00Z`) / 1000 : Number(choices.known);
+  const number = choices.known.trim() === "" ? NaN : Number(choices.known);
+  const day = new Date(`${choices.known}T00:00:00Z`);
+  // The 31st of February would come back as a day of March.
+  const isDay = !Number.isNaN(day.getTime()) && day.toISOString().startsWith(`${choices.known}T`);
   // Without a column of times nothing begins there, whatever was typed for another column.
-  const needsNumber = form.number !== undefined && (task !== "late" || group !== "");
+  const needsNumber = form.number !== undefined && !byDay && (task !== "late" || group !== "");
   const isPeople = (n: number) => Number.isInteger(n) && n > 0;
   const numberWrong = needsNumber && choices.known.trim() !== "" && !(Number.isFinite(number) && (task !== "share" || (number > 0 && number < 100)) && (task !== "asked" || isPeople(number)));
+  const dayWrong = byDay && choices.known.trim() !== "" && !isDay;
 
   /** The column with the answer that a share, or a waiting time, is about. */
   const about = task === "share" || task === "rows" ? outcome : kind === "waiting" ? others[0] : "";
@@ -295,7 +299,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
 
   const tooMany = (list !== undefined && variables.length > list.most) || (second !== undefined && others.length > second.most);
   const complete =
-    !tooMany && crossed.length < 2 && !stepsWrong && !numberWrong &&
+    !tooMany && crossed.length < 2 && !stepsWrong && !numberWrong && !dayWrong &&
     (!form.outcome || outcome !== "") &&
     (!grouped || grouped.optional === true || group !== "") &&
     (!list || variables.length >= list.least) &&
@@ -308,6 +312,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
     !right.includes("") &&
     (opinions.length === 0 || accepted.length > 0);
   const record: More = { task, number: needsNumber && Number.isFinite(number) ? number : null, steps, accepted,
+    ...(byDay && isDay && { day: choices.known }),
     ...(ranked.length > 0 && { order: ranked.map((a) => a.value) }),
     ...(raked.length > 0 && { shares: raked.flatMap((r) => [...r.parts.map((p, i) => ({ column: r.key, value: p.value, percent: r.percents[i] })), ...(r.nobody === null ? [] : [{ column: r.key, value: 0, percent: r.nobody, nobody: true as const }])]) }),
     ...(right.length > 0 && { right: right.map(Number) }),

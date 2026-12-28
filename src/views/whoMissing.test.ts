@@ -5,8 +5,10 @@ import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER } from "./chapter";
 import { findingsOf, testKey } from "./findings";
 import { nobodyId, shareId } from "./moreChoices";
+import { nextSteps } from "./nextSteps";
 import type { AnalysisItem } from "./outputs";
 import samples from "./testData/sampleResults.json";
+import { inThesisVoice } from "./thesisVoice";
 import { vivaQuestions } from "./viva";
 import { missingGaps, whoMissingWords } from "./whoMissingReport";
 
@@ -68,10 +70,9 @@ describe("choosing who is missing", () => {
 
   it("takes a day for a column of written dates", () => {
     const day = (known: string) => read({ task: "late", chosen: ["V2"], group: "V6", known });
-    expect([day("").more?.byDay, day("").request?.more?.number]).toEqual([true, null]);
-    // 7 March 2026 at midnight, in seconds since 1970, which is how R sees the column.
-    expect(day("2026-03-07").request?.more?.number).toBe(1772841600);
-    expect(day("7").request).toBeNull();
+    expect([day("").more?.byDay, day("").request?.more?.day]).toEqual([true, undefined]);
+    expect(day("2026-03-07").request?.more).toMatchObject({ number: null, day: "2026-03-07" });
+    for (const wrong of ["7", "2026-02-31", "2026-3-7"]) expect(day(wrong).request, wrong).toBeNull();
     expect(read({ task: "late", chosen: ["V1"], group: "V2" }).more?.byDay).toBe(false);
   });
 
@@ -140,27 +141,36 @@ describe("what the page says about them", () => {
   });
 
   it("says in words where late begins", () => {
-    const late = (group: string | null, number: number | null) => ({ ...results.who_late, group, more: { ...results.who_late.more!, number } });
+    const late = (group: string | null, number: number | null, day?: string) => ({ ...results.who_late, group, more: { ...results.who_late.more!, number, day } });
     expect(words(late("Day", null))).toContain("Late means after the moment in “Day” by which at least half of them had answered.");
     expect(words(late("Day", 12))).toContain("Late means from 12 on in “Day”.");
-    expect(words(noted(late("Sent", 1772841600), "late_from_day"))).toContain("Late means from 2026-03-07 on in “Sent”.");
+    expect(words(late("Sent", null, "2026-03-07"))).toContain("Late means from 2026-03-07 on in “Sent”.");
     // An older request can still hold a number that belongs to no column.
     expect(words(late(null, 12))).toContain("Late means the later half of the rows.");
     for (const locale of LOCALES) expect(words(late(null, 12), locale)).not.toMatch(/null|undefined|NaN/);
   });
 
-  it("does not put a group of one person at the top", () => {
-    const clear = put(results.who_left, "gone_tests", () => true, "p_holm", 0.01);
-    const [first, second, third] = ["V3|V3=1", "V3|V3=2", "V3|V3=3"];
-    const alone = [["n_here", 0], ["n_gone", 1], ["lost_percent", 100]] as const;
-    const r = alone.reduce((x, [column, value]) => put(x, "gone_shares", (k) => k === first, column, value), clear);
-    const [n, gone] = [cell(r, "gone_shares", third, "n_here"), cell(r, "gone_shares", third, "n_gone")];
-    expect(words(r)).toMatch(new RegExp(`“Way”: [\\d.]+% of “home” are missing \\(${gone} of ${n + gone}\\), and [\\d.]+% of “campus”`));
-    expect(words(r)).toContain("Groups of fewer than 5 people stand in the table only");
-    expect(words(clear)).not.toContain("Groups of fewer than 5 people");
+  it("says why there is no test of all the columns together", () => {
+    expect(words(noted(results.who_left, "together_unsettled"))).toContain("There is no test of all the columns together");
+    expect(words(noted(results.who_left, "together_unsettled"), "ar")).toContain("لا يوجد هنا اختبار لكل الأعمدة معًا");
+  });
+
+  it("tells the small groups together, beside the larger ones", () => {
+    const clear = put(put(results.who_left, "gone_tests", () => true, "p_holm", 0.0004), "gone_tests", () => true, "p", 0.0002);
+    /** How many are missing of how many, in each group. */
+    const groups = (...of: [name: string, gone: number, all: number][]): DataAnalysisResult => ({
+      ...clear,
+      tables: clear.tables.map((t) => (t.id !== "gone_shares" ? t : { ...t, rows: of.map(([name, gone, all], i) => ({ label: { key: `V3|V3=${i}`, names: ["Way", name] }, cells: t.columns.map((c) => ({ n_here: all - gone, n_gone: gone, lost_percent: (100 * gone) / all })[c.key] ?? 0) })) })),
+    });
+    expect(words(groups(["home", 12, 20], ["bus", 12, 30], ["campus", 8, 40]))).toContain("“Way” (p < .001). Missing: 60.0% of “home” (12 of 20), 20.0% of “campus” (8 of 40).");
+    // The two cities are alike. What is clear comes from the few people in the small ones, so those are told too.
+    const cities = groups(["Cairo", 30, 150], ["Giza", 31, 150], ["a", 4, 4], ["b", 4, 4], ["c", 3, 4], ["d", 3, 3]);
+    expect(words(cities)).toContain("“Way” (p < .001). Missing: 20.7% of “Giza” (31 of 150), 20.0% of “Cairo” (30 of 150), 93.3% of the groups of fewer than 5 people, taken together (14 of 15).");
+    expect(words(cities, "ar")).toContain("93.3% من المجموعات التي فيها أقل من 5 أشخاص معًا (14 من 15)");
+    // One small group has its own name, and does not lead.
+    expect(words(groups(["home", 12, 20], ["alone", 1, 1], ["campus", 8, 40]))).toContain("Missing: 60.0% of “home” (12 of 20), 20.0% of “campus” (8 of 40), 100.0% of “alone” (1 of 1).");
     // With small groups alone, they are all there is to say.
-    const tiny = [second, third].reduce((x, key) => alone.reduce((y, [column, value]) => put(y, "gone_shares", (k) => k === key, column, value / 2), x), r);
-    expect(words(tiny)).toContain("100.0% of “both” are missing (1 of 1)");
+    expect(words(groups(["a", 1, 1], ["b", 1, 3]))).toContain("Missing: 100.0% of “a” (1 of 1), 33.3% of “b” (1 of 3).");
   });
 
   it("gives the response rate, and says that the total alone does not show who is missing", () => {
@@ -185,6 +195,12 @@ describe("what the page says about them", () => {
     expect(words(all)).not.toMatch(/did not answer|alone does not say who/);
     expect(words(all)).toContain("cannot be judged");
     expect(words(all, "ar")).not.toContain("من لم يجيبوا");
+    // Where another list gives another total, nobody knows that everybody answered.
+    expect(words(noted(all, "totals_differ", "450"))).not.toContain("nobody is missing among them");
+    // No test was made, so none is described.
+    const groups = { ...results.who_asked, tables: results.who_asked.tables.filter((t) => t.id !== "asked_tests") };
+    expect(words(groups)).not.toContain("Chi-square");
+    expect(words(results.who_asked)).toContain("Chi-square on who answered");
   });
 
   it("counts groups with nobody in the file among the gaps, and does not offer to correct them", () => {
@@ -194,11 +210,20 @@ describe("what the page says about them", () => {
     expect(words(nobody)).toContain("“Correct the sample” can do nothing for groups that have nobody here.");
     expect(words(r)).toContain("The widest gap: “East” is 10.0% of the sample and 30.0% of the population.");
     expect(words(r)).toContain("“Correct the sample” can give each group its real share");
+    expect([r, nobody].map((x) => nextSteps(x, { inChapter: false, done: new Set(), tabs: new Set() }).some((step) => step.id === "realShares"))).toEqual([true, false]);
   });
 
   it("is not named as the next step inside itself", () => {
     expect(words(noted(results.who_late, "many_left_out", "30"))).not.toContain("“Who is missing?”");
-    expect(words(noted(results.missing_what_if, "many_left_out", "30"))).toContain("“Who is missing?” can compare them with the others.");
+    const other = noted(results.missing_what_if, "many_left_out", "30");
+    expect(words(other)).toContain("“Who is missing?” can compare them with the others.");
+    // A thesis speaks of the study and not of the app.
+    for (const locale of LOCALES) {
+      const { paragraphs, cautions } = buildReport(other, locale);
+      const said = [...paragraphs, ...(cautions ?? [])].filter((x) => /30%/.test(plain(x))).map((x) => plain(inThesisVoice(x, locale)));
+      expect(said.length, locale).toBeGreaterThan(0);
+      for (const x of said) expect(x).toMatch(/(does not describe everyone|لا تصف الجميع)\.$/);
+    }
   });
 
   it("without a list of those asked, says so beside the comparison with the population", () => {

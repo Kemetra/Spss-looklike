@@ -178,6 +178,14 @@ fn what_nobody_measured_in_them_is_said_and_not_guessed() {
     let alone =
         json!({"variables": ["V1"], "more": {"task": "left"}, "further": {"others": ["V2"]}});
     assert_eq!(code(ask(&one, &alone).unwrap()).0, "too_few_to_compare");
+    // Many are missing, and it is the column that has one answer only.
+    let same = open(&(0..20).fold("before,after\n".to_string(), |text, i| {
+        text + &format!("4,{}\n", if i % 2 == 0 { "" } else { "3" })
+    }));
+    assert_eq!(
+        code(ask(&same, &alone).unwrap()),
+        ("constant_column".to_string(), "before".to_string())
+    );
     // Nobody left the first column empty.
     let nobody =
         json!({"variables": ["V3"], "more": {"task": "left"}, "further": {"others": ["V1"]}});
@@ -277,6 +285,19 @@ fn a_difference_between_all_of_them_is_the_clearest_one() {
     assert!(noted(&result, "apart_together").is_some());
     let chi2 = cell(&result, "gone_together", "together", "chi2").unwrap();
     assert!((chi2 - 400.0 * 2.0_f64.ln()).abs() < 1e-5, "{chi2}");
+    // The slopes run on for ever where the sum of two columns decides. This once left the page without a word.
+    let rows: Vec<(i32, i32)> = (0..300).map(|i| (i * 7 % 300, i % 5)).collect();
+    let mut sums: Vec<i32> = rows.iter().map(|(x, z)| x + 60 * z).collect();
+    sums.sort_unstable();
+    let text = (rows.iter()).fold("points,trust,after\n".to_string(), |text, (x, z)| {
+        let gone = x + 60 * z > sums[149];
+        text + &format!("{x},{z},{}\n", if gone { "" } else { "4" })
+    });
+    let asked =
+        json!({"variables": ["V1", "V2"], "more": {"task": "left"}, "further": {"others": ["V3"]}});
+    let result = ask(&open(&text), &asked).unwrap().unwrap();
+    assert!(noted(&result, "apart_together").is_some());
+    assert_eq!(cell(&result, "gone_together", "together", "n"), Some(300.0));
 }
 
 /// The slope of a branch that left as a whole has no end, and the test of all the columns has one all the same.
@@ -327,10 +348,10 @@ fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
         });
         open(&rows)
     };
-    let late = |data: &Dataset, number: Value| {
+    let late = |data: &Dataset, day: Value| {
         ask(
             data,
-            &json!({"variables": ["V2"], "group": "V1", "more": {"task": "late", "number": number}}),
+            &json!({"variables": ["V2"], "group": "V1", "more": {"task": "late", "day": day}}),
         )
     };
     // From the 1st to the 12th of March, or of January to December: the later half is the same one.
@@ -341,7 +362,7 @@ fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
     let result = result.unwrap();
     assert_eq!(cell(&result, "gone_people", "gone", "n"), Some(30.0));
     // A day to begin at is another day in the two readings.
-    let day = json!(1_772_841_600); // 7 March 2026
+    let day = json!("2026-03-07");
     let sent_code = |found: Option<CoreResult<DataAnalysisResult>>| code(found.unwrap());
     let doubt = ("day_or_month".to_string(), "sent".to_string());
     assert_eq!(sent_code(late(&march, day.clone())), doubt);
@@ -352,7 +373,14 @@ fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
     let plain = sent(&|i| format!("2026-03-{:02}", 1 + i % 12));
     let result = late(&plain, day).unwrap().unwrap();
     assert_eq!(cell(&result, "gone_people", "gone", "n"), Some(30.0));
-    assert!(noted(&result, "late_from_day").is_some());
+    assert_eq!(
+        serde_json::to_value(&result).unwrap()["more"]["day"],
+        json!("2026-03-07")
+    );
+    assert_eq!(
+        sent_code(late(&plain, json!("2026-02-31"))),
+        ("wrong_day".to_string(), "2026-02-31".to_string())
+    );
     // Where a few people wrote something else, only they are left out.
     let words = sent(&|i| {
         if i % 20 == 5 {
@@ -364,6 +392,20 @@ fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
     let result = late(&words, Value::Null).unwrap().unwrap();
     let away = result.notes.iter().find(|n| n.code == "excluded_rows");
     assert_eq!(away.unwrap().detail.key, "3");
+    // The rows can stand in the order of the letters, which says nothing about time.
+    let sorted = sent(&|i| ["1/3/2026", "5/4/2026", "8/3/2026"][(i / 20) as usize].into());
+    assert_eq!(sent_code(late(&sorted, Value::Null)), doubt);
+    // Some have the day first and some the month.
+    let mixed = sent(&|i| ["13/3/2026", "3/14/2026"][(i % 2) as usize].into());
+    assert_eq!(sent_code(late(&mixed, Value::Null)), doubt);
+    // A day that never was is no reason to refuse the others.
+    let typo = sent(&|i| match i {
+        7 => "31/02/2026".into(),
+        _ => format!("{}/3/2026", 10 + i % 12),
+    });
+    let result = late(&typo, Value::Null).unwrap().unwrap();
+    let away = result.notes.iter().find(|n| n.code == "excluded_rows");
+    assert_eq!(away.unwrap().detail.key, "1");
     let none = sent(&|i| ["soon", "later"][(i % 2) as usize].into());
     assert_eq!(sent_code(late(&none, Value::Null)).0, "no_time");
 }

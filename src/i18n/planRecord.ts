@@ -239,6 +239,7 @@ function settingsIn(locale: Locale): Record<Setting, readonly [name: string, say
     "rating.accepted": [L("Answers that approve an item", "الإجابات التي تعني قبول الفقرة"), texts],
     "more.task": [L("Kind of question", "نوع السؤال"), (v) => m.tasks[String(v)]?.[0] ?? none],
     "more.number": [L("The number that you wrote", "الرقم الذي كتبته"), number(none)],
+    "more.day": [L("The day on which late answers begin", "اليوم الذي يبدأ منه التأخر"), (v) => (typeof v === "string" ? `\u200e${v}\u200e` : none)],
     "more.steps": [L("The step of each factor", "خطوة كل عامل"), texts],
     "more.accepted": [L("The answers that count", "الإجابات المحسوبة"), texts],
     "more.order": [L("The order of the answers", "ترتيب الإجابات")],

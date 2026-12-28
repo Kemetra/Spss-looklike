@@ -154,7 +154,8 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
       case "whatIf":
         return result.more?.task === "left";
       case "realShares":
-        return missingGaps(result).some((g) => g.table === "asked_tests" && g.clear);
+        // Nobody can stand for a group that has nobody here, and the correction needs every group of its columns.
+        return missingGaps(result).some((g) => g.table === "asked_tests" && g.clear) && !result.tables.some((t) => t.id === "asked_groups" && t.rows.some((r) => r.label.key.endsWith("|nobody")));
       case "fairYes":
         return fair;
       case "fairNo":
