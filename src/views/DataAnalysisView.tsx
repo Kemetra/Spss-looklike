@@ -17,7 +17,7 @@ import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
-import { asHandedIn, withoutPeople } from "./publication";
+import { asHandedIn, withPlanLine, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -59,6 +59,9 @@ import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
 import { isLinked } from "./chapter";
+import { planLine } from "./chapterPlan";
+import { entryOf } from "./outputs";
+import { usePlansNow } from "./plansNow";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
@@ -246,7 +249,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   } = session;
   const { kind, method, completeRows, robust } = choices;
   const paired = form ? form.paired : choices.paired;
-  const { items, chapter } = outputs;
+  const { items, chapter, liveId } = outputs;
   const load = importText[locale];
   const before = oldFileText[locale];
   /** The column whose words the person wants to give a meaning. */
@@ -283,6 +286,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
+  const plans = usePlansNow();
   const report = useReport(result);
   const files = useThesisFiles();
 
@@ -394,7 +398,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ext: "docx",
         write: (dest, l, say) => {
           const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
-          return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
+          const whole = aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown;
+          return saveReports(dest, [made ? withPlanLine(whole, planLine(made, plans, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
         },
       });
       if (written) setSaved(written);
@@ -428,7 +433,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   );
 
   /** The result on the page, and everything that can be asked about it. */
-  const made = result && items.find((i) => i.kind === "analysis" && i.result.ranAt === result.ranAt && i.result.analysis === result.analysis);
+  const made = useMemo(() => entryOf(items, result, liveId), [items, result, liveId]);
   const tools: ResultTool<ToolTab>[] = result
     ? [
         ...(result.analysis === "regression" && result.factors && result.factors.length > 0
@@ -443,7 +448,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ...(canShake(result) ? [{ id: "shake" as const, label: tx("Shake the result", "رج النتيجة"), about: tx("The same question answered in other reasonable ways", "السؤال نفسه بطرق أخرى معقولة"), check: true, panel: <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} /> }] : []),
         ...(result.analysis === "find_factors" ? [{ id: "axes" as const, label: tx("Make the axes", "كوّن المحاور"), about: "", check: false, panel: <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} /> }] : []),
         ...(result.analysis === "answer_signs" ? [{ id: "without" as const, label: tx("Without them", "من دونهم"), about: "", check: false, panel: <SignsPanel key={result.ranAt} result={result} session={session} /> }] : []),
-        ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, about: tx("The same numbers again, in R alone", "الأرقام نفسها مرة أخرى في برنامج R وحده"), check: true, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("evidence")} /> }] : []),
+        ...(made ? [{ id: "code" as const, label: rCodeText[locale].open, about: tx("The same numbers again, in R alone", "الأرقام نفسها مرة أخرى في برنامج R وحده"), check: true, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("evidence")} /> }] : []),
       ]
     : [];
   const done = useMemo(() => new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result.analysis] : []))), [items]);
@@ -887,7 +892,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 next={
                   <NextSteps
                     result={result}
-                    around={{ inChapter: made !== undefined && made !== null && isLinked(chapter, made.id), done, tabs: new Set(tools.map((x) => x.id)) }}
+                    around={{ inChapter: made !== null && isLinked(chapter, made.id), done, tabs: new Set(tools.map((x) => x.id)) }}
                     onGo={follow}
                     busy={busy !== null || !fresh}
                   />
@@ -907,6 +912,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   ) : null
                 }
                 draft={aiDraft}
+                item={made}
                 onSaved={() => setSaved(true)}
               />
             )}

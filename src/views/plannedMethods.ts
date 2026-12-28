@@ -215,6 +215,15 @@ export function plannedInstead(named: Named[], result: DataAnalysisResult): Meth
   return compared.some((m) => m.state === "there") ? [] : compared.flatMap((m) => (m.state === "other" ? [m.id] : []));
 }
 
+/** What the plan says of the method of a result. "instead": it names another one for the same question. "unread": the app does not look for the name of this method in a plan. */
+export function besideWritten(named: Named[], result: DataAnalysisResult): "named" | "instead" | "unnamed" | "unread" {
+  const key = testKey(result) ?? "";
+  const states = compareMethods(named, new Set([key])).map((m) => m.state);
+  if (states.includes("there")) return "named";
+  if (states.includes("other")) return "instead";
+  return METHOD_IDS.some((id) => methodOf(id).is.includes(key)) ? "unnamed" : "unread";
+}
+
 /** The descriptions that the plan names and that are not there, without those that the person took off. */
 export const extrasOf = (named: Named[], keys: ReadonlySet<string>): Set<Extra> => new Set(compareMethods(named, keys).flatMap((m) => (m.off || m.state === "there" ? [] : (m.extra ?? []))));
 
