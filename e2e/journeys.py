@@ -185,7 +185,8 @@ def branches(lang, path):
             level = place + rnd.gauss(0, 0.6) + 0.4 * (k == 0)
             trust = [answer(rnd, level) for _ in range(3)]
             trust[2] = 6 - trust[2]
-            rows.append([f"{'Branch' if en else 'فرع'} {b + 1}", role, *trust, *(answer(rnd, 0.5 * level + rnd.gauss(0, 0.8)) for _ in range(3))])
+            support = 0.5 * level + rnd.gauss(0, 0.8)
+            rows.append([f"{'Branch' if en else 'فرع'} {b + 1}", role, *trust, *(answer(rnd, support, 0.6) for _ in range(3))])
     return write(path, rows)
 
 
