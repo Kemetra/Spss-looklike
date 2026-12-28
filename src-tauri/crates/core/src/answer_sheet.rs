@@ -434,7 +434,7 @@ fn whole_number(text: &str) -> Option<i64> {
 }
 
 /// The same for names that a person would take for one another: P1 and p-01, but not 1-1 and 11.
-fn loosely(name: &str) -> String {
+pub(crate) fn loosely(name: &str) -> String {
     let mut out = String::new();
     let mut parted = false;
     for c in western(name).to_lowercase().chars() {

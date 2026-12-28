@@ -7,6 +7,7 @@ pub mod as_written;
 pub mod column_look;
 pub mod comments_file;
 pub mod comparison;
+pub mod coverage;
 pub mod data_analysis;
 pub mod data_check;
 pub mod dataset;

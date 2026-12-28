@@ -943,6 +943,15 @@ impl AppService {
         crate::responses::progress(Path::new(path), group)
     }
 
+    /// Who has answered so far, in counts that name nobody.
+    pub fn responses_coverage(
+        &self,
+        path: &str,
+        frame: &crate::coverage::Frame,
+    ) -> CoreResult<crate::coverage::Coverage> {
+        crate::coverage::coverage(Path::new(path), frame)
+    }
+
     /// What adding an export would do. Writes nothing.
     pub fn preview_responses(&self, addition: &Addition) -> CoreResult<Added> {
         crate::responses::preview(addition)

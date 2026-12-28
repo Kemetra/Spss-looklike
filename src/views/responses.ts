@@ -1,5 +1,6 @@
 import type { Addition, Counted, Following, Person } from "../types/responses";
 import { isObject } from "./analysisChoices";
+import { readCoverage } from "./coverage";
 import { readNumber } from "./planning";
 
 const DAY = 86_400_000;
@@ -28,24 +29,25 @@ const readPerson = (raw: unknown): Person => {
 export function readFollowings(raw: unknown): Following[] {
   if (!isObject(raw) || !Array.isArray(raw.all)) return [];
   const text = (x: unknown) => (typeof x === "string" ? x : "");
-  return raw.all.flatMap((f): Following[] =>
-    isObject(f) && typeof f.id === "string" && typeof f.path === "string"
-      ? [
-          {
-            id: f.id,
-            path: f.path,
-            name: text(f.name) || formName(f.path),
-            sha256: text(f.sha256),
-            target: text(f.target),
-            person: readPerson(f.person),
-            keep: f.keep === "last" ? "last" : "first",
-            group: text(f.group),
-            groupTarget: text(f.groupTarget),
-            log: Array.isArray(f.log) ? (f.log.filter((l) => isObject(l) && typeof l.at === "string" && typeof l.fileName === "string" && typeof l.before === "number" && typeof l.after === "number") as Following["log"]) : [],
-          },
-        ]
-      : [],
-  );
+  return raw.all.flatMap((f): Following[] => {
+    if (!isObject(f) || typeof f.id !== "string" || typeof f.path !== "string") return [];
+    const coverage = readCoverage(f.coverage);
+    return [
+      {
+        id: f.id,
+        path: f.path,
+        name: text(f.name) || formName(f.path),
+        sha256: text(f.sha256),
+        target: text(f.target),
+        person: readPerson(f.person),
+        keep: f.keep === "last" ? "last" : "first",
+        group: text(f.group),
+        groupTarget: text(f.groupTarget),
+        log: Array.isArray(f.log) ? (f.log.filter((l) => isObject(l) && typeof l.at === "string" && typeof l.fileName === "string" && typeof l.before === "number" && typeof l.after === "number") as Following["log"]) : [],
+        ...(coverage && { coverage }),
+      },
+    ];
+  });
 }
 
 export const withLog = (f: Following, entry: Following["log"][number]): Following => ({ ...f, log: [...f.log, entry].slice(-MAX_LOG) });
