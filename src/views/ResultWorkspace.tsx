@@ -409,7 +409,7 @@ export function ResultWorkspace<T extends string>({
   under?: React.ReactNode;
   draft?: string | null;
   /** The entry of the list that holds this result. */
-  item?: OutputItem;
+  item?: OutputItem | null;
   onSaved?: () => void;
 }) {
   const { locale, tx } = useI18n();

@@ -16,6 +16,8 @@ export interface PackedMethod {
   came: string;
   /** The results that are this method, or that answer its question in another way. */
   results: string[];
+  /** Beside those: tests of the same kind of question by a method that the plan does not name. */
+  others: string[];
   /** The researcher said that it is not needed. */
   notNeeded: boolean;
 }
@@ -28,18 +30,33 @@ export interface PackedMethods {
   unread: string[];
 }
 
+/** A model without a route over a third concept is no mediation analysis, whatever the program was. */
+const hasRoute = ({ result: { structure } }: AnalysisItem) => structure?.paths.some((a) => structure.paths.some((b) => a[1] === b[0])) ?? false;
+const isModel = ({ result }: AnalysisItem) => result.analysis === "pls" || result.analysis === "sem";
+/** The names that this result can be held against. */
+const fitting = (named: Named[], item: AnalysisItem) => (isModel(item) && !hasRoute(item) ? named.filter((n) => n.id !== "mediation") : named);
+
 export function packedMethods(named: Named[], analyses: AnalysisItem[], folderOf: FolderOf, locale: Locale): PackedMethods {
   const t = evidencePackText[locale].page.methodState;
   const keys = new Map(analyses.map((item) => [item, new Set(keysOfResult(item.result))]));
-  const all = new Set([...keys.values()].flatMap((own) => [...own]));
-  const list = compareMethods(named, all).map((m): PackedMethod => {
-    const one = named.filter((n) => n.id === m.id);
-    const results = analyses.filter((item) => m.state !== "missing" && compareMethods(one, keys.get(item)!)[0].state === m.state).map(folderOf);
-    return { id: m.id, name: methodName(m.id, locale), state: m.state, came: m.id === "correction" && m.state === "other" ? t.corrected : t[m.state], results, notNeeded: m.off };
-  });
   const tests = analyses.filter(({ result }) => isTest(result));
-  const those = (state: ReturnType<typeof besideWritten>) => tests.filter(({ result }) => besideWritten(named, result) === state).map(folderOf);
-  return { list, unnamed: named.length > 0 ? those("unnamed") : [], unread: named.length > 0 ? those("unread") : [] };
+  const those = (state: ReturnType<typeof besideWritten>) => tests.filter((item) => besideWritten(fitting(named, item), item.result) === state);
+  const instead = those("instead");
+  const list = named.map((one): PackedMethod => {
+    const states = analyses.map((item) => ({ item, state: fitting([one], item).length > 0 ? compareMethods([one], keys.get(item)!)[0].state : "missing" }));
+    const state = (["there", "other"] as const).find((s) => states.some((x) => x.state === s)) ?? "missing";
+    const are = (s: PackedMethod["state"]) => states.filter((x) => x.state === s).map((x) => x.item);
+    return {
+      id: one.id,
+      name: methodName(one.id, locale),
+      state,
+      came: one.id === "correction" && state === "other" ? t.corrected : t[state],
+      results: state === "missing" ? [] : are(state).map(folderOf),
+      others: state === "there" ? are("other").filter((item) => instead.includes(item)).map(folderOf) : [],
+      notNeeded: one.off,
+    };
+  });
+  return { list, unnamed: named.length > 0 ? those("unnamed").map(folderOf) : [], unread: named.length > 0 ? those("unread").map(folderOf) : [] };
 }
 
 /** The methods that the plan names for the question of this result, where it is another one. */

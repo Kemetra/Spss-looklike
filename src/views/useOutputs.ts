@@ -14,14 +14,14 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { lock, testsSeen, type LockedPlan } from "./planRecord";
 
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], unread: NOTHING_UNREAD };
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
-  const said = ({ result, made }: typeof a) => JSON.stringify([{ ...result, ranAt: "", appVersion: "", engine: 0 }, made?.request ?? null], inOrder);
+  const said = ({ result, made }: typeof a) => JSON.stringify([withoutRun(result), made?.request ?? null], inOrder);
   return said(a) === said(b);
 };
 
@@ -465,7 +465,7 @@ export function useOutputs() {
   }, [loaded, list, keep]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, liveId: list.liveId, removed, error, busy,
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,

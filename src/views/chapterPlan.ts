@@ -57,10 +57,12 @@ export function besidePlan(item: AnalysisItem, standing: StandingOf, isLater: { 
  * What a file of single results says of one of them beside the locked plan; nothing in a study without a plan. Such a file
  * has no part about later changes of the data, so every difference is named here.
  */
-export function planLine(item: OutputItem, standing: StandingOf, locale: Locale, called: (name: string) => string = (name) => name): string {
+export function planLine(item: OutputItem, { standing, broken }: Pick<PlansNow, "standing" | "broken">, locale: Locale, called: (name: string) => string = (name) => name): string {
   const is = standing(item);
   if (!is || item.kind !== "analysis") return "";
   const { chapter: t, file, and } = planRecordText[locale];
+  const base = is.plan ?? is.study;
+  if (base && broken.has(base.id)) return file.broken;
   const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
   switch (is.state) {
     case "planned": return file.planned(day(is.plan));

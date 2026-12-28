@@ -91,6 +91,7 @@ const en = {
     exploratory: "This analysis is in no plan that was approved in the app.",
     before: "This analysis was run before the plan was approved.",
     unknown: "The plan of this study was kept only as a note, so it is not known when it was approved, or whether it has this analysis.",
+    broken: "The plan that this analysis is compared with was changed outside the app after it was locked, so it proves nothing about this result.",
   },
   and: "; ",
 };
@@ -167,6 +168,7 @@ const ar: typeof en = {
     exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
     before: "أُجري هذا التحليل قبل اعتماد الخطة.",
     unknown: "حُفظت خطة هذه الدراسة ملاحظة فقط، فلا يُعرف متى اعتُمدت، ولا هل فيها هذا التحليل.",
+    broken: "تغيّرت الخطة التي يُقارن بها هذا التحليل من خارج البرنامج بعد إقفالها، فلا تثبت شيئًا عن هذه النتيجة.",
   },
   and: "؛ ",
 };
@@ -180,7 +182,7 @@ export const sayDay = (at: string, locale: Locale) => new Date(at).toLocaleDateS
 
 /** "ChatGPT (OpenAI), gpt-6.3-astra" */
 export function sayWriter({ service, model }: Pick<AiWriter, "service" | "model">, locale: Locale): string {
-  const name = service === "claude_app" ? planRecordText[locale].claudeApp : aiText[locale].services[service];
+  const name = service === "claude_app" ? planRecordText[locale].claudeApp : (aiText[locale].services[service] ?? service);
   return model ? `${name}${locale === "ar" ? "، " : ", "}\u2066${model}\u2069` : name;
 }
 

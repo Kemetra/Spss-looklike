@@ -120,7 +120,8 @@ describe("the plan in the results chapter", () => {
 });
 
 describe("the plan in a file of single results", () => {
-  const line = (item: AnalysisItem, plans: PlanRecord[], locale: "en" | "ar" = "en", old = false) => planLine(item, (i) => standingOf(i, plans, old), locale);
+  const line = (item: AnalysisItem, plans: PlanRecord[], locale: "en" | "ar" = "en", old = false, broken: string[] = []) =>
+    planLine(item, { standing: (i) => standingOf(i, plans, old), broken: new Set(broken) }, locale);
 
   it("is one line for each state, in both languages, in the words of a thesis", async () => {
     const plan = await locked([GROUPS, LINE]);
@@ -149,6 +150,15 @@ describe("the plan in a file of single results", () => {
     const later = await changed([GROUPS], "2026-12-28T11:00:00.000Z", fewer);
     const again = once(ran(GROUPS, AFTER), ran(GROUPS, "2026-12-28T12:00:00Z", fewer));
     expect(line(again, [plan, later])).toContain("The change was approved on 28 December 2026.");
+  });
+
+  it("claims nothing from a plan that was changed outside the app", async () => {
+    const plan = await locked([GROUPS]);
+    for (const asked of [GROUPS, RELATED]) {
+      expect(line(ran(asked, AFTER), [plan], "en", false, [plan.id])).toBe("The plan that this analysis is compared with was changed outside the app after it was locked, so it proves nothing about this result.");
+      expect(line(ran(asked, AFTER), [plan], "ar", false, [plan.id])).toContain("من خارج البرنامج بعد إقفالها");
+      expect(line(ran(asked, AFTER), [plan], "en", false, ["another"])).not.toContain("outside the app");
+    }
   });
 
   it("is nothing without a plan, and beside what tests nothing", async () => {

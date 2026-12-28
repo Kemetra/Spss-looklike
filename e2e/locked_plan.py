@@ -184,7 +184,7 @@ def main():
                 assert {k: m["state"] for k, m in promised.items()} == {"pearson": "there", "logistic": "missing"} and promised["pearson"]["results"], promised
                 assert study["research_plan_methods"]["unnamed"], "the comparison of groups is in no written plan"
                 assert "أساليب خطة البحث المكتوبة" in readme and "ما قام به مساعد الذكاء الاصطناعي" in readme
-                assert study["assistant"] == {"plans": [], "drafts": [], "earlier": 0}, study["assistant"]
+                assert study["assistant"] == {"plans": [], "drafts": [], "earlier": 0, "unknown": False}, study["assistant"]
 
             # 6b. One result alone in Word says that nobody planned it.
             alone = work / "نتيجة.docx"
@@ -195,6 +195,15 @@ def main():
             expect(page.get_by_text(alone.name).first).to_be_visible(timeout=30000)
             said_alone = "\n".join(p.text for p in Document(alone).paragraphs)
             assert "لذلك تُعد نتيجته استكشافية" in said_alone, said_alone
+            # 6c. The page of the analysis says it too, also when the same analysis runs a second time and the output keeps the first run.
+            run(page, "compare_groups", nobody_asked)
+            twice = work / "مرة ثانية.docx"
+            app.pick(save=twice)
+            button("احفظ في Word").click()
+            expect(page.get_by_text(twice.name).first).to_be_visible(timeout=30000)
+            assert "لذلك تُعد نتيجته استكشافية" in "\n".join(p.text for p in Document(twice).paragraphs)
+            shell.go(page, "outputs")
+            expect(app.entries).to_have_count(planned + 2)
             (SHOTS / "locked-pack.html").write_text(readme, encoding="utf-8")
 
             # 7. On another computer the file says the same.

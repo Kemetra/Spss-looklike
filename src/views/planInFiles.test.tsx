@@ -1,13 +1,14 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
-import type { OutputItem } from "./outputs";
+import { entryOf, type OutputItem } from "./outputs";
 import type { PlanRecord } from "./planRecord";
 import { PlansContext, usePlans } from "./plansNow";
 import { PublishView } from "./PublishView";
 import { PRESETS, newChoice } from "./publication";
-import { AFTER, GROUPS, locked, ran, real, request } from "./testData/plans";
+import { AFTER, GROUPS, LATER, locked, ran, real, request } from "./testData/plans";
 import { useExport } from "./useExport";
+import { useOutputs } from "./useOutputs";
 import type { useTheses } from "./useTheses";
 
 vi.mock("../drawPicture", () => ({ drawPicture: async () => ({ data: "x", width: 7, height: 5 }) }));
@@ -66,6 +67,50 @@ describe("a file of single results", () => {
       expect(footnotes()[0]).toContain(EXPLORATORY);
       unmount();
     }
+  });
+
+  it("stays with a result that ran twice with the same outcome, where the output keeps the first", async () => {
+    const plan = await locked([GROUPS]);
+    const first = real(ran(RELATED, AFTER));
+    const { result: outputs } = renderHook(() => useOutputs());
+    await waitFor(() => expect(outputs.current.items).toEqual([]));
+    act(() => void outputs.current.add(first.result, "new", first.made));
+    const second = { ...first.result, ranAt: LATER };
+    act(() => void outputs.current.add(second, "new", first.made));
+    const { items, liveId } = outputs.current;
+    expect(items.map((i) => i.kind === "analysis" && i.result.ranAt)).toEqual([AFTER]);
+    const item = entryOf(items, second, liveId);
+    expect(item?.id).toBe(items[0].id);
+    const Page = within([plan], items);
+    render(
+      <Page>
+        <PublishView result={second} item={item} fresh choice={newChoice("publication")} onChoice={() => {}} />
+      </Page>,
+    );
+    expect(screen.getByText(EXPLORATORY)).toBeInTheDocument();
+  });
+
+  it("takes the entry in use where two gave the same numbers, and none where the numbers are others", () => {
+    const [a, b] = [real(ran(RELATED, AFTER)), real(ran({ ...RELATED, completeRows: true }, "2026-12-27T11:00:00Z"))];
+    const again = { ...a.result, ranAt: LATER };
+    expect(entryOf([a, b], again, b.id)?.id).toBe(b.id);
+    expect(entryOf([a, b], again, null)?.id).toBe(a.id);
+    expect(entryOf([a, b], b.result, a.id)?.id).toBe(b.id);
+    expect(entryOf([a, b], { ...again, rowsUsed: again.rowsUsed - 1 }, a.id)).toBeNull();
+    expect(entryOf([a, b], null, a.id)).toBeNull();
+  });
+
+  it("says that a plan proves nothing when its text was changed outside the app", async () => {
+    const plan = await locked([GROUPS]);
+    const item = real(ran(GROUPS, AFTER));
+    const Page = within([{ ...plan, text: plan.text.replace('"seen": 0', '"seen":  0') }], [item]);
+    render(
+      <Page>
+        <PublishView result={item.result} item={item} fresh choice={newChoice("publication")} onChoice={() => {}} />
+      </Page>,
+    );
+    expect(await screen.findByText(/changed outside the app after it was locked/)).toBeInTheDocument();
+    expect(screen.queryByText(PLANNED)).toBeNull();
   });
 
   it("is as it was in a study without a plan", () => {

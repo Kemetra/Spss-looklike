@@ -52,7 +52,8 @@ can be a comment of the supervisor, are in no pack; the exact text of such a pla
 
 A file of single results says it too: Word, Excel, PDF and the page for a browser, from the list, from the publication view
 and from the page of the analysis. The line is the last but one of the notes, and no choice about the file takes it out
-(`planLine` in `chapterPlan.ts`). Such a file has no part about later changes of the data, so there every difference is named.
+(`planLine` in `chapterPlan.ts`). Such a file has no part about later changes of the data, so there every difference is named. When the text
+of the plan does not fit its fingerprint, the line says only that this plan proves nothing. The chapter does not say that yet.
 
 The answer to [how the answers were collected](2026-12-27-how-answers-were-collected.md) is a part of the preparation, so the
 locked text has it. Whoever gives it only after the plan has changed nothing in the plan, because the app asks for it at any

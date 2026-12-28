@@ -428,7 +428,7 @@ export function packFiles(ask: PackAsk): PackFile[] {
     changes: changesOf(ask, known),
     codebooks: books,
     methods: ask.chapter && ask.chapter.hypotheses.length > 0 ? packedMethods(named, analyses, folderOf, locale) : null,
-    assistant: packedAssistant(ask.plans?.plans ?? [], analyses, folderOf, locale),
+    assistant: packedAssistant(ask.plans?.plans ?? [], ask.plans?.old ?? false, analyses, folderOf, locale),
     plans: { list: locked.packed, old: ask.plans?.old ?? false, unread: locked.unread },
     left: leftOut(ask, single, [...own.flatMap((o) => o.columns), ...(answers ? [] : known.written)]),
   };

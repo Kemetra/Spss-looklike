@@ -110,7 +110,7 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, met
           methods.list.length > 0
             ? table(
                 [t.method, t.came],
-                methods.list.map((m) => [plain(m.name), [`${plain(m.came)}${m.results.length > 0 ? `: ${linked(m.results)}` : ""}`, ...(m.notNeeded ? [`<em>${plain(t.notNeeded)}</em>`] : [])].join("<br>")]),
+                methods.list.map((m) => [plain(m.name), [`${plain(m.came)}${m.results.length > 0 ? `: ${linked(m.results)}` : ""}`, ...(m.others.length > 0 ? [`${plain(t.methodState.other)}: ${linked(m.others)}`] : []), ...(m.notNeeded ? [`<em>${plain(t.notNeeded)}</em>`] : [])].join("<br>")]),
               )
             : "",
           methods.unnamed.length > 0 ? `<p>${plain(t.unnamed)} ${linked(methods.unnamed)}</p>` : "",
@@ -130,7 +130,10 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, met
             : "",
           assistant.earlier > 0 ? p(t.assistantEarlier(assistant.earlier)) : "",
         ]
-      : [p(t.assistantNone)]),
+      : assistant.unknown
+        ? []
+        : [p(t.assistantNone)]),
+    assistant.unknown ? p(t.assistantUnknown) : "",
     p(t.assistantLimit),
     codebooks.length > 0
       ? `<h2>${plain(t.codebook)}</h2>${p(t.codebookLead)}${codebooks.length > 1 ? p(t.codebookSeveral) : ""}${list(codebooks.map((b) => `${link(b.file, b.version)}: ${b.results.map((n) => link(`#r${n}`, name({ n }))).join(comma)}${different(b)}`))}`

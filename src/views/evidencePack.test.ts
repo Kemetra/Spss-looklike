@@ -503,6 +503,24 @@ describe("the methods of the written research plan in a pack of evidence", () =>
     expect(page(files).body.textContent).toContain(`${t.unread} Result 3`);
   });
 
+  it("list a test by another method also where the promised one is there", () => {
+    const items = [item("correlation"), item("correlation", { result: { ...results.correlation, method: "spearman" } })];
+    for (const locale of ["en", "ar"] as const) {
+      // No hypothesis rests on either of them.
+      const files = packed(["spearman"], items, { locale, chapter: { ...chapterOf([]), named: promised(["spearman"]) } });
+      expect(inStudy(files)).toMatchObject({ list: [{ id: "spearman", state: "there", results: ["02"], others: ["01"] }], unnamed: [] });
+      const t = evidencePackText[locale].page;
+      const said = page(files).body.textContent!;
+      expect(said).toContain(t.methodState.there);
+      expect(said).toContain(t.methodState.other);
+    }
+  });
+
+  it("call no model a mediation analysis that has no route over a third concept", () => {
+    expect(inStudy(packed(["mediation"], [item("sem")]))).toMatchObject({ list: [{ state: "there", results: ["01"] }] });
+    expect(inStudy(packed(["mediation"], [item("cfa")]))).toMatchObject({ list: [{ state: "missing", results: [] }] });
+  });
+
   it("are not made up where no plan was read, and are left out without hypotheses", () => {
     const t = evidencePackText.en.page;
     const none = packed([], [item("correlation"), item("welch")]);
@@ -516,8 +534,8 @@ describe("the methods of the written research plan in a pack of evidence", () =>
 
 describe("the part of the assistant in a pack of evidence", () => {
   const by = { service: "openai" as const, model: "zeta-9", at: "2026-12-27T09:30:00.000Z" };
-  const packed = (plans: PlanRecord[], items: AnalysisItem[], locale: "en" | "ar" = "en") =>
-    packFiles(ask(items, { locale, chapter: null, plans: { plans, old: false, standing: (i) => standingOf(i, plans, false), same: new Set(plans.map((p) => p.id)) } }));
+  const packed = (plans: PlanRecord[], items: AnalysisItem[], locale: "en" | "ar" = "en", old = false) =>
+    packFiles(ask(items, { locale, chapter: null, plans: { plans, old, standing: (i) => standingOf(i, plans, false), same: new Set(plans.map((p) => p.id)) } }));
   const plain = { aiDraft: null, earlier: [] };
 
   it("is told with the service and the model, for each plan and each draft, and never as an author", async () => {
@@ -533,6 +551,36 @@ describe("the part of the assistant in a pack of evidence", () => {
       for (const words of [t.assistant, t.assistantLead, t.assistantDraft.edited, t.assistantDraft.unknown, t.assistantLimit, sayWriter(by, locale)]) expect(text).toContain(words);
       expect(text).not.toContain(t.assistantDraft.asItWas);
       expect(files.map((f) => f.text).join("\n")).not.toContain("zz-draft");
+    }
+  });
+
+  it("says that nobody can tell where a plan is only a note or cannot be read, also beside what is known", async () => {
+    const unreadable = { ...(await locked([GROUPS])), text: "{" };
+    const known = { ...real(planned(GROUPS, AFTER)), aiDraft: "zz-draft", draftBy: { ...by, edited: true } };
+    for (const locale of ["en", "ar"] as const) {
+      const t = evidencePackText[locale].page;
+      for (const [plans, old] of [[[], true], [[unreadable], false]] as [PlanRecord[], boolean][]) {
+        for (const one of [item("correlation", plain), known]) {
+          const files = packed(plans, [one], locale, old);
+          expect(JSON.parse(file(files, "study.json")).assistant.unknown).toBe(true);
+          const text = page(files).body.textContent!;
+          expect(text).toContain(t.assistantUnknown);
+          expect(text).toContain(t.assistantLimit);
+          expect(text).not.toContain(t.assistantNone);
+        }
+      }
+      expect(page(packed([], [known], locale)).body.textContent).not.toContain(t.assistantUnknown);
+    }
+  });
+
+  it("prints no broken word for a service or a time that this version cannot read", () => {
+    const odd = item("correlation", { ...plain, aiDraft: "zz-draft", draftBy: { service: "newer" as never, model: "zeta-9", at: "2026-12-27T09:30:00.000Z", edited: false } });
+    const undated = item("welch", { ...plain, aiDraft: "zz-draft", draftBy: { ...by, at: "soon", edited: false } });
+    for (const locale of ["en", "ar"] as const) {
+      const text = page(packed([], [odd, undated], locale)).body.textContent!;
+      expect(text).toContain("newer");
+      expect(text).toContain(evidencePackText[locale].page.assistantDraft.unknown);
+      expect(text).not.toMatch(/undefined|Invalid Date/);
     }
   });
 

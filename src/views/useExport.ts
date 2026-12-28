@@ -25,7 +25,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
   const t = outputsText[locale];
   const look = useLook();
   const files = useThesisFiles();
-  const { standing } = usePlansNow();
+  const plans = usePlansNow();
   const { exporting, setExporting, setNotice, name: thesis } = theses;
 
   const exportTo = async (which: OutputItem[], name: (locale: "ar" | "en") => string, ext: FileKind, people: boolean) => {
@@ -38,7 +38,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
         ext,
         write: (dest, l, say) => {
           const reports = reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people);
-          const planned = reports.map((r, i) => withPlanLine(r, planLine(which[i], standing, l, sayIn(files.words, l))));
+          const planned = reports.map((r, i) => withPlanLine(r, planLine(which[i], plans, l, sayIn(files.words, l))));
           return saveReports(dest, planned, lookFor(ext, look), figuresBefore(items, which[0].id, l), say);
         },
       });
