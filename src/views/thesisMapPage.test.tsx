@@ -878,6 +878,47 @@ describe("a request", () => {
     expect(askedNow()).toEqual([["V2", "V3", "V4"], ["V2", "V3"]]);
   });
 
+  const moved = data.columns.map((c, i) => ({ ...data.columns[(i + 1) % data.columns.length], key: c.key }));
+  it.each([
+    ["new rows", { rows: 41 }],
+    ["its columns in another order", { columns: moved }],
+  ])("does nothing and says so when the file on the disk has %s by then", async (_, newer) => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, ...newer, sha256: "newer", contents: "newer", token: "r1" });
+    const { items, chapter, plans } = now.outputs;
+    const { preparation } = now.session;
+    await press("I agree, make the changes");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The data file was saved again after the app read it");
+    expect(api.prepareDataset).not.toHaveBeenCalled();
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    expect([now.outputs.items, now.outputs.chapter, now.outputs.plans, now.session.preparation]).toEqual([items, chapter, plans, preparation]);
+    // The list is still there, and works as soon as the file is the one that is open.
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, token: "r1" });
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
+  });
+
+  it("goes back only as a whole when the file on the disk is a newer one", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    // The first result gets the same numbers, so that the way back has to calculate it.
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.correlation).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, sha256: "newer", contents: "newer", token: "r1" });
+    vi.mocked(api.runDataAnalysis).mockClear();
+    const { items, chapter } = now.outputs;
+    const { preparation } = now.session;
+    expect(items.some((i) => i.kind === "analysis" && i.earlier?.length)).toBe(false);
+    await act(() => now.change.goBack({ record: "back", title: "back" }));
+    expect(String(now.change.error)).toContain("|file_is_newer|");
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    expect([now.outputs.items, now.outputs.chapter, now.session.preparation]).toEqual([items, chapter, preparation]);
+  });
+
   it("leaves the way back open when the person says whether chance formed the groups, and keeps the answer", async () => {
     await asked(wanted);
     const rows = { rows: "apart", unit: null } as const;

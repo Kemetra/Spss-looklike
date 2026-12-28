@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
-import type { Choices } from "./analysisChoices";
+import { isSameData, type Choices } from "./analysisChoices";
 import { withChanceOf } from "./studyDesign";
 import { withoutToken } from "./planRecord";
-import { isStep, reopen, repeatStep, requestWith } from "./repeat";
+import { FILE_IS_NEWER, isStep, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
@@ -17,7 +17,7 @@ import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { OutputItem } from "./outputs";
-import type { useOutputs } from "./useOutputs";
+import { placeAt, type useOutputs } from "./useOutputs";
 
 /** Where one part of the work stands. */
 export type Progress = Pick<MapStep, "state" | "error">;
@@ -167,18 +167,32 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     start({ request: card.text.trim(), from: "supervisor", comment: card.id, ...(reading && data && { ...listOf(changesNow(reading, chapter ?? NEW_CHAPTER), data, sentence, locale), by: reading.by ?? null }) });
   };
 
-  /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
-  const makeAgain = async (ids: string[], next: Preparation, follow: boolean, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+  /**
+   * Reads the file for the results that are calculated again, before anything is changed. A file that is a newer one by then stops
+   * the whole change: a part of the numbers would come from other answers, and the change belongs to the open ones.
+   * One that cannot be read stops only these results, and `makeAgain` says why.
+   */
+  const readFor = async (steps: Step[]): Promise<{ opened: Reopened } | { error: unknown } | null> => {
     const { source } = session;
-    if (!data || !source || ids.length === 0) return;
-    const opened = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading });
+    if (!data || !source || steps.length === 0) return null;
+    const read = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading }).then(
+      (opened) => ({ opened }),
+      (error: unknown) => ({ error }),
+    );
+    if ("opened" in read && steps.some((s) => !isSameData(s.made.work, read.opened.summary))) throw new Error(FILE_IS_NEWER);
+    return read;
+  };
+  /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
+  const makeAgain = async (ids: string[], file: Awaited<ReturnType<typeof readFor>>, next: Preparation, follow: boolean, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+    if (!file || ids.length === 0) return;
+    if ("error" in file) throw file.error;
     for (const id of ids) {
       if (left()) return;
       const item = items.find((i) => i.id === id);
       if (!item || !isStep(item)) continue;
       onEach(id, { state: "running", error: null });
       try {
-        const { result, made } = await repeatStep(item, opened, {}, { next, followsAxes: follow });
+        const { result, made } = await repeatStep(item, file.opened, {}, { next, followsAxes: follow });
         if (left()) return;
         outputs.addRepeated(id, result, made, {}, null);
         onEach(id, { state: "done", error: null });
@@ -206,6 +220,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     setError(null);
     setStopped(null);
     setDraft({ ...draft, state: "running", progress: Object.fromEntries([...again.map((s) => s.id), ...tests.map((c) => c.id)].map((id) => [id, { state: "waiting", error: null }])) });
+    let file: Awaited<ReturnType<typeof readFor>>;
+    try {
+      file = await readFor(again);
+    } catch (e) {
+      if (left()) return;
+      setStopped(e);
+      return setDraft((d) => d && { ...d, state: "open", progress: {} });
+    }
+    if (left()) return;
     if (next !== preparation) {
       const problem = await session.prepare(next);
       if (problem !== null) {
@@ -264,7 +287,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     }));
 
     try {
-      await makeAgain(change.again, next, true, left, show);
+      await makeAgain(change.again, file, next, true, left, show);
     } catch (e) {
       change.again.forEach((id) => failed.add(id));
       setError(e);
@@ -337,6 +360,9 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const mine = (turn.current += 1);
     const gone = () => turn.current !== mine;
     try {
+      // Those with their numbers from then need no file.
+      const file = await readFor(items.filter(isStep).filter((i) => latest.again.includes(i.id) && placeAt(i, latest.at) < 0));
+      if (gone()) return;
       const { meanings, design } = preparation;
       const before: Preparation = { ...latest.before, meanings, design: withChanceOf(latest.before.design, design) };
       const problem = prepared(before) === prepared(latest.after) ? null : await session.prepare(before);
@@ -345,7 +371,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.addText(record, title);
       const left = outputs.bringBack(latest.again, latest.at);
       const failed: unknown[] = [];
-      await makeAgain(left, before, false, gone, (_, p) => p.state === "failed" && failed.push(p.error));
+      await makeAgain(left, file, before, false, gone, (_, p) => p.state === "failed" && failed.push(p.error));
       if (gone()) return;
       if (failed.length > 0) setError(failed[0]);
       outputs.changeChapter((ch) => ({
