@@ -113,11 +113,15 @@
   color: var(--text-muted);
 }
 
-.old-mark {
+.old-mark,
+.unsure-mark {
   flex: none;
   display: inline-flex;
   margin-inline-start: auto;
   color: var(--state-warn-fg);
+}
+.old-mark + .unsure-mark {
+  margin-inline-start: 4px;
 }
 
 /* The tools stand in one line. The looks open under it, over the whole width. */

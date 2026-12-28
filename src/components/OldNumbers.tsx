@@ -1,11 +1,12 @@
 import React, { useMemo } from "react";
-import { RotateCcw } from "lucide-react";
+import { CircleHelp, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
+import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
 import type { Beside } from "../views/chapterPlan";
-import { changedSince, isOwnOnly, type Changed } from "../views/decisions";
+import { changedSince, isOwnOnly, unsureAxes, type AxisUnsure, type Changed } from "../views/decisions";
 import { ENGINE, canDiffer, olderRules } from "../views/engineRules";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
@@ -17,6 +18,13 @@ function useChanged(item: OutputItem): Changed[] {
   const { preparedNow } = useDataToday();
   const now = isStep(item) ? preparedNow(item.made) : null;
   return useMemo(() => (now && isStep(item) ? changedSince(item.made, now, item.result.notes) : []), [now, item]);
+}
+
+/** Changed axes that nobody can tell whether they belong in a result. */
+function useUnsure(item: OutputItem): AxisUnsure[] {
+  const { preparedNow } = useDataToday();
+  const now = isStep(item) ? preparedNow(item.made) : null;
+  return useMemo(() => (now && isStep(item) ? unsureAxes(item.made, now) : []), [now, item]);
 }
 
 /** Whether an older version of the app calculated a result by rules that can give other numbers. */
@@ -49,16 +57,27 @@ export function useBeside(items: OutputItem[], data: DatasetSummary | null = nul
   return useMemo(() => ({ standing, stale }), [standing, stale]);
 }
 
-/** Marks a result with old numbers in the list, so that nobody has to open them all to find it. */
+/** Marks a result with old numbers in the list, and one where the app does not know whether a changed axis belongs in it, so that nobody has to open them all to find it. */
 export const OldMark: React.FC<{ item: OutputItem }> = ({ item }) => {
   const { locale } = useI18n();
   const { old } = useDataToday();
   const changed = useChanged(item);
-  if (changed.length === 0 && !old.some((o) => o.id === item.id) && !byOther(item)) return null;
+  const unsure = useUnsure(item);
+  const isOlder = old.some((o) => o.id === item.id);
+  const { mark, unsure: u } = fileNowText[locale];
   return (
-    <span className="old-mark" role="img" aria-label={fileNowText[locale].mark} title={fileNowText[locale].mark}>
-      <RotateCcw size={14} aria-hidden="true" />
-    </span>
+    <>
+      {(isOlder || changed.length > 0 || byOther(item)) && (
+        <span className="old-mark" role="img" aria-label={mark} title={mark}>
+          <RotateCcw size={14} aria-hidden="true" />
+        </span>
+      )}
+      {!isOlder && unsure.length > 0 && (
+        <span className="unsure-mark" role="img" aria-label={u.mark} title={u.mark}>
+          <CircleHelp size={14} aria-hidden="true" />
+        </span>
+      )}
+    </>
   );
 };
 
@@ -69,20 +88,27 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
   const { files, again } = useDataToday();
   const old = isItemOutOfDate(item, data, files);
   const changed = useChanged(item);
+  const open = useUnsure(item);
+  const unsure = old ? [] : open;
   const rules = olderRules(item.result);
   const differs = byOther(item);
-  if (!old && changed.length === 0 && !differs) return rules === null ? null : <p className="sheet-meta">{t.sameRules(rules, ENGINE)}</p>;
+  const isOld = old || changed.length > 0 || differs;
+  if (!isOld && unsure.length === 0) return rules === null ? null : <p className="sheet-meta">{t.sameRules(rules, ENGINE)}</p>;
   const isOwn = !old && !differs && isOwnOnly(changed);
   return (
     <div className="callout callout-warn old-numbers">
       <div className="callout-lines">
         {(old || changed.length > 0) && <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${isOwn ? t.touched.own(null) : t.sinceHint}`}</p>}
         {differs && <p>{t.otherRules(rules!, ENGINE)}</p>}
+        {unsure.map(({ name, as }) => (
+          <p key={JSON.stringify([name, as])}>{t.unsure.one(quoted(name, locale), as === null ? null : quoted(as, locale))}</p>
+        ))}
+        {unsure.length > 0 && !isOwn && <p>{t.unsure.hint}</p>}
       </div>
       {isStep(item) && again && !isOwn && (
-        <button type="button" className="btn btn-sm" onClick={() => again([item])}>
+        <button type="button" className="btn btn-sm" onClick={() => (isOld ? again([item]) : again([item], true))}>
           <RotateCcw size={15} aria-hidden="true" />
-          {t.again}
+          {isOld ? t.again : t.unsure.again}
         </button>
       )}
     </div>

@@ -6,6 +6,9 @@ import { api } from "../api/client";
 import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
+import { NO_CHOICES, readChoices, sessionOf } from "./analysisChoices";
+import { newLink } from "./chapter";
+import type { MapChange } from "./mapChange";
 import { readPlan, standingOf } from "./planRecord";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
@@ -842,6 +845,37 @@ describe("a request", () => {
     expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
     expect(now.outputs.items[1]).toMatchObject({ id: first.id, result: { analysis: "correlation" } });
     expect(now.session.preparation.excluded ?? []).toEqual([]);
+  });
+
+  it("locks the questions that the models will ask, and gives each model its own back", async () => {
+    await asked(null);
+    vi.spyOn(api, "openRepeatDataset").mockResolvedValue({ ...data, token: "r1" });
+    vi.mocked(api.runDataAnalysis).mockImplementation(async (r) => ({ ...results.correlation, analysis: r.analysis, rowsUsed: 30 + (r.structure?.constructs[0].items.length ?? 0) }));
+    const trust = { key: "S1", name: "Trust", items: ["V2", "V3", "V4"], reversed: [], min: 1, max: 5, minAnswered: 1 };
+    await act(async () => void (await now.session.prepareWith(() => ({ axes: [trust] }))));
+    const add = async (id: string, name: string, items: string[]) => {
+      const choices = { ...NO_CHOICES, kind: "sem" as const, constructs: [{ name, items, formative: false }] };
+      const request = readChoices(data, choices).request!;
+      const work = sessionOf(data, { type: "file", path: "/f.csv" }, choices, now.session.preparation, true, true);
+      const result = await api.runDataAnalysis(request);
+      act(() => now.outputs.addRepeated(id, result, { work, request: { ...request, token: "" }, followUp: null }, {}, null));
+      act(() => now.outputs.changeChapter((ch) => ({ ...ch, before: [...ch.before, newLink(id)] })));
+    };
+    await add("renamed", "Belief", ["V2", "V3", "V4"]);
+    await add("own", "Mine", ["V2", "V3"]);
+    const askedNow = () => ["renamed", "own"].map((id) => now.outputs.items.flatMap((i) => (i.id === id && i.kind === "analysis" ? [i.made!.request.structure!.constructs[0].items] : []))[0]);
+    act(() => now.change.byHand());
+    act(() => now.change.add({ id: "a", type: "scale", key: "S1", turn: {}, remove: ["V4"] } as MapChange));
+    act(() => now.change.add({ id: "b", type: "leave_out", column: "V3", answers: [], below: 2, above: null, unknown: [] }));
+    await waitFor(() => expect(now.change.ready).toBe(true));
+    await act(() => now.change.approve({ record: () => "record", title: "Change", locale: "en" }));
+    expect(askedNow()).toEqual([["V2", "V3"], ["V2", "V3"]]);
+    const lockedPlan = readPlan(now.outputs.plans.at(-1)!)!;
+    const inPlan = lockedPlan.analyses.flatMap(({ request }) => (request.structure ? [[request.structure.constructs[0].name, request.structure.constructs[0].items]] : []));
+    expect(inPlan).toEqual([["Belief", ["V2", "V3"]], ["Mine", ["V2", "V3"]]]);
+    await act(() => now.change.goBack({ record: "back", title: "back" }));
+    expect(now.session.preparation.axes[0].items).toEqual(["V2", "V3", "V4"]);
+    expect(askedNow()).toEqual([["V2", "V3", "V4"], ["V2", "V3"]]);
   });
 
   it("leaves the way back open when the person says whether chance formed the groups, and keeps the answer", async () => {

@@ -313,13 +313,19 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
 export interface RepeatOptions {
   /** How the same file is to be prepared from now on. */
   next?: Preparation;
+  /** An axis that `next` puts together in another way changes the check of it and the models with it too. Not on the way back, where a result keeps what it asks. */
+  followsAxes?: boolean;
   /** The same data with the decisions of today. `whole`: all of them take the place of those behind the result, and not only the mended answers. */
   today?: { work: SavedSession; whole: boolean } | null;
   /** The name by which the calculation can be stopped. */
   run?: string;
 }
+const axesWith = (made: Pick<Made, "request" | "work">, next: Preparation) => axesToday(made, { ...made.work, preparation: next });
+/** What a result asks when it follows the axes of `next`, as `repeatStep` asks it. */
+export const requestWith = (made: Pick<Made, "request" | "work">, next: Preparation) => requestToday(made.request, axesWith(made, next));
+
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Pick<Asked, "made" | "result">, file: Reopened, renames: Renames, { next, today, run }: RepeatOptions = {}) {
+export async function repeatStep({ made, result: before }: Pick<Asked, "made" | "result">, file: Reopened, renames: Renames, { next, followsAxes = false, today, run }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -348,6 +354,10 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     const column = collected.unit === null ? "" : nameOf(collected.unit);
     notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
     if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
+  }
+  if (same && next && followsAxes) {
+    axes = axesWith({ ...made, work }, next);
+    asked = requestToday(asked, axes);
   }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A study with 15 results, and one axis that is put together in another way: the app says before and after which results this reaches,
 one press calculates only these, all others keep their numbers, and a calculation that fails or is stopped leaves the earlier result in place.
+A model that calls the axis something else is reached too, one with questions of its own is named as not known, and one without the axis has no mark.
 
 Needs R, Node and Playwright for Python, and a debug build of preview_bridge. The answers are the made-up ones of the app. SHOW=folder keeps the pictures.
 """
@@ -158,8 +159,69 @@ def main():
             assert len(asked) in (15 + 6 + 1, 15 + 6 + 2), asked
             kinds = sorted(first[i]["analysis"] for i in other(last))
             assert kinds == sorted(["item_table", "descriptives", "reliability", "correlation", "regression", "compare_groups"]), kinds
+
+            # 7. Three models: the axis under another name, some of its questions in a list of the person's own, and one without it.
+            shell.pick(page, "sem")
+            button("استخدم المحاور التي جهّزتها (3)").click()
+            boxes = page.locator(".da-construct .row-wrap > input.input:not([type=number])")
+            names = boxes.evaluate_all("all => all.map((i) => i.value)")
+            assert AXIS in names, names
+            at = names.index(AXIS)
+
+            def call(name):
+                boxes.nth(at).fill(name)
+                boxes.nth(at).press("Enter")
+
+            def model():
+                run()
+                return next(i for i in results() if i not in known and not known.add(i))
+
+            known = set(results())
+            call("راحة الطالب")
+            renamed = model()
+            items = page.locator(".da-construct").nth(at)
+            items.locator("summary").first.click()
+            items.locator(".da-columns input:checked").last.uncheck()
+            call("راحة خاصة")
+            own = model()
+            page.locator(".da-construct").nth(at).get_by_role("button", name="احذف «راحة خاصة»").click()
+            control = model()
+            before = results()
+
+            shell.go(page, "data")
+            page.get_by_role("tab", name="جهّز الاستبيان").click()
+            axes.locator("li", has_text=AXIS).get_by_role("button", name="عدّل").click()
+            axes.locator(".da-columns input:checked, input[type=checkbox]:checked").first.uncheck()
+            expect(axes).to_contain_text("يصل إليها هذا التغيير: 7 من 18")
+            expect(axes).to_contain_text("هل يخصها هذا التغيير: 1.")
+            button("احفظ المحور", axes).click()
+            expect(notice).to_contain_text("7 من 18. والباقي كما هو.")
+            expect(notice).to_contain_text("فلا يعرف البرنامج هل يخصها التغيير: 1.")
+            shot("5-renamed-after")
+            shell.go(page, "outputs")
+            expect(page.locator(".old-mark")).to_have_count(7)
+            expect(page.locator(".unsure-mark")).to_have_count(1)
+            entries = page.locator("li, tr, button").filter(has=page.locator(".unsure-mark"))
+            entries.last.click()
+            said = page.locator(".old-numbers")
+            expect(said).to_contain_text("راحة خاصة")
+            expect(said).to_contain_text("لا يعرف البرنامج هل يخصه هذا التغيير")
+            shot("6-not-known")
+            del asked[:]
+            button("أبقِ أسئلته وأعد حسابه", said).click()
+            expect(panel).to_contain_text("انتهى حساب", timeout=90000)
+            button("إغلاق", panel).click()
+            expect(page.locator(".unsure-mark")).to_have_count(0)
+            assert asked == ["sem"], asked
+            numbers = lambda r: [[row["cells"] for row in t["rows"]] for t in r["tables"]]
+            assert numbers(results()[own]) == numbers(before[own]), "its own questions give the same numbers"
+            notice.get_by_role("button", name="أعد حساب هذه وحدها (7)").click()
+            expect(panel).to_contain_text("انتهى حساب", timeout=120000)
+            expect(page.locator(".old-mark")).to_have_count(0)
+            after = results()
+            assert numbers(after[renamed]) != numbers(before[renamed]) and after[control] == before[control]
             assert not errors, errors
-        print("What a change touches: 6 of 15 results calculated again, 9 left alone. All checks passed. Screenshots:", shots)
+        print("What a change touches: 6 of 15 results calculated again, 9 left alone; a renamed model reached, one of its own named as not known. All checks passed. Screenshots:", shots)
     finally:
         for s in started:
             s.terminate()

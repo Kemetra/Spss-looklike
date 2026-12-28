@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Axis, DataAnalysisRequest, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
-import { axesToday, requestToday } from "./decisions";
+import { axesToday, requestToday, unsureAxes } from "./decisions";
 import type { AnalysisItem } from "./outputs";
-import { hypothesesOn, touchedBy, whatChanged, wouldTouch } from "./touched";
+import { hypothesesOn, touchedBy, unsureOf, whatChanged, wouldBeUnsure, wouldTouch } from "./touched";
 
 // An invented study with 15 results: two questions about the person, three axes and their total.
 const COLUMNS = ["years", "branch", "t1", "t2", "t3", "s1", "s2", "s3", "w1", "w2", "distance"];
@@ -98,10 +98,11 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(touchedBy(both, () => now).map((t) => t.step.id)).toEqual(["deputy", "manager", "mean"]);
     expect(axesToday(both[1].made!, now).map((a) => a.items)).toEqual([[`${T1}b`, `R${T2.slice(1)}b`]]);
     expect(touchedBy(both, () => together(START))).toEqual([]);
-    // A model names the axis of one person as the column is named: with the role behind it.
+    // A model names the axis of one person as the column is named: with the role behind it. Another role is another name for the same questions.
     const on = (axis: Axis, side: string) => axis.items.map((k) => k + side);
     const models = [construct("Trust (manager)", on(TRUST, "b")), construct("Trust (deputy)", on(TRUST, "b")), construct("Trust", on(TRUST, ""))].map((c, i) => result(`m${i}`, { analysis: "pls", structure: { constructs: [c, construct("Support (deputy)", on(SUPPORT, "a"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START)));
-    expect(touchedBy(models, () => now).map((t) => t.step.id)).toEqual(["m0", "m2"]);
+    expect(touchedBy(models, () => now).map((t) => t.step.id)).toEqual(["m0", "m1", "m2"]);
+    expect(touchedBy(models, () => now)[1].changed).toEqual([{ what: "axis", name: "Trust", as: "Trust (deputy)" }]);
     const { request } = models[0].made!;
     expect(requestToday(request, axesToday(models[0].made!, now)).structure!.constructs.map((c) => [c.name, c.items])).toEqual([["Trust (manager)", [`${T1}b`, `R${T2.slice(1)}b`]], ["Support (deputy)", on(SUPPORT, "a")]]);
     const pair = result("pair", { analysis: "pls", structure: { constructs: [construct("Trust (deputy)", on(TRUST, "a")), construct("Trust (manager)", on(TRUST, "b"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START));
@@ -109,12 +110,11 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(axesToday(pair.made!, now).map((a) => a.items)).toEqual(["a", "b"].map((side) => [T1 + side, `R${T2.slice(1)}${side}`]));
   });
 
-  it("leaves a model alone that has other items than the axis, another name for it, or no place for the item", () => {
+  it("does not call a model old that has other items than the axis, or no place for the item", () => {
     const less = work(axes(axis("S1", "Trust", [T1, T2])));
     const reached = (now: SavedSession, ...constructs: ReturnType<typeof construct>[]) => touchedBy([result("own", { analysis: "sem", structure: { constructs, paths: [] } as unknown as DataAnalysisRequest["structure"] })], () => now).length;
     expect(reached(less, construct("Trust", [T3, T1, T2]))).toBe(1);
     expect(reached(less, construct("Trust", [T1, T3]))).toBe(0);
-    expect(reached(less, construct("Belief", [T1, T2, T3]))).toBe(0);
     const more = work(axes(axis("S1", "Trust", [T1, T2, T3, S1])));
     expect([reached(more, construct("Trust", [T1, T2, T3])), reached(more, construct("Trust", [T1, T2, T3]), construct("Help", [S1, S2]))]).toEqual([1, 0]);
   });
@@ -127,7 +127,7 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     const today = axesToday({ request, work: work() }, less);
     expect(today.map((a) => [a.at, a.items])).toEqual([[0, [T1, T2]]]);
     expect(requestToday(request, today).structure!.constructs.map((c) => [c.name, c.items, c.parts])).toEqual([["Trust", [T1, T2], undefined], ["Support", [S1, S2, S3], undefined], ["Trust and support", [], [0, 1]], ["Way", [DISTANCE], undefined]]);
-    expect([touchedBy([model()], () => less).length, touchedBy([model("Belief")], () => less).length]).toEqual([1, 0]);
+    expect([touchedBy([model()], () => less).length, touchedBy([model("Belief")], () => less).length]).toEqual([1, 1]);
   });
 
   it("gives a model the answers that its axis allows today, unless the model had others", () => {
@@ -145,6 +145,87 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     const turned = { ...wide, reversed: [T3] };
     const turnedNow = work(axes({ ...TRUST, reversed: [T3], max: 5 }));
     expect([ranges(model([wide.min, 7], turned), turnedNow), ranges(model([0, 10], turned), turnedNow)]).toEqual([[TRUST.min, 5], [0, 10]]);
+  });
+
+  describe("a model whose axis has another name or other questions", () => {
+    const model = (constructs: ReturnType<typeof construct>[], then = START, id = "own") => result(id, { analysis: "sem", structure: { constructs, paths: [] } as unknown as DataAnalysisRequest["structure"] }, work(then));
+    const less = work(axes(axis("S1", "Trust", [T1, T2])));
+    const of = (item: AnalysisItem, now: SavedSession) => [touchedBy([item], () => now).flatMap((t) => t.changed), unsureAxes(item.made!, now)];
+    const support = construct("Help", [S1, S2, S3]);
+    const trust = [{ what: "axis", name: "Trust", as: "Belief" }];
+
+    it("is reached under the name that the person gave it, and asks for the questions of today", () => {
+      const renamed = model([construct("Belief", [T3, T1, T2]), support]);
+      expect(of(renamed, less)).toEqual([trust, []]);
+      const { constructs } = requestToday(renamed.made!.request, axesToday(renamed.made!, less)).structure!;
+      expect(constructs.map((c) => [c.name, c.items])).toEqual([["Belief", [T1, T2]], ["Help", [S1, S2, S3]]]);
+      expect(of(renamed, work(axes({ ...TRUST, reversed: [T3] })))).toEqual([trust, []]);
+    });
+
+    it("stays unmarked when nothing of it changed", () => {
+      for (const constructs of [[construct("Belief", [T1, T2, T3]), support], [construct("Belief", [T1, T3])], [construct("Way", [DISTANCE, YEARS])]]) {
+        for (const now of [work(), work(axes({ ...WORK, items: [W1] })), work(axes({ ...TRUST, name: "Trust in the team" })), work(axes({ ...TRUST, minAnswered: 1 }))]) expect(of(model(constructs), now)).toEqual([[], []]);
+      }
+      // The change is about another axis than the one that this model holds.
+      expect(of(model([support, construct("Way", [DISTANCE])]), less)).toEqual([[], []]);
+    });
+
+    it("is named as not known when the person put it together otherwise, and is not called old", () => {
+      const own = [{ name: "Trust", as: "Belief" }];
+      const fewer = work(axes(axis("S1", "Trust", [T2, T3])));
+      expect(of(model([construct("Belief", [T1, T3]), support]), fewer)).toEqual([[], own]);
+      expect(of(model([construct("Trust", [T1, T3])]), fewer)).toEqual([[], [{ name: "Trust", as: "Trust" }]]);
+      expect(of(model([construct("Belief", [T1, S1, S2])]), fewer)).toEqual([[], own]);
+      // The person chose these questions before, and the axis has them now.
+      expect(of(model([construct("Belief", [T1, T2])]), less)).toEqual([[], []]);
+      // The check of a part of the axis.
+      const check = result("part", { analysis: "reliability", variables: [T1, T3] });
+      expect(unsureAxes(check.made!, fewer)).toEqual([{ name: "Trust", as: null }]);
+      expect(unsureAxes(result("items", { analysis: "descriptives", variables: [T1, T3] }).made!, fewer)).toEqual([]);
+    });
+
+    it("is named as not known when its axis is gone, unless another axis has the same questions", () => {
+      const without = work({ ...START, axes: [SUPPORT, WORK] });
+      expect(of(model([construct("Belief", [T1, T2, T3])]), without)).toEqual([[], [{ name: "Trust", as: "Belief" }]]);
+      expect(of(model([construct("Trust", [T1, T2, T3])]), without)).toEqual([[], [{ name: "Trust", as: "Trust" }]]);
+      const anew = work({ ...START, axes: [SUPPORT, WORK, axis("S7", "Faith", [T1, T2, T3])] });
+      expect(of(model([construct("Belief", [T1, T2, T3])]), anew)).toEqual([[], []]);
+    });
+
+    it("is named as not known when the new question stands in another axis of the model already", () => {
+      const more = work(axes(axis("S1", "Trust", [T1, T2, T3, S1])));
+      expect(of(model([construct("Trust", [T1, T2, T3]), construct("Help", [S1, S2])]), more)).toEqual([[], [{ name: "Trust", as: "Trust" }]]);
+      // The axis with the name of today follows, and the renamed one that would take its question does not.
+      const both = work(axes(axis("S1", "Trust", [T1, T2, T3, S1]), axis("S2", "Support", [S1, S2])));
+      expect(of(model([construct("Belief", [T1, T2, T3]), construct("Support", [S1, S2, S3])]), both)).toEqual([[{ what: "axis", name: "Support" }], [{ name: "Trust", as: "Belief" }]]);
+    });
+
+    it("does not guess between two axes with the same questions", () => {
+      const twice = { ...START, axes: [TRUST, axis("S5", "Copy", [T1, T2, T3])] };
+      const now = work({ ...twice, axes: [axis("S1", "Trust", [T1, T2]), axis("S5", "Copy", [T2, T3])] });
+      expect(of(model([construct("Belief", [T1, T2, T3])], twice), now)).toEqual([[], [{ name: "Trust", as: "Belief" }, { name: "Copy", as: "Belief" }]]);
+      expect(of(model([construct("Copy", [T1, T2, T3])], twice), now)).toEqual([[{ what: "axis", name: "Copy" }], []]);
+    });
+
+    it("counts other answers of the axis only where the model took them from it", () => {
+      const now = work(axes({ ...TRUST, max: 7 }));
+      const ranged = (range: [number, number] | null, items = [T1, T2, T3]) => model([{ ...construct("Belief", items), range } as ReturnType<typeof construct>]);
+      expect([ranged([1, 5]), ranged([0, 10]), ranged(null)].map((m) => of(m, now))).toEqual([[trust, []], [[], []], [[], []]]);
+      expect(of(ranged([1, 5], [T1, T3]), now)).toEqual([[], [{ name: "Trust", as: "Belief" }]]);
+    });
+
+    it("is told before the change and after it, and only once", () => {
+      const [renamed, own, control] = [model([construct("Belief", [T1, T2, T3])], START, "renamed"), model([construct("Belief", [T1, S1])], START, "own"), model([support], START, "control")];
+      const all = [renamed, own, control];
+      const next = axes(axis("S1", "Trust", [T1, T2]));
+      expect(wouldTouch(all, () => work(), next).map((t) => t.step.id)).toEqual(["renamed"]);
+      expect(wouldBeUnsure(all, () => work(), next).map((u) => u.step.id)).toEqual(["own"]);
+      expect(unsureOf(all, () => work(next)).map((u) => u.step.id)).toEqual(["own"]);
+      expect(wouldBeUnsure(all, () => work(next), next)).toEqual([]);
+      // Calculated again with its own questions, it stands on the axes of today.
+      expect(unsureOf([model([construct("Belief", [T1, S1])], next)], () => work(next))).toEqual([]);
+      expect(whatChanged(touchedBy(all, () => work(next)))).toEqual([{ what: "axis", name: "Trust" }]);
+    });
   });
 
   it("reaches no result of other data", () => {

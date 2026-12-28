@@ -294,7 +294,8 @@ export function differencesOf(plan: LockedPlan, { request }: Pick<LockedPlan["an
   else if (!done.only && textOf(done.leaveOut) !== textOf(planned.leaveOut)) found.push({ what: "without", count: done.leaveOut.length });
   // Whoever said only after the plan how the answers were collected has changed nothing in it: the app asks for it at any time.
   const isNewAnswer = plan.preparation.design === undefined;
-  const changed = changedSince({ ...made, request: { ...request, token: "" }, work }, bare(made.work)).filter((c) => c.what !== "design" || !isNewAnswer);
+  // An axis under a name of the model's own is asked by its items, which are compared above.
+  const changed = changedSince({ ...made, request: { ...request, token: "" }, work }, bare(made.work)).filter((c) => c.as === undefined && (c.what !== "design" || !isNewAnswer));
   if (changed.length > 0) found.push({ what: "prepared", changed });
   if (!sameContents(contents, contentsOf(item))) found.push({ what: "answers", planned: data.rows, done: item.result.rowsTotal });
   return found;

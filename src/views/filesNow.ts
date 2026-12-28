@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { Preparation, Reading } from "../types/dataAnalysis";
 import type { Contents, Made, SavedSession } from "./analysisChoices";
 import type { Step } from "./repeat";
-import type { Touched } from "./touched";
+import type { Touched, Unsure } from "./touched";
 
 /** A data file as it stands on the disk now. `rows` is known once the app has read these contents. */
 export interface FileNow extends Contents {
@@ -29,6 +29,9 @@ export interface DataToday {
   hypothesesOf?: (touched: Touched[]) => number[];
   /** The results that a preparation of the open data would reach as well. */
   wouldTouch?: (next: Preparation) => Touched[];
+  /** Results of which nobody can tell whether a changed axis belongs in them, now and after a preparation of the open data. */
+  unsure?: Unsure[];
+  wouldBeUnsure?: (next: Preparation) => Unsure[];
   /** How many results could be calculated again. */
   results?: number;
 }

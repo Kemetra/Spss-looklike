@@ -22,6 +22,15 @@ const en = {
   /** `had`, `now`: the number of the rules in the app. */
   otherRules: (had: number, now: number) => `An older version of the app calculated this by other rules (rules ${had}, today ${now}). Calculated again, its numbers can come out a little different.`,
   sameRules: (had: number, now: number) => `An older version of the app calculated this (rules ${had}, today ${now}). What changed in the rules since then changes none of these numbers.`,
+  unsure: {
+    /** `as`: what the model calls the part that has the questions; null in a check of an axis. */
+    one: (axis: string, as: string | null) => `The axis ${axis} was changed or taken away since. ${as === null ? "This check" : `${as} in this model`} has questions of it, but keeps its own list of questions, so the app does not know whether the change belongs here too.`,
+    hint: "If it does, change the questions in this analysis itself. If not, calculate it again as it is, and this message goes away.",
+    again: "Keep its questions and calculate again",
+    mark: "The app does not know whether a changed axis belongs in this result.",
+    some: (n: number) => (n === 1 ? "1 result has questions of a changed axis in a list of its own, so the app does not know whether the change belongs in it. It has a question mark in the list of results." : `${n} results have questions of a changed axis in lists of their own, so the app does not know whether the change belongs in them. They have a question mark in the list of results.`),
+    would: (n: number) => `Saved results where the app cannot know whether this belongs in them: ${n}.`,
+  },
   touched: {
     what: (what: string) => `You decided in another way about: ${what}.`,
     count: (n: number, all: number) => (n === all ? (all === 1 ? "Your saved result is from before that." : `All your saved results are from before that: ${all}.`) : `Saved results from before that: ${n} of ${all}. The others stay as they are.`),
@@ -73,6 +82,14 @@ const ar: Texts = {
   mark: "أرقامها قديمة. أعد حسابها.",
   otherRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). إعادة الحساب قد تعطي أرقامًا مختلفة قليلًا.`,
   sameRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج (قواعد رقم ${had}، واليوم رقم ${now}). وما تغيّر في القواعد بعدها لا يغيّر أي رقم هنا.`,
+  unsure: {
+    one: (axis, as) => `تغيّر محور ${axis} أو حُذف بعد هذه النتيجة. ${as === null ? "هذا الفحص فيه" : `${as} في هذا النموذج فيه`} أسئلة منه، لكن قائمة أسئلته خاصة به، فلا يعرف البرنامج هل يخصه هذا التغيير أم لا.`,
+    hint: "إن كان يخصه فغيّر الأسئلة داخل هذا التحليل نفسه. وإن لم يكن فأعد حسابه كما هو، وتختفي هذه الرسالة.",
+    again: "أبقِ أسئلته وأعد حسابه",
+    mark: "لا يعرف البرنامج هل يخص تغيير المحور هذه النتيجة.",
+    some: (n) => `نتائج فيها أسئلة من محور تغيّر، لكن قائمة أسئلتها خاصة بها، فلا يعرف البرنامج هل يخصها التغيير: ${n}. بجانبها علامة استفهام في قائمة النتائج.`,
+    would: (n) => `نتائج محفوظة لا يمكن للبرنامج أن يعرف هل يخصها هذا التغيير: ${n}.`,
+  },
   touched: {
     what: (what) => `غيّرت قرارك في: ${what}.`,
     count: (n, all) => (n === all ? (all === 1 ? "نتيجتك المحفوظة من قبل هذا التغيير." : `كل نتائجك المحفوظة من قبل هذا التغيير، وعددها ${all}.`) : `نتائج محفوظة من قبل هذا التغيير: ${n} من ${all}. والباقي كما هو.`),
@@ -128,10 +145,13 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
   }
 }
 
+/** An axis by its name, and by the one that a model gives it. */
+const sayAxis = ({ name, as }: Changed, locale: Locale) => (as === undefined ? quoted(name, locale) : `${quoted(name, locale)} ${locale === "ar" ? `(اسمه في النموذج ${quoted(as, locale)})` : `(${quoted(as, locale)} in the model)`}`);
+
 /** Names what was decided in another way since a result. `called`: what the page calls a column that is known by its name in the file. */
 export function sayChanged(changed: Changed[], locale: Locale, called: (name: string) => string = (name) => name): string {
   const isArabic = locale === "ar";
-  const of = (what: Changed["what"]) => changed.filter((c) => c.what === what).map((c) => (c.what.startsWith("axis") ? c.name : called(c.name)));
+  const of = (what: Changed["what"]) => changed.filter((c) => c.what === what).map((c) => (c.what.startsWith("axis") ? sayAxis(c, locale) : quoted(called(c.name), locale)));
   const parts: [string[], string, string][] = [
     [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
     [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],
@@ -141,7 +161,7 @@ export function sayChanged(changed: Changed[], locale: Locale, called: (name: st
     [of("missing"), "ما يعني بلا إجابة في", "what means no answer in"],
     [of("written"), "أفكار الإجابات المكتوبة في", "the ideas in the written answers of"],
   ];
-  const said = parts.filter(([names]) => names.length > 0).map(([names, inArabic, inEnglish]) => `${isArabic ? inArabic : inEnglish} ${list(names, locale)}`);
+  const said = parts.filter(([names]) => names.length > 0).map(([names, inArabic, inEnglish]) => `${isArabic ? inArabic : inEnglish} ${shortList(names, locale)}`);
   if (changed.some((c) => c.what === "people")) said.push(isArabic ? "من استبعدتهم" : "the people you left out");
   if (changed.some((c) => c.what === "pairs")) said.push(isArabic ? "جمع كل شخصين في صف" : "two people in one row");
   if (changed.some((c) => c.what === "design")) said.push(isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected");
