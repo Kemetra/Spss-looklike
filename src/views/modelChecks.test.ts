@@ -116,8 +116,8 @@ describe("the checks of a model", () => {
   const MISSED: Record<string, string> = {
     "spread bends person": "theories cause_map missing_answers importance partial nested nested_sides prediction trend_change outcomes_relation method_bias",
     "spread person": "correlation agreement turning growth growth_later raters_amounts raters_gap steady_twice",
-    "bends person": "waiting_groups pls pls_groups sem sem_left_out ancova manova_two",
-    person: "cfa two_way manova before_after_groups three_times_groups groups_change unfair fair_released choices welch anova groups_three paired repeated three_times outcomes_two weighted_groups weighted_column known_mean",
+    "bends person": "waiting_groups pls pls_groups sem sem_left_out sem_ordered ancova manova_two",
+    person: "cfa cfa_ordered two_way manova before_after_groups three_times_groups groups_change unfair fair_released choices welch anova groups_three paired repeated three_times outcomes_two weighted_groups weighted_column known_mean",
     bends: "partial_many",
   };
   const missing = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => notes(r, locale).find((f) => f.startsWith(locale === "en" ? NO_CHECK : "لا يوجد في هذا التحليل فحص"));

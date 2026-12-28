@@ -39,6 +39,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
         [
           [["Coefficients and loadings", "المعاملات والتشبعات"], "whole_model"],
           [["t values", "قيم ت (t)"], "whole_model_t"],
+          [["z values", "قيم z"], "whole_model_z"],
           [["Axes only", "المحاور فقط"], "structure"],
           [["Items and axes", "الفقرات والمحاور"], "measurement"],
         ],
@@ -81,13 +82,14 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["Covariances", "التغاير"], "sem_errors_covariance"],
           [JOINED, "errors_joined"],
           [["Correlated errors", "الأخطاء المرتبطة"], "sem_errors"],
-          [["Usual errors (ML)", "بالأخطاء المعيارية المعتادة (ML)"], "sem_variances"],
+          [["Usual errors", "بالأخطاء المعيارية المعتادة"], "sem_variances"],
         ],
       ],
       [
         ["Indicator data", "بيانات الفقرات والنموذج"],
         [
           [["Correlations in the answers", "الارتباطات في الإجابات"], "sem_items_joined"],
+          [["Correlations behind the answers", "الارتباطات خلف الإجابات"], "sem_behind"],
           [["Correlations from the model", "الارتباطات من النموذج"], "sem_items_given_joined"],
           [["Covariances in the answers", "التغاير في الإجابات"], "sem_items_covariance"],
           [["Covariances from the model", "التغاير من النموذج"], "sem_items_given"],
@@ -220,7 +222,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     [
       [["Inner model", "النموذج الداخلي"], [[MATRIX, "inner_model"]]],
       [["Outer model", "النموذج الخارجي"], [[MATRIX, "outer_model"]]],
-      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"]]],
+      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"], [["Cut points", "النقاط الفاصلة"], "sem_cuts"]]],
       [["Indicator data (standardized)", "إجابات الفقرات بعد المعايرة"], [[["Answers", "الإجابات"], "pls_answers_standard"]]],
       [["Indicator data (rescaled)", "إجابات الفقرات من 0 إلى 100"], [[["Answers", "الإجابات"], "pls_answers_100"]]],
       [
@@ -261,17 +263,17 @@ export const explainedIn = (analysis: AnalysisKind, locale: "ar" | "en"): Place 
   OF_MODELS.has(analysis) ? { part: locale === "ar" ? "شرح النتيجة" : "The result in words", card: locale === "ar" ? "الخلاصة" : "In short", at: MODEL_PLACES.size + 1 } : undefined;
 
 /** The usual guides: Cohen (1988), Hair et al. (2019), Henseler et al. (2015), Hu & Bentler (1999). Conventions, not laws. */
-const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
-const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
+const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_sum: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
+const HIGHEST: Record<string, number> = { htmt: 0.9, htmt2: 0.9, vif: 5, srmr: 0.08, usrmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
 const GUIDED: Record<string, string[]> = {
   pls_loadings: ["loading", "vif"],
   loadings_square: ["loading"],
   sem_loadings_square: ["loading"],
   sem_loadings: ["loading"],
   pls_quality: ["rho_c", "rho_a", "alpha_std", "ave"],
-  sem_quality: ["rho_c", "alpha", "alpha_std", "ave"],
+  sem_quality: ["rho_c", "rho_sum", "alpha", "alpha_std", "ave"],
   sem_quality_two: ["rho_c", "rho_c_std", "alpha", "alpha_std"],
-  sem_fit: ["cfi", "tli", "rmsea", "srmr"],
+  sem_fit: ["cfi", "tli", "rmsea", "srmr", "usrmr"],
   sem_fit_all: ["cfi", "tli", "rmsea", "srmr", "cfi_robust", "tli_robust", "rmsea_robust"],
   htmt: ["htmt"],
   htmt_square: ["htmt"],
@@ -292,6 +294,7 @@ const GUIDED: Record<string, string[]> = {
 const NAMES: Record<string, Pair> = {
   loading: ["loading", "التشبع"],
   rho_c: ["rho_C", "rho_C"],
+  rho_sum: ["reliability of the sum", "ثبات المجموع"],
   rho_a: ["rho_A", "rho_A"],
   alpha: ["alpha", "ألفا"],
   alpha_std: ["alpha", "ألفا"],
@@ -301,6 +304,7 @@ const NAMES: Record<string, Pair> = {
   htmt2: ["HTMT2", "HTMT2"],
   vif: ["VIF", "VIF"],
   srmr: ["SRMR", "SRMR"],
+  usrmr: ["SRMR (unbiased)", "SRMR غير المتحيز"],
   rho_c_std: ["rho_C", "rho_C"],
   cfi: ["CFI", "CFI"],
   cfi_robust: ["CFI", "CFI"],
@@ -328,7 +332,7 @@ export interface Marks {
 
 /** Every value at which the tables or the sentences begin to say something else about a number. */
 const GUIDES: Record<string, number[]> = {
-  ...Object.fromEntries(["alpha", "alpha_std", "omega", "kr20", "rho_a", "rho_c", "rho_c_std"].map((k) => [k, [0.7, 0.95]])),
+  ...Object.fromEntries(["alpha", "alpha_std", "omega", "kr20", "rho_a", "rho_c", "rho_sum", "rho_c_std"].map((k) => [k, [0.7, 0.95]])),
   ...Object.fromEntries(["cfi", "tli", "cfi_robust", "tli_robust"].map((k) => [k, [0.9, 0.95]])),
   ...Object.fromEntries(["rmsea", "rmsea_robust"].map((k) => [k, [0.06, 0.08]])),
   ...Object.fromEntries(["d", "cohen_d"].map((k) => [k, [0.2, 0.5, 0.8]])),
@@ -339,6 +343,7 @@ const GUIDES: Record<string, number[]> = {
   htmt: [0.85, 0.9],
   htmt2: [0.85, 0.9],
   srmr: [0.08],
+  usrmr: [0.08],
   f2: [0.02, 0.15, 0.35],
   vif: [5, 10],
   partial_eta2: [0.01, 0.06, 0.14],

@@ -49,7 +49,7 @@ import { isStopped, useStopper } from "./stopping";
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
 /** What was chosen for one question, so another analysis begins without it. */
-const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans };
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 

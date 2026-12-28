@@ -1,7 +1,7 @@
 # Made-up people for the study of ordered answers. Read by side_by_side.R and trials.R after ordered.R.
 
 # Where a feeling turns into the next answer. "even": all answers equally often; "leaning": most people at one end, as
-# in many questionnaires on satisfaction; "strong": nearly everybody there.
+# in many questionnaires on satisfaction; "strong": more so, with 89% on the last of two answers and 44% on the last of seven.
 CUTS <- list(
   even = function(k) qnorm(seq_len(k - 1L) / k),
   leaning = function(k) qnorm(cumsum(rev(seq_len(k)^1.6) / sum(seq_len(k)^1.6))[-k]),

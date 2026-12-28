@@ -5,7 +5,7 @@ Every analysis that a person can choose, what its numbers were compared with, an
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 600 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 106 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 64 have other shapes (answers that are an order, tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 367,173 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 106 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 64 have other shapes (answers that are an order, tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 367,269 numbers of the app agree with the other side. The app itself uses none of these programs.
 
 **How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. 308 more follow the app's draws but hang on a few samples: ends of intervals in `sem`, where some samples have no solution and the search in each one ends early on purpose, and bars of `pls`, where a sample can lie on an edge. Their room is what those samples can change. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
@@ -25,7 +25,7 @@ Two kinds of comparison stand behind each row:
 | `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
 | `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 103,173 (plspm, semTools, nortest; moderators, samples, hidden people and groups by hand, same draws) |
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 76,254 (lavaan, semTools, nortest; intervals by hand, same draws) |
-| `sem`, answers as an order | PASS | `ordered_answers_tests` | 30,540 (lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm) |
+| `sem`, answers as an order | PASS | `ordered_answers_tests` | 30,636 (lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm) |
 | `fairness` | PASS | 21 Python | 3,699 (lavaan) |
 | `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
 | `method_bias` | PASS | `method_bias_tests` | 883 (stats, by hand) |
@@ -282,7 +282,7 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 - **Hidden groups that lie close together:** a difference in another column is found a little too often, and with fewer than 200 people clearly too often (see above). The page says below 500 people that the file is small for this analysis.
 - **A jump in a short series** whose periods remember each other is found a little too often (see above).
 
-- **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. The engine can also fit `sem` to the answers as an order (WLSMV), as a choice (`details.ordered`); the page does not offer it yet. How often it is right, and with how many people, is in `docs/plans/2026-12-26-ordered-answers.md`.
+- **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. The engine can also fit `sem` to the answers as an order (WLSMV), as a choice (`details.ordered`), which the page offers in the settings of the model. How often it is right, and with how many people, is in `docs/plans/2026-12-26-ordered-answers.md`.
 - **Rows that belong together** (two people of one branch, a manager and the employees) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".
 - **The same analysis for each group apart** gives to the last digit what a file with only that group gives (`apart_tests.rs`, ten analyses, `sem` and `pls` on one group). It is not offered where a row is a pair of people.
 

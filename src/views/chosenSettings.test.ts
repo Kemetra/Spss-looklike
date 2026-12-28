@@ -49,6 +49,10 @@ describe("what is asked of the engine", () => {
     expect(readDetails(chosen("pls", all))).toEqual({ ...drawn, oneSided: true, factorScheme: true });
     expect(readDetails(chosen("mediation", all))).toEqual(drawn);
     expect(readDetails(chosen("sem", all))).toEqual(drawn);
+    // Answers taken as an order draw nothing again, so nothing of the draw is asked for, and a wrong start stops nothing.
+    expect(readDetails(chosen("sem", { ...all, manySamples: true, ordered: true }))).toEqual({ level: 99, ordered: true });
+    expect(isSeedWrong(chosen("sem", { seed: "x", ordered: true }))).toBe(false);
+    expect(readDetails(chosen("pls", { ordered: true }))).toBeNull();
     expect(readDetails(chosen("moderation", all))).toEqual({ level: 99 });
     for (const kind of ["compare_groups", "correlation", "repeated"]) expect(readDetails(chosen(kind, all))).toEqual({ level: 99, oneSided: true });
     for (const kind of ["regression", "logistic", "factorial", "reliability", "association"]) expect(readDetails(chosen(kind, all))).toEqual({ level: 99 });
@@ -62,6 +66,7 @@ describe("the level in the words of a result", () => {
     expect([at({}), at({ level: 90 }), at({ level: 99 }), at({ oneSided: true }), at({ level: 99, oneSided: true })]).toEqual([95, 90, 99, 90, 98]);
     expect(intervalDecides({ details: { level: 99 } })).toBe(false);
     expect(intervalDecides({ details: { oneSided: true } })).toBe(true);
+    expect(intervalDecides({ details: { ordered: true } })).toBe(false);
   });
 
   it("changes no other 95%", () => {

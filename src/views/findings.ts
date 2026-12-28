@@ -9,6 +9,7 @@ import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
 import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
+import { isOrdered } from "./orderedAnswers";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldFrom } from "./studyDesign";
 import { inOneRow } from "./testsReport";
@@ -82,6 +83,8 @@ const TESTS: Record<string, Pair> = {
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
   sem: ["Covariance-based structural equation modelling (CB-SEM), by maximum likelihood", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بطريقة الأرجحية العظمى"],
   cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
+  sem_ordered: ["Covariance-based structural equation modelling (CB-SEM) for ordered answers, by WLSMV", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) للإجابات المرتبة، بطريقة WLSMV"],
+  cfa_ordered: ["Confirmatory factor analysis (CFA) for ordered answers, by WLSMV", "التحليل العاملي التوكيدي (CFA) للإجابات المرتبة، بطريقة WLSMV"],
   method_bias: ["Harman's single-factor test and full collinearity (common-method bias)", "اختبار هارمان للعامل الواحد وفحص التداخل الكامل (Common-method bias)"],
   fairness: ["Measurement invariance by multi-group confirmatory factor analysis", "تكافؤ القياس بالتحليل العاملي التوكيدي متعدد المجموعات (Measurement invariance)"],
   agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
@@ -205,7 +208,7 @@ export function testKey(result: DataAnalysisResult): string | null {
             : result.analysis === "ask"
               ? (result.question?.others.length ?? 0) > 0 ? "multiple" : "simple"
               : result.analysis === "sem"
-                ? result.structure?.paths.length ? "sem" : "cfa"
+                ? `${result.structure?.paths.length ? "sem" : "cfa"}${isOrdered(result) ? "_ordered" : ""}`
                 : result.analysis === "factorial"
                 ? !result.second ? "ancova" : heldConstant(result).length > 0 ? "two_way_ancova" : "two_way"
                 : result.analysis === "find_factors"
@@ -461,6 +464,9 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
 
   if (result.analysis === "sem") {
     const [direct, indirect, joined] = ["sem_paths", "sem_indirect", "sem_joined"].map((id) => find(result, id));
+    // Answers taken as an order have the interval of the formula, and a p for each route.
+    const ordered = isOrdered(result);
+    const ends: [string, string] = ordered ? ["ci_low", "ci_high"] : ["boot_low", "boot_high"];
     direct?.rows.forEach((row, i) => {
       const beta = cell(direct, i, "beta");
       const path = { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), directions: together };
@@ -468,12 +474,15 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(direct, i, c));
       const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(direct, i, "boot_low", "boot_high", path, "beta");
-      else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ["boot_low", "boot_high"]) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
+      else byP(cell(direct, i, "p"), { ...path, sign: signOf(beta), ...ci(direct, i, "beta", null, ends) }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
     });
     // The intervals belong to the standardised values.
-    indirect?.rows.forEach((row, i) =>
-      byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }, "beta"),
-    );
+    indirect?.rows.forEach((row, i) => {
+      const beta = cell(indirect, i, "beta");
+      const found = { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together };
+      if (ordered) byP(cell(indirect, i, "p"), { ...found, sign: signOf(beta), ...ci(indirect, i, "beta", null, ends) }, part("β", "beta", beta), part("C.R.", "z", cell(indirect, i, "z")));
+      else byInterval(indirect, i, "boot_low", "boot_high", found, "beta");
+    });
     // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");
@@ -482,7 +491,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [low, high, p] = ["boot_low", "boot_high", "p"].map((c) => cell(joined, i, c));
       const clear = low === null || high === null || !intervalDecides(result) ? null : low > 0 || high < 0;
       if (clear !== null && clear !== ((p ?? 1) < 0.05)) byInterval(joined, i, "boot_low", "boot_high", pair, "r");
-      else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ["boot_low", "boot_high"]) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+      else byP(p, { ...pair, sign: signOf(r), ...ci(joined, i, "r", null, ends) }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
   }
 
