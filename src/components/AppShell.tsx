@@ -26,7 +26,7 @@ import { ThemeSwitch } from "./ThemeSwitch";
 /** The entry of the menu that a page belongs to. */
 export type MenuId = "home" | "map" | "plan" | "data" | "analyse" | "outputs" | "writing" | "scripts" | "study" | "checks" | "settings";
 export const STUDY_SECTIONS: readonly NavSection[] = ["research", "analysis", "results", "evidence"];
-const WRITING_SECTIONS: readonly NavSection[] = ["writing", "thesis", "chapter", "viva", "papers", "comments", "prior", "words"];
+const WRITING_SECTIONS: readonly NavSection[] = ["writing", "thesis", "chapter", "viva", "papers", "comments", "prior", "words", "reporting"];
 
 export function menuOf(section: NavSection, analysing: boolean): MenuId {
   if (section === "data") return analysing ? "analyse" : "data";

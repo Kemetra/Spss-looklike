@@ -37,6 +37,8 @@ import { PlanView } from "./views/PlanView";
 import { workFor } from "./views/planRest";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
+import { ReportingView } from "./views/ReportingView";
+import type { ReportPlace } from "./views/toReport";
 import { VivaView } from "./views/VivaView";
 import { PapersView } from "./views/PapersView";
 import { VersionsView } from "./views/VersionsView";
@@ -89,13 +91,14 @@ import { rSetupText, shortVersion } from "./i18n/rSetup";
 import { scriptText } from "./i18n/scripts";
 import { thesisText } from "./i18n/thesis";
 import { thesisMapText } from "./i18n/thesisMap";
+import { toReportText } from "./i18n/toReport";
 import { versionsText } from "./i18n/versions";
 import { vivaText } from "./i18n/viva";
 import { wordsText } from "./i18n/words";
 
 const R_LOOK_EVERY = 5000;
 /** The pages that show the data, or numbers that came from them. */
-const DATA_SECTIONS: NavSection[] = ["home", "map", "data", "outputs", "writing", "chapter", "papers", "prior", "viva", "thesis", "comments", "versions", "words", "ask"];
+const DATA_SECTIONS: NavSection[] = ["home", "map", "data", "outputs", "writing", "chapter", "papers", "prior", "viva", "thesis", "comments", "versions", "words", "reporting", "ask"];
 
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
@@ -527,6 +530,14 @@ const WorkspaceApp: React.FC = () => {
     setChapterAt(at ?? null);
     handleNavigate({ section: "chapter" });
   };
+  /** Where the app holds what a point of the thesis needs. */
+  const openForReport = (place: ReportPlace) => {
+    if (place === "chapter") return showChapter();
+    if (place === "prior") return handleNavigate({ section: "prior" });
+    if (place === "papers") return openPapers("method");
+    openMenu(place === "analyse" ? "analyse" : "data");
+    if (place === "prepare") setTab("prepare");
+  };
   const showCode = (id: string) => {
     showResult(id);
     setCodeOf(id);
@@ -552,6 +563,7 @@ const WorkspaceApp: React.FC = () => {
     ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
     page("words", wordsText[locale].open),
     page("comments", commentsText[locale].open),
+    page("reporting", toReportText[locale].open),
     ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open), ...(loadAiSettings().on ? [page("ask", assistantText[locale].ask.open)] : [])] : []),
     menuPlace("scripts", scriptText[locale].nav),
     menuPlace("study", tx("Study in a folder", "دراسة في مجلد")),
@@ -637,7 +649,7 @@ const WorkspaceApp: React.FC = () => {
         )}
         {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
         {activeSection === "writing" && (
-          <WritingView outputs={told} lines={thesis.lines} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+          <WritingView outputs={told} data={dataAnalysis.data} lines={thesis.lines} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "map" && (
           <ThesisMapView
@@ -720,6 +732,7 @@ const WorkspaceApp: React.FC = () => {
             onBack={askedFrom === "writing" ? showWriting : () => openMenu("map")}
           />
         )}
+        {activeSection === "reporting" && <ReportingView outputs={told} data={dataAnalysis.data} onOpen={openForReport} onBack={showWriting} />}
         {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}
         {activeSection === "checks" && <NumberChecksView />}
         {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}

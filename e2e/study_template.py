@@ -33,6 +33,8 @@ WORDS = {
         "card": "Proposed plan: a study of pairs", "caution": "It does not know what your study asks", "question": "Question 1, in your words", "own": "Do the manager and the deputy of a branch see its climate alike?",
         "approve": re.compile(r"^Approve and run \((\d+)\)$"), "finished": "Finished. The results are in Output.", "chapter": "Write the results chapter", "note": "The app proposed the questions and the analyses from its ready plan for a study of pairs.",
         "planned": "As planned",
+        "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “branch”, with", "people": "Who the people are", "nobody": "No saved result counts who the people are.",
+        "money": "Who paid, and what could take sides", "reliability": "Reliability in this study", "tick": "It is in my thesis, or my study does not need it", "open": re.compile(r"Still open: (\d+) points"), "not_ready": "That does not make the thesis ready.", "only": "Show only what is open",
     },
     "ar": {
         "columns": ("الفرع", "الصفة", "المناخ", "الثقة", "الضغوط", "سنوات الخبرة"), "roles": ("مدير", "نائب"),
@@ -43,6 +45,8 @@ WORDS = {
         "card": "خطة مقترحة: دراسة أزواج", "caution": "وهو لا يعرف ما تسأل عنه دراستك", "question": "السؤال 1 بكلامك", "own": "هل يرى المدير والنائب مناخ فرعهما بالطريقة نفسها؟",
         "approve": re.compile(r"^موافق، شغّلها \((\d+)\)$"), "finished": "انتهت الخطة، والنتائج في المخرجات.", "chapter": "اكتب فصل النتائج", "note": "اقترح البرنامج الأسئلة والتحليلات من خطته الجاهزة لدراسة الأزواج.",
         "planned": "كما في الخطة",
+        "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "كل زوج هو «الفرع» واحد، وفيه", "people": "من هم المشاركون", "nobody": "لا توجد نتيجة محفوظة تعد المشاركين حسب صفاتهم.",
+        "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "tick": "مذكور في رسالتي، أو لا تحتاجه دراستي", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
     },
 }
 # One model of both people of a pair at once: every coefficient differs by role, the two errors may go together, and each role has its own spread.
@@ -170,6 +174,23 @@ def main():
                 shell.part(page, 0)
                 expect(page.locator("main")).to_contain_text(w["own"])
                 shot("7-chapter")
+
+                # 6. The list of what the thesis still has to say: the point of pairs is there, the plan has left no scale without its
+                # reliability, and nobody is counted yet. A tick shortens a point and hides nothing that the results do not show.
+                shell.thesis(page, w["report"])
+                main_ = page.locator("main")
+                point = lambda name: main_.locator("li.rep-point", has=page.get_by_role("heading", name=name, exact=True))
+                left = lambda: int(w["open"].search(main_.get_by_role("status").first.inner_text())[1])
+                expect(point(w["formed"])).to_contain_text(w["pair"])
+                expect(point(w["people"])).to_contain_text(w["nobody"])
+                expect(point(w["reliability"]).locator(".rep-lacks")).to_have_count(0)
+                every = left()
+                assert every == main_.locator("li.rep-point").count() > 20
+                shot("8-to-report")
+                for name in (w["people"], w["money"]):
+                    point(name).get_by_label(w["tick"]).check()
+                assert left() == every - 2
+                expect(point(w["people"])).to_contain_text(w["nobody"])
                 file = work / f"{language}.tsout"
                 page.evaluate("(p) => { window.pick.save = p; }", str(file))
                 shell.file_menu(page, "save-as")
@@ -182,7 +203,26 @@ def main():
                 assert locked["template"] == "pairs" and locked["hypotheses"][0]["text"] == w["own"], locked["hypotheses"]
                 assert w["note"] in next(i["text"] for i in saved["items"] if i["kind"] == "text")
 
-                # 6. The two regressions are what a model of both people at once gives, by another way of calculating.
+                assert sorted(saved["reported"]) == ["money", "people"], saved["reported"]
+
+                # 7. The ticks are there after a restart. With every point ticked, the page still says that this does not make a thesis ready.
+                page.wait_for_timeout(1200)
+                page.reload()
+                shell.thesis(page, w["report"])
+                expect(point(w["money"]).get_by_label(w["tick"])).to_be_checked()
+                assert left() == every - 2
+                main_.get_by_label(w["only"]).check()
+                expect(point(w["money"])).to_have_count(0)
+                page.set_viewport_size({"width": 760, "height": 900})
+                shot("9-narrow")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "wider than the window"
+                page.set_viewport_size({"width": 1280, "height": 900})
+                for box in main_.locator("li.rep-point").get_by_label(w["tick"]).all():
+                    box.check()
+                expect(main_.get_by_role("status").first).to_contain_text(w["not_ready"])
+                shot("10-all-ticked")
+
+                # 8. The two regressions are what a model of both people at once gives, by another way of calculating.
                 said = subprocess.run(["Rscript", "--vanilla", "-e", MODEL, str(data), saved["work"]["preparation"]["joined"]["first"]], capture_output=True, text=True)
                 assert said.returncode == 0, said.stderr
                 other = {name: (float(b), float(se)) for name, b, se in (line.split() for line in said.stdout.splitlines())}

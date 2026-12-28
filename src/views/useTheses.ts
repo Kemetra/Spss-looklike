@@ -75,7 +75,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   /** Results are being written in a file to hand in. */
   const [exporting, setExporting] = useState(false);
   const { path } = outputs;
-  const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || outputs.screens.length > 0 || outputs.shelf.all.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
+  const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || outputs.screens.length > 0 || Object.keys(outputs.reported).length > 0 || outputs.shelf.all.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
   const busy = blocked || outputs.busy || analysis.busy !== null;
 
   /** The data that go with the thesis. A file that was only opened beside it, and gave it no result, does not take their place unasked. */

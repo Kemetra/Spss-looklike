@@ -871,3 +871,50 @@ describe("a locked plan in the saved work", () => {
     expect(o.current.items[0]).not.toHaveProperty("draftBy", by);
   });
 });
+
+describe("what the person said stands in the thesis", () => {
+  const [at, next] = ["2026-12-28T10:00:00.000Z", "2026-12-28T11:00:00.000Z"];
+
+  it("goes into the file only once there is an answer, and comes back from it with the points of a later version", async () => {
+    const o = await started();
+    expect(o.current.asFile()).not.toHaveProperty("reported");
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.setReported("when", at));
+    act(() => o.current.setReported("when", null));
+    expect([o.current.unsaved, o.current.reported]).toEqual([true, { ethics: at }]);
+    await act(async () => void (await o.current.saveTo("/thesis.tsout", null, null, "chosen")));
+    const written = writeFile.mock.lastCall![1];
+    expect([o.current.unsaved, written.reported]).toEqual([false, { ethics: at }]);
+
+    readFile.mockResolvedValue({ ...written, reported: { ...written.reported, later_point: at, when: 5 } });
+    const other = await started();
+    await act(async () => void (await other.current.openFrom("/thesis.tsout")));
+    expect(other.current.reported).toEqual({ ethics: at, later_point: at });
+    act(() => other.current.setReported("ethics", null));
+    act(() => other.current.setReported("later_point", null));
+    expect(other.current.asFile()).not.toHaveProperty("reported");
+  });
+
+  it("is there again after a restart, and an answer from before the list was read wins", async () => {
+    const o = await started();
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.setReported("when", at));
+    await wait(1000);
+    loadDraft.mockResolvedValue(structuredClone(saveDraft.mock.lastCall![0]));
+    const { result } = renderHook(() => useOutputs());
+    act(() => result.current.setReported("when", next));
+    await wait(0);
+    expect(result.current.reported).toEqual({ ethics: at, when: next });
+  });
+
+  it("belongs to one thesis", async () => {
+    const o = await started();
+    act(() => o.current.setReported("ethics", at));
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: at, work: null, items: [] });
+    await act(async () => void (await o.current.openFrom("/other.tsout")));
+    expect(o.current.reported).toEqual({});
+    act(() => o.current.setReported("ethics", at));
+    act(() => o.current.startEmpty());
+    expect(o.current.reported).toEqual({});
+  });
+});
