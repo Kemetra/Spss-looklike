@@ -164,7 +164,10 @@ Lowest and highest line with 200 people or more:
 - **A mildly wrong model passes this limit nearly always**, because .030 is far below it. Only the exact test can find it (7% to 69% of them with 200 people, by the first table), and the page says when it does. Shi, Maydeu-Olivares and DiStefano ([2018](https://doi.org/10.1080/00273171.2018.1476221)) hold .08 for too kind for that reason.
 - **With 100 people** the rule calls at most 8% of right models wrong and finds 21% to 76% of the badly wrong ones.
 
-All lines are in `scripts/ordered_study/srmr.csv` (`_unbiased` for the unbiased one, `_p` with the exact test, `_sure` for the whole interval below .08).
+- **The 90% interval is a little too narrow.** It holds the .090 of the badly wrong model in 81% to 90% of the files with 200 people or more, and in 79% to 89% with 100.
+- **Very small models get no interval.** It rests on an approximation that breaks down with a few degrees of freedom: for one axis of four items it could end at 17 or have hardly any width. The app leaves it out where its correction (`k` in the paper) falls below one half, and the page says that a poorer fit is not ruled out. That happens in about half of the files with one axis of four items, three quarters of those with two axes of two, fewer than one in ten with two axes of three, and never in the lines above.
+
+All lines are in `scripts/ordered_study/srmr.csv` (`_unbiased` for the unbiased one, `_p` with the exact test, `_sure` for the whole interval below .08, `bad_held` for the interval that holds .090).
 
 ### What the page says
 
