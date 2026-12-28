@@ -59,7 +59,7 @@ some_people <- function(case, table, M) for (i in c(1:3, nrow(M))) put(case, tab
 
 # The values, and what made them: the file that was read, R, and the packages with their versions.
 finish <- function(work) {
-  write.table(do.call(rbind, res), file.path(work, paste0("ref_", file_name, ".csv")), sep = ",", row.names = FALSE)
+  write.table(do.call(rbind, res), file.path(work, paste0("ref_", file_name, ".csv")), sep = ",", qmethod = "double", row.names = FALSE)
   used <- setdiff(loadedNamespaces(), rownames(installed.packages(priority = "base"))); cell <- function(x) paste0('"', x, '"'); pairs <- function(x) paste0("{", paste0(cell(names(x)), ": ", cell(x), collapse = ", "), "}")
   versions <- vapply(sort(used), function(p) as.character(packageVersion(p)), "")
   writeLines(paste0('{"file": ', cell(file_name), ', "md5": ', cell(tools::md5sum(file.path(work, paste0("d", file_name, ".csv")))), ', "r": ', cell(paste(R.version$major, R.version$minor, sep = ".")), ', "packages": ', pairs(versions), "}"), file.path(work, paste0("ref_", file_name, ".json")))

@@ -49,14 +49,14 @@ rest_nested <- function() {
 # --- growth. How sure the slope of a person is follows from Henderson's equations, in which the coefficients and what
 # is special about each person are estimated together.
 # lmer() stops a little before the lowest point. The slope and the bend of the curve there lead to it.
-lowest <- function(f, l, m) { theta <- getME(m, "theta"); if (any(theta[c(1, 3)] <= 1e-3)) return(m); height <- lmer(f, l, devFunOnly = TRUE); lmerTest::lmer(f, l, start = unname(theta - solve(numDeriv::hessian(height, theta), numDeriv::grad(height, theta))), control = lmerControl(optimizer = NULL, calc.derivs = FALSE)) }
+to_the_end <- function(f, l, m) { theta <- getME(m, "theta"); if (any(theta[c(1, 3)] <= 1e-3)) return(m); height <- lmer(f, l, devFunOnly = TRUE); lmerTest::lmer(f, l, start = unname(theta - solve(numDeriv::hessian(height, theta), numDeriv::grad(height, theta))), control = lmerControl(optimizer = NULL, calc.derivs = FALSE)) }
 rest_growth <- function(case = "grow", waves = c("x1", "x2", "y"), times = c(0, 1, 3)) {
   d <- D[!is.na(D$g2), c(waves, "g2")]; d$id <- seq_len(nrow(D))[!is.na(D$g2)]; d <- d[rowSums(!is.na(d[waves])) > 0, ]; k <- length(waves)
   for (i in 1:k) { x <- d[[waves[i]]]; x <- x[!is.na(x)]; put(case, "growth_means", waves[i], time = times[i], n = length(x), mean = mean(x), sd = sd(x)) }
   l <- do.call(rbind, lapply(1:k, function(i) data.frame(id = d$id, t = times[i], w = i, v = d[[waves[i]]], g2 = d$g2))); l <- l[!is.na(l$v), ]; l <- l[order(l$id, l$t), ]; how <- close_search(1e-10)
   m <- lmerTest::lmer(v ~ t * g2 + (t | id), l, control = how); alike <- lmer(v ~ t * g2 + (1 | id), l, control = how); a <- coef(summary(m)); theta <- getME(m, "theta"); flat <- all(theta[c(1, 3)] < 1e-4)
   # Without a third spread the lines go together completely, where that is as low.
-  height <- update(m, devFunOnly = TRUE); edge <- height(replace(theta, 3, 0)) <= height(theta) + 1e-9; m <- lowest(v ~ t * g2 + (t | id), l, m); a <- coef(summary(m))
+  height <- update(m, devFunOnly = TRUE); edge <- height(replace(theta, 3, 0)) <= height(theta) + 1e-9; m <- to_the_end(v ~ t * g2 + (t | id), l, m); a <- coef(summary(m))
   # Where people do not differ at all this is the usual regression with its degrees of freedom.
   for (i in 1:4) put_estimate(case, "growth_coefficients", c("start", "step", "bb", "bb|time")[i], a[i, 1], a[i, 2], if (flat) nrow(l) - 4 else a[i, 3], c("t", "p", "ci_low", "ci_high")); for (i in 1:4) put(case, "growth_coefficients", c("start", "step", "bb", "bb|time")[i], df = if (flat) nrow(l) - 4 else a[i, 3])
   gap <- max(0, 2 * as.numeric(logLik(m, REML = TRUE) - logLik(alike, REML = TRUE))); put(case, "growth_spread", "step", chi2 = gap, p = mean(pchisq(gap, 1:2, lower.tail = FALSE)))
@@ -247,9 +247,10 @@ rest_repeated <- function() {
 rest_ticks <- function() { P <- sapply(D[I[1:3]], function(x) !is.na(x) & x >= 4); P <- P[rowSums(P) > 0 & !is.na(D$g3), ]; put("ticks", "choice_counts", "total", n = sum(P), answers_percent = 100, people_percent = 100 * sum(P) / nrow(P)) }
 
 # --- answer_map: MASS::corresp gives the scores of the answers, and the shares follow from them.
+map_axes <- function(case, d) { for (i in seq_along(d)) put(case, "crossmap_axes", paste0("axis", i), singular = d[i], inertia = d[i]^2, percent = 100 * d[i]^2 / sum(d^2), cum_percent = 100 * sum(d[1:i]^2) / sum(d^2)); d }
 rest_map <- function() {
   T <- table(cc("o", "g3")); T <- T[rowSums(T) > 0, colSums(T) > 0]; k <- min(dim(T)) - 1; w <- suppressWarnings(chisq.test(T, correct = FALSE)); n <- sum(T); put("amap", "crossmap_test", "pearson", df = w$parameter[[1]], p = w$p.value, inertia = w$statistic[[1]] / n)
-  m <- MASS::corresp(matrix(T, nrow(T)), nf = k); d <- m$cor[1:k]; for (i in 1:k) put("amap", "crossmap_axes", paste0("axis", i), singular = d[i], inertia = d[i]^2, percent = 100 * d[i]^2 / sum(d^2), cum_percent = 100 * sum(d[1:i]^2) / sum(d^2)); if (k < 2) return(invisible())
+  m <- MASS::corresp(matrix(T, nrow(T)), nf = k); d <- map_axes("amap", m$cor[1:k]); if (k < 2) return(invisible())
   # A map can be turned over. The answer of the rows with the largest part in an axis stands on its right.
   R <- m$rscore; C <- m$cscore; turn <- vapply(1:2, function(j) { part <- abs(R[, j]) * sqrt(rowSums(T)); sign(R[which(part > max(part) - 1e-8 * sqrt(n))[1], j]) }, 0)
   for (side in c("rows", "columns")) { X <- if (side == "rows") R else C; mass <- if (side == "rows") rowSums(T) / n else colSums(T) / n; from_all <- drop(X[, 1:k]^2 %*% d^2); for (i in seq_along(mass)) { at <- X[i, 1:2] * d[1:2] * turn; part <- ifelse(d[1:2] > 1e-8 * d[1], 100 * mass[[i]] * X[i, 1:2]^2, NA); put("amap", paste0("crossmap_", side), names(mass)[i], n = n * mass[[i]], mass_percent = 100 * mass[[i]], axis1 = at[1], axis2 = at[2], part1 = part[1], part2 = part[2], shown_percent = 100 * sum(at^2) / from_all[[i]]) } }
@@ -305,7 +306,7 @@ rest_several <- function() {
 }
 rest_several_lines <- function() {
   waves <- c("i1", "i2", "i3"); d <- D[!is.na(D$g3) & rowSums(!is.na(D[waves])) > 0, ]; l <- do.call(rbind, lapply(1:3, function(i) data.frame(id = seq_len(nrow(d)), t = c(0, 1, 3)[i], v = d[[waves[i]]], g3 = d$g3))); l <- l[!is.na(l$v), ]
-  f <- v ~ t * g3 + (t | id); m <- lowest(f, l, lmerTest::lmer(f, l, control = close_search(1e-10))); h <- anova(m, type = 3)["t:g3", ]; put("gro3", "growth_tests", "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`)
+  f <- v ~ t * g3 + (t | id); m <- to_the_end(f, l, lmerTest::lmer(f, l, control = close_search(1e-10))); h <- anova(m, type = 3)["t:g3", ]; put("gro3", "growth_tests", "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`)
 }
 # survey::rake() for the weights of a population in which each group is one part larger than the one before.
 # What a map says about the answers when an arrow is not there: two columns share nothing once others are held, so the
@@ -322,7 +323,7 @@ rest_rake <- function() {
 }
 rest_share <- function() { x <- D$b[!is.na(D$b)]; k <- sum(x == "yes"); n <- length(x); far <- 100 * suppressWarnings(prop.test(k, n, correct = FALSE))$conf.int; put("share", "known_share", "yes", n = k, answered = n, share_percent = 100 * k / n, low_percent = far[1], high_percent = far[2], known_percent = 40, p = binom.test(k, n, .4)$p.value) }
 rest_cells <- function() {
-  T <- table(cc("i1", "i2")); w <- suppressWarnings(chisq.test(T, correct = FALSE)); z <- w$stdres; p <- z; p[] <- p.adjust(2 * pnorm(-abs(z)), "holm"); clear <- which(p < .05, arr.ind = TRUE); clear <- clear[order(-abs(z[clear])), , drop = FALSE]
+  T <- table(cc("i1", "i2")); map_axes("map2", MASS::corresp(matrix(T, nrow(T)), nf = min(dim(T)) - 1)$cor[1:(min(dim(T)) - 1)]); w <- suppressWarnings(chisq.test(T, correct = FALSE)); z <- w$stdres; p <- z; p[] <- p.adjust(2 * pnorm(-abs(z)), "holm"); clear <- which(p < .05, arr.ind = TRUE); clear <- clear[order(-abs(z[clear])), , drop = FALSE]
   for (i in seq_len(nrow(clear))) { at <- clear[i, , drop = FALSE]; put("map2", "crossmap_cells", paste(rownames(T)[at[1]], colnames(T)[at[2]], sep = "|"), n = T[at], expected_n = w$expected[at], residual = z[at], p_holm = p[at]) }
 }
 
