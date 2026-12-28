@@ -65,7 +65,7 @@ The lanes A, B and C and the priorities P0 to P2 here are those of the program. 
 
 ### What the states rest on
 
-- The register was written on `5fdd6ae` (2026-12-27) and looked through again as a whole on `07019c3` (2026-12-28). On that commit "CI", "Numbers and pages", "Windows installer", all browser scripts and the whole comparison with R passed. The runs, and the evidence for each line of the program, are in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md).
+- The register was written on `5fdd6ae` (2026-12-27) and looked through again as a whole on `58548f2` (2026-12-28). The runs, and the evidence for each line of the program, are in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md).
 - NOT RUN: a real assistant service, Microsoft Office, SPSS, AMOS and SmartPLS, a person's own Windows computer, a screen reader, and a trial with a person who did not build the app.
 - Only made-up data was used.
 
@@ -73,6 +73,7 @@ The lanes A, B and C and the priorities P0 to P2 here are those of the program. 
 
 The three waves are built. What is left:
 
+- **To repair:** six faults that a later review of #186 found, listed in [the whole program](plans/2026-12-28-whole-program.md#two-studies-from-the-file-to-a-file-that-is-opened-again).
 - **Waits for the owner:** a key and a budget for a real assistant service (B2, B3, B4); a public release and a certificate (C2); the rule that no pull request is merged while a check fails (C5).
 - **Waits for time or people:** two more nights of checks (C5); three researchers with a study of their own (B6).
 - **Deferred:** a tutor (B7).

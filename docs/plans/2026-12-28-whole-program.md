@@ -2,7 +2,7 @@
 
 The parts of the evolution program were each checked when they were built. This page says what holds when they are used one
 after the other, answers the lines "evidence of success" of the program one by one, and names what is **not** proved. All
-data are made up. State of `main`: `07019c3`, with the repair named below.
+data are made up. Tried on `main` of 28 December with the last warnings of PLS-SEM (#188), and with the repair named below.
 
 ## Two studies, from the file to a file that is opened again
 
@@ -22,40 +22,53 @@ data are made up. State of `main`: `07019c3`, with the repair named below.
 | Opened again | In one file on a second computer, with the first data file taken away: the same results, plans and marks, and 14 of 14 calculated again with exactly the same numbers | The saved thesis in an app that has never seen it: the same results and marks, and the same chapter in Word |
 
 **Found and repaired.** When two people stand in one row, the reliability of an axis for each of them was not called old after
-the axis got other items: the app named 6 results instead of 8. The check of an axis is now recognised for each person
-(`decisions.ts`, a test in `touched.test.ts`).
+the axis got other items: the app named 6 results instead of 8. The check of an axis, and a model that is drawn for one of the
+two, are now recognised for each person (`decisions.ts`, a test in `touched.test.ts`).
+
+**Looked at afterwards.** Pull request #186 (one table from several results, changes on the drawing, templates of a study, an axis
+made of axes in the covariance model) was merged on 28 December without a review that can be seen on GitHub. Somebody who did not
+write it went through it later. 171,990 numbers of ordinary models came out the same before and after it, the new model agrees with
+`lavaan`, and older files open unchanged. Six faults were found, and are open until their repair is merged:
+
+1. A PLS-SEM model with importance and performance keeps the old range of answers of an axis when it is calculated again. When only
+   the range changed and no question is turned, the model is not named as old at all.
+2. An axis made of axes in the covariance model gives no result when its first part runs the other way.
+3. A hypothesis that rests only on a table from several results loses the sentence that its analyses were not in the plan.
+4. A damaged template can blank the page.
+5. So can a saved result that was damaged in one place.
+6. No file of the version before #186 was kept for the test of older files.
 
 ## The lines of the program
 
-"Run" names a script of `e2e/` or a test. All browser scripts, the whole comparison with R, the tests on Linux and Windows and the
-installer passed on `07019c3`:
-[browser](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338510849) (99 runs),
-[numbers](https://github.com/Kemetra/Thesis-Studio/actions/runs/52338514746),
-[tests](https://github.com/Kemetra/Thesis-Studio/actions/runs/52337587080) (828 of Rust and R on Linux, 5,462 of the pages),
-[installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52337587097).
+"Run" names a script of `e2e/` or a test. Two commits stand behind it. `58548f2` is `main` with #188, where the
+[tests](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943001) (842 of Rust and R on Linux, and the same on Windows) and the
+[installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52349943106) passed. `e0913a0` is the same with the repair above, where
+[all browser scripts](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352356998) (103 runs), the
+[whole comparison with R](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352360846) and the
+[tests of the pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52352367927) (5,617) passed.
 
 | Line | State | Evidence | What it does not show |
 |---|---|---|---|
 | **1.** A whole study of pairs, from import to a reopened export | Shown | The first study above; `study_design.py`, `study_template.py` | No test of whether a link is stronger for one role. Pairs inside places are not supported. Nor are two people without different roles, as the page of the plan says |
 | **2.** Another whole study with methods that were checked independently | Shown | The second study above; `pack_rehearsal.py`, `thesis_whole.py`, `journeys.py` | It uses correlation, mediation and comparisons. The other analyses are held against other programs one by one, not in a whole study |
-| **3.** Cells that nothing had checked are covered, or have a reason | Shown for what the made-up files bring up | 3,751 columns: 3,722 compared, 20 more with a stored value, 9 with a written reason ([matrix](../VERIFICATION-MATRIX.md)) | A column counts as compared when one of its numbers is. A row that only rare data bring up can be missing. SPSS, AMOS and SmartPLS themselves are **NOT RUN** |
+| **3.** Cells that nothing had checked are covered, or have a reason | Shown for what the made-up files bring up | 3,826 columns: 3,794 compared, 20 more with a stored value, 12 with a written reason ([matrix](../VERIFICATION-MATRIX.md)) | A column counts as compared when one of its numbers is. A row that only rare data bring up can be missing. SPSS, AMOS and SmartPLS themselves are **NOT RUN** |
 | **4a.** The assistant's wrong but plausible number is marked | Shown with a pretend service | `ai_assistant.py` (the average of the women given to the men), `numbersInAiText.ts` and its tests | Some exchanged numbers in new wordings still pass; the [ledger](../ROADMAP-AND-LEDGER.md) lists examples |
 | **4b.** A design that does not suit the analysis | Shown, by rules of the app and not by the model | `study_design.py`; the plan of the assistant says which of its analyses do not suit how the answers were collected | It depends on what the person answers about the file |
 | **4c.** Unsafe transfer | Shown | `data_rows_cannot_be_sent_and_the_preview_is_what_is_sent`, `a_redirect_is_not_followed` in `crates/ai/tests/assistant.rs`; `another_computer.py` (no answers of people go along unasked) | What people wrote themselves does go out when the person asks for topics in written answers, and only then |
 | **4d.** Orders hidden in the material | Shown with a pretend service | `orders_in_names_answers_results_and_comments_stay_data`, `a_service_that_obeys_such_orders_gets_nothing_done` | Whether a real model follows such orders |
 | **4e.** An approved plan with limits, and nothing beyond it | Shown with a pretend service | `ai_abilities.py`, `going_on.py`; at most 12 steps, and none runs before the plan is approved | How well a real model chooses |
 | **4, with a real service** | **NOT RUN** | None: it needs a key and a budget from the owner | All of it |
-| **5.** A change marks what it reaches and keeps the rest | Shown, **except for models of PLS-SEM and covariance models** | Both studies above; `what_it_touches.py`, `locked_plan.py` | Such a model keeps the questions that it was drawn with. When an axis of the same name gets other questions, the model is not named as reached. An open pull request (#186) changes this; it is not part of what was tried here |
-| **6.** Work survives an update, Stop, a restart and recovery, without the internet | Shown on Linux and on GitHub's Windows Server | `keep_work.py`, `going_on.py`, `older_files.py`, `interrupted_tests.rs`, `stop_analysis_tests.rs`; `update` and `first-journey` of the installer | **NOT RUN:** a person's own Windows computer, SmartScreen, Microsoft Word itself ([guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)). A kill can lose the change that was being written |
+| **5.** A change marks what it reaches and keeps the rest | Shown, with the first fault above still open | Both studies above; `what_it_touches.py`, `locked_plan.py`, `whole_rehearsal.py` | A model whose axis the person renamed or put together otherwise keeps its own questions, and nothing is said about it |
+| **6.** Work survives an update, Stop, a restart and recovery, without the internet | Shown for the work, on Linux and on GitHub's Windows Server | `keep_work.py`, `going_on.py`, `older_files.py`, `interrupted_tests.rs`, `stop_analysis_tests.rs`; `update` and `first-journey` of the installer | The whole way with the network cut off is **NOT RUN**: only the R libraries were opened so on Windows. Also **NOT RUN:** a person's own Windows computer, SmartScreen, Microsoft Word itself ([guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)). A kill can lose the change that was being written |
 | **7.** Files look right and say the same; faster and easier without losing accuracy | Shown | `same_everywhere.py`, `saved_files.py`; [speed](2026-12-27-speed-baseline.md), with the same numbers to the last digit; [steps](2026-12-27-steps-of-whole-journeys.md) before and after | No person was watched at work, no screen reader was used, and axe-core left 201 places open. Speed on an ordinary laptop is **NOT RUN** |
 | **8a.** The codebook keeps its meaning | Shown | `codebook.py` | Attributes that an SPSS file defines itself are lost |
 | **8b.** Invented answers never reach real data | Shown | `planning.py`: stamped, no way out, and nothing of them is stored | |
-| **8c.** Checks of a model and of bias say what they cannot | Shown, with failures that are still to be warned about | [Warnings](2026-12-27-when-a-model-does-not-hold.md), [who is missing](2026-12-28-who-is-missing.md), [94 difficult cases](2026-12-27-difficult-data.md) | Of the 11 failures handed over, five have no warning yet: rows 1, 2, 9, 10 and 11 there |
+| **8c.** Checks of a model and of bias say what they cannot | Shown, within limits | [Warnings](2026-12-27-when-a-model-does-not-hold.md), [who is missing](2026-12-28-who-is-missing.md), [94 difficult cases](2026-12-27-difficult-data.md) | Each of the 11 failures that the trials handed over has its words on the page now, but a warning does not come in every such file: with good items, 64 of 100 arrows of PLS-SEM that are not there get none |
 | **8d.** Methods that the app lacks are named, without a false substitute | Shown | `notHere.test.tsx`, `ai_abilities.py` | A closed list of names |
 | **8e.** A method of one's own needs an example and an approval | Shown | `own_method.py` (Quade's test, against the numbers of the book) | |
 | **8f.** An objection can be looked at beside its evidence | Shown | `viva.py`, `thesis_whole.py` | Fixed questions; of 90 sentences that claim too much, by a writer who did not know the rules, 14 are found |
 | **8g.** A study opens elsewhere and keeps where everything came from | Shown | The last row of the table above; `another_computer.py` | The windows for files of Windows itself, by hand: **NOT RUN** |
-| **Deferred** | | | A tutor; lavaan as the engine of an analysis in the menus; templates for other kinds of study; ordered answers compared between groups |
+| **Deferred** | | | A tutor; lavaan as the engine of an analysis in the menus; ready plans for other kinds of study than pairs; ordered answers compared between groups |
 
 ## Waits for the owner
 
