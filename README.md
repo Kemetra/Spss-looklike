@@ -9,6 +9,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - [Threat Model](docs/THREAT-MODEL.md)
 - [UX Specification & Visual System](docs/UX-SPECIFICATION.md)
 - [Roadmap & Implementation Ledger](docs/ROADMAP-AND-LEDGER.md)
+- [Handoff for the next engineering agent](docs/THESIS-STUDIO-AGENT-HANDOFF.md) — where things stand, what must not break, what to do next
 - [Acceptance Matrix & F–J Depth Matrix](docs/ACCEPTANCE-MATRIX.md)
 - [Verification matrix of the analyses](docs/VERIFICATION-MATRIX.md) — what each number was compared with, and what was not tried
 - [Files in and out](docs/FILES-IN-AND-OUT.md) — what is kept of a CSV, Excel or SPSS file, what is said, and what is not supported
