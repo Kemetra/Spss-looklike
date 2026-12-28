@@ -47,6 +47,24 @@ Left as they are: no made file of the whole comparison with R has a first part t
 models of the review that were refused as "an axis without variance" are now refused as "no solution"; and a saved result of another kind
 with a broken `structure`, which only a damaged or altered file has, still stops the page.
 
+## From the design to the reviewer (R3.0)
+
+`python3 e2e/from_the_design.py` begins earlier: with the scales of a study, before anybody has answered. No question and no answer
+is typed again, and no R is written. Two things are still said twice: that people answer in pairs, for the sheet and again for the analyses, and the
+design, because the choice of the rehearsal is a note that changes nothing later. The script puts the scales into the library itself.
+
+| | Pairs of mothers and fathers, in English, Excel | Single people over two years, in Arabic, CSV |
+|---|---|---|
+| Before collecting | The three scales are rehearsed with invented answers, one by one and in places; the choice and its reason are kept. The rehearsal knows no pairs | The scales of the library and one more question |
+| The sheet | 70 pairs with codes and roles. A father written down as a mother is named with the code of the pair | 90 people with codes, answers in words |
+| The meaning of the columns | The library finds each of three scales with all its items and turns the one that is worded in reverse | The same with two scales |
+| The plan | The ready plan for pairs; nothing runs before it is approved | Two questions, kept as a template. The second year goes through it, and only the data are chosen. A sheet that lost a question is named; both analyses need it, so nothing can start |
+| Held against | One model of both people (`nlme::gls`), made from the answers themselves: within 0.00001 | numpy, from the answers themselves, in both years: r and the two means within 0.000000001 |
+| The reviewer | 958 numbers that a clean R gives again stand in the tables of the pack. Nothing of the rehearsal is in the pack or in the thesis | 41 numbers |
+
+On this run 958 of the 958 numbers of the clean R and 41 of 46 stood in the tables. The other five are inside words, such as the ends of a range; the script allows this for up to 15% of a result. A template does not hold analyses of pairs; a second study of pairs takes the ready plan again. All answers are made up, so this shows that the road
+holds, not that a real study was done again.
+
 ## The lines of the program
 
 "Run" names a script of `e2e/` or a test. Two commits stand behind it. `58548f2` is `main` with #188, where the
