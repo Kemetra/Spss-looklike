@@ -41,7 +41,7 @@ const en = {
   unknown: "An older version of the app kept nothing of the choices behind these results, so only their numbers were compared:",
   more: "Only one of the two runs has some of the tables or columns of these results. Those were not compared:",
   unseen: "The data files of these results differ, and the app could not open both to see how. The numbers are the same:",
-  limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers. Where random samples explain a number, the app does not check how far it may move.",
+  limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers. Where random samples or an order explain a number, the app does not check how far it may move.",
   forms: {
     order: "The results stand in another order.",
     titles: "Results have other titles.",
@@ -93,7 +93,7 @@ const ar: typeof en = {
   unknown: "لم تحفظ نسخة أقدم من البرنامج الاختيارات وراء هذه النتائج، لذلك قورنت أرقامها فقط:",
   more: "بعض جداول هذه النتائج أو أعمدتها موجود في أحد التشغيلين فقط، فلم يُقارن:",
   unseen: "ملفا البيانات لهذه النتائج مختلفان، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف. لكن الأرقام واحدة:",
-  limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام. وإذا كان السبب عينات عشوائية، فلا يفحص البرنامج إلى أي حد يمكن أن يتحرك الرقم.",
+  limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام. وإذا كان السبب عينات عشوائية أو ترتيبًا، فلا يفحص البرنامج إلى أي حد يمكن أن يتحرك الرقم.",
   forms: {
     order: "ترتيب النتائج مختلف.",
     titles: "عناوين بعض النتائج مختلفة.",
@@ -146,7 +146,7 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
         c.columns.length > 0 && L(`answers changed in the data file: ${list(c.columns)}`, `إجابات تغيّرت في ملف البيانات: ${list(c.columns)}`),
         c.isOrder && L("the rows of the data file stand in another order, and this result goes by it", "ترتيب الصفوف في ملف البيانات مختلف، وهذه النتيجة تعتمد عليه"),
       ].filter(Boolean).join(semi);
-    case "order": return L("the order of the rows in the data file, which moves numbers from random samples a little", "ترتيب الصفوف في ملف البيانات، وهو يحرّك قليلًا الأرقام التي تأتي من عينات عشوائية");
+    case "order": return L("the order of the rows in the data file, which decides whom random samples take, and who is listed among equals", "ترتيب الصفوف في ملف البيانات، وهو يحدد من يدخل العينات العشوائية ومن يُذكر بين المتساوين");
     case "places": return L("the order of the columns in the question, and some numbers of this analysis go by it", "ترتيب الأعمدة في السؤال، وبعض أرقام هذا التحليل تعتمد عليه");
     case "files": return L(`the data files are not the same, and the app could not open both to see what differs (rows before: ${c.was}, now: ${c.is})`, `ملفا البيانات ليسا واحدًا، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف (عدد الصفوف من قبل: ${c.was}، والآن: ${c.is})`);
     case "rules": return L("the app's own rules for this analysis, which a newer version changed", "قواعد البرنامج نفسه في هذا التحليل، وقد غيّرتها نسخة أحدث");

@@ -135,6 +135,15 @@ describe("the data file", () => {
     expect(said(run(road, {}, drawn(0.3, 0.1)), run(road, {}, drawn(0.4, 0.11), second), [seen({ reordered: true })])).toEqual(["UNEXPLAINED"]);
   });
 
+  it("tells people by their numbers where the rows changed places", () => {
+    const people = (all: [string, number[]][]) => ({ tables: [table("disputed_rows", all.map(([key, cells]) => [key, [], cells]), ["lowest", "highest", "gap"])] });
+    const asked = request("raters", { variables: ["V1", "V3", "V4"] });
+    const before = run(asked, {}, people([["row4", [3, 5, 2]], ["row9", [1, 4, 3]]]));
+    expect(said(before, run(asked, {}, people([["row1", [1, 4, 3]], ["row7", [3, 5, 2]]]), second), [seen({ reordered: true })])).toEqual([]);
+    expect(said(before, run(asked, {}, people([["row1", [1, 5, 4]], ["row7", [3, 5, 2]]]), second), [seen({ reordered: true })])).toEqual(["UNEXPLAINED"]);
+    expect(said(before, run(asked, {}, people([["row1", [1, 4, 3]], ["row7", [3, 5, 2]]])))).toEqual(["UNEXPLAINED"]);
+  });
+
   it("says when it could not look at both files", () => {
     expect(said(run(GROUPS), run(GROUPS, {}, other, second))[0]).toMatch(/data files are not the same/);
     const { pairs } = compare([run(GROUPS)], [run(GROUPS, {}, {}, second)]);
@@ -276,6 +285,46 @@ describe("an order explains only what goes by it", () => {
     const model = (items: string[]) => ({ structure: { constructs: [{ name: "A", items }, { name: "B", items: ["V4", "V5"] }], paths: [[0, 1]] } as never });
     expect(one(held(SAMPLE.sem, model(["V1", "V3"])), held(altered(SAMPLE.sem, "sem_paths", "b"), model(["V3", "V1"]))).causes).toEqual([{ what: "places" }]);
     expect(one(held(SAMPLE.sem, model(["V1", "V3"])), held(altered(SAMPLE.sem, "sem_paths", "beta"), model(["V3", "V1"]))).isUnexplained).toBe(true);
+    expect(one(held(SAMPLE.sem, model(["V1", "V3"])), held(altered(SAMPLE.sem, "sem_test", "p"), model(["V3", "V1"]))).isUnexplained).toBe(true);
+    // The same item is still the first one.
+    expect(one(held(SAMPLE.sem, model(["V1", "V3", "V2"])), held(altered(SAMPLE.sem, "sem_paths", "b"), model(["V1", "V2", "V3"]))).isUnexplained).toBe(true);
+    // The people with complete answers are not filled in.
+    const model2 = SAMPLE.missing_answers.tables.find((t) => t.id === "missing_model")!;
+    const at = (key: string) => {
+      const now = copy(SAMPLE.missing_answers);
+      const row = now.tables.find((t) => t.id === "missing_model")!.rows[model2.rows.findIndex((r) => r.label.key === key)];
+      row.cells[model2.columns.findIndex((c) => c.key === "r2")]! *= 1.1;
+      return one(held(SAMPLE.missing_answers, asked), held(now, back));
+    };
+    expect([at("filled").causes, at("left_out").isUnexplained]).toEqual([[{ what: "places" }], true]);
+  });
+
+  it("tells what goes by a place from what it says", () => {
+    const rows = (id: string, columns: string[], all: [string, string[], number[]][]) => ({ tables: [table(id, all, columns)] });
+    // Of 45 people 30 took tea before coffee, so 15 took coffee before tea.
+    const chosen = (names: string[], n: number, percent: number) => run(request("preferences", { variables: ["V1", "V3"] }), {}, rows("prefer_pairs", ["n", "first_n", "first_percent", "p"], [[names.join("|"), names, [45, n, percent, 0.03]]]));
+    expect(one(chosen(["tea", "coffee"], 30, 66.66667), chosen(["coffee", "tea"], 15, 33.33333)).numbers).not.toBe("other");
+    expect(one(chosen(["tea", "coffee"], 30, 66.66667), chosen(["coffee", "tea"], 30, 66.66667)).isUnexplained).toBe(true);
+    // Two judges who changed places.
+    const judges = (variables: string[], cells: number[][]) => {
+      const level = (i: number) => ({ key: `${variables[0]}=${i + 1}`, names: [`${i + 1}`] });
+      return run(request("raters", { variables }), {}, { tables: [{ id: "judge_table", subject: null, columns: cells[0].map((_, i) => ({ ...level(i), key: `count|${level(i).key}` })), rows: cells.map((c, i) => ({ label: level(i), cells: c })) }] });
+    };
+    expect(one(judges(["V1", "V3"], [[6, 3], [4, 15]]), judges(["V3", "V1"], [[6, 4], [3, 15]]))).toMatchObject({ numbers: "same", causes: [], isUnexplained: false });
+    expect(one(judges(["V1", "V3"], [[6, 3], [4, 15]]), judges(["V3", "V1"], [[6, 3], [4, 15]])).isUnexplained).toBe(true);
+    // Routes are numbered by the order of the columns between.
+    const routes = (mediators: string[], b: number[], gap: number) =>
+      run(request("mediation", { outcome: "V4", model: { focal: "V1", mediators, moderator: null, serial: false } }), {}, { tables: [
+        table("indirect", mediators.map((m, i) => [`V1|${m}|V4`, ["age", m, "score"], [b[i]]]), ["b"]), table("route_contrasts", [["route1-route2", [], [gap]]], ["b"]),
+      ] });
+    expect(one(routes(["V3", "V5"], [0.4, 0.1], 0.3), routes(["V5", "V3"], [0.1, 0.4], -0.3)).numbers).toBe("same");
+    expect(one(routes(["V3", "V5"], [0.4, 0.1], 0.3), routes(["V5", "V3"], [0.1, 0.4], 0.3)).isUnexplained).toBe(true);
+  });
+
+  it("does not fill a number that is gone from a whole table", () => {
+    const now = copy(SAMPLE.correlations);
+    now.tables.find((t) => t.id === "correlation_matrix")!.rows[0].cells[1] = null;
+    expect(one(held(SAMPLE.correlations), held(now)).isUnexplained).toBe(true);
   });
 
   it("takes an axis whose items stand in another order for the same axis", () => {
@@ -354,7 +403,10 @@ describe("results that hold other results, and published ones", () => {
   it("does not blame the typing for a number that the app calculated", () => {
     const studies = SAMPLE.studies_means;
     expect(one(held(studies), held(altered(studies, "meta_without", "effect")))).toMatchObject({ causes: [], isUnexplained: true });
-    expect(one(held(studies), held(altered(studies, "meta_studies", "effect")))).toMatchObject({ causes: [{ what: "typed" }], isUnexplained: false });
+    expect(one(held(studies), held(altered(altered(studies, "meta_studies", "effect"), "meta_model", "effect")))).toMatchObject({ causes: [{ what: "typed" }], isUnexplained: false });
+    // A typed number moves what is calculated from it.
+    expect(one(held(studies), held(altered(studies, "meta_studies", "effect")))).toMatchObject({ causes: [], isUnexplained: true });
+    expect(one(held(SAMPLE.joint_model), held(altered(SAMPLE.joint_model, "joint_pooled", "r"))).isUnexplained).toBe(true);
     const named = JSON.parse(JSON.stringify(studies).replaceAll("A 2019", "Z 1999"));
     expect(one(held(studies), held(named)).causes).toEqual([{ what: "names", pairs: [["A 2019", "Z 1999"]] }]);
   });
