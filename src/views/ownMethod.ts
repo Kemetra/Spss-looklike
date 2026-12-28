@@ -216,19 +216,30 @@ function numbersOf({ status, blocks }: Pick<ScriptResult, "status" | "blocks">):
   return status === "finished" && last?.type === "table" && last.headers[1] === "place" && last.headers[2] === "value" ? last.rows.map((r) => [r[1], r[2]]) : null;
 }
 
-/** What the run of a test case left behind; null when the person stopped it, which says nothing. */
-export function runOf(screen: CommandScreen, result: ScriptResult): TestRun | null {
+/** What came of a test case, whichever screen it belongs to; null when the person stopped it, which says nothing. */
+function whatCame(result: ScriptResult): Pick<TestRun, "at" | "numbers" | "error"> | null {
   if (result.status === "stopped") return null;
-  const table = readTable(screen.own?.test?.table ?? "");
   const wrong = result.blocks.find((b) => b.type === "error");
   return {
     at: result.ranAt,
-    versions: versionsIn(commandId(screen.command), result),
-    settings: settingsOf(formOf(screen), caseValues(screen), typeof table === "string" ? [] : table.columns),
     // R can finish well with a result that has no number, such as a text.
     numbers: numbersOf(result) ?? [],
     ...(result.status !== "finished" && { error: (wrong?.type === "error" ? wrong.text || (wrong.missingLibrary ?? "") : "").trim().slice(0, 500) }),
   };
+}
+
+/** What the run of a test case left behind for its screen. */
+export function runOf(screen: CommandScreen, result: ScriptResult): TestRun | null {
+  const came = whatCame(result);
+  const table = readTable(screen.own?.test?.table ?? "");
+  return came && { ...came, versions: versionsIn(commandId(screen.command), result), settings: settingsOf(formOf(screen), caseValues(screen), typeof table === "string" ? [] : table.columns) };
+}
+
+/** Tells one run from every other, to know the runs that this computer saw. Changing a box of the screen does not make it another run. */
+export const nameOfRun = ({ at, numbers, error }: Pick<TestRun, "at" | "numbers" | "error">) => JSON.stringify([at, numbers, error ?? null]);
+export function nameOfResult(result: ScriptResult): string | null {
+  const came = whatCame(result);
+  return came && nameOfRun(came);
 }
 
 const SAID = /^([<>]?)([+-]?(?:\d+\.?(\d*)|\.(\d+))(?:e([+-]?\d+))?)$/i;
@@ -319,12 +330,11 @@ export function saysTheSame(a: CommandScreen, b: CommandScreen): boolean {
 /** Two lists as one. Another screen of the same name gets a name of its own, because each name stands once. */
 export function joinScreens(kept: SavedScreen[], added: SavedScreen[]): SavedScreen[] {
   return added.reduce((all, s) => {
-    const same = all.find((x) => x.title === s.title);
-    if (!same) return [...all, s];
-    if (saysTheSame(same, s)) return all.map((x) => (x === same ? s : x));
-    let n = 2;
-    while (all.some((x) => x.title === `${s.title} ${n}`)) n += 1;
-    return [...all, { ...s, title: `${s.title} ${n}` }];
+    const of = (title: string) => all.find((x) => x.title === title);
+    let title = s.title;
+    for (let n = 2; of(title) && !saysTheSame(of(title)!, s); n += 1) title = `${s.title} ${n}`;
+    const next = { ...s, title };
+    return of(title) ? all.map((x) => (x.title === title ? next : x)) : [...all, next];
   }, kept);
 }
 

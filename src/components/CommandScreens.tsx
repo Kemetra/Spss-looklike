@@ -232,10 +232,9 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const { strange } = commands;
   const own = isDescribed(screen.own) ? screen.own : null;
   const caseCode = caseScript(screen);
-  const kept = commands.inThesis.find((s) => s.title === screen.title);
   /** What a person wrote about a method is work that a closed screen would lose. */
   const written = (of: OwnMethod | undefined) => JSON.stringify(of && { ...of, test: of.test && { ...of.test, ran: null } }, inOrder);
-  const unsaved = own !== null && written(kept?.own) !== written(own);
+  const unsaved = own !== null && ![...commands.inThesis, ...commands.saved].some((s) => written(s.own) === written(own));
   const list = (names: string[]) => names.map((n) => isolated(n, locale)).join(locale === "ar" ? "، " : ", ");
 
   const wasRunning = useRef(running);
@@ -247,7 +246,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const run = () => {
     if (!ready || !code) return;
     commands.setRanCode(code);
-    session.run(code, data?.token ?? null, usedScreen(screen, title ?? command.name, columns));
+    session.run(code, data?.token ?? null, usedScreen(commands.withSeenRun(screen), title ?? command.name, columns));
   };
   const save = (name: string) => {
     setTaken(null);

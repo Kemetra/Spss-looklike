@@ -143,8 +143,8 @@ export const OwnMethodForm: React.FC<{ session: ScriptSession; screen: CommandSc
           {(test.ran || test.expected.length > 0) && <Expected test={test} onChange={(expected) => setTest({ expected })} />}
           {shown?.isCase && !running && shown.code === code && (
             <Disclosure title={t.printed} defaultOpen={shown.result.status !== "finished"}>
-              {/* The last part is the list of all numbers, which stands above. */}
-              <ScriptBody code={shown.code} result={shown.result.status === "finished" ? { ...shown.result, blocks: shown.result.blocks.slice(0, -1) } : shown.result} />
+              {/* The last part is the list of all numbers, which stands above. Without a number there is none. */}
+              <ScriptBody code={shown.code} result={test.ran?.numbers.length ? { ...shown.result, blocks: shown.result.blocks.slice(0, -1) } : shown.result} />
             </Disclosure>
           )}
           {code && (

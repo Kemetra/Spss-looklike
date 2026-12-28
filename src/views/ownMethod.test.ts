@@ -5,7 +5,7 @@ import type { RLibrary, ScriptResult } from "../types/scripts";
 import { DEFAULT_LOOK } from "../look";
 import { caseLines, methodLines } from "./methodLines";
 import { reportsOf } from "./outputExport";
-import { keptScript, readOutputs, usedOf, type OutputItem } from "./outputs";
+import { keptScript, readOutputs, usedOf, withUnread, type OutputItem } from "./outputs";
 import { NO_METHOD, agrees, caseScript, isPrinted, isScreen, joinScreens, readTable, readUsed, resultStanding, runOf, runsTheSame, screenStanding, usedScreen, versionsHere, versionsIn, type SavedScreen, type TestCase, type TestRun } from "./ownMethod";
 
 const option = (name: string, patch: Partial<CommandOption> = {}): CommandOption => ({ name, kind: "none", usual: "", about: "", choices: [], ...patch });
@@ -217,6 +217,17 @@ describe("a screen that was saved", () => {
     const later = { ...screen, title: "Later", formId: "of a later version" };
     expect(readOutputs({ items: [], screens: [screen, later] })).toMatchObject({ screens: [screen], unread: { screens: [later] } });
     expect(readOutputs({ items: [], screens: { v: 3 } })).toMatchObject({ screens: [], unread: { parts: { screens: { v: 3 } } } });
+  });
+
+  it("stays in the automatic draft too, in whatever form a later version keeps it", () => {
+    const { unread } = readOutputs({ items: [], screens: { v: 3 } })!;
+    expect(withUnread({ items: [], screens: [] }, unread).screens).toEqual({ v: 3 });
+    expect(withUnread({ items: [], screens: [screen] }, unread).screens).toEqual([screen]);
+  });
+
+  it("has a name of its own in a file that names two alike", () => {
+    const two = { ...screen, own: { ...own, reference: "Another book" } };
+    expect(readOutputs({ items: [], screens: [screen, two, screen, two] })?.screens.map((s) => s.title)).toEqual(["My method", "My method 2"]);
   });
 
   it("keeps a name of its own when two lists become one", () => {

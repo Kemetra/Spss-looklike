@@ -12,7 +12,7 @@ import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
 import { KINDS, contentsOf, inOrder, isDesign, isObject, isModerations, isParts, isRouteArrows, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { NO_FILES, type FilesNow } from "./filesNow";
-import { isScreen, readUsed, type SavedScreen, type UsedScreen } from "./ownMethod";
+import { isScreen, joinScreens, readUsed, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { readPlans, type PlanRecord } from "./planRecord";
 
 interface Common {
@@ -119,6 +119,8 @@ export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScree
   ...list,
   items: [...list.items, ...(items as OutputItem[])],
   ...(screens.length > 0 && { screens: [...(list.screens ?? []), ...(screens as SavedScreen[])] }),
+  // Screens in a form that only a later version knows stay, as long as nobody saves one here.
+  ...(!list.screens?.length && screens.length === 0 && parts.screens !== undefined && { screens: parts.screens as SavedScreen[] }),
 });
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
@@ -325,7 +327,7 @@ export function readOutputs(raw: unknown): SavedList | null {
   // In a file the open entry says the same as `work`. An older version changed only `work`, perhaps to another file.
   const shelf = raw.data && work ? withOpen(saved, work, entryFor(saved, work)) : saved;
   const workId = typeof raw.workId === "string" ? raw.workId : work && shelf.open;
-  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans), screens: kept.filter(isScreen), unread };
+  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans), screens: joinScreens([], kept.filter(isScreen)), unread };
 }
 
 /** Whether a list holds an entry or an analysis that only a later version knows. */

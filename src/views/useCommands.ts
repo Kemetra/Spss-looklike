@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { ScriptResult } from "../types/scripts";
 import { HINTS, commandId, startingShow, startingValues, type FieldValue, type ShowChoices } from "./commandForm";
-import { caseScript, isDescribed, runOf, runsTheSame, saysTheSame, type CommandScreen, type OwnMethod, type SavedScreen } from "./ownMethod";
+import { caseScript, isDescribed, nameOfResult, nameOfRun, runOf, runsTheSame, saysTheSame, type CommandScreen, type OwnMethod, type SavedScreen } from "./ownMethod";
 
 export type { CommandScreen, SavedScreen } from "./ownMethod";
 
@@ -35,8 +35,8 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
   const [strange, setStrange] = useState(false);
   /** The open screen as it was saved the last time; null for one that nobody saved. */
   const [opened, setOpened] = useState<SavedScreen | null>(null);
-  /** The code of the test cases that ran on this computer since the app was started. */
-  const [ranHere, setRanHere] = useState<string[]>([]);
+  /** The runs of test cases that this computer saw since the app was started. */
+  const [seenRuns, setSeenRuns] = useState<string[]>([]);
   const [opening, setOpening] = useState(false);
   const [saved, setSaved] = useState<SavedScreen[]>(readSaved);
   /** The last code that ran from a screen, to tell its result from a script's. */
@@ -114,8 +114,15 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
     setSaved(next);
     return true;
   }, []);
-  /** The test case of a screen that came with a thesis: what the file says about its run was not seen on this computer. */
-  const ranElsewhere = (s: CommandScreen) => Boolean(s.own?.test?.ran) && !saved.some((x) => runsTheSame(x, s)) && !ranHere.includes(caseScript(s) ?? "");
+  /** Whether a screen names a run that this computer did not see: only the file of a thesis says so. */
+  const ranElsewhere = ({ own }: CommandScreen) => {
+    const ran = own?.test?.ran;
+    if (!ran) return false;
+    const name = nameOfRun(ran);
+    return !seenRuns.includes(name) && !saved.some((x) => x.own?.test?.ran && nameOfRun(x.own.test.ran) === name);
+  };
+  /** A screen without a run that this computer did not see, for what the app writes itself. */
+  const withSeenRun = <T extends CommandScreen>(s: T): T => (ranElsewhere(s) ? { ...s, own: { ...s.own!, test: { ...s.own!.test!, ran: null } } } : s);
   /** Whether saving under this title would replace another screen than the open one. */
   const isTaken = (title: string) => [...saved, ...inThesis].some((s) => s.title === title && !(opened && opened.title === title && saysTheSame(s, opened)));
   /** Whether nothing else keeps what the person wrote about this method. */
@@ -123,9 +130,7 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
   /** Keeps the open screen with the thesis and on this computer, where it is ready for other theses too. A screen with the same title is replaced. */
   const save = (title: string) => {
     if (!screen) return false;
-    // This computer keeps only a run that it saw.
-    const own = ranElsewhere(screen) ? { ...screen.own!, test: { ...screen.own!.test!, ran: null } } : screen.own;
-    const next = { ...screen, own, title };
+    const next = { ...withSeenRun(screen), title };
     const withNext = (all: SavedScreen[]) => [...all.filter((s) => s.title !== title), next];
     setScreen(next);
     setOpened(next);
@@ -147,7 +152,8 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
         return next.some((s, i) => s !== screens[i]) ? next : screens;
       };
       setScreen((s) => s && withRun(s));
-      setRanHere((all) => (result.status === "stopped" || all.includes(code) ? all : [...all, code]));
+      const name = nameOfResult(result);
+      if (name) setSeenRuns((all) => [...all, name]);
       const here = all(kept.current);
       if (here !== kept.current) keep(here);
       onScreens(all);
@@ -157,7 +163,7 @@ export function useCommands(onError: (e: unknown) => void, { screens: inThesis, 
 
   return {
     commands, load, forget, query, setQuery, library, setLibrary, screen, strange, allow, opening, open, openSaved, close, selectForm, fill, setShow, setOwn,
-    saved, inThesis, save, isTaken, isOnlyCopy, ranElsewhere, remove, removeFromThesis, caseRan, ranCode, setRanCode,
+    saved, inThesis, save, isTaken, isOnlyCopy, ranElsewhere, withSeenRun, remove, removeFromThesis, caseRan, ranCode, setRanCode,
   };
 }
 

@@ -244,6 +244,73 @@ describe("a method of one's own", () => {
     await waitFor(() => expect(said()).toContain("R gives what the source prints"));
   });
 
+  it("still knows the run of its example after a restart, whatever is chosen on the screen", async () => {
+    start();
+    answers("3.82925");
+    const first = render(<Thesis from={[]} />);
+    await writeOne();
+    click("Save this screen");
+    click("Save");
+    const mine = kept[0];
+    const { ran } = mine.own!.test!;
+    first.unmount();
+
+    const openMine = async (from: SavedScreen[]) => {
+      const page = render(<Thesis from={from} />);
+      fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
+      fireEvent.click(await screen.findByRole("button", { name: /^quade.test.*Test case agrees/ }));
+      return page;
+    };
+    const said = () => document.querySelector(".cs-method")!.textContent;
+    const second = await openMine([mine]);
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-option='y']")!).getByLabelText("score"));
+    fireEvent.click(screen.getByLabelText("Its plot, if R has one"));
+    expect(said()).toContain("R gives what the source prints");
+    click(/^More options/);
+    fireEvent.change(document.querySelector("[data-option='exact'] select")!, { target: { value: "TRUE" } });
+    expect(said()).toContain("The test case ran with other choices");
+    click("Save this screen");
+    click("Save");
+    expect(kept[0].own!.test!.ran).toEqual(ran);
+    second.unmount();
+
+    // In a thesis without it, a screen of this computer is saved all the same.
+    localStorage.setItem("thesis-studio-command-screens", JSON.stringify([mine]));
+    const third = await openMine([]);
+    click("Another command");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    third.unmount();
+
+    // The same screen, but this computer never saw the run that the file names.
+    localStorage.setItem("thesis-studio-command-screens", JSON.stringify([{ ...mine, own: { ...mine.own, test: { ...mine.own!.test, ran: null } } }]));
+    render(<Thesis from={[mine]} />);
+    fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
+    expect(await screen.findByRole("button", { name: /^quade.test.*Test case not run on this computer/ })).toBeVisible();
+  });
+
+  it("gives a new result no judgement that only the file of a thesis makes", async () => {
+    start();
+    const ran = { at: "2026-12-01T00:00:00Z", versions: { library: "4.3.3", r: "4.3.3" }, settings: { y: "columns: amounts" }, numbers: [["statistic / Quade F", "3.83"]] as [string, string][] };
+    const test = { table: "A\tB\n5\t4\n1\t3", values: { y: { mode: "columns" as const, columns: ["A", "B"] } }, expected: [{ place: "statistic / Quade F", says: "3.83" }], ran };
+    answers("1");
+    await openStrange(strange({ values: { y: { mode: "columns", columns: ["score"] } }, own: { does: "", reference: "A book", limits: "", test } }));
+    click("I read the code and want to use it");
+    click("Run");
+    await waitFor(() => expect(results).toHaveBeenCalled());
+    expect(results.mock.lastCall![2].own).toMatchObject({ reference: "A book", test: { ran: null } });
+  });
+
+  it("shows what R printed when the result has no number", async () => {
+    start();
+    vi.spyOn(api, "getRJob").mockResolvedValue({ id: "J", outcome: { type: "script", value: { ...found("1"), blocks: [{ type: "text", text: "Only words", leftOut: 0 }] } } } as never);
+    await openStrange(strange({ values: { y: { mode: "columns", columns: ["score"] } }, own: { does: "", reference: "", limits: "", test: { table: "A\n1", values: { y: { mode: "columns", columns: ["A"] } }, expected: [], ran: null } } }));
+    click("I read the code and want to use it");
+    click("Run the test case");
+    fireEvent.click(await screen.findByRole("button", { name: "What R printed for the test case" }));
+    expect(screen.getByText("Only words")).toBeVisible();
+    expect(document.querySelector(".cs-method")).toHaveTextContent("R gave no number that can be compared");
+  });
+
   it("asks before what was written about a method is lost", async () => {
     start();
     answers("3.82925");

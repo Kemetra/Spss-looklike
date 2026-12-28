@@ -54,7 +54,8 @@ A thesis can come from somebody else, and a command of R can do anything that R 
 - A screen is known when one that would run the same is saved on this computer, or when the person let it in since the app was started.
   The comparison takes the command, all its boxes and what they hold, and the example. It does not take the name of the screen, so a known name
   opens nothing.
-- What the file says about a run of the example is not repeated as a judgement. Until the example has run on this computer, the page says that it has not.
+- What the file says about a run of the example is not repeated as a judgement. Until this computer saw a run of the
+  example, the page says that it did not, and a new result carries no run from elsewhere.
 - What cannot be shown as code does not come in: an example whose table cannot be read loses what its boxes were filled with.
 
 ## In the file

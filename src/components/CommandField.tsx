@@ -243,7 +243,7 @@ export const CommandField: React.FC<{
             ))}
           </select>
         ) : (
-          <button type="button" className="link cs-kind-link" aria-label={t.changeKind(option.name)} onClick={() => setChoosingKind(true)}>
+          <button type="button" className="link cs-kind-link" aria-label={`${t.kind}: ${t.modes[value.mode]}. ${t.changeKind(option.name)}`} onClick={() => setChoosingKind(true)}>
             {t.kind}: {t.modes[value.mode]}
           </button>
         )}
