@@ -29,11 +29,14 @@ show, so that "no clear difference" with nine missing people is not read as "no 
 - **Averages** are compared by Welch's test, with Cohen's d and its interval. **Groups** are compared by the chi-square
   test, by the N - 1 form for four cells, and by an exact test where few people are expected: the rule that the app has for
   every table of counts. One Holm correction covers all the columns, and the smallest difference that is usually seen
-  allows for it and for sides of different size. Where everybody of one side gave one number and everybody of the other side another, no spread is left to
-  test averages with, so the two numbers are compared as groups.
+  allows for it and for sides of different size. Where everybody of one side gave one number and everybody of the other
+  side another, no spread is left to test averages with, so the two numbers are compared as groups.
 - **All the columns together**: a likelihood ratio test of a logistic regression. It needs at least 10 people on the
   smaller side for each column. In 4,000 made-up samples for each of seven cases without any difference it raised a false
-  alarm in 5.2 to 5.9 of 100, where 5 is right. It is also given where a whole group left.
+  alarm in 5.2 to 5.9 of 100, where 5 is right. It is also given where a whole group left, and where the columns tell the
+  two sides apart completely.
+- **Groups of fewer than 5 people** are taken together in the sentences, beside the group with the highest and the lowest
+  share. The table has each of them. A p-value belongs to the column and not to the two groups that are named.
 - **Late answers** begin after the moment by which at least half of the people had answered, or at a number or a day that
   the person gives. Many people can share that moment, so the late ones can be far fewer than half, and the page says so.
   Written days are read as days. Only a number above 12 tells the day from the month; the order of the rows does not, because

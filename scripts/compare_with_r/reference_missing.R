@@ -6,10 +6,14 @@
 # draws as well.
 DRAWN <- 100000
 by_chance <- function(p, own = Inf) 4 * sqrt(max(p * (1 - p), 1 / DRAWN) * (1 / DRAWN + 1 / own)) + 1 / DRAWN
-# The smallest difference that is found in four studies of five, by the F test of two groups, which is the same test, with
-# the degrees of freedom that Welch's test has where both sides spread alike. Its p-value has to stay below .05 after a
-# correction for all the columns.
-least_seen <- function(n, columns) { v <- 1 / n; df <- sum(v)^2 / sum(v^2 / (n - 1)); uniroot(function(d) pf(qf(1 - .05 / columns, 1, df), 1, df, d^2 * prod(n) / sum(n), lower.tail = FALSE) - .8, c(1e-6, 50), tol = 1e-13)$root }
+# The smallest difference that is found in four studies of five, with the degrees of freedom that Welch's test has where
+# both sides spread alike. Its p-value has to stay below .05 after a correction for all the columns. The chance of that
+# is worked out from what t is, a normal number divided by a spread, and with no non-central distribution of R.
+least_seen <- function(n, columns) {
+  v <- 1 / n; df <- sum(v)^2 / sum(v^2 / (n - 1)); limit <- qt(1 - .025 / columns, df)
+  found <- function(d) { m <- d / sqrt(sum(v)); integrate(function(p) { s <- limit * sqrt(qchisq(p, df) / df); pnorm(m - s) + pnorm(-m - s) }, 0, 1, rel.tol = 1e-12, subdivisions = 5000L)$value }
+  uniroot(function(d) found(d) - .8, c(1e-6, 400), tol = 1e-12)$root
+}
 # A table of counts by the rule of the app: the usual test, for four cells in the form with N - 1, and the exact one when
 # many cells expect few people (Cochran, 1954; Campbell, 2007).
 of_counts <- function(T) {

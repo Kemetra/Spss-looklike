@@ -334,6 +334,16 @@ fn the_smallest_difference_allows_for_the_correction() {
     };
     // More columns make the test of each stricter, so only a larger difference is found as often.
     assert!(least(json!(["V1", "V2", "V3"])).unwrap() > alone + 0.05);
+    // Two people on one side can show only what nobody has to look for, and the number is right all the same.
+    let few = open(&(0..32).fold("a,b,c,after\n".to_string(), |text, i| {
+        let after = if i % 20 == 7 { "" } else { "4" };
+        text + &format!("{},{},{},{after}\n", i % 5, i % 7, i % 4)
+    }));
+    let asked = json!({"variables": ["V1", "V2", "V3"], "more": {"task": "left"}, "further": {"others": ["V4"]}});
+    let result = ask(&few, &asked).unwrap().unwrap();
+    // The chance worked out by integrate(), from what t is. R's pt() is 4% away here.
+    let least = cell(&result, "gone_gaps", "V1", "least_d").unwrap();
+    assert!((least - 23.726_06).abs() < 1e-4, "{least}");
 }
 
 #[test]

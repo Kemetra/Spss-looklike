@@ -40,11 +40,9 @@ late_ones <- function(data) {
 # corrected for this many columns and both sides spread alike. It hangs on these numbers alone and not on what was found.
 least_difference <- function(n, columns) {
   df <- sum(1 / n)^2 / sum(1 / (n^2 * (n - 1)))
-  limit <- qt(1 - 0.025 / columns, df)
-  power <- function(d) {
-    ncp <- d / sqrt(sum(1 / n))
-    pt(limit, df, ncp, lower.tail = FALSE) + pt(-limit, df, ncp)
-  }
+  limit <- qf(1 - 0.05 / columns, 1, df)
+  # The square of t. With two people on one side pt() only approximates (see analyze_data.R), and pf() does not.
+  power <- function(d) pf(limit, 1, df, d^2 / sum(1 / n), lower.tail = FALSE)
   tryCatch(suppressWarnings(uniroot(function(d) power(d) - WANTED_POWER, c(0, 5), extendInt = "upX", tol = 1e-9)$root), error = function(e) NA_real_)
 }
 
