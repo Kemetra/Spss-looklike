@@ -41,6 +41,8 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const [shown, setShown] = useState(false);
   /** The results that the person asked for from another place, already ticked; null for all of one file. */
   const [asked, setAsked] = useState<string[] | null>(null);
+  /** The ones of other files that were asked for together with them. Each file is read in its turn. */
+  const [rest, setRest] = useState<string[]>([]);
   // The person can mend an answer between a stop and the next try.
   const today = useRef(todayOf);
   today.current = todayOf;
@@ -115,8 +117,9 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
    */
   const show = async (steps?: Step[], titleOf?: (step: Step) => string) => {
     setShown(true);
-    const first = steps && byFile(steps)[0];
+    const [first, ...others] = steps ? byFile(steps) : [];
     setAsked(first?.map((s) => s.id) ?? null);
+    setRest(others.flat().map((s) => s.id));
     if (!first) return;
     const session = namedLike(first[0].made.work, today.current(first[0].made));
     const opened = await open(session.source, { sheet: session.sheet, encoding: session.encoding, reading: session.reading }, session);
@@ -127,6 +130,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const close = () => {
     setShown(false);
     setAsked(null);
+    setRest([]);
     setFile(null);
     setJob(null);
     setDone([]);
@@ -140,7 +144,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     void stop().catch(() => {});
   };
 
-  return { file, job, done, at, state, error, shown, asked, show, todayOf, open, start, goOn, stop: stopNow, close };
+  return { file, job, done, at, state, error, shown, asked, rest, show, todayOf, open, start, goOn, stop: stopNow, close };
 }
 
 /** What has to be settled before `steps` can run on `file`: columns that are gone, and what each could be now. */

@@ -208,3 +208,29 @@ fn every_way_is_shown_in_an_order_that_no_result_decides() {
         code(&wrong);
     }
 }
+
+/// A way that has no p is neither the same result nor another one.
+#[test]
+fn a_way_without_a_p_is_no_other_result() {
+    let Some(r) = rscript() else { return };
+    let mut text = "place,first,result\n".to_string();
+    for i in 0..24 {
+        // One person alone in a place, so the robust errors have no answer.
+        let place = if i == 23 { "far" } else { "near" };
+        text += &format!("{place},{i},{}\n", f64::from(i) + f64::from(i * 7 % 5));
+    }
+    let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
+    let parts = json!({"analysis": "shake", "outcome": "V3", "variables": ["V1", "V2"],
+        "shake": {"base": "regression", "focal": ["V2"], "reason": "x"}});
+    let result = run_analysis(&data, &request(&data, parts), &r).unwrap();
+    assert_eq!(rows(&result, "shake"), ["usual|all", "hc3|all"]);
+    assert!(cell(&result, "shake", 0, "p").unwrap() < 0.05);
+    assert_eq!(cell(&result, "shake", 1, "p"), None);
+    assert_eq!(cell(&result, "shake", 1, "same"), None);
+    for (row, name) in [(0, "all_ways"), (2, "hc3")] {
+        assert_eq!(rows(&result, "shake_choices")[row], name);
+        let count = |col| cell(&result, "shake_choices", row, col);
+        assert_eq!(count("other_result"), Some(0.0), "{name}");
+        assert_eq!(count("not_calculated"), Some(1.0), "{name}");
+    }
+}

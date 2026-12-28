@@ -319,6 +319,26 @@ fn choices_read_from_the_titles() {
         assert_eq!(a.cells, b.cells);
     }
 
+    // The same question asked twice gets a number behind its title in the file, which is no new level.
+    let text = choosers(["أ", "ب", "ج"]);
+    let (titles, answers) = text.split_once('\n').unwrap();
+    let third = titles.split("\",\"").last().unwrap();
+    let twice = (answers.lines())
+        .map(|l| format!("{l},{}\n", l.rsplit(',').next().unwrap()))
+        .collect::<String>();
+    let twice = open(&format!("{titles},\"{third}\n{twice}"));
+    assert!(twice.summary.columns[3].name.ends_with(" (2)"));
+    let all = json!({"analysis": "choices", "variables": ["V1", "V2", "V3", "V4"]});
+    let counts = run(&twice, all, &r).unwrap();
+    let levels = |r| {
+        table(r, "offer_counts")
+            .rows
+            .iter()
+            .map(|r| r.label.names.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(levels(&counts), levels(&result));
+
     let other = open(&choosers(["نعم", "لا", "ربما"]));
     assert_eq!(
         code(run(&other, request.clone(), &r)).0,
