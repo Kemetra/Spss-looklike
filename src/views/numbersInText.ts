@@ -696,9 +696,11 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
 }
 /** A sentence about one name, "•", that has nothing but these words. With any other word in it, its meaning can turn: "workload was not significant" and "workload was not significantly explained". */
 const only = (...sentences: string[]) => new RegExp(`^ (?:however, )?(?:${sentences.join("|")})[.?]? ?$`, "u");
-const STAT = "(?:(?:b|β|t|p|se|ب) [=<>] [-\\d.]+|95% ci \\[[-\\d., ]+\\])";
+const STAT = "(?:(?:b|β|t|p|se|ب|الدلاله) [=<>] [-\\d.]+|95% ci \\[[-\\d., ]+\\])";
 /** Its numbers in brackets. A word in there can turn the meaning, too: "workload (the second outcome) was significant". */
-const STATS = `(?: \\(${STAT}(?:, ${STAT})*\\))?`;
+const STATS = `(?: \\(${STAT}(?:[,،] ${STAT})*\\))?`;
+const HOW = "(?:clearly |only )?(?:not )?(?:statistically |weakly |marginally )?";
+const SIZE = "(?:small|weak|strong|significant) ";
 /** It makes the name the next outcome. */
 const NEXT_TOPIC = only(
   "we (?:then |now )?(?:turn(?:ed)?|moved|come) (?:on )?to •(?: now)?",
@@ -713,11 +715,11 @@ const NEXT_TOPIC = only(
 );
 /** It only tells how a predictor did. */
 const REPORTS = only(
-  `(?:the |no )(?:(?:coefficient|effect|slope|role|contribution) of|coefficient for) •${STATS} was (?:found|(?:not |\\p{L}+ly )*(?:significant|small|weak))${STATS}`,
+  `(?:the |no )(?:(?:coefficient|effect|slope|role|contribution) of|coefficient for) •${STATS} was (?:found|${HOW}(?:significant|small|weak))${STATS}`,
   "• (?:had|reached) [bβ] = [-\\d.]+(?:, p [=<>] [\\d.]+)?",
-  `•${STATS} (?:was|is) (?:not |\\p{L}+ly )*(?:(?:non-|in)?significant|negligible|unimportant|less important|(?:no|an?|the) (?:\\p{L}+ )?predictor)${STATS}`,
+  `•${STATS} (?:was|is) ${HOW}(?:(?:non-|in)?significant|negligible|unimportant|less important|(?:no|an?|the) (?:${SIZE}|weaker |only )?predictor)${STATS}`,
   `•${STATS} did not (?:contribute|matter|predict it|reach (?:statistical )?significance)${STATS}`,
-  `•${STATS} had (?:no|little|only a|a) (?:\\p{L}+ )?(?:effect|influence|impact|coefficient)${STATS}`,
+  `•${STATS} had (?:no|little|only a|a) (?:${SIZE})?(?:effect|influence|impact|coefficient)${STATS}`,
   `•${STATS} (?:hardly mattered|mattered less|played no role|made little difference|added (?:nothing|little)|failed to reach significance)${STATS}`,
   `وكان (?:معامل|اثر|تاثير) • (?:غير )?(?:دال|ضعيف|صغير)ا?${STATS}`,
   `(?:و?لم [يت]كن|وكانت?|اما) • (?:فلم [يت]كن )?(?:غير )?(?:دال|معنوي|منبئ)[اه]?${STATS}`,
@@ -726,25 +728,30 @@ const REPORTS = only(
   `و?لم [يت](?:سهم|ؤثر) •(?: في ذلك)?${STATS}`,
   "و?لم [يت]ضف • شيئا",
 );
+/** The sentence with the number goes on with the name before, or with another model: "it was predicted by trust", "in the second model, trust was significant". */
+const TAKES_UP =
+  /\b(?:it|this|latter|outcome|model|analysis|regression|equation|step|second|next|other(?! hand)|another|last|then|turn|again)\b|(?<!\p{L})[وف]?(?:(?:به|فيه|عليه)ا?|هذا|هذه|ثم|بدورها?|(?:فسر|توقع)ت?ه|(?:ال|لل)?(?:نموذج|تحليل|انحدار|تابع|ثاني|تالي|اخر))(?!\p{L})/u;
 /** A sentence before that with the number. */
 interface Heard {
   read: string;
   words: ReadNames;
+  /** A sentence without a name goes on with it: "it was the outcome of the second model". */
+  goesOn?: boolean;
 }
 /** What such a sentence names as acted upon. `isSure`: false where its words leave open whether the name is a new outcome or one more predictor. */
 export interface Lead {
   ids: Set<string>;
   isSure: boolean;
 }
-/** The sentences before a number, the nearest first. `acts`: whether a result has the name as a predictor of something. `isHeaded`: a heading names what is acted upon. */
-export function* leadsIn(before: Heard[], acts: (id: string) => boolean, isHeaded = false): Generator<Lead> {
-  for (const [i, { read, words }] of before.entries()) {
+/** The sentences before a number, the nearest first. `said`: the one with the number. `acts`: whether a result has the name as a predictor of something. `isHeaded`: a heading names what is acted upon. */
+export function* leadsIn(before: Heard[], said: string, acts: (id: string) => boolean, isHeaded = false): Generator<Lead> {
+  for (const [i, { read, words, goesOn }] of before.entries()) {
     const pointed = words.mentions.filter(isFull);
     const [ids, own] = [idsOf(pointed), labelledIn(read, words)];
     const [one] = ids;
-    const at = ids.size === 1 ? `${beforeOf(read, pointed[0])}•${read.slice(pointed[0].to)}` : "";
-    if (own.size > 0 || ids.size === 0 || (at && (!acts(one) || NEXT_TOPIC.test(at)))) yield { ids: own.size > 0 ? own : ids, isSure: true };
-    else if (REPORTS.test(at)) yield { ids: new Set(), isSure: true };
+    const at = ids.size === 1 && !goesOn && (i === 0 || before[i - 1].words.mentions.some(isFull)) ? `${beforeOf(read, pointed[0])}•${read.slice(pointed[0].to)}` : "";
+    if (own.size > 0 || ids.size === 0 || (ids.size === 1 && !acts(one)) || NEXT_TOPIC.test(at)) yield { ids: own.size > 0 ? own : ids, isSure: true };
+    else if (REPORTS.test(at) && !TAKES_UP.test(said)) yield { ids: new Set(), isSure: true };
     else yield { ids, isSure: !isHeaded && !before.slice(i + 1).some((s) => s.words.mentions.some((m) => !ids.has(m.id))) };
   }
 }
@@ -884,13 +891,16 @@ interface Above extends ReadNames {
 function nearestAbove(sentences: Said[], at: number, { read, acting, textOf }: Context): Above | null {
   const isHeaded = [sentences[at].heading, textOf(sentences[at].heading) ?? ""].some((t) => read(spelled(t)).mentions.some(isFull));
   const above: (Heard & { line: number })[] = [];
+  let goesOn = false;
   for (let i = at - 1; i >= 0 && sentences[i].under === sentences[at].under; i--) {
     const words = read(sentences[i].read);
-    if (words.strange.length > 0 || words.mentions.some(isFull)) above.push({ read: sentences[i].read, words, line: sentences[i].line });
+    const isNamed = words.strange.length > 0 || words.mentions.some(isFull);
+    if (isNamed) above.push({ read: sentences[i].read, words, line: sentences[i].line, goesOn });
+    goesOn = !isNamed;
   }
   if (above.length === 0) return null;
   const leads: Lead[] = [];
-  for (const lead of leadsIn(above, (id) => acting.has(id), isHeaded)) {
+  for (const lead of leadsIn(above, sentences[at].read, (id) => acting.has(id), isHeaded)) {
     leads.push(lead);
     if (lead.isSure && lead.ids.size > 0) break;
   }

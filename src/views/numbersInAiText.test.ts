@@ -4,7 +4,7 @@ import { buildReport } from "./analysisReport";
 import { NO_OWNERS, ownersIn } from "./numbersInAiText";
 import { placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { AIMED, BETWEEN, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TOLD, type Locale } from "./testData/sentences";
+import { AIMED, BETWEEN, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TAKEN_UP, takenUp, TOLD, type Locale } from "./testData/sentences";
 
 /** Invented: trust B = 0.41, p = .003, and workload B = -0.18, p = .271. */
 function invented(locale: Locale): AnalysisItem[] {
@@ -193,6 +193,9 @@ describe("a number in a text of the assistant", () => {
   });
   it.each(BETWEEN.either)("is listed where the words do not decide which outcome is meant: %s", (between) => {
     for (const b of ["0.182", "0.475"]) expect(readIn("mediation", paragraph(between, b)).open).toHaveLength(1);
+  });
+  it.each(TAKEN_UP)("is listed where the sentence with the number goes on with the name before: %s", (said) => {
+    for (const b of ["0.182", "0.475"]) expect(readIn("mediation", takenUp(said, b)).open).toHaveLength(1);
   });
   it("goes on to a name that predicts nothing in any result", () => {
     const text = (f: string) => `Study year had an effect on commitment. Workload was not significant. The effect of study year was F(2, 117) = ${f}.`;

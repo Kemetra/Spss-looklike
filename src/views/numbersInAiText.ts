@@ -278,7 +278,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
     // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
     const beforeIt = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))];
-    const led = [...leadsIn(beforeIt, (id) => acting.has(id))].map((lead, i) => (beforeIt[i].labelled.size === 0 && (MEDIATOR.test(beforeIt[i].read) || (beforeIt[i].ids.size > 1 && isItem(said))) ? { ids: new Set<string>(), isSure: true } : lead));
+    const led = [...leadsIn(beforeIt, read, (id) => acting.has(id))].map((lead, i) => (beforeIt[i].labelled.size === 0 && (MEDIATOR.test(beforeIt[i].read) || (beforeIt[i].ids.size > 1 && isItem(said))) ? { ids: new Set<string>(), isSure: true } : lead));
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked

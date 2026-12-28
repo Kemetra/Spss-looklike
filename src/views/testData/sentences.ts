@@ -558,6 +558,43 @@ export const TOLD: [ids: string, text: string, swap: Swap[]][] = [
   ["correlations", "ارتبطت الثقة بالالتزام (0.453) أكثر من ارتباط عبء العمل به (0.232).", PREDICTORS_AR],
   ["anova", "متوسط السنة الثالثة هو الأعلى (3.82)، ومتوسط السنة الأولى هو الأقل (3.24).", YEARS_AR],
 ];
+/** Behind "Trust predicted commitment. Workload was not significant.": the sentence with the number, "#", goes on with workload or with another model. */
+export const TAKEN_UP = [
+  "It was predicted by trust (B = #).",
+  "Trust predicted this (B = #).",
+  "For the latter, trust was significant (B = #).",
+  "For the outcome of interest, trust was significant (B = #).",
+  "In a separate model, trust was significant (B = #).",
+  "In a separate analysis, trust was significant (B = #).",
+  "In a separate regression, trust was significant (B = #).",
+  "In a separate equation, trust was significant (B = #).",
+  "At step 2, trust was significant (B = #).",
+  "Second, trust was significant (B = #).",
+  "Next, trust was significant (B = #).",
+  "For the other variable, trust was significant (B = #).",
+  "In another study, trust was significant (B = #).",
+  "Last, trust was significant (B = #).",
+  "Trust was then significant (B = #).",
+  "Trust, in turn, was significant (B = #).",
+  "Trust was again significant (B = #).",
+  "وتنبأت به الثقة (ب = #).",
+  "وأثرت فيه الثقة (ب = #).",
+  "وأثرت عليه الثقة (ب = #).",
+  "وتنبأت بها الثقة (ب = #).",
+  "وفي هذا الصدد كانت الثقة دالة (ب = #).",
+  "وفي هذه الحالة كانت الثقة دالة (ب = #).",
+  "ثم كانت الثقة دالة (ب = #).",
+  "وكانت الثقة بدورها دالة (ب = #).",
+  "وفسرته الثقة (ب = #).",
+  "وتوقعته الثقة (ب = #).",
+  "وفي نموذج منفصل كانت الثقة دالة (ب = #).",
+  "وكانت الثقة دالة في تحليل مستقل (ب = #).",
+  "وكانت الثقة دالة في الانحدار (ب = #).",
+  "وللمتغير التابع كانت الثقة دالة (ب = #).",
+  "وفي الجزء الثاني كانت الثقة دالة (ب = #).",
+  "وفي التالي كانت الثقة دالة (ب = #).",
+  "وفي الآخر كانت الثقة دالة (ب = #).",
+];
 /** Between a sentence about commitment and one with a number of trust. `next`: this one is about workload as an outcome, `report`: only about how workload did as a predictor, `either`: it can be both. */
 export const BETWEEN: Record<"next" | "report" | "either", string[]> = {
   next: [
@@ -611,6 +648,11 @@ export const BETWEEN: Record<"next" | "report" | "either", string[]> = {
     "Workload was significant.",
     "Workload is not significant.",
     "Workload was clearly non-significant.",
+    "Workload was not statistically significant.",
+    "Workload was only marginally significant.",
+    "Workload was not a significant predictor.",
+    "Workload was a strong predictor.",
+    "Workload was not the only predictor.",
     "Workload was insignificant.",
     "Workload was negligible.",
     "Workload was unimportant.",
@@ -644,6 +686,7 @@ export const BETWEEN: Record<"next" | "report" | "either", string[]> = {
     "أما عبء العمل فلم يكن دالًا.",
     "ولم يكن عبء العمل دالًا.",
     "لم يكن عبء العمل دالًا (ب = 0.137).",
+    "لم يكن عبء العمل دالًا (ب = 0.137، الدلالة = 0.123).",
     "وكان عبء العمل غير دال.",
     "ولم يكن عبء العمل معنويًا.",
     "ولم يكن عبء العمل منبئًا.",
@@ -657,6 +700,13 @@ export const BETWEEN: Record<"next" | "report" | "either", string[]> = {
   ],
   either: [
     "Workload (the second outcome) was significant.",
+    "Workload was not only a predictor.",
+    "Workload was initially a predictor.",
+    "Workload was a weak predictor. It was the outcome of the second model.",
+    "Workload was not significant. The second model explained it.",
+    "Workload had no effect (B = 0.137). It came next.",
+    "We then turned to workload. It was one more predictor.",
+    "وكان معامل عبء العمل صغيرًا. وكان هو المتغير التابع في النموذج الثاني.",
     "Workload (model 2) was significant.",
     "Workload (R² = 0.04, p = .027) was significant.",
     "Workload was not significant (4% explained).",
@@ -717,6 +767,7 @@ export const BETWEEN: Record<"next" | "report" | "either", string[]> = {
 };
 /** Some of them hold a word that the check of the thesis takes for a variable that no result knows, so there both numbers stay open. */
 export const HARD_IN_THESIS = /same analysis|less well|وننتقل|unimportant|no role|failed|شيئًا/;
+export const takenUp = (said: string, b: string) => (/[\u0600-\u06ff]/.test(said) ? "أثرت الثقة في الالتزام. ولم يكن عبء العمل دالًا. " : "Trust predicted commitment. Workload was not significant. ") + said.replace("#", b);
 /** The whole paragraph, with the number of trust in the last sentence. */
 export const paragraph = (between: string, b: string) => (/[\u0600-\u06ff]/.test(between) ? `أثرت الثقة في الالتزام. ${between} وكانت الثقة دالة (ب = ${b}).` : `Trust predicted commitment. ${between} Trust was significant (B = ${b}).`);
 

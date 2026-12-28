@@ -9,7 +9,7 @@ import { buildChapter } from "./chapterReport";
 import { findingsOf } from "./findings";
 import { placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { AIMED, BETWEEN, FITTING, HARD_IN_THESIS, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, STUDY, type Locale } from "./testData/sentences";
+import { AIMED, BETWEEN, FITTING, HARD_IN_THESIS, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, STUDY, TAKEN_UP, takenUp, type Locale } from "./testData/sentences";
 import { checkWording } from "./thesisWording";
 
 const linesOf = (locale: Locale, text: string): PlanLine[] =>
@@ -65,7 +65,15 @@ describe("a number and the variable it is said of", () => {
   it.each(BETWEEN.either)("leaves both open where the words do not decide: %s", (between) => {
     for (const b of ["0.182", "0.475"]) expect(read("mediation", paragraph(between, b)).states).toEqual(["unknown"]);
   });
+  it.each(TAKEN_UP)("leaves both open where the sentence with the number goes on with the name before: %s", (said) => {
+    for (const b of ["0.182", "0.475"]) expect(read("mediation", takenUp(said, b)).states).toEqual(["unknown"]);
+  });
+  it("ties the number to the outcome behind a report and words of contrast", () => {
+    for (const [b, states] of [["0.475", []], ["0.182", ["unknown"]]] as const) expect(read("mediation", takenUp("Trust, on the other hand, was significant (B = #).", b)).states).toEqual(states);
+  });
   it("leaves both open under a heading, too", () => {
+    for (const b of ["0.182", "0.475"]) expect(read("mediation", `## Commitment // Workload was a weak predictor. // It was the outcome of the second model. // Trust was significant (B = ${b}).`).states).toEqual(["unknown"]);
+
     for (const b of ["0.182", "0.475"]) expect(read("mediation", `## Commitment // Workload was measured with five questions. // Trust was significant (B = ${b}).`).states).toEqual(["unknown"]);
   });
   it.each(NOT_AIMED)("takes no other name for that, in %s: %s", (ids, text) => {
