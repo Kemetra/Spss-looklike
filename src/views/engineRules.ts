@@ -25,7 +25,9 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // The average and the limits by chance of d_G where a sample can hold fewer different people than items.
   9: ["pls"],
   // A way that could not be calculated is no longer counted as another result. An axis of the map that holds nothing has no parts.
-  10: ["shake", "answer_map"],
+  // The table that asks whether the axes are apart always rests on the best solution that is known.
+  // The options of a question that was asked twice are the same options.
+  10: ["shake", "answer_map", "sem", "choices"],
 };
 
 /** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */

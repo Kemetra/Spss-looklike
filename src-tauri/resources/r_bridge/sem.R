@@ -248,6 +248,26 @@ sem_find_slowly <- function(R, a, x) {
   if (abs(sum(g * (inverse %*% g))) < 1e-10) c(now, list(start = x, slowly = found$iterations))
 }
 
+# The model with only the measures. The model with the arrows lies inside it, so it can never fit worse. With few people
+# there can be several low points, and then the search from the first guess can end above that model. So it also starts
+# where that model ended, and the lower point counts. NULL without a solution, and where several say the same.
+sem_find_measures <- function(R, m, a, fit) {
+  found <- sem_find(R, m, a)
+  x <- numeric(nrow(a$u))
+  M <- list(L = fit$M$L, P = fit$M$C, T = fit$M$E)
+  for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
+  other <- sem_fit(R, a, x)
+  if (is.null(found) || !is.null(other) && other$f < found$f - 1e-9) found <- other
+  if (!is.null(found) && sem_flat(found, a)) NULL else found
+}
+
+# Can the unknowns move together and the model say the same?
+sem_flat <- function(fit, a) {
+  info <- sem_information(fit$W, sem_directions(fit$M, a$columns))
+  size <- sqrt(diag(info))
+  min(eigen(info / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9
+}
+
 # From correlations back to the units of the items: every construct has the unit of its first item.
 sem_units <- function(m, a, spread) {
   head <- spread[vapply(m$items, function(b) b[[1L]], "")]
@@ -402,7 +422,7 @@ sem <- function(data) {
     loose$P[] <- 0
     free_u <- sem_unknowns(loose)
     layout <- sem_layout(loose, free_u)
-    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find(R, loose, layout)
+    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find_measures(R, loose, layout, fit)
     measures <- NULL
     if (!is.null(alone)) {
       measures <- list(z = sem_standard(alone$M))
@@ -478,11 +498,14 @@ sem <- function(data) {
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   tried <- samples
-  tries <- Inf
+  # Where only the slower search found the solution, most samples have none, and each search for it is long.
+  hard <- !is.null(fit$slowly)
+  tries <- if (hard) SAMPLE_TRIES else Inf
+  first <- if (hard) 50L else 200L
   for (i in seq_len(samples)) {
-    # Most of the first 200 had no solution: the rest would take minutes and say the same.
-    if (i == 201L && sum(lengths(found) > 0L) < 100L) {
-      tried <- 200L
+    # Most of the first ones had no solution: the rest would take minutes and say the same.
+    if (i == first + 1L && sum(lengths(found) > 0L) < first / 2) {
+      tried <- first
       break
     }
     # When more than one in twenty has none, searching each to the end would pass the limit of the app.

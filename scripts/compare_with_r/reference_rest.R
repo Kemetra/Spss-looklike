@@ -48,14 +48,15 @@ rest_nested <- function() {
 
 # --- growth. How sure the slope of a person is follows from Henderson's equations, in which the coefficients and what
 # is special about each person are estimated together.
+# lmer() stops a little before the lowest point. The slope and the bend of the curve there lead to it.
+lowest <- function(f, l, m) { theta <- getME(m, "theta"); if (any(theta[c(1, 3)] <= 1e-3)) return(m); height <- lmer(f, l, devFunOnly = TRUE); lmerTest::lmer(f, l, start = unname(theta - solve(numDeriv::hessian(height, theta), numDeriv::grad(height, theta))), control = lmerControl(optimizer = NULL, calc.derivs = FALSE)) }
 rest_growth <- function(case = "grow", waves = c("x1", "x2", "y"), times = c(0, 1, 3)) {
   d <- D[!is.na(D$g2), c(waves, "g2")]; d$id <- seq_len(nrow(D))[!is.na(D$g2)]; d <- d[rowSums(!is.na(d[waves])) > 0, ]; k <- length(waves)
   for (i in 1:k) { x <- d[[waves[i]]]; x <- x[!is.na(x)]; put(case, "growth_means", waves[i], time = times[i], n = length(x), mean = mean(x), sd = sd(x)) }
   l <- do.call(rbind, lapply(1:k, function(i) data.frame(id = d$id, t = times[i], w = i, v = d[[waves[i]]], g2 = d$g2))); l <- l[!is.na(l$v), ]; l <- l[order(l$id, l$t), ]; how <- close_search(1e-10)
   m <- lmerTest::lmer(v ~ t * g2 + (t | id), l, control = how); alike <- lmer(v ~ t * g2 + (1 | id), l, control = how); a <- coef(summary(m)); theta <- getME(m, "theta"); flat <- all(theta[c(1, 3)] < 1e-4)
-  # lmer() stops a little before the lowest point. The slope and the bend of the curve there lead to it. Without a third spread the lines go together completely, where that is as low.
-  height <- update(m, devFunOnly = TRUE); edge <- height(replace(theta, 3, 0)) <= height(theta) + 1e-9
-  if (all(theta[c(1, 3)] > 1e-3)) { near <- theta - solve(numDeriv::hessian(height, theta), numDeriv::grad(height, theta)); m <- lmerTest::lmer(v ~ t * g2 + (t | id), l, start = unname(near), control = lmerControl(optimizer = NULL, calc.derivs = FALSE)); a <- coef(summary(m)) }
+  # Without a third spread the lines go together completely, where that is as low.
+  height <- update(m, devFunOnly = TRUE); edge <- height(replace(theta, 3, 0)) <= height(theta) + 1e-9; m <- lowest(v ~ t * g2 + (t | id), l, m); a <- coef(summary(m))
   # Where people do not differ at all this is the usual regression with its degrees of freedom.
   for (i in 1:4) put_estimate(case, "growth_coefficients", c("start", "step", "bb", "bb|time")[i], a[i, 1], a[i, 2], if (flat) nrow(l) - 4 else a[i, 3], c("t", "p", "ci_low", "ci_high")); for (i in 1:4) put(case, "growth_coefficients", c("start", "step", "bb", "bb|time")[i], df = if (flat) nrow(l) - 4 else a[i, 3])
   gap <- max(0, 2 * as.numeric(logLik(m, REML = TRUE) - logLik(alike, REML = TRUE))); put(case, "growth_spread", "step", chi2 = gap, p = mean(pchisq(gap, 1:2, lower.tail = FALSE)))
@@ -102,8 +103,8 @@ rest_crosstab <- function() {
 rest_descriptives <- function() {
   x <- D$y[!is.na(D$y)]; n <- length(x); put("desc", "normality", "y", n = n)
   # Like SPSS the app says .2 for everything above. Between .1 and .2 it reads the table of Lilliefors (1967), made from about 1,000 simulated files for each number of people;
-  # these are 20,000. So the two may differ as far as chance moves a share of 1,000: three of its errors.
-  p <- nortest::lillie.test(x)$p.value; if (p >= .1) { far <- function(z) { z <- sort((z - mean(z)) / sd(z)); max(seq_len(n) / n - pnorm(z), pnorm(z) - (seq_len(n) - 1) / n) }; same_draws(1); seen <- far(x); p <- mean(replicate(20000, far(rnorm(n))) >= seen); add("desc", "normality/y/ks_p", min(p, .2), within = 3 * sqrt(p * (1 - p) / 1000)) } else put("desc", "normality", "y", ks_p = p)
+  # these are 20,000. So the two may differ as far as chance moves a share of 1,000: three of its errors. Beyond that everything is .2.
+  p <- nortest::lillie.test(x)$p.value; if (p >= .1) { far <- function(z) { z <- sort((z - mean(z)) / sd(z)); max(seq_len(n) / n - pnorm(z), pnorm(z) - (seq_len(n) - 1) / n) }; same_draws(1); seen <- far(x); p <- mean(replicate(20000, far(rnorm(n))) >= seen); room <- 3 * sqrt(p * (1 - p) / 1000); add("desc", "normality/y/ks_p", min(p, .2), within = if (p - room < .2) room else NA) } else put("desc", "normality", "y", ks_p = p)
   if (all(x == round(x))) { f <- table(x); all <- nrow(D); gone <- all - n; for (j in seq_along(f)) put("desc", "frequencies@y", names(f)[j], n = f[[j]], percent = 100 * f[[j]] / all, valid_percent = 100 * prop.table(f)[[j]], cum_percent = 100 * ecdf(x)(as.numeric(names(f)[j])))
     put("desc", "statistics", "valid", y = n); put("desc", "statistics", "missing", y = gone); put("desc", "frequencies@y", "total", n = all, percent = 100, valid_percent = if (gone) NA else 100)
     if (gone) { put("desc", "frequencies@y", "valid_total", n = n, percent = 100 * n / all, valid_percent = 100); put("desc", "frequencies@y", "missing", n = gone, percent = 100 * gone / all) } }
@@ -265,9 +266,67 @@ rest_importance <- function() {
 rest_paths <- function() {
   d <- as.matrix(cc("y", "x1", "x2", "i1", "x3")); n <- nrow(d); route <- function(d) { b <- .lm.fit(cbind(1, d[, c("x1", "x2", "i1", "x3")]), d[, "y"]); if (b$rank < 5) return(rep(NA, 3)); b <- b$coefficients; a <- .lm.fit(cbind(1, d[, c("x1", "x3")]), d[, c("x2", "i1")])$coefficients; x <- a[2, ] * b[3:4]; c(x, sum(x)) }
   own <- route(d); same_draws(20251225); B <- vapply(1:5000, function(i) route(d[sample.int(n, n, TRUE), ]), own); B <- B[, !is.na(B[1, ])]; rows <- c("x1|x2|y", "x1|i1|y", "total_indirect"); for (i in 1:3) { q <- quantile(B[i, ], c(.025, .975), type = 6, names = FALSE); put("med", "indirect", rows[i], boot_se = sd(B[i, ]), boot_low = q[1], boot_high = q[2]) }
-  put("med", "indirect", "total_indirect", std_effect = own[3] * sd(d[, "x1"]) / sd(d[, "y"]))
+  put("med", "indirect", "total_indirect", std_effect = own[3] * sd(d[, "x1"]) / sd(d[, "y"])); gap <- B[1, ] - B[2, ]; q <- quantile(gap, c(.025, .975), type = 6, names = FALSE); put("med", "route_contrasts", "route1-route2", b = own[1] - own[2], boot_se = sd(gap), boot_low = q[1], boot_high = q[2])
+}
+
+# --- the other ways of an analysis: three judges, experts, the same people twice, a category of several groups, known shares.
+# The kappa of Fleiss from the pairs of judges. Its error is what each row moves when it counts a little more (Gwet, 2008).
+rest_judges <- function() {
+  d <- cc("i1", "i2", "i3"); n <- nrow(d); m <- 3; l <- sort(unique(unlist(d))); two <- combn(3, 2, simplify = FALSE); same <- vapply(two, function(q) mean(d[[q[1]]] == d[[q[2]]]), 0); name <- vapply(two, function(q) paste(names(d)[q], collapse = "|"), "")
+  of <- function(q, kind) { gap <- abs(outer(l, l, "-")) / diff(range(l)); w <- switch(kind, linear = 1 - gap, quadratic = 1 - gap^2, NULL); k <- suppressWarnings(psych::cohen.kappa(table(factor(d[[q[1]]], l), factor(d[[q[2]]], l)), w = w, n.obs = n)); if (is.null(w)) k$kappa else k$weighted.kappa }
+  for (kind in if (s %% 2) c("linear", "quadratic") else "plain") { k <- vapply(two, of, 0, kind); column <- if (kind == "plain") "kappa" else paste0("kappa_", kind); for (i in 1:3) put("jud3", "kappa_pairs", name[i], setNames(k[i], column)); put("jud3", "kappa_pairs", "average_pair", setNames(mean(k), column)) }
+  for (i in 1:3) put("jud3", "kappa_pairs", name[i], agree_percent = 100 * same[i]); put("jud3", "kappa_pairs", "average_pair", agree_percent = 100 * mean(same))
+  # Kendall's W is Friedman's test with the judges as the people and the rows as the times.
+  if (s %% 2) { h <- friedman.test(t(as.matrix(d))); chi <- h$statistic[[1]]; return(put("jud3", "kendall_w", "all_judges", w = chi / (m * (n - 1)), chi2 = chi, df = h$parameter[[1]], p = h$p.value)) }
+  X <- sapply(l, function(v) rowSums(d == v)); met <- rowMeans(sapply(two, function(q) d[[q[1]]] == d[[q[2]]])); share <- function(w) colSums(X * w) / (m * sum(w)); kappa <- function(w) { luck <- sum(share(w)^2); (sum(met * w) / sum(w) - luck) / (1 - luck) }
+  one <- rep(1, n); k <- kappa(one); moved <- n * numDeriv::grad(kappa, one); se <- sqrt(sum(moved^2) / (n * (n - 1))); p <- share(one); v <- p * (1 - p); z <- k / sqrt(2 * (sum(v)^2 - sum(v * (1 - 2 * p))) / (n * m * (m - 1) * sum(v)^2))
+  put("jud3", "fleiss", "all_judges", agree_percent = 100 * mean(met), luck_percent = 100 * sum(p^2), kappa = k, se = se, ci_low = max(-1, k - qt(.975, n - 1) * se), ci_high = min(1, k + qt(.975, n - 1) * se), z = z, p = 2 * pnorm(-abs(z)))
+  # One answer against all others is the same kappa with two answers.
+  for (j in seq_along(l)) { yes <- d == l[j]; apart <- mean(sapply(two, function(q) yes[, q[1]] != yes[, q[2]])); k <- 1 - apart / (2 * v[j]); z <- k * sqrt(n * m * (m - 1) / 2); put("jud3", "fleiss_answers", as.character(l[j]), share_percent = 100 * p[j], kappa = k, z = z, p = 2 * pnorm(-abs(z))) }
+}
+# Lynn (1986), Lawshe (1975) and Polit, Beck and Owen (2007), who take out the agreement that luck gives.
+rest_experts <- function() {
+  yes <- sapply(I[1:4], function(v) sum(D[[v]] >= 4, na.rm = TRUE)); n <- sapply(I[1:4], function(v) sum(!is.na(D[[v]]))); part <- yes / n
+  for (v in I[1:4]) { luck <- choose(n[[v]], yes[[v]]) / 2^n[[v]]; need <- qbinom(.95, n[[v]], .5) + 1; put("exp", "content_items", v, experts = n[[v]], accepted = yes[[v]], accepted_percent = 100 * part[[v]], cvr = (yes[[v]] - n[[v]] / 2) / (n[[v]] / 2), kappa_modified = (part[[v]] - luck) / (1 - luck), needed = if (need > n[[v]]) NA else need, p = binom.test(yes[[v]], n[[v]], alternative = "greater")$p.value) }
+  put("exp", "content_scale", "items_together", items = 4, accepted_percent = 100 * mean(part), full_percent = 100 * mean(yes == n), cvr = mean((yes - n / 2) / (n / 2)))
+}
+rest_twice <- function() {
+  d <- cc("i1", "i2"); w <- cor.test(d$i1, d$i2); left <- summary(aov(v ~ who + time, data.frame(v = c(d$i1, d$i2), who = factor(rep(seq_len(nrow(d)), 2)), time = gl(2, nrow(d)))))[[1]][["Mean Sq"]]; off <- sqrt(max(0, (left[2] - left[3]) / nrow(d)) + left[3])
+  put("twi", "twice", "i1|i2", n = nrow(d), r = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, sem = off, smallest_change = qnorm(.975) * sqrt(2) * off); raters("twi", d, c("twice_stats", "twice_icc", "twice_gap"))
+}
+rest_waiting_pairs <- function() {
+  d <- cc("time", "ev", "g3", "x1"); d$g3 <- droplevels(d$g3); d$seen <- d$ev == "seen"; test <- function(d) { h <- survdiff(Surv(time, seen) ~ g3, d); q <- length(h$n) - 1; c(h$chisq, q, pchisq(h$chisq, q, lower.tail = FALSE)) }
+  put("wai3", "logrank", "logrank", setNames(test(d), c("chi2", "df", "p"))); two <- combn(levels(d$g3), 2, simplify = FALSE); all <- sapply(two, function(q) { x <- d[d$g3 %in% q, ]; x$g3 <- droplevels(x$g3); if (any(x$seen)) test(x) else c(NA, 1, NA) }); p <- p.adjust(all[3, ], "holm")
+  for (i in seq_along(two)) put("wai3", "logrank_pairs", paste(two[[i]], collapse = "|"), chi2 = all[1, i], df = 1, p = all[3, i], p_holm = p[i])
+}
+rest_several <- function() {
+  say <- function(case, table, m, name) { h <- anova(m, type = 3)[name, ]; put(case, table, "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`) }
+  d <- cc("y", "place", "x1", "g3"); say("nes3", "nested_tests", lmerTest::lmer(y ~ x1 + g3 + (1 | place), d, control = close_search()), "g3")
+}
+rest_several_lines <- function() {
+  waves <- c("i1", "i2", "i3"); d <- D[!is.na(D$g3) & rowSums(!is.na(D[waves])) > 0, ]; l <- do.call(rbind, lapply(1:3, function(i) data.frame(id = seq_len(nrow(d)), t = c(0, 1, 3)[i], v = d[[waves[i]]], g3 = d$g3))); l <- l[!is.na(l$v), ]
+  f <- v ~ t * g3 + (t | id); m <- lowest(f, l, lmerTest::lmer(f, l, control = close_search(1e-10))); h <- anova(m, type = 3)["t:g3", ]; put("gro3", "growth_tests", "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`)
+}
+# survey::rake() for the weights of a population in which each group is one part larger than the one before.
+# What a map says about the answers when an arrow is not there: two columns share nothing once others are held, so the
+# one adds nothing to a line for the other.
+rest_gaps <- function() {
+  of <- function(a, b, held) { d <- cc(a, b, held); small <- lm(reformulate(c("1", held), a), d); big <- lm(reformulate(c("1", held, b), a), d); f <- anova(small, big); r <- sqrt(f$`Sum of Sq`[2] / f$RSS[1]); if (f$Df[2] == 1) r <- r * sign(coef(big)[[b]]); c(r = r, n = nrow(d), p = f$`Pr(>F)`[2]) }
+  all <- rbind(of("y", "x2", c("x1", "g3")), of("x1", "g3", "x2"), of("x2", "g3", character())); rows <- c("x2|y|x1|g3", "g3|x1|x2", "x2|g3"); for (i in 1:3) put("cgap", "map_checks", rows[i], all[i, 1:3], p_holm = holm(all[, "p"])[[i]])
+}
+rest_rake <- function() {
+  d <- D[!is.na(D$g2) & !is.na(D$g3), ]; d$g2 <- droplevels(d$g2); d$g3 <- droplevels(d$g3); known <- list(g2 = 3 + 0:(nlevels(d$g2) - 1), g3 = 2 + 0:(nlevels(d$g3) - 1)); known <- lapply(known, function(x) x / sum(x)); margin <- function(v) setNames(data.frame(factor(levels(d[[v]]), levels(d[[v]])), nrow(d) * known[[v]]), c(v, "Freq"))
+  w <- weights(survey::rake(survey::svydesign(~1, weights = ~1, data = d), list(~g2, ~g3), list(margin("g2"), margin("g3")), control = list(maxit = 5000, epsilon = 1e-11, verbose = FALSE))); w <- w / mean(w)
+  for (v in names(known)) for (i in seq_along(known[[v]])) { its <- d[[v]] == levels(d[[v]])[i]; put("rake", "weight_shares", paste(v, levels(d[[v]])[i], sep = "|"), n = sum(its), sample_percent = 100 * mean(its), population_percent = 100 * known[[v]][i], person_weight = mean(w[its])) }
+  put("rake", "weight_summary", "weights", n = nrow(d), lightest = min(w), heaviest = max(w), design_effect = mean(w^2) / mean(w)^2, effective_n = sum(w)^2 / sum(w^2)); d$w <- w; answered <- d$b[!is.na(d$b)]; for (l in unique(answered)) { d$its <- as.numeric(d$b == l); u <- subset(survey::svydesign(~1, weights = ~w, data = d), !is.na(its)); s <- survey::svyciprop(~its, u, method = "logit", df = length(answered) - 1); put("rake", "weighted_shares@b", l, n = sum(answered == l), sample_percent = 100 * mean(answered == l), weighted_percent = 100 * s[[1]], se_percent = 100 * survey::SE(survey::svymean(~its, u))[[1]], low_percent = 100 * attr(s, "ci")[[1]], high_percent = 100 * attr(s, "ci")[[2]]) }; m <- survey::svymean(~y, subset(survey::svydesign(~1, weights = ~w, data = d), !is.na(y))); put("rake", "weighted_means", "y", weighted_mean = coef(m)[[1]], se = survey::SE(m)[[1]])
+}
+rest_share <- function() { x <- D$b[!is.na(D$b)]; k <- sum(x == "yes"); n <- length(x); far <- 100 * suppressWarnings(prop.test(k, n, correct = FALSE))$conf.int; put("share", "known_share", "yes", n = k, answered = n, share_percent = 100 * k / n, low_percent = far[1], high_percent = far[2], known_percent = 40, p = binom.test(k, n, .4)$p.value) }
+rest_cells <- function() {
+  T <- table(cc("i1", "i2")); w <- suppressWarnings(chisq.test(T, correct = FALSE)); z <- w$stdres; p <- z; p[] <- p.adjust(2 * pnorm(-abs(z)), "holm"); clear <- which(p < .05, arr.ind = TRUE); clear <- clear[order(-abs(z[clear])), , drop = FALSE]
+  for (i in seq_len(nrow(clear))) { at <- clear[i, , drop = FALSE]; put("map2", "crossmap_cells", paste(rownames(T)[at[1]], colnames(T)[at[2]], sep = "|"), n = T[at], expected_n = w$expected[at], residual = z[at], p_holm = p[at]) }
 }
 
 rest <- list(agr = rest_agreement, mixd = rest_mixed, nested = rest_nested, grow = rest_growth, gro2 = function() rest_growth("gro2", c("i1", "i2", "i3")), miss = rest_missing,
   t = rest_groups, chi = rest_crosstab, desc = rest_descriptives, two = rest_factorial, wait = rest_waiting, cnt = rest_counts, logit = rest_logit, ordr = rest_answers, chk = rest_checkup, efa = rest_factors, wgt = rest_weighted, kap = rest_raters, omega = rest_omega, cmap = rest_causes, mod = rest_moderation,
-  blocks = rest_steps, part = rest_partial, rep = rest_repeated, ticks = rest_ticks, amap = rest_map, imp = rest_importance, med = rest_paths)
+  blocks = rest_steps, part = rest_partial, rep = rest_repeated, ticks = rest_ticks, amap = rest_map, imp = rest_importance, med = rest_paths,
+  jud3 = rest_judges, exp = rest_experts, twi = rest_twice, wai3 = rest_waiting_pairs, nes3 = rest_several, gro3 = rest_several_lines, rake = rest_rake, share = rest_share, map2 = rest_cells, cgap = rest_gaps)

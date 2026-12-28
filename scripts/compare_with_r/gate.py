@@ -38,7 +38,8 @@ SEARCHES = {
     "logit": "glm() stops searching earlier than the app",
     "cnt": "glm.nb() searches the spread and the slopes in turn",
     "nested": "lmer() searches the spread between places",
-    "gro[w2]": "lmer() searches the spreads of the lines",
+    "nes3": "lmer() searches the spread between places",
+    "gro[w23]": "lmer() searches the spreads of the lines",
     "ordr": "clm() searches the thresholds and slopes",
     "nom": "multinom() searches with a general method",
     "wait": "coxph() stops searching earlier than the app",
@@ -122,9 +123,7 @@ ANY = math.inf
 MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
     ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. It stays: no groups fit best in this file, and the app says so."),
-    ("cfa", "1"): (ANY, "28 people answer six questions. With only its measures the model has two low points: in the lowest (chi-square 12.4) the two axes go together by 1.49, and the app ends in the other (13.8), with a negative variance. It stays: neither is an answer, and the page says that a variance is negative, that the axes are not apart and that the people are few.", *MEASURES),
-    ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: in the lowest a variance is negative and two correlations are above 1 too, and the page says so.", *MEASURES),
-    ("cfaw", "16"): (.5, "55 people and a model with 25 unknowns. With only its measures it has several low points; the app and a single search of lavaan end in the same one, where chi-square is .07 above the lowest known. The correlations of the axes hang on that: A and B go together by .57 and not by .82. It stays: in both points two axes go together by more than 1, and the page says so.", *MEASURES),
+    ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: the lowest is no answer either, with a negative variance and three correlations above 1, and the page says that a variance is negative, that B and C are not apart and that the people are few.", *MEASURES),
 }
 
 

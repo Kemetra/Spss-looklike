@@ -60,10 +60,10 @@ icc_by_drawing <- function(case, table, X) {
     q <- k * q / (1 + (k - 1) * q); put(case, table, paste0(kind, "_average"), boot_low = q[1], boot_high = q[2]) }
 }
 
-raters <- function(case, X) {
-  for (v in names(X)) put(case, "judge_stats", v, n = nrow(X), mean = mean(X[[v]]), sd = sd(X[[v]]), min = min(X[[v]]), max = max(X[[v]]))
+raters <- function(case, X, tables = c("judge_stats", "icc", "judge_gap")) {
+  for (v in names(X)) put(case, tables[1], v, n = nrow(X), mean = mean(X[[v]]), sd = sd(X[[v]]), min = min(X[[v]]), max = max(X[[v]]))
   a <- suppressMessages(psych::ICC(X, lmer = FALSE))$results; kinds <- c(exact_single = 2, alike_single = 3, exact_average = 5, alike_average = 6)
-  for (i in names(kinds)) { l <- a[kinds[[i]], ]; put(case, "icc", i, icc = l$ICC, ci_low = l$`lower bound`, ci_high = l$`upper bound`, f = l$F, df1 = l$df1, df2 = l$df2, p = l$p) }
-  icc_by_drawing(case, "icc", as.matrix(X))
-  if (length(X) == 2) { two <- two_of(X)[[1]]; w <- t.test(two$a, two$b, paired = TRUE); s <- sd(two$a - two$b); put(case, "judge_gap", two$row, diff = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], sd = s, limit_low = w$estimate[[1]] + qnorm(.025) * s, limit_high = w$estimate[[1]] + qnorm(.975) * s) }
+  for (i in names(kinds)) { l <- a[kinds[[i]], ]; put(case, tables[2], i, icc = l$ICC, ci_low = l$`lower bound`, ci_high = l$`upper bound`, f = l$F, df1 = l$df1, df2 = l$df2, p = l$p) }
+  icc_by_drawing(case, tables[2], as.matrix(X))
+  if (length(X) == 2) { two <- two_of(X)[[1]]; w <- t.test(two$a, two$b, paired = TRUE); s <- sd(two$a - two$b); put(case, tables[3], two$row, diff = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], sd = s, limit_low = w$estimate[[1]] + qnorm(.025) * s, limit_high = w$estimate[[1]] + qnorm(.975) * s) }
 }

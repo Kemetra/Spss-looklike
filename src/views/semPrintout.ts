@@ -242,7 +242,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Search", "طريقة البحث عن الحل"], slowly ? "Quasi-Newton" : "Fisher scoring"],
       [["Starting values", "قيم البداية"], L(["From the correlations of the items", "من ارتباطات الفقرات"])],
       [["Most rounds allowed", "أقصى عدد للدورات"], value("most_rounds")],
-      [["Stop criterion", "شرط التوقف"], slowly ? "10⁻¹⁰" : "10⁻¹⁵"],
+      [["Stop criterion", "شرط التوقف"], slowly ? L(["10⁻¹⁵; the solution is accepted below 10⁻¹⁰", "10⁻¹⁵، ويُقبل الحل إذا كان أقل من 10⁻¹⁰"]) : "10⁻¹⁵"],
       [["Rounds needed", "عدد الدورات حتى التوقف"], value("rounds")],
     ]);
     const [samples, seed, dropped] = ["boot_samples", "boot_seed", "boot_dropped"].map((code) => result.notes.find((n) => n.code === code)?.detail.key);

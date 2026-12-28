@@ -346,6 +346,17 @@ class Columns(unittest.TestCase):
             for table in sorted(written - {t for a, t in large if a == analysis}):
                 self.assertTrue(any(t == table or table.endswith("_") and t.startswith(table) for t in shown), f"{analysis}: {table}")
 
+    def test_each_table_that_any_script_can_write_was_shown(self):
+        shown = {re.split("[/@]", name)[0] for held in self.listed.values() for how in held.values() for name in how}
+        bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
+        # How many people to ask is worked out before there is a file (planning_tests.rs holds it against published numbers).
+        code = {f.name: re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in bridge.glob("*.R") if f.name != "planning.R"}
+        # Everything that takes the name of a table first writes one.
+        writers = "|".join({"put"} | set(re.findall(r"((?:put|grid)\w*) <- function\(\.?table(?:_id)?\b", "\n".join(code.values()))))
+        written = {(name, script) for script, text in code.items() for name in re.findall(rf'\b(?:{writers})(?:\(|, c\(list\(|, list\()\s*(?:paste0\()?"(?:full/)?([a-z][a-z0-9_]*)(?=[":@])', text)}
+        self.assertGreater(len(written), 200)
+        self.assertEqual([], sorted((name, script) for name, script in written if not any(t == name or name.endswith("_") and t.startswith(name) for t in shown)))
+
     def test_the_matrix_names_the_same_reasons(self):
         page = gate.MATRIX.read_text(encoding="utf-8")
         self.assertEqual(gate.written(page, "reasons"), gate.reason_table())

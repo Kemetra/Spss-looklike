@@ -702,6 +702,20 @@ fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A question that was asked twice got a number behind its title when the file was opened: "... speed = fast (2)".
+fn title_as_written<'a>(data: &Dataset, name: &'a str) -> &'a str {
+    let numbered = (name.strip_suffix(')')).and_then(|n| n.rsplit_once(" ("));
+    match numbered {
+        Some((first, copy))
+            if copy.parse::<usize>().is_ok_and(|c| c > 1)
+                && data.summary.columns.iter().any(|c| c.name == first) =>
+        {
+            first
+        }
+        _ => name,
+    }
+}
+
 impl Design {
     fn read(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Self> {
         // First the words, because the levels get their places only when all of them are known.
@@ -709,7 +723,7 @@ impl Design {
         let mut said: Vec<Vec<Said>> = vec![];
         let mut parts: Vec<(String, Vec<String>)> = vec![];
         for v in &req.variables {
-            let title = &data.summary.columns[known_column(data, v)?].name;
+            let title = title_as_written(data, &data.summary.columns[known_column(data, v)?].name);
             let mut options: Vec<Said> = vec![];
             for option in title.split('|') {
                 let head = &option[..option.find('=').unwrap_or(option.len())];
