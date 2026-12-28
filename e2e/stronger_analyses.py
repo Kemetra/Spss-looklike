@@ -121,7 +121,8 @@ def main():
             page.get_by_role("tab", name="أسئلة الاختيار").click()
             assert made.locator(".pl-titles span").all_inner_texts() == titles
             button("كوّن أسئلة أخرى").click()
-            expect(made.locator(".pl-titles span").first).not_to_have_text(titles[0])
+            # One of the eight can come out as before (about 1 in 30 times for the first), the whole list practically never.
+            expect(made.locator(".pl-titles span")).not_to_have_text(titles)
 
             data = survey(folder, titles)
             page.locator(".nav-item", has_text="التحليل").click()
