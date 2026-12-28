@@ -54,18 +54,33 @@ pub(crate) fn turn(grid: &Grid, before: usize) -> Grid {
         .collect()
 }
 
-/// Where the cells without a result stand after `turn`.
-pub(crate) fn turned_places(cells: &Cells) -> Vec<NoResult> {
-    let rows = cells.grid.iter().filter(|(_, r)| filled(r) > 1);
-    let columns: BTreeMap<usize, usize> = rows.map(|(n, _)| *n).zip(0..).collect();
-    let turned = cells.no_result.iter().filter_map(|c| {
-        Some(NoResult {
-            row: cells.first_column + c.column + 1,
-            column: *columns.get(&c.row)?,
-            error: c.error.clone(),
-        })
+/// The column that each row of the file becomes in `turn`.
+pub(crate) fn turned_rows(grid: &Grid) -> BTreeMap<usize, usize> {
+    let rows = grid.iter().filter(|(_, r)| filled(r) > 1);
+    rows.map(|(n, _)| *n).zip(0..).collect()
+}
+
+/// Turns the cells round, and with them what is known of some. `columns`: what `turned_rows` found.
+pub(crate) fn turn_cells(cells: &mut Cells, columns: &BTreeMap<usize, usize>) {
+    let place = |row: usize, column: usize| {
+        let row = columns.get(&row)?;
+        Some((cells.first_column + column + 1, *row))
+    };
+    let no_result = cells.no_result.iter().filter_map(|c| {
+        let (row, column) = place(c.row, c.column)?;
+        let error = c.error.clone();
+        Some(NoResult { row, column, error })
     });
-    turned.collect()
+    let no_result = no_result.collect();
+    let odd = cells.odd.iter().filter_map(|(row, column, what, number)| {
+        let (row, column) = place(*row, *column)?;
+        Some((row, column, *what, *number))
+    });
+    cells.odd = odd.collect();
+    cells.no_result = no_result;
+    cells.grid = turn(&cells.grid, cells.first_column);
+    // The rows of the file are questions now, and an empty question shows by itself.
+    cells.hidden.clear();
 }
 
 /// The first name of a turned table stood over the questions. What stands under it now are people.

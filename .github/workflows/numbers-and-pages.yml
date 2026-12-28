@@ -74,7 +74,7 @@ jobs:
 
       - name: Install what single scripts need beside the app, such as pdftotext
         if: needs.choose.outputs.scripts
-        run: sudo apt-get install -y --no-install-recommends r-cran-psych r-cran-broom poppler-utils
+        run: sudo apt-get install -y --no-install-recommends r-cran-psych r-cran-broom r-cran-foreign poppler-utils
 
       - name: Go through the app
         env:

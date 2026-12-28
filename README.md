@@ -11,6 +11,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - [Roadmap & Implementation Ledger](docs/ROADMAP-AND-LEDGER.md)
 - [Acceptance Matrix & F–J Depth Matrix](docs/ACCEPTANCE-MATRIX.md)
 - [Verification matrix of the analyses](docs/VERIFICATION-MATRIX.md) — what each number was compared with, and what was not tried
+- [Files in and out](docs/FILES-IN-AND-OUT.md) — what is kept of a CSV, Excel or SPSS file, what is said, and what is not supported
 - [Windows User & Launch Guide](docs/USER-GUIDE-WINDOWS.md)
 - [Adapter Authoring Guide](docs/ADAPTER-AUTHORING-GUIDE.md)
 
@@ -101,6 +102,7 @@ python3 e2e/command_screens.py  # needs R; a screen for any R command
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/saved_files.py  # needs R; the same results in Word, Excel, PDF and the report page, with their drawings, in every look
 python3 e2e/spss_files.py  # needs R; the comparison with SPSS, and old SPSS output files in the list, Word and Excel
+python3 e2e/files_as_written.py  # needs R; codes with zeros, dates, merged cells and labels: what the page says, and the file for SPSS
 python3 e2e/thesis_whole.py  # needs R and python-docx; the text of an invented thesis beside its results, without a fault and with planted ones
 python3 e2e/own_chapter.py  # needs R and python-docx; the chapter that the app writes from the ready example, checked by the app itself
 python3 e2e/pack_rehearsal.py  # needs R; the evidence pack as a supervisor uses it: unpacked, checked and run without the app
@@ -122,6 +124,7 @@ python3 e2e/repeat.py files  # needs R; the output list on another data file
 python3 e2e/repeat.py every_kind  # needs R; every ready example again, with the same numbers
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 e2e/study_design.py  # needs R; a made-up study of pairs from the question to the chapter, in both languages
+python3 e2e/codebook.py  # needs R; what the columns mean, from the file to the table of definitions, Word and the evidence pack, in both languages
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```
 

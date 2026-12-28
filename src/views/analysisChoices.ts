@@ -1,7 +1,8 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import { LEVELS } from "../look";
-import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, CauseMapRecord, ChangeKind, Construct, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, RouteArrow, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { DEFAULT_SEED, readSeed } from "./chosenSettings";
+import { codebookOf } from "./codebook";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -704,6 +705,8 @@ export interface SavedSession {
   rows?: number;
   /** How many pairs, people or places the rows belong to, how many rows share theirs, and which columns say the same about a whole place. Only where the person named the column by which the rows go together. */
   together?: { units: number; shared: number; same: string[] };
+  /** The version of the codebook: what every column meant then. Missing in older work. */
+  codebook?: string;
 }
 
 /** Everything that made one result, so that it can be made again. It holds no rows of the file. */
@@ -729,10 +732,12 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
 
 /** `LATEST` in `order.rs`. */
 const ANSWER_ORDER = 2;
-/** A file that was just chosen: the app looks for the first and the last row of the table itself, for names that say what was asked, and for the order of the answers. */
-export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, propose: true };
-/** The person decides something about a new file. The numbers of its answers have no results behind them yet. */
-export const asNew = (reading: Reading | null): Reading => ({ header: null, decimalComma: false, ...reading, answerOrder: ANSWER_ORDER });
+/** A file that was just chosen: the app looks for the first and the last row of the table itself, for names that say what was asked, and for the order of the answers. It keeps codes and times as they are written. */
+export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, answerOrder: ANSWER_ORDER, asWritten: true, propose: true };
+/** The person decides something about a new file. Its codes and the numbers of its answers have no results behind them yet. */
+export const asNew = (reading: Reading | null): Reading => ({ header: null, decimalComma: false, ...reading, answerOrder: ANSWER_ORDER, asWritten: true });
+/** Of what is read in another way than it stands in the file: this is gone for good, or was gone before. */
+export const LOST: ChangeKind[] = ["shortened", "digits", "merged"];
 /** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. Its columns are called as they were, so that they are found again. */
 export const proposed = (reading?: Reading | null): Reading => ({
   header: reading?.header === 0 ? 0 : null,
@@ -741,6 +746,7 @@ export const proposed = (reading?: Reading | null): Reading => ({
   ...(reading?.turned && { turned: true }),
   ...(reading?.labelNames && { labelNames: true }),
   ...(reading?.answerOrder && { answerOrder: reading.answerOrder }),
+  ...(reading?.asWritten && { asWritten: true }),
   propose: true,
 });
 
@@ -778,6 +784,7 @@ export function sessionOf(data: DatasetSummary, source: DataSource, choices: Cho
     savedAt: new Date().toISOString(),
     rows: data.rows,
     ...(data.design?.unit && { together: { units: data.design.units, shared: data.design.shared, same: data.design.same ?? [] } }),
+    codebook: codebookOf(data, preparation, choices.noAnswer).version,
   };
 }
 
@@ -814,7 +821,11 @@ export function readPreparation(raw: unknown): Preparation {
     (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
     (raw.design === undefined || isDesign(raw.design)) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
-  return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
+  if (!usable) return NO_PREPARATION;
+  const { meanings, ...rest } = raw;
+  // What a column means changes no number, so one that cannot be read takes nothing else with it.
+  const read = Array.isArray(meanings) ? meanings.filter((m) => isObject(m) && [m.column, m.text, m.unit].every((x) => typeof x === "string")) : [];
+  return { ...NO_PREPARATION, ...rest, ...(read.length > 0 && { meanings: read }) } as Preparation;
 }
 
 export const isShakeRecord = (x: unknown): x is ShakeRecord =>
@@ -869,7 +880,8 @@ export function readSession(raw: unknown): SavedSession | null {
   const { said } = raw;
   const worded = said === undefined || (isObject(said) && Object.values(said).every((t) => typeof t === "string"));
   if (!known || !usable || !drawn || !worded || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
-  return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
+  const { codebook } = raw;
+  return { ...raw, codebook: typeof codebook === "string" ? codebook : undefined, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
 /** What made a result; null when it is not there or this version cannot repeat it. The result itself can still be shown. */
@@ -968,6 +980,7 @@ export function preparationBy(before: Preparation, newKey: (old: string) => stri
     codings: before.codings.map((c) => ({ ...c, columns: all(c.columns) })).filter((c) => c.columns.length > 0),
     themes: (before.themes ?? []).map((s) => ({ ...s, column: newKey(s.column) })).filter((s) => s.column),
     axes: before.axes.map((a) => ({ ...a, items: all(a.items), reversed: all(a.reversed) })).filter((a) => a.items.length > 1),
+    ...(before.meanings && { meanings: before.meanings.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column) }),
     // An answer about a column that is gone is asked again.
     ...(before.design && { design: before.design.unit === null ? before.design : newKey(before.design.unit) ? { ...before.design, unit: newKey(before.design.unit) } : undefined }),
     joined: before.joined && newKey(before.joined.unit) && newKey(before.joined.role) ? { ...before.joined, unit: newKey(before.joined.unit), role: newKey(before.joined.role) } : null,

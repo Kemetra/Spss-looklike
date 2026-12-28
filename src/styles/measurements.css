@@ -4,6 +4,7 @@
 .ms-times { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .ms-times > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .ms-times .input { width: 9rem; }
+.ms-times .da-preview { flex-basis: 100%; margin: 0; }
 .ms-file { min-width: 0; overflow-wrap: anywhere; }
 .ms-who > .select { min-width: 14rem; max-width: 100%; }
 .ms-who > .da-field { max-width: 20rem; }

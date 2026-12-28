@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { closeApp, hands, installed, need, python, say, shots, sleep, startApp } = require("./app.cjs");
+const { closeApp, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
 
 const [older, newer] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -184,10 +184,11 @@ function personAt(page) {
   say(`calculated again: the same ${was.size} numbers`);
   await browser.close();
   await closeApp();
-})().catch((e) => {
+})().catch(async (e) => {
   console.error(e);
   try {
     hands("-Do", "shot", "-Name", "failed");
   } catch {}
+  console.error(`The app says: ${await lastWords().catch((other) => other.message)}`);
   process.exit(1);
 });

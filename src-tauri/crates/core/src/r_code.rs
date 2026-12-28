@@ -10,7 +10,7 @@ use crate::data_analysis::{
     axis, is_left_out, is_reversed, is_total, run_analysis, script_args, AnalysisKind,
     DataAnalysisRequest, DataAnalysisResult, PARTS, SCRIPT,
 };
-use crate::dataset::{ColumnKind, Dataset};
+use crate::dataset::{ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::mend::{codes_of, Mend};
 use crate::output_file::replace;
@@ -112,6 +112,8 @@ pub struct Packed {
     pub data_sha256: String,
     /// Columns of free writing, such as names, whose words stand in the script itself.
     pub written: Vec<String>,
+    /// All columns, with one person in each row, as this result had them.
+    pub columns: Vec<ColumnSummary>,
 }
 
 /// Tables where a row tells what one row of the file holds. Their numbers stay out of a pack without
@@ -179,6 +181,7 @@ pub fn scripts(
             data: answers.then(|| writer.csv.clone()),
             data_sha256: sha256_bytes(writer.csv.as_bytes()),
             written: writer.written_in(&code),
+            columns: writer.people.summary.columns.clone(),
         });
         Ok::<_, CoreError>(RCode {
             pack,

@@ -5,12 +5,12 @@ import { explainError } from "../i18n/dataAnalysis";
 import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
-import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
+import { Codes, Mended, SameWords, StrayWords } from "../components/MendAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
 import { Reaches } from "../components/Reaches";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
-import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
+import { canBeNumbers, canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
 import { emptyMeansNo } from "./tickQuestions";
@@ -141,7 +141,7 @@ const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; 
 export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; goTo?: { column: string } | null; onCount: (column: string) => void }> = ({ session, goTo = null, onCount }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].check;
-  const { data, preparation, prepare, busy } = session;
+  const { data, preparation, prepareWith, busy } = session;
   const token = data?.token;
   const joined = Boolean(data?.joined);
   const [found, setFound] = useState<DataCheck | null>(null);
@@ -178,30 +178,24 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
   const ltr = (v: number) => `\u2066${v}\u2069`;
 
-  const decide = async (missing: typeof preparation.missing) => {
+  const save = async (part: (now: Preparation) => Partial<Preparation>) => {
     setError(null);
-    setError(await prepare({ ...preparation, missing, words: questionnaireText[locale].words }));
+    setError(await prepareWith((now) => ({ ...part(now), words: questionnaireText[locale].words })));
   };
 
   const mends = preparation.mends ?? [];
-  const mendAs = async (next: Preparation) => {
-    setError(null);
-    setError(await prepare({ ...next, words: questionnaireText[locale].words }));
-  };
-  const onMend = (m: Mend) => mendAs(withMend(preparation, m));
+  const onMend = (m: Mend) => save((now) => withMend(now, m));
   const strays = fileColumns(data)
     .map((column) => ({ column, words: strayWords(column, preparation) }))
     .filter((s) => s.words.length > 0);
 
+  /** Once its words have numbers or were read, the column is no question any more. */
+  const codes = fileColumns(data).filter((c) => c.codes && canBeNumbers(c, preparation));
   const inGroups = groupable(data, preparation);
 
   const x = questionnaireText[locale].exclude;
   const excluded = preparation.excluded ?? [];
-  const exclude = async (next: Exclusion[]) => {
-    setError(null);
-    setError(await prepare({ ...preparation, excluded: next, words: questionnaireText[locale].words }));
-  };
-  const leaveOut = (e: Exclusion) => exclude([...excluded, e]);
+  const leaveOut = (e: Exclusion) => save((now) => ({ excluded: [...(now.excluded ?? []), e] }));
   const without = (e: Exclusion): Preparation => ({ ...preparation, excluded: [...excluded, e] });
   /** Offered only when the list holds everyone. */
   const leaveOutButton = (label: string, rows: number[], listed: number, total: number, isSaid = false) =>
@@ -279,7 +273,9 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
         </div>
       )}
 
-      <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => mendAs(withoutMend(preparation, m))} />
+      <Codes columns={codes} busy={busy !== null} onMend={onMend} />
+
+      <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => save((now) => withoutMend(now, m))} />
 
       {found.several.length > 0 && (
         <div>
@@ -313,7 +309,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                   className="btn btn-sm"
                   disabled={busy !== null}
                   aria-label={`${t.asMissing}: ${nameOf(o.column)} ${o.value}`}
-                  onClick={() => decide([...preparation.missing, { column: o.column, value: o.value }])}
+                  onClick={() => save((now) => ({ missing: [...now.missing, { column: o.column, value: o.value }] }))}
                 >
                   {t.asMissing}
                 </button>
@@ -337,7 +333,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                   className="btn btn-sm"
                   disabled={busy !== null}
                   aria-label={`${t.undo}: ${nameOf(m.column)} ${m.value}`}
-                  onClick={() => decide(preparation.missing.filter((x) => x !== m))}
+                  onClick={() => save((now) => ({ missing: now.missing.filter((x) => x !== m) }))}
                 >
                   {t.undo}
                 </button>
@@ -472,7 +468,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                 return (
                   <li key={JSON.stringify(e)}>
                     <Mixed>{about}</Mixed>
-                    <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${x.undo}: ${about}`} onClick={() => exclude(excluded.filter((o) => o !== e))}>
+                    <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${x.undo}: ${about}`} onClick={() => save((now) => ({ excluded: (now.excluded ?? []).filter((o) => o !== e) }))}>
                       {x.undo}
                     </button>
                   </li>
