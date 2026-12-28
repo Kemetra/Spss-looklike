@@ -3,6 +3,7 @@ import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { useI18n } from "../i18n";
 import { planningText } from "../i18n/planning";
+import { AnswerSheetPanel } from "./AnswerSheetPanel";
 import { ChoiceQuestionsPanel } from "./ChoiceQuestionsPanel";
 import { RehearsalPanel } from "./RehearsalPanel";
 import { ResponsesPanel } from "./ResponsesPanel";
@@ -22,7 +23,7 @@ export const PlanView: React.FC<{ planning: Planning; onAnalyse: (path: string) 
       <PageHeader title={t.title} subtitle={t.subtitle} />
       <PageTabs<PlanTab>
         label={t.tabsLabel}
-        tabs={(["scales", "sample", "rehearsal", "choices", "responses"] as const).map((id) => ({ id, label: t.tabs[id] }))}
+        tabs={(["scales", "sample", "rehearsal", "choices", "sheet", "responses"] as const).map((id) => ({ id, label: t.tabs[id] }))}
         current={planning.tab}
         onSelect={planning.setTab}
       >
@@ -30,6 +31,7 @@ export const PlanView: React.FC<{ planning: Planning; onAnalyse: (path: string) 
         {planning.tab === "sample" && <SampleSizePanel planning={planning} />}
         {planning.tab === "rehearsal" && <RehearsalPanel planning={planning} />}
         {planning.tab === "choices" && <ChoiceQuestionsPanel planning={planning} />}
+        {planning.tab === "sheet" && <AnswerSheetPanel planning={planning} onAnalyse={onAnalyse} />}
         {planning.tab === "responses" && <ResponsesPanel planning={planning} onAnalyse={onAnalyse} />}
       </PageTabs>
     </div>

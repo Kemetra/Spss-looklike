@@ -25,6 +25,8 @@ pub enum Saved {
     Scales,
     Rehearsal,
     ChoiceQuestions,
+    /// What the empty sheet for the answers holds.
+    AnswerSheet,
     /// Where the files of responses are, and what was added to them when. No answers.
     Responses,
 }
@@ -35,6 +37,7 @@ impl Saved {
             Self::Scales => "scale_library",
             Self::Rehearsal => "study_rehearsal",
             Self::ChoiceQuestions => "choice_questions",
+            Self::AnswerSheet => "answer_sheet",
             Self::Responses => "followed_responses",
         }
     }

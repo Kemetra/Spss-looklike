@@ -159,28 +159,47 @@ pub struct Progress {
     pub groups: Vec<Counted>,
 }
 
-struct Table {
+pub(crate) struct Table {
     file_name: String,
     sha256: String,
-    sheet: Option<String>,
-    sheets: Vec<String>,
-    names: Vec<String>,
+    pub(crate) sheet: Option<String>,
+    pub(crate) sheets: Vec<String>,
+    pub(crate) names: Vec<String>,
     /// Every row is as long as `names`.
-    rows: Vec<Vec<String>>,
-    numbers: Vec<usize>,
+    pub(crate) rows: Vec<Vec<String>>,
+    pub(crate) numbers: Vec<usize>,
 }
 
 /// One spacing for texts that come from different kinds of files.
-fn tidy(text: &str) -> String {
+pub(crate) fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
+pub(crate) fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
+    Ok(look_at_table(path, sheet, false)?.0)
+}
+
+/// What a cell cannot say by itself when a table is read.
+pub(crate) struct Silent {
+    /// Rows and columns of formulas that no program calculated, or that failed.
+    pub(crate) no_result: Vec<(usize, String)>,
+    /// Rows where merged cells begin. Only the first cell of them has the value.
+    pub(crate) merged: Vec<usize>,
+}
+
+/// `looking`: also for formulas without a result, which takes as long as reading the values.
+pub(crate) fn look_at_table(
+    path: &Path,
+    sheet: Option<&str>,
+    looking: bool,
+) -> CoreResult<(Table, Silent)> {
     let bytes = read_limited(path)?;
     let Cells {
         mut grid,
         sheet,
         sheets,
+        no_result,
+        merged,
         ..
     } = read_cells(
         &extension(path),
@@ -188,7 +207,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         sheet,
         None,
         false,
-        false,
+        looking,
         Times::WithTime,
     )?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.
@@ -229,6 +248,20 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         names.push(name);
         places.push(i);
     }
+    let first = grid[0].0;
+    let silent = Silent {
+        no_result: (no_result.iter())
+            .filter(|c| c.row >= first)
+            .filter_map(|c| {
+                let at = places.iter().position(|p| *p == c.column)?;
+                Some((c.row, names[at].clone()))
+            })
+            .collect(),
+        merged: (merged.iter())
+            .filter(|[_, _, last, _]| *last as usize + 1 >= first)
+            .map(|[top, ..]| *top as usize + 1)
+            .collect(),
+    };
     let (numbers, rows) = grid
         .into_iter()
         .map(|(number, row)| {
@@ -236,7 +269,7 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
             (number, cells.map(Option::unwrap_or_default).collect())
         })
         .unzip();
-    Ok(Table {
+    let table = Table {
         file_name: file_name(path),
         sha256: sha256_bytes(&bytes),
         sheet,
@@ -244,7 +277,8 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         names,
         rows,
         numbers,
-    })
+    };
+    Ok((table, silent))
 }
 
 /// The file of all responses. Writing would lose other sheets, so there must be none.
