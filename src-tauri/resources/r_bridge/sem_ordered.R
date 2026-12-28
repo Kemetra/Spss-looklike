@@ -250,6 +250,8 @@ ordered_test <- function(chi, df, UG) {
 # Maydeu-Olivares (2017): SRMR without the part that chance alone puts into it, with its 90% interval. Correlations behind
 # few answers move a lot from one sample to the next, so SRMR itself stands above 0.08 for most right models of two answers
 # and 200 people. `left`: what the model leaves of each correlation, `doubt`: the covariances of these.
+# The interval rests on an approximation in which `bend` stays near 1. With one or two degrees of freedom `bend` can come near
+# zero, and the interval would end at 17 or have no width at all. So below a half there is none.
 ordered_usrmr <- function(left, doubt, p) {
   size <- sum(left^2)
   if (size == 0) return(c(0, 0, 0))
@@ -258,7 +260,8 @@ ordered_usrmr <- function(left, doubt, p) {
   bend <- 1 - moves / (4 * size^2)
   # Chance alone leaves as much as this, or more: nothing is left for the model.
   value <- if (size > sum(diag(doubt))) sqrt((size - sum(diag(doubt))) / pairs) / bend else 0
-  half <- qnorm(0.95) * sqrt(moves / (2 * pairs * size)) / abs(bend)
+  if (bend < 0.5) return(c(value, NA_real_, NA_real_))
+  half <- qnorm(0.95) * sqrt(moves / (2 * pairs * size)) / bend
   c(value, max(value - half, 0), value + half)
 }
 

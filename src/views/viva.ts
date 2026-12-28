@@ -500,7 +500,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
     ({ result }) => {
       const [test, fit] = [find(result, "sem_test"), find(result, "sem_fit")];
-      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value"))), ...(isOrdered(result) ? [is("SRMR (unbiased)", "cfi", cell(fit, "usrmr", "value"))] : []))];
+      return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value")))), isOrdered(result) ? named(L("Unbiased SRMR", "SRMR غير المتحيز"), num("cfi", cell(fit, "usrmr", "value"))) : null];
     },
     [
       ...(modelled.every(isOrdered) ? [] : [L("The usual guides, and that they are guides and not laws.", "الحدود المعتادة، مع أنها إرشادات وليست قوانين.")]),

@@ -17,7 +17,8 @@
 # chance alone lifts SRMR above that when answers are few. Written down before the first run: a rule for "does not fit" may
 # say so of at most 8% of right models in every line with 200 people or more. Of the rules that meet it, the page takes the
 # one that finds the badly wrong model most often. The rules: SRMR itself, SRMR and p < .05, SRMR without the part of chance,
-# that and p < .05. The last column, "_sure", was added to the second run: how often the whole interval stays below .08.
+# that and p < .05. Added later: "_sure", how often the whole interval stays below .08, and "bad_held", how often the
+# interval holds the .0901 that the badly wrong model has in a population.
 #
 # Run: Rscript trials.R fit|groups|errors|srmr FILES [PART OF]     PART OF: 2 4 takes the second quarter of the rows
 source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])), "ordered.R"))
@@ -172,7 +173,7 @@ srmr_row <- function(k, form, n) {
   look <- function(X, m) quiet({
     s <- moments_of(X)
     f <- ordered_fit_of(ordered_fit(s, m), s)
-    c(srmr = f$srmr, fair = f$usrmr[[1L]], high = f$usrmr[[3L]], p = f$test$p)
+    c(srmr = f$srmr, fair = f$usrmr[[1L]], low = f$usrmr[[2L]], high = f$usrmr[[3L]], p = f$test$p)
   })
   each <- lapply(seq_len(files), function(i) {
     X <- people(n, k, form, 3L, 4L, LOADS)
@@ -184,10 +185,12 @@ srmr_row <- function(k, form, n) {
     get <- function(what) unlist(lapply(each, function(e) if (!is.null(e[[who]])) e[[who]][[what]]))
     srmr <- get("srmr")
     fair <- get("fair")
+    high <- get("high")
     sure <- get("p") < 0.05
     row[paste0(who, c("_mean", "_mean_unbiased", "_srmr", "_srmr_p", "_unbiased", "_unbiased_p", "_sure"))] <- list(mean(srmr), mean(fair), percent(srmr > 0.08), percent(srmr > 0.08 & sure), percent(fair > 0.08), percent(fair > 0.08 & sure),
-      percent(fair <= 0.08 & get("high") <= 0.08))
+      percent(fair <= 0.08 & !is.na(high) & high <= 0.08))
   }
+  row$bad_held <- percent(unlist(lapply(each, function(e) if (!is.null(e$bad)) e$bad[["low"]] <= 0.0901 & e$bad[["high"]] >= 0.0901)))
   row$none <- percent(vapply(each, function(e) is.null(e$right), TRUE))
   row
 }

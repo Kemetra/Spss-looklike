@@ -149,8 +149,8 @@ export const orderedMethod = (result: DataAnalysisResult, ltr: Ltr): Pair[] => [
   ...(result.tables.some((t) => t.id === "sem_fit")
     ? ([
         [
-          `Guide for a good fit: SRMR (unbiased) at most ${ORDERED_SRMR.toFixed(2)}. ${NO_LIMITS[0]}`,
-          `حد المطابقة الجيدة: ${ltr("SRMR")} غير المتحيز لا يزيد عن ${ltr(ORDERED_SRMR.toFixed(2))}. ${NO_LIMITS[1]}`,
+          `Guide for a good fit: SRMR (unbiased) at most ${ORDERED_SRMR.toFixed(2)}. Above it, the model is called unfit only when the exact test finds a difference as well (p < .05); otherwise the question stays open. ${NO_LIMITS[0]}`,
+          `حد المطابقة الجيدة: ${ltr("SRMR")} غير المتحيز لا يزيد عن ${ltr(ORDERED_SRMR.toFixed(2))}. وإذا زاد عنه، فلا يُقال إن النموذج لا يطابق البيانات إلا إذا وجد الاختبار الدقيق فرقًا أيضًا (${ltr("p < .05")})، وإلا يبقى السؤال مفتوحًا. ${NO_LIMITS[1]}`,
         ],
       ] satisfies Pair[])
     : []),

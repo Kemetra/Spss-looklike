@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { explainError } from "../i18n/dataAnalysis";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { limitsOf } from "./chapterCautions";
 import { effectForests } from "./effectForest";
 import { findingsOf, testName } from "./findings";
 import { modelView } from "./modelView";
 import type { OutputItem } from "./outputs";
+import { keyNumbers } from "./presentation";
 import { asHandedIn } from "./publication";
 import { SOURCES, partsOf, sourcesOf } from "./references";
 import sample from "./testData/sampleResults.json";
@@ -81,17 +83,17 @@ describe("ordered answers in a model of axes", () => {
   });
 
   it("calls a model of ordered answers wrong only when it is more than chance", () => {
-    const with_ = ({ usrmr = 0.03, high = 0.06, srmr = 0.05, p = 0.4 }) => {
+    const with_ = ({ usrmr = 0.03, high = 0.06 as number | null, srmr = 0.05, p = 0.4 }) => {
       const copy = structuredClone(results.cfa_ordered);
       const fit = copy.tables.find((t) => t.id === "sem_fit")!;
       const row = (key: string) => fit.rows.find((r) => r.label.key === key)!;
-      row("usrmr").cells = [usrmr, 0, high];
+      row("usrmr").cells = [usrmr, high === null ? null : 0, high];
       row("srmr").cells[0] = srmr;
       const test = copy.tables.find((t) => t.id === "sem_test")!;
       test.rows[0].cells[test.columns.findIndex((c) => c.key === "p")] = p;
       const [en, ar] = (["en", "ar"] as const).map((l) => buildReport(copy, l));
       const shown = en.tables.find((t) => t.of?.id === "sem_fit")!;
-      return { en: en.paragraphs.join("\n"), ar: ar.paragraphs.join("\n"), cautions: en.cautions?.join("\n") ?? "", marks: shown.marks?.map((r) => r[0] ?? null) ?? [] };
+      return { limits: [limitsOf(copy, "en"), limitsOf(copy, "ar")].map((l) => l.join("\n")), en: en.paragraphs.join("\n"), ar: ar.paragraphs.join("\n"), cautions: en.cautions?.join("\n") ?? "", marks: shown.marks?.map((r) => r[0] ?? null) ?? [] };
     };
     // Two answers and 200 people: SRMR stands above its limit for nearly every right model.
     const lifted = with_({ srmr: 0.13 });
@@ -99,24 +101,41 @@ describe("ordered answers in a model of axes", () => {
     expect(lifted.ar).toContain("ترفعها الصدفة وحدها");
     expect(lifted.marks.slice(0, 5)).toEqual([null, null, null, null, null]);
     expect(lifted.marks[5]).not.toBeNull();
-    expect(with_({}).en).not.toMatch(/chance alone|not ruled out/);
+    expect(with_({}).en).not.toMatch(/chance alone|not ruled out|very large sample/);
+    // A model of one axis with four items has no interval that means anything.
+    expect(with_({ high: null }).en).toContain("It has no dependable interval here");
+    expect(with_({ high: null }).ar).toContain("ولا توجد له هنا فترة ثقة يُعتمد عليها");
+    // Only the exact test finds a single wrong item, so nothing talks it down.
+    const small = with_({ p: 0.01 });
+    expect(small.en).toMatch(/^The model fits the data.*\n[\s\S]*So something in the model does not match them, even though SRMR calls the difference small\./);
+    expect(small.ar).toContain("فهناك جزء من النموذج لا يطابقها، مع أن الفرق صغير");
     expect(with_({ high: 0.09 }).en).toContain("Its 90% interval goes up to 0.090, so a poorer fit is not ruled out.");
 
     const open = with_({ usrmr: 0.1, high: 0.14, srmr: 0.15 });
     expect(open.en).toMatch(/^Whether the model fits stays open\. The unbiased SRMR is 0\.100/);
     expect(open.ar).toContain("لا يمكن الحكم على مطابقة النموذج من هذه البيانات");
     expect(open.marks.filter(Boolean)).toEqual([]);
-    // The sentence goes wherever the answer goes.
+    // The sentence goes wherever the answer goes, into the chapter too.
     expect(open.cautions).toContain("Whether the model fits stays open");
-    expect(lifted.cautions).not.toMatch(/model fits/);
+    expect(open.limits[0]).toContain("Whether the model fits stays open");
+    expect(open.limits[1]).toContain("لا يمكن الحكم على مطابقة النموذج");
+    expect(lifted.cautions + lifted.limits.join("\n")).not.toMatch(/model fits|مطابقة النموذج/);
+    expect(with_({ usrmr: 0.0803, high: 0.1 }).en).toContain("The unbiased SRMR is 0.0803, above the usual guide of at most 0.08");
 
     const wrong = with_({ usrmr: 0.1, high: 0.14, srmr: 0.15, p: 0.001 });
     expect(wrong.en).toMatch(/^The model does not fit well enough\. The unbiased SRMR is 0\.100/);
     expect(wrong.cautions).toContain("The model does not fit well enough");
     expect(wrong.ar).toContain("النموذج لا يطابق البيانات بقدر كافٍ");
     expect(wrong.marks[5]).not.toEqual(lifted.marks[5]);
+    expect(wrong.en).toMatch(/So something in the model does not match them\. In a very large sample/);
     for (const text of [lifted.en, open.en, wrong.en]) expect(text).toContain("without a verdict");
     for (const text of [lifted.en, open.en]) expect(text).not.toMatch(/does not fit|until the model fits/);
+  });
+
+  it("shows the unbiased SRMR over the result, and leaves room for what the model explains", () => {
+    const over = (name: string) => keyNumbers(results[name], buildReport(results[name], "en")).map((k) => `${k.name}: ${k.term}`);
+    expect(over("sem_ordered").slice(0, 5)).toEqual(["Comparative fit: CFI", "Tucker-Lewis index: TLI", "Misfit per degree of freedom: RMSEA", "Average misfit, unbiased: SRMR", "Explained of Satisfaction: R²"]);
+    expect(over("cfa")).toContain("Average misfit: SRMR");
   });
 
   it("says which item to write first in lavaan when another one gives the axis its unit", () => {

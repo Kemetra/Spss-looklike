@@ -226,6 +226,29 @@ fn the_numbers_are_those_of_lavaan() {
     }
 }
 
+/// One axis of four items has two degrees of freedom. The interval of the unbiased SRMR rests on an approximation that breaks
+/// down there: for some files it would end far above 1, and for others it would have hardly any width.
+#[test]
+fn a_very_small_model_gets_no_interval_that_means_nothing() {
+    if !has_r() {
+        return;
+    }
+    let mut left_out = 0;
+    for people in [150, 200, 250, 300, 350, 400] {
+        let data = file(&answers(people, &EVEN));
+        let small = ordered(&data, &model(&[&[1, 2, 3, 4]], &[], &[])).unwrap();
+        let fit = small.tables.iter().find(|t| t.id == "sem_fit").unwrap();
+        let row = fit.rows.iter().find(|r| r.label.key == "usrmr").unwrap();
+        assert!(row.cells[0].unwrap() < 0.2);
+        assert_eq!(row.cells[1].is_some(), row.cells[2].is_some());
+        match row.cells[2] {
+            Some(high) => assert!((0.01..0.3).contains(&high), "{people}: {high}"),
+            None => left_out += 1,
+        }
+    }
+    assert!(left_out > 0);
+}
+
 #[test]
 fn only_the_order_of_the_answers_counts() {
     if !has_r() {

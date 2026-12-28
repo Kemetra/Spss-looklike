@@ -159,13 +159,20 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     const limit = ltr(ORDERED_SRMR.toFixed(2));
     const found = orderedFit(result);
     if (found) {
-      const [size, high, plain] = [found.size, found.high, found.plain].map((v) => ltr(format("srmr", v)));
-      const isWide = found.high !== null && found.high > ORDERED_SRMR;
+      // “0.080, above 0.08” would look wrong.
+      const shown = (v: number | null) => ltr(v !== null && v > ORDERED_SRMR && Number(v.toFixed(3)) <= ORDERED_SRMR ? v.toFixed(4) : format("srmr", v));
+      const [size, high, plain] = [found.size, found.high, found.plain].map(shown);
+      const unsure =
+        found.high === null
+          ? [" It has no dependable interval here, because the model has few degrees of freedom or few people stand behind it. So a poorer fit is not ruled out.", " ولا توجد له هنا فترة ثقة يُعتمد عليها، لأن درجات الحرية أو عدد الأشخاص قليل. لذلك لا يمكن استبعاد مطابقة أضعف."]
+          : found.high > ORDERED_SRMR
+            ? [` Its 90% interval goes up to ${high}, so a poorer fit is not ruled out.`, ` وتصل فترة ثقته 90% إلى ${high}، فلا يمكن استبعاد مطابقة أضعف.`]
+            : ["", ""];
       const isLifted = found.plain !== null && found.plain > ORDERED_SRMR;
       const text = {
         fits: [
-          `The model fits the data by the usual guide for SRMR, at most ${limit}: the unbiased SRMR is ${size}.${isWide ? ` Its 90% interval goes up to ${high}, so a poorer fit is not ruled out.` : ""}`,
-          `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: قيمة ${ltr("SRMR")} غير المتحيز ${size}.${isWide ? ` وتصل فترة ثقته 90% إلى ${high}، فلا يمكن استبعاد مطابقة أضعف.` : ""}`,
+          `The model fits the data by the usual guide for SRMR, at most ${limit}: the unbiased SRMR is ${size}.${unsure[0]}`,
+          `النموذج يطابق البيانات حسب الحد المعتاد لمؤشر ${ltr("SRMR")}، وهو ${limit} على الأكثر: قيمة ${ltr("SRMR")} غير المتحيز ${size}.${unsure[1]}`,
         ],
         open: [
           `Whether the model fits stays open. The unbiased SRMR is ${size}, above the usual guide of at most ${limit}, but the exact test finds no clear difference between the model and the data. A larger sample would say more.`,
@@ -211,6 +218,13 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     say(
       `The exact test ${pScaled < 0.05 ? "finds a" : "found no clear"} difference between the model and the data (${both}, ${pText(pScaled)}). This is the scaled test, because the answers are far from a normal distribution; the usual one gives ${text}, ${pText(p)}.${pScaled < 0.05 ? " With a large sample even small differences are found, so read it with the measures above." : ""}`,
       `الاختبار الدقيق ${pScaled < 0.05 ? "وجد فرقًا" : "لم يجد فرقًا واضحًا"} بين النموذج والبيانات (${both}، ${pText(pScaled)}). هذا هو الاختبار المصحح (scaled)، لأن الإجابات بعيدة عن التوزيع الطبيعي، والاختبار المعتاد يعطي ${text}، ${pText(p)}.${pScaled < 0.05 ? " ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة." : ""}`,
+    );
+  } else if (p < 0.05 && isOrdered(result)) {
+    // The limit of SRMR lets a model with one wrong item pass, and only this test can find it.
+    const isSmall = orderedFit(result)?.verdict === "fits";
+    say(
+      `The exact test finds a difference between the model and the data (${text}, ${pText(p)}). So something in the model does not match them${isSmall ? ", even though SRMR calls the difference small" : ""}. In a very large sample this test finds trifles as well.`,
+      `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}). فهناك جزء من النموذج لا يطابقها${isSmall ? "، مع أن الفرق صغير حسب " + ltr("SRMR") : ""}. ومع العينات الكبيرة جدًا يجد هذا الاختبار حتى الفروق البسيطة.`,
     );
   } else if (p < 0.05) {
     say(
