@@ -70,6 +70,15 @@ describe("a result beside the plan", () => {
     expect(says(ran(model(["first"]), AFTER), moderated)).toEqual(["changed", "model"]);
   });
 
+  it("is as planned when a model has the questions of the plan, whatever happened to an axis that it calls something else", async () => {
+    const trust = (items: string[]) => ({ ...work().preparation!, axes: [{ key: "S1", name: "Trust", items, reversed: [], min: 1, max: 5, minAnswered: 1 }] });
+    const model = (items: string[]) => request("sem", { structure: { constructs: [{ name: "Belief", items }], paths: [] } as never });
+    const plan = await locked([model(["V1", "V3", "V4"])], { preparation: trust(["V1", "V3", "V4"]) });
+    const after = work({ preparation: trust(["V1", "V3"]) });
+    expect(says(ran(model(["V1", "V3", "V4"]), AFTER, after), plan)).toEqual(["planned"]);
+    expect(says(ran(model(["V1", "V3"]), AFTER, after), plan)?.[0]).toBe("changed");
+  });
+
   it("names every setting that was changed after the plan", async () => {
     const plan = await locked([{ ...LINE, details: { samples: 10000 } }]);
     expect(says(ran({ ...LINE, robust: true, details: { level: 99 } }, AFTER), plan)).toEqual(["changed", "robust: false -> true", "details.samples: 10000 -> undefined", "details.level: undefined -> 99"]);

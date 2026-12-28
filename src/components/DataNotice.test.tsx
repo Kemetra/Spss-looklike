@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "../views/analysisChoices";
@@ -134,6 +134,53 @@ it("says at the result itself which decisions are others now", () => {
   rerender(within(<OldNumbers item={old} data={null} />, { sha256: "b", contents: null, rows: 3 }, () => work("a", now)));
   expect(container.textContent).not.toContain("you decided");
   expect(buttons()).toEqual(["Calculate again"]);
+});
+
+describe("a model with questions of a changed axis", () => {
+  const axis = (items: string[]) => ({ ...NO_PREPARATION, axes: [{ key: "S1", name: "Trust", items, reversed: [], min: 1, max: 5, minAnswered: 1 }] }) as Preparation;
+  const [before, now] = [axis(["V1", "V2", "V3"]), () => work("a", axis(["V1", "V2"]))];
+  const model = (id: string, items: string[]) => {
+    const { made, ...rest } = item(id, "a", before);
+    return { ...rest, made: { ...made!, request: { ...made!.request, analysis: "sem", variables: [], structure: { constructs: [{ name: "Belief", items }], paths: [] } } } } as unknown as AnalysisItem;
+  };
+  const [renamed, own, control] = [model("1", ["V1", "V2", "V3"]), model("2", ["V2", "V3"]), item("3", "a", before)];
+
+  it("is called old under both names, or says that nobody can know", () => {
+    const { container, rerender } = render(within(<OldNumbers item={renamed} data={null} />, null, now));
+    expect(container.textContent).toContain("in another way about: the axes “Trust” (“Belief” in the model).");
+    expect(buttons()).toEqual(["Calculate again"]);
+    rerender(within(<OldNumbers item={own} data={null} />, null, now));
+    expect(container.textContent).toContain("The axis “Trust” was changed or taken away since. “Belief” in this model has questions of it");
+    expect(container.textContent).not.toContain("from before that");
+    fireEvent.click(screen.getByText("Keep its questions and calculate again"));
+    expect(again).toHaveBeenLastCalledWith([own], true);
+    rerender(within(<OldNumbers item={control} data={null} />, null, now));
+    expect(container.textContent).toBe("");
+  });
+
+  it("has a mark of its own in the list, and is not among the old ones", () => {
+    render(within([renamed, own, control].map((i) => <OldMark key={i.id} item={i} />), null, now));
+    expect(screen.getAllByRole("img").map((m) => m.getAttribute("aria-label"))).toEqual(["Its numbers are old. Calculate it again.", "The app does not know whether a changed axis belongs in this result."]);
+    const { result } = renderHook(() => useStale([renamed, own, control]), { wrapper: ({ children }) => within(children, null, now) });
+    expect([...result.current]).toEqual(["1"]);
+  });
+
+  it("is told on the page of the data, before and after the change", () => {
+    const unsure = [{ step: own, axes: [{ name: "Trust", as: "Belief" }] }] as unknown as NonNullable<DataToday["unsure"]>;
+    const { container } = render(
+      <I18nProvider>
+        <DataTodayContext.Provider value={{ files: () => null, old: [], preparedNow: () => null, again, unsure, results: 3, wouldTouch: () => [], wouldBeUnsure: () => unsure }}>
+          <DataNotice analysis={open("a")} onCheck onCombine={vi.fn()} onOpenNew={onOpenNew} />
+          <p>
+            <Reaches next={NO_PREPARATION} />
+          </p>
+        </DataTodayContext.Provider>
+      </I18nProvider>,
+    );
+    expect(container.querySelector(".data-notice")!.textContent).toMatch(/^1 result has questions of a changed axis in a list of its own/);
+    expect(container.querySelector("p > span")!.textContent!.trim()).toBe("Saved results where the app cannot know whether this belongs in them: 1.");
+    expect(buttons()).toEqual(["Not now"]);
+  });
 });
 
 it("marks a result that older rules calculated, and offers to calculate it again only where its numbers can differ", () => {

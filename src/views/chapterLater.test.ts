@@ -41,6 +41,11 @@ describe("data that were changed by hand after the first results", () => {
     expect(ar).not.toMatch(TO_THE_PERSON);
   });
 
+  it("name an axis as the model calls it", () => {
+    const model = (items: string[], m: Made): Made => ({ ...m, request: { ...m.request, analysis: "sem", variables: [], structure: { constructs: [{ name: "Belief", items, formative: false }], paths: [] } } as unknown as Made["request"] });
+    expect(said([item("a", model(["V2", "V3"], made()), model(["V2", "R3"], reversed))])[0]).toContain("how these axes are calculated: “Belief”.");
+  });
+
   it("are told when the file itself is another one", () => {
     expect(said([item("a", made(), made({}, { sha256: "two" }), 72)])[0]).toContain("the data file itself (rows before: 60, now: 72)");
   });

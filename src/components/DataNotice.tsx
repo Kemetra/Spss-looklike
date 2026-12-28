@@ -30,7 +30,7 @@ export const DataNotice: React.FC<{
   const { locale } = useI18n();
   const t = fileNowText[locale];
   const m = measurementsText[locale];
-  const { files, old, again, touched = [], hypothesesOf, results = 0 } = useDataToday();
+  const { files, old, again, touched = [], unsure = [], hypothesesOf, results = 0 } = useDataToday();
   const [later, setLater] = useState("");
   const { data, source, offer, busy } = analysis;
   const open = data && source ? { ...data, source } : offer;
@@ -40,11 +40,13 @@ export const DataNotice: React.FC<{
   const sources = combined ? changedSources(combined, files) : [];
   const isAboutFile = newer !== null || old.length > 0 || sources.length > 0;
   /** Decisions are told where they are made and where the results stand. A file that changed comes first. */
-  const decided = !isAboutFile && (onCheck || onResults) ? touched : [];
+  const isAboutDecisions = !isAboutFile && (onCheck || onResults);
+  const decided = isAboutDecisions ? touched : [];
+  const left = isAboutDecisions ? unsure : [];
   /** "Not now" holds until something else changes. */
-  const about = JSON.stringify([newer?.sha256 ?? null, old.map((i) => [i.id, i.result.fileSha256]), sources, decided.map((d) => [d.step.id, d.changed])]);
-  if ((!isAboutFile && decided.length === 0) || about === later) return null;
-  if (decided.length > 0) {
+  const about = JSON.stringify([newer?.sha256 ?? null, old.map((i) => [i.id, i.result.fileSha256]), sources, decided.map((d) => [d.step.id, d.changed]), left.map((u) => [u.step.id, u.axes])]);
+  if ((!isAboutFile && decided.length + left.length === 0) || about === later) return null;
+  if (decided.length + left.length > 0) {
     const hypotheses = hypothesesOf?.(decided) ?? [];
     const own = decided.filter((d) => isOwnOnly(d.changed));
     // One file is read at a time. The results of another one are offered when these are finished.
@@ -53,11 +55,14 @@ export const DataNotice: React.FC<{
       <div className={`callout callout-warn data-notice ${onCheck ? "data-notice-stays" : ""}`} role="status">
         <RotateCcw size={18} aria-hidden="true" />
         <div className="callout-lines">
-          <p>
-            {t.touched.what(sayChanged(whatChanged(decided), locale, calledIn(data)))} {t.touched.count(decided.length, results)}
-          </p>
+          {decided.length > 0 && (
+            <p>
+              {t.touched.what(sayChanged(whatChanged(decided), locale, calledIn(data)))} {t.touched.count(decided.length, results)}
+            </p>
+          )}
           {hypotheses.length > 0 && <p className="sheet-meta">{t.touched.hypotheses(hypotheses.join(locale === "ar" ? "، " : ", "))}</p>}
           {own.length > 0 && <p className="sheet-meta">{t.touched.own(own.length)}</p>}
+          {left.length > 0 && <p className={decided.length > 0 ? "sheet-meta" : undefined}>{t.unsure.some(left.length)}</p>}
         </div>
         <div className="row-wrap">
           {again && first && (

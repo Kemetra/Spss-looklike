@@ -8,6 +8,8 @@ import { GUESSES, NEEDS } from "./studyDesign";
 export interface Changed {
   what: "words" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs" | "design";
   name: string;
+  /** What a model calls the axis, where the person gave it another name there. */
+  as?: string;
 }
 
 /** Different answers under one name. Ways of writing one answer are no group. */
@@ -69,37 +71,74 @@ export interface AxisToday {
   at: number | null;
   /** The answers that the axis allows today, for a model that had them from the axis. */
   range?: [number, number];
+  /** What the model calls it, where that is another name. */
+  as?: string;
+}
+/** An axis that was changed or taken away, and a part of a result with questions of it that nobody can say it of. `as`: what a model calls that part; null in a check. */
+export interface AxisUnsure {
+  name: string;
+  as: string | null;
 }
 
 /**
  * The axes that a result names only by their items, where these are others today. The check of an axis is such a result, and so is
- * a model with an axis under the same name and with the same items: in the thesis both speak for the axis.
+ * a model with an axis that has the same items: in the thesis both speak for the axis, also under a name of the model's own.
+ * `unsure`: the person put a part together in another way than the axis, or it cannot follow, so it keeps its own questions.
  */
-export function axesToday({ request, work }: Pick<Made, "request" | "work">, now: SavedSession): AxisToday[] {
+function lookAtAxes({ request, work }: Pick<Made, "request" | "work">, now: SavedSession): { found: AxisToday[]; unsure: AxisUnsure[] } {
   const constructs = request.structure?.constructs ?? [];
   const asked = CHECKS.includes(request.analysis) ? [{ name: null, items: request.variables, at: null, range: null }] : constructs.map(({ name, items, range }, at) => ({ name, items, at, range }));
   const [then, today] = [byName(work), byName(now)];
-  const about = (a: Axis, { nameOf }: typeof then, isRanged: boolean) => text([sorted(checked(a).map(nameOf)), ...(isRanged || a.reversed.length > 0 ? [a.min, a.max] : [])]);
-  const found = asked.flatMap(({ name, items, at, range }): AxisToday[] => {
+  const { first, second } = work.preparation?.joined ?? {};
+  const found: AxisToday[] = [];
+  const unsure: AxisUnsure[] = [];
+  for (const { name, items, at, range } of asked) {
+    if (items.length === 0) continue;
     const side = sideOf(items, work.preparation);
-    const { first, second } = work.preparation?.joined ?? {};
     const role = side === "a" ? first : side === "b" ? second : undefined;
     const isNamed = (a: Axis) => name === null || name === a.name || (role !== undefined && name === `${a.name} (${role})`);
-    const before = then.preparation.axes.find((a) => isNamed(a) && text(sorted(checked(a, side))) === text(sorted(items)));
-    const axis = before && axisNow(before, then, today);
     // Another range was typed for this model alone, so it stays.
-    const isRanged = Boolean(before && range && range[0] === before.min && range[1] === before.max);
-    return !axis || about(before, then, isRanged) === about(axis, today, isRanged) ? [] : [{ axis, items: checked(axis, side), at, ...(isRanged && { range: [axis.min, axis.max] }) }];
-  });
+    const isRanged = (before: Axis) => Boolean(range && range[0] === before.min && range[1] === before.max);
+    const about = (keys: string[], { min, max }: Axis, { nameOf }: typeof then, before: Axis) => text([sorted(keys.map(nameOf)), ...(isRanged(before) || keys.some((k) => k.startsWith("R")) ? [min, max] : [])]);
+    const isOther = (before: Axis) => {
+      const axis = axisNow(before, then, today);
+      return !axis || about(checked(before), before, then, before) !== about(checked(axis), axis, today, before);
+    };
+    /** An axis of today has the very questions of this part, so nothing is open. */
+    const isThere = (before: Axis) => today.preparation.axes.some((a) => about(checked(a), a, today, before) === about(items, before, then, before));
+
+    const same = then.preparation.axes.filter((a) => text(sorted(checked(a, side))) === text(sorted(items)));
+    const named = same.find(isNamed);
+    // Two axes with the same items cannot be told apart without the name.
+    const before = named ?? (same.length === 1 ? same[0] : undefined);
+    const axis = before && axisNow(before, then, today);
+    if (before && !isOther(before)) continue;
+    if (before && axis && (named || !isThere(before))) {
+      found.push({ axis, items: checked(axis, side), at, ...(isRanged(before) && { range: [axis.min, axis.max] }), ...(!named && name !== null && { as: name }) });
+      continue;
+    }
+    const columnOf = (key: string) => then.nameOf(key).slice(2);
+    const columns = new Set(items.map(columnOf));
+    const near = before ? [before] : same.length > 0 ? same : then.preparation.axes.filter((a) => a.items.some((k) => !k.startsWith("S") && columns.has(columnOf(k))));
+    unsure.push(...near.filter((a) => isOther(a) && !isThere(a)).map((a) => ({ name: a.name, as: name })));
+  }
   // One item cannot measure two axes of a model, so such a model keeps the items that it has.
   // The same question of two people in one row is two items.
   const own = ({ nameOf }: typeof then) => (key: string) => `${nameOf(key)}${sideOf([key], work.preparation)}`;
-  const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(own(today)) ?? c.items.map(own(then)));
-  if (new Set(all).size === all.length) return found;
+  const fits = (some: AxisToday[]) => {
+    const all = constructs.flatMap((c, at) => some.find((f) => f.at === at)?.items.map(own(today)) ?? c.items.map(own(then)));
+    return new Set(all).size === all.length;
+  };
   // The answers that an axis allows are no matter of its items.
   const isSameItems = ({ at, items }: AxisToday) => at !== null && text(sorted(items.map(own(today)))) === text(sorted(constructs[at].items.map(own(then))));
-  return found.filter(isSameItems);
+  // An axis under its own name comes before one that the model calls something else.
+  const kept = [found, found.filter((f) => f.as === undefined)].find(fits) ?? found.filter(isSameItems);
+  const left = found.filter((f) => !kept.includes(f)).map(({ axis, at }) => ({ name: axis.name, as: at === null ? null : constructs[at].name }));
+  return { found: kept, unsure: [...unsure, ...left] };
 }
+export const axesToday = (made: Pick<Made, "request" | "work">, now: SavedSession): AxisToday[] => lookAtAxes(made, now).found;
+/** Changed axes that the app cannot say whether a result has to follow. Its numbers are not called old for them. */
+export const unsureAxes = (made: Pick<Made, "request" | "work">, now: SavedSession): AxisUnsure[] => lookAtAxes(made, now).unsure;
 
 /** A model with the items that its axes have today. What was said about an item goes with it. */
 function modelToday<M extends { constructs: Construct[]; errors?: [string, string][]; released?: string[] }>(model: M, axes: AxisToday[]): M {
@@ -141,7 +180,7 @@ export function changedSince(made: Made, now: SavedSession, notes: DataAnalysisR
     if (!axis) found.push({ what: "axis_gone", name: before.name });
     else if (text(then.axis(before)) !== text(today.axis(axis))) found.push({ what: "axis", name: axis.name });
   }
-  for (const name of new Set(axesToday(made, now).map((a) => a.axis.name))) found.push({ what: "axis", name });
+  for (const { axis, as } of axesToday(made, now)) if (!found.some((c) => c.what === "axis" && c.name === axis.name && c.as === as)) found.push({ what: "axis", name: axis.name, ...(as !== undefined && { as }) });
   // The number of a row says something about the very same table only.
   const rows = sameContents(made.work, now);
   if (text(then.people(rows)) !== text(today.people(rows))) found.push({ what: "people", name: "" });

@@ -113,7 +113,8 @@
   color: var(--text-muted);
 }
 
-.old-mark {
+.old-mark,
+.unsure-mark {
   flex: none;
   display: inline-flex;
   margin-inline-start: auto;

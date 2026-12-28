@@ -345,6 +345,11 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
     if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
   }
+  // An axis that changes with this preparation changes the check of it and the models with it too.
+  if (same && next) {
+    axes = axesToday({ ...made, work }, { ...work, preparation: next });
+    asked = requestToday(asked, axes);
+  }
   /** What numbers such as 99 mean, where the decisions of today count. */
   let codes: Choices["noAnswer"] = {};
   if (today) {

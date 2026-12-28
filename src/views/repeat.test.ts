@@ -314,6 +314,19 @@ describe("with the decisions of today", () => {
     expect((await again(false)).request.structure).toMatchObject({ constructs: [{ items: ["V1", "V2", "V3"] }], errors: [["V1", "V2"], ["V2", "V3"]] });
   });
 
+  it("follows an axis that a change of the preparation changes, also under the name that the model gives it", async () => {
+    const before = { ...axis, items: ["V1", "V2", "V3"] };
+    const model = step({ kind: "sem", constructs: [{ name: "Belief", items: before.items, formative: false }] }, { ...NO_PREPARATION, axes: [before] }, withScore("old"));
+    const next = { ...NO_PREPARATION, axes: [axis], missing: [{ column: "V1", value: 7 }] };
+    now = withScore("old");
+    const { made } = await again(model, {}, next);
+    expect(made.request.structure).toMatchObject({ constructs: [{ name: "Belief", items: ["V2", "V3"] }] });
+    expect(made.work.preparation).toMatchObject(next);
+    // Questions that the person chose for this model alone stay.
+    const own = step({ kind: "sem", constructs: [{ name: "Belief", items: ["V1", "V2"], formative: false }] }, { ...NO_PREPARATION, axes: [before] }, withScore("old"));
+    expect((await again(own, {}, next)).made.request.structure).toMatchObject({ constructs: [{ items: ["V1", "V2"] }] });
+  });
+
   it("counts a number such as 99 as the person does today", async () => {
     now = { ...now, columns: now.columns.map((c) => (c.key === "V1" ? { ...c, suspectCodes: [99] } : c)) };
     await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), true);

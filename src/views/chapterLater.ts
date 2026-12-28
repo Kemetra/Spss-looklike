@@ -26,7 +26,8 @@ function laterIn(item: AnalysisItem, told: Set<What>, d: ChapterWords, locale: "
   const names = (item.earlier ?? []).map((e) => e.names ?? {});
   const was = { ...first.made, work: names.reduce(calledAs, first.made.work) };
   const said = new Map<What, string[]>();
-  for (const { what, name } of changedSince(was, now)) if (!told.has(what)) said.set(what, [...(said.get(what) ?? []), quoted(name, locale)]);
+  // The reader sees the name that the model gives the axis.
+  for (const { what, name, as } of changedSince(was, now)) if (!told.has(what)) said.set(what, [...(said.get(what) ?? []), quoted(as ?? name, locale)]);
   return [
     ...(sameContents(first.made.work, now) ? [] : [d.laterFile(first.result.rowsTotal, item.result.rowsTotal)]),
     ...[...said].map(([what, names]) => d.laterWhat(what as Changed["what"], names.join(locale === "ar" ? "، " : ", "))),

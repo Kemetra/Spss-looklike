@@ -26,7 +26,7 @@ import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
 import { isItemOutOfDate, type OutputItem } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
-import { hypothesesOn, touchedBy, wouldTouch } from "./views/touched";
+import { hypothesesOn, touchedBy, unsureOf, wouldBeUnsure, wouldTouch } from "./views/touched";
 import { samePlace } from "./recentTheses";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useHistory } from "./views/useHistory";
@@ -407,6 +407,7 @@ const WorkspaceApp: React.FC = () => {
   const old = outputs.items.filter(isStep).filter((i) => isItemOutOfDate(i, openData, files));
   // Every look compares all results with the preparation, so it is kept until one of them changes.
   const touched = useMemo(() => touchedBy(outputs.items, preparedNow), [outputs.items, preparedNow]);
+  const unsure = useMemo(() => unsureOf(outputs.items, preparedNow), [outputs.items, preparedNow]);
   const today: DataToday = {
     files,
     old,
@@ -415,6 +416,8 @@ const WorkspaceApp: React.FC = () => {
     touched: touched.filter((t) => !old.includes(t.step)),
     hypothesesOf: (some) => hypothesesOn(some, outputs.chapter),
     wouldTouch: (next) => wouldTouch(outputs.items, openNow, next),
+    unsure: unsure.filter((u) => !old.includes(u.step)),
+    wouldBeUnsure: (next) => wouldBeUnsure(outputs.items, openNow, next),
     results: outputs.items.filter(isStep).length,
   };
   /** New answers in the file: the app reads it again, and the person looks through them first. */
