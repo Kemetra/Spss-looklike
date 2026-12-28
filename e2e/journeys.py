@@ -27,7 +27,7 @@ import shell
 from data_analysis import ROOT, SHOTS, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14961, 14962
+BRIDGE, UI = 14965, 14966
 # Seconds of the keystroke-level model (Card, Moran and Newell, 1980): decide, point, press and let go, one letter, a hand to the keyboard or back.
 DECIDE, POINT, CLICK, LETTER, HAND = 1.35, 1.1, 0.2, 0.28, 0.4
 AGREE = {

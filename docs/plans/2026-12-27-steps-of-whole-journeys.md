@@ -108,15 +108,17 @@ equally long.
 ## Barriers: what axe-core finds
 
 `python e2e/barriers.py` lets axe-core look at every page of an empty app, at the way of the questionnaire from the file to
-the chapter, and at the form of every analysis, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
+the chapter, and at the form of every analysis in the list, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
 AA and those that it calls best practice.
 
 It found no barrier. Three things that it reports are none here, and the script names each with its reason: the hint on the
-cards of the thesis map, which a screen reader hears as a description; the empty corner of a table; and a tick box cut by
-the edge of a list, where the whole row can be pressed. Anything new stops the script, which runs every night.
+cards of the thesis map, which a screen reader hears as a description; the empty corner of a table; and a tick box with
+little free space around it, where the whole row can be pressed. Anything new stops the script, which runs every night.
 
-It could not decide about some places, mostly text over another layer, and no person has looked at them yet. Such a program finds
-a part of the barriers. Whether the app can be used with a screen reader or without a mouse is shown only by trying.
+It could not decide about some 200 places, nearly all of them the contrast of text over another layer. These do not stop the script. They
+are written to `barriers.json`, and no person has looked at them yet. Not looked at are menus and dialogs that are open, narrow windows,
+and the pages that begin from a result. Such a program finds a part of the barriers. Whether the app can be used with a
+screen reader or without a mouse is shown only by trying.
 
 axe-core 4.14.1 has the licence MPL-2.0. axe-playwright-python 0.1.10, which carries it for Python, is MIT. Its version is
 fixed in `.github/requirements.txt`. It is used only in the checks and is not in the installer, so the list of licences beside

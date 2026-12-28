@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Barriers for people who use a keyboard or a screen reader, or who see little: axe-core looks at every page, in both languages, light and dark.
 
-It looks at each page of an empty app, at the way of a questionnaire from the file to the chapter, and at the form of every analysis. Anything new
-that it finds stops the script. It finds only what a program can see, such as a button without a name or pale text, so it does not show that the
+It looks at each page of an empty app, at the way of a questionnaire from the file to the chapter, and at the form of every analysis in the list. Anything new
+that it finds stops the script. What it cannot decide, mostly the contrast of text over another layer, does not: that is counted and written to
+barriers.json in the folder of SHOTS, for a person to look at. It finds only what a program can see, such as a button without a name or pale text, so it does not show that the
 app is free of barriers. axe-core (MPL-2.0) comes with axe-playwright-python (MIT). Both are used only here and are not part of the app.
 
   python e2e/barriers.py [en|ar]
@@ -21,16 +22,17 @@ from data_analysis import SHOTS
 journeys.BRIDGE, journeys.UI = 14963, 14964
 AXE = Axe()
 RULES = {"runOnly": {"type": "tag", "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]}}
-# What axe-core says and what is no barrier here.
+# What axe-core says and what is no barrier here, each as narrow as its reason.
 KNOWN = {
     # The cards of the thesis map show a hint, such as "Word file". A screen reader hears it as the description, after the name that is also on the card.
-    "label-content-name-mismatch": ".tm-file > button",
+    "label-content-name-mismatch": "(e) => e.matches('.tm-file > button') && e.ariaLabel.includes(e.querySelector('strong').innerText.trim())",
     # The corner of a table, above the names of its rows, is empty as in SPSS and in APA.
-    "empty-table-header": "th:first-child",
-    # The box in a list of columns can be cut by the edge of the list. The whole row is its label and can be pressed, and the list scrolls.
-    "target-size": "label.da-check > input",
+    "empty-table-header": "(e) => e.matches('thead > tr:first-child > th:first-child')",
+    # In a list of columns the whole row is the label of its box and can be pressed. axe-core measures only what the box has free around it, also where
+    # the button to run the analysis, which stays in sight, lies over the end of the list.
+    "target-size": "(e) => e.matches('label.da-check > input') && e.offsetHeight >= 16 && e.parentElement.offsetHeight >= 24",
 }
-found, unsure, looked = {}, set(), []
+found, unsure, looked = {}, {}, []
 
 
 def look(page, where):
@@ -45,10 +47,12 @@ def look(page, where):
         for rule in said["violations"]:
             for node in rule["nodes"]:
                 known = KNOWN.get(rule["id"])
-                if known and page.locator(node["target"][0]).first.evaluate("(e, known) => e.matches(known)", known):
+                if known and page.locator(node["target"][0]).first.evaluate(known):
                     continue
                 found.setdefault((rule["id"], node["html"][:200]), {"rule": rule["help"], "impact": rule["impact"], "why": node["failureSummary"], "at": []})["at"].append(f"{where}, {theme}")
-        unsure.update((rule["id"], node["html"][:200]) for rule in said["incomplete"] for node in rule["nodes"])
+        for rule in said["incomplete"]:
+            for node in rule["nodes"]:
+                unsure.setdefault((rule["id"], node["html"][:200]), f"{where}, {theme}")
     page.evaluate("() => { delete document.documentElement.dataset.theme; }")
 
 
@@ -99,7 +103,7 @@ def pages(me, work, new):
 
 if __name__ == "__main__":
     journeys.main({"pages": pages})
-    (SHOTS / "barriers.json").write_text(json.dumps([{"id": rule, "html": html, **more} for (rule, html), more in found.items()], ensure_ascii=False, indent=1), encoding="utf-8")
+    (SHOTS / "barriers.json").write_text(json.dumps({"found": [{"id": rule, "html": html, **more} for (rule, html), more in found.items()], "undecided": [{"id": rule, "html": html, "at": at} for (rule, html), at in unsure.items()]}, ensure_ascii=False, indent=1), encoding="utf-8")
     for (rule, html), more in found.items():
         print(f"{rule} ({more['impact']}): {more['rule']}\n  {html}\n  {re.sub(chr(10) + ' *', ' ', more['why'])}\n  {len(more['at'])} times, first at: {more['at'][0]}")
     print(f"Barriers: axe-core looked {len(looked)} times and found {len(found)}. It could not decide about {len(unsure)}, which are for a person to look at.")
