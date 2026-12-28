@@ -86,6 +86,15 @@ export const withPlace = (shelf: DataShelf, from: string, to: string): DataShelf
 
 export const withCombined = (shelf: DataShelf, id: string, combined: CombinedFrom): DataShelf => ({ ...shelf, all: shelf.all.map((e) => (e.id === id ? { ...e, combined } : e)) });
 
+/** Below this share of columns in common, two files are about two things. */
+export const ENOUGH = 0.8;
+export const plainColumn = (name: string) => name.normalize("NFC").replace(/[\s[\]]/g, "").toLowerCase();
+/** Whether two files ask the same questions, by the names of their columns. */
+export function sameQuestions(a: string[], b: string[]): boolean {
+  const [one, two] = [a, b].map((names) => new Set(names.map(plainColumn)));
+  return [...one].filter((n) => two.has(n)).length / Math.max(one.size, two.size, 1) >= ENOUGH;
+}
+
 const plainName = (name: string) => name.normalize("NFC").trim().toLowerCase();
 /** "X - copy", then "X - copy (2)". A copy of a copy is called after the first one. */
 export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): string {

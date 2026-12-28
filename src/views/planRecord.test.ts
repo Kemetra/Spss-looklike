@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Axis } from "../types/dataAnalysis";
 import type { OutputItem, TextItem } from "./outputs";
-import { fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsSeen, type PlanRecord } from "./planRecord";
+import { fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsNear, testsSeen, type PlanRecord } from "./planRecord";
 import { AFTER, BEFORE, changed, COLUMNS, GROUPS, LATER, LINE, locked, once, ran, request, work } from "./testData/plans";
 
 const says = (item: OutputItem, ...plans: PlanRecord[]) => {
@@ -234,9 +234,18 @@ describe("the time of a plan", () => {
   });
 
   it("counts the tests of these data, and not what only describes them", () => {
-    const other = work({ fileName: "g.csv", sha256: "two", contents: "other" });
+    const other = work({ source: { type: "file", path: "/secret/g.csv" }, fileName: "g.csv", sha256: "two", contents: "other" });
     const items = [ran(GROUPS, BEFORE), ran(request("descriptives", { variables: ["V1"] }), BEFORE), ran(request("reliability", { variables: ["V1"] }), BEFORE), ran(GROUPS, BEFORE, other), ran(LINE, BEFORE, work({ sha256: "three", contents: "older answers" }))];
     expect(testsSeen(items, work())).toBe(2);
+  });
+
+  it("knows the older file behind a newer one with another name, and tells apart what only has the same questions", () => {
+    const [clean, unlike] = [work({ source: { type: "file", path: "/secret/clean.csv" }, fileName: "clean.csv", sha256: "two", contents: "fewer rows" }), work({ source: { type: "file", path: "/secret/x.csv" }, fileName: "x.csv", sha256: "x", contents: "x", columns: ["a", "b", "c"] })];
+    const tests = [ran(GROUPS, BEFORE), ran(LINE, BEFORE), ran(LINE, BEFORE, unlike)];
+    expect([testsSeen(tests, clean), testsNear(tests, clean)]).toEqual([0, 2]);
+    // "Yes, a newer version": the work behind the results now stands on the new file.
+    const moved = tests.map((i) => ({ ...i, made: { ...i.made!, work: i.made!.work.fileName === "f.csv" ? { ...i.made!.work, source: clean.source } : i.made!.work } }));
+    expect([testsSeen(moved, clean), testsNear(moved, clean)]).toEqual([2, 0]);
   });
 });
 

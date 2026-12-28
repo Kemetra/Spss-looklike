@@ -46,6 +46,8 @@ describe("the plan in the results chapter", () => {
     // The table keeps the numbers of its day, so an entry that changed since cannot lend it a plan.
     const since = { ...table, result: { ...table.result, joined: { ...table.result.joined!, changed: [planned.id] } } } as AnalysisItem;
     expect(said([planned, not, since], [plan], "en", chapterOf([since])).join()).not.toContain("The analyses were fixed");
+    // With a result that is no longer in the list, nobody can say that all of the table was planned.
+    for (const locale of ["en", "ar"] as const) for (const left of [[planned, table], [not, table]]) expect(said(left, [plan], locale, chapterOf([table])).join()).not.toMatch(/The analyses were fixed|حُددت التحليلات/);
     const second = { ...table, id: "second" } as AnalysisItem;
     for (const shown of [[not, table], [table, not], [table, second]]) {
       const chapter = chapterOf(shown);
@@ -53,6 +55,14 @@ describe("the plan in the results chapter", () => {
       expect(said([...all, second], [plan], "en", together).filter((t) => t.includes("exploratory"))).toHaveLength(1);
     }
     expect(lines).toEqual([["Ease: This analysis was not in the plan of 27 December 2026, so its result is exploratory."], ["Ease: لم يكن هذا التحليل في الخطة المعتمدة بتاريخ 27 ديسمبر 2026، لذلك تُعد نتيجته استكشافية."]]);
+  });
+
+  it("says that tests of another file with the same questions were there", async () => {
+    const plan = await locked([GROUPS], { near: 2 });
+    const item = real(ran(GROUPS, AFTER));
+    expect(said([item], [plan])[0]).toBe("The analyses were fixed in a plan on 27 December 2026, before any test of this data file. Tests of another file with the same questions had been run by then (2).");
+    expect(said([item], [plan], "ar")[0]).toContain("لملف آخر بالأسئلة نفسها (2)");
+    for (const [locale, words] of [["en", "Tests of another file"], ["ar", "لملف آخر"]] as const) expect(planLine(item, (i) => standingOf(i, [plan], false), locale)).toContain(words);
   });
 
   it("does not promise a look before the results where there was one", async () => {

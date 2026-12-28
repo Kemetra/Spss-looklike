@@ -84,7 +84,7 @@ export function packedPlans({ plans, same, standing }: PackPlans, analyses: Anal
         at: plan.at,
         when: sayWhen(plan.at, locale),
         who: `${sayProposer(plan, locale)}${isBesideStudy(plan, plans) ? ` ${t.question}` : ""}`,
-        seen: plan.data.sample ? t.sample : t.seen(plan.seen),
+        seen: plan.data.sample ? t.sample : t.seen(plan.seen, plan.near),
         analyses: plan.analyses.map(({ hypotheses, request, again }, place) => {
           const names = namesIn(plan, request);
           return {

@@ -3,7 +3,7 @@ import { samePlace } from "../recentTheses";
 import type { DatasetSummary, Reading, VersionChanges } from "../types/dataAnalysis";
 import { fileColumnNames, ownName, type SavedSession } from "./analysisChoices";
 import { measuringOf, timeOf } from "./measurements";
-import { sameReading, type DataEntry, type DataShelf } from "./dataShelf";
+import { ENOUGH, plainColumn as plain, sameReading, type DataEntry, type DataShelf } from "./dataShelf";
 
 /** Data of the thesis that a file under another name could be a newer version of. */
 export interface Older {
@@ -14,9 +14,6 @@ export interface Older {
   again: { people: number; by: string } | null;
 }
 
-/** Below this share of columns in common, two files are about two things. */
-const ENOUGH = 0.8;
-const plain = (name: string) => name.normalize("NFC").replace(/[\s[\]]/g, "").toLowerCase();
 
 /** The data of the thesis that have the columns of a file from a place that the thesis does not know. */
 export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): DataEntry | undefined {

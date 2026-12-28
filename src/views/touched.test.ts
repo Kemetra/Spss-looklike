@@ -139,6 +139,9 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     expect(touchedBy([model([wide.min, 7], wide), model(null, wide), model([0, 10], wide)], () => now)).toHaveLength(1);
     expect(ranges(model([wide.min, 7], wide), now)).toEqual([TRUST.min, 5]);
     expect(touchedBy([model([wide.min, 7], wide)], () => then)).toEqual([]);
+    // Another axis that took an item of this one cannot come into the model, and the new answers still count.
+    const shared = work(axes({ ...TRUST, max: 5 }, { ...WORK, items: [W1, W2, T1] }));
+    expect(axesToday(model([wide.min, 7], wide).made!, shared).map((a) => [a.axis.name, a.range])).toEqual([["Trust", [TRUST.min, 5]]]);
     const turned = { ...wide, reversed: [T3] };
     const turnedNow = work(axes({ ...TRUST, reversed: [T3], max: 5 }));
     expect([ranges(model([wide.min, 7], turned), turnedNow), ranges(model([0, 10], turned), turnedNow)]).toEqual([[TRUST.min, 5], [0, 10]]);

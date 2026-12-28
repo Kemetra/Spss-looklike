@@ -40,6 +40,12 @@ const behind = ({ result }: AnalysisItem, items: OutputItem[]) =>
     return own ? [{ own, name, changed: result.joined?.changed?.includes(id) === true }] : [];
   });
 
+/** The same where every one of them is known as it stands in the table. With one that is gone, nobody can say that what the table holds was planned. */
+const wholeBehind = (item: AnalysisItem, items: OutputItem[]): AnalysisItem[] => {
+  const known = behind(item, items).filter(({ changed }) => !changed);
+  return known.length === item.result.joined?.sources.length ? known.map(({ own }) => own) : [];
+};
+
 /** What a change did to the data, as the chapter tells it. */
 export function changeInWords({ people, out, back, scales, joined }: ChapterChange, feminine: boolean, locale: Locale): string[] {
   const d = documentText(locale, feminine);
@@ -256,7 +262,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     tests.forEach((name) => say(`• ${name}.`));
     const many = testedTogether(parts);
     if (parts.length > 0) say(many > 0 ? `${d.level} ${d.many(many)}` : d.level);
-    lockedOn(parts.flatMap(({ linked }) => linked.flatMap(({ item }) => [item, ...behind(item, items).filter(({ changed }) => !changed).map(({ own }) => own)])), standing, locale).forEach((sentence) => say(sentence));
+    lockedOn(parts.flatMap(({ linked }) => linked.flatMap(({ item }) => [item, ...wholeBehind(item, items)])), standing, locale).forEach((sentence) => say(sentence));
   }
 
   if (before.length > 0) {

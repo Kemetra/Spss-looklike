@@ -95,7 +95,10 @@ export function axesToday({ request, work }: Pick<Made, "request" | "work">, now
   // The same question of two people in one row is two items.
   const own = ({ nameOf }: typeof then) => (key: string) => `${nameOf(key)}${sideOf([key], work.preparation)}`;
   const all = constructs.flatMap((c, at) => found.find((f) => f.at === at)?.items.map(own(today)) ?? c.items.map(own(then)));
-  return new Set(all).size < all.length ? [] : found;
+  if (new Set(all).size === all.length) return found;
+  // The answers that an axis allows are no matter of its items.
+  const isSameItems = ({ at, items }: AxisToday) => at !== null && text(sorted(items.map(own(today)))) === text(sorted(constructs[at].items.map(own(then))));
+  return found.filter(isSameItems);
 }
 
 /** A model with the items that its axes have today. What was said about an item goes with it. */

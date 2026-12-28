@@ -17,7 +17,7 @@ import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import { NOTHING_UNREAD, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
-import { lock, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
+import { lock, testsNear, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
 
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, plans: [], screens: [], reported: {}, unread: NOTHING_UNREAD };
@@ -232,7 +232,8 @@ export function useOutputs() {
     const entry = now.current.shelf.open;
     const { sha256, contents = null, rows = null, columns, preparation = NO_PREPARATION, source } = work;
     const data = { sha256, contents, rows, sample: source.type === "sample" };
-    const record = await lock({ ...plan, analyses, at: new Date().toISOString(), columns, preparation, data, seen: testsSeen(now.current.items, work) }, null, id);
+    const near = testsNear(now.current.items, work);
+    const record = await lock({ ...plan, analyses, at: new Date().toISOString(), columns, preparation, data, seen: testsSeen(now.current.items, work), ...(near > 0 && { near }) }, null, id);
     if (thesis.current !== mine) return null;
     const note = addText(written(record.fingerprint), title);
     const rest = toRun && restFor(toRun.choices, { inChapter: toRun.inChapter, places: toRun.places ?? [], work, entry: source.type === "file" ? entry : null });

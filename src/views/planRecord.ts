@@ -3,9 +3,11 @@ import { assistantText } from "../i18n/assistant";
 import type { AnalysisKind, Axis, DataAnalysisRequest, DataAnalysisResult, Details, Factoring, Further, More, Preparation, Rating } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, contentsOf, inOrder, isObject, sameContents, type Made, type SavedSession } from "./analysisChoices";
 import { PLANNED_KINDS } from "./assistantPlan";
+import { sameQuestions } from "./dataShelf";
 import { DESCRIBING, type Chapter, type Hypothesis } from "./chapter";
 import { changedSince, type Changed } from "./decisions";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { samePlace } from "../recentTheses";
 import { withKeys } from "./repeat";
 
 /** What R was to be asked, without the file it was asked about. */
@@ -39,6 +41,8 @@ export interface LockedPlan {
   data: { sha256: string; contents: string | null; rows: number | null; sample: boolean };
   /** Tests of the same data that were in the list when the plan was approved. */
   seen: number;
+  /** Tests of another file with the same questions that were in the list then. It can be the same people under another name, which only the person knows. */
+  near?: number;
   /** The kinds of analysis that a plan of that version of the app could hold. Without it, the first ones. */
   holds?: string[];
 }
@@ -103,9 +107,18 @@ export const readPlans = (raw: unknown): PlanRecord[] =>
 const NO_TEST: ReadonlySet<string> = new Set([...DESCRIBING, ...(["steadiness", "test_items", "missing_answers", "answer_signs", "raters", "readers", "fairness", "method_bias", "prediction", "checkup", "shake", "published", "joined"] satisfies AnalysisKind[])]);
 export const isTest = ({ analysis }: Pick<DataAnalysisResult, "analysis">) => !NO_TEST.has(analysis);
 
+const testsIn = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => i.kind === "analysis" && isTest(i.result));
+/** A newer version that the person named as one takes the place of the older file, also when it has another name. */
+const isOf = (item: AnalysisItem, work: SavedSession) => {
+  const from = item.made?.work;
+  const isPlace = from?.source.type === "file" && work.source.type === "file" && samePlace(from.source.path, work.source.path) && (from.sheet ?? null) === (work.sheet ?? null);
+  return isPlace || sameContents(contentsOf(item), work) || (item.result.fileName === work.fileName && item.result.sheet === work.sheet);
+};
 /** How many tests of these data, or of an earlier version of the file, are in the list. */
-export const testsSeen = (items: OutputItem[], work: SavedSession) =>
-  items.filter((i) => i.kind === "analysis" && isTest(i.result) && (sameContents(contentsOf(i), work) || (i.result.fileName === work.fileName && i.result.sheet === work.sheet))).length;
+export const testsSeen = (items: OutputItem[], work: SavedSession) => testsIn(items).filter((i) => isOf(i, work)).length;
+/** How many tests of another file with the same questions are there. */
+export const testsNear = (items: OutputItem[], work: SavedSession) =>
+  testsIn(items).filter((i) => i.made?.work.source.type === "file" && work.source.type === "file" && !isOf(i, work) && sameQuestions(i.made.work.columns, work.columns)).length;
 
 type Under<Name extends string, T> = `${Name}.${string & keyof T}`;
 /** The choices of an analysis that are held against the plan. A new one needs its name in the texts of the plan. */

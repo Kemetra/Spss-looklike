@@ -53,7 +53,8 @@ const en = {
     ai: (writer: string) => `The assistant proposed the analyses (${writer}), and a person approved them.`,
     change: "A person asked for this change and approved it.",
   },
-  seen: (n: number) => (n === 0 ? "No test of these data was in the list then." : `Tests of these data that were in the list already: ${n}.`),
+  /** `near`: tests of another file with the same questions. */
+  seen: (n: number, near = 0) => `${n === 0 ? "No test of these data was in the list then." : `Tests of these data that were in the list already: ${n}.`}${near > 0 ? ` Tests of another file with the same questions: ${near}. If it holds the same people, their results were known.` : ""}`,
   sample: "This plan is for the made-up answers of the app.",
   noResult: "No result for it in the list",
   noTest: "It describes or checks the data, so it is not held against the plan.",
@@ -78,7 +79,7 @@ const en = {
   claudeApp: "the Claude app",
   /** For the thesis, so nothing here speaks to the person. */
   chapter: {
-    locked: (when: string) => `The analyses were fixed in a plan on ${when}, before any test of these data.`,
+    locked: (when: string, near = 0) => `The analyses were fixed in a plan on ${when}, before any test of ${near > 0 ? `this data file. Tests of another file with the same questions had been run by then (${near}).` : "these data."}`,
     late: (when: string) => `This analysis was approved on ${when}, after other tests of the same data.`,
     changed: (when: string, what: string) => `This analysis differs from the plan of ${when}. ${upper(what)}.`,
     exploratory: (when: string) => `This analysis was not in the plan of ${when}, so its result is exploratory.`,
@@ -87,7 +88,7 @@ const en = {
   },
   /** The same in a file that holds one result, or several without the chapter. */
   file: {
-    planned: (when: string) => `This analysis was approved in a plan on ${when}, before any test of these data.`,
+    planned: (when: string, near = 0) => `This analysis was approved in a plan on ${when}, before any test of ${near > 0 ? `this data file. Tests of another file with the same questions had been run by then (${near}).` : "these data."}`,
     approved: (when: string) => `The change was approved on ${when}.`,
     /** Without a plan of the hypotheses. */
     exploratory: "This analysis is in no plan that was approved in the app.",
@@ -135,7 +136,7 @@ const ar: typeof en = {
     ai: (writer) => `اقترح المساعد التحليلات (${writer})، واعتمدها شخص.`,
     change: "طلب شخص هذا التغيير واعتمده.",
   },
-  seen: (n) => (n === 0 ? "لم يكن في القائمة وقتها أي اختبار لهذه البيانات." : `اختبارات لهذه البيانات كانت في القائمة وقتها: ${n}.`),
+  seen: (n, near = 0) => `${n === 0 ? "لم يكن في القائمة وقتها أي اختبار لهذه البيانات." : `اختبارات لهذه البيانات كانت في القائمة وقتها: ${n}.`}${near > 0 ? ` واختبارات لملف آخر بالأسئلة نفسها: ${near}. فإن كان لنفس الأشخاص فنتائجهم كانت معروفة.` : ""}`,
   sample: "هذه الخطة لإجابات المثال المصنوعة في البرنامج.",
   noResult: "لا توجد له نتيجة في القائمة",
   noTest: "يصف البيانات أو يفحصها، لذلك لا يُقارن بالخطة.",
@@ -159,7 +160,7 @@ const ar: typeof en = {
   },
   claudeApp: "تطبيق Claude",
   chapter: {
-    locked: (when) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
+    locked: (when, near = 0) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار ${near > 0 ? `لهذا الملف. وكانت قد أُجريت قبلها اختبارات لملف آخر بالأسئلة نفسها (${near}).` : "لهذه البيانات."}`,
     late: (when) => `اعتُمد هذا التحليل بتاريخ ${when}، بعد اختبارات أخرى على البيانات نفسها.`,
     changed: (when, what) => `يختلف هذا التحليل عن الخطة المعتمدة بتاريخ ${when}. ${what}.`,
     exploratory: (when) => `لم يكن هذا التحليل في الخطة المعتمدة بتاريخ ${when}، لذلك تُعد نتيجته استكشافية.`,
@@ -167,7 +168,7 @@ const ar: typeof en = {
     before: (when) => `أُجري هذا التحليل قبل اعتماد خطة التحليلات بتاريخ ${when}.`,
   },
   file: {
-    planned: (when) => `اعتُمد هذا التحليل في خطة بتاريخ ${when}، قبل أي اختبار لهذه البيانات.`,
+    planned: (when, near = 0) => `اعتُمد هذا التحليل في خطة بتاريخ ${when}، قبل أي اختبار ${near > 0 ? `لهذا الملف. وكانت قد أُجريت قبلها اختبارات لملف آخر بالأسئلة نفسها (${near}).` : "لهذه البيانات."}`,
     approved: (when) => `واعتُمد هذا التغيير بتاريخ ${when}.`,
     exploratory: "هذا التحليل ليس في أي خطة اعتُمدت في البرنامج.",
     before: "أُجري هذا التحليل قبل اعتماد الخطة.",

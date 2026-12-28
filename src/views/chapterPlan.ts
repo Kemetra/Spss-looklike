@@ -8,14 +8,14 @@ type Locale = "ar" | "en";
 type StandingOf = PlansNow["standing"];
 
 const dayOf = (plan: PlanRecord | undefined, locale: Locale) => sayDay((plan && readPlan(plan)?.at) ?? "", locale);
-/** The days of the plans of the hypotheses that were approved before any test of the data, and that these results come from. */
+/** What the methods say of the plans of the hypotheses that were approved before any test of the data, and that these results come from. */
 export function lockedOn(items: AnalysisItem[], standing: StandingOf, locale: Locale): string[] {
-  const days = items.flatMap((item) => {
+  const said = items.flatMap((item) => {
     const is = standing(item);
     const plan = is?.plan && readPlan(is.plan);
-    return plan && ["planned", "changed"].includes(is.state) && plan.seen === 0 && isOfStudy(plan) ? [dayOf(is.plan, locale)] : [];
+    return plan && ["planned", "changed"].includes(is.state) && plan.seen === 0 && isOfStudy(plan) ? [planRecordText[locale].chapter.locked(dayOf(is.plan, locale), plan.near)] : [];
   });
-  return [...new Set(days)].map((day) => planRecordText[locale].chapter.locked(day));
+  return [...new Set(said)];
 }
 
 /** What was changed in the data after the first numbers has a part of its own in the chapter, so only what was so at the first run counts here. */
@@ -66,7 +66,7 @@ export function planLine(item: OutputItem, standing: StandingOf, locale: Locale,
   const { chapter: t, file, and } = planRecordText[locale];
   const day = (plan: PlanRecord | undefined) => dayOf(plan, locale);
   switch (is.state) {
-    case "planned": return file.planned(day(is.plan));
+    case "planned": return file.planned(day(is.plan), is.plan && readPlan(is.plan)?.near);
     case "late": return t.late(day(is.plan));
     case "changed": return [t.changed(day(is.plan), is.differences.map((d) => sayDifference(d, locale, called)).join(and)), ...(is.approved ? [file.approved(day(is.approved))] : [])].join(" ");
     case "exploratory": return is.study ? t.exploratory(day(is.study)) : file.exploratory;
