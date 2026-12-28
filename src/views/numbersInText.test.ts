@@ -9,7 +9,7 @@ import { buildChapter } from "./chapterReport";
 import { findingsOf } from "./findings";
 import { placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { AIMED, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, STUDY, type Locale } from "./testData/sentences";
+import { AIMED, BETWEEN, FITTING, HARD_IN_THESIS, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, STUDY, type Locale } from "./testData/sentences";
 import { checkWording } from "./thesisWording";
 
 const linesOf = (locale: Locale, text: string): PlanLine[] =>
@@ -58,9 +58,15 @@ describe("a number and the variable it is said of", () => {
     expect(read(ids, right).remarks.map((r) => r.state)).toEqual([]);
     expect(read(ids, wrong).remarks).toHaveLength(1);
   });
-  // Named as a limit in the ledger..
-  it("does not notice yet the number of another outcome under a heading, behind a sentence about another predictor", () => {
-    expect(read("mediation", "## Predictors of commitment // Workload was not significant (B = 0.137). Trust was significant (B = 0.182).")).toMatchObject({ fits: 2, states: [] });
+  it.each([...BETWEEN.next.map((t) => [t, "0.182", "0.475"]), ...BETWEEN.report.map((t) => [t, "0.475", "0.182"])])("ties the number to the outcome which the sentence before speaks of: %s", (between, right, wrong) => {
+    const isListed = (b: string) => read("mediation", paragraph(between, b)).remarks.some((r) => r.about.kind === "number" && r.about.said.endsWith(b));
+    expect([isListed(right), isListed(wrong)]).toEqual([HARD_IN_THESIS.test(between), true]);
+  });
+  it.each(BETWEEN.either)("leaves both open where the words do not decide: %s", (between) => {
+    for (const b of ["0.182", "0.475"]) expect(read("mediation", paragraph(between, b)).states).toEqual(["unknown"]);
+  });
+  it("leaves both open under a heading, too", () => {
+    for (const b of ["0.182", "0.475"]) expect(read("mediation", `## Commitment // Workload was measured with five questions. // Trust was significant (B = ${b}).`).states).toEqual(["unknown"]);
   });
   it.each(NOT_AIMED)("takes no other name for that, in %s: %s", (ids, text) => {
     expect(read(ids, text).remarks.map((r) => r.state)).toEqual([]);

@@ -429,8 +429,8 @@ const DENIED_FOR = /(?:\bn(?:ot|or)\s(?:on|in|for|to)|(?:و?لا|و?ليس)\s(?:
 /** "One measure differed, F = 5.89, not trust." */
 const RULED_OUT = /(?:\bn(?:ot|or)|(?<!\p{L})و?(?:لا|ليس|ليست))\s(?:(?:on|in|for|to|by|with|of|في|علي)\s)?(?:the\s)?["“«]?$/u;
 /** What says that a name is that of an outcome, before it and behind it: "in the model for trust", "when trust was the dependent variable". */
-const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?|regressions?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
-const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|its\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:can be|is|was) (?:predicted|explained|regressed)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
+const IN_ITS_MODEL = /(?:\b(?:models?|equations?|predictors?|determinants?|regressions?)\s(?:of|for)|\b(?:outcome|dependent variable)(?:\s(?:is|was)|:)?|\bregressed|(?<!\p{L})[وفب]?(?:ال)?(?:نموذج|معادله|منبئات)|المتغير التابع(?:\s?:|\sهو)?)\s(?:the\s)?["“«]?$/u;
+const AS_OUTCOME = /^["”»]?\s(?:scores?\s)?(?:(?:is|was|as|being)\s(?:the\s|its\s|an?\s)?(?:(?:outcome|dependent|criterion)\b|tested\s(?:alone|separately|by itself))|\(?(?:the\s)?(?:outcome|dependent variable)\b|(?:itself )?(?:can be|is|was) (?:then )?(?:predicted|explained|regressed)\b|(?:is|was|are|were) (?:higher|lower|greater) (?:where|when|if|with)\b|(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell) with (?:it|this)\b|هو (?:ال)?متغير (?:ال)?تابع)/u;
 /** "Trust rose with ease.", in the sentence before that with the number, and not in front of a colon. */
 const RISES_WITH = /^["”»]?\s(?:(?:rises?|rose|increase[sd]?|grows?|grew|falls?|fell|decrease[sd]?)\swith|depend(?:s|ed)?\s(?:up)?on)\b.*[.!?]$/;
 /** Before a name in such a sentence: "trust and workload explained part of commitment", "commitment was affected" in Arabic. */
@@ -683,6 +683,7 @@ export function idleIn({ read, around }: Said, { mentions }: ReadNames, groups: 
   const still = pointed.filter((m) => !asides.some((a) => inside(m, a)) && !SET_ASIDE.test(read.slice(m.to)) && !RULED_OUT.test(read.slice(0, m.from)));
   return new Set([...idsOf(still), ...(around ?? []).flatMap((text) => [...idsOf(namesOf(text).mentions.filter((m) => m.strength === "full"))])].filter((n) => !busy.has(n)));
 }
+const isFull = (m: Mention) => m.strength !== "loose";
 /** What stands before a name, without words such as "the mean" that belong to it. */
 const beforeOf = (text: string, m: Mention) => ` ${text.slice(0, m.from)}`.replace(/\s+/g, " ").replace(LEAD_IN, "");
 /** What a label or a sentence without a number says is acted upon: "Effects on trust", "It predicts trust", "The outcome was trust". */
@@ -693,24 +694,44 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
   };
   return idsOf(mentions.filter(isLabelled));
 }
-/** A sentence that only tells how a predictor did, with "•" for its name: "The coefficient of workload was not significant (B = 0.14)", "workload added little". */
-const TELLS_OF_ONE = new RegExp(
-  "^ (?:(?:and|but|however)[, ] ?)?(?:(?:the |its )?(?:\\p{L}+ )?(?:coefficient|effect|slope|contribution|role|influence|impact) (?:of|for) )?(?:the )?[\"“«]?•[\"”»]? (?:\\([^()]*\\) )?(?:(?:also|again|alone|still) )?(?:" +
-    "(?:was|is|were|are) (?:(?:not|no|never|only|also|still|much|far|less|more|a (?:little|bit)|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ ){0,2}predictor|(?:non-?|in)?significant|(?:weak|strong|small|large|important)(?:er|est)?|negligible)\\b" +
-    "|(?:did|does|do) not\\b(?! (?:differ|change|vary)\\b)" +
-    "|(?:had|has|played|plays|made|makes|added|adds) (?:no|little|nothing|only|hardly|an?|the|[bβ] =)(?! (?:\\p{L}+ )?(?:model|picture|pattern)\\b)" +
-    "|(?:contributed|mattered|hardly|failed|came (?:second|last))\\b)" +
-    "|^ [وف]?(?:اما )?(?:(?:لم|كان|كانت|يكن|تكن|بلغ|بلغت) )*(?:(?:معامل|اثر|تاثير|دور) )?•[,،]? ?(?:ف?(?:لم|كان|كانت) )?(?:(?:يكن|تكن) )?(?:غير )?(?:دال|معنوي|ضعيف|قوي|منبئ|\\(?ب = )" +
-    "|^ [وف]?(?:لم|لا) (?:يكن|تكن|يوجد) • (?:اثر|تاثير|دور)|^ [وف]?(?:لم|لا) (?:يسهم|تسهم|يؤثر|تؤثر) •",
+/** A sentence about one name, "•", that makes it the next outcome: "Next came workload", "workload had only one predictor". */
+const NEXT_TOPIC = new RegExp(
+  "\\bnext\\b|\\bthen (?:came )?•|\\b(?:turn(?:ed)?|moved|come) (?:on )?to •|^ (?:what about|(?:as )?for) [\"“«]?•" +
+    "|\\b(?:second|separate|same|similar) (?:analysis|model|picture|regression)\\b|•.* (?:followed|outcome|explained|predicted|affected|did not (?:differ|behave)|(?:had|has|have) .*(?:model|predictors?))\\b|•.* r2 " +
+    "|(?<!\\p{L})(?:ثم|وننتقل|وماذا|وجاء بعد(?:ها?)?)(?!\\p{L}).*•|لم [يت]ختلف •|•.*(?<!\\p{L})(?:المتغير (?:التابع|التالي)|نموذج|تفسيرا)(?!\\p{L})",
   "u",
 );
-/** What a sentence before that with the number speaks of. One that only tells how a predictor did names no outcome. */
-export function outcomesIn(text: string, words: ReadNames): Set<string> {
-  const labelled = labelledIn(text, words);
-  if (labelled.size > 0) return labelled;
-  const pointed = words.mentions.filter((m) => m.strength !== "loose");
-  const ids = idsOf(pointed);
-  return ids.size === 1 && TELLS_OF_ONE.test(`${beforeOf(text, pointed[0])}•${text.slice(pointed[0].to)}`) ? new Set() : ids;
+/** A sentence that can only be about how a predictor did: "The coefficient of workload was small", "workload (B = 0.14) was weaker", "workload added little". */
+const REPORTS = new RegExp(
+  "\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
+    "|•[\"”»]? (?:\\([^()]*\\) )?(?:also )?(?:" +
+    "(?:was|is) (?:(?:not|also|much|a little|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ )?predictor|(?:non-?|in)?significant|(?:weak|strong)(?:er)?|negligible|unimportant|less important)\\b" +
+    "|did not (?:contribute|matter|predict|add|reach)\\b|had (?:no|little|only|an?) (?:\\p{L}+ ){0,2}(?:effect|influence|impact|coefficient)\\b" +
+    "|(?:played|made|added|contributed) (?:no|little|nothing|only)\\b|(?:hardly )?mattered\\b|failed\\b)" +
+    "|(?<!\\p{L})(?:معامل|اثر|تاثير) •|•[,،]? \\(?(?:(?:ف?لم|[يت]كن|غير) )*(?:(?:دال|معنوي|ضعيف|منبئ)[اه]?(?!\\p{L})|ب = )|(?<!\\p{L})(?:يكن|يوجد) • (?:اثر|تاثير)|(?<!\\p{L})(?:[يت]سهم|[يت]ؤثر|[يت]ضف) •",
+  "u",
+);
+/** A sentence before that with the number. */
+interface Heard {
+  read: string;
+  words: ReadNames;
+}
+/** What such a sentence names as acted upon. `isSure`: false where its words leave open whether the name is a new outcome or one more predictor. */
+export interface Lead {
+  ids: Set<string>;
+  isSure: boolean;
+}
+/** The sentences before a number, the nearest first. `acts`: whether a result has the name as a predictor of something. `isHeaded`: a heading names what is acted upon. */
+export function* leadsIn(before: Heard[], acts: (id: string) => boolean, isHeaded = false): Generator<Lead> {
+  for (const [i, { read, words }] of before.entries()) {
+    const pointed = words.mentions.filter(isFull);
+    const [ids, own] = [idsOf(pointed), labelledIn(read, words)];
+    const [one] = ids;
+    const at = ids.size === 1 ? `${beforeOf(read, pointed[0])}•${read.slice(pointed[0].to)}` : "";
+    if (own.size > 0 || ids.size === 0 || (at && (!acts(one) || NEXT_TOPIC.test(at)))) yield { ids: own.size > 0 ? own : ids, isSure: true };
+    else if (at && REPORTS.test(at)) yield { ids: new Set(), isSure: true };
+    else yield { ids, isSure: !isHeaded && !before.slice(i + 1).some((s) => s.words.mentions.some((m) => !ids.has(m.id))) };
+  }
 }
 /** "trust, workload, and age": the comma ends no statement. `isSeries`: several numbers follow, so other words may stand before the first name. */
 function isList(gap: string, at: number, length: number, gapAt: number, mentions: Mention[], isSeries: boolean): boolean {
@@ -766,6 +787,8 @@ function meant(places: Owned[], near: Near, levels: Level[]): Owned[] {
   const least = (of: Found[], by: (f: Found) => number) => of.filter((f) => by(f) === Math.min(...of.map(by)));
   return least(least(least(least(found, (f) => f.at), (f) => Number(f.whole)), (f) => -f.score), (f) => f.outcome).map((f) => f.p);
 }
+/** What a number is about as acted upon. */
+const endsOf = ({ outcome, end }: Owned) => (end === null ? outcome : [...outcome, end]);
 /** "Commitment had an effect on trust" is not the effect of trust on commitment. */
 const isTurned = ({ end, ways, kind }: Owned, { onto, by, through }: Near) => (kind === "indirect" && (through.has(ways[0][0]) || (end !== null && through.has(end)))) || (end !== null && (by.has(end) || (!onto.has(end) && [...onto].some((n) => ways.some((w) => w.includes(n))))));
 /** "Trust (B = 0.48) predicted commitment" is not the effect of trust on workload. */
@@ -796,6 +819,8 @@ const columnsOf = (r: DataAnalysisResult) =>
 interface Context {
   now: Owned[];
   before: Owned[];
+  /** The names that predict something in a result. */
+  acting: ReadonlySet<string>;
   names: Names;
   /** Every number of the tables. */
   cells: ReturnType<typeof cellsOf>;
@@ -814,7 +839,8 @@ export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: Re
   /** The answers of the columns that some result compares, and of those with two answers in a model: the line "Male" is that of gender. */
   const columns = new Map(items.flatMap(({ result: r }) => [...(r.factors ?? []).filter((f) => f.groups.length === 2).flatMap((f) => f.groups.map((g) => [names.id(g.text), names.id(f.name)] as const)), ...(r.analysis === "compare_groups" && r.group ? levelsOf(r).map((l) => [names.id(l), names.id(r.group!)] as const) : [])]));
   const own = owned(names, columns);
-  const context: Context = { now: today.map(own), before: past.map(own), names, cells, read: remembered((read) => readNames(read, equationsIn(read), names)), textOf };
+  const now = today.map(own);
+  const context: Context = { now, acting: new Set(now.flatMap((p) => (endsOf(p).length > 0 ? p.ways.flat().filter((n) => !endsOf(p).includes(n)) : []))), before: past.map(own), names, cells, read: remembered((read) => readNames(read, equationsIn(read), names)), textOf };
   sentences.forEach((said, i) => {
     if (said.role === "elsewhere" || isCited(said.read)) return;
     const equations = equationsIn(said.read);
@@ -836,21 +862,24 @@ export function remembered<T>(make: (text: string) => T): (text: string) => T {
 interface Above extends ReadNames {
   /** In the same paragraph. */
   beside: boolean;
-  /** What this sentence speaks of, or the nearest one under the same heading that does more than tell how a predictor did. */
-  told: Set<string>;
+  /** What this sentence and those above it under the same heading speak of, up to the first that surely names something acted upon. */
+  leads: Lead[];
 }
-const isFull = (m: Mention) => m.strength !== "loose";
 /** What the nearest sentence above, under the same heading, speaks of. */
-function nearestAbove(sentences: Said[], at: number, { read }: Context): Above | null {
-  let nearest: Above | null = null;
+function nearestAbove(sentences: Said[], at: number, { read, acting, textOf }: Context): Above | null {
+  const isHeaded = [sentences[at].heading, textOf(sentences[at].heading) ?? ""].some((t) => read(spelled(t)).mentions.some(isFull));
+  const above: (Heard & { line: number })[] = [];
   for (let i = at - 1; i >= 0 && sentences[i].under === sentences[at].under; i--) {
-    const found = read(sentences[i].read);
-    if (found.strange.length === 0 && !found.mentions.some(isFull)) continue;
-    const told = outcomesIn(sentences[i].read, found);
-    nearest = { ...(nearest ?? { ...found, beside: sentences[i].line === sentences[at].line }), told };
-    if (told.size > 0) break;
+    const words = read(sentences[i].read);
+    if (words.strange.length > 0 || words.mentions.some(isFull)) above.push({ read: sentences[i].read, words, line: sentences[i].line });
   }
-  return nearest;
+  if (above.length === 0) return null;
+  const leads: Lead[] = [];
+  for (const lead of leadsIn(above, (id) => acting.has(id), isHeaded)) {
+    leads.push(lead);
+    if (lead.isSure && lead.ids.size > 0) break;
+  }
+  return { ...above[0].words, beside: above[0].line === sentences[at].line, leads };
 }
 
 const LONGEST = 220;
@@ -865,6 +894,11 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   /** What stands above speaks of something that no result knows. A heading that names known columns counts more than another paragraph. */
   const isForeign = heading.some((h) => h.strange.length > 0) || (last !== null && last.strange.length > 0 && (last.beside || above.size === 0));
   const everything = new Set(names.known.map((k) => k.id));
+  /** What the sentences above name as acted upon. One that may be a predictor as well counts only where a result has a number of both. */
+  const lead = own.size > 0 ? last?.leads.find(({ ids, isSure }) => ids.size > 0 && (isSure || context.now.some((p) => endsOf(p).some((o) => ids.has(o)) && p.ways.some((w) => w.some((n) => own.has(n)))))) : undefined;
+  const isUndecided = lead !== undefined && !lead.isSure;
+  /** "Workload hardly mattered" under a heading: what the heading names is acted upon. */
+  const isOnlyReport = above.size > 0 && last?.leads[0].ids.size === 0;
 
   const groups = lists(
     groupsIn(said.read, equations, words),
@@ -908,8 +942,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       ...here,
       ...(subject && !near.excluded.has(subject) && !near.strange && !RELATIVE.test(before) ? [{ at: new Set([...beside, subject]) }] : []),
       ...whole,
-      ...(last && !isOpen && last.strange.length === 0 ? [...(own.size > 0 && last.told.size > 0 ? [last.told] : []), idsOf(last.mentions)].map((ids) => ({ at: new Set([...ours(own), ...ours(ids)]) })) : []),
-      ...(isOpen || isForeign ? [] : [{ at: new Set([...ours(own), ...above]) }, { at: everything, any: true }]),
+      ...(last && !isOpen && last.strange.length === 0 && !isUndecided ? [...(lead ? [lead.ids] : []), ...(isOnlyReport ? [] : [idsOf(last.mentions)])].map((ids) => ({ at: new Set([...ours(own), ...ours(ids)]) })) : []),
+      ...(isOpen || isForeign || isUndecided ? [] : [{ at: new Set([...ours(own), ...above]) }, { at: everything, any: true }]),
     ];
     /** The places that this number is said of and that have it; empty when they have another one or it stays open. */
     const fitting = (e: Equation, places: Owned[]): Owned[] => {

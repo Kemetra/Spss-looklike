@@ -1,6 +1,6 @@
 import { reasonOf } from "../i18n/thesisWording";
 import { equationsIn, isNumber, QUOTED, type Equation } from "./equations";
-import { ASSUMPTION, checkNumbers, DENIED, groupsIn, idleIn, KINDS, labelledIn, lists, namesIn, outcomesIn, readNames, remembered, type Names, type Near } from "./numbersInText";
+import { ASSUMPTION, checkNumbers, DENIED, groupsIn, idleIn, KINDS, labelledIn, leadsIn, lists, namesIn, readNames, remembered, type Lead, type Names, type Near } from "./numbersInText";
 import { kindOf, placesOf, type Place } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
 import { isCited, readSentences, type Said } from "./thesisSentences";
@@ -203,11 +203,16 @@ interface Beside {
   idle: Set<string>;
   /** What a label or the next sentence names as acted upon. */
   labelled: Set<string>;
-  /** What the sentences before and the label name as acted upon, the nearest first, and then all their names. */
-  led: Set<string>[];
+  /** What the sentences before and the label name as acted upon, the nearest first. */
+  led: Lead[];
 }
 /** "… who did not differ from each other": a pair without the group that the sentence began with. */
 const EACH_OTHER = /\b(?:each other|one another|(?:these|those|the (?:other|latter|former|last|first|remaining)) two|two others)\b|بعضهما|بينهما|الاخيرتين|الاخيرين|الاخريين|الاخرين/;
+/** Whether the nearest sentence before that names an outcome of the same column names this one. */
+function isLed({ aim, others }: Cell, led: Lead[]): boolean {
+  const lead = led.find(({ ids }) => isAny(ids, others));
+  return !lead || (lead.isSure && isAny(lead.ids, aim));
+}
 /** Whether the number of this cell can be said of these names. */
 function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled, led }: Beside): boolean {
   if (cell.kind === "check" && !isOfChecks(read)) return false;
@@ -218,7 +223,7 @@ function isSaidOf(cell: Cell, { near, all, read, kinds, beside, idle, labelled, 
   if (cell.ways[0].size > 0 && cell.ways.every((w) => isWithin(w, beside.excluded))) return false;
   // "Leadership (B = 0.18) shows that performance can be predicted", with the effect on another outcome.
   const isNamed = [idle, beside.goal, beside.others].some((names) => isAny(names, cell.aim));
-  if (cell.aim.size > 0 && !isNamed && (isAny(labelled, cell.others) || isAny(idle, cell.rivals) || !isAny(led.find((names) => isAny(names, cell.others)) ?? cell.aim, cell.aim))) return false;
+  if (cell.aim.size > 0 && !isNamed && (isAny(labelled, cell.others) || isAny(idle, cell.rivals) || !isLed(cell, led))) return false;
   const told = beside.aside && !cell.isOneOfMany ? undefined : near.find((names) => without(names, cell.target).size > 0);
   if (!told) return !cell.isOneOfMany;
   const own = without(told, cell.target);
@@ -244,6 +249,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     if (!byValue.has(at)) byValue.set(at, []);
     byValue.get(at)!.push(c);
   }
+  const acting = new Set([...byValue.values()].flat().flatMap((c) => (c.aim.size > 0 ? c.ways.flatMap((w) => [...w]) : [])));
   const found = new WeakMap<Read, Cell[]>();
   /** The cells that a number can come from. */
   const cellsWith = (e: Read) => {
@@ -269,7 +275,7 @@ function straysIn(items: AnalysisItem[]): (said: Said, above: Said[], open: stri
     const earlier = [...above].reverse().map((s) => ({ ...readAll(s.read), line: s.line, read: s.read }));
     // "Trust predicted commitment. The coefficient of trust was 0.48": the nearest sentence of the same paragraph that says what is acted upon.
     const beforeIt = [...earlier.filter((s) => s.line === said.line), ...(said.around ?? []).map((text) => ({ ...readAll(text), read: text }))];
-    const led = beforeIt.map((s) => (s.labelled.size === 0 && (MEDIATOR.test(s.read) || (s.ids.size > 1 && isItem(said))) ? new Set<string>() : outcomesIn(s.read, s.words)));
+    const led = [...leadsIn(beforeIt, (id) => acting.has(id))].map((lead, i) => (beforeIt[i].labelled.size === 0 && (MEDIATOR.test(beforeIt[i].read) || (beforeIt[i].ids.size > 1 && isItem(said))) ? { ids: new Set<string>(), isSure: true } : lead));
     // "It is 0.025" goes on with what the sentence before speaks of.
     const topic = ids.size > 0 || kindsIn(read).length > 0 ? read : `${earlier.find((s) => s.ids.size > 0)?.read ?? ""} ${read}`;
     return asked

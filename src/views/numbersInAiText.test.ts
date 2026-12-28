@@ -4,7 +4,7 @@ import { buildReport } from "./analysisReport";
 import { NO_OWNERS, ownersIn } from "./numbersInAiText";
 import { placesOf } from "./numberPlaces";
 import type { AnalysisItem } from "./outputs";
-import { AIMED, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TOLD, type Locale } from "./testData/sentences";
+import { AIMED, BETWEEN, FITTING, itemOf, MARKED, NOT_AIMED, OPEN, paragraph, resultOf, RESULTS, RIGHT_BUT_OPEN, savedOf, swapped, TOLD, type Locale } from "./testData/sentences";
 
 /** Invented: trust B = 0.41, p = .003, and workload B = -0.18, p = .271. */
 function invented(locale: Locale): AnalysisItem[] {
@@ -95,6 +95,9 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Workload score: trust score (B = 0.475)."],
     ["mediation", "Trust and workload were tested with commitment as the outcome:\n- Trust (B = 0.182)\n- Workload (B = 0.137)"],
     ["mediation", "Trust goes together with workload (B = 0.475)."],
+    ["mediation", "Commitment was predicted by trust and workload.\n\nTrust was significant (B = 0.182)."],
+    // No result has an effect of trust on workload.
+    ["route_changed", "Trust predicted workload. Trust was significant (β = .462)."],
     ["mediation", "Workload is where the first effect shows: trust had a coefficient of B = 0.475."],
     ["before_after_groups", "Time had an effect, F(1, 58) = 8.26."],
   ])("does not notice yet, in %s: %s", (ids, text) => {
@@ -183,6 +186,18 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust: B = 0.182. This means that commitment can be predicted from it."],
   ])("is not that of the outcome which stands beside it, in %s: %s", (ids, text) => {
     expect(readIn(ids, text).open.length).toBeGreaterThan(0);
+  });
+  it.each([...BETWEEN.next.map((t) => [t, "0.182", "0.475"]), ...BETWEEN.report.map((t) => [t, "0.475", "0.182"])])("is that of the outcome which the sentence before speaks of: %s", (between, right, wrong) => {
+    const isListed = (b: string) => readIn("mediation", paragraph(between, b)).open.some((o) => o.endsWith(b));
+    expect([isListed(right), isListed(wrong)]).toEqual([false, true]);
+  });
+  it.each(BETWEEN.either)("is listed where the words do not decide which outcome is meant: %s", (between) => {
+    for (const b of ["0.182", "0.475"]) expect(readIn("mediation", paragraph(between, b)).open).toHaveLength(1);
+  });
+  it("goes on to a name that predicts nothing in any result", () => {
+    const text = (f: string) => `Study year had an effect on commitment. Workload was not significant. The effect of study year was F(2, 117) = ${f}.`;
+    expect(readIn("manova", text("0.41"))).toEqual(NO_OWNERS);
+    expect(readIn("manova", text("5.89")).open).toHaveLength(1);
   });
   it("is told with its p where another outcome is named", () => {
     expect(readIn("mediation", "In the model for workload, trust was significant (B = 0.475, p < .001).").open).toEqual(["B = 0.475", "p < .001"]);
