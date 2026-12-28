@@ -32,6 +32,8 @@ const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printou
 const SEM_ORDERED: &str = include_str!("../../../resources/r_bridge/sem_ordered.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
+/// Long work, shared with other copies of R.
+const SHARE: &str = include_str!("../../../resources/r_bridge/share.R");
 /// Axes that are made of other axes.
 const PLS_PARTS: &str = include_str!("../../../resources/r_bridge/pls_parts.R");
 /// A construct that changes the strength of an arrow.
@@ -94,6 +96,7 @@ const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.
 /// The files beside the script, in the order they are read.
 pub(crate) const PARTS: [(&str, &str); 52] = [
     ("models.R", MODELS),
+    ("share.R", SHARE),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
     ("pls.R", PLS),

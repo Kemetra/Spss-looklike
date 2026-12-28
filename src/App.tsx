@@ -147,7 +147,7 @@ const WorkspaceApp: React.FC = () => {
   const told = readItems === outputs.items ? outputs : { ...outputs, items: readItems, selected: readItems.find((i) => i.id === outputs.selected?.id) ?? null };
   const change = useMapChange(dataAnalysis, outputs, readByAnswer);
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
-  const scripts = useScripts({ onResult: outputs.addScript });
+  const scripts = useScripts({ onResult: outputs.addScript, thesis: { screens: outputs.screens, onScreens: outputs.setScreens } });
   const thesis = useThesis();
   const planning = usePlanning();
   /** The question that is open in the viva room, so that a look at a result does not lose it. */

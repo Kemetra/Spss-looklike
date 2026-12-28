@@ -3,7 +3,7 @@
 
 use crate::data_analysis::{PARTS, SCRIPT};
 use crate::error::{CoreError, CoreResult};
-use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
+use crate::runner::{end_what_it_left, spawn_rscript_with, terminate_verified_process_group};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fs;
@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use sysinfo::System;
 
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -224,6 +225,30 @@ pub(crate) fn run_in_folder(
     Ok(rows)
 }
 
+/// More copies of R than this gain little, and each needs memory of its own.
+const MOST_HELPERS: usize = 3;
+/// What stays free for the other programs of the person.
+const KEPT_FREE: u64 = 1 << 30;
+
+/// How many copies of itself R may start to share long work, and how many MB all of them may take together.
+/// See `share.R`, which starts fewer or none when the data is too large for that, and gives the same numbers
+/// with any number of them.
+fn room_for_helpers() -> [(&'static str, String); 2] {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let mut computer = System::new();
+    computer.refresh_memory();
+    let (helpers, room) = helpers_for(cores, computer.available_memory());
+    [
+        ("THESIS_STUDIO_HELPERS", helpers.to_string()),
+        ("THESIS_STUDIO_ROOM", room.to_string()),
+    ]
+}
+
+fn helpers_for(cores: usize, free: u64) -> (usize, u64) {
+    let room = free.saturating_sub(KEPT_FREE) >> 20;
+    (cores.saturating_sub(1).min(MOST_HELPERS), room)
+}
+
 /// Runs a script that is already in the folder and returns the file it had to write there.
 pub(crate) fn run_for_file(
     rscript: &Path,
@@ -247,18 +272,22 @@ pub(crate) fn run_for_file(
         // path of its temporary folder has one.
         cmd.env("R_USER", dir)
             .env("TMPDIR", ".")
+            .envs(room_for_helpers())
             .env_remove("R_LIBS")
             .env_remove("R_LIBS_USER")
             .env_remove("R_LIBS_SITE");
     })?;
     let deadline = Instant::now() + limit;
-    let (status, ended) = wait_for_r(&mut child, start, || {
+    let done = wait_for_r(&mut child, start, || {
         if is_stopped() {
             Some(stopped())
         } else {
             (Instant::now() > deadline).then(|| CoreError::data("r_timeout", ""))
         }
-    })?;
+    });
+    // A copy that helped (share.R) can still be starting when the work is done, or the first R can have failed.
+    end_what_it_left(&child);
+    let (status, ended) = done?;
     if let Some(reason) = ended {
         return Err(reason);
     }
@@ -273,4 +302,48 @@ pub(crate) fn run_for_file(
         ));
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_computer_shares_no_work() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(helpers_for(1, 16 * GB).0, 0);
+        assert_eq!(helpers_for(2, 16 * GB).0, 1);
+        assert_eq!(helpers_for(16, 16 * GB), (3, 15 * 1024));
+        assert_eq!(helpers_for(8, GB).1, 0);
+        assert_eq!(helpers_for(8, GB / 2).1, 0);
+    }
+
+    #[test]
+    fn nothing_that_r_started_outlives_the_run() {
+        let Some(rscript) = crate::runtime::find_rscript_executable(None) else {
+            assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+            eprintln!("SKIPPED: R is not installed");
+            return;
+        };
+        let work = WorkDir::new(RUN_PREFIX).unwrap();
+        let write = |name: &str, text: &str| fs::write(work.0.join(name), text).unwrap();
+        write(
+            "late.R",
+            "writeLines(as.character(Sys.getpid()), \"late.tmp\")\n\
+             file.rename(\"late.tmp\", \"late\")\nSys.sleep(60)",
+        );
+        write(
+            "first.R",
+            "system2(file.path(R.home(\"bin\"), \"Rscript\"), c(\"--vanilla\", \"late.R\"), wait = FALSE)\n\
+             while (!file.exists(\"late\")) Sys.sleep(0.05)\nwriteLines(\"done\", \"result\")",
+        );
+        run_for_file(&rscript, &work, "first.R", &[], TIME_LIMIT, "result").unwrap();
+        let late = fs::read_to_string(work.0.join("late")).unwrap();
+        let late: u32 = late.trim().parse().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while crate::runner::query_process_identity(late).is_some() {
+            assert!(Instant::now() < deadline, "it still runs");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }

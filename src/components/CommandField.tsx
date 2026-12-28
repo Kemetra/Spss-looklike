@@ -4,9 +4,7 @@ import { useI18n } from "../i18n";
 import { choiceNames, commandText, optionNames } from "../i18n/commands";
 import type { CommandOption } from "../types/commands";
 import type { DataColumn } from "../types/dataAnalysis";
-import { isNumber, mayBeGroups, plainNumber, startAsGroups, type CommandHint, type FieldMode, type FieldValue } from "../views/commandForm";
-
-const MODES: FieldMode[] = ["column", "columns", "column_name", "formula", "data", "choice", "yes_no", "number", "text", "code"];
+import { FIELD_MODES, isNumber, mayBeGroups, plainNumber, startAsGroups, type CommandHint, type FieldMode, type FieldValue } from "../views/commandForm";
 
 const Check: React.FC<{ checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode }> = ({ checked, onChange, children }) => (
   <label className="da-check">
@@ -213,7 +211,7 @@ export const CommandField: React.FC<{
       )}
     </>
   );
-  const modes = extra ? MODES.filter((m) => m === "columns" || m === "code") : MODES.filter((m) => m !== "choice" || option.choices.length > 0);
+  const modes = extra ? FIELD_MODES.filter((m) => m === "columns" || m === "code") : FIELD_MODES.filter((m) => m !== "choice" || option.choices.length > 0);
 
   return (
     <div className="cs-field" data-option={option.name}>
@@ -245,7 +243,7 @@ export const CommandField: React.FC<{
             ))}
           </select>
         ) : (
-          <button type="button" className="link cs-kind-link" aria-label={t.changeKind(option.name)} onClick={() => setChoosingKind(true)}>
+          <button type="button" className="link cs-kind-link" aria-label={`${t.kind}: ${t.modes[value.mode]}. ${t.changeKind(option.name)}`} onClick={() => setChoosingKind(true)}>
             {t.kind}: {t.modes[value.mode]}
           </button>
         )}

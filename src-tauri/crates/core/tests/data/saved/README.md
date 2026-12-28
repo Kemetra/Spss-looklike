@@ -1,6 +1,6 @@
 # Files that older versions really saved
 
-Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. On 27 December 2026 the versions below were built again, and a script used each of them the way a person does. So the app of that version wrote the files, and the dates inside them are of 27 December. The stores were then packed into one file (`VACUUM`). Nobody changes them afterwards.
+Every pair holds the same work of a made-up person: `.tsout` is the thesis they saved, and `.sqlite` is the store of the app beside it, which an update finds on the computer. On 27 December 2026 (the last one on the 28th) the versions below were built, and a script used each of them the way a person does. So the app of that version wrote the files, and the dates inside them are of that day. The stores were then packed into one file (`VACUUM`). Nobody changes them afterwards.
 
 | File, with the day of the version | Written by | Why this version |
 |---|---|---|
@@ -9,6 +9,7 @@ Every pair holds the same work of a made-up person: `.tsout` is the thesis they 
 | `2026-12-27-approved-plan` | `afc48bb` | Format 2, results of calculation rules 8, a thesis map that was approved and the chapter that came from it |
 | `2026-12-27-asked-and-drafted` | `fba2687` | The last version whose approved plans are only a note: it does not say which plan a result came from, and it does not say who wrote the draft of the assistant (a pretend one). One test was asked for in words, and no plan of it is kept |
 | `2026-12-27-before-going-on` | `2dd1f1c` | From before two additions. It forgets an approved plan when the app is closed: the plans are there with their text, and none of them says how far it came. And it knows no codebook: no result says what the columns meant |
+| `2026-12-28-before-own-methods` | `aea6f2f` | The last version that keeps a screen for a command of R only on the computer. The thesis holds a result that such a screen gave, and nothing in it says so |
 
 Read by `saved_files_tests.rs` (the engine), `src/views/olderFiles.test.ts` (the pages) and `e2e/older_files.py` (the whole app).
 
