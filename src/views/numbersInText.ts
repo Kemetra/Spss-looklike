@@ -697,14 +697,14 @@ export function labelledIn(text: string, { mentions }: ReadNames): Set<string> {
 /** A sentence about one name, "•", that makes it the next outcome: "We then turned to workload", "workload had only one predictor". */
 const NEXT_TOPIC = new RegExp(
   "\\b(?:turn(?:ed)?|moved|come) (?:on )?to •|\\b(?:analysis|model|regression) was \\p{L}+ for •" +
-    "|•.* (?:was|is|as) (?:the |an? )?(?:\\p{L}+ )?outcome\\b|• was (?:(?:only|less|\\p{L}+ly) )*(?:explained|predicted|affected)\\b" +
-    "|•.* (?:had|has|have) (?:(?:an?|its|only|one|no|the same|other) )*(?:\\p{L}+ )?(?:model|predictors?)\\b|• had an r2 " +
+    "|•.* (?:was|is|as) (?:the |an? )?(?:\\p{L}+ )?outcome\\b|• was (?:\\p{L}+ly )*(?:explained|predicted|affected)\\b" +
+    "|•.* (?:had|has|have) (?:(?:an?|its|only|no|the same) )*(?:\\p{L}+ )?(?:model|predictors?)\\b|• had an r2 " +
     "|(?<!\\p{L})وننتقل(?!\\p{L}).*•|• المتغير التابع|• فله نموذج",
   "u",
 );
 /** A sentence that can only be about how a predictor did: "The coefficient of workload was small", "workload (B = 0.14) was weaker", "workload added little". */
 const REPORTS = new RegExp(
-  "^(?!.*(?:\\b(?:also|too|as well)\\b|(?<!\\p{L})(?:ايضا|كذلك))).*(?:\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
+  "^(?!.*(?:\\b(?:too|as well)\\b|(?<!\\p{L})(?:ايضا|كذلك))).*(?:\\b(?:coefficient|effect|slope|role|contribution) (?:of|for) [\"“«]?•|•[\"”»]? (?:\\(|had |reached )?[bβ] = " +
     "|•[\"”»]? (?:\\([^()]*\\) )?(?:" +
     "(?:was|is) (?:(?:not|much|a little|\\p{L}+ly) )*(?:(?:an? |the )?(?:\\p{L}+ )?predictor|(?:non-?|in)?significant|(?:weak|strong)(?:er)?|negligible|unimportant|less important)\\b" +
     "|did not (?:contribute|matter|predict|reach)\\b|had (?:no|little|only|an?) (?:\\p{L}+ ){0,2}(?:effect|influence|impact|coefficient)\\b" +
