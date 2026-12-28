@@ -31,7 +31,7 @@ let opened: Pick<OutputFile, "work" | "data" | "items">;
 let which = 0;
 
 function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession | null; offer?: SavedSession | null }) {
-  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, screens: [], path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), asFile: () => opened, movePlace, which: () => which, ...outputs } as unknown as Outputs;
+  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, screens: [], reported: {}, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), asFile: () => opened, movePlace, which: () => which, ...outputs } as unknown as Outputs;
   const now = analysis.snapshot ?? null;
   const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), park: () => (now ? parked(o.shelf, now) : o.shelf), continueWith } as unknown as Analysis;
   return renderHook(() => useTheses({ outputs: o, analysis: a, blocked: false, onSwitched: () => {} }), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> }).result;
@@ -63,6 +63,8 @@ it("asks before a thesis goes that holds only a screen for a command of R", asyn
   await act(() => t.current.open("/b.tsout"));
   expect([t.current.asking, openFrom.mock.calls.length]).toEqual([true, 0]);
   expect(theses({}, {}).current.hasWork).toBe(false);
+  // Nor what the person said stands in the thesis.
+  expect(theses({ reported: { ethics: "2026-12-28T10:00:00.000Z" } }, {}).current.hasWork).toBe(true);
 });
 
 it("counts the preparation and the choices as changes, and looking at the same work as none", () => {

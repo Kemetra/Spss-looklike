@@ -34,7 +34,7 @@ WORDS = {
         "approve": re.compile(r"^Approve and run \((\d+)\)$"), "finished": "Finished. The results are in Output.", "chapter": "Write the results chapter", "note": "The app proposed the questions and the analyses from its ready plan for a study of pairs.",
         "planned": "As planned",
         "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “branch”, with", "people": "Who the people are", "nobody": "No saved result counts who the people are.",
-        "money": "Who paid, and what could take sides", "reliability": "Reliability in this study", "tick": "It is in my thesis, or my study does not need it", "open": re.compile(r"Still open: (\d+) points"), "not_ready": "That does not make the thesis ready.", "only": "Show only what is open",
+        "money": "Who paid, and what could take sides", "reliability": "Reliability in this study", "open": re.compile(r"Still open: (\d+) points"), "not_ready": "That does not make the thesis ready.", "only": "Show only what is open",
     },
     "ar": {
         "columns": ("الفرع", "الصفة", "المناخ", "الثقة", "الضغوط", "سنوات الخبرة"), "roles": ("مدير", "نائب"),
@@ -46,7 +46,7 @@ WORDS = {
         "approve": re.compile(r"^موافق، شغّلها \((\d+)\)$"), "finished": "انتهت الخطة، والنتائج في المخرجات.", "chapter": "اكتب فصل النتائج", "note": "اقترح البرنامج الأسئلة والتحليلات من خطته الجاهزة لدراسة الأزواج.",
         "planned": "كما في الخطة",
         "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "كل زوج هو «الفرع» واحد، وفيه", "people": "من هم المشاركون", "nobody": "لا توجد نتيجة محفوظة تعد المشاركين حسب صفاتهم.",
-        "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "tick": "مذكور في رسالتي، أو لا تحتاجه دراستي", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
+        "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
     },
 }
 # One model of both people of a pair at once: every coefficient differs by role, the two errors may go together, and each role has its own spread.
@@ -188,7 +188,7 @@ def main():
                 assert every == main_.locator("li.rep-point").count() > 20
                 shot("8-to-report")
                 for name in (w["people"], w["money"]):
-                    point(name).get_by_label(w["tick"]).check()
+                    point(name).get_by_role("checkbox").check()
                 assert left() == every - 2
                 expect(point(w["people"])).to_contain_text(w["nobody"])
                 file = work / f"{language}.tsout"
@@ -209,7 +209,7 @@ def main():
                 page.wait_for_timeout(1200)
                 page.reload()
                 shell.thesis(page, w["report"])
-                expect(point(w["money"]).get_by_label(w["tick"])).to_be_checked()
+                expect(point(w["money"]).get_by_role("checkbox")).to_be_checked()
                 assert left() == every - 2
                 main_.get_by_label(w["only"]).check()
                 expect(point(w["money"])).to_have_count(0)
@@ -217,7 +217,7 @@ def main():
                 shot("9-narrow")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "wider than the window"
                 page.set_viewport_size({"width": 1280, "height": 900})
-                for box in main_.locator("li.rep-point").get_by_label(w["tick"]).all():
+                for box in main_.locator("li.rep-point").get_by_role("checkbox").all():
                     box.check()
                 expect(main_.get_by_role("status").first).to_contain_text(w["not_ready"])
                 shot("10-all-ticked")

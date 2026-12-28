@@ -4,12 +4,17 @@
 
 .rep-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px var(--sp-5); }
 .rep-top p { flex: 1 1 22rem; max-width: 46rem; margin: 0; }
+.rep-top > .rep-lacking { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); max-width: none; font-size: var(--text-sm); }
 
-.rep-points { margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--border-subtle); }
-.rep-point { display: grid; gap: 6px; padding: 14px 0; border-block-end: 1px solid var(--border-subtle); }
+.rep-points { margin: 0; padding: 0; list-style: none; }
+.rep-point { display: grid; gap: 4px; padding: 11px 0; }
 .rep-point > * { max-width: 46rem; margin: 0; }
+/* What belongs to a point stands under its name, beside the box to tick. */
+.rep-point > :not(h3) { margin-inline-start: 26px; }
 .rep-point h3 { font-size: var(--text-base); font-weight: 650; }
+.rep-point h3 .da-check { padding: 0; }
 .rep-point > p { color: var(--text-secondary); font-size: var(--text-sm); }
+.rep-settled { padding: 4px 0; }
 .rep-settled h3 { color: var(--text-muted); font-weight: 500; }
 
 .rep-found, .rep-lacks { padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--border-subtle); font-size: var(--text-sm); overflow-wrap: anywhere; }
@@ -17,7 +22,7 @@
 .rep-point ul { margin: 0; padding: 0; list-style: none; }
 
 .rep-point > .rep-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-5); max-width: none; }
-.rep-foot .da-check { font-size: var(--text-sm); }
-.rep-from { margin-inline-start: auto; color: var(--text-muted); font-size: var(--text-xs); }
+.reporting .rep-top .link, .rep-foot .link { font-size: var(--text-sm); font-weight: 500; text-align: start; }
+.rep-from { color: var(--text-muted); font-size: var(--text-xs); }
 
 .rep-sources { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0 0; padding: 0; list-style: none; font-size: var(--text-sm); text-align: left; overflow-wrap: anywhere; }

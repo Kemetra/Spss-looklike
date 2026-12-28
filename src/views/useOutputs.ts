@@ -268,8 +268,10 @@ export function useOutputs() {
 
   /** `at` null: the person takes the answer back. */
   const setReported = useCallback((point: string, at: string | null) => {
-    const { [point]: _, ...others } = now.current.reported;
-    put({ ...now.current, reported: at ? { ...others, [point]: at } : others, unsaved: true });
+    const reported = { ...now.current.reported };
+    if (at) reported[point] = at;
+    else delete reported[point];
+    put({ ...now.current, reported, unsaved: true });
   }, [put]);
 
   const setPapers = useCallback((papers: Papers) => put({ ...now.current, papers, unsaved: true }), [put]);

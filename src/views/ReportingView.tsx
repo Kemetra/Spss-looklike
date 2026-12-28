@@ -34,7 +34,12 @@ const Point: React.FC<{ point: ReportPoint; onTick: (at: string | null) => void;
     );
   return (
     <li className={`rep-point${settled ? " rep-settled" : ""}`} id={`rep-${id}`}>
-      <h3 id={`rep-${id}-name`}>{name}</h3>
+      <h3>
+        <label className="da-check">
+          <input type="checkbox" id={`rep-${id}-tick`} checked={ticked !== null} onChange={(e) => onTick(e.target.checked ? now() : null)} />
+          <span id={`rep-${id}-name`}>{name}</span>
+        </label>
+      </h3>
       {!settled && <p>{what}</p>}
       {/* The word of the person stands, and so does what the results do not show. */}
       {list(t.lacksTitle, lacks, "rep-lacks")}
@@ -47,22 +52,18 @@ const Point: React.FC<{ point: ReportPoint; onTick: (at: string | null) => void;
           </button>
         </div>
       )}
-      <div className="rep-foot">
-        <label className="da-check">
-          <input type="checkbox" checked={ticked !== null} aria-describedby={`rep-${id}-name`} onChange={(e) => onTick(e.target.checked ? now() : null)} />
-          <span>{t.tick}</span>
-        </label>
-        {go && (!settled || lacks.length > 0) && (
-          <button type="button" className="link" aria-describedby={`rep-${id}-name`} onClick={() => onOpen(go)}>
-            {t.go[go]}
-          </button>
-        )}
-        {!settled && (
+      {(!settled || lacks.length > 0) && (
+        <div className="rep-foot">
+          {go && (
+            <button type="button" className="link" aria-describedby={`rep-${id}-name`} onClick={() => onOpen(go)}>
+              {t.go[go]}
+            </button>
+          )}
           <span className="rep-from">
             {t.asks} <bdi dir="ltr">{from}</bdi>
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   );
 };
@@ -77,27 +78,43 @@ export const ReportingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; d
   const points = useMemo(() => reportPoints({ items: shown, chapter, prior, data, plans }, reported, locale), [shown, chapter, prior, data, plans, reported, locale]);
   // What was open when the person asked for it: a point must not go away under the hand that ticks it.
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
-  const [open, lacking] = [openPoints(points).length, lackingPoints(points).length];
+  const [open, lacking] = [openPoints(points), lackingPoints(points)];
+  const goTo = (id: string) => {
+    document.getElementById(`rep-${id}`)?.scrollIntoView?.({ block: "center" });
+    document.getElementById(`rep-${id}-tick`)?.focus({ preventScroll: true });
+  };
   return (
     <div className="stack stack-page reporting">
       <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       <div className="callout callout-info callout-lines">
-        <p>{t.limit}</p>
+        <p>
+          {t.tick} {t.limit}
+        </p>
         {!items.some((i) => i.kind === "analysis") && <p>{t.noResults}</p>}
       </div>
       <div className="rep-top">
         <p role="status">
-          <strong>{open > 0 ? t.open_(open) : t.noneOpen}</strong> {lacking > 0 && t.lacking(lacking)} {open === 0 && t.notReady}
+          <strong>{open.length > 0 ? t.open_(open.length) : t.noneOpen}</strong> {open.length === 0 && t.notReady}
         </p>
         <label className="da-check">
-          <input type="checkbox" checked={only !== null} onChange={(e) => setOnly(e.target.checked ? new Set(openPoints(points).map((p) => p.id)) : null)} />
+          <input type="checkbox" checked={only !== null} onChange={(e) => setOnly(e.target.checked ? new Set([...open, ...lacking].map((p) => p.id)) : null)} />
           <span>{t.onlyOpen}</span>
         </label>
+        {lacking.length > 0 && (
+          <p className="rep-lacking">
+            {t.lacking}
+            {lacking.map((p) => (
+              <button key={p.id} type="button" className="link" onClick={() => goTo(p.id)}>
+                {t.points[p.id].name}
+              </button>
+            ))}
+          </p>
+        )}
       </div>
       {REPORT_PARTS.map((part) => {
         const all = points.filter((p) => p.part === part && (!only || only.has(p.id)));
         return (
-          <section key={part} aria-labelledby={`rep-part-${part}`}>
+          <section key={part} className="sheet" aria-labelledby={`rep-part-${part}`}>
             <h2 id={`rep-part-${part}`}>{t.parts[part]}</h2>
             {all.length === 0 ? (
               <p className="sheet-meta">{t.nothingShown}</p>

@@ -25,7 +25,8 @@ const Page: React.FC<{ items: AnalysisItem[]; first?: Reported }> = ({ items, fi
 };
 const show = (items: AnalysisItem[], first?: Reported, locale: "ar" | "en" = "en") => render(<I18nProvider initialLocale={locale}><Page items={items} first={first} /></I18nProvider>).container;
 const point = (name: string) => screen.getByRole("heading", { level: 3, name }).closest("li")!;
-const { points, tick, onlyOpen, notReady, noResults, stillFine, go } = toReportText.en;
+const tickOf = (name: string) => screen.getByRole("checkbox", { name });
+const { points, onlyOpen, notReady, noResults, stillFine, go } = toReportText.en;
 
 afterEach(() => {
   cleanup();
@@ -37,12 +38,12 @@ describe("the page of what is left to report", () => {
     const page = show([welch]);
     const all = page.querySelectorAll(".rep-point").length;
     expect(screen.getByRole("status").textContent).toContain(`Still open: ${all} points`);
-    fireEvent.click(within(point(points.people.name)).getByRole("checkbox", { name: tick }));
+    fireEvent.click(tickOf(points.people.name));
     expect(screen.getByRole("status").textContent).toContain(`Still open: ${all - 1} points`);
     const people = point(points.people.name);
     expect(people.textContent).not.toContain(points.people.what);
     expect(people.textContent).toContain(toReportText.en.facts.notCounted);
-    fireEvent.click(within(people).getByRole("checkbox", { name: tick }));
+    fireEvent.click(tickOf(points.people.name));
     expect(point(points.people.name).textContent).toContain(points.people.what);
   });
 
@@ -51,7 +52,8 @@ describe("the page of what is left to report", () => {
     show([welch], first);
     const said = screen.getByRole("status").textContent!;
     expect(said).toContain(notReady);
-    expect(said).toContain("without a saved result");
+    // What the results do not show stays on the page beside it.
+    expect(screen.getByText(toReportText.en.lacking, { exact: false }).textContent).toContain(points.people.name);
     expect(said).not.toContain("Still open");
   });
 
@@ -59,23 +61,29 @@ describe("the page of what is left to report", () => {
     show([welch], { ethics: "2026-12-28T10:00:00.000Z" });
     fireEvent.click(screen.getByRole("checkbox", { name: onlyOpen }));
     expect(screen.queryByRole("heading", { level: 3, name: points.ethics.name })).toBeNull();
-    fireEvent.click(within(point(points.when.name)).getByRole("checkbox", { name: tick }));
+    fireEvent.click(tickOf(points.when.name));
     expect(point(points.when.name)).toBeTruthy();
+  });
+
+  it("leads from the top to a point without a saved result, also while only open ones are shown", () => {
+    show([welch], { people: "2026-12-28T10:00:00.000Z" });
+    fireEvent.click(screen.getByRole("checkbox", { name: onlyOpen }));
+    fireEvent.click(screen.getByRole("button", { name: points.people.name }));
+    expect(tickOf(points.people.name)).toHaveFocus();
   });
 
   it("asks to look again after later results, and one press settles it", () => {
     show([welch], { tests: "2026-12-19T10:00:00.000Z" });
-    expect(within(point(points.tests.name)).getByRole("checkbox")).toBeChecked();
+    expect(tickOf(points.tests.name)).toBeChecked();
     expect(point(points.tests.name).textContent).toContain("were calculated later");
     fireEvent.click(within(point(points.tests.name)).getByRole("button", { name: stillFine }));
     expect(point(points.tests.name).textContent).not.toContain("were calculated later");
   });
 
-  it("leads to the place in the app, and says which point each control belongs to", () => {
+  it("leads to the place in the app, and says which point a link belongs to", () => {
     show([welch]);
     const link = within(point(points.design.name)).getByRole("button", { name: go.prepare });
     expect(link).toHaveAccessibleDescription(points.design.name);
-    expect(within(point(points.design.name)).getByRole("checkbox")).toHaveAccessibleDescription(points.design.name);
     fireEvent.click(link);
     expect(onOpen).toHaveBeenCalledWith("prepare");
   });
