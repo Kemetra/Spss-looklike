@@ -3,7 +3,7 @@ import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 type Ruled = Pick<DataAnalysisResult, "engine" | "analysis">;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 10;
+export const ENGINE = 11;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -28,6 +28,10 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // The table that asks whether the axes are apart always rests on the best solution that is known.
   // The options of a question that was asked twice are the same options.
   10: ["shake", "answer_map", "sem", "choices"],
+  // The samples behind the errors are not turned to agree with the whole file any more. The errors and P-values of weak
+  // arrows were too small, and their intervals too short. Where the items of an axis hardly go together, the error of a
+  // strong arrow can grow too. The model itself, its arrows and its weights stay the same.
+  11: ["pls"],
 };
 
 /** The number of the rules of a result, when it is not the present one. A newer version may have calculated it. */

@@ -19,6 +19,8 @@ put_full <- function(.table, .row, ...) put(paste0("full/", .table), .row, ...)
 
 # A whole matrix at once: put() for each number would be slow.
 put_grid <- function(table, M, rows = rownames(M), cols = colnames(M)) {
+  # No axis has a score from 0 to 100 where each has an item with a negative weight.
+  if (length(M) == 0L) return(invisible())
   text <- sprintf("%.7g", t(M))
   text[is.na(t(M))] <- ""
   out[[length(out) + 1L]] <<- cbind(paste0("full/", table), rep(rows, each = ncol(M)), rep(cols, nrow(M)), text)

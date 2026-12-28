@@ -7,7 +7,7 @@
 #   Rscript trials.R warns > warnings.csv        how often the app warns today, in 200 files of each case. CORES=4
 #   Rscript trials.R page results.csv warnings.csv  both as tables for the page
 #   Rscript trials.R empty                       why PLS sees an arrow that is not there: beside mean scores of the same people
-#   Rscript trials.R signs                       PLS with three ways to settle the sign of an axis. CORES=4
+#   Rscript trials.R signs [1,2,...]             PLS with eight ways to settle the sign of an axis, all cases or these. CORES=4
 #   Rscript trials.R fit                         the chi-square of the covariance model again, in 5,000 other files. CORES=4
 #   Rscript trials.R app [CASE,CASE]             one file of each case here and through analyze_data.R: the same numbers?
 #
@@ -566,40 +566,123 @@ if (asked[[1L]] == "fit") {
   }
 }
 
-# The sign of an axis is arbitrary, and each sample has to settle it. The app turns each axis so that it agrees with the
-# weights of the whole file. Here the same samples are also turned so that the loadings of an axis add up to more than
-# zero, and left as they come.
+# The sign of an axis is arbitrary, and each sample has to settle it. The app gives every item a side from the whole file,
+# settled among the items of its axis. Each sample begins with an axis in which every item counts the same, on its side, and
+# is left as it comes. Before ENGINE 11 each sample began with all items on one side, and its axes were turned to agree with
+# the weights of the whole file. Here the same samples are settled in eight ways.
+# `error_empty` and `error_true` need no rule to compare with: the error that the samples give, beside how far the arrow
+# really differs from file to file. 1 is right. Below each case: how the errors of the app differ from those before.
 if (asked[[1L]] == "signs") {
   mode <- "pls"
-  opts <- AXES
-  drawn <- read_pls_model()
+  WEAK <- c(0.6, 0.5, 0.4)
+  # Four items for each axis, two of them asked the other way round.
+  half_turned <- function(n) {
+    A <- rnorm(n)
+    C <- 0.4 * A + sqrt(0.84) * rnorm(n)
+    axes <- cbind(A, 0.3 * A + sqrt(0.91) * rnorm(n), C, 0.4 * C + sqrt(0.84) * rnorm(n))
+    load <- rep(c(0.6, 0.5, -0.6, -0.5), 4L)
+    X <- axes[, rep(1:4, each = 4L)] * rep(load, each = n) + matrix(rnorm(16L * n), n) * rep(sqrt(1 - load^2), each = n)
+    as.data.frame(`colnames<-`(X, paste0("V", 1:16)))
+  }
+  FOUR <- list(constructs = paste0("L", 1:4), items_L1 = paste0("V", 1:4), items_L2 = paste0("V", 5:8), items_L3 = paste0("V", 9:12), items_L4 = paste0("V", 13:16), paths = AXES$paths)
+  # Items that make up the axes A and B and hardly go together. The third one works against the other two.
+  made_up <- function(n) {
+    X <- matrix(rnorm(6L * n), n) + 0.3 * rnorm(n)
+    of <- function(v) drop(X[, v] %*% c(1, 0.6, -0.8)) / sqrt(1.96 + 0.09 * 0.64 + 0.04)
+    C <- 0.4 * of(1:3) + sqrt(0.84) * rnorm(n)
+    D <- 0.4 * C + sqrt(0.84) * rnorm(n)
+    Y <- cbind(C, D)[, rep(1:2, each = 3L)] * rep(GOOD, each = n) + matrix(rnorm(6L * n), n) * rep(sqrt(1 - GOOD^2), each = n)
+    as.data.frame(`colnames<-`(cbind(X, Y), paste0("V", 1:12)))
+  }
+  # The four items of A ask about two parts of it that have nothing to do with each other.
+  in_parts <- function(n, second = 1) {
+    parts <- matrix(rnorm(2L * n), n)
+    A <- rowSums(parts) / sqrt(2)
+    C <- 0.4 * A + sqrt(0.84) * rnorm(n)
+    others <- cbind(0.3 * A + sqrt(0.91) * rnorm(n), C, 0.4 * C + sqrt(0.84) * rnorm(n))
+    load <- c(0.75, 0.75, 0.75 * second, 0.75 * second, rep(GOOD, 3L))
+    X <- cbind(parts[, c(1L, 1L, 2L, 2L)], others[, rep(1:3, each = 3L)]) * rep(load, each = n) + matrix(rnorm(13L * n), n) * rep(sqrt(1 - load^2), each = n)
+    as.data.frame(`colnames<-`(X, paste0("V", 1:13)))
+  }
+  PARTS <- list(constructs = paste0("L", 1:4), items_L1 = paste0("V", 1:4), items_L2 = paste0("V", 5:7), items_L3 = paste0("V", 8:10), items_L4 = paste0("V", 11:13), paths = AXES$paths)
+  # One item says what the axis is. The other four go together among themselves and hardly with it.
+  led_by_one <- function(n) {
+    A <- rnorm(n)
+    others <- 0.2 * A + sqrt(0.96) * rnorm(n)
+    C <- 0.4 * A + sqrt(0.84) * rnorm(n)
+    axes <- cbind(A, others, others, others, others, 0.3 * A + sqrt(0.91) * rnorm(n), C, 0.4 * C + sqrt(0.84) * rnorm(n))
+    load <- c(0.85, rep(0.7, 4L), rep(GOOD, 3L))
+    X <- axes[, c(1:5, rep(6:8, each = 3L))] * rep(load, each = n) + matrix(rnorm(14L * n), n) * rep(sqrt(1 - load^2), each = n)
+    as.data.frame(`colnames<-`(X, paste0("V", 1:14)))
+  }
+  LED <- list(constructs = paste0("L", 1:4), items_L1 = paste0("V", 1:5), items_L2 = paste0("V", 6:8), items_L3 = paste0("V", 9:11), items_L4 = paste0("V", 12:14), paths = AXES$paths)
+  # Two items of A that ask about two parts of it.
+  two_items <- function(n) `names<-`(in_parts(n)[-c(2L, 4L)], paste0("V", 1:11))
+  TWO <- list(constructs = paste0("L", 1:4), items_L1 = paste0("V", 1:2), items_L2 = paste0("V", 3:5), items_L3 = paste0("V", 6:8), items_L4 = paste0("V", 9:11), paths = AXES$paths)
+  # The first principal component of the items of each axis: a rule that was tried and given up.
+  component <- function(R, whole) {
+    sides <- sign(whole$L) * drawn$member
+    for (l in setdiff(drawn$lv, drawn$formative)) {
+      own <- sign(eigen(R[drawn$items[[l]], drawn$items[[l]]], symmetric = TRUE)$vectors[, 1L])
+      sides[drawn$items[[l]], l] <- if (sum(own * whole$L[drawn$items[[l]], l]) < 0) -own else own
+    }
+    sides
+  }
   as_found <- NULL
   weights <- pls_weights
   pls_weights <- function(...) as_found <<- weights(...)
   turned <- function(x) ifelse(colSums(x) < 0, -1, 1)
-  for (case in list(list("150 people", 150L, GOOD), list("60 people", 60L, GOOD), list("150, weak items", 150L, c(0.6, 0.5, 0.4)))) {
-    aim <- aim_of(function(n) axes_of(n, case[[3L]]))[["arrow"]]
+  WAYS <- c("begun on the sides, then left (the app)", "the weights of the whole file (before)", "the signs of its loadings", "the sides of the items", "the first component of the items", "the sum of the loadings", "most of the loadings (plspm)", "left as it comes")
+  tried <- list(list("150 people", 150L, function(n) axes_of(n), AXES), list("60 people", 60L, function(n) axes_of(n), AXES), list("150, weak items", 150L, function(n) axes_of(n, WEAK), AXES),
+    list("150, weak items, half of them asked the other way", 150L, half_turned, FOUR), list("150, items that make up the axes", 150L, made_up, c(AXES, list(formative = c("L1", "L2")))),
+    list("150, an axis of two parts", 150L, in_parts, PARTS), list("150, an axis of two parts, the second asked the other way", 150L, function(n) in_parts(n, -1), PARTS),
+    list("200, an axis led by one item", 200L, led_by_one, LED), list("150, an axis of two items that do not go together", 150L, two_items, TWO))
+  if (length(asked) > 1L) tried <- tried[as.integer(strsplit(asked[[2L]], ",")[[1L]])]
+  for (case in tried) {
+    opts <- case[[4L]]
+    drawn <- read_pls_model()
     n <- case[[2L]]
+    known <- pls_solve(cor(case[[3L]](3e5)), drawn)
+    aim <- known$B["L1", "L3"]
     counts <- do.call(rbind, parallel::mclapply(seq_len(1000L), function(file) {
       begin(95e6 + file, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-      d <- as.matrix(axes_of(n, case[[3L]]))
+      d <- as.matrix(case[[3L]](n))
       whole <- pls_solve(cor(d), drawn)
       if (is.null(whole)) return(NULL)
+      whole$sides <- pls_sides(cor(d), drawn, whole)
+      # Both arrows with the sign that the axes have among very many people.
+      right <- turned(whole$L * known$L)
+      real <- c(whole$B["L2", "L3"] * right[[2L]], whole$B["L1", "L3"] * right[[1L]]) * right[[3L]]
+      by_component <- component(cor(d), whole)
       b <- replicate(500L, {
         R <- cor(d[sample.int(n, n, replace = TRUE), ])
-        s <- pls_solve(R, drawn)
-        if (is.null(s)) return(rep(NA_real_, 6L))
-        ways <- cbind(app = turned(R %*% s$W * whole$W), sum = 1, left = turned(as_found * s$W))
-        c(s$B["L2", "L3"] * ways[2L, ] * ways[3L, ], s$B["L1", "L3"] * ways[1L, ] * ways[3L, ])
+        s <- pls_solve(R, drawn, like = whole$W)
+        if (is.null(s)) return(rep(NA_real_, 2L * length(WAYS)))
+        came <- turned(as_found * s$W)
+        app <- pls_solve(R, drawn, sides = whole$sides)
+        if (is.null(app)) return(rep(NA_real_, 2L * length(WAYS)))
+        L <- R %*% s$W
+        ways <- cbind(1, turned(L * sign(whole$L) * drawn$member), turned(L * whole$sides), turned(L * by_component), turned(L * drawn$member), turned(sign(L) * drawn$member), came)
+        c(app$B["L2", "L3"], s$B["L2", "L3"] * ways[2L, ] * ways[3L, ], app$B["L1", "L3"], s$B["L1", "L3"] * ways[1L, ] * ways[3L, ])
       })
       b <- b[, !is.na(b[1L, ]), drop = FALSE]
-      p <- 2 * pnorm(-abs(rep(c(whole$B["L2", "L3"], whole$B["L1", "L3"]), each = 3L) / apply(b, 1L, sd)))
-      ends <- apply(b[4:6, ], 1L, quantile, c(0.025, 0.975), type = 6L)
-      c(p < 0.05, ends[1L, ] <= aim & aim <= ends[2L, ])
+      errors <- apply(b, 1L, sd)
+      p <- 2 * pnorm(-abs(rep(real, each = length(WAYS)) / errors))
+      # The interval of the whole file's own arrow, turned as the arrow itself.
+      ends <- apply(b[length(WAYS) + seq_along(WAYS), ] * right[[1L]] * right[[3L]], 1L, quantile, c(0.025, 0.975), type = 6L)
+      c(p < 0.05, ends[1L, ] <= aim & aim <= ends[2L, ], errors, real)
     }, mc.cores = as.integer(Sys.getenv("CORES", "2"))))
-    shares <- matrix(colMeans(counts), 3L, dimnames = list(c("as the whole file (the app)", "by the sum of the loadings", "left as it comes"), c("false arrow", "true arrow found", "holds the aim")))
+    k <- length(WAYS)
+    shares <- matrix(colMeans(counts[, seq_len(5L * k)]), k, dimnames = list(WAYS, c("false_arrow", "found_true", "held_aim", "error_empty", "error_true")))
+    for (arrow in 1:2) shares[, 3L + arrow] <- shares[, 3L + arrow] / sd(counts[, 5L * k + arrow])
     cat("\n", case[[1L]], ", ", nrow(counts), " files\n", sep = "")
     print(round(shares, 3L))
+    errors <- counts[, 3L * k + seq_len(2L * k)]
+    change <- t(sapply(c(empty = 0L, true = 1L), function(arrow) {
+      ratio <- errors[, arrow * k + 1L] / errors[, arrow * k + 2L]
+      c(moved_less_than_1_percent = mean(abs(ratio - 1) < 0.01), median = median(ratio) - 1, one_in_ten_above = quantile(ratio, 0.9, names = FALSE) - 1)
+    }))
+    print(round(change, 3L))
   }
 }
 

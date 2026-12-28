@@ -35,6 +35,7 @@ pls_raise <- function(data, R, made) {
   check_made_up(R, m, n)
   s <- pls_solve(R, m)
   if (is.null(s)) fail("no_solution")
+  s$sides <- pls_sides(R, m, s)
   keys <- rownames(made$above$member)
   plain <- setdiff(keys, inner)
   to_scores <- function(s) {
@@ -82,7 +83,7 @@ pls_raise <- function(data, R, made) {
   list(m = m, s = s, given = R, R = whole$R, to = whole$to, made = made, shown = shown, measured = measured, pairs = pairs,
     data = as.data.frame(scores), whole = unlist(now, use.names = FALSE), kind = rep(names(now), lengths(now)),
     again = function(R) {
-      b <- pls_solve(R, m, s$W)
+      b <- pls_solve(R, m, sides = s$sides)
       if (!is.null(b)) c(raise(R, b), list(pieces = unlist(pieces(b, R), use.names = FALSE)))
     })
 }
