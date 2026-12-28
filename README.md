@@ -100,6 +100,7 @@ python3 e2e/ask.py     # needs R; questions about a regression
 python3 e2e/prediction.py  # needs R; how well a regression predicts new people
 python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer
 python3 e2e/command_screens.py  # needs R; a screen for any R command
+python3 e2e/own_method.py       # needs R; a method that the app lacks, with its source and an example
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/saved_files.py  # needs R; the same results in Word, Excel, PDF and the report page, with their drawings, in every look
 python3 e2e/spss_files.py  # needs R; the comparison with SPSS, and old SPSS output files in the list, Word and Excel

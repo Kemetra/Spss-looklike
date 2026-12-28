@@ -6,7 +6,8 @@
 #   - Writes result.csv: table,row,col,value. Row and column names are either words that the
 #     screen translates, or references to the data: "V3", "V3=2", "V3=2|V3=1".
 #   - A problem the person can fix is reported as fail(code, reference), never as an R message.
-#   - Uses only packages that ship with R. No eval(parse()), no system(), no installs.
+#   - Uses only packages that ship with R. No eval(parse()), no installs. The only program it
+#     starts is R itself, to share long work (share.R).
 
 args <- commandArgs(trailingOnly = TRUE)
 mode <- args[[1L]]
@@ -845,7 +846,7 @@ if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
 if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
 if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
-if (mode == "pls") for (part in c("pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
+if (mode == "pls") for (part in c("share.R", "pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
 if (mode == "sem_ordered") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")

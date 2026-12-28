@@ -70,6 +70,7 @@ impl Study {
                 { "id": "s", "kind": "script", "code": "path <- 1" },
             ],
             "plans": [{ "id": "p", "text": "{\"path\":\"a/stays\"}", "rest": { "work": work("first/answers.csv") } }],
+            "screens": [{ "title": "Mine", "values": { "y": { "mode": "columns", "columns": ["score"] } } }],
             "later": { "path": "C:\\Users\\Someone\\new.csv" },
         })
     }

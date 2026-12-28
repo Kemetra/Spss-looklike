@@ -623,7 +623,7 @@ impl AppService {
     /// The invented people and the commands for the person's own SPSS, in one file.
     pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
         crate::output_file::replace(Path::new(dest), crate::spss_trial::commands()?.as_ref())
-            .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("trial_save_failed", e))
     }
 
     pub fn open_trial_output(&self, path: &str) -> CoreResult<crate::spss_trial::TrialFile> {
@@ -839,7 +839,7 @@ impl AppService {
             }
         };
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64. A PDF is made from an SVG.
@@ -862,7 +862,7 @@ impl AppService {
         }
         .ok_or_else(|| CoreError::InvalidArgument("This is no drawing".into()))?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Writes the slides of a defence.
@@ -875,7 +875,7 @@ impl AppService {
         }
         let bytes = crate::export_pptx::presentation(deck).map_err(CoreError::UnsupportedFormat)?;
         crate::output_file::replace(dest, &bytes)
-            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
     /// Reads two versions of a data file and says what changed. The open file stays as it is.
@@ -2485,10 +2485,8 @@ impl AppService {
             "thesis_studio_evidence_{}.csv",
             &report.content_sha256[..8]
         ));
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        crate::output_file::remember(&md_path);
-        crate::output_file::remember(&csv_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
         Ok(serde_json::json!({
             "report": report,
             "markdownPath": md_path.display().to_string(),
@@ -2621,12 +2619,10 @@ impl AppService {
         let docx_path = out_dir.join(format!("thesis_studio_apa7_{loc}_{tag}.docx"));
         let html_path = out_dir.join(format!("thesis_studio_printable_{loc}_{tag}.html"));
 
-        fs::write(&md_path, &report.markdown)?;
-        fs::write(&csv_path, &report.csv_summary)?;
-        fs::write(&docx_path, &docx_bytes)?;
-        fs::write(&html_path, html_str.as_bytes())?;
-        crate::output_file::remember(&docx_path);
-        crate::output_file::remember(&html_path);
+        crate::output_file::replace(&md_path, report.markdown.as_bytes())?;
+        crate::output_file::replace(&csv_path, report.csv_summary.as_bytes())?;
+        crate::output_file::replace(&docx_path, &docx_bytes)?;
+        crate::output_file::replace(&html_path, html_str.as_bytes())?;
 
         Ok(AcademicExportResult {
             report,

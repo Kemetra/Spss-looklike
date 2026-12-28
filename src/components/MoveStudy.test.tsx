@@ -140,7 +140,7 @@ describe("taking a study to another computer", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => fail("data_error|disk_full|"));
-    expect([screen.getByRole("alert").textContent, make().disabled, onDone.mock.calls.length]).toEqual([t.errors.disk_full, false, 0]);
+    expect([screen.getByRole("alert").textContent, make().disabled, onDone.mock.calls.length]).toEqual([explainMove("data_error|disk_full|", "en"), false, 0]);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });

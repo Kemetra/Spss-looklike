@@ -604,6 +604,5 @@ pub fn write_copy(
     if !is_right(&before, &contents(&document_xml(&copy)?)?, edits) {
         return Err(failed());
     }
-    crate::output_file::replace(dest, &copy)
-        .map_err(|e| CoreError::data("save_failed", e.to_string()))
+    crate::output_file::replace(dest, &copy).map_err(|e| CoreError::not_saved("save_failed", e))
 }

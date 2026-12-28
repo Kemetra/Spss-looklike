@@ -14,7 +14,7 @@ const t = moveText.en;
 const gone = (name: string, patch: Partial<MissingFile> = {}): MissingFile => ({ name, people: null, other: false, ...patch });
 function show(notice: Notice | null, patch: object = {}) {
   const theses = { notice, setNotice, answer: vi.fn(), can: true, saving: false, asking: false, elsewhere: false, moving: null, arriving: false, ...patch } as unknown as Parameters<typeof ThesisNotices>[0]["theses"];
-  render(<I18nProvider initialLocale="en"><ThesisNotices theses={theses} error={null} onFindData={onFindData} onCheck={onCheck} /></I18nProvider>);
+  render(<I18nProvider initialLocale="en"><ThesisNotices theses={theses} error={null} missingFile="a.csv" busy={false} onFindData={onFindData} onCheck={onCheck} /></I18nProvider>);
   return notice && screen.getByRole("status");
 }
 beforeEach(() => {
@@ -32,7 +32,7 @@ it("names every data file that is gone, and waits until the person has read it",
 });
 
 it("says one thing about the open file and not two", () => {
-  expect(show({ lines: [], dataMissing: true, missing: [gone("a.csv"), gone("b.csv")] })!.textContent).not.toContain(thesesText.en.dataMissing);
+  expect(show({ lines: [], dataMissing: true, missing: [gone("a.csv"), gone("b.csv")] })!.textContent).not.toContain(thesesText.en.dataMissing("a.csv"));
   expect(screen.getByRole("button", { name: thesesText.en.findData })).toBeTruthy();
 });
 

@@ -18,12 +18,14 @@ const PASSES = 12000;
 const PASSES_WITH_FILES = 30000;
 
 /** What came of the last move between theses, and the question before one. They stand on every page, because a file can be dropped on any. */
-export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void; /** Calculates these results again, to compare them. */ onCheck: (ids: string[]) => void }> = ({ theses, error, onFindData, onCheck }) => {
+export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; /** The data file that the open thesis waits for; null when it waits for none any more. */ missingFile: string | null; busy: boolean; /** Closes the notice itself, once the person has chosen a file. */ onFindData: () => void; /** Calculates these results again, to compare them. */ onCheck: (ids: string[]) => void }> = ({ theses, error, missingFile, busy, onFindData, onCheck }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
   const notKept = useNotKept();
   const others = notice?.missing?.filter((f) => f.other).map((f) => f.name) ?? [];
+  /** Asked only as long as no other data were opened. */
+  const asksFor = notice?.dataMissing ? missingFile : null;
   const wrong = notice?.failed !== undefined || notice?.wrong === true;
   // A file can be dropped while the page is scrolled down.
   const box = useRef<HTMLDivElement | null>(null);
@@ -32,29 +34,29 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [notice]);
   // Good news needs no answer, and would stand over the page. Everything else waits for the person.
-  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing && !notice.missing && !notice.check && !notice.stays;
+  const passing = notice !== null && !wrong && !notice.warn && asksFor === null && !notice.missing && !notice.check && !notice.stays;
   usePassing(box, passing && notice, notice?.files ? PASSES_WITH_FILES : PASSES, () => setNotice(null));
   return (
     <>
       {notKept && theses.can && (
         <div className="callout callout-err thesis-notice" role="alert">
-          <p>{t.notKept}</p>
-          <button type="button" className="btn btn-sm" onClick={theses.save} disabled={theses.saving}>
-            {t.save}
+          <p>{notKept === "full" ? t.notKeptFull : t.notKept}</p>
+          <button type="button" className="btn btn-sm" onClick={notKept === "full" ? theses.saveElsewhere : theses.save} disabled={theses.saving}>
+            {notKept === "full" ? t.saveElsewhere : t.save}
           </button>
         </div>
       )}
       {notice && !(notice.failed && error === null) && (
-        <div ref={box} className={`callout ${wrong ? "callout-err" : notice.dataMissing || notice.missing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
+        <div ref={box} className={`callout ${wrong ? "callout-err" : asksFor !== null || notice.missing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
           <div>
             {notice.files ? <SavedFiles files={notice.files} announced>{notice.lines.length > 0 ? notice.lines.map((line) => line(t, locale)).join(" ") : undefined}</SavedFiles> : notice.lines.map((line, i) => <p key={i}>{line(t, locale)}</p>)}
             {notice.failed && <p>{explainOutputError(error, locale)}</p>}
-            {notice.dataMissing && !notice.missing && <p>{t.dataMissing}</p>}
+            {asksFor !== null && !notice.missing && <p>{t.dataMissing(asksFor)}</p>}
             {notice.missing && <p>{moveText[locale].missing(notice.missing)}</p>}
             {others.length > 0 && <p>{moveText[locale].other(others)}</p>}
           </div>
-          {notice.dataMissing && (
-            <button type="button" className="btn btn-sm" onClick={() => { setNotice(null); onFindData(); }}>
+          {asksFor !== null && (
+            <button type="button" className="btn btn-sm" onClick={onFindData} disabled={busy}>
               {t.findData}
             </button>
           )}

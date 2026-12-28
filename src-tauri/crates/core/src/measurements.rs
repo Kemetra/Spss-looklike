@@ -888,12 +888,13 @@ pub fn combine(
     if width > MAX_COLUMNS || width * combined.people > MAX_CELLS {
         return Err(CoreError::data("too_many_cells", ""));
     }
-    let failed = |e: String| CoreError::data("measure_save_failed", e);
     let bytes = match combined.extension {
         "sav" => spss(&made, files, how, dest)?,
-        _ => workbook(&made, files).map_err(|e| failed(e.to_string()))?,
+        _ => workbook(&made, files)
+            .map_err(|e| CoreError::data("measure_save_failed", e.to_string()))?,
     };
-    crate::output_file::replace(dest, &bytes).map_err(|e| failed(e.to_string()))?;
+    crate::output_file::replace(dest, &bytes)
+        .map_err(|e| CoreError::not_saved("measure_save_failed", e))?;
     Ok(Written {
         sha256: sha256_bytes(&bytes),
         combined: made.combined,

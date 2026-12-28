@@ -345,7 +345,7 @@ def main():
             app = computer("sixth")
             page = app.page
             opens(app, stick / "قياسان.tsmove", place)
-            expect(page.locator(".thesis-notice")).to_contain_text("ليس في مكانه")
+            expect(page.locator(".callout-warn.thesis-notice")).to_contain_text(both.name)
             shell.go(page, "data")
             button(page, f"ماذا تفعل بـ {both.name}").click()
             page.locator('.act-list [data-act="combine"]').click()

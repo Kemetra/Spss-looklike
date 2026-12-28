@@ -61,7 +61,6 @@ const en = {
     study_save_failed: "The file could not be saved here. Choose another folder, such as Documents, or another memory stick.",
     study_file_changed: "A data file was saved again while you were choosing. Try once more.",
     study_file_gone: "A data file could not be read. If it is open in another program, close it there and try again.",
-    disk_full: "There is no room left there. Free some space, or choose another place.",
   } as Record<string, string>,
 };
 
@@ -117,7 +116,6 @@ const ar: typeof en = {
     study_save_failed: "تعذر حفظ الملف هنا. اختر مجلدًا آخر، مثل المستندات، أو فلاشة أخرى.",
     study_file_changed: "حُفظ أحد ملفات البيانات من جديد وأنت تختار. حاول مرة أخرى.",
     study_file_gone: "تعذرت قراءة أحد ملفات البيانات. إذا كان مفتوحًا في برنامج آخر فأغلقه ثم حاول مرة أخرى.",
-    disk_full: "لم تعد هناك مساحة في هذا المكان. أفرغ بعض المساحة أو اختر مكانًا آخر.",
   },
 };
 

@@ -530,6 +530,8 @@ fn nothing_is_written_over_a_source_or_after_a_file_changed() {
         .collect();
     // A file that stayed on another computer has only a name here, and no folder to write it in.
     let bare = Path::new("no folder.xlsx");
+    // What an earlier run left behind when it failed.
+    let _ = std::fs::remove_file(bare);
     let refused = study.refused(bare, &seen);
     assert!(refused.contains("measure_save_failed") && !bare.exists());
     let dest = study.dir.path().join("all.xlsx");

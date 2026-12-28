@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { loadAiSettings } from "./ai";
-import { api, pickAnyFileDialog } from "./api/client";
+import { api, pickAnyFileDialog, pickDataFileDialog } from "./api/client";
 import type {
   AdapterSummary,
   DemoFixture,
@@ -154,7 +154,7 @@ const WorkspaceApp: React.FC = () => {
   const told = readItems === outputs.items ? outputs : { ...outputs, items: readItems, selected: readItems.find((i) => i.id === outputs.selected?.id) ?? null };
   const change = useMapChange(dataAnalysis, outputs, readByAnswer);
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
-  const scripts = useScripts({ onResult: outputs.addScript });
+  const scripts = useScripts({ onResult: outputs.addScript, thesis: { screens: outputs.screens, onScreens: outputs.setScreens } });
   const thesis = useThesis();
   const planning = usePlanning();
   /** The question that is open in the viva room, so that a look at a result does not lose it. */
@@ -501,6 +501,23 @@ const WorkspaceApp: React.FC = () => {
     const path = await pickAnyFileDialog(openAny, anyKind);
     if (path) taking.current([path]);
   };
+  /** Asks where the data of the open thesis are now. Whoever closes the window stays where they were, with the notice. */
+  const findData = async () => {
+    const { offer, farPlace } = dataAnalysis;
+    // A place on another computer was never looked at. The page says why, and offers to open it.
+    const canAsk = api.isTauri() && offer?.source.type === "file" && !farPlace;
+    const path = canAsk ? await pickDataFileDialog(thesesText[locale].findNamed(offer.fileName)) : null;
+    if (canAsk && !path) return;
+    // Something else was opened while the window stood there.
+    if (waiting.current.offer !== offer) return;
+    // Other files can be missing as well. They are looked for beside the one that was shown, and the notice says what is left.
+    theses.setNotice((now) => (path && now?.missing ? now : null));
+    // The page says whether it is the right file.
+    openMenu("analyse");
+    if (path) await waiting.current.restore(path);
+  };
+  const waiting = useRef(dataAnalysis);
+  waiting.current = dataAnalysis;
   const saveForSpss = useDataForSpss(dataAnalysis, theses);
   /** The result whose R code is open, from its menu on the page or in the list at the side. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -586,7 +603,9 @@ const WorkspaceApp: React.FC = () => {
         <ThesisNotices
           theses={theses}
           error={outputs.error}
-          onFindData={() => openMenu("analyse")}
+          missingFile={dataAnalysis.data ? null : (dataAnalysis.offer?.fileName ?? null)}
+          busy={dataAnalysis.busy !== null}
+          onFindData={() => void findData()}
           onCheck={(ids) => again(outputs.items.filter(isStep).filter((i) => ids.includes(i.id)))}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}

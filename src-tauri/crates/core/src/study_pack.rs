@@ -328,10 +328,7 @@ pub fn save(
     });
     let thesis = output_file::bytes_of(&doc)?;
 
-    let failed = |e: std::io::Error| match CoreError::from(e) {
-        CoreError::Io(e) => CoreError::data("study_save_failed", e.to_string()),
-        full => full,
-    };
+    let failed = |e: std::io::Error| CoreError::not_saved("study_save_failed", e);
     let options = SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
     replace_with(dest, |out| {
         let mut zip = ZipWriter::new(BufWriter::new(out));
@@ -599,10 +596,7 @@ fn take(
 }
 
 fn not_written(e: std::io::Error) -> CoreError {
-    match CoreError::from(e) {
-        CoreError::Io(e) => CoreError::data("study_unpack_failed", e.to_string()),
-        full => full,
-    }
+    CoreError::not_saved("study_unpack_failed", e)
 }
 
 /// Never opens a file that is there already.

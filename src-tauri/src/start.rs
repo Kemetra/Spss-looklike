@@ -126,6 +126,16 @@ pub fn window_can_open() -> bool {
 }
 
 pub fn could_not_start(problem: &str) {
+    if problem.starts_with("data_error|disk_full|") {
+        say(
+            "قرص الجهاز ممتلئ، فلم يتمكن البرنامج من العمل. ملفاتك في مكانها ولم يتغير فيها شيء.\n\
+             أفرغ بعض المساحة ثم افتح البرنامج مرة أخرى.\n\n\
+             The disk of this computer is full, so the app could not start. Your files are where you left them, and nothing was changed.\n\
+             Free some space, then open the app again.",
+            false,
+        );
+        return;
+    }
     say(
         &format!(
             "لم يتمكن البرنامج من العمل. ملفاتك في مكانها ولم يتغير فيها شيء.\n\

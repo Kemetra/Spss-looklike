@@ -143,7 +143,7 @@ pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> 
     if replaces.is_some_and(|last| is_another(path, last)) {
         return Err(CoreError::data("output_changed", ""));
     }
-    replace(path, &bytes).map_err(|e| CoreError::data("output_save_failed", e.to_string()))
+    replace(path, &bytes).map_err(|e| CoreError::not_saved("output_save_failed", e))
 }
 
 /// The file as it is written. What could not be opened again is not saved either.

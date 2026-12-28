@@ -46,15 +46,16 @@ English / Arabic.
   writing. Scrolling, reading and thinking about the study are not in it, so a real person needs much longer. It is good for
   comparing two versions and not for telling somebody how long it takes.
 
-These are the numbers before any repair. After repairs 1 to 8 and 10, on 28 December 2026:
+These are the numbers before any repair. After all ten repairs, on 28 December 2026:
 
 | Journey | Steps | Out of view | Missing thing not named | Hands, seconds |
 | --- | --- | --- | --- | --- |
 | questionnaire | 40 → 39 | 8 → 7 | 1 → 0 | 108 → 106 |
 | pairs | 39 → 36 | 10 → 9 | 2 → 0 | 107 → 98 |
 | model | 47 → 48 | 8 → 8 | 1 → 0 | 127 → 129 |
+| wrong | 27 → 26 | 3 → 3 | 0 → 0 | 73 → 70 |
 
-The other journeys have the numbers that they had. "model" has one step more, because the way before was a short cut: it
+"supervisor" and "empty" have the numbers that they had. "wrong" shows three errors instead of four. "model" has one step more, because the way before was a short cut: it
 passed over the 12 axes that the page asked for, two presses each. Whoever followed the page needed 24 presses for them,
 and needs one now. The gain in steps is small elsewhere too. What the first four repairs are worth is that nothing misleads any more.
 
@@ -68,7 +69,7 @@ Output, Thesis and R scripts. The Plan page has no way to a file. It needs none:
 | The file is no table | 3 (open the right file) |
 | Everybody gave the same answer | 4 (another column) |
 | The folder for the thesis is gone | 2 ("Save in another place") |
-| The data moved | 3, one more than needed, with a second message on the way (repair 9) |
+| The data moved | 2 (show the file); it was 3, with a second message on the way |
 
 ## What was found: ten repairs
 
@@ -88,6 +89,10 @@ First what can mislead, then what costs steps. All were seen in both languages, 
   begins and ends, when a 99 stands among them, or when the name is a whole question.
 - **7.** Where two people or two times stand in one row, the comparison offers the two halves of each axis: one press for two ticks.
 - **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
+- **9.** The notice names the missing file, and "Show where it is" opens the file window. Whoever closes the window stays
+  where they were, with the notice. Not repaired: whoever chooses another file gets a warning, but that file has then taken
+  the place of the missing one in the list of data files. "wrong" has one data file and always chooses the right one, so it
+  cannot show this.
 - **10.** The box lies above the notices.
 
 | | Repair | What happens now | Where | How to see that it worked |
@@ -126,7 +131,7 @@ equally long.
 ## Barriers: what axe-core finds
 
 `python e2e/barriers.py` lets axe-core look at every page of an empty app, at the way of the questionnaire from the file to
-the chapter, and at the form of every analysis in the list, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
+the chapter, at the form of every analysis in the list and at a method of one's own, in both languages, light and dark: 292 looks. It uses the rules of WCAG 2.2
 AA and those that it calls best practice.
 
 It found no barrier. Three things that it reports are none here, and the script names each with its reason: the hint on the
