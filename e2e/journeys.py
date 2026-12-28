@@ -27,7 +27,7 @@ import shell
 from data_analysis import ROOT, SHOTS, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14961, 14962
+BRIDGE, UI = 14965, 14966
 # Seconds of the keystroke-level model (Card, Moran and Newell, 1980): decide, point, press and let go, one letter, a hand to the keyboard or back.
 DECIDE, POINT, CLICK, LETTER, HAND = 1.35, 1.1, 0.2, 0.28, 0.4
 AGREE = {
@@ -577,12 +577,12 @@ def wrong(me, work, new):
 JOURNEYS = {"questionnaire": questionnaire, "pairs": pairs, "supervisor": supervisor, "model": model, "empty": empty, "wrong": wrong}
 
 
-def main():
+def main(journeys=JOURNEYS):
     asked = sys.argv[1:]
-    if strange := [a for a in asked if a not in JOURNEYS and a not in AGREE]:
+    if strange := [a for a in asked if a not in journeys and a not in AGREE]:
         sys.exit(f"No such journey or language: {', '.join(strange)}")
     languages = [a for a in asked if a in AGREE] or list(AGREE)
-    names = [a for a in asked if a in JOURNEYS] or list(JOURNEYS)
+    names = [a for a in asked if a in journeys] or list(journeys)
     if "supervisor" in names and "questionnaire" not in names:
         names.insert(0, "questionnaire")  # its thesis is the one that comes back
     vite = subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL)
@@ -623,7 +623,7 @@ def main():
                 for name in names:
                     me = Person(new(lang), name, lang)
                     try:
-                        more = JOURNEYS[name](me, work, lambda: new(lang))
+                        more = journeys[name](me, work, lambda: new(lang))
                     except Exception:
                         me.page.screenshot(path=SHOTS / f"journeys-{lang}-{name}-stuck.png")
                         print(f"{lang} {name}: stuck after step {len(me.steps)}, {me.steps[-1]['what'] if me.steps else 'the start'}", flush=True)

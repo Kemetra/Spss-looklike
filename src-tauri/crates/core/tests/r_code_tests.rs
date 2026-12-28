@@ -403,7 +403,10 @@ fn newer_questions() {
         "paths": [[0, 1]],
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
-    repeats(&data, nothing(), sem, false);
+    repeats(&data, nothing(), sem.clone(), false);
+    let mut ordered = sem;
+    ordered["details"] = json!({"ordered": true, "level": 99});
+    repeats(&data, nothing(), ordered, false);
     let axes = json!([
         construct("السهولة", &["V4", "V5", "V6"]),
         construct("الرضا", &["V13"])

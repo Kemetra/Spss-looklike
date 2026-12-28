@@ -99,16 +99,27 @@ equally long.
 
 - The journeys take the shortest way that was found by walking them by hand. A new person takes detours, which a
   script cannot count. Only watching people can, and nobody was watched.
-- Pressing with a mouse in one window size. The keyboard and screen readers were not tried.
+- Pressing with a mouse in one window size. The keyboard and screen readers were not tried; for what a program can see of them, read on below.
 - "Out of view" looks at the middle of the thing to press, so something that is half covered counts as seen. That is why
   repair 10 is in the list and not in the table.
 - The short fixed pauses of the script are not in the seconds of the app.
 - A caution that comes and goes between two steps can be missed.
 
-## Proposed, not added: axe-core
+## Barriers: what axe-core finds
 
-A program that looks for barriers on each page (names of buttons, contrast, order of headings) would find what these
-journeys cannot. axe-core 4.14.1 has the licence MPL-2.0; axe-playwright-python 0.1.10, which carries it for Python,
-is MIT. Used only in the checks, it would not be in the installer. Our own code stays under its licence, and only
-changes to the files of axe-core itself would have to be published. Such a program finds a part of the barriers, not all.
-It is a new package, so it waits for a decision.
+`python e2e/barriers.py` lets axe-core look at every page of an empty app, at the way of the questionnaire from the file to
+the chapter, and at the form of every analysis in the list, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
+AA and those that it calls best practice.
+
+It found no barrier. Three things that it reports are none here, and the script names each with its reason: the hint on the
+cards of the thesis map, which a screen reader hears as a description; the empty corner of a table; and a tick box with
+little free space around it, where the whole row can be pressed. Anything new stops the script, which runs every night.
+
+It could not decide about some 200 places, nearly all of them the contrast of text over another layer. These do not stop the script. They
+are written to `barriers.json`, and no person has looked at them yet. Not looked at are menus and dialogs that are open, narrow windows,
+and the pages that begin from a result. Such a program finds a part of the barriers. Whether the app can be used with a
+screen reader or without a mouse is shown only by trying.
+
+axe-core 4.14.1 has the licence MPL-2.0. axe-playwright-python 0.1.10, which carries it for Python, is MIT. Its version is
+fixed in `.github/requirements.txt`. It is used only in the checks and is not in the installer, so the list of licences beside
+the app stays as it is.
