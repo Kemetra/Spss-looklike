@@ -754,13 +754,13 @@ describe("a locked plan in the saved work", () => {
 
   it("does not go into another thesis that was opened while it was being locked", async () => {
     const o = await started();
-    let fits: boolean | undefined;
+    let plan: string | null | undefined;
     await act(async () => {
       const locking = o.current.lockPlan(toLock, (print) => print, "Plan");
       o.current.startEmpty();
-      fits = await locking;
+      plan = await locking;
     });
-    expect(fits).toBe(false);
+    expect(plan).toBeNull();
     expect([o.current.items, o.current.plans]).toEqual([[], []]);
   });
 
