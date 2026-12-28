@@ -60,28 +60,55 @@ before somebody has sorted it; whoever adds a check takes it out of the list.
 `Rscript scripts/compare_with_r/cautions.R src-tauri/resources/r_bridge` counts it with the app's own functions, 400 files
 for each case, two factors of which one matters (a share of .05 is then sure to about .02, one of .50 to .05).
 
-In files where nothing is wrong, the share with a warning:
+In files where nothing is wrong, the share with a warning, with 40 / 150 / 400 people. The first column is the larger share of
+the two shapes:
 
-| Model | Factors like a bell, or five answers: 40 / 150 / 400 people | Very skewed factors (such as income): 40 / 150 / 400 |
+| Model | Factors like a bell, or five answers | Very skewed factors (such as income) |
 | --- | --- | --- |
-| Regression, any warning at most | .00 / .00 / .00 | uneven .01 / .00 / .00, one person .10 / .03 / .03 |
-| Mediation (three regressions) | one person .01 / .00 / .00, the others below .01 | uneven .01 / .01 / .01, one person .18 / .08 / .05 |
-| Logistic | bent .02 / .01 / .00, one person .00 | bent .01 / .01 / .00, one person .04 / .03 / .01 |
-| Ordered answers | bent .01 / .01 / .00, one person .00 | bent .01 / .01 / .00, one person .06 / .03 / .02 |
-| Choices without an order | bent .02 / .02 / .00, one person .00 | bent .02 / .01 / .00, one person .03 / .04 / .01 |
+| Regression | uneven .01 / .01 / .00, bent .01 / .00 / .00, one person .00 / .00 / .00 | uneven .01 / .00 / .01, bent .01 / .00 / .00, one person .10 / .03 / .03 |
+| Mediation (three regressions) | uneven .03 / .03 / .01, bent .01 / .01 / .00, one person .01 / .00 / .00 | uneven .02 / .01 / .01, bent .00 / .00 / .00, one person .17 / .07 / .04 |
+| Logistic | bent .02 / .01 / .00, one person .00 / .00 / .00 | bent .01 / .01 / .00, one person .04 / .03 / .01 |
+| Ordered answers | bent .01 / .01 / .00, one person .00 / .00 / .00 | bent .01 / .01 / .00, one person .06 / .03 / .01 |
+| Choices without an order | bent .01 / .02 / .00, one person .00 / .00 / .00 | bent .02 / .01 / .00, one person .03 / .04 / .01 |
 | Counts | bent .00 / .01 / .00, one person .03 / .00 / .00 | bent .01 / .00 / .00, one person .15 / .09 / .03 |
 
 With very skewed factors somebody really does stand far from all the others, so some of these warnings are true.
+
+**Awkward data where the model is still right.** What the factors leave over can be skewed or have heavy tails (three
+degrees of freedom). Then the warning of one person comes far more often in small files, because one far result really can
+decide a number there:
+
+| Model | Skewed errors: one person | Heavy tails: one person | Skewed errors with HC3: one person |
+| --- | --- | --- | --- |
+| Regression | .12 / .05 / .02 | .08 / .03 / .02 | .10 / .03 / .01 |
+| Mediation (three regressions) | .35 / .19 / .06 | .21 / .10 / .05 | .30 / .17 / .06 |
+
+With a factor of five groups, the smallest with 4 of 100 people (so one or two of 40), nobody is blamed for being in a small
+group: one person who turns or pulls a number is found in none of the files, except with counts (.12 / .03 / .00). The
+two warnings about small groups come as often as such groups do, and both are facts and no guesses:
+
+| Model | A group of one person | One person between the model and no answer |
+| --- | --- | --- |
+| Regression | .37 / .02 / .00 | no such case |
+| Mediation (three regressions) | .37 / .02 / .00 | no such case |
+| Logistic | .00 / .00 / .00 | .93 / .56 / .20 |
+| Ordered answers | .22 / .01 / .00 | .35 / .17 / .01 |
+| Choices without an order | .00 / .00 / .00 | 1 / .83 / .31 |
+| Counts | .37 / .01 / .00 | .05 / .00 / .00 |
+
+The shares are of the files that the app calculates at all. Where a group leaves no answer it refuses the model, and that is
+most of the small files here: 87 / 263 / 374 of 400 were left in the logistic model, 17 / 161 / 335 with choices.
 
 In files with a fault, the share with its warning:
 
 | Model | Uneven errors: 40 / 150 / 400 people | A clear curve | One person 8 standard deviations out, on the wrong side | The same, 14 out |
 | --- | --- | --- | --- | --- |
-| Regression, mediation | .30 / .99 / 1 | .94 to .97 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
-| Logistic | | .39 / 1 / 1 | .35 / .85 / .00 | .36 / .94 / .12 |
-| Ordered answers | | .56 / 1 / 1 | .56 / .40 / .00 | .64 / .97 / .00 |
-| Choices without an order | | .18 / .94 / 1 | .29 / .85 / .00 | .31 / .86 / .84 |
-| Counts | | .58 / 1 / 1 | .47 / .09 / .00 | .54 / .95 / .00 |
+| Regression | .46 / .99 / 1 | .98 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| Mediation (three regressions) | .48 / .99 / 1 | .96 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| Logistic |  | .39 / 1 / 1 | .35 / .85 / .00 | .36 / .94 / .12 |
+| Ordered answers |  | .56 / 1 / 1 | .56 / .40 / .00 | .64 / .97 / .00 |
+| Choices without an order |  | .17 / .94 / 1 | .29 / .85 / .00 | .31 / .86 / .84 |
+| Counts |  | .58 / 1 / 1 | .47 / .09 / .00 | .54 / .94 / .00 |
 
 A curve also makes the errors look uneven, and whoever stands at its end weighs much, so such a file often gets two or
 three warnings at once.
@@ -98,7 +125,8 @@ everybody in turn gave no warning that the app did not give.
 - **With 40 people** a number and its error are both so uncertain that one person often changes neither the answer nor
   anything clear.
 - **Several people who stand together** hide each other. Nobody is left out in pairs.
-- **A person is only called far against a bell shape.** That is why skewed factors give more warnings.
+- **A person is only called far against a bell shape.** That is why skewed factors and skewed errors give more warnings, up
+  to a third of the files in a mediation of 40 people with skewed errors.
 - The limits were chosen by counting. In regressions of 40 people one error alone would warn in 9 of 100 good files,
   and in 24 of 100 with very skewed factors (the mean of bell-shaped, heavy-tailed and skewed errors); two errors
   alone would say nothing about most files of 150 people where one person makes a logistic coefficient about 40%

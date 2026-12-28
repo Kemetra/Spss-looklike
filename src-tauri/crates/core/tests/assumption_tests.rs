@@ -318,29 +318,58 @@ fn one_person_who_turns_the_answer_is_told_from_one_who_only_pulls() {
     assert_eq!(told, ["one_person_turns V1|V2"]);
 }
 
+/// The doubts about one person alone.
+fn about_one(result: &DataAnalysisResult) -> Vec<String> {
+    let all = doubts(result);
+    (all.into_iter().filter(|d| d.starts_with("one_person"))).collect()
+}
+
+fn with_city(robust: bool) -> Value {
+    json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"], "categories": ["V2"], "robust": robust})
+}
+
 /// Whoever is alone in a group is the whole number of that group. Naming the group would tell their answer.
 #[test]
 fn a_group_of_one_person_is_told_without_naming_it() {
     let Some(r) = rscript() else { return };
-    let with = |alone: usize| {
-        file("y,city,x", 90, |i, bell| {
-            let city = if i >= 90 - alone { 3 } else { 1 + i % 2 };
+    let with = |start: u32, small: usize| {
+        file_from(start, "y,city,x", 90, |i, bell| {
+            let city = if i >= 90 - small { 3 } else { 1 + i % 2 };
             vec![bell.next(), city as f64, bell.next()]
         })
     };
-    let ask = json!({"analysis": "regression", "outcome": "V1", "variables": ["V2", "V3"], "categories": ["V2"]});
-    let result = run(&with(1), &r, ask.clone());
+    let result = run(&with(7, 1), &r, with_city(false));
     assert_eq!(doubts(&result), ["one_person_group V2"]);
     let note = result.notes.iter().find(|n| n.code == "one_person_group");
     assert_eq!(note.unwrap().detail.names, ["city"]);
-    // Two in a group: without one of them the other is alone, and then HC3 has no errors. That is no doubt of its own.
-    let mut robust = ask.clone();
-    robust["robust"] = true.into();
-    for parts in [ask, robust] {
-        let result = run(&with(2), &r, parts);
-        assert!(doubts(&result).is_empty(), "{:?}", doubts(&result));
-        assert!(notes(&result, "looked_at").contains(&"person".to_string()));
+    // Everybody in a small group weighs much in its number. That alone makes nobody far out.
+    for (start, small) in [(15, 2), (42, 3)] {
+        for robust in [false, true] {
+            let result = run(&with(start, small), &r, with_city(robust));
+            assert!(doubts(&result).is_empty(), "{small}: {:?}", doubts(&result));
+            assert!(notes(&result, "looked_at").contains(&"person".to_string()));
+        }
     }
+}
+
+/// HC3 has no error for a group of one, and by chance hardly any for some groups of two. Somebody who is far out in a small group
+/// is not blamed for that.
+#[test]
+fn errors_of_a_small_group_are_not_blamed_on_one_person() {
+    let Some(r) = rscript() else { return };
+    let of = |start: u32, small: usize| {
+        let data = file_from(start, "y,city,x", 90, |i, bell| {
+            let (e, x) = (bell.next(), bell.next());
+            let city = if i >= 90 - small { 3 } else { 1 + i % 2 };
+            match i {
+                89 => vec![-2.0, 3.0, 4.5],
+                _ => vec![0.25 * x + e, city as f64, x],
+            }
+        });
+        about_one(&run(&data, &r, with_city(true)))
+    };
+    assert_eq!(of(3, 2), ["one_person_turns V2"]);
+    assert!(of(5, 3).is_empty(), "{:?}", of(5, 3));
 }
 
 /// 40 people and a weak relationship: someone always weighs more than others, and p is often near .05.
@@ -353,8 +382,8 @@ fn whoever_weighs_most_by_luck_is_not_blamed() {
             let (x, z, e) = (bell.next(), bell.next(), bell.next());
             vec![0.35 * x + e, x, z]
         });
-        let said = doubts(&run(&data, &r, ask.clone()));
-        assert!(!said.concat().contains("one_person"), "{start}: {said:?}");
+        let said = about_one(&run(&data, &r, ask.clone()));
+        assert!(said.is_empty(), "{start}: {said:?}");
     }
 }
 
@@ -411,8 +440,15 @@ fn the_whole_relationship_of_a_mediation_is_looked_at_too() {
         let m = 0.5 * x + e * x.abs();
         vec![2.0 * m + 0.3 * x + bell.next(), x, m]
     });
+    let both = ["uneven_arrow V3|V2", "uneven_arrow V1|V2"];
+    assert_eq!(doubts(&run(&data, &r, mediation())), both);
+    // Uneven with the mediator and without it: the arrow is named once.
+    let data = file("y,x,m", 200, |_, bell| {
+        let (x, e) = (bell.next(), bell.next());
+        vec![e * x.abs(), x, 0.5 * x + bell.next()]
+    });
     let said = doubts(&run(&data, &r, mediation()));
-    assert_eq!(said, ["uneven_arrow V3|V2", "uneven_arrow V1|V2"]);
+    assert_eq!(said, ["uneven_arrow V1|V2"]);
 }
 
 #[test]
@@ -590,14 +626,20 @@ fn a_check_never_takes_the_result_away() {
 #[test]
 fn the_only_one_with_an_answer_is_not_blamed_for_the_model() {
     let Some(r) = rscript() else { return };
-    let data = file("step,x", 100, |i, bell| {
-        let x = bell.next();
-        let step = 1 + u8::from(0.6 * x + 1.8 * bell.next() > 0.0);
-        vec![if i == 99 { 3.0 } else { f64::from(step) }, x]
-    });
-    for task in ["ordered", "unordered"] {
+    // Where this person stands: far out for the ordered answers, and among the others for the choices.
+    for (task, at) in [("ordered", 3.0), ("unordered", 1.4)] {
+        let data = file("step,x", 100, |i, bell| {
+            let x = bell.next();
+            let step = 1 + u8::from(0.6 * x + 1.8 * bell.next() > 0.0);
+            if i == 99 {
+                vec![3.0, at]
+            } else {
+                vec![f64::from(step), x]
+            }
+        });
         let result = run(&data, &r, steps(task, 3));
         assert!(doubts(&result).is_empty(), "{task}: {:?}", doubts(&result));
+        assert!(notes(&result, "looked_at").contains(&"person".to_string()));
     }
 }
 
@@ -617,14 +659,18 @@ fn a_curve_of_choices_is_judged_by_all_its_numbers() {
     }
 }
 
-/// Counts of people who were watched for a different time. The time bends with the factor, and the rate does not.
+/// Counts of people who were watched for a different time. The time grows and bends with the factor, and the rate only
+/// grows. The last person stands far out, with twice the count that is expected, which can be chance.
 #[test]
 fn counts_are_checked_with_the_time_they_were_counted_in() {
     let Some(r) = rscript() else { return };
     let data = file("times,x,months", 150, |i, bell| {
-        let x = bell.next();
-        let months = if i == 149 { 200.0 } else { (0.6 * x * x).exp() };
-        let rate = 3.0 * (0.4 * x + 0.3 * bell.next()).exp();
+        let (x, e) = (bell.next(), bell.next());
+        if i == 149 {
+            return vec![36.0, 4.5, 1.0];
+        }
+        let months = (0.4 * x + 0.4 * x * x).exp();
+        let rate = 3.0 * (0.4 * x + 0.3 * e).exp();
         vec![(rate * months).round(), x, months]
     });
     let ask = json!({"analysis": "counts", "outcome": "V1", "variables": ["V2"], "further": {"others": ["V3"]}});
