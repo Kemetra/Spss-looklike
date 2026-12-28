@@ -5,6 +5,7 @@ import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type 
 import { NO_CHOICE_DRAFT, makeSets, readChoiceDraft, readChoiceForm, type ChoiceDraft, type ChoiceForm } from "./choiceQuestions";
 import { readLibrary } from "./scales";
 import { NO_SHEET, readSheetForm, type SheetForm } from "./answerSheet";
+import { isSameStudy } from "./decisionPaper";
 import { isStopped, useStopper } from "./stopping";
 
 const SAVE_DELAY = 400;
@@ -146,7 +147,7 @@ export function usePlanning() {
    */
   const rehearse = async () => {
     if (!study) return;
-    const again = rehearsed?.study === study;
+    const again = rehearsed !== null && isSameStudy(rehearsed.study, study);
     const start = study.designs && study.seed !== undefined ? study.seed + (again ? 1 : 0) : (seed.current += 1);
     const asked = study.designs && start !== study.seed ? { ...study, seed: start } : study;
     const { plan, ...rest } = readRehearsal(asked, start);

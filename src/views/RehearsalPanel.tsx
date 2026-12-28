@@ -2,17 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Columns2, Play, Plus, X } from "lucide-react";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
+import { decisionPaperText } from "../i18n/decisionPaper";
 import { planningText } from "../i18n/planning";
-import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, explainRehearsal, followsFrom, newAxis, readRehearsal, rehearsalReport, twoDesigns, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
+import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, explainRehearsal, followsFrom, isScale, newAxis, readRehearsal, rehearsalReport, twoDesigns, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
 import { NameOption } from "../components/Mixed";
+import { DecisionPanel } from "./DecisionPanel";
+import { hasDecision, isDecisionOld, isReasonOld, isSameStudy } from "./decisionPaper";
 import { DesignColumns } from "./DesignColumns";
 import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial<T>): T[] => list.map((x) => (x.id === id ? { ...x, ...patch } : x));
 
-/** A rehearsal on invented answers. It has no way to save, export or open them, on purpose. */
+/** A rehearsal on invented answers. It has no way to save, export or open them, on purpose. Only the paper about a choice between designs can be copied. */
 export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].rehearsal;
@@ -33,7 +36,8 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
   const setHypothesis = (next: Hypothesis) => change({ hypotheses: study.hypotheses.map((h) => (h.id === next.id ? next : h)) });
   const { problem } = readRehearsal(study, 1);
   const empty = study.axes.length === 0 && study.groups.length === 0;
-  const stale = rehearsed !== null && rehearsed.study !== study;
+  const canDecide = (study.designs?.length ?? 0) > 1;
+  const stale = rehearsed !== null && !isSameStudy(rehearsed.study, study);
   const [canPair, canGroup] = [study.axes.length > 1, study.axes.length > 0 && study.groups.length > 0];
 
   const add = (type: Hypothesis["type"]) => {
@@ -176,7 +180,7 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
                     </td>
                     {(["items", "points", "alpha"] as const).map((field) => (
                       <td key={field}>
-                        {(field === "items" || a.items.trim() !== "1") && (
+                        {(field === "items" || isScale(a)) && (
                           <input className="input pl-number" inputMode="decimal" dir="ltr" aria-label={`${t.axes[field]} ${i + 1}`} value={a[field]} onChange={(e) => setAxis(a.id, { [field]: e.target.value })} />
                         )}
                       </td>
@@ -348,6 +352,8 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
           <ReportBody report={report} />
         </section>
       )}
+      {rehearsed && !stale && canDecide && <DecisionPanel study={study} tested={rehearsed.tested} result={rehearsed.result} onChange={setStudy} />}
+      {!(rehearsed && !stale) && canDecide && hasDecision(study) && <p className="sheet-meta">{decisionPaperText[locale][isDecisionOld(study) || isReasonOld(study) ? "keptOld" : "kept"]}</p>}
     </div>
   );
 };
