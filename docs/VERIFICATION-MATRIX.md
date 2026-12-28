@@ -1,134 +1,87 @@
 # Verification matrix of the analyses
 
-Every analysis that a person can choose, what its numbers were compared with, and what was not tried. The status says that the comparison passed on 2026-12-26 or 27; it says nothing about SPSS or AMOS as programs, because neither was run for this project. "Printed output" is output that others published.
+Every analysis that a person can choose, what its numbers were compared with, and what was not tried. The status says that the comparison passed on 2026-12-26 to 28; it says nothing about SPSS or AMOS as programs, because neither was run for this project. "Printed output" is output that others published.
 
 Two kinds of comparison stand behind each row:
 
 - **Stored values**: 600 numbers in `resources/checks/checks.json`. The app calculates them again on the page "How we checked the numbers" and in `number_checks_tests.rs`, and `scripts/reference_values.py` works out the Python ones without the app.
-- **Made-up files**: 106 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 64 have other shapes (answers that are an order, tests with right answers, axes with a turned question, ranks, pairs, offers, periods, two people of one branch); one holds published studies, and one the correlation tables of studies. The app and another program got the same file, and 367,269 numbers of the app agree with the other side. The app itself uses none of these programs.
+- **Made-up files**: 122 files. 40 are questionnaires of 24 to 320 rows with gaps, uneven groups, ties, rounding and few answers per group; 80 have other shapes (answers that are an order, tests with right answers, axes with a turned question, ranks, pairs, offers, offers in the titles of the questions, periods, two people of one branch, the same question before and after beside a written remark); one holds published studies and what other papers printed, and one the correlation tables of studies. The app and another program got the same file, and 462,790 numbers of the app agree with the other side. The app itself uses none of these programs.
 
-**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 490 numbers hang on random draws or on a search that the app ends earlier on purpose that are not the app's; for these the room is four standard errors of the difference, and the table says which they are. 308 more follow the app's draws but hang on a few samples: ends of intervals in `sem`, where some samples have no solution and the search in each one ends early on purpose, and bars of `pls`, where a sample can lie on an edge. Their room is what those samples can change. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
+**How close is close?** Where both sides work out the same formula, the two may differ by a hundred-millionth of the number (p-values by a ten-millionth). Where a package searches step by step, by a hundred-thousandth, and by a ten-thousandth at most. Signs count. 603 numbers hang on random draws that are not the app's, or on a search that one side ends earlier. The room of each is worked out beside it in the reference script (`within`). For most it is four standard errors of the difference between the two draws; where few repeats make the share uneven (`clusters`, one test of `profiles`) a little is added, .01 to .05 or one percent. Fisher's simulated p has five, a p of the normal shape between .1 and .2 has three, because it is read from a printed table that was simulated. The ends of the interval of a share in `choices` have the ranks around them. The interval of omega has what the samples with two solutions can move, and axes turned by oblimin a fixed .01. 308 more follow the app's draws but hang on a few samples: ends of intervals in `sem`, where some samples have no solution and the search in each one ends early on purpose, and bars of `pls`, where a sample can lie on an edge. Their room is what those samples can change. Everywhere else in the table where chance takes part, the other side repeats the app's draws with the seed that stands beside the result, so the numbers have to be equal.
 
-**How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. `quick` and `test_gate.py` run on every pull request (`numbers-and-pages.yml`), with the packages that `.github/scripts/reference_r.sh` installs. Every file is compared every night, shared between six machines (`compare-nightly.yml`).
+**How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and about three minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. `quick` and `test_gate.py` run on every pull request (`numbers-and-pages.yml`), with the packages that `.github/scripts/reference_r.sh` installs. Every file is compared every night, shared between six machines (`compare-nightly.yml`).
 
 "By hand" in the last column means that the published rule was written out once more, mostly the slow way, without a line of the app: every place where a line may bend is tried, and hidden people really are left out.
 
 | Analysis | Status | Stored values, or the test that holds them | Numbers on made-up files (compared with) |
 |---|---|---|---|
-| `descriptives` | PASS | 5 printed SPSS or PROCESS output, 9 Python | 640 (stats, psych) |
-| `compare_groups` | PASS | 2 NIST, 12 printed SPSS or PROCESS output, 19 Python | 8,941 (stats, car, coin, effectsize) |
+| `descriptives` | PASS | 5 printed SPSS or PROCESS output, 9 Python | 1,477 (stats, psych, nortest; a p above .1 by other draws) |
+| `compare_groups` | PASS | 2 NIST, 12 printed SPSS or PROCESS output, 19 Python | 12,071 (stats, car, coin, effectsize) |
 | `correlation` | PASS | 2 printed SPSS or PROCESS output, 6 Python | 4,320 (stats, psych) |
-| `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,420 (stats, sandwich, car, effectsize) |
+| `regression` | PASS | 10 NIST, 1 printed SPSS or PROCESS output, 13 Python | 7,847 (stats, sandwich, car, effectsize) |
 | `reliability` | PASS | 3 Python | 1,880 (psych) |
 | `item_table` | PASS | `r_code_tests`: `a_prepared_questionnaire`, `scales_of_four_and_seven_answers`; `scale_points_tests` | 1,624 (by hand) |
-| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 16,002 (stats, sandwich; moderated mediation by `lm()` on the same draws) |
-| `moderation` | PASS | 10 Python | 2,440 (stats, sandwich) |
+| `mediation` | PASS | 23 printed SPSS or PROCESS output, 5 Python; other levels, seeds and kinds of interval: `model_settings_tests` | 17,099 (stats, sandwich; intervals and moderated mediation by `lm()` on the same draws) |
+| `moderation` | PASS | 10 Python | 3,220 (stats, sandwich) |
 | `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm` | 103,173 (plspm, semTools, nortest; moderators, samples, hidden people and groups by hand, same draws) |
-| `sem` | PASS | 19 printed AMOS output, 21 Python | 76,254 (lavaan, semTools, nortest; intervals by hand, same draws) |
+| `sem` | PASS | 19 printed AMOS output, 21 Python | 76,270 (lavaan, semTools, nortest; intervals by hand, same draws) |
 | `sem`, answers as an order | PASS | `ordered_answers_tests` | 30,636 (lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm) |
 | `fairness` | PASS | 21 Python | 3,699 (lavaan) |
 | `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
 | `method_bias` | PASS | `method_bias_tests` | 883 (stats, by hand) |
-| `theories` | PASS | 6 Python | 2,564 (mvtnorm, bain) |
-| `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,045 (stats, car, effectsize, coin) |
-| `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 3,562 (stats, vcd) |
-| `cause_map` | PASS | 6 Python | 730 (stats, sensemakr) |
-| `agreement` | PASS | 7 Python | 240 (stats) |
-| `importance` | PASS | 5 Python | 320 (stats) |
-| `turning` | PASS | 5 Python | 1,008 (stats, by hand) |
-| `answer_signs` | PASS | `six_questions_tests`: `signs_of_not_reading_name_the_rows_of_the_file` | 76 (by hand) |
-| `published` | PASS | `survey_tests`: `thirteen_trials_give_the_numbers_of_metafor`; `stronger_tests`: `a_model_on_published_tables` | 1,891 (metafor) |
+| `theories` | PASS | 6 Python | 4,244 (mvtnorm, bain) |
+| `repeated` | PASS | 12 printed SPSS or PROCESS output, 17 Python | 9,325 (stats, car, effectsize, coin) |
+| `association` | PASS | 5 printed SPSS or PROCESS output, 3 Python | 4,342 (stats, vcd, by hand; a simulated p by other draws) |
+| `cause_map` | PASS | 6 Python | 2,002 (stats, sensemakr) |
+| `agreement` | PASS | 7 Python | 9,684 (stats) |
+| `importance` | PASS | 5 Python | 840 (stats, by hand, same draws) |
+| `turning` | PASS | 5 Python | 1,296 (stats, by hand) |
+| `answer_signs` | PASS | `six_questions_tests`: `signs_of_not_reading_name_the_rows_of_the_file` | 1,233 (by hand) |
+| `published` | PASS | `survey_tests`: `thirteen_trials_give_the_numbers_of_metafor`; `stronger_tests`: `a_model_on_published_tables` | 4,662 (metafor, stats, car, by hand) |
 | `ask` | PASS | `data_analysis_tests`: `a_question_about_a_regression_matches_statsmodels` | 546 (stats, emmeans) |
-| `prediction` | PASS | 6 Python | 504 (by hand, same draws) |
-| `shake` | PASS | 17 Python | 4,043 (stats, sandwich, lmtest) |
-| `logistic` | PASS | 12 printed SPSS or PROCESS output, 9 Python | 2,168 (stats, pROC) |
-| `factorial` | PASS | 16 printed SPSS or PROCESS output, 7 Python | 7,130 (car, emmeans) |
-| `find_factors` | PASS | 8 printed SPSS or PROCESS output, 10 Python | 457 (psych, GPArotation, own loop) |
-| `raters` | PASS | 3 printed SPSS or PROCESS output, 16 Python | 2,836 (psych; bootstrap intervals by hand, same draws) |
-| `outcomes` | PASS | 6 Python | 1,920 (stats, effectsize) |
-| `checkup` | PASS | 8 Python | 280 (stats) |
-| `nested` | PASS | 7 Python | 1,480 (lme4, lmerTest, performance) |
-| `growth` | PASS | 7 Python | 320 (lme4) |
+| `prediction` | PASS | 6 Python | 1,835 (by hand, same draws) |
+| `shake` | PASS | 17 Python | 7,774 (stats, sandwich, lmtest) |
+| `logistic` | PASS | 12 printed SPSS or PROCESS output, 9 Python | 4,523 (stats, pROC, numDeriv) |
+| `factorial` | PASS | 16 printed SPSS or PROCESS output, 7 Python | 11,664 (stats, car, emmeans) |
+| `find_factors` | PASS | 8 printed SPSS or PROCESS output, 10 Python | 1,977 (psych, GPArotation, own loop) |
+| `raters` | PASS | 3 printed SPSS or PROCESS output, 16 Python | 8,416 (psych; bootstrap intervals by hand, same draws) |
+| `outcomes` | PASS | 6 Python | 5,609 (stats, effectsize) |
+| `checkup` | PASS | 8 Python | 2,395 (stats, lmtest, psych) |
+| `nested` | PASS | 7 Python | 2,160 (lme4, lmerTest, performance) |
+| `growth` | PASS | 7 Python | 5,809 (lme4, lmerTest, numDeriv) |
 | `readers` | PASS | 6 Python | 1,240 (psych) |
-| `missing_answers` | PASS | 7 Python | 431 (stats, lavaan, mice; filled answers by other draws) |
-| `profiles` | PASS | 7 Python | 3,102 (mclust, poLCA, by hand; one chance value by other draws) |
-| `steadiness` | PASS | 11 Python | 199 (psych, lavaan) |
-| `mixed_design` | PASS | 10 Python | 15,264 (stats, car, effectsize) |
-| `blocks` | PASS | 4 Python | 4,120 (stats, car) |
-| `partial` | PASS | 4 Python | 80 (stats) |
-| `known_number` | PASS | 3 printed SPSS or PROCESS output, 8 Python | 1,120 (stats, effectsize) |
-| `many_choices` | PASS | 5 Python | 2,402 (stats, by hand) |
-| `many_answers` | PASS | 34 printed SPSS or PROCESS output, 6 Python | 3,840 (ordinal, nnet) |
-| `counts` | PASS | 19 Python | 1,560 (MASS) |
-| `waiting` | PASS | 15 Python | 1,398 (survival) |
-| `weighted` | PASS | 11 Python | 402 (survey) |
+| `missing_answers` | PASS | 7 Python | 1,894 (stats, lavaan, mice; filled answers by the same and by other draws) |
+| `profiles` | PASS | 7 Python | 3,368 (mclust, poLCA, by hand; one chance value by other draws) |
+| `steadiness` | PASS | 11 Python | 3,431 (stats, psych, lavaan; the interval of omega by `factanal()`, same draws) |
+| `mixed_design` | PASS | 10 Python | 18,264 (stats, car, effectsize) |
+| `blocks` | PASS | 4 Python | 4,280 (stats, car) |
+| `partial` | PASS | 4 Python | 560 (stats) |
+| `known_number` | PASS | 3 printed SPSS or PROCESS output, 8 Python | 1,480 (stats, effectsize) |
+| `many_choices` | PASS | 5 Python | 2,522 (stats, by hand) |
+| `many_answers` | PASS | 34 printed SPSS or PROCESS output, 6 Python | 5,800 (ordinal, nnet, numDeriv) |
+| `counts` | PASS | 19 Python | 3,240 (MASS, numDeriv) |
+| `waiting` | PASS | 15 Python | 8,549 (survival) |
+| `weighted` | PASS | 11 Python | 3,821 (survey) |
 | `test_items` | PASS | 7 Python | 3,734 (psych, by hand) |
 | `preferences` | PASS | 11 Python | 1,835 (survival, by hand) |
-| `answer_map` | PASS | 6 Python | 80 (MASS) |
-| `trend_change` | PASS | 5 Python | 328 (nlme, numDeriv) |
-| `clusters` | PASS | 4 Python | 1,007 (cluster; clouds by other draws) |
-| `must_have` | PASS | 5 Python | 983 (by hand, same draws) |
-| `recipes` | PASS | 7 Python | 3,382 (by hand) |
-| `choices` | PASS | 7 Python | 730 (survival; intervals of the shares by other draws) |
+| `answer_map` | PASS | 6 Python | 3,253 (MASS) |
+| `trend_change` | PASS | 5 Python | 2,070 (nlme, numDeriv) |
+| `clusters` | PASS | 4 Python | 1,055 (cluster; clouds by other draws) |
+| `must_have` | PASS | 5 Python | 11,327 (by hand, same draws) |
+| `recipes` | PASS | 7 Python | 4,250 (by hand) |
+| `choices` | PASS | 7 Python | 1,282 (survival, by hand; intervals of the shares by other draws) |
 
-`PASS` is about the numbers that were compared. The next table names those that were not.
+`PASS` is about the numbers that were compared. The next part says what stands behind each column that the app shows.
 
-### Shown in the app, but compared with no other program: `NOT RUN`
+### Shown in the app, but compared with no other program
 
 `scripts/compare_with_r/columns.json` names every column of every table that the app showed on the made-up files, in one of four lists: compared by the quick run (`quick`), compared only by the whole run (`whole`), held only by a stored value (`stored`), or held by nothing (`nowhere`). `compare.py` writes the lists and checks them. The run on every pull request fails when a column is new and stands in none of them, and when one of the first list is gone or no longer compared, so a new column cannot be called compared by writing its name there. The run on a pull request cannot tell whether a name in one of the other lists is true: it prints how many columns it leaves to the whole run, and the whole run checks all four lists. The rows of a table count together, so a column is one kind of number, such as the standard error of a path. What stands after an `@` is the measure that a table is about; `made` is an axis made of axes, which is worked out in two steps.
 
-These columns are held by nothing. Some are a plain count or an average, and many are the interval, the error or the p-value beside a number that was compared. That they are right is not shown here. `#` stands for any number in a row that only counts, and a star for the names of a file.
+Of the columns that the made-up files bring up none is left out in silence. Each one is compared, or it holds a stored value, or its reason stands here (`REASONS` in `gate.py`); without one of the three the comparison fails, for a new column too. In `sem`, `pls` and `fairness`, where a report leans on errors, intervals and fit indices that nobody can check by eye, a stored value is not enough. `#` stands for any number in a row that only counts, and a star for the names of a file.
 
-<!-- gap -->
-| Analysis | Columns | Which |
-|---|---|---|
-| `agreement` | 101 of 110 | `agreement_groups`: all; `agreement_lines`: `agree_curve/ci_high`, `agree_curve/ci_low`, `agree_curve/p`, `agree_curve/t`, `agree_slope/ci_high`, `agree_slope/ci_low`, `agree_slope/p`, `agree_slope/se`, `agree_slope/t`, `differ_curve/ci_high`, `differ_curve/ci_low`, `differ_curve/t`, `differ_slope/ci_high`, `differ_slope/ci_low`, `differ_slope/p`, `differ_slope/se`, `differ_slope/t`, `first_alone/b`, `first_alone/ci_high`, `first_alone/ci_low`, `first_alone/p`, `first_alone/se`, `first_alone/t`, `first_minus_second/b`, `first_minus_second/ci_high`, `first_minus_second/ci_low`, `first_minus_second/p`, `first_minus_second/se`, `first_minus_second/t`, `ridge/b`, `ridge/ci_high`, `ridge/ci_low`, `ridge/p`, `ridge/se`, `ridge/t`, `second_alone/b`, `second_alone/ci_high`, `second_alone/ci_low`, `second_alone/p`, `second_alone/se`, `second_alone/t`; `agreement_model`: all; `agreement_tests`: `beyond_lines/df1`, `beyond_lines/df2`, `beyond_lines/f`, `both_people/df1`, `both_people/df2`, `both_people/f`, `both_people/p`, `both_people/r2`, `top_on_agreement/df1`, `top_on_agreement/df2`, `top_on_agreement/f`, `top_on_agreement/p`; `surface`: all |
-| `answer_map` | 22 of 26 | `crossmap_axes`: `axis1/cum_percent`, `axis1/inertia`, `axis1/singular`, `axis2/cum_percent`, `axis2/inertia`, `axis2/percent`, `axis2/singular`; `crossmap_columns`: all; `crossmap_rows`: `mass_percent`, `n`, `part1`, `part2`, `shown_percent`; `crossmap_test`: `pearson/df`, `pearson/inertia`, `pearson/p` |
-| `answer_signs` | 5 of 15 | `signed_people`: all |
-| `association` | 4 of 27 | `chi_square`: `fisher_simulated/p`; `crosstab`: `total/count\|*`, `total/n`, `total/percent\|*` |
-| `blocks` | 2 of 36 | `block_steps`: `step#/df1`, `step#/df2` |
-| `cause_map` | 18 of 37 | `hidden_cause`: `*|x1/times`, `*|x2/times`, `*|x3/times`; `hidden_limit`: all; `map_effect`: `alone/b`, `alone/ci_high`, `alone/ci_low`, `alone/p`, `alone/se`, `alone/std_effect`, `alone/t`, `held/ci_high`, `held/ci_low`, `held/p`, `held/std_effect`, `held/t`; `overturn`: `partial_r2` |
-| `checkup` | 19 of 27 | `assumption_checks`: `bell_shape/p`, `even_spread/df1`, `even_spread/p`, `straight_line/df1`, `straight_line/df2`, `straight_line/p`; `error_shape`: `errors/kurtosis`, `errors/skewness`; `people_counts`: all; `pulling_people`: `row#/actual`, `row#/leverage`, `row#/predicted`; `without_one`: `b`, `b_highest`, `p`, `p_lowest`, `turning_people` |
-| `clusters` | 2 of 19 | `cluster_check`: `real_groups/cloud_high`, `real_groups/clouds` |
-| `compare_groups` | 18 of 95 | `group_dots`: all; `group_ranges`: all; `group_stats`: `ci_high`, `ci_low`, `max`, `min`, `total/ci_high`, `total/ci_low`, `total/max`, `total/mean`, `total/min`, `total/n`, `total/sd`, `total/se`; `welch_anova`: `welch/df1` |
-| `counts` | 22 of 63 | `count_coefficients`: `df`, `wald`, `constant/df`, `constant/p`, `constant/rate_ratio`, `constant/se`, `constant/wald`; `count_fit`: `poisson/alpha`; `count_model`: `model/df`; `count_result`: `zeros_percent`; `count_scenes`: `count`, `count_high`, `count_low`, `*|p16/at_value`, `*|p16/count_high`, `*|p16/count_low`, `*|p84/at_value`, `*|p84/count_high`, `*|p84/count_low`; `count_spread`: all |
-| `descriptives` | 16 of 32 | `frequencies`: all; `normality`: `ks_p`, `n`; `statistics`: all |
-| `factorial` | 26 of 63 | `between_effects`: `corrected_model/df`, `corrected_model/effect_high`, `corrected_model/effect_low`, `corrected_model/ms`, `corrected_model/p`, `corrected_model/partial_eta2`, `corrected_total/df`, `corrected_total/ss`, `error/df`, `error/ms`, `error/ss`, `raw_total/df`, `raw_total/ss`; `cell_stats`: all; `simple_effects`: `df1`, `df2`, `p`, `p_holm`; `slopes_check`: `df1`, `df2`, `p` |
-| `find_factors` | 15 of 23 | `factor_items`: `initial`, `mean`, `msa`, `sd`; `factor_loadings`: `extraction`; `factor_variance`: `factor#/eigen_cum_percent`, `factor#/eigen_percent`, `factor#/extracted_cum_percent`, `factor#/extracted_percent`, `factor#/random_eigen`, `factor#/rotated`, `factor#/rotated_percent`; `kmo`: `items_together/df`, `items_together/n`, `items_together/p` |
-| `growth` | 45 of 56 | `growth_coefficients`: `ci_high`, `ci_low`, `df`, `p`, `t`, `*|time/ci_high`, `*|time/ci_low`, `*|time/df`, `*|time/p`, `*|time/t`, `start/ci_high`, `start/ci_low`, `start/df`, `start/p`, `start/t`, `step/ci_high`, `step/ci_low`, `step/df`, `step/p`, `step/t`; `growth_line`: all; `growth_lines`: all; `growth_link`: all; `growth_means`: all; `growth_people`: all; `growth_spread`: `step/chi2`, `step/p`; `growth_up`: all |
-| `importance` | 7 of 15 | `importance`: `ci_high_percent`, `ci_low_percent`, `leads_percent`, `together/of_explained_percent`; `importance_gap`: all |
-| `known_number` | 1 of 15 | `known_tests`: `known` |
-| `logistic` | 20 of 50 | `auc`: `auc/ci_high`, `auc/ci_low`; `chances`: `chance_percent`, `high_percent`, `low_percent`, `*|p16/at_value`, `*|p16/low_percent`, `*|p84/at_value`, `*|p84/chance_percent`, `*|p84/high_percent`, `*|p84/low_percent`; `classification`: `total/guess_no`, `total/guess_yes`; `hosmer`: `model/df`, `model/p`; `hosmer_groups`: all; `logit_counts`: all |
-| `many_answers` | 12 of 50 | `answer_chances`: all; `answer_limits`: `se`; `ordered_coefficients`: `df`, `odds_high`, `odds_low`; `same_slopes`: `df`, `p`, `total/df` |
-| `many_choices` | 3 of 21 | `choice_counts`: `total/answers_percent`, `total/n`, `total/people_percent` |
-| `mediation` | 13 of 116 | `conditional_indirect`: `at_mean/w_value`, `mean_less_sd/w_value`, `mean_plus_sd/w_value`, `p16/w_value`, `p50/w_value`, `p84/w_value`; `indirect`: `boot_high`, `boot_low`, `boot_se`, `total_indirect/boot_high`, `total_indirect/boot_low`, `total_indirect/boot_se`, `total_indirect/std_effect` |
-| `missing_answers` | 40 of 51 | `missing_coefficients`: `ci_high`, `ci_low`, `df`, `lost`, `p`, `t`, `constant/ci_high`, `constant/ci_low`, `constant/df`, `constant/lost`, `constant/p`, `constant/t`; `missing_columns`: all; `missing_filled`: `mean_seen`; `missing_left_out`: `ci_high`, `ci_low`, `p`, `constant/b`, `constant/ci_high`, `constant/ci_low`, `constant/p`, `constant/se`; `missing_model`: all; `missing_people`: all |
-| `mixed_design` | 53 of 99 | `mixed_differences`: `effect_high`, `effect_low`; `mixed_mauchly`: `mauchly/chi2`, `mauchly/df`, `mauchly/p`; `mixed_tests`: `groups/df1`, `groups/df2`, `groups/effect_high`, `groups/effect_low`, `groups/p`, `groups/partial_eta2`, `groups/ss`, `times_greenhouse_geisser/df1`, `times_greenhouse_geisser/df2`, `times_greenhouse_geisser/effect_high`, `times_greenhouse_geisser/effect_low`, `times_greenhouse_geisser/partial_eta2`, `times_greenhouse_geisser/ss`, `times_groups_greenhouse_geisser/df2`, `times_groups_greenhouse_geisser/effect_high`, `times_groups_greenhouse_geisser/effect_low`, `times_groups_greenhouse_geisser/partial_eta2`, `times_groups_greenhouse_geisser/ss`, `times_groups_huynh_feldt/df1`, `times_groups_huynh_feldt/df2`, `times_groups_huynh_feldt/effect_high`, `times_groups_huynh_feldt/effect_low`, `times_groups_huynh_feldt/f`, `times_groups_huynh_feldt/partial_eta2`, `times_groups_huynh_feldt/ss`, `times_groups_sphericity/df1`, `times_groups_sphericity/df2`, `times_groups_sphericity/effect_high`, `times_groups_sphericity/effect_low`, `times_groups_sphericity/epsilon`, `times_groups_sphericity/p`, `times_groups_sphericity/partial_eta2`, `times_groups_sphericity/ss`, `times_huynh_feldt/df1`, `times_huynh_feldt/df2`, `times_huynh_feldt/effect_high`, `times_huynh_feldt/effect_low`, `times_huynh_feldt/f`, `times_huynh_feldt/partial_eta2`, `times_huynh_feldt/ss`, `times_sphericity/df1`, `times_sphericity/df2`, `times_sphericity/effect_high`, `times_sphericity/effect_low`, `times_sphericity/epsilon`, `times_sphericity/p`, `times_sphericity/partial_eta2`, `times_sphericity/ss` |
-| `moderation` | 16 of 59 | `lines`: all; `regions`: all |
-| `must_have` | 13 of 20 | `must_cells`: all; `must_edges`: all; `must_effects`: `above_line`; `must_levels`: `level#/y_value`; `must_line`: all; `must_steps`: all |
-| `nested` | 10 of 37 | `nested_model`: all; `nested_ordinary`: `b_nested`, `p_nested`, `se_nested`; `place_share`: `icc/chi2`, `icc/ci_high`, `icc/ci_low`, `icc/design_effect`, `icc/p` |
-| `partial` | 4 of 8 | `partial_pairs`: `ci_high`, `df`, `p_plain`, `r_plain` |
-| `pls` | 2 of 785 | `pls_settings`: `most_rounds/value`, `tolerance/value` |
-| `prediction` | 5 of 19 | `prediction_groups`: all |
-| `profiles` | 3 of 25 | `profile_fit`: `groups#/smallest_percent`; `profile_test`: `one_fewer/samples`; `profile_z`: all |
-| `published` | 35 of 78 | `joint_fit`: `rmsea/ci_high`, `rmsea/ci_low`; `joint_left`: all; `joint_paths`: `highest_without`, `lowest_without`; `joint_pooled`: `new_high`, `new_low`; `joint_studies`: all; `meta_common`: `common/ci_low`, `common/p`, `common/z`; `meta_model`: `random/ci_high`, `random/df`, `random/new_high`, `random/t`; `meta_small`: all; `meta_spread`: `between/df`; `meta_studies`: `ci_high`, `ci_low`, `weight`; `meta_without`: `ci_high`, `ci_low`, `i2` |
-| `raters` | 18 of 74 | `disputed_rows`: all; `judge_table`: all; `kappa`: `linear/agree_percent`, `linear/ci_high`, `linear/ci_low`, `linear/p`, `linear/z`, `plain/luck_percent`, `plain/p`, `plain/z`, `quadratic/agree_percent`, `quadratic/ci_high`, `quadratic/ci_low`, `quadratic/p`, `quadratic/z` |
-| `recipes` | 8 of 79 | `recipe_parts`: all; `recipe_sets`: all |
-| `regression` | 1 of 43 | `coefficients`: `tolerance` |
-| `repeated` | 6 of 88 | `repeated_anova`: `greenhouse_geisser/df1`, `greenhouse_geisser/df2`, `huynh_feldt/df1`, `huynh_feldt/df2`, `huynh_feldt/f`; `repeated_mauchly`: `mauchly/df` |
-| `sem` | 7 of 221 | `sem_rounds`: all; `sem_settings`: all; `sem_unknowns`: `start` |
-| `shake` | 89 of 226 | `shake`: `equal|all/same`, `equal|no_extreme/same`, `equal|no_far/same`, `hc3|all/same`, `hc3|all|without\|*/same`, `hc3|no_pull/same`, `hc3|no_pull|without\|*/same`, `hc3|no_residual/same`, `hc3|no_residual|without\|*/same`, `kendall|all/same`, `kendall|no_far/same`, `pearson|all/same`, `pearson|no_far/same`, `ranks|all/same`, `ranks|no_extreme/same`, `ranks|no_far/same`, `spearman|all/same`, `spearman|no_far/same`, `usual|all/same`, `usual|all|without\|*/same`, `usual|no_pull/same`, `usual|no_pull|without\|*/same`, `usual|no_residual/same`, `usual|no_residual|without\|*/same`, `welch|all/same`, `welch|no_extreme/same`, `welch|no_far/same`; `shake_choices`: `all/not_calculated`, `all/other_result`, `all/same_result`, `all/ways`, `all_factors/not_calculated`, `all_factors/other_result`, `all_factors/same_result`, `all_factors/ways`, `all_ways/not_calculated`, `all_ways/other_result`, `equal/not_calculated`, `equal/other_result`, `equal/same_result`, `equal/ways`, `hc3/not_calculated`, `hc3/other_result`, `hc3/same_result`, `hc3/ways`, `kendall/not_calculated`, `kendall/other_result`, `kendall/same_result`, `kendall/ways`, `no_extreme/not_calculated`, `no_extreme/other_result`, `no_extreme/same_result`, `no_extreme/ways`, `no_far/not_calculated`, `no_far/other_result`, `no_far/same_result`, `no_far/ways`, `no_pull/not_calculated`, `no_pull/other_result`, `no_pull/same_result`, `no_pull/ways`, `no_residual/not_calculated`, `no_residual/other_result`, `no_residual/same_result`, `no_residual/ways`, `pearson/not_calculated`, `pearson/other_result`, `pearson/same_result`, `pearson/ways`, `ranks/not_calculated`, `ranks/other_result`, `ranks/same_result`, `ranks/ways`, `spearman/not_calculated`, `spearman/other_result`, `spearman/same_result`, `spearman/ways`, `usual/not_calculated`, `usual/other_result`, `usual/same_result`, `usual/ways`, `welch/not_calculated`, `welch/other_result`, `welch/same_result`, `welch/ways`, `without\|*/not_calculated`, `without\|*/other_result`, `without\|*/same_result`, `without\|*/ways` |
-| `steadiness` | 19 of 29 | `halves`: `first_second/alpha_first`, `first_second/alpha_second`, `first_second/guttman`, `first_second/items_first`, `first_second/items_second`, `first_second/r`, `first_second/spearman_brown`, `first_second/spearman_brown_unequal`, `odd_even/alpha_first`, `odd_even/alpha_second`, `odd_even/items_first`, `odd_even/items_second`, `odd_even/r`; `lambdas`: `lambda4/value`; `omega`: `scale/alpha`, `scale/ci_high`, `scale/ci_low`, `scale/items`, `scale/n` |
-| `theories` | 7 of 26 | `theory_factors`: `ci_high`, `ci_low`; `theory_prior`: all; `theory_ratio`: `ratio/second` |
-| `trend_change` | 4 of 45 | `trend_points`: all |
-| `turning` | 8 of 36 | `lines`: all |
-| `waiting` | 24 of 49 | `same_hazards`: all; `waiting_curve`: all; `waiting_people`: `median_high`, `median_low`, `total/happened`, `total/longest`, `total/median`, `total/median_high`, `total/median_low`, `total/n`, `total/not_yet`; `waiting_shares`: `*|time#/followed`, `*|time#/time`, `total|time#/followed`, `total|time#/high_percent`, `total|time#/low_percent`, `total|time#/still_percent`, `total|time#/time` |
-| `weighted` | 14 of 27 | `weight_summary`: `weights/effective_n`, `weights/lightest`, `weights/n`; `weighted_gaps`: `ci_high`, `ci_low`, `p_holm`; `weighted_groups`: `ci_high`, `ci_low`, `n`, `plain_mean`; `weighted_means`: `n`, `plain_mean`; `weighted_tests`: `df1`, `df2` |
-<!-- /gap -->
+What no file brings up stands in no list. For whole tables a test looks after that: `test_gate.py` reads the scripts of the app and fails when one of them can write a table that was never shown. Three things stay outside. A row or a column that only rare data bring up can be missing, such as the line in the settings of `sem` which says that the slower search was needed (`careful_tests` holds it), or the one in the settings of the ordered model for files with more than 30,000 answers. Each analysis is asked in one or a few ways, so not every setting of the page was tried here on its own (`usual_settings_tests`, `model_settings_tests` and others hold them). And how many people to ask is worked out before there is a file; `planning_tests` holds that against published numbers.
 
-In `sem`, `pls` and `fairness`, where a report leans on errors, intervals and fit indices that nobody can check by eye, nothing may be left out in silence. Every column there is compared, or its reason stands here (`REASONS` in `gate.py`); without one the comparison fails.
-
-How much stands behind a column differs. It counts as compared when one of its numbers is, in one file at least. Of the tables with a row for each person, four people of each file are compared. The samples are the thinnest part, because repeating them takes minutes: six of the 40 questionnaires do it. For the intervals of `sem` there is less still:
+How much stands behind a column differs. It counts as compared when one of its numbers is, in one file at least. Of all numbers that the app showed on these files 462,790 of 1,562,931 are compared one by one; most of the others are more rows of the same kind, such as the scores of each person and the samples of `sem` and `pls` on the other files. In some tables with a row for each person only four people of each file are compared. The samples of `sem` and `pls` are the thinnest part, because repeating them takes minutes: six of the 40 questionnaires do it. For the intervals of `sem` there is less still:
 
 - The smaller model is compared on four files, the wider one on three. On the other two files of the smaller model more than 1% of the 5,000 samples have no solution. The app shows its intervals there and says how many samples it lost, but nothing stands beside them. On the other three files the app itself shows no intervals of the wider model, because too few samples have a solution, or it refuses the model.
 - On one of the four files the lost samples leave a room of up to .86 standard errors, so that file alone would not show a fault. On the other three the room is .12 at most, and on one of them .001.
@@ -147,6 +100,11 @@ Whether these intervals hold what they promise was tried in another way, see bel
 
 ## What the comparison found
 
+- **Repaired:** the other ways of an analysis (`shake`). When the main result was clear, a way that could not be calculated was counted as a way with another result. This happened where one person stood alone in a group and the robust errors had no answer. The page now counts it as not calculated.
+- **Repaired:** the covariance model (`sem`) said that it has no solution for some models of weak items that have one. Its steps use the curvature that the model expects, and where the real one is far from that they do not come to rest. A slower search that learns the curvature on its way now takes over. One such file, seven items and 200 people, stands in `careful_tests`; `lavaan` gives the same chi-square from five starts. Results that existed keep their numbers.
+- **Repaired:** the question whether two axes are apart (Fornell and Larcker, and the correlations between the axes, `sem`) is answered by a model with only the measures, which is fitted beside the one with arrows. That one could end in a solution with a larger chi-square than the model with arrows, although it allows more and so cannot fit worse. It now also starts from the solution of the model with arrows, and the better end counts. On the made-up files this changed the table in two cases, with 28 and 55 people (a correlation of .79 became 1.49, and one of .57 became .82), and no other number.
+- **Repaired:** offers in the titles of the questions (`choices`). When the same question was asked twice, the second column got a "(2)" behind its title as the file was opened, and that became a level of its own: "speed: fast (2)" beside "speed: fast". The two are now one level again.
+- **Repaired:** the map of two columns (`answer_map`) showed parts of an axis that holds nothing, when two answers had exactly the same shares. They were made of rounding, and are missing now.
 - **Repaired:** the covariance model (`sem`) gave no result at all on 5 of the 40 files, all with few people. The repeated samples without a solution were searched for so long that the limit of five minutes passed. The same files now give their result with intervals, and the page says how many samples had no solution.
 - **Repaired:** PLS-SEM with fewer people than items showed a chi-square of some hundreds, an NFI and a d_G that were only what rounding leaves. They are missing now.
 - **Repaired:** what the samples say of d_G (`pls`, average and limits by chance) came from the logarithm of rounding errors when there are few people, because many samples then hold fewer different people than items. With 14 people and nine items the limit of 95% was 228 beside a d_G of 1.0. Such a sample now counts among the highest, the average is missing, and so is a limit that too many of them reach. d_G itself was right.
@@ -168,13 +126,14 @@ These notes change no number and choose no other test. A small p alone never rai
 | `curve_or_interaction` (moderation) | The interaction is significant, and no longer when both factors may bend | none of 500 real interactions | 94% of 500 curves (200 people) |
 | `groups_apart` (covariance analysis) | Less than 40% of two groups lie where both have people | none from 30 people in each group | 81% at two standard deviations (100 in each group) |
 
-### Differences that wait for a decision
+### Differences that stay, and why
 
-| Analysis | What | How often |
-|---|---|---|
-| `profiles` | With 51 people and six questions of five answers each, hardly any two starts end at the same split. The app finds a split whose log-likelihood is .2 below the best one known. No groups fit best in this file, and the app says so. | 1 of the 76 fits that were compared |
-| `sem`, the model with only its measures | 28 people answer six questions. The search comes closer so slowly that the app gives up after 300 rounds and leaves out the table that says whether the axes are apart; `lavaan` reaches the solution. | 1 of 71 fits |
-| `sem`, the model with only its measures | With 15 and with 55 people for 25 unknowns, the discrepancy has several low points and the app ends in one where chi-square is 1.3 and .07 above the lowest known. With 55 people a single search of `lavaan` ends in the same one. | 2 of 71 fits |
+| Analysis | What | How often | Decision |
+|---|---|---|---|
+| `profiles` | With 51 people and six questions of five answers each, hardly any two starts end at the same split. The app finds a split whose log-likelihood is .2 below the best one known. | 1 of the 76 fits that were compared | It stays. No groups fit best in this file, and the app says so. |
+| `sem`, the model with only its measures | With 15 people for 29 unknowns the discrepancy has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. | 1 of 71 fits | It stays. The lowest point is no answer either: three correlations between axes lie above 1 there, and a variance is negative. The page says that a variance is negative, that the axes are not apart, and that the people are few. |
+
+How often the search of `sem` misses was counted apart from these files (`later_trials.R`, `search`): 3,200 made-up files of 28, 55, 100 and 200 people, three axes of two or three items with loadings of .5 or .75, with and without arrows. Each was also searched from 12 other places. The app gave no answer to 535, and for 3 of these another start found one. It ended above the lowest known point in 13, of which 7 had a lowest point that is a possible answer (no negative variance, no correlation above 1). Of the 1,600 files with 100 or 200 people these were 95, 2 and 2. Before the slower search it gave no answer to 583, and 12 of them had one.
 
 The comparison counts these numbers by themselves and never as agreement, and it fails when one of them is gone and still stands in the list.
 
@@ -283,6 +242,7 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 - **A jump in a short series** whose periods remember each other is found a little too often (see above).
 
 - **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. The engine can also fit `sem` to the answers as an order (WLSMV), as a choice (`details.ordered`), which the page offers in the settings of the model. How often it is right, and with how many people, is in `docs/plans/2026-12-26-ordered-answers.md`.
+- **Eta squared beside [0, 0]:** when the groups differ so little that fewer than 2.5% of studies without any difference would show less, both ends of the interval of eta squared are 0 by its definition (Steiger, 2004), and the value itself, such as .001, lies outside. `compare_groups`, `outcomes` and `published` show it so. The partial eta squared of the other analyses shows no interval then.
 - **Rows that belong together** (two people of one branch, a manager and the employees) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".
 - **The same analysis for each group apart** gives to the last digit what a file with only that group gives (`apart_tests.rs`, ten analyses, `sem` and `pls` on one group). It is not offered where a row is a pair of people.
 

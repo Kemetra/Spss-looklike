@@ -8,6 +8,7 @@ mediated <- function(case, d, ms, w, first, last, direct, places, held, rows, ro
   through <- function(d) { b <- lm(reformulate(into_y, "y"), d); unlist(lapply(ms, function(m) { a <- lm(reformulate(into_m, m), d); (of(a, "x1") + of(a, "x1:w") * places) * (of(b, m) + of(b, paste0(m, ":w")) * places) })) }
   k <- length(places); change <- function(v) vapply(seq_along(ms), function(i) { v <- v[(i - 1) * k + 1:k]; if (group || (first && last)) v[k] - v[1] else (v[k] - v[1]) / (places[k] - places[1]) }, 0)
   name <- if (first && last && !group) "indirect_change" else "mediation_index"; keys <- c(outer(rows, ms, function(r, m) sprintf("conditional_indirect@%s/%s", m, r)), sprintf("%s/x1|%s|y", name, ms))
+  if (!group) for (m in ms) for (i in seq_len(k)) put(case, paste0("conditional_indirect@", m), rows[i], w_value = places[i])
   if (draws) {
     # Every person drawn again and every regression worked out again, by the same draws.
     same_draws(20251225); n <- nrow(d); X <- lapply(ms, function(m) model.matrix(reformulate(into_m, m), d)); Xy <- model.matrix(reformulate(into_y, "y"), d); drawn <- lapply(1:5000, function(i) sample.int(n, n, TRUE))

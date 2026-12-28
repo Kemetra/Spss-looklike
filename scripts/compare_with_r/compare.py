@@ -3,9 +3,9 @@
 Needs a built bridge (`cargo build -p preview_bridge`), numpy and R with packages that the app itself never uses.
 From the system (apt, r-cran-...): car, MASS, sandwich, survival, psych, lavaan, semTools, lme4, lmerTest, emmeans,
 ordinal, nnet, survey, metafor, mclust, cluster, coin, lmtest, nlme, numDeriv, effectsize, performance, pROC, vcd,
-mvtnorm, GPArotation, mice, nortest. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
+mvtnorm, GPArotation, mice, nortest, jsonlite. From conda-forge (r-...): plspm, poLCA, bain, sensemakr; put their folder into R_LIBS.
 
-  python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
+  python scripts/compare_with_r/compare.py quick WORK   one file of each shape, about three minutes; use it after any change to the numbers
   python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
   python scripts/compare_with_r/compare.py run WORK [FILE ...]     only makes the files and runs both sides
   python scripts/compare_with_r/compare.py run WORK --part 2/6     the same for one share of the files; `check` then needs all shares in one folder
@@ -33,7 +33,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1"], "slow": ["miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1", "title1", "again1"], "slow": ["miss"]}
 # The questionnaires whose samples of people are drawn as well. They take many times as long as the others.
 LONG = [str(s) for s in range(40) if s % 8 == 1 or s == 20]
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
@@ -169,7 +169,7 @@ def cases(s, d):
       hc3=("regression", dict(outcome="@y", variables=V("x1","g2","x3","g3"), robust=True)),
       alpha=("reliability", dict(variables=I)),
       mod=("moderation", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", moderator="@x2", mediators=[]))),
-      med=("mediation", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=False))),
+      med=("mediation", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=False), details=dict(contrasts=True))),
       logit=("logistic", dict(outcome="@b", event="yes", variables=V("x1","x2","g3"))),
       two=("factorial", dict(outcome="@y", group="@g3", second="@g2")),
       anc=("factorial", dict(outcome="@y", group="@g3", variables=V("x1","x2"), robust=bool(s % 2))),
@@ -231,6 +231,8 @@ def later_cases(s, d):
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
       shc=("shake", dict(variables=V("y","x1"), method="kendall", shake=dict(base="correlation", focal=V("y","x1"), reason="r"))),
       turn=("turning", dict(outcome="@y", variables=V("x2"), model=dict(focal="@x1"))),
+      # In x1, x2 and y people do not differ in their lines. In the items they do.
+      gro2=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g2")))),
       ask=("ask", dict(outcome="@y", variables=V("x1","x2","g3"), question=dict(factor="@x1", **{"from": 0, "to": 1}))),
       read=("readers", dict(variables=V("i1"), further=dict(others=V("i2")))),
       ticks=("many_choices", dict(group="@g3", variables=V("i1","i2","i3"), more=dict(task="ticks", accepted=["4","5"]))),
@@ -247,9 +249,37 @@ def later_cases(s, d):
       theg=("theories", dict(outcome="@y", group="@g3", theories=[
         dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
     )
+    c |= other_ways(s, d)
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
     if str(s) in LONG: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
+
+
+def other_ways(s, d):
+    """Analyses that were compared already, asked in the way that brings up their other tables."""
+    shares = []
+    for name, first in (("g2", 3), ("g3", 2)):
+        there = sorted(l["text"] for l in next(c for c in d.cols if c["name"] == name)["answers"]); parts = [first + i for i in range(len(there))]
+        shares += [dict(column="@" + name, value=code(d, name, x), percent=100 * p / sum(parts)) for x, p in zip(there, parts)]
+    return dict(
+      # Three judges and not two; experts; the same people twice.
+      jud3=("raters", dict(variables=V("i1","i2","i3"), rating=dict(task=["names","ordered"][s % 2]))),
+      exp=("raters", dict(variables=V("i1","i2","i3","i4"), rating=dict(task="experts", accepted=["4","5"]))),
+      twi=("steadiness", dict(variables=V("i1","i2"), more=dict(task="twice"))),
+      # A category of several groups, whose groups are tested together and in pairs.
+      wai3=("waiting", dict(outcome="@time", group="@g3", event="seen", variables=V("x1"), further=dict(others=V("ev")))),
+      # Several results beside three to five groups, and beside a number.
+      out3=("outcomes", dict(group="@g3", variables=V("y","x1","x2"))),
+      outn=("outcomes", dict(group="@x3", variables=V("y","x1","x2","i1"))),
+      nes3=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"))),
+      gro3=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g3")))),
+      # Weights from what is known about the population; a share beside a known one; two columns that go together.
+      rake=("weighted", dict(variables=V("y","b"), more=dict(task="shares", shares=shares), further=dict(others=V("g2","g3")))),
+      share=("known_number", dict(outcome="@b", event=code(d, "b", "yes"), variables=[], more=dict(task="share", number=40))),
+      map2=("answer_map", dict(outcome="@i1", group="@i2")),
+      # A map without some arrows says what the answers should not show.
+      cgap=("cause_map", dict(outcome="@y", variables=V("g3"), map=dict(nodes=[dict(name="@x1"), dict(name="@y"), dict(name="@x2"), dict(name="@g3")], arrows=[[0,1],[2,0],[3,1]], focal=0, outcome=1, held=[3], claims=[[2,1,0,3],[3,0,2],[2,3]]))),
+    )
 
 
 def code(d, name, text):
@@ -323,8 +353,28 @@ def write_json(path, what):
     path.write_text(json.dumps(what, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
+def printed(g):
+    """What other papers printed: tables of correlations with the regression that they hold, and tests with their p-values."""
+    round_to = lambda x, digits: dict(value=round(float(x), digits), half=.5 * 10**-digits)
+    for j in range(6):
+        k = 3 + j % 3; x = g.normal(size=(60, 1)) * g.uniform(.4, .9, k) + g.normal(size=(60, k)); r = np.corrcoef(x.T)
+        yield f"regr{j}", dict(type="matrix", names=[f"m{i + 1}" for i in range(k)], correlations=[[round(float(r[a, b]), 2) for b in range(a)] for a in range(1, k)],
+            sds=[round(float(s), 2) for s in g.uniform(.5, 9, k)] if j % 2 else [], people=int(g.integers(12, 300)))
+    for j in range(4):
+        checks = []
+        for i in range(15):
+            kind = ("t", "f", "r", "chi_square", "z")[i % 5]; df1, df2 = int(g.integers(5, 200)), int(g.integers(8, 200))
+            if kind in ("f", "chi_square"): df1 = int(g.integers(1, 6))
+            value = {"t": g.normal(1.2, 1.2), "f": g.uniform(.5, 6), "r": g.uniform(-.5, .5), "chi_square": g.uniform(.5, 14), "z": g.normal(1.2, 1.2)}[kind]
+            said = dict(type="test", text=f"{kind} {i}", statistic=kind, value=round_to(value, 2), p=round_to(g.choice([.001, .01, .03, .05, .2, .5]), 3), relation=int([0, 0, -1, 1][int(g.integers(4))]))
+            checks.append(said | (dict(df1=df1) if kind != "z" else {}) | (dict(df2=df2) if kind == "f" else {}))
+        for i in range(5):
+            checks.append(dict(type="mean", text=f"mean {i}", value=round_to(g.uniform(1, 5), 2), people=int([12, 25, 40, 60, 150][i]), items=int(g.integers(1, 4))))
+        yield f"print{j}", dict(type="checks", checks=checks)
+
+
 def published(work):
-    """Four kinds of made-up published studies, compared with metafor."""
+    """Four kinds of made-up published studies, compared with metafor, and what other papers printed."""
     g=np.random.default_rng(5); out=[]; inp=[]; last={}
     def one(numbers): return call("analyse_published", request=dict(source="x", numbers=numbers))
     j=0
@@ -346,10 +396,14 @@ def published(work):
             for t,i,l,c,v,k in flat(last): out.append(["published",f"p{j}",t,i,l,c,"" if v is None else v,k])
             for s in st: inp.append([j,kind]+s+[""]*(6-len(s)))
             j+=1
+    others = dict(printed(np.random.default_rng(11)))
+    for case, numbers in others.items(): out += [["published", case, t, i, l, c, "" if v is None else v, k] for t, i, l, c, v, k in flat(one(numbers))]
     file = work / "dpublished.csv"
-    with open(file, "w", newline="") as h: csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
+    with open(file, "w", newline="") as h:
+        csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
+        h.write("# " + json.dumps(others) + "\n")
     with open(work / "app_published.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
-    write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last, {f"p{i}": "published" for i in range(j)}))
+    write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last, {case: "published" for case in [f"p{i}" for i in range(j)] + list(others)}))
     subprocess.run(["Rscript", HERE / "published.R", work], check=True)
 
 
@@ -466,8 +520,7 @@ def expect(work):
     gate.write(expected)
     columns = gate.columns_of(found, json.loads(gate.CHECKS.read_text(encoding="utf-8")))
     gate.write(columns, gate.COLUMNS)
-    page = gate.written(gate.MATRIX.read_text(encoding="utf-8"), "gap", gate.gap_table(columns))
-    gate.MATRIX.write_text(gate.written(page, "reasons", gate.reason_table()), encoding="utf-8")
+    gate.MATRIX.write_text(gate.written(gate.MATRIX.read_text(encoding="utf-8"), "reasons", gate.reason_table()), encoding="utf-8")
     print("Written. Read the change with git diff before it is kept.")
     return True
 

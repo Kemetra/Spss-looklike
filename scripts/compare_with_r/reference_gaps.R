@@ -41,9 +41,9 @@ gaps_fair <- function() {
 gaps_efa <- function() {
   d <- cc(I); R <- cor(d); if (KMO(R)$MSA < .5) return(invisible()); how <- c("varimax", "promax", "oblimin", "none")[s %% 4 + 1]
   h <- 1 - 1 / diag(solve(R)); for (i in 1:250) { Q <- R; diag(Q) <- h; e <- eigen(Q); L <- e$vectors[, 1:2] %*% diag(sqrt(pmax(e$values[1:2], 0))); now <- rowSums(L^2); far <- max(abs(now - h)); h <- now; if (far < .001) break }
-  Phi <- diag(2); P <- if (how == "none") L else if (how == "oblimin") { o <- GPArotation::oblimin(L, normalize = TRUE, eps = 1e-10, maxit = 100000); Phi <- o$Phi; unclass(o$loadings) } else { V <- unclass(varimax(L, normalize = TRUE, eps = 1e-15)$loadings); if (how == "varimax") V else { S <- V / sqrt(rowSums(V^2)); Q <- S * abs(S)^3; U <- solve(crossprod(V), crossprod(V, Q)); U <- U %*% diag(1 / sqrt(colSums(U^2))); Z <- solve(crossprod(U)); Phi <- Z / sqrt(tcrossprod(diag(Z))); V %*% U %*% diag(sqrt(diag(Z))) } }
-  turn <- ifelse(colSums(P) < 0, -1, 1); P <- P %*% diag(turn); Phi <- Phi * tcrossprod(turn); o <- order(-colSums((P %*% Phi)^2)); P <- P[, o]
-  near <- if (how == "oblimin") .01 else NA
+  Phi <- diag(2); P <- if (how == "none") L else if (how == "oblimin") { o <- GPArotation::oblimin(L, normalize = TRUE, eps = 1e-7, maxit = 100000); Phi <- o$Phi; unclass(o$loadings) } else { V <- unclass(varimax(L, normalize = TRUE, eps = 1e-15)$loadings); if (how == "varimax") V else { S <- V / sqrt(rowSums(V^2)); Q <- S * abs(S)^3; U <- solve(crossprod(V), crossprod(V, Q)); U <- U %*% diag(1 / sqrt(colSums(U^2))); Z <- solve(crossprod(U)); Phi <- Z / sqrt(tcrossprod(diag(Z))); V %*% U %*% diag(sqrt(diag(Z))) } }
+  turn <- ifelse(colSums(P) < 0, -1, 1); P <- P %*% diag(turn); Phi <- Phi * tcrossprod(turn); own <- colSums((P %*% Phi)^2); o <- order(-own); P <- P[, o]
+  near <- if (how == "oblimin") .01 else NA; if (how != "none") add("efa", paste0("factor_variance/factor", 1:2, "/rotated"), own[o], within = near); if (how == "varimax") add("efa", paste0("factor_variance/factor", 1:2, "/rotated_percent"), 100 * own[o] / 6)
   for (i in 1:6) add("efa", paste0("factor_loadings/", I[i], "/factor", 1:2), P[i, ], within = near); if (how %in% c("promax", "oblimin")) add("efa", "factor_correlations/factor1/factor2", Phi[1, 2], within = near)
 }
 
