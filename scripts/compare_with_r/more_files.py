@@ -1,10 +1,10 @@
 """Made-up files of other shapes, for the analyses that cannot read a questionnaire of one row for each person."""
-import csv, re
+import csv, hashlib, re
 from statistics import NormalDist
 
 import numpy as np
 
-KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "order")
+KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "order", "title", "again")
 EACH = 8
 FILES = [f"{kind}{i}" for kind in KINDS for i in range(1, EACH + 1)]
 # Half of the files have gaps.
@@ -115,6 +115,50 @@ def make_offer(r, i):
     return ["person", "question", "price", "speed", "seal", "chosen"], rows
 
 
+# The same offers as a questionnaire asks them: one column for each question, whose title says what the options were. The
+# options stand in the same places for everybody. The first one shows the first answer of every part.
+def make_title(r, i):
+    n, k, asked = [15, 30, 45, 60, 80, 120, 160, 200][i - 1], 2 + i % 2, 5 + i % 4
+    price, speed, place = [0, -.5, -1.2], [.6, 0], [.3, 0, -.2]
+    titles, seen = [], []
+    for q in range(asked):
+        shown = [(0, 0)] if q == 0 else []
+        while len(shown) < k:
+            one = (int(r.integers(3)), int(r.integers(2)))
+            if one not in shown: shown.append(one)
+        seen.append(shown)
+        said = [f"{'ABC'[o]}: price = {(a + 1) * 10} coins; speed = {['fast', 'slow'][b]}" for o, (a, b) in enumerate(shown)]
+        titles.append(" | ".join(said + ([f"{'ABCD'[k]}: none of these"] if i % 2 == 0 else [])))
+    rows = []
+    for p in range(n):
+        own = r.normal(size=3) * .4
+        rows.append([])
+        for shown in seen:
+            worth = [price[a] * (1 + own[0]) + speed[b] * (1 + own[1]) + place[o] + r.gumbel() for o, (a, b) in enumerate(shown)]
+            if i % 2 == 0: worth.append(-.8 + own[2] + r.gumbel())
+            rows[-1].append("ABCD"[int(np.argmax(worth))])
+    # One person always takes what stands first.
+    rows[1] = ["A"] * asked
+    return titles, gaps(r, rows, .06 * (i % 3 == 0))
+
+
+# The same question before and after a course, and what each person wrote about it. Some wrote about several things, some
+# about none of them, and one of the remarks was not read.
+SAID = ("late", "costly", "friendly")
+REMARKS = {"it was fine": [], "the bus came late": [0], "it was costly": [1], "friendly people": [2], "late and costly": [0, 1], "late, but friendly people": [0, 2], "late, costly, friendly": [0, 1, 2]}
+UNREAD = "I will write more"
+
+
+def make_again(r, i):
+    n = [8, 15, 30, 50, 80, 140, 220, 300][i - 1]
+    before = r.random(n) < [.5, .3, .6, .2][i % 4]
+    # The more people, the more of them change their answer: few and many changes are tested in another way.
+    after = np.where(r.random(n) < .35, r.random(n) < .75, before)
+    before[:2], after[:2] = [True, False], [False, True]
+    rows = [["yes" if b else "no", "yes" if a else "no", UNREAD if p == 3 else list(REMARKS)[int(r.integers(len(REMARKS)))]] for p, (b, a) in enumerate(zip(before, after))]
+    return ["before", "after", "remark"], rows[:4] + gaps(r, rows[4:], .08 * (i % 2 == 0))
+
+
 def make_period(r, i):
     n, phi = [16, 24, 30, 48, 60, 72, 100, 160][i - 1], [0, .3, .6, -.4, .5, .2, .7, .4][i - 1]
     at, e, rows = int(n * .55), 0.0, []
@@ -178,6 +222,9 @@ def preparation(name):
     """What is done to the file before the analyses, or None."""
     kind, i = kind_of(name)
     if kind == "couple": return dict(excluded=[], missing=[], codings=[], themes=[], axes=[], joined=dict(unit="V1", role="V2", first="head", second="deputy"))
+    if kind == "again":
+        read = {hashlib.sha256(text.encode()).hexdigest()[:12]: [a + 1 for a in about] for text, about in REMARKS.items()}
+        return dict(excluded=[], missing=[], codings=[], axes=[], themes=[dict(column="V3", codes=[dict(id=a + 1, name=name) for a, name in enumerate(SAID)], answers=read)])
     if kind != "scale": return None
     top = 3 if i % 3 == 0 else 5
     columns = [f"V{j}" for j in range(1, 13)]
@@ -200,6 +247,10 @@ def cases(name, code, names):
         return dict(pair=("preferences", dict(variables=V, more=dict(task="pairs"))))
     if kind == "offer":
         return dict(offer=("choices", dict(outcome="@chosen", event=code("chosen", "yes"), group="@person", categories=["@person", "@question"], variables=V[2:5], further=dict(others=["@question"]), more=dict(task="rows"))))
+    if kind == "again":
+        return dict(twoq=("association", dict(outcome="@before", group="@after", paired=True)), said=("descriptives", dict(variables=["T3x1", "T3x2", "T3x3"])))
+    if kind == "title":
+        return dict(offer=("choices", dict(variables=V, more=dict(task="titles"))))
     if kind == "order":
         axes = [dict(name=a.upper(), items=[v for v in V if v[1] == a]) for a in "abc"]
         return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),

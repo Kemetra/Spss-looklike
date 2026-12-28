@@ -66,6 +66,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   outcomes: ["person"],
   weighted: ["person"],
   known_number: ["person"],
+  who_missing: ["person"],
   // These describe, count, sort or find axes. Some of their results have more behind them: `never` looks at the tables.
   descriptives: [],
   reliability: [],
@@ -105,8 +106,8 @@ const never = (result: DataAnalysisResult): readonly Look[] => {
     // Averages of another column in each profile.
     : has("profile_others") ? (["person"] as const)
     : NEVER[result.analysis];
-  // Curves of waiting alone have no factor.
-  if ((result.analysis === "waiting" && !has("cox_coefficients")) || has(...BY_RANKS)) return [];
+  // Curves of waiting alone have no factor, and shares of groups have no far value.
+  if ((result.analysis === "waiting" && !has("cox_coefficients")) || (result.analysis === "who_missing" && !has("gone_gaps")) || has(...BY_RANKS)) return [];
   if ((result.analysis === "correlation" || result.analysis === "partial") && result.method !== "pearson") return looks.filter((l) => l === "bends");
   // Axes without arrows, and groups without a number that is held, have no relationship that could bend.
   const straight = result.analysis === "factorial" || result.analysis === "manova" ? !has("slopes_check", "manova_slopes") : result.analysis === "sem" && result.structure?.paths.length === 0;

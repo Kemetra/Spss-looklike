@@ -79,6 +79,7 @@ const ANSWERS: &str = include_str!("../../../resources/r_bridge/answers.R");
 const COUNTS: &str = include_str!("../../../resources/r_bridge/counts.R");
 const WAITING: &str = include_str!("../../../resources/r_bridge/waiting.R");
 const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
+const WHO_MISSING: &str = include_str!("../../../resources/r_bridge/who_missing.R");
 /// The rest of `more.rs`, and studies gathered from their published numbers.
 const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
@@ -93,7 +94,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 52] = [
+pub(crate) const PARTS: [(&str, &str); 53] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
@@ -129,6 +130,7 @@ pub(crate) const PARTS: [(&str, &str); 52] = [
     ("counts.R", COUNTS),
     ("waiting.R", WAITING),
     ("weighted.R", WEIGHTED),
+    ("who_missing.R", WHO_MISSING),
     ("test_items.R", TEST_ITEMS),
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
@@ -245,6 +247,9 @@ pub enum AnalysisKind {
     Waiting,
     /// Results for a population: `further.others` holds the columns behind the weights.
     Weighted,
+    /// Who is missing: `variables` compared between people who left `further.others` empty, or answered
+    /// late by `group`, and the rest; or the groups of `further.others` beside those who were asked.
+    WhoMissing,
     /// The items of a test with right and wrong answers; `more.right` holds the right ones.
     TestItems,
     /// Which options do people prefer? `variables` are the options with their places, or questions
@@ -316,6 +321,7 @@ impl AnalysisKind {
             Self::Counts => "counts",
             Self::Waiting => "waiting",
             Self::Weighted => "weighted",
+            Self::WhoMissing => "who_missing",
             Self::TestItems => "test_items",
             Self::Preferences => "preferences",
             Self::AnswerMap => "answer_map",
@@ -940,7 +946,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 9;
+pub const ENGINE: u32 = 10;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1791,6 +1797,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Counts
         | AnalysisKind::Waiting
         | AnalysisKind::Weighted
+        | AnalysisKind::WhoMissing
         | AnalysisKind::TestItems
         | AnalysisKind::Preferences
         | AnalysisKind::AnswerMap
@@ -2255,12 +2262,27 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
             req.columns().any(|k| k == key) || items.contains(&key)
         })
         .collect();
+    // Nothing but the number of people is asked about, and R skips lines without anything.
+    if used.is_empty() {
+        writer.write_record(["row"])?;
+        for row in 1..=data.summary.rows {
+            writer.write_record([row.to_string()])?;
+        }
+        writer.flush()?;
+        return Ok(());
+    }
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
+    let moments = more::moments(data, req)?;
     // One row is read across several columns, so no single column can be iterated instead.
     #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {
         writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
-            Some(v) if !is_left_out(data, req, i, v) => format!("{v}"),
+            Some(v) if !is_left_out(data, req, i, v) => match &moments {
+                Some((time, at)) if *time == i => {
+                    at.get(&v.to_bits()).map_or("NA".into(), i64::to_string)
+                }
+                _ => format!("{v}"),
+            },
             // A lone empty field would become a blank line, which R skips.
             _ => "NA".to_string(),
         }))?;

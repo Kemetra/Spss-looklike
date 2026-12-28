@@ -2,6 +2,12 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  // Who is missing.
+  [/ For people who left a whole part empty, .*“Who is missing\?” can compare them with the others\.$/, ""],
+  [" If you know how many of each group were asked, such as each branch, write it too.", ""],
+  [/ Check them\.$/, ""],
+  [/^“Correct the sample” can (?:give each group its real share|do nothing for groups).*$/, ""],
+  [/ Say in your thesis why (?:such a difference|a difference beyond these limits) is likely or not\.$/, ""],
   [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
   [/ Put what belongs together in one row first, in step 3 of “.*$/, ""],
   [/ A column that tells which rows belong together, .*$/, ""],
@@ -138,6 +144,11 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  [/ ومن ترك جزءًا كاملًا فارغًا، .*«من الغائب؟» أن يقارنه بالباقين\.$/, ""],
+  [" إذا كنت تعرف عدد من وصلهم الاستبيان من كل مجموعة، مثل كل فرع، فاكتبه أيضًا.", ""],
+  [/ راجعها\.$/, ""],
+  [/^(?:يمكن لتحليل «تصحيح العينة» أن يعطي كل مجموعة|تحليل «تصحيح العينة» لا يستطيع شيئًا).*$/, ""],
+  [/ اكتب في رسالتك لماذا يكون (?:هذا الاختلاف|الاختلاف الأكبر من هذه الحدود) متوقعًا أو غير متوقع\.$/, ""],
   [" اذكر في الرسالة واحدة من الفترتين مع اسم طريقتها.", ""],
   [" أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.", ""],
   [/ قارن بين أصحاب القيم المنخفضة والمتوسطة والمرتفعة، .*$/, ""],

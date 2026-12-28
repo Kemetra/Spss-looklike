@@ -12,7 +12,7 @@ import type { Preparation } from "../types/dataAnalysis";
 import type { Combined, Combining, SharedColumn, Time } from "../types/measurements";
 import { entryFor, isFar, isPrepared, nameOf, type DataEntry } from "./dataShelf";
 import { useDataToday } from "./filesNow";
-import { MOST_TIMES, firstPair, nextName, placeFor, withBy, withTimes } from "./measurements";
+import { MOST_TIMES, firstPair, nextName, placeFor, whoLeft, withBy, withTimes } from "./measurements";
 import { bareName } from "./studyMove";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -175,7 +175,7 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
     const first = again !== null && !hasFolder ? placeFor(how, extension).replace(/[^\\/]+$/, () => again) : placeFor(how, extension);
     const place = hasFolder && !byHand ? again : await pickSaveFileDialog(t.saveTitle, first, extension, extension === "sav" ? "SPSS" : "Excel");
     if (!place) return;
-    const done = await combine(how, place, found.times.map((f) => f.sha256), (data, made) => firstPair(data, made.columns, names));
+    const done = await combine(how, place, found.times.map((f) => f.sha256), (data, made) => ({ pair: firstPair(data, made.columns, names), left: how.keepApart ? whoLeft(data, made, names) : null }));
     // One of the files may have changed, and the numbers on the page are from before that.
     if (!done) setAgain((n) => n + 1);
   };

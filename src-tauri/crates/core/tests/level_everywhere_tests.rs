@@ -118,6 +118,7 @@ fn a_higher_level_widens_the_intervals_and_moves_nothing_else() {
         json!({"analysis": "counts", "outcome": "V9", "variables": ["V1"]}),
         json!({"analysis": "waiting", "outcome": "V10", "group": "V4", "event": 1, "variables": ["V1"], "further": {"others": ["V11"]}}),
         json!({"analysis": "weighted", "variables": ["V1"], "group": "V5", "more": {"task": "column"}, "further": {"others": ["V12"]}}),
+        json!({"analysis": "who_missing", "variables": ["V1", "V2"], "group": "V3", "more": {"task": "late"}}),
         json!({"analysis": "outcomes", "group": "V4", "variables": ["V1", "V2", "V3"]}),
         json!({"analysis": "manova", "variables": ["V1", "V2", "V3"], "group": "V5"}),
         json!({"analysis": "steadiness", "variables": ["V6", "V7", "V8"], "more": {"task": "once"}}),

@@ -55,7 +55,7 @@ plain_name <- function(m) { n <- names(coef(m)); for (v in names(m$xlevels)) n <
 model_rows <- function(case, table, m, V = vcov(m), prefix = "", names = plain_name(m), beta = FALSE, more = TRUE) {
   b <- coef(m); se <- sqrt(diag(V)); df <- m$df.residual; X <- model.matrix(m); y <- model.response(model.frame(m)); W <- if (length(b) > 2) 1 / (1 - vapply(2:length(b), function(j) summary(lm(X[, j] ~ X[, -c(1, j)]))$r.squared, 0)) else 1
   for (i in seq_along(b)) { ci <- ends(b[[i]], se[[i]], df); row <- paste0(prefix, names[i]); put(case, table, row, b = b[[i]], se = se[[i]], t = b[[i]] / se[[i]], p = 2 * pt(-abs(b[[i]] / se[[i]]), df), ci_low = ci[1], ci_high = ci[2])
-    if (i > 1 && beta) put(case, table, row, beta = b[[i]] * sd(X[, i]) / sd(y)); if (i > 1 && beta && more) put(case, table, row, vif = W[i - 1]) }
+    if (i > 1 && beta) put(case, table, row, beta = b[[i]] * sd(X[, i]) / sd(y)); if (i > 1 && beta && more) put(case, table, row, vif = W[i - 1], if (table == "coefficients") c(tolerance = 1 / W[i - 1])) }
 }
 model_line <- function(case, table, row, m, V = vcov(m), long = TRUE) { a <- summary(m); h <- linearHypothesis(m, names(coef(m))[-1], vcov. = V); put(case, table, row, f = h$F[2], df1 = h$Df[2], df2 = m$df.residual, p = h$`Pr(>F)`[2]); if (long) put(case, table, row, r2 = a$r.squared) }
 shares <- function(case, table, m, V) for (v in attr(terms(m), "term.labels")) {

@@ -3,7 +3,7 @@ import { numberChecksText } from "../i18n/numberChecks";
 import type { AnalysisReport, NumberCheckResult } from "../types/dataAnalysis";
 
 type Locale = "ar" | "en";
-export type CheckSource = "nist" | "spss" | "amos" | "python";
+export type CheckSource = "nist" | "spss" | "amos" | "stata" | "python";
 
 export interface NumberCheck {
   id: string;
@@ -15,7 +15,7 @@ export interface NumberCheck {
 
 /** The same file that the Rust tests and the check on this computer read. */
 export const CHECKS = checksJson as unknown as NumberCheck[];
-export const SOURCES: CheckSource[] = ["nist", "spss", "amos", "python"];
+export const SOURCES: CheckSource[] = ["nist", "spss", "amos", "stata", "python"];
 
 /** Shows a calculated number with as many digits as the known answer has, so a reader can compare them. */
 export function showLike(expected: string, got: number): string {
