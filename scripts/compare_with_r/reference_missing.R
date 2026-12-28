@@ -60,6 +60,27 @@ two_sides_of <- function(case, gone, columns) {
   a <- anova(update(full, . ~ 1), full, test = "LRT"); put(case, "gone_together", "together", n = nrow(d), chi2 = a$Deviance[2], df = a$Df[2], p = a$`Pr(>Chi)`[2])
 }
 
+# Did some groups answer more often? People who answered without saying their group could be of any group with room. Of all
+# ways to divide them this takes the one with the smallest chi-square, and only a difference that is still there counts.
+# The app sends one person after the other to a group. Here every way is weighed: `best[t + 1]` is the least that the groups
+# so far add when they take t of these people, and each group is tried with every number that it has room for.
+where_answered <- function(v, seen, know, unknown) {
+  seen <- as.vector(seen); know <- as.vector(know)
+  if (unknown > 0) {
+    rate <- (sum(seen) + unknown) / sum(know); best <- c(0, rep(Inf, unknown)); ways <- list()
+    for (i in seq_along(know)) {
+      more <- 0:min(unknown, know[i] - seen[i]); cost <- (seen[i] + more - know[i] * rate)^2 / (know[i] * rate * (1 - rate))
+      all <- vapply(0:unknown, function(t) { k <- more[more <= t]; w <- cost[k + 1] + best[t - k + 1]; c(min(w), k[which.min(w)]) }, numeric(2)); best <- all[1, ]; ways[[i]] <- all[2, ]
+    }
+    t <- unknown; for (i in rev(seq_along(know))) { k <- ways[[i]][t + 1]; seen[i] <- seen[i] + k; t <- t - k }
+    T <- as.table(cbind(seen, know - seen)); w <- suppressWarnings(chisq.test(T, correct = FALSE)); stopifnot(all.equal(best[unknown + 1], w$statistic[[1]]))
+    # The exact test of small groups is not shown to be least there, so nothing is said.
+    if (any(w$expected < 1) || length(T) != 4 && mean(w$expected < 5) > .2) return(NULL)
+  }
+  found <- of_counts(as.table(cbind(seen, know - seen))); if (unknown > 0 && found$p >= .05) return(NULL)
+  c(list(table = "asked_tests", row = v), found)
+}
+
 # The groups of a column beside numbers of people who were asked, or beside percentages of a population. The last one is a
 # group that nobody of the file belongs to.
 beside_known <- function(case, known, counted) {
@@ -69,7 +90,7 @@ beside_known <- function(case, known, counted) {
     know <- known[[v]]; x <- factor(D[[v]], names(know)); seen <- table(x); n <- sum(seen)
     for (l in names(know)) { w <- suppressWarnings(prop.test(seen[[l]], n, correct = FALSE)); put(case, "asked_groups", paste(v, l, sep = "|"), if (counted) c(asked = know[[l]], rate_percent = 100 * seen[[l]] / know[[l]]), n = seen[[l]], sample_percent = 100 * w$estimate[[1]],
       low_percent = 100 * w$conf.int[1], high_percent = 100 * w$conf.int[2], known_percent = 100 * know[[l]] / sum(know), gap_points = 100 * (w$estimate[[1]] - know[[l]] / sum(know))) }
-    if (counted) { tests[[v]] <- c(list(table = "asked_tests", row = v), of_counts(as.table(cbind(seen, know - seen)))); next }
+    if (counted) { tests[[v]] <- where_answered(v, seen, know, nrow(D) - n); next }
     w <- suppressWarnings(chisq.test(seen, p = know / sum(know))); p <- w$p.value; drawn <- NA
     if (any(w$expected < 1) || mean(w$expected < 5) > .2) { same_draws(77); p <- chisq.test(seen, p = know / sum(know), simulate.p.value = TRUE, B = 200000)$p.value; drawn <- by_chance(p, 200000) }
     tests[[v]] <- list(table = "asked_tests", row = v, p = p, drawn = drawn, cells = c(chi2 = w$statistic[[1]], df = length(know) - 1, cohen_w = sqrt(w$statistic[[1]] / n)))
