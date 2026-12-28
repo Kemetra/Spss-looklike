@@ -5,7 +5,7 @@ With the same answers under other names every number is the same to the last dig
 sees both before anything is calculated. Closing it, or staying in the open thesis, leaves everything as it was.
 With "every_kind" the thesis holds every ready example of the app and what can be asked about a result.
 
-Needs R, Node and Playwright for Python, and a debug build of preview_bridge. The answers are the made-up ones of the app. SHOW=folder keeps the pictures.
+Needs R, Node and Playwright for Python, and a debug build of preview_bridge. The answers are the made-up ones of the app. SHOTS=folder keeps the pictures.
 """
 import csv
 import json
@@ -42,7 +42,7 @@ def table(path, change):
 def main():
     kinds = sys.argv[1:] == ["every_kind"]
     work = Path(tempfile.mkdtemp())
-    shots = Path(os.environ.get("SHOW") or tempfile.mkdtemp())
+    shots = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     saved, same, longer = work / "منصة.tstemplate", work / "العام القادم.csv", work / "مقياس آخر.csv"
     called = {SEX: "الجنس", FIRST_ITEM: "سهولة 1: المنصه سهلة الاستخدام"}
@@ -58,7 +58,7 @@ def main():
         wait(f"http://127.0.0.1:{BRIDGE}/health")
         wait(f"http://127.0.0.1:{UI}/")
         with sync_playwright() as p:
-            context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1366, "height": 860}, device_scale_factor=2 if os.environ.get("SHOW") else 1)
+            context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1366, "height": 860}, device_scale_factor=2 if os.environ.get("SHOTS") else 1)
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
             page.set_default_timeout(30000)

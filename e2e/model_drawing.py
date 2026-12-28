@@ -2,7 +2,7 @@
 """A model that is changed on its drawing, with the mouse and with the keyboard alone, and two versions of it side by side, on the page and in Word;
 then the same for a model with an axis that is made of other axes, in CB-SEM and in PLS-SEM.
 
-Needs Playwright for Python, R and a debug build of preview_bridge. SHOW=folder keeps the pictures.
+Needs Playwright for Python, R and a debug build of preview_bridge. SHOTS=folder keeps the pictures.
 """
 import os
 import re
@@ -24,7 +24,7 @@ clean = lambda s: re.sub(r" +", " ", re.sub("[\u200e\u200f\u2066-\u2069]", "", s
 
 def main():
     work = Path(tempfile.mkdtemp())
-    shots = Path(os.environ.get("SHOW") or tempfile.mkdtemp())
+    shots = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     started = [
         subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),

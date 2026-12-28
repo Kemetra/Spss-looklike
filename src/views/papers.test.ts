@@ -10,7 +10,7 @@ import { buildMethod } from "./methodReport";
 import type { AnalysisItem } from "./outputs";
 import { MOST_RESULT_SLIDES, NO_PAPERS, chosenIn, mixesCopies, onSlides, readPapers, sameWork } from "./papers";
 import { buildPlain, explain } from "./plainReport";
-import { SOURCES, TEST_SOURCES, inText, sourcesOf } from "./references";
+import { SOURCES, TEST_SOURCES, inText, partsOf, sourcesOf } from "./references";
 import { buildReferences } from "./referencesReport";
 import { buildReport } from "./analysisReport";
 import { buildDeck } from "./slides";
@@ -48,6 +48,17 @@ describe("references", () => {
       expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
       expect(inText(text), id).toMatch(/, (18|19|20)\d\d$/);
     }
+    // One paper under two names would stand twice in the list of a thesis.
+    expect(new Set(Object.values(SOURCES)).size).toBe(Object.keys(SOURCES).length);
+  });
+  it("names the paper of an axis made of axes that belongs to its method", () => {
+    const cited = (name: string) => {
+      const r = structuredClone(byName(name));
+      r.structure!.constructs.push({ name: "Whole", items: [], formative: false, parts: [0, 1] });
+      return partsOf(r).flatMap((p) => p.sources.filter((s) => !partsOf(byName(name)).some((q) => q.sources.includes(s))));
+    };
+    expect(cited("pls")).toEqual(["sarstedtAxes"]);
+    expect(cited("sem")).toEqual(["rindskopf"]);
   });
   it("lists the source of every sample result once", () => {
     for (const [name, r] of results) expect(sourcesOf(r), name).not.toBeUndefined();

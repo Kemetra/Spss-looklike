@@ -4,7 +4,7 @@ for each group are run, two results become one table, an axis is made in another
 written chapter are checked, and the pack of evidence gives the same numbers in a clean R. It counts what a person had to choose twice, and the
 calculations that were not needed.
 
-Needs R, Node, Playwright and python-docx for Python, and a debug build of preview_bridge. All answers are made up. SHOW=folder keeps the pictures.
+Needs R, Node, Playwright and python-docx for Python, and a debug build of preview_bridge. All answers are made up. SHOTS=folder keeps the pictures.
 """
 import collections
 import csv
@@ -70,7 +70,7 @@ def by_hand(people, sex, least, without=()):
 
 def main():
     work = Path(tempfile.mkdtemp())
-    shots = Path(os.environ.get("SHOW") or tempfile.mkdtemp())
+    shots = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     template, answers, thesis = work / "منصة.tstemplate", work / "إجابات هذا العام.csv", work / "رسالة هذا العام.tsout"
     chapter, newer, pack = work / "الفصل.docx", work / "الفصل بعد التغيير.docx", work / "حزمة.zip"
@@ -83,7 +83,7 @@ def main():
         wait(f"http://127.0.0.1:{BRIDGE}/health")
         wait(f"http://127.0.0.1:{UI}/")
         with sync_playwright() as p:
-            context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1366, "height": 860}, device_scale_factor=2 if os.environ.get("SHOW") else 1)
+            context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1366, "height": 860}, device_scale_factor=2 if os.environ.get("SHOTS") else 1)
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
             page.set_default_timeout(30000)

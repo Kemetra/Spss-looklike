@@ -31,7 +31,6 @@ export const SOURCES = {
   cochran: "Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics, 13*(3), 261–281. https://doi.org/10.2307/2527916",
   cohen: "Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum. https://doi.org/10.4324/9780203771587",
   cohenKappa: "Cohen, J. (1960). A coefficient of agreement for nominal scales. *Educational and Psychological Measurement, 20*(1), 37–46. https://doi.org/10.1177/001316446002000104",
-  cohenSteps: "Cohen, J., Cohen, P., West, S. G., & Aiken, L. S. (2003). *Applied multiple regression/correlation analysis for the behavioral sciences* (3rd ed.). Lawrence Erlbaum. https://doi.org/10.4324/9780203774441",
   cohenWeighted: "Cohen, J. (1968). Weighted kappa: Nominal scale agreement provision for scaled disagreement or partial credit. *Psychological Bulletin, 70*(4), 213–220. https://doi.org/10.1037/h0026256",
   cook: "Cook, R. D. (1977). Detection of influential observation in linear regression. *Technometrics, 19*(1), 15–18. https://doi.org/10.1080/00401706.1977.10489493",
   cox: "Cox, D. R. (1972). Regression models and life-tables. *Journal of the Royal Statistical Society: Series B, 34*(2), 187–202. https://doi.org/10.1111/j.2517-6161.1972.tb00899.x",
@@ -78,12 +77,12 @@ export const SOURCES = {
   linzer: "Linzer, D. A., & Lewis, J. B. (2011). poLCA: An R package for polytomous variable latent class analysis. *Journal of Statistical Software, 42*(10), 1–29. https://doi.org/10.18637/jss.v042.i10",
   peters: "Peters, J. L., Sutton, A. J., Jones, D. R., Abrams, K. R., & Rushton, L. (2006). Comparison of two methods to detect publication bias in meta-analysis. *JAMA, 295*(6), 676–680. https://doi.org/10.1001/jama.295.6.676",
   pustejovsky: "Pustejovsky, J. E., & Rodgers, M. A. (2019). Testing for funnel plot asymmetry of standardized mean differences. *Research Synthesis Methods, 10*(1), 57–71. https://doi.org/10.1002/jrsm.1332",
-  sarstedtHigher: "Sarstedt, M., Hair, J. F., Cheah, J.-H., Becker, J.-M., & Ringle, C. M. (2019). How to specify, estimate, and validate higher-order constructs in PLS-SEM. *Australasian Marketing Journal, 27*(3), 197–211. https://doi.org/10.1016/j.ausmj.2019.05.003",
   shmueli: "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., & Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for using PLSpredict. *European Journal of Marketing, 53*(11), 2322–2347. https://doi.org/10.1108/EJM-02-2019-0189",
   sharma: "Sharma, P. N., Liengaard, B. D., Hair, J. F., Sarstedt, M., & Ringle, C. M. (2023). Predictive model assessment and selection in composite-based modeling using PLS-SEM: Extensions and guidelines for using CVPAT. *European Journal of Marketing, 57*(6), 1662–1677. https://doi.org/10.1108/EJM-08-2020-0636",
   becker: "Becker, J.-M., Ringle, C. M., & Sarstedt, M. (2018). Estimating moderating effects in PLS-SEM and PLSc-SEM: Interaction term generation × data treatment. *Journal of Applied Structural Equation Modeling, 2*(2), 1–21. https://doi.org/10.47263/JASEM.2(2)01",
   henselerChin: "Henseler, J., & Chin, W. W. (2010). A comparison of approaches for the analysis of interaction effects between latent variables using partial least squares path modeling. *Structural Equation Modeling: A Multidisciplinary Journal, 17*(1), 82–109. https://doi.org/10.1080/10705510903439003",
   sarstedtAxes: "Sarstedt, M., Hair, J. F., Cheah, J.-H., Becker, J.-M., & Ringle, C. M. (2019). How to specify, estimate, and validate higher-order constructs in PLS-SEM. *Australasian Marketing Journal, 27*(3), 197–211. https://doi.org/10.1016/j.ausmj.2019.05.003",
+  rindskopf: "Rindskopf, D., & Rose, T. (1988). Some theory and applications of confirmatory second-order factor analysis. *Multivariate Behavioral Research, 23*(1), 51–67. https://doi.org/10.1207/s15327906mbr2301_3",
   roemer: "Roemer, E., Schuberth, F., & Henseler, J. (2021). HTMT2–an improved criterion for assessing discriminant validity in structural equation modeling. *Industrial Management & Data Systems, 121*(12), 2637–2650. https://doi.org/10.1108/IMDS-02-2021-0082",
   henseler: "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing discriminant validity in variance-based structural equation modeling. *Journal of the Academy of Marketing Science, 43*(1), 115–135. https://doi.org/10.1007/s11747-014-0403-8",
   higgins: "Higgins, J. P. T., & Thompson, S. G. (2002). Quantifying heterogeneity in a meta-analysis. *Statistics in Medicine, 21*(11), 1539–1558. https://doi.org/10.1002/sim.1186",
@@ -241,9 +240,9 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   mancova: ["warne", "olson"],
   mixed_design: ["maxwell"],
   mixed_design_gg: ["maxwell", "greenhouse"],
-  blocks: ["cohenSteps"],
-  partial: ["cohenSteps"],
-  partial_ranks: ["cohenSteps", "bonett"],
+  blocks: ["aiken"],
+  partial: ["aiken"],
+  partial_ranks: ["aiken", "bonett"],
   known_mean: ["student"],
   known_share: ["clopper"],
   many_choices: [],
@@ -278,6 +277,8 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
 
 const has = (result: DataAnalysisResult, id: string, row?: string) => find(result, id)?.rows.some((r) => row === undefined || r.label.key === row) ?? false;
 
+const hasParts = (r: DataAnalysisResult) => r.structure?.constructs.some((c) => c.parts?.length) ?? false;
+
 /** What else a result shows, which needs a source only where the thesis mentions it. */
 const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: string, ar: string]; sources: SourceId[] }[] = [
   { is: isRobust, name: ["Robust standard errors (HC3)", "الأخطاء المعيارية المتينة (HC3)"], sources: ["mackinnon", "long"] },
@@ -299,9 +300,9 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "htmt"), name: ["HTMT", "معيار (HTMT)"], sources: ["henseler"] },
   { is: (r) => has(r, "htmt2"), name: ["HTMT2", "معيار (HTMT2)"], sources: ["roemer"] },
   { is: (r) => has(r, "pls_moderation"), name: ["A moderator inside PLS-SEM (two-stage approach)", "المتغير المعدِّل داخل نموذج PLS-SEM (Two-stage approach)"], sources: ["henselerChin", "becker"] },
-  { is: (r) => r.structure?.constructs.some((c) => c.parts?.length) ?? false, name: ["Axes made of axes (higher-order constructs)", "المحاور المكوَّنة من محاور (Higher-order constructs)"], sources: ["sarstedtAxes"] },
+  { is: (r) => r.analysis === "pls" && hasParts(r), name: ["Axes made of axes (higher-order constructs)", "المحاور المكوَّنة من محاور (Higher-order constructs)"], sources: ["sarstedtAxes"] },
+  { is: (r) => r.analysis === "sem" && hasParts(r), name: ["Axes made of axes (second-order factors)", "المحاور المكوَّنة من محاور (عوامل من الدرجة الثانية)"], sources: ["rindskopf"] },
   { is: (r) => has(r, "pls_invariance"), name: ["Whether the axes mean the same in both groups (MICOM)", "تكافؤ المحاور بين المجموعتين (MICOM)"], sources: ["micom"] },
-  { is: (r) => r.analysis === "pls" && (r.structure?.constructs.some((c) => c.parts) ?? false), name: ["An axis that is made of axes, in two stages (disjoint two-stage approach)", "محور يتكوّن من محاور، على مرحلتين (Disjoint two-stage approach)"], sources: ["sarstedtHigher"] },
   { is: (r) => has(r, "pls_predict"), name: ["Predicting people the model has not seen (PLSpredict and CVPAT)", "توقع أشخاص لم يرهم النموذج (PLSpredict وCVPAT)"], sources: ["shmueli", "sharma"] },
   { is: (r) => has(r, "little"), name: ["Little's test of the missing answers", "اختبار ليتل للإجابات الناقصة"], sources: ["little"] },
   { is: (r) => has(r, "missing_tips"), name: ["What if the missing people had answered differently (delta adjustment)", "ماذا لو أجاب الغائبون بشكل مختلف (Delta adjustment)"], sources: ["buurenBook"] },
