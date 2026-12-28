@@ -448,28 +448,32 @@ sem <- function(data) {
   samples <- boot_samples(n, heavy = n > 20000L || n * p^2 > 1.2e7 || p > 70L)
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-  found <- vector("list", samples)
-  tried <- samples
   tries <- Inf
-  for (i in seq_len(samples)) {
-    # Most of the first 200 had no solution: the rest would take minutes and say the same.
-    if (i == 201L && sum(lengths(found) > 0L) < 100L) {
-      tried <- 200L
-      break
-    }
-    # When more than one in twenty has none, searching each to the end would pass the limit of the app.
-    if (i == 51L && sum(lengths(found) > 0L) < 48L) tries <- SAMPLE_TRIES
+  again <- function(i) {
     D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     width <- sqrt(pmax(diag(S), 0))
-    if (any(width < 1e-8)) next
+    if (any(width < 1e-8)) return(NULL)
     S <- S / tcrossprod(width)
     b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
-    if (is.null(b)) next
+    if (is.null(b)) return(NULL)
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
     # HTMT2, the last piece, can be missing in a sample that is good for all the rest.
-    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) found[[i]] <- one
+    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) one
+  }
+  solved <- function(found) sum(lengths(found) > 0L)
+  # What the first samples show decides about the others, so they are never shared.
+  tried <- min(samples, 200L)
+  each_told <- function(count, before) share_work(max(0L, count), again, NULL, alone = Inf, before = before, after = samples - before - max(0L, count))
+  found <- each_told(min(tried, 50L), 0L)
+  # When more than one in twenty has none, searching each to the end would pass the limit of the app.
+  if (solved(found) < 48L) tries <- SAMPLE_TRIES
+  found <- c(found, each_told(tried - 50L, 50L))
+  # Most of the first 200 had no solution: the rest would take minutes and say the same.
+  if (tried < samples && solved(found) >= 100L) {
+    found <- c(found, share_work(samples - tried, again, function(i) sample.int(n, n, replace = TRUE), before = tried))
+    tried <- samples
   }
   boot <- do.call(rbind, found)
   whole <- pieces(M, z, R)

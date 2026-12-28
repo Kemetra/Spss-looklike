@@ -601,6 +601,9 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             svc.stop_analysis(&req_s("run")?);
             Ok(Value::Null)
         }
+        "analysis_progress" => {
+            serde_json::to_value(svc.analysis_progress(&req_s("run")?)).map_err(|e| e.to_string())
+        }
         "plan_sample_size" => {
             let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
             let result = svc

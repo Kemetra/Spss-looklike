@@ -40,6 +40,8 @@ const en = {
   starting: "Starting...",
   stop: "Stop",
   stopping: "Stopping...",
+  /** How far a calculation with many samples has come. */
+  samples: (done: string, all: string) => `${done} of ${all} samples`,
   seconds: (n: number) => (n < 60 ? `${n} seconds` : `${Math.floor(n / 60)} min ${n % 60} s`),
   trust: "A script can read and change files on this computer and use the internet. Run only scripts you wrote or trust.",
   withFile: (name: string) => `Runs on ${name}. In the script it is called data.`,
@@ -131,6 +133,7 @@ const ar: typeof en = {
   starting: "جارٍ البدء...",
   stop: "أوقف",
   stopping: "جارٍ الإيقاف...",
+  samples: (done, all) => `${done} من ${all} عينة`,
   seconds: (n) => (n < 60 ? `${n} ثانية` : `${Math.floor(n / 60)} دقيقة و${n % 60} ثانية`),
   trust: "السكريبت يستطيع قراءة ملفات جهازك وتغييرها واستخدام الإنترنت. شغّل فقط ما كتبته أو ما تثق فيه.",
   withFile: (name) => `يعمل على ملف ${name}، واسمه داخل السكريبت data.`,

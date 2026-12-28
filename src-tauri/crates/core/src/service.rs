@@ -680,6 +680,11 @@ impl AppService {
         self.stops.ask(run);
     }
 
+    /// How many steps of its long work a calculation has done, and of how many. Not every kind says it.
+    pub fn analysis_progress(&self, run: &str) -> Option<(u32, u32)> {
+        self.stops.progress(run)
+    }
+
     pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {
         crate::planning::sample_size(plan, &self.rscript()?)
     }

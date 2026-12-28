@@ -5,11 +5,11 @@ use crate::data_analysis::{PARTS, SCRIPT};
 use crate::error::{CoreError, CoreResult};
 use crate::runner::{end_what_it_left, spawn_rscript_with, terminate_verified_process_group};
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use sysinfo::System;
 
@@ -29,7 +29,11 @@ const MOST_STOPS: usize = 64;
 /// The runs that the person stopped, by the name the page gave them. One name can stand for several
 /// runs in a row, and a stop can arrive before its run begins, so a name stays stopped.
 #[derive(Clone, Default)]
-pub(crate) struct Stops(Arc<Mutex<VecDeque<String>>>);
+pub(crate) struct Stops {
+    asked: Arc<Mutex<VecDeque<String>>>,
+    /// How many steps of its long work each run has done, and of how many. Only of those that say it.
+    steps: Arc<Mutex<HashMap<String, (u32, u32)>>>,
+}
 
 thread_local! {
     /// The run that this thread works on, and where its stop is written.
@@ -41,13 +45,15 @@ struct Forget;
 
 impl Drop for Forget {
     fn drop(&mut self) {
-        CURRENT.set(None);
+        if let Some((stops, run)) = CURRENT.take() {
+            stops.steps().remove(&run);
+        }
     }
 }
 
 impl Stops {
     pub(crate) fn ask(&self, run: &str) {
-        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = self.asked.lock().unwrap_or_else(|e| e.into_inner());
         if all.iter().any(|r| r == run) {
             return;
         }
@@ -57,8 +63,16 @@ impl Stops {
         all.push_back(run.to_string());
     }
 
+    fn steps(&self) -> MutexGuard<'_, HashMap<String, (u32, u32)>> {
+        self.steps.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn progress(&self, run: &str) -> Option<(u32, u32)> {
+        self.steps().get(run).copied()
+    }
+
     fn has(&self, run: &str) -> bool {
-        let all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let all = self.asked.lock().unwrap_or_else(|e| e.into_inner());
         all.iter().any(|r| r == run)
     }
 
@@ -86,6 +100,27 @@ fn stopped() -> CoreError {
 /// Whether the person stopped the run that this thread works on.
 fn is_stopped() -> bool {
     CURRENT.with_borrow(|now| now.as_ref().is_some_and(|(stops, run)| stops.has(run)))
+}
+
+/// "done all", with the line end of Linux or of Windows. R may be writing it at this moment: only a whole line counts.
+fn whole_line(text: &str) -> Option<(u32, u32)> {
+    let (done, all) = text.strip_suffix('\n')?.trim_end().split_once(' ')?;
+    Some((done.parse().ok()?, all.parse().ok()?))
+}
+
+/// Takes over how far R has come, which share.R writes into the run folder.
+fn read_progress(dir: &Path) {
+    let Ok(text) = fs::read_to_string(dir.join("progress")) else {
+        return;
+    };
+    let Some(steps) = whole_line(&text) else {
+        return;
+    };
+    CURRENT.with_borrow(|now| {
+        if let Some((stops, run)) = now {
+            stops.steps().insert(run.clone(), steps);
+        }
+    });
 }
 
 /// Waits for R. Once `why` gives a reason to end it, R is ended with everything it started, and the
@@ -278,7 +313,12 @@ pub(crate) fn run_for_file(
             .env_remove("R_LIBS_SITE");
     })?;
     let deadline = Instant::now() + limit;
+    let mut looked = Instant::now();
     let done = wait_for_r(&mut child, start, || {
+        if looked.elapsed() > Duration::from_millis(250) {
+            looked = Instant::now();
+            read_progress(dir);
+        }
         if is_stopped() {
             Some(stopped())
         } else {
@@ -316,6 +356,20 @@ mod tests {
         assert_eq!(helpers_for(16, 16 * GB), (3, 15 * 1024));
         assert_eq!(helpers_for(8, GB).1, 0);
         assert_eq!(helpers_for(8, GB / 2).1, 0);
+    }
+
+    #[test]
+    fn progress_is_read_with_the_line_ends_of_both_systems() {
+        for (text, steps) in [
+            ("5 10\n", Some((5, 10))),
+            ("5 10\r\n", Some((5, 10))),
+            ("5 1", None),
+            ("5 10\r", None),
+            ("5\n", None),
+            ("", None),
+        ] {
+            assert_eq!(whole_line(text), steps, "{text:?}");
+        }
     }
 
     #[test]
