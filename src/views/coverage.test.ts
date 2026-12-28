@@ -126,6 +126,16 @@ describe("what a first reviewer found", () => {
     const north = judge(f(numbers("", "", [["North", "10", "20"], ["South", "", "20"]])), base(), null);
     expect(north.rows.map((r) => r.share)).toEqual([null, null, 0.3]);
   });
+  it("does not build a share on a number that was just named as wrong", () => {
+    expect(judge(f(numbers("100", "5")), base(), null).lines.map((l) => l.code)).not.toContain("eligibleShare");
+  });
+  it("names a place where nobody was asked and somebody without a pair answered", () => {
+    const c = base({ groups: [...six, { text: "West", people: 2, pairs: 0, whole: 0 }] }, { unnamed: 2 });
+    const asked = f(numbers("", "40", [["North", "", "20"], ["South", "", "20"], ["West", "0", "0"]]));
+    expect(line(asked, c, "groupsMore")?.names).toEqual(["West"]);
+    expect(line(asked, c, "groupsLess")?.names).toEqual(["West"]);
+    expect(line(asked, c, "groupsFit")).toBeUndefined();
+  });
   it("does not warn about nothing", () => {
     const { rows, lines } = judge(f(numbers("", "")), base({ groups: [...six, { text: "", people: 1, pairs: 0, whole: 0 }] }), null);
     expect(rows.map((r) => r.name)).toEqual([null, "North", "South"]);

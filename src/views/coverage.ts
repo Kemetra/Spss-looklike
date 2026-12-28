@@ -151,7 +151,7 @@ export function judge(f: CoverageForm, found: Coverage, person: string | null): 
   if (eligible !== null && asked !== null && asked > eligible) say("look", "eligibleLess", { n: asked, of: eligible });
   else if (eligible !== null && answered > eligible) say("look", "eligibleAnswered", { n: answered, of: eligible });
   else if (eligible === null || eligible === 0) say("unknown", "eligibleUnknown");
-  else if (asked !== null && askedSum === null && listSum === null) say("fits", "eligibleShare", { n: asked, of: eligible });
+  else if (asked !== null && answered <= asked && askedSum === null && listSum === null) say("fits", "eligibleShare", { n: asked, of: eligible });
 
   if (places.length > 0) {
     const before = lines.length;
@@ -162,8 +162,8 @@ export function judge(f: CoverageForm, found: Coverage, person: string | null): 
     named("unknown", "groupsUnknown", (r) => r.asked === null);
     named("look", "groupsNobody", (r) => r.people === 0 && r.asked !== 0);
     named("look", "groupsNotAsked", (r) => r.people === 0 && r.asked === 0);
-    named("look", "groupsMore", (r) => r.asked !== null && r.answered! > r.asked);
-    named("look", "groupsLess", (r) => r.eligible !== null && (r.asked ?? r.answered!) > r.eligible);
+    named("look", "groupsMore", (r) => r.asked !== null && (r.answered! > r.asked || (r.asked === 0 && r.people > 0)));
+    named("look", "groupsLess", (r) => r.eligible !== null && ((r.asked ?? r.answered!) > r.eligible || (r.eligible === 0 && r.people > 0)));
     if (askedSum !== null) say("look", "groupsSum", { n: askedSum, of: asked! });
     if (listSum !== null) say("look", "groupsListSum", { n: listSum, of: eligible! });
     const twice = places.filter((r) => places.some((o) => o !== r && same(o.name!) === same(r.name!)));
