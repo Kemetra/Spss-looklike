@@ -572,9 +572,13 @@ def wrong(me, work, new):
     p = me.page = new()
     me.file(p.locator("main .btn-primary").first, thesis, "open the thesis without its data")
     trouble("data moved", me.say("data file", "ملف بيانات"))
-    # This button opens another page, and only the button there opens the file window.
-    me.press(me.button("Show where it is", "حدد مكانه"), "show where the data are")
-    me.file(me.button("The file moved? Show me where it is", "تغيّر مكان الملف؟ حدّده"), moved / small.name, "show it on the next page too")
+    where = me.button("Show where it is", "حدد مكانه")
+    # Whoever closes the file window has lost nothing. This is a check and no step of the way.
+    p.evaluate("() => Object.assign(window.pick, { open: null })")
+    where.click()
+    p.wait_for_timeout(300)
+    expect(where).to_be_visible()
+    me.file(where, moved / small.name, "show where the data are")
     me.until(p.locator("main .da-next, main .an-answer, main .home-file .btn-primary").first)
     on_again("data moved")
     assert results(p) == before

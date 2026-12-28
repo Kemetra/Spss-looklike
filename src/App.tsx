@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { loadAiSettings } from "./ai";
-import { api, pickAnyFileDialog } from "./api/client";
+import { api, pickAnyFileDialog, pickDataFileDialog } from "./api/client";
 import type {
   AdapterSummary,
   DemoFixture,
@@ -493,6 +493,16 @@ const WorkspaceApp: React.FC = () => {
     const path = await pickAnyFileDialog(openAny, anyKind);
     if (path) taking.current([path]);
   };
+  /** Asks where the data of the open thesis are now. Whoever closes the window stays where they were, with the notice. */
+  const findData = async () => {
+    const canAsk = api.isTauri() && dataAnalysis.offer?.source.type === "file";
+    const path = canAsk ? await pickDataFileDialog(dataAnalysisText[locale].openFile) : null;
+    if (canAsk && !path) return;
+    theses.setNotice(null);
+    // The page says whether it is the right file.
+    openMenu("analyse");
+    if (path) await dataAnalysis.restore(path);
+  };
   const saveForSpss = useDataForSpss(dataAnalysis, theses);
   /** The result whose R code is open, from its menu on the page or in the list at the side. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -578,7 +588,7 @@ const WorkspaceApp: React.FC = () => {
         <ThesisNotices
           theses={theses}
           error={outputs.error}
-          onFindData={() => openMenu("analyse")}
+          onFindData={() => void findData()}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (

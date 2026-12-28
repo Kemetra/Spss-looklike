@@ -16,7 +16,7 @@ const PASSES = 12000;
 const PASSES_WITH_FILES = 30000;
 
 /** What came of the last move between theses, and the question before one. They stand on every page, because a file can be dropped on any. */
-export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void }> = ({ theses, error, onFindData }) => {
+export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; /** Closes the notice itself, once the person has chosen a file. */ onFindData: () => void }> = ({ theses, error, onFindData }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
@@ -49,7 +49,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
             {notice.dataMissing && <p>{t.dataMissing}</p>}
           </div>
           {notice.dataMissing && (
-            <button type="button" className="btn btn-sm" onClick={() => { setNotice(null); onFindData(); }}>
+            <button type="button" className="btn btn-sm" onClick={onFindData}>
               {t.findData}
             </button>
           )}
