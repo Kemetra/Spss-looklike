@@ -227,8 +227,11 @@ export function differencesOf(plan: LockedPlan, { request }: Pick<LockedPlan["an
   if (!isSame) found.push({ what: "columns", added: names(done, planned, made.work), gone: names(planned, done, work) });
   if (!other && isSame && planned.places !== done.places) found.push({ what: "model" });
   if (!other) {
+    // Answers taken as an order draw no samples, so nothing about samples can differ there.
+    const drawn = request.details?.ordered !== true && made.request.details?.ordered !== true;
     for (const setting of new Set([...planned.settings.keys(), ...done.settings.keys()])) {
       const [was, is] = [planned.settings.get(setting), done.settings.get(setting)];
+      if (!drawn && ["details.samples", "details.corrected", "details.seed"].includes(setting)) continue;
       // A column that is not there can have no numbers that mean no answer.
       if (textOf(was) !== textOf(is) && !(!isSame && ["missingCodes", "categories"].includes(setting))) found.push({ what: "setting", setting, planned: was, done: is });
     }

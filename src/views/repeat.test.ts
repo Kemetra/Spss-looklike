@@ -316,6 +316,22 @@ it("calculates at once what was asked for so, as everything is decided today, an
   expect([r.current.state, r.current.job, r.current.file?.summary.sha256, run.mock.calls.length]).toEqual(["idle", null, "new", 2]);
 });
 
+it("goes through the results of several files one file after the other", async () => {
+  now = file(["age", "score", "extra", "unused"], "new");
+  const { result: r } = renderHook(() => useRepeat(() => {}));
+  const from = (id: string, path: string): Step => {
+    const s = step({});
+    return { ...s, id, made: { ...s.made, work: { ...s.made.work, source: { type: "file", path } } } };
+  };
+  const all = [from("a", "/one.csv"), from("b", "/two.csv"), from("c", "/one.csv"), from("d", "/three.csv")];
+  await act(async () => void (await r.current.show(all)));
+  expect([r.current.asked, r.current.rest]).toEqual([["a", "c"], ["b", "d"]]);
+  await act(async () => void (await r.current.show(all.filter((s) => r.current.rest.includes(s.id)))));
+  expect([r.current.asked, r.current.rest]).toEqual([["b"], ["d"]]);
+  act(() => r.current.close());
+  expect(r.current.rest).toEqual([]);
+});
+
 it("knows the columns behind a score", () => {
   const axes = [{ key: "S1", name: "Axis", items: ["V3", "C4"], reversed: [], min: 1, max: 5, minAnswered: 2 }];
   const data = { ...old, columns: [...old.columns, column("S1", "Axis")] };

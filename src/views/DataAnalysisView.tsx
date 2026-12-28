@@ -872,7 +872,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <div className="an-answer">
             <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
             {rSetup}
-            {calculating && <StopCalculation onStop={session.stop} atOnce={!report} />}
+            {calculating && <StopCalculation onStop={session.stop} progress={session.progress} atOnce={!report} />}
             {stopped !== null && stopped !== "published" && <StoppedNote text={stopped === "groups" ? t.stoppedGroups : undefined} />}
 
             {!report && error === null && busy !== "run" && <BeforeResult kind={kind} asked={inQuestion} />}

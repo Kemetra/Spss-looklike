@@ -4,7 +4,8 @@ import { manovaTerms } from "./manovaReport";
 
 /**
  * The published source of each method, in APA form. Written by hand and looked up at Crossref on 2026-12-25; Holm (1979), which has
- * no record there, at JSTOR. Never add one from memory alone. The part between two asterisks is in italics.
+ * no record there, at JSTOR; the four of ordered answers (Green, Muthén, Shi, Xia) on the web on 2026-12-28. Never add one
+ * from memory alone. The part between two asterisks is in italics.
  */
 export const SOURCES = {
   aiken: "Cohen, J., Cohen, P., West, S. G., & Aiken, L. S. (2003). *Applied multiple regression/correlation analysis for the behavioral sciences* (3rd ed.). Lawrence Erlbaum. https://doi.org/10.4324/9780203774441",
@@ -57,6 +58,7 @@ export const SOURCES = {
   greenhouse: "Greenhouse, S. W., & Geisser, S. (1959). On methods in the analysis of profile data. *Psychometrika, 24*(2), 95–112. https://doi.org/10.1007/BF02289823",
   gromping: "Grömping, U. (2006). Relative importance for linear regression in R: The package relaimpo. *Journal of Statistical Software, 17*(1), 1–27. https://doi.org/10.18637/jss.v017.i01",
   gu: "Gu, X., Mulder, J., & Hoijtink, H. (2018). Approximated adjusted fractional Bayes factors: A general method for testing informative hypotheses. *British Journal of Mathematical and Statistical Psychology, 71*(2), 229–261. https://doi.org/10.1111/bmsp.12110",
+  greenYang: "Green, S. B., & Yang, Y. (2009). Reliability of summed item scores using structural equation modeling: An alternative to coefficient alpha. *Psychometrika, 74*(1), 155–167. https://doi.org/10.1007/s11336-008-9099-3",
   guttman: "Guttman, L. (1945). A basis for analyzing test-retest reliability. *Psychometrika, 10*(4), 255–282. https://doi.org/10.1007/BF02288892",
   hair: "Hair, J. F., Risher, J. J., Sarstedt, M., & Ringle, C. M. (2019). When to use and how to report the results of PLS-SEM. *European Business Review, 31*(1), 2–24. https://doi.org/10.1108/EBR-11-2018-0203",
   hayesIndex: "Hayes, A. F. (2015). An index and test of linear moderated mediation. *Multivariate Behavioral Research, 50*(1), 1–22. https://doi.org/10.1080/00273171.2014.962683",
@@ -113,6 +115,8 @@ export const SOURCES = {
   mcnemar: "McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. *Psychometrika, 12*(2), 153–157. https://doi.org/10.1007/BF02295996",
   mcfadden: "McFadden, D. (1974). The measurement of urban travel demand. *Journal of Public Economics, 3*(4), 303–328. https://doi.org/10.1016/0047-2727(74)90003-6",
   meade: "Meade, A. W., & Craig, S. B. (2012). Identifying careless responses in survey data. *Psychological Methods, 17*(3), 437–455. https://doi.org/10.1037/a0028085",
+  maydeu: "Maydeu-Olivares, A. (2017). Assessing the size of model misfit in structural equation models. *Psychometrika, 82*(3), 533–558. https://doi.org/10.1007/s11336-016-9552-7",
+  muthen: "Muthén, B. (1984). A general structural equation model with dichotomous, ordered categorical, and continuous latent variable indicators. *Psychometrika, 49*(1), 115–132. https://doi.org/10.1007/BF02294210",
   mehta: "Mehta, C. R., & Patel, N. R. (1983). A network algorithm for performing Fisher’s exact test in r × c contingency tables. *Journal of the American Statistical Association, 78*(382), 427–434. https://doi.org/10.1080/01621459.1983.10477989",
   nagelkerke: "Nagelkerke, N. J. D. (1991). A note on a general definition of the coefficient of determination. *Biometrika, 78*(3), 691–692. https://doi.org/10.1093/biomet/78.3.691",
   nuijten: "Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S., & Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985–2013). *Behavior Research Methods, 48*(4), 1205–1226. https://doi.org/10.3758/s13428-015-0664-2",
@@ -130,6 +134,7 @@ export const SOURCES = {
   scheffe: "Scheffé, H. (1953). A method for judging all contrasts in the analysis of variance. *Biometrika, 40*(1–2), 87–110. https://doi.org/10.1093/biomet/40.1-2.87",
   shanock: "Shanock, L. R., Baran, B. E., Gentry, W. A., Pattison, S. C., & Heggestad, E. D. (2010). Polynomial regression with response surface analysis: A powerful approach for examining moderation and overcoming limitations of difference scores. *Journal of Business and Psychology, 25*(4), 543–554. https://doi.org/10.1007/s10869-010-9183-4",
   ragin: "Ragin, C. C. (2008). *Redesigning social inquiry: Fuzzy sets and beyond*. University of Chicago Press. https://doi.org/10.7208/chicago/9780226702797.001.0001",
+  shi: "Shi, D., & Maydeu-Olivares, A. (2020). The effect of estimation methods on SEM fit indices. *Educational and Psychological Measurement, 80*(3), 421–445. https://doi.org/10.1177/0013164419885164",
   shrout: "Shrout, P. E., & Bolger, N. (2002). Mediation in experimental and nonexperimental studies: New procedures and recommendations. *Psychological Methods, 7*(4), 422–445. https://doi.org/10.1037/1082-989X.7.4.422",
   spearman: "Spearman, C. (1904). The proof and measurement of association between two things. *The American Journal of Psychology, 15*(1), 72–101. https://doi.org/10.2307/1412159",
   spearmanHalves: "Spearman, C. (1910). Correlation calculated from faulty data. *British Journal of Psychology, 3*(3), 271–295. https://doi.org/10.1111/j.2044-8295.1910.tb00206.x",
@@ -147,6 +152,7 @@ export const SOURCES = {
   welchAnova: "Welch, B. L. (1951). On the comparison of several mean values: An alternative approach. *Biometrika, 38*(3–4), 330–336. https://doi.org/10.1093/biomet/38.3-4.330",
   wilcoxon: "Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin, 1*(6), 80–83. https://doi.org/10.2307/3001968",
   wilson: "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association, 22*(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953",
+  xia: "Xia, Y., & Yang, Y. (2019). RMSEA, CFI, and TLI in structural equation modeling with ordered categorical data: The story they tell depends on the estimation methods. *Behavior Research Methods, 51*(1), 409–428. https://doi.org/10.3758/s13428-018-1055-2",
   yates: "Yates, F. (1934). The analysis of multiple classifications with unequal numbers in the different classes. *Journal of the American Statistical Association, 29*(185), 51–66. https://doi.org/10.1080/01621459.1934.10502686",
   zhao: "Zhao, X., Lynch, J. G., Jr., & Chen, Q. (2010). Reconsidering Baron and Kenny: Myths and truths about mediation analysis. *Journal of Consumer Research, 37*(2), 197–206. https://doi.org/10.1086/651257",
   dallal: "Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors’s test statistic for normality. *The American Statistician, 40*(4), 294–296. https://doi.org/10.1080/00031305.1986.10475419",
@@ -192,6 +198,8 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   moderation: ["aiken", "bauer"],
   pls: ["hair"],
   sem: ["joreskogSem", "hu"],
+  sem_ordered: ["maydeu", "muthen", "shi", "xia"],
+  cfa_ordered: ["maydeu", "muthen", "shi", "xia"],
   cfa: ["joreskogCfa", "hu"],
   fairness: ["vandenberg", "chen"],
   method_bias: ["podsakoff", "podsakoffFix", "kock", "lindell"],
@@ -277,6 +285,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => r.analysis === "find_factors" && r.factoring?.rotation === "promax", name: ["Promax rotation", "تدوير بروماكس"], sources: ["hendrickson"] },
   { is: (r) => r.analysis === "find_factors" && r.factoring?.rotation === "varimax", name: ["Varimax rotation", "تدوير فاريماكس"], sources: ["kaiserVarimax"] },
   { is: (r) => has(r, "fornell_larcker"), name: ["Average variance extracted, and the Fornell-Larcker criterion", "متوسط التباين المستخلص (AVE) ومعيار فورنل-لاركر"], sources: ["fornell"] },
+  { is: (r) => find(r, "sem_quality")?.columns.some((c) => c.key === "rho_sum") ?? false, name: ["Reliability of the sum of ordered answers", "ثبات مجموع الإجابات المرتبة"], sources: ["greenYang"] },
   { is: (r) => has(r, "htmt"), name: ["HTMT", "معيار (HTMT)"], sources: ["henseler"] },
   { is: (r) => has(r, "htmt2"), name: ["HTMT2", "معيار (HTMT2)"], sources: ["roemer"] },
   { is: (r) => has(r, "pls_moderation"), name: ["A moderator inside PLS-SEM (two-stage approach)", "المتغير المعدِّل داخل نموذج PLS-SEM (Two-stage approach)"], sources: ["henselerChin", "becker"] },

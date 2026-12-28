@@ -215,10 +215,10 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 export const keepTogether = (text: string) =>
   text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/(\d\d)% CI /g, "$1%\u00a0CI\u00a0");
 
-/** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. */
+/** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. A line of code may break. */
 export const setText = (text: string) =>
   keepTogether(text)
-    .replace(/\([^()\p{Script=Arabic}]{0,60}[=<>][^()\p{Script=Arabic}]{0,60}\)/gu, (part) => `\u2066${part.replace(/[\u200e\u200f]/g, "").replace(/،/g, ",").replace(/ /g, "\u00a0")}\u2069`)
+    .replace(/(?<![A-Za-z])\([^()\p{Script=Arabic}]{0,60}[=<>][^()\p{Script=Arabic}]{0,60}\)/gu, (part) => `\u2066${part.replace(/[\u200e\u200f]/g, "").replace(/،/g, ",").replace(/ /g, "\u00a0")}\u2069`)
     .replace(/(^|\s)(من|إلى) (?=\u200e?-?\d)/g, "$1$2\u00a0");
 
 /** An English line may begin with an Arabic name or list some: the names then still follow one another from left to right, and each keeps its own quotation marks. */

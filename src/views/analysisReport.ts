@@ -31,9 +31,10 @@ import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, 
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
-import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
+import { answersAsNumbers, isOrdered, orderedFit, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
+import { MODEL_DOUBTS, doubtAbout, doubtNotes, modelChecks } from "./modelChecks";
 import { analysisName } from "../i18n/dataAnalysis";
 import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
@@ -390,7 +391,7 @@ export function formatP(p: number): string {
 
 /** How the reports of models and theories begin a sentence about a result that does not hold yet. */
 const NOT_YET =
-  /^(Do not rely on this|The model does not fit well enough|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
+  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
 const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
 /** Probabilities that are not the p-value of one test, and never get a star. */
 const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);
@@ -564,7 +565,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && (code !== "curve_or_interaction" || n.detail.names.length > 2) ? doubtAbout(n.detail, result.analysis === "mediation" ? arrow : null) : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "curve_or_interaction"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1031,17 +1032,18 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     }
     paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
-    // PLS-SEM has a p for each route, and it decides when the interval has another level.
-    const chance = (key: string) => (sem ? null : chanceIn(result, "pls_indirect_boot", key));
-    const byChance = !intervalDecides(result) && indirect?.rows.some((r) => chance(r.label.key) !== null);
-    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(r.label.key))) ?? [];
+    // PLS-SEM has a p for each route, and it decides when the interval has another level. Of maximum likelihood only the intervals hold.
+    const ordered = isOrdered(result);
+    const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
+    const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
+    const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
     if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
         `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
         `${byChance ? "مسارات غير مباشرة قيمتها الاحتمالية أقل من \u200e.05\u200e" : "مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر"}: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
       );
-    } else if (indirect?.rows.some((_, i) => at(indirect, i, "boot_low") !== null)) {
+    } else if (indirect?.rows.some((_, i) => at(indirect, i, ordered ? "p" : "boot_low") !== null)) {
       say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));
     }
     if (structure.paths.length > 0) {
@@ -1328,21 +1330,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       `The factors explain nearly all of “${x}”, down to the rounding of the numbers. That happens when “${x}” is calculated from them, as a total is from its own axes. The tests above are then no evidence.`,
       `العوامل تفسر «${x}» كله تقريبًا، ولا يبقى إلا تقريب الأرقام. يحدث هذا عندما يكون «${x}» محسوبًا منها، كمجموع محسوب من محاوره. وفي هذه الحالة لا تُعد الاختبارات السابقة دليلًا على شيء.`,
     ],
-    uneven_spread: (x) => [
-      `The results are not spread alike for everyone, so the usual errors are too small here and the p-values are not safe: ${x}. Run it again with “robust standard errors (HC3)”, which allow for that.`,
-      `تشتت النتائج ليس متساويًا عند الجميع، لذلك فالأخطاء المعيارية المعتادة هنا أصغر من اللازم ولا يُعتمد على القيم الاحتمالية: ${x}. أعد التحليل مع «أخطاء معيارية متينة (HC3)»، فهي تراعي ذلك.`,
-    ],
+    ...doubtNotes(result),
     bent_pair: (x) => [
       `The relationship is bent and not a straight line: ${x}. One coefficient does not describe it, and can be near zero although the two are clearly related. Look at the scatter plot.`,
       `العلاقة منحنية وليست خطًا مستقيمًا: ${x}. معامل واحد لا يصفها، وقد يكون قريبًا من الصفر مع أن الارتباط واضح. راجع مخطط الانتشار.`,
-    ],
-    bent_relation: (x) => [
-      `The relationship with the result is bent and not a straight line: ${x}. One slope does not describe it. The analysis “Turning point” can show where it changes.`,
-      `العلاقة مع النتيجة منحنية وليست خطًا مستقيمًا: ${x}. ميل واحد لا يصفها. ويمكن لتحليل «نقطة التحول» أن يوضح أين تتغير.`,
-    ],
-    curve_or_interaction: (x) => [
-      `This interaction may be only a curve: ${x}. The two go together, and when each may bend, the interaction is no longer significant. Do not take it as evidence that one changes the effect of the other.`,
-      `قد يكون هذا التفاعل مجرد علاقة منحنية: ${x}. فهما مرتبطان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبره دليلًا على أن أحدهما يغيّر أثر الآخر.`,
     ],
     groups_apart: (x) => [
       `Two of the groups hardly share any values here: ${x}. The adjusted averages compare people at a value that hardly anyone in both groups has, so they rest on a guess and not on the answers.`,
@@ -1424,6 +1415,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
     const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
+    // The usual limits of the other measures judge nothing about answers taken as an order (orderedAnswers.ts).
+    const judged = isOrdered(result) && t.id === "sem_fit" ? keys.map((row) => row.map((k) => (k === "usrmr" && orderedFit(result)?.verdict !== "open" ? k : ""))) : keys;
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
@@ -1447,7 +1440,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
       numbers,
       place: placeOf(result.analysis, t.id, shortName(t.id), locale),
       ...(t.subject ? { about: label(t.subject) } : {}),
-      ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
+      ...marksOf(t.id, numbers, judged, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
       of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key), kinds: keys },
     };
@@ -1754,6 +1747,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     }
   }
   footnotes.push(...shaken.footnotes);
+  footnotes.push(...modelChecks(result).map(L));
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
@@ -1903,6 +1897,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean): Anal
     ...(drawnTimes && ["mediation", "pls", "sem"].includes(result.analysis)
       ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
       : []),
+    ...(isOrdered(result) ? [[L(["Answers", "الإجابات"]), L(["Taken as an order (WLSMV)", "مأخوذة كترتيب (WLSMV)"])] as [string, string]] : []),
     ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
     ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,

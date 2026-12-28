@@ -50,6 +50,7 @@ use crate::security::{
     MAX_HASH_BYTES,
 };
 use crate::spss_file::SpssSaved;
+use crate::study_pack::{Found, Sought};
 use crate::table_file::{DatasetLook, Noticed, Reading};
 use crate::themes::WrittenAnswers;
 use crate::versions::{FileVersion, VersionChanges};
@@ -275,6 +276,12 @@ impl AppService {
         reading: Option<Reading>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
+        // A study that came without this file knows only its name. The folder that the app was started from
+        // can hold another file under that name.
+        if !path.is_absolute() {
+            let path = path.display().to_string();
+            return Err(CoreError::data("file_not_found", path));
+        }
         let dataset = if is_spss(path) {
             crate::spss_file::open_sav_as(path, reading)
         } else {
@@ -377,11 +384,20 @@ impl AppService {
     /// How data files stand on the disk now. The open file stays as it is.
     pub fn files_now(&self, files: &[KnownFile]) -> Vec<Option<FileNow>> {
         let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
-        let read = |f: &FileVersion| {
-            let path = f.path.as_deref().unwrap_or_default();
-            self.read_dataset(path, f.sheet.as_deref(), f.encoding.as_deref(), f.reading)
-        };
+        let read = |f: &FileVersion| self.read_version(f);
         files.iter().map(|f| seen.now(f, read)).collect()
+    }
+
+    /// Where the data files of a thesis are: in their places, or in the folder `beside`.
+    pub fn find_study_files(&self, files: &[Sought], beside: Option<&Path>) -> Vec<Found> {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        crate::study_pack::find(&mut seen, files, beside, |f| self.read_version(f))
+    }
+
+    fn read_version(&self, file: &FileVersion) -> CoreResult<Dataset> {
+        let path = file.path.as_deref().unwrap_or_default();
+        let (sheet, encoding) = (file.sheet.as_deref(), file.encoding.as_deref());
+        self.read_dataset(path, sheet, encoding, file.reading)
     }
 
     /// The file that `token` names, and where it is kept.
@@ -662,6 +678,11 @@ impl AppService {
     /// Ends a calculation with everything it started. Nothing of it is kept.
     pub fn stop_analysis(&self, run: &str) {
         self.stops.ask(run);
+    }
+
+    /// How many steps of its long work a calculation has done, and of how many. Not every kind says it.
+    pub fn analysis_progress(&self, run: &str) -> Option<(u32, u32)> {
+        self.stops.progress(run)
     }
 
     pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {

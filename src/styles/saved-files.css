@@ -3,3 +3,7 @@
 .saved-files-says { overflow-wrap: anywhere; min-width: 0; }
 .saved-files-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
 .saved-files-error { margin-top: var(--sp-2); color: var(--state-err-fg); }
+
+/* The data files that go along to another computer. */
+.move-files .check-row { padding-block: 4px; }
+.move-says { display: block; color: var(--state-warn-fg); }
