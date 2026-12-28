@@ -583,14 +583,19 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 if let Some(time) = &req.group {
                     known_column(data, time)?;
                     asked.push("group", &[time]);
-                    let first = if moments(data, req)?.is_none() {
-                        more.number.filter(|n| n.is_finite()).map(|n| n.to_string())
-                    } else if let Some(day) = &more.day {
-                        let start = start_of(day);
-                        Some(start.ok_or_else(|| CoreError::data("wrong_day", day.clone()))?)
-                            .map(|s| s.to_string())
-                    } else {
-                        None
+                    let written = moments(data, req)?.is_some();
+                    let number = more.number.filter(|n| n.is_finite());
+                    // A limit that does not suit the column would be dropped, while the page still names it.
+                    let first = match (&more.day, number) {
+                        (Some(day), None) if written => {
+                            let start = start_of(day);
+                            let start = start.ok_or_else(|| CoreError::data("wrong_day", day))?;
+                            Some(start.to_string())
+                        }
+                        (None, number) if !written => number.map(|n| n.to_string()),
+                        (None, None) => None,
+                        (Some(day), _) => return Err(CoreError::data("wrong_day", day)),
+                        (None, Some(n)) => return Err(CoreError::data("wrong_day", n.to_string())),
                     };
                     if let Some(first) = first {
                         asked.push("number", &[first]);

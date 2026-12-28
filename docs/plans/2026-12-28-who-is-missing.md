@@ -41,7 +41,8 @@ show, so that "no clear difference" with nine missing people is not read as "no 
   the person gives. Many people can share that moment, so the late ones can be far fewer than half, and the page says so.
   Written days are read as days. Only a number above 12 tells the day from the month; the order of the rows does not, because
   a file can be sorted by anything. Without such a number the days are used only if both readings put the people in the same
-  order; otherwise the page asks for dates with the year first.
+  order; otherwise the page asks for dates with the year first. One mistyped number above 12 can still decide for a whole
+  column, and nothing in the file would show it.
 - **The groups of those who were asked** are compared with those who answered; **the groups of the population** by the
   chi-square test of fit. Groups with nobody in the file can be added in one row, because they are the ones that matter most.
 - Only people who left **all** of the chosen columns empty count as missing. Whoever answered one of them was there. The

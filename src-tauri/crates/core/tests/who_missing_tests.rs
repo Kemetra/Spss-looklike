@@ -391,6 +391,15 @@ fn dates_are_read_where_the_order_or_a_few_other_words_leave_no_doubt() {
         sent_code(late(&plain, json!("2026-02-31"))),
         ("wrong_day".to_string(), "2026-02-31".to_string())
     );
+    // A number is no day, and a day is no number of a column of numbers.
+    let wrong = |data: &Dataset, group: &str, more: Value| {
+        let parts = json!({"variables": ["V2"], "group": group, "more": more});
+        sent_code(ask(data, &parts)).0
+    };
+    let number = json!({"task": "late", "number": 7});
+    assert_eq!(wrong(&plain, "V1", number), "wrong_day");
+    let on_day = json!({"task": "late", "day": "2026-03-07"});
+    assert_eq!(wrong(&course(), "V6", on_day), "wrong_day");
     // Where a few people wrote something else, only they are left out.
     let words = sent(&|i| {
         if i % 20 == 5 {
