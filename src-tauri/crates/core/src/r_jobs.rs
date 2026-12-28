@@ -266,7 +266,7 @@ pub fn write_script(path: &Path, code: &str) -> CoreResult<()> {
         ));
     }
     crate::output_file::replace(path, code.as_bytes())
-        .map_err(|e| CoreError::data("script_not_saved", e.to_string()))
+        .map_err(|e| CoreError::not_saved("script_not_saved", e))
 }
 
 impl RJobs {
@@ -385,7 +385,7 @@ impl RJobs {
         let source = job.work.0.join(known.ok_or_else(gone)?).join(name);
         fs::read(source)
             .and_then(|bytes| crate::output_file::replace(dest, &bytes))
-            .map_err(|e| CoreError::data("copy_failed", e.to_string()))
+            .map_err(|e| CoreError::not_saved("copy_failed", e))
     }
 }
 

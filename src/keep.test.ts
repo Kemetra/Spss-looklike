@@ -58,6 +58,17 @@ it("writes one after another, and says when a write fails and when it works agai
   expect([result.current.failed, landed]).toEqual([false, [1, 2, 4]]);
 });
 
+it("tells a full disk apart from another trouble", async () => {
+  let why = "data_error|disk_full|";
+  const { result } = renderHook(() => ({ ...useKeeper(() => Promise.reject(why)), failed: useNotKept() }));
+  result.current.keep("a note");
+  await wait(500);
+  expect(result.current.failed).toBe("full");
+  why = "Database error: database is locked";
+  await wait(5000);
+  expect(result.current.failed).toBe(true);
+});
+
 it("tries a failed write again, by itself and once more when the window closes", async () => {
   let locked = true;
   const landed: string[] = [];

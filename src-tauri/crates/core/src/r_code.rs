@@ -232,7 +232,7 @@ impl RCode {
         if self.same < self.numbers || self.numbers == 0 {
             return Err(CoreError::data("code_differs", ""));
         }
-        let failed = |e: std::io::Error| CoreError::data("code_save_failed", e.to_string());
+        let failed = |e: std::io::Error| CoreError::not_saved("code_save_failed", e);
         let stem = dest
             .file_stem()
             .map_or("analysis".into(), |s| s.to_string_lossy().into_owned());

@@ -79,7 +79,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import { useDataToday } from "./filesNow";
@@ -301,6 +301,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
+  const halves = useMemo(() => (data ? halvesOf(data) : []), [data]);
   const ticks = useMemo(() => tickQuestions(data?.columns ?? []), [data]);
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
@@ -321,7 +322,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   }, [part]);
   const goPrepare = () => {
     setTab("prepare");
-    setPart({ id: wordColumns > 0 ? "qn-coding" : "qn-axes" });
+    // The right analysis depends on how the answers were collected, so nobody is led past that question.
+    setPart({ id: !preparation.design ? "qn-design" : wordColumns > 0 ? "qn-coding" : "qn-axes" });
   };
   const axes = columns.flatMap((c) => {
     const o = c.origin;
@@ -483,7 +485,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {wordColumns > 0 && (
         <div className="callout callout-info qn-hint">
           <span>{q.wordsFound(wordColumns)}</span>
-          <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+          <button type="button" className="btn btn-sm" onClick={goPrepare}>
             {q.goPrepare}
           </button>
         </div>
@@ -495,7 +497,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         onPick={(next) => {
           setAdvice(null);
           rememberKind(next);
-          change({ kind: next, others: [] });
+          session.askNew({ kind: next });
         }}
         actions={
           <button type="button" className="btn" onClick={() => setShowPublished(true)}>
@@ -509,7 +511,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             onUse={({ kind: next, set }) => {
               setAdvice(null);
               rememberKind(next);
-              change({ others: [], ...set, kind: next });
+              session.askNew({ ...set, kind: next });
             }}
           />
         }
@@ -636,7 +638,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         places={{
           outcome: { label: outcomeLabel, options: madeFirst(holds(form.outcomes)), value: form.outcome ? [form.outcome] : [], onChange: ([outcome]) => change({ outcome }) },
           group: { label: groupLabel, options: madeFirst(holds(groupList)), value: form.group ? [form.group] : [], onChange: ([group]) => change({ group }) },
-          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, onChange: (chosen) => change({ chosen }) },
+          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, before: session.columnsBefore, onChange: (chosen) => change({ chosen }) },
         }}
       />
       {adviceNote}
@@ -671,7 +673,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {kind === "item_table" && axes.length === 0 && (
               <div className="row-wrap">
                 <span>{q.noAxes}</span>
-                <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+                <button type="button" className="btn btn-sm" onClick={goPrepare}>
                   {q.goPrepare}
                 </button>
               </div>
@@ -743,6 +745,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     ))}
                   </div>
                 )}
+                {kind === "repeated" && halves.length > 0 && (
+                  <div className="row-wrap sheet-meta">
+                    <span>{q.pickPair}</span>
+                    {halves.map((h) => (
+                      <button key={h.name} type="button" className="btn btn-sm" onClick={() => change({ chosen: h.keys })}>
+                        <Mixed>{h.name}</Mixed>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {form.more?.task === "ticks" && ticks.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{moreText[locale].pickQuestion}</span>
@@ -757,6 +769,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   key={kind}
                   columns={madeFirst(form.options)}
                   chosen={form.variables}
+                  before={session.columnsBefore}
                   onToggle={toggle}
                   onChosen={(keys) => change({ chosen: keys })}
                   ordered={kind === "repeated" || kind === "growth" || kind === "mixed_design" || form.more?.task === "twice"}
@@ -1233,7 +1246,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           onSelect={setTab}
         >
           {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} />}
-          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
+          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onDesign={() => { setTab("prepare"); setPart({ id: "qn-design" }); }} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">
