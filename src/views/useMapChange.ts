@@ -5,7 +5,7 @@ import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { withChanceOf } from "./studyDesign";
 import { withoutToken } from "./planRecord";
-import { isStep, reopen, repeatStep } from "./repeat";
+import { isStep, reopen, repeatStep, requestWith } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
@@ -168,7 +168,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
-  const makeAgain = async (ids: string[], next: Preparation, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+  const makeAgain = async (ids: string[], next: Preparation, follow: boolean, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
     const { source } = session;
     if (!data || !source || ids.length === 0) return;
     const opened = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading });
@@ -178,7 +178,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       if (!item || !isStep(item)) continue;
       onEach(id, { state: "running", error: null });
       try {
-        const { result, made } = await repeatStep(item, opened, {}, { next });
+        const { result, made } = await repeatStep(item, opened, {}, { next, followsAxes: follow });
         if (left()) return;
         outputs.addRepeated(id, result, made, {}, null);
         onEach(id, { state: "done", error: null });
@@ -219,7 +219,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const about = tests.map((c) => c.text.trim() || (chapter?.hypotheses.find((h) => h.id === c.hypothesis)?.text.trim() ?? ""));
     const texts = [...new Set(about.filter(Boolean))];
     const analyses = [
-      ...again.flatMap(({ made: { request, followUp } }) => (followUp ? [] : [{ hypotheses: [], request: withoutToken(request), again: true as const }])),
+      ...again.flatMap(({ made }) => (made.followUp ? [] : [{ hypotheses: [], request: withoutToken(requestWith(made, next)), again: true as const }])),
       ...(planned?.asked.flatMap((asked, n) => (asked ? [{ hypotheses: about[n] ? [texts.indexOf(about[n])] : [], request: asked }] : [])) ?? []),
     ];
     if (planned && analyses.length > 0) {
@@ -264,7 +264,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     }));
 
     try {
-      await makeAgain(change.again, next, left, show);
+      await makeAgain(change.again, next, true, left, show);
     } catch (e) {
       change.again.forEach((id) => failed.add(id));
       setError(e);
@@ -345,7 +345,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.addText(record, title);
       const left = outputs.bringBack(latest.again, latest.at);
       const failed: unknown[] = [];
-      await makeAgain(left, before, gone, (_, p) => p.state === "failed" && failed.push(p.error));
+      await makeAgain(left, before, false, gone, (_, p) => p.state === "failed" && failed.push(p.error));
       if (gone()) return;
       if (failed.length > 0) setError(failed[0]);
       outputs.changeChapter((ch) => ({

@@ -63,19 +63,21 @@ export const OldMark: React.FC<{ item: OutputItem }> = ({ item }) => {
   const { old } = useDataToday();
   const changed = useChanged(item);
   const unsure = useUnsure(item);
-  if (changed.length === 0 && !old.some((o) => o.id === item.id) && !byOther(item)) {
-    if (unsure.length === 0) return null;
-    const { mark } = fileNowText[locale].unsure;
-    return (
-      <span className="unsure-mark" role="img" aria-label={mark} title={mark}>
-        <CircleHelp size={14} aria-hidden="true" />
-      </span>
-    );
-  }
+  const isOlder = old.some((o) => o.id === item.id);
+  const { mark, unsure: u } = fileNowText[locale];
   return (
-    <span className="old-mark" role="img" aria-label={fileNowText[locale].mark} title={fileNowText[locale].mark}>
-      <RotateCcw size={14} aria-hidden="true" />
-    </span>
+    <>
+      {(isOlder || changed.length > 0 || byOther(item)) && (
+        <span className="old-mark" role="img" aria-label={mark} title={mark}>
+          <RotateCcw size={14} aria-hidden="true" />
+        </span>
+      )}
+      {!isOlder && unsure.length > 0 && (
+        <span className="unsure-mark" role="img" aria-label={u.mark} title={u.mark}>
+          <CircleHelp size={14} aria-hidden="true" />
+        </span>
+      )}
+    </>
   );
 };
 
@@ -101,7 +103,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
         {unsure.map(({ name, as }) => (
           <p key={JSON.stringify([name, as])}>{t.unsure.one(quoted(name, locale), as === null ? null : quoted(as, locale))}</p>
         ))}
-        {unsure.length > 0 && <p>{t.unsure.hint}</p>}
+        {unsure.length > 0 && !isOwn && <p>{t.unsure.hint}</p>}
       </div>
       {isStep(item) && again && !isOwn && (
         <button type="button" className="btn btn-sm" onClick={() => (isOld ? again([item]) : again([item], true))}>

@@ -5,7 +5,7 @@ import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColum
 import { repeatText } from "../i18n/repeat";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
-import { columnsOf, placeOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
+import { columnsOf, placeOf, renamed, reopen, repeatStep, requestWith, suggestRenames, type Step } from "./repeat";
 import { questionsFor, useRepeat } from "./useRepeat";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
@@ -319,12 +319,18 @@ describe("with the decisions of today", () => {
     const model = step({ kind: "sem", constructs: [{ name: "Belief", items: before.items, formative: false }] }, { ...NO_PREPARATION, axes: [before] }, withScore("old"));
     const next = { ...NO_PREPARATION, axes: [axis], missing: [{ column: "V1", value: 7 }] };
     now = withScore("old");
-    const { made } = await again(model, {}, next);
+    const follow = async (s: Step, p: Preparation, follows = true) => (await repeatStep(s, await reopen(source, {}), {}, { next: p, followsAxes: follows })).made;
+    const made = await follow(model, next);
+    // A plan that is approved before it runs holds the same questions.
+    expect(requestWith(model.made, next).structure).toEqual(made.request.structure);
     expect(made.request.structure).toMatchObject({ constructs: [{ name: "Belief", items: ["V2", "V3"] }] });
     expect(made.work.preparation).toMatchObject(next);
     // Questions that the person chose for this model alone stay.
     const own = step({ kind: "sem", constructs: [{ name: "Belief", items: ["V1", "V2"], formative: false }] }, { ...NO_PREPARATION, axes: [before] }, withScore("old"));
-    expect((await again(own, {}, next)).made.request.structure).toMatchObject({ constructs: [{ items: ["V1", "V2"] }] });
+    expect((await follow(own, next)).request.structure).toMatchObject({ constructs: [{ items: ["V1", "V2"] }] });
+    // On the way back a list of the person's own is not taken for the axis that had the same questions in between.
+    const between = step({ kind: "sem", constructs: [{ name: "Belief", items: ["V2", "V3"], formative: false }] }, next, withScore("old"));
+    expect((await follow(between, { ...NO_PREPARATION, axes: [before] }, false)).request.structure).toMatchObject({ constructs: [{ items: ["V2", "V3"] }] });
   });
 
   it("counts a number such as 99 as the person does today", async () => {

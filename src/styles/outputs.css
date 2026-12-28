@@ -120,6 +120,9 @@
   margin-inline-start: auto;
   color: var(--state-warn-fg);
 }
+.old-mark + .unsure-mark {
+  margin-inline-start: 4px;
+}
 
 /* The tools stand in one line. The looks open under it, over the whole width. */
 .out-tools {

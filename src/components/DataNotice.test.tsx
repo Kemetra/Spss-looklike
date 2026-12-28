@@ -165,6 +165,20 @@ describe("a model with questions of a changed axis", () => {
     expect([...result.current]).toEqual(["1"]);
   });
 
+  it("has both marks when both hold, and gives no advice that cannot be followed", () => {
+    const two = (preparation: Preparation) => {
+      const both = model("4", ["V1", "V2", "V3"]);
+      return { ...both, made: { ...both.made!, work: work("a", preparation), request: { ...both.made!.request, variables: ["S2"], structure: { constructs: [{ name: "Mine", items: ["V2", "V3"] }], paths: [] } } } } as unknown as AnalysisItem;
+    };
+    const other = { ...before.axes[0], key: "S2", name: "Way", items: ["V1"] };
+    const item = two({ ...before, axes: [...before.axes, other] });
+    const { container } = render(within([<OldMark key="m" item={item} />, <OldNumbers key="n" item={item} data={null} />], null, now));
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+    expect(container.textContent).toContain("“Mine” in this model has questions of it");
+    expect(container.textContent).not.toContain("this message goes away");
+    expect(buttons()).toEqual([]);
+  });
+
   it("is told on the page of the data, before and after the change", () => {
     const unsure = [{ step: own, axes: [{ name: "Trust", as: "Belief" }] }] as unknown as NonNullable<DataToday["unsure"]>;
     const { container } = render(
