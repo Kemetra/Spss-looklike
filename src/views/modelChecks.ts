@@ -7,21 +7,23 @@ import { isOrdered } from "./orderedAnswers";
 type Pair = readonly [en: string, ar: string];
 
 /** Notes that say that a model does not hold for these data. Nothing is repaired: the person decides. */
-export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction", "end_of_scale", "uneven_by_group", "leaning_small_group", "uneven_pair", "changes_by_place"];
+export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction", "end_of_scale", "uneven_by_group", "leaning_small_group", "uneven_pair", "changes_by_place", "arrow_from_weights", "arrow_size_unsure"];
 
 const LOOKS = {
   spread: ["errors that are larger for some people than for others (Koenker's test, beside HC3 errors)", "أخطاء أكبر عند بعض الأشخاص من غيرهم (اختبار Koenker مع أخطاء HC3)"],
   bends: ["bent relationships (a square of each factor added to the model)", "علاقات منحنية (بإضافة مربع كل عامل إلى النموذج)"],
   person: ["one person who decides a number alone (the model again without whoever weighs most)", "شخص واحد يحسم رقمًا وحده (بإعادة النموذج من دون صاحب أكبر وزن)"],
+  weights: ["arrows that rest on the weights of the items alone, or whose size is not dependable (the model again with plain averages, and the alpha of the axes; not for interactions and indirect relationships)", "أسهم تقوم على أوزان الفقرات وحدها، أو لا يُعتمد على حجمها (بإعادة النموذج بمتوسطات بسيطة، وبالنظر إلى معامل ألفا للمحاور، ولا يشمل ذلك التفاعلات والعلاقات غير المباشرة)"],
 } satisfies Record<string, Pair>;
-type Look = keyof typeof LOOKS;
+/** The three that every model can need. Only PLS-SEM chooses weights. */
+type Look = Exclude<keyof typeof LOOKS, "weights">;
 /** The same where the rows are months or years and not people. */
 const OF_PERIODS: Record<Look, Pair> = {
   spread: ["errors that are larger in some periods than in others", "أخطاء أكبر في بعض الفترات من غيرها"],
   bends: ["bent lines before or after the change", "خطوط منحنية قبل التغير أو بعده"],
   person: ["one period that decides a number alone", "فترة واحدة تحسم رقمًا وحدها"],
 };
-const ALL = Object.keys(LOOKS) as Look[];
+const ALL: readonly Look[] = ["spread", "bends", "person"];
 /** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
 const BEHIND_THE_ANSWERS: Pair = ["opinions behind the answers that do not have the shape of a bell", "آراء وراء الإجابات لا يأخذ توزيعها شكل الجرس"];
 
@@ -118,9 +120,9 @@ const never = (result: DataAnalysisResult): readonly Look[] => {
 
 /** Which checks were made, which could not be, and which do not exist. A result of an older version says nothing. */
 export function modelChecks(result: DataAnalysisResult): Pair[] {
-  const noted = (code: string) => ALL.filter((l) => result.notes.some((n) => n.code === code && n.detail.key === l));
-  const en = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][0]).join("; ");
-  const ar = (looks: readonly Look[]) => looks.map((l) => LOOKS[l][1]).join("؛ ");
+  const noted = (code: string) => Object.entries(LOOKS).filter(([look]) => result.notes.some((n) => n.code === code && n.detail.key === look)).map(([, words]) => words);
+  const en = (looks: readonly Pair[]) => looks.map((l) => l[0]).join("; ");
+  const ar = (looks: readonly Pair[]) => looks.map((l) => l[1]).join("؛ ");
   const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
   const pairs = result.analysis === "correlation";
   const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
@@ -157,7 +159,7 @@ export function doubtAbout({ key, names }: ResultLabel, arrow: string | null): s
 }
 
 /** What each doubt means for the result, and what can be done. */
-export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResult): Record<string, (x: string) => Pair> {
+export function doubtNotes({ analysis, notes, tables, method, structure }: DataAnalysisResult): Record<string, (x: string) => Pair> {
   const several = (code: string) => notes.filter((n) => n.code === code).length > 1;
   const who: Pair =
     analysis === "regression" || analysis === "ask"
@@ -173,6 +175,8 @@ export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResu
   // It is not calculated where everybody in a group gave the same answer.
   const welch = tables.some((t) => t.id === "welch_anova" || (t.id === "t_test" && t.rows.some((r) => r.label.key === "welch")));
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
+  // Its drawing knows no axes made up of their items, and no moderators.
+  const amos = structure && !structure.moderations?.length && structure.constructs.every((c) => !c.formative);
   return {
     one_person_group: (x) => several("one_person_group") ? [
       `Each of these has a group with only one person in it: ${x}. Every comparison with such a group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
@@ -257,6 +261,20 @@ export function doubtNotes({ analysis, notes, tables, method }: DataAnalysisResu
       `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. Look at the relationship in each place, and write how much it differs.`,
       `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
     ],
+    arrow_from_weights: (x) => {
+      const more = several("arrow_from_weights");
+      return [
+        `${more ? "These arrows" : "This arrow"} may be only chance: ${x}. PLS-SEM chooses how much each item counts so that the axes go together well, so it finds arrows that are not there too often. When every item of an axis counts the same, ${more ? "none of these arrows is significant any more" : "this arrow is no longer significant"}. Do not build a conclusion on ${more ? "them" : "it"} alone. An item with a low loading can be the reason too.${amos ? " Test the same drawing with “Test the axes as in AMOS (CFA and CB-SEM)” and compare." : ""}`,
+        `${more ? "قد تكون هذه الأسهم" : "قد يكون هذا السهم"} صدفة فقط: ${x}. تختار طريقة PLS-SEM وزن كل فقرة بحيث ترتبط المحاور ببعضها جيدًا، لذلك تُظهر أسهمًا غير موجودة أكثر من اللازم. وعندما تتساوى أوزان فقرات كل محور ${more ? "لا يعود أي من هذه الأسهم دالًا" : "لا يعود هذا السهم دالًا"}. فلا تبنِ ${more ? "عليها وحدها" : "عليه وحده"} استنتاجًا. وقد يكون السبب أيضًا فقرة تشبعها منخفض.${amos ? " اختبر الرسم نفسه بتحليل «اختبار المحاور مثل AMOS (التوكيدي CFA والبنائي CB-SEM)» وقارن." : ""}`,
+      ];
+    },
+    arrow_size_unsure: (x) => {
+      const more = several("arrow_size_unsure");
+      return [
+        `The size of ${more ? "these arrows" : "this arrow"} is not dependable: ${x}. The answers to the items hold errors, and PLS-SEM carries them into the axes. By how well the items of these axes agree (alpha), the arrow of a single cause comes out about 30% or more too small in a large sample. Where a result has several causes, the arrow of a weaker one often comes out too large instead, and can be significant although nothing is there. With few people an arrow can be off either way. The ${more ? "intervals do" : "interval does"} not allow for that.${amos ? " “Test the axes as in AMOS (CFA and CB-SEM)” does." : " The better the items of an axis agree, the smaller this error is."}`,
+        `حجم ${more ? "هذه الأسهم" : "هذا السهم"} لا يُعتمد عليه: ${x}. ففي إجابات الفقرات أخطاء قياس، وطريقة PLS-SEM تنقلها إلى المحاور. وبحسب اتساق فقرات هذه المحاور (ألفا)، يظهر سهم السبب الوحيد في العينة الكبيرة أصغر من حقيقته بنحو 30% أو أكثر. وإذا كان للنتيجة أكثر من سبب، فكثيرًا ما يظهر سهم السبب الأضعف أكبر من حقيقته، وقد يكون دالًا مع أنه غير موجود. ومع عدد قليل من الأشخاص قد يبتعد السهم عن حقيقته في أي من الاتجاهين. ${more ? "وفترات الثقة" : "وفترة الثقة"} لا تراعي ذلك.${amos ? " ويراعيه تحليل «اختبار المحاور مثل AMOS (التوكيدي CFA والبنائي CB-SEM)»." : " وكلما زاد اتساق فقرات المحور قل هذا الخطأ."}`,
+      ];
+    },
     curve_or_interaction: (x) => several("curve_or_interaction") ? [
       `These interactions may be only curves: ${x}. In each, the two go together, and when each may bend, the interaction is no longer significant. Do not take them as evidence that one changes the effect of the other.`,
       `قد تكون هذه التفاعلات مجرد علاقات منحنية: ${x}. ففي كل منها يرتبط الاثنان ببعضهما، وعند السماح لكل منهما بالانحناء لا يعود التفاعل دالًا. فلا تعتبرها دليلًا على أن أحدهما يغيّر أثر الآخر.`,

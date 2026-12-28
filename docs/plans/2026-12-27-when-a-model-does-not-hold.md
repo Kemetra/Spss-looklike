@@ -66,6 +66,41 @@ Trials with difficult data showed results that are sure too often without a word
   result, and in the model of ordered answers it is gone (p of .05 or more). That model asks only which result is higher,
   so neither the end of a scale nor uneven steps can make an interaction in it.
 
+### The axes of PLS-SEM
+
+PLS-SEM chooses how much each item counts so that the axes go together well. Where nothing is there, it finds the chance
+that is. And its axes keep the errors of the items. So trials found arrows that are not there too often, and true arrows
+too small. Four things are looked for since the repair of [the sign of an axis](2026-12-25-pls-sem.md#the-sign-of-an-axis-in-the-samples-2026-12-28-engine-11):
+
+- **An arrow that rests on the weights** (`arrow_from_weights`). The model is worked out once more with plain averages, in
+  which every item of an axis counts the same. An arrow that PLS-SEM calls clear, and whose p is .05 or more there, may be
+  only chance. The errors of the averages are HC3 errors, because the samples of PLS-SEM allow for an uneven spread too.
+- **An arrow whose size is not dependable** (`arrow_size_unsure`). The reliability (alpha) of the two axes says how much of
+  an arrow the errors of the items leave. It is said of a clear arrow of which less than .70 is left, the usual guide for one
+  axis, and not beside the first warning. The arrow of a single cause then comes out about 30% or more too small in a large
+  sample. Beside other causes of the same result the arrow of a weaker one often comes out too large instead, and can be
+  significant although nothing is there, because the errors of one cause leave a part of its work to the others. With few
+  people it can be off either way. A first form of this warning reckoned from the file which of these it was, and was often
+  wrong, so the page says them all.
+  Under every model with arrows one more line says that these errors stay in the axes.
+- **An item that does not go along with the others** (`item_against`), although its loading runs along the axis. It has that
+  loading only because it goes along with the other axes. The samples then do not agree which way the axis runs, and the
+  errors of its arrows can be far too large. The smaller part of the items is named, and between two equal parts the one
+  with the smaller loadings: one odd item can lead a whole axis.
+- **A loading against the axis that does not come from the wording** (`loading_unclear`). An item with a loading against the
+  rest was always called "worded in reverse". Where its answers go along with the others, this was wrong. Either the item
+  hardly belongs to the axis, or another item leads the axis, or the axis hardly leads anywhere, so that its weights are
+  chance. The page says all three and asks nobody to reverse the item. Where an item is named, and not a part of an axis made
+  of axes, it also names the analysis that helps to tell them apart. `negative_loading` stays for items whose answers go
+  against the others as well.
+
+**The fit of a covariance model** has no new check, but its page said too little. It now says that the exact test finds a
+difference too often in small samples, and not only that it finds small ones in large samples, and that with very few
+people the measures of fit blame right models too. Beside a good fit it says
+that these measures often stay good when an arrow is missing or an item belongs to another axis as well. And where the
+bias-corrected interval can be chosen, it says that this one gives more false alarms for an indirect relationship. The
+counts are in [the trials](2026-12-27-difficult-data.md#what-each-failure-becomes).
+
 A number gets the heaviest of these warnings about one person, and only one. In a mediation the way from the first factor to
 the result stands in two equations, with the mediators and without them. Both are looked at, and the arrow is named once.
 
@@ -87,6 +122,10 @@ looked for in these data, for example with too few people. Analyses without one 
   amounts agree between judges or between two times (ICC).
 - **No bent relationship and no one person**: waiting times with factors, PLS-SEM and SEM with arrows, and two or more
   groupings or several results together when a number is held.
+- **An axis that its items make up** (formative) in PLS-SEM: nobody looks at its weights. A plain average is no measure for
+  it, because its items need not agree. PLS-SEM chooses these weights most freely, and the more items there are, the more
+  often an arrow that is not there is clear (see the table below). The page says so.
+- **Interactions and indirect relationships** in PLS-SEM are not looked at for the weights of the items.
 - **Ordered answers in a model of axes** (WLSMV) say one thing more: that nobody looked whether the opinions behind the
   answers have the shape of a bell, which that way takes for granted.
 - **No one person**: correlation (Pearson), comparisons of averages between groups, over time or with a known number, several results between
@@ -214,7 +253,80 @@ By Spearman the uneven spread gives .09 / .09 / .11 instead of about .20, and it
 | They really weaken each other, 30% / 40% / 55% | .99 to 1 | .04 / .07 / .16 with 150, .00 with 400 | .02 / .00 |
 | They really strengthen each other, 30% / 40% / 55% | .25 to .94 | .00 | .00 |
 
+### The axes of PLS-SEM
+
+The same script counts these with `axes`: three axes of three items, 400 files for each case, each with 300 samples of its
+own. The first axis leads to the third. The second goes together with the first (.3) and leads nowhere, so its arrow should be
+clear in 5 of 100. Each cell holds 60 / 150 / 400 people. "Not smaller" is the share of the clear arrows that got the
+warning about their size and are not smaller than the truth in this file. The shares after "Of these" for the other arrow
+rest on 25 to 99 arrows each, so they are sure to about .10 to .20 only.
+
+| Items (their loadings) | The true arrow is clear | Of these: from the weights | Of these: size not dependable | Of these: not smaller | The other arrow is clear | Of these: from the weights | Of these: size not dependable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Good (.80, .75, .70), arrow .4 | .74 / .99 / 1 | .10 / .02 / .00 | .00 / .00 / .00 | .00 / .00 / .00 | .09 / .12 / .12 | .31 / .41 / .41 | .03 / .00 / .00 |
+| Good, arrow .2 | .26 / .48 / .88 | .27 / .14 / .03 | .02 / .00 / .00 | .02 / .00 / .00 | .07 / .10 / .08 | .45 / .26 / .27 | .03 / .00 / .00 |
+| Strong (.90), arrow .4 | .85 / 1 / 1 | .07 / .00 / .00 | .00 / .00 / .00 | .00 / .00 / .00 | .07 / .09 / .07 | .27 / .31 / .18 | .00 / .00 / .00 |
+| All .70, arrow .4 | .70 / .96 / 1 | .10 / .02 / .00 | .17 / .07 / .01 | .07 / .00 / .00 | .09 / .13 / .13 | .42 / .35 / .46 | .08 / .00 / .00 |
+| Weak (.60, .50, .40), arrow .4 | .36 / .67 / .98 | .18 / .09 / .01 | .82 / .91 / .99 | .31 / .03 / .00 | .08 / .11 / .13 | .43 / .39 / .36 | .57 / .61 / .64 |
+| Weak, arrow .6 | .67 / .95 / 1 | .10 / .02 / .00 | .90 / .98 / 1 | .02 / .00 / .00 | .10 / .16 / .25 | .34 / .42 / .41 | .66 / .58 / .59 |
+| One of three weak (.80, .75, .30), arrow .4 | .64 / .92 / 1 | .18 / .04 / .00 | .77 / .95 / 1 | .37 / .14 / .02 | .08 / .11 / .13 | .40 / .32 / .43 | .60 / .68 / .57 |
+| The third item of the first axis is about something else that leads there too (.4 and .4) | .66 / .81 / .96 | .21 / .13 / .11 | .72 / .86 / .89 | .55 / .51 / .39 | .09 / .11 / .10 | .23 / .24 / .26 | .03 / .00 / .00 |
+| The same, and it leads the axis (.1 and .6) | .62 / .90 / 1 | .27 / .12 / .01 | .65 / .87 / .99 | .65 / .87 / .99 | .06 / .07 / .06 | .28 / .39 / .56 | .08 / .04 / .04 |
+| The third item measures nothing, arrow .4 | .63 / .94 / 1 | .25 / .07 / .00 | .69 / .92 / 1 | .36 / .15 / .04 | .08 / .12 / .14 | .15 / .18 / .14 | .03 / .00 / .00 |
+
+Two arrows that are both there, and causes that go together (.5; in the last line .7). The second arrow is the weaker one:
+
+| Items, first and second arrow | The first is clear | Size not dependable | Not smaller | The second is clear | From the weights | Size not dependable | Not smaller |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Good, .4 and .2 | .77 / .99 / 1 | .00 / .00 / .00 | .00 / .00 / .00 | .46 / .72 / .97 | .31 / .15 / .01 | .00 / .00 / .00 | .00 / .00 / .00 |
+| Middling (.70, .60, .50), .4 and .2 | .64 / .92 / 1 | .74 / .91 / 1 | .29 / .07 / .01 | .38 / .63 / .96 | .32 / .16 / .04 | .62 / .83 / .96 | .62 / .63 / .38 |
+| Weak, .4 and .2 | .48 / .80 / 1 | .76 / .86 / .99 | .27 / .02 / .00 | .29 / .54 / .89 | .30 / .22 / .09 | .70 / .78 / .91 | .70 / .62 / .23 |
+| Middling, .5 and .15 | .71 / .96 / 1 | .77 / .94 / 1 | .10 / .01 / .00 | .42 / .66 / .96 | .31 / .16 / .02 | .62 / .82 / .98 | .62 / .82 / .81 |
+
+Axes that their items make up. The first and the second axis are made this way, and the first leads to the third (.4):
+
+| Items of each axis | The true arrow is clear | The other arrow is clear | Of these: from the weights of the third axis |
+| --- | --- | --- | --- |
+| 2 | .67 / .96 / 1 | .11 / .13 / .12 | .10 / .12 / .11 |
+| 3 | .76 / 1 / 1 | .14 / .17 / .19 | .04 / .02 / .18 |
+| 5 | .86 / 1 / 1 | .23 / .25 / .25 | .08 / .04 / .08 |
+| 7 | .89 / 1 / 1 | .26 / .31 / .38 | .02 / .02 / .11 |
+
+| Items | A loading against the axis, not from the wording | An item asked the other way round | An item that does not go along |
+| --- | --- | --- | --- |
+| Good (.80, .75, .70), arrow .4 | .09 / .06 / .02 | .00 / .00 / .00 | .00 / .00 / .00 |
+| Good, arrow .2 | .12 / .09 / .06 | .00 / .00 / .00 | .00 / .00 / .00 |
+| Strong (.90), arrow .4 | .02 / .02 / .00 | .00 / .00 / .00 | .00 / .00 / .00 |
+| All .70, arrow .4 | .13 / .08 / .03 | .00 / .00 / .00 | .00 / .00 / .00 |
+| Weak (.60, .50, .40), arrow .4 | .44 / .32 / .21 | .03 / .00 / .00 | .04 / .00 / .00 |
+| Weak, arrow .6 | .35 / .27 / .10 | .03 / .00 / .00 | .05 / .00 / .00 |
+| One of three weak (.80, .75, .30), arrow .4 | .30 / .22 / .11 | .06 / .00 / .00 | .03 / .00 / .00 |
+| The third item of the first axis is about something else that leads there too (.4 and .4) | .09 / .05 / .01 | .08 / .01 / .00 | .44 / .51 / .53 |
+| The same, and it leads the axis (.1 and .6) | .36 / .34 / .22 | .08 / .00 / .00 | .44 / .51 / .53 |
+| The third item measures nothing, arrow .4 | .20 / .21 / .14 | .37 / .36 / .39 | .15 / .12 / .14 |
+
+With a weak item or weak items, every arrow that is clear and not there got one of the two warnings about arrows. Where one
+item is about something else, a part of the arrow is its own, so most warned arrows are not smaller than the truth there.
+An item that measures nothing goes by chance with the others or against them, so it gets each of the three words about items.
+
 ## What they miss, and why the limits are where they are
+
+- **PLS-SEM: with good items most arrows that are not there get no word**, 64 of 100 (sure to about 6; the 229 such arrows of
+  the first two lines together). They are clear with plain averages too. With weak items each of them gets one of the two warnings: where it does not rest on the weights, the warning about its
+  size says that such an arrow can be significant although nothing is there.
+- **PLS-SEM: a true arrow is doubted too.** Of the clear ones with 150 people it is 2 of 100 with good items and 9 with weak
+  ones, 14 where the arrow is weak (.2) and 12 to 13 where one item is about something else. Of the weaker one of two arrows
+  that are both there it is 15 to 22. With 60 people it is up to 27, and up to 32 for that weaker one.
+- **PLS-SEM: which way the size of an arrow is off** is not said of a single arrow, because the file does not show it. With
+  weak items and one cause nearly all warned arrows are too small from 150 people on, and with 60 people 38 of 100 are not (an arrow of .4).
+  Of the weaker one of two causes, 25 to 100 of 100 warned arrows are not smaller than the truth, and with 60 people it is
+  all of them. A first form of the warning
+  called every such arrow too small.
+- **PLS-SEM: the limit of .70** leaves good items alone, although their arrows come out about a fifth too small: the line
+  under the model says that. Items that all have .70 are named in 17 / 7 / 1 of 100 clear arrows, weak ones in 82 / 91 / 99.
+- **PLS-SEM: an odd item is found in about half of the files.** In the others its answers go along with the rest by chance.
+- **PLS-SEM: an item that measures nothing** is called one that goes against the rest in 36 to 39 of 100 files, with the advice
+  to reverse it if it is worded in reverse. The calculation cannot know the words; whoever reads the item can.
 
 - **One person in a model of answers or counts pulls less than in a regression**, because one answer can only be wrong by so
   much. The zeros with 400 people in the table are files where the answer stays: in the logistic model the person 8 out

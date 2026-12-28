@@ -2,19 +2,21 @@
 # truth is known, and the app's own functions.
 #
 #   Rscript cautions.R BRIDGE_FOLDER [FILES_PER_CASE [MODELS]]
-#   MODELS: regression,mediation,logistic,ordered,unordered,counts,everybody,groups,pairs,places,ends
+#   MODELS: regression,mediation,logistic,ordered,unordered,counts,everybody,groups,pairs,places,ends,axes
 #
 # One line for each case: the share of files with a warning of uneven errors, of a bent relationship and of one person.
 # `everybody` leaves out every person of a file in turn, and counts the warnings that the app misses because it tries
 # only the three who weigh most by a quick guess. `groups` (comparisons), `pairs` (correlations), `places` (people inside
-# places) and `ends` (an interaction at the end of a scale) also count how often p is below .05. The numbers are in docs/plans/2026-12-27-when-a-model-does-not-hold.md.
+# places) and `ends` (an interaction at the end of a scale) also count how often p is below .05. `axes` (PLS-SEM) counts how
+# often each arrow is clear, how often it then gets a warning, and which items are named. The numbers are in
+# docs/plans/2026-12-27-when-a-model-does-not-hold.md.
 args <- commandArgs(TRUE)
 bridge <- args[[1L]]
 files <- if (length(args) > 1L) as.integer(args[[2L]]) else 400L
-models <- if (length(args) > 2L) strsplit(args[[3L]], ",")[[1L]] else c("regression", "mediation", "logistic", "ordered", "unordered", "counts", "everybody", "groups", "pairs", "places", "ends")
+models <- if (length(args) > 2L) strsplit(args[[3L]], ",")[[1L]] else c("regression", "mediation", "logistic", "ordered", "unordered", "counts", "everybody", "groups", "pairs", "places", "ends", "axes")
 
 # Everything that a file of the app defines by itself, without what it runs.
-for (f in c("analyze_data", "models", "estimates", "logistic", "answers", "counts", "tests", "mixed")) for (e in parse(file.path(bridge, paste0(f, ".R")), keep.source = FALSE)) {
+for (f in c("analyze_data", "models", "estimates", "logistic", "answers", "counts", "tests", "mixed", "pls")) for (e in parse(file.path(bridge, paste0(f, ".R")), keep.source = FALSE)) {
   if (!is.call(e) || !identical(e[[1L]], as.name("<-")) || !is.name(e[[2L]])) next
   if (grepl("^[A-Z_]+$", as.character(e[[2L]])) || (is.call(e[[3L]]) && identical(e[[3L]][[1L]], as.name("function")))) try(eval(e), silent = TRUE)
 }
@@ -95,7 +97,7 @@ cases_of <- function(model) {
     if (lines) c(lapply(names(ERRORS)[-1L], function(e) case(errors = e)), lapply(c("bell", "very skewed", "small groups"), function(s) case(shape = s, hc3 = TRUE)), list(case(errors = "skewed errors", hc3 = TRUE), case("uneven"))),
     lapply(c("bent", "8", "14"), case))
 }
-OTHERS <- c("everybody", "groups", "pairs", "places", "ends")
+OTHERS <- c("everybody", "groups", "pairs", "places", "ends", "axes")
 for (model in setdiff(models, OTHERS)) for (now in cases_of(model)) for (n in c(40L, 150L, 400L)) {
   found <- do.call(rbind, each(seq_len(files), function(i) {
     set.seed(i)
@@ -195,4 +197,63 @@ if ("ends" %in% models) for (both in c(0, -0.35, 0.35)) for (n in c(150L, 400L))
   }
   kind <- if (both == 0) "they add up" else if (both < 0) "they weaken each other" else "they strengthen each other"
   count(sprintf("%d people, %.0f%% at the highest answer, %s", n, 100 * top, kind), "moderation", make, list(outcome = "V1", focal = "V2", moderator = "V3"), "interaction V2|V3", c("end_of_scale", "curve_or_interaction"))
+}
+
+# Three axes of PLS-SEM. The first one leads to the third (`arrow`), and goes together with the second (`with`). The second one
+# leads nowhere unless `second` says so. Each file has 300 samples of its own.
+# "Not smaller": the page says that the size of an arrow is not dependable, and it is not smaller than the truth here. The
+# arrow of a single cause should be, and the one of a weaker cause among several is often not.
+if ("axes" %in% models) {
+  mode <- "pls"
+  GOOD <- c(0.8, 0.75, 0.7)
+  WEAK <- c(0.6, 0.5, 0.4)
+  sets <- list(
+    "good items" = list(), "good items, a weak arrow" = list(arrow = 0.2), "strong items (.9)" = list(load = rep(0.9, 3L)), "items of .70" = list(load = rep(0.7, 3L)),
+    "weak items" = list(load = WEAK), "weak items, a strong arrow" = list(load = WEAK, arrow = 0.6), "one of the items is weak" = list(load = c(0.8, 0.75, 0.3)),
+    "good items, both arrows" = list(second = 0.2, with = 0.5), "middling items, both arrows" = list(load = c(0.7, 0.6, 0.5), second = 0.2, with = 0.5),
+    "weak items, both arrows" = list(load = WEAK, second = 0.2, with = 0.5), "middling items, both arrows, axes alike" = list(load = c(0.7, 0.6, 0.5), arrow = 0.5, second = 0.15, with = 0.7),
+    "an item about something else" = list(odd = 0.4), "an item about something else that leads" = list(arrow = 0.1, odd = 0.6), "an item that measures nothing" = list(dead = TRUE),
+    "two axes made up of 2 items" = list(load = GOOD[1:2], formative = c("L1", "L2")), "two axes made up of 3 items" = list(formative = c("L1", "L2")),
+    "two axes made up of 5 items" = list(load = GOOD[c(1:3, 1:2)], formative = c("L1", "L2")), "two axes made up of 7 items" = list(load = GOOD[c(1:3, 1:3, 1L)], formative = c("L1", "L2")))
+  for (kind in names(sets)) for (n in c(60L, 150L, 400L)) {
+    of <- modifyList(list(load = GOOD, arrow = 0.4, second = 0, with = 0.3, odd = NULL, dead = FALSE, formative = NULL), sets[[kind]])
+    p <- length(of$load)
+    items <- split(paste0("V", seq_len(3L * p)), rep(1:3, each = p))
+    opts <- c(list(constructs = paste0("L", 1:3), paths = c("L1:L3", "L2:L3"), formative = of$formative), setNames(items, paste0("items_L", 1:3)))
+    m <- read_pls_model()
+    arrows <- which(m$P == 1, arr.ind = TRUE)
+    true <- c(of$arrow, of$second)
+    found <- do.call(rbind, each(seq_len(files), function(i) {
+      set.seed(i)
+      a <- rnorm(n)
+      b <- of$with * a + sqrt(1 - of$with^2) * rnorm(n)
+      # What the third item of the first axis asks about, if that is something else, leads to the third axis as well.
+      odd <- rnorm(n)
+      to <- if (is.null(of$odd)) 0 else of$odd
+      y <- of$arrow * a + of$second * b + to * odd
+      y <- y + sqrt(1 - of$arrow^2 - of$second^2 - 2 * of$arrow * of$second * of$with - to^2) * rnorm(n)
+      axes <- cbind(a, b, y)[, rep(1:3, each = p)]
+      load <- rep(of$load, 3L)
+      if (!is.null(of$odd)) axes[, 3L] <- odd
+      if (of$dead) load[[3L]] <- 0
+      X <- scale(axes * rep(load, each = n) + matrix(rnorm(3L * p * n), n) * rep(sqrt(1 - load^2), each = n))
+      colnames(X) <- unlist(items)
+      s <- pls_solve(cor(X), m)
+      if (is.null(s)) return(NULL)
+      s$sides <- pls_sides(cor(X), m, s)
+      b <- do.call(cbind, lapply(1:300, function(k) pls_solve(cor(X[sample.int(n, n, TRUE), ]), m, sides = s$sides)$B[arrows]))
+      clear <- 2 * pnorm(-abs(s$B[arrows]) / apply(b, 1L, sd)) < 0.05
+      doubts <- doubt_arrows(plain_averages(X, X, s, m), m, NULL, arrows, clear)
+      said <- lapply(setdiff(m$lv, m$formative), function(l) doubt_items(cor(X), m$items[[l]], s$L[m$items[[l]], l]))
+      # Is it the third item that is named, or one of the two that belong together?
+      first <- unlist(lapply(said[seq_len("L1" %in% names(m$items) && !"L1" %in% m$formative)], `[[`, "item_against"))
+      c(clear, unlist(doubts), doubts$arrow_size_unsure & sign(s$B[arrows]) * true <= abs(s$B[arrows]),
+        vapply(c("negative_loading", "loading_unclear", "item_against"), function(code) any(lengths(lapply(said, `[[`, code)) > 0L), NA), "V3" %in% first, any(c("V1", "V2") %in% first))
+    }))
+    if (is.character(found)) stop(found[[1L]])
+    # Of the arrows that are clear: how many get which warning?
+    share <- function(k) { x <- found[found[, k] == 1, k + c(2L, 4L, 6L), drop = FALSE]; sprintf("clear %.4f, of these %d from the weights %.4f, size unsure %.4f, not smaller %.4f", mean(found[, k]), nrow(x), mean(x[, 1L]), mean(x[, 2L]), mean(x[, 3L])) }
+    cat(sprintf("axes %3d people, %s | first arrow (%.2f): %s | second arrow (%.2f): %s | an item: asked the other way %.4f, unclear %.4f, against %.4f (the third one %.4f, one of the first two %.4f); the first arrow is clear in %.4f where the third one is named, else in %.4f\n",
+      n, kind, true[[1L]], share(1L), true[[2L]], share(2L), mean(found[, 9L]), mean(found[, 10L]), mean(found[, 11L]), mean(found[, 12L]), mean(found[, 13L]), mean(found[found[, 12L] == 1, 1L]), mean(found[found[, 12L] == 0, 1L])))
+  }
 }

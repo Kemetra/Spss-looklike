@@ -130,6 +130,9 @@ describe("ordered answers in a model of axes", () => {
     expect(wrong.en).toMatch(/So something in the model does not match them\. In a very large sample/);
     for (const text of [lifted.en, open.en, wrong.en]) expect(text).toContain("without a verdict");
     for (const text of [lifted.en, open.en]) expect(text).not.toMatch(/does not fit|until the model fits/);
+    // Only a model that fits needs to hear that a wrong one often fits as well.
+    for (const text of [open.en, wrong.en]) expect(text).not.toContain("A good fit does not show");
+    expect(lifted.en).toContain("A good fit does not show that the model is right. SRMR often stays good");
   });
 
   it("shows the unbiased SRMR over the result, and leaves room for what the model explains", () => {

@@ -128,8 +128,7 @@ pls_inner_measures <- function(up, samples) {
   for (l in up$measured) {
     b <- m$items[[l]]
     do.call(put, c(list("pls_quality", l, items = length(b)), as.list(pls_reliability(R, s, m, l))))
-    loading <- s$L[b, l]
-    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note("negative_loading", v)
+    note_items(R, b, s$L[b, l])
   }
   loadings <- samples[, at("loadings"), drop = FALSE]
   weights <- samples[, at("weights"), drop = FALSE]
