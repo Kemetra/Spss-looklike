@@ -13,6 +13,10 @@
 SHARE_FROM <- 3
 # How long a part takes: long enough that its files hardly count, short enough that nobody waits for the last.
 SHARE_PART <- 0.4
+# And how many parts there are at most. The first steps say how long one takes, and when the computer was busy with
+# something else just then, that is far too long. Each step would become a part of its own, and on Windows the
+# files of thousands of parts then took as long as the work, or minutes longer when several R ran at once.
+SHARE_PARTS <- 200L
 # What one copy of R needs before it knows any data, and how often it holds what it is given. In MB.
 SHARE_COPY <- 120
 SHARE_TIMES <- 4
@@ -61,7 +65,7 @@ share_tell <- function(done, all) {
 }
 
 share_rest <- function(done, n, each, skip, pace, room, before, after) {
-  size <- max(1L, as.integer(SHARE_PART / pace))
+  size <- max(1L, as.integer(SHARE_PART / pace), as.integer(ceiling((n - done) / SHARE_PARTS)))
   first <- seq.int(done + 1L, n, by = size)
   steps <- lapply(first, function(i) i:min(n, i + size - 1L))
   starts <- lapply(steps, function(part) {
@@ -84,12 +88,17 @@ share_rest <- function(done, n, each, skip, pace, room, before, after) {
     if (helped) there <- there | file.exists(share_file(job, seq_along(steps)))
     share_tell(before + done + sum(size_of[there]), before + n + after)
   }
+  # How long the longest part took here. The first steps only say it when none was done here.
+  long <- NULL
   for (k in seq_along(steps)) if (!helped || share_take(job, k)) {
+    begun <- proc.time()[["elapsed"]]
     parts[[k]] <- share_part(job, k)
+    long <- max(long, proc.time()[["elapsed"]] - begun)
     told()
   }
   # The rest is with the helpers. One that ended early, for want of memory, never gives its part, so what does
   # not come in good time is done here.
+  if (is.null(long)) long <- pace * size
   heard <- proc.time()[["elapsed"]]
   while (length(open <- which(vapply(parts, is.null, NA))) > 0L) {
     here <- open[file.exists(share_file(job, open))]
@@ -97,7 +106,7 @@ share_rest <- function(done, n, each, skip, pace, room, before, after) {
     told()
     now <- proc.time()[["elapsed"]]
     if (length(here) > 0L) heard <- now
-    else if (now - heard < 3 * SHARE_PART + pace * size) Sys.sleep(0.02)
+    else if (now - heard < 3 * SHARE_PART + long) Sys.sleep(0.02)
     else parts[[open[[1L]]]] <- share_part(job, open[[1L]])
   }
   do.call(c, parts)

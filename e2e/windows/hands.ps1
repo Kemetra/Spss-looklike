@@ -108,16 +108,23 @@ switch ($Do) {
     for ($i = 0; $i -lt 50 -and $box -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $box = [Hands]::FileName($d) }
     if ($box -eq [IntPtr]::Zero) { Shot "$Name-no-box"; throw "The file window has no place for a name: $([Hands]::Words($d))" }
     Start-Sleep -Milliseconds 500
-    # Pasted from the keyboard: text that is only put in the box is shown, but the save window ignores it.
-    [Hands]::Press($box)
-    Set-Clipboard $Path
-    [System.Windows.Forms.SendKeys]::SendWait('^a')
-    [System.Windows.Forms.SendKeys]::SendWait('^v')
-    Start-Sleep -Milliseconds 700
-    Shot $Name
-    # Keys go to whatever window is in front. If they went astray, say so here, and not as a wait that ends later.
-    for ($i = 0; $i -lt 30 -and -not [string]::Equals([Hands]::Inside($box), $Path, 'Ordinal'); $i++) { Start-Sleep -Milliseconds 100 }
-    $inside = [Hands]::Inside($box)
+    # Once the window still held the name that it proposes, seconds after the path was pasted (28 December 2026). A
+    # person would paste again, so do that, and say it. The path has to be in the box before Enter all the same.
+    for ($try = 1; $try -le 3; $try++) {
+      # Pasted from the keyboard: text that is only put in the box is shown, but the save window ignores it.
+      [Hands]::Press($box)
+      Set-Clipboard $Path
+      [System.Windows.Forms.SendKeys]::SendWait('^a')
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 700
+      Shot $Name
+      # Keys go to whatever window is in front. If they went astray, say so here, and not as a wait that ends later.
+      for ($i = 0; $i -lt 30 -and -not [string]::Equals([Hands]::Inside($box), $Path, 'Ordinal'); $i++) { Start-Sleep -Milliseconds 100 }
+      $inside = [Hands]::Inside($box)
+      if ([string]::Equals($inside, $Path, 'Ordinal')) { break }
+      Shot "$Name-not-taken-$try"
+      Write-Output "the file window ($Name) did not take the path at try ${try}: its box holds '$inside', in front is $([Hands]::InFront())"
+    }
     if (-not [string]::Equals($inside, $Path, 'Ordinal')) { throw "The file window did not take the path. Its box holds '$inside'. In front is $([Hands]::InFront())" }
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
     $since = Get-Date
