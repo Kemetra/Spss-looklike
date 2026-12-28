@@ -14,7 +14,7 @@ it("does not say that a file is in order while it could not be looked through, n
   const check = vi.spyOn(api, "checkDataset").mockResolvedValue(nothing);
   const page = (token: string) => (
     <I18nProvider>
-      <DataCheckPanel session={{ data: file(token), preparation: NO_PREPARATION, busy: null, prepare: async () => null } as unknown as Parameters<typeof DataCheckPanel>[0]["session"]} onCount={() => {}} />
+      <DataCheckPanel session={{ data: file(token), preparation: NO_PREPARATION, busy: null, prepareWith: async () => null } as unknown as Parameters<typeof DataCheckPanel>[0]["session"]} onCount={() => {}} />
     </I18nProvider>
   );
   const { rerender } = render(page("one"));

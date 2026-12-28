@@ -90,7 +90,7 @@ describe("a proposed step", () => {
 async function app() {
   const made = renderHook(() => {
     const outputs = useOutputs();
-    const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+    const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, onShelf: outputs.changeShelf });
     return { outputs, session, plan: usePlan(session, outputs) };
   });
   await act(async () => {});
@@ -150,7 +150,8 @@ describe("a plan", () => {
       return resultOf(r);
     });
     await act(() => a.current.plan.approve(FORM));
-    expect(a.current.plan.plan?.steps.map((s) => s.state)).toEqual(["failed", "done", "waiting"]);
+    // What is left waits for another approval, and the step that failed says why.
+    expect(a.current.plan.plan).toMatchObject({ state: "left", left: { stopped: true }, steps: [{ state: "failed", error: "data_error|x|" }, { state: "done" }, { state: "waiting" }] });
     expect(a.current.outputs.items.map((i) => i.kind)).toEqual(["text", "analysis"]);
   });
 

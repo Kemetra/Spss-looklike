@@ -124,6 +124,7 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
     case "axis": return isArabic ? `محور ${where}` : `the axis ${where}`;
     case "pairs": return isArabic ? "جمع كل شخصين في صف واحد" : "two people in one row";
     case "design": return isArabic ? "كيف جُمعت الإجابات" : "how the answers were collected";
+    case "meaning": return isArabic ? `ما كتبته عن معنى ${where}` : `what you wrote about the meaning of ${where}`;
   }
 }
 

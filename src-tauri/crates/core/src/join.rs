@@ -22,7 +22,7 @@ pub struct Join {
 }
 
 /// What joining did. Nothing is left out silently.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Joined {
     pub unit: String,
@@ -36,6 +36,8 @@ pub struct Joined {
     pub other_rows: usize,
     /// The names of the columns of the file itself, which the joined data no longer shows as they were.
     pub file_columns: Vec<String>,
+    /// All columns as they were with one person in each row, so that what they mean is not lost.
+    pub before: Vec<ColumnSummary>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -289,6 +291,7 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
             .filter(|c| c.origin.is_none())
             .map(|c| c.own_name().to_string())
             .collect(),
+        before: people.summary.columns.clone(),
     });
     data.summary.rows = pairs.len();
     // Its columns are other ones now.

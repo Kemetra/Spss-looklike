@@ -34,6 +34,7 @@ import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { PlanView } from "./views/PlanView";
+import { workFor } from "./views/planRest";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
 import { VivaView } from "./views/VivaView";
@@ -360,6 +361,13 @@ const WorkspaceApp: React.FC = () => {
     dataAnalysis.setPicking(true);
     setStartChooser(true);
   };
+  /** Leads to the plan that did not come to its end, with its data open. */
+  const showUnfinished = async ({ record, rest }: NonNullable<typeof plan.unfinished>) => {
+    openMenu("analyse");
+    if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();
+    if (plan.plan?.id !== record.id) await dataAnalysis.openWork(workFor(rest, dataAnalysis.offer), rest.entry);
+    dataAnalysis.setPicking(true);
+  };
   const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
   const openPapers = (first: typeof firstPaper) => {
     setFirstPaper(first);
@@ -581,6 +589,17 @@ const WorkspaceApp: React.FC = () => {
             </button>
           </div>
         )}
+        {plan.unfinished && !(activeSection === "data" && analysing && dataAnalysis.picking && plan.plan?.id === plan.unfinished.record.id) && (
+          <div className="callout callout-info row-wrap" role="status">
+            <span>{assistantText[locale].plan.left.notice(plan.unfinished.results.filter((r) => r !== null).length, plan.unfinished.results.length)}</span>
+            <button type="button" className="btn btn-sm" disabled={dataAnalysis.busy !== null} onClick={() => void showUnfinished(plan.unfinished!)}>
+              {assistantText[locale].plan.left.look}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => plan.leave(plan.unfinished!.record.id)}>
+              {assistantText[locale].plan.left.leave}
+            </button>
+          </div>
+        )}
         {held && (
           <div className="drop-window" role="status">
             <strong>{thesesText[locale].drop}</strong>
@@ -648,7 +667,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
         {activeSection === "viva" && <VivaView outputs={told} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
+        {activeSection === "papers" && <PapersView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} choices={dataAnalysis.choices} busy={dataAnalysis.busy !== null} onMeanings={(meanings) => dataAnalysis.prepareWith(() => ({ meanings }))} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
         {activeSection === "comments" && <CommentsView outputs={told} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={told} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}

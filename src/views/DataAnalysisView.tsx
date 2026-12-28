@@ -241,7 +241,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, turnRound, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
-    preparation, prepare, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepareWith, lostSteps, tab, setTab, picking, setPicking,
   } = session;
   const { kind, method, completeRows, robust } = choices;
   const paired = form ? form.paired : choices.paired;
@@ -575,7 +575,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <summary>
         {studyDesignText[locale].title} {fit === "unsaid" && <span className="sheet-meta">{studyDesignText[locale].unsaid}</span>}
       </summary>
-      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} onSave={(design) => prepare({ ...preparation, design, words: q.words })} onJoin={goJoin} />
+      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} onSave={(design) => prepareWith(() => ({ design, words: q.words }))} onJoin={goJoin} />
     </details>
   );
   /** Whether the groups are the same people. It decides the test, so it stands with the question until it is answered. */
@@ -941,7 +941,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
       {session.otherNamed && <OtherNamesPanel key={session.otherNamed.gone.join("|")} names={session.otherNamed} busy={busy !== null} onNames={(names) => void session.nameColumns(names)} onNone={() => void session.nameColumns(null)} />}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
-      {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepare({ ...preparation, excluded }).then(setError)} />}
+      {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepareWith(() => ({ excluded })).then(setError)} />}
       {doubtful.length > 0 && (
         <div className="callout callout-warn row-wrap">
           <span>{before.doubt(shortList(doubtful.map((s) => quoted(s.column.name, locale)), locale))}</span>

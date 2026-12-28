@@ -139,7 +139,7 @@ export const MapStart: React.FC<{
       )}
 
       {data?.weightedBy && <p className="callout callout-warn">{dataAnalysisText[locale].work.weighted(data.weightedBy)}</p>}
-      {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepare({ ...session.preparation, excluded }).then(setNotPrepared)} />}
+      {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepareWith(() => ({ excluded })).then(setNotPrepared)} />}
 
       <FileFindings session={session} busy={busy} onCheck={onCheck} />
       {waiting.length > 0 && (
