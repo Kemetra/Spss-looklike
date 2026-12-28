@@ -112,8 +112,15 @@ const WorkspaceApp: React.FC = () => {
     onShelf: outputs.changeShelf,
     knows,
     thesis: outputs.path,
-    onMoved: outputs.moveData,
-    onNewer: outputs.moveWork,
+    onMoved: (from, to) => {
+      outputs.movePlace(from, to);
+      void theses.foundAt(to);
+    },
+    onNewer: (move, to) => {
+      outputs.moveWork(move);
+      // The page may still ask for the file that the new one takes the place of.
+      if (theses.notice?.missing || theses.notice?.dataMissing) void theses.foundAt(to);
+    },
     onLeft: outputs.forgetGlance,
   });
   const plan = usePlan(dataAnalysis, outputs);
@@ -381,7 +388,7 @@ const WorkspaceApp: React.FC = () => {
     () => [...(combined ? combined.times.map(({ path, sheet, encoding, reading }, i) => ({ source: { type: "file" as const, path }, sheet, encoding, reading, ...combined.read[i] })) : []), ...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
     [outputs.items, openData, openSource, offer, combined],
   );
-  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
+  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source, outputs.path) && !knows(source.path));
   /** Leads to the panel that calculates results again, which stands on the page of the output. */
   const again = (steps: Step[], atOnce = false) => {
     showOutputs();
@@ -459,6 +466,7 @@ const WorkspaceApp: React.FC = () => {
   const openFile = (path: string) => {
     const kind = droppedAs(path);
     if (kind === "thesis") theses.open(path);
+    else if (kind === "study") void theses.arrive(path);
     else if (kind === "spss") {
       showOutputs();
       outputs.addSpss(path);
@@ -468,7 +476,7 @@ const WorkspaceApp: React.FC = () => {
     }
   };
   const takeFiles = (paths: string[]) => {
-    if (theses.asking) return;
+    if (theses.inDialog) return;
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
     const path = firstToOpen(paths);
     const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -502,7 +510,9 @@ const WorkspaceApp: React.FC = () => {
     if (canAsk && !path) return;
     // Something else was opened while the window stood there.
     if (waiting.current.offer !== offer) return;
-    theses.setNotice(null);
+    // Other files can be missing as well. They are looked for beside the one that was shown, and the notice says what is left.
+    // Without a window the page asks from here on, so the notice no longer does.
+    theses.setNotice((now) => (now?.missing ? { ...now, dataMissing: path !== null } : null));
     // The page says whether it is the right file.
     openMenu("analyse");
     if (path) await waiting.current.restore(path);
@@ -597,6 +607,7 @@ const WorkspaceApp: React.FC = () => {
           missingFile={dataAnalysis.data ? null : (dataAnalysis.offer?.fileName ?? null)}
           busy={dataAnalysis.busy !== null}
           onFindData={() => void findData()}
+          onCheck={(ids) => again(outputs.items.filter(isStep).filter((i) => ids.includes(i.id)))}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (

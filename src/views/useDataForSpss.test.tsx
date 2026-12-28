@@ -22,7 +22,7 @@ async function saved(locale: "ar" | "en" = "en") {
   const { result } = renderHook(() => useDataForSpss(session, theses), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale={locale}>{children}</I18nProvider> });
   await act(() => result.current());
   const notice = notices.at(-1)!;
-  return { notice, lines: notice.lines.map((line) => line(thesesText[locale])) };
+  return { notice, lines: notice.lines.map((line) => line(thesesText[locale], locale)) };
 }
 
 it("only says where the file is when SPSS took everything", async () => {

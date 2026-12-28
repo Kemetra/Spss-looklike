@@ -26,8 +26,10 @@ export interface DataShelf {
 }
 export const NO_SHELF: DataShelf = { open: null, all: [] };
 
-/** A place on another computer of a network. Windows signs in to a computer that a path names, and a thesis from someone else could name any. */
-export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2}/.test(source.path);
+/** The computer of the network that a place names. `\\\\?\\` and `\\\\.\\` only begin other ways to write a place. */
+const serverOf = (path: string) => /^[\\/]{2}([^\\/?.][^\\/]*)/.exec(path)?.[1].toLowerCase() ?? null;
+/** A place on another computer of a network. Windows signs in to a computer that a path names, and a thesis from someone else could name any. The one that `thesis` was opened from is no stranger. */
+export const isFar = (source: DataSource, thesis: string | null = null) => source.type === "file" && /^[\\/]{2}/.test(source.path) && (serverOf(source.path) === null || serverOf(source.path) !== serverOf(thesis ?? ""));
 
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;

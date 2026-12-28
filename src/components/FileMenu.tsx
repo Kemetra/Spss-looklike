@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
-import { Check, FilePlus2, FileSpreadsheet, FolderOpen, FolderSearch, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
+import { Check, FilePlus2, FileSpreadsheet, FolderOpen, FolderSearch, NotebookText, Save, SaveAll, SlidersHorizontal, Usb } from "lucide-react";
 import { useI18n } from "../i18n";
+import { moveText } from "../i18n/moveStudy";
 import { thesesText } from "../i18n/theses";
 import { samePlace, thesisName, useRecentTheses } from "../recentTheses";
 import type { OutputItem } from "../views/outputs";
@@ -68,6 +69,7 @@ export const FileMenu: React.FC<{
     save,
     saveAs,
     ...(path ? [{ id: "show", label: t.showFile, icon: FolderSearch, run: theses.showFile } as Act] : []),
+    { id: "move", label: moveText[locale].act, hint: moveText[locale].hint, icon: Usb, off: !path && !hasWork ? t.nothingYet : wait, run: theses.startMoving },
     "line",
     { head: t.exportAll, acts: shortKinds(exports.all()) },
     { id: "spss", label: t.dataForSpss, icon: FileSpreadsheet, off: onSaveData ? wait : t.noData, run: () => onSaveData?.() },

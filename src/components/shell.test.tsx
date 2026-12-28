@@ -106,6 +106,19 @@ describe("the box that finds everything", () => {
     expect(page.open).toHaveBeenCalledOnce();
   });
 
+  it("leaves the keyboard to a dialog that holds the page, and not to a box that leaves it free", () => {
+    const { box } = setup();
+    const pressed = (role: string, modal: boolean) => {
+      box.blur();
+      const shown = document.body.appendChild(Object.assign(document.createElement("div"), { role }));
+      if (modal) shown.setAttribute("aria-modal", "true");
+      fireEvent.keyDown(window, { code: "KeyK", ctrlKey: true });
+      shown.remove();
+      return document.activeElement === box;
+    };
+    expect([pressed("dialog", true), pressed("dialog", false)]).toEqual([false, true]);
+  });
+
   it("says when there is nothing", () => {
     const { box } = setup();
     fireEvent.focus(box);
