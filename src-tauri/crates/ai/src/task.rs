@@ -486,6 +486,12 @@ suggestion, write one short request to the program, in the words of the student 
 they are listed, only when the results do not answer the question and one of the listed analyses \
 of the listed columns would. Otherwise use an empty string.";
 
+/// A request to try tests until one is significant gets the analysis that fits, and the reason in its note.
+const ONE_ANSWER: &str = "Choose each analysis by what is asked and by the kind of the columns, and never by \
+what might come out. If the text asks to try analyses, columns or groups until something is significant, \
+propose only the one analysis that fits the question best, and say in note in one short sentence that \
+whoever tries on until a result is significant finds one by chance.";
+
 const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
 
 fn language_rule(language: Language) -> &'static str {
@@ -513,9 +519,11 @@ impl Task {
                     return Err(AiError::NothingToSend);
                 }
                 let rules = if hypotheses.is_empty() {
-                    format!("{PLAN_RULES} {STEP_RULES} Put 0 in hypothesis.")
+                    format!("{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} Put 0 in hypothesis.")
                 } else {
-                    format!("{PLAN_RULES} {STEP_RULES} {HYPOTHESIS_RULES} {NO_RESULTS}")
+                    format!(
+                        "{PLAN_RULES} {STEP_RULES} {ONE_ANSWER} {HYPOTHESIS_RULES} {NO_RESULTS}"
+                    )
                 };
                 let content = pretty(&PlanContent {
                     request,
@@ -568,7 +576,9 @@ impl Task {
                     study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
                 })?;
                 (
-                    format!("{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {ONE_ANSWER} {NO_RESULTS}"
+                    ),
                     *language,
                     content,
                 )
@@ -600,7 +610,9 @@ impl Task {
                     study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
                 })?;
                 (
-                    format!("{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!(
+                        "{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {ONE_ANSWER} {NO_RESULTS}"
+                    ),
                     *language,
                     content,
                 )
@@ -1265,21 +1277,49 @@ fn read_plan(
     analyses: &[AnalysisInfo],
 ) -> Result<Reply, AiError> {
     let raw: RawPlan = read_json(text)?;
-    let asked = raw.steps.len();
     // A step that does not fit the form is dropped, not repaired.
-    let mut steps: Vec<Step> = Vec::new();
-    for step in raw.steps {
-        if let Some(step) = read_step(step, hypotheses, columns, analyses) {
-            if steps.len() < MAX_STEPS {
-                steps.push(step);
-            }
-        }
-    }
+    let (steps, dropped) = different(
+        (raw.steps.into_iter()).map(|step| read_step(step, hypotheses, columns, analyses)),
+        MAX_STEPS,
+    );
     Ok(Reply::Plan {
-        dropped: asked - steps.len(),
+        dropped,
         steps,
         note: raw.note.trim().to_string(),
     })
+}
+
+/// The steps without repetitions, and how many were dropped because they do not fit or are too many. The
+/// same analysis of the same columns comes out the same way, so a repetition is left out without a word.
+fn different(steps: impl Iterator<Item = Option<Step>>, most: usize) -> (Vec<Step>, usize) {
+    let mut kept: Vec<Step> = Vec::new();
+    let mut dropped = 0;
+    for step in steps {
+        match step {
+            Some(step) if kept.iter().any(|k| is_same(k, &step)) => {}
+            Some(step) => kept.push(step),
+            None => dropped += 1,
+        }
+    }
+    dropped += kept.len().saturating_sub(most);
+    kept.truncate(most);
+    (kept, dropped)
+}
+
+fn is_same(a: &Step, b: &Step) -> bool {
+    let columns = |s: &Step| {
+        let (outcome, group) = (s.outcome.clone(), s.group.clone());
+        let (mut alike, apart): (Vec<String>, _) = match s.analysis.as_str() {
+            // Two columns of categories, and two factors: it is the same whichever comes first.
+            "association" => (outcome.into_iter().chain(group).collect(), (None, None)),
+            "factorial" => (group.into_iter().collect(), (outcome, None)),
+            _ => (Vec::new(), (outcome, group)),
+        };
+        alike.extend(s.variables.iter().cloned());
+        alike.sort();
+        (alike, apart)
+    };
+    (a.hypothesis, &a.analysis) == (b.hypothesis, &b.analysis) && columns(a) == columns(b)
 }
 
 /// Small models often write the name of a column. That is as good as its key when only one column has it.
@@ -1441,26 +1481,19 @@ fn read_map(
         kind: "numeric".to_string(),
         distinct: 0,
     }));
-    let proposed = raw.steps.len();
-    let mut steps: Vec<Step> = Vec::new();
-    for mut step in raw.steps {
-        let place = step
-            .hypothesis
-            .checked_sub(1)
-            .and_then(|i| places.get(i).copied().flatten());
-        let Some(place) = place else { continue };
-        step.hypothesis = place;
-        if let Some(step) = read_step(step, hypotheses.len(), &known, analyses) {
-            if steps.len() < MAX_HYPOTHESES {
-                steps.push(step);
-            }
-        }
-    }
+    let (steps, dropped) = different(
+        raw.steps.into_iter().map(|mut step| {
+            let at = step.hypothesis.checked_sub(1)?;
+            step.hypothesis = places.get(at).copied().flatten()?;
+            read_step(step, hypotheses.len(), &known, analyses)
+        }),
+        MAX_HYPOTHESES,
+    );
     Ok(Reply::Map {
         lost: asked - twice - hypotheses.len(),
         hypotheses,
         axes,
-        dropped: proposed - steps.len(),
+        dropped,
         steps,
         note: raw.note.trim().to_string(),
     })
@@ -1580,8 +1613,7 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         + raw.cannot.len()
         + raw.join.len()
         + raw.leave_out.len()
-        + raw.scales.len()
-        + raw.steps.len();
+        + raw.scales.len();
     let column = |said: String| {
         let key = key_of(known.columns, said);
         known.columns.iter().find(|c| c.key == key)
@@ -1669,10 +1701,11 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         }
     }
 
-    let steps: Vec<Step> = (raw.steps.into_iter())
-        .filter_map(|step| read_step(step, known.hypotheses, known.columns, known.analyses))
-        .take(MAX_STEPS)
-        .collect();
+    let (steps, unfit) = different(
+        (raw.steps.into_iter())
+            .map(|step| read_step(step, known.hypotheses, known.columns, known.analyses)),
+        MAX_STEPS,
+    );
     let cannot: Vec<String> = (raw.cannot.iter())
         // "And" is part of the next word in Arabic, and a quote may leave it out.
         .filter_map(|words| {
@@ -1680,10 +1713,9 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
         })
         .map(str::to_string)
         .collect();
-    let kept =
-        bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len() + steps.len();
+    let kept = bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len();
     Changes {
-        dropped: asked - kept,
+        dropped: asked - kept + unfit,
         leave_out,
         bring_back,
         join,

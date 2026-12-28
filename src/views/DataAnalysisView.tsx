@@ -100,7 +100,8 @@ import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
 import { tickQuestions } from "./tickQuestions";
-import { useReport, useThesisFiles } from "./thesisFiles";
+import type { AnalysisItem } from "./outputs";
+import { useItemsShown, useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
@@ -288,6 +289,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const tableLook = useLook();
   const plans = usePlansNow();
   const report = useReport(result);
+  /** The result with the names of the screen, as the list keeps one. */
+  const asItem = useItemsShown(useMemo((): AnalysisItem[] => (result ? [{ id: "", kind: "analysis", title: null, addedAt: "", result, aiDraft: null, made: null }] : []), [result])) as AnalysisItem[];
   const files = useThesisFiles();
 
   const chooseFile = async () => {
@@ -916,6 +919,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       key={`${result.ranAt}:${locale}`}
                       settings={ai}
                       result={resultForAi(report, result.fileName)}
+                      source={asItem}
                       included={aiDraft}
                       onInclude={(text, by) => {
                         setAiDraft(text, by);

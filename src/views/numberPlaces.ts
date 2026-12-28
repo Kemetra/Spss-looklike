@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { getLook, type Look } from "../look";
 import { formatNumber } from "./analysisReport";
 import { find, findingsOf } from "./findings";
 import { manovaGroups, manovaTerms } from "./manovaReport";
@@ -36,10 +37,10 @@ export interface Place {
   kind: "check" | "pair" | "direct" | "indirect" | "total" | null;
 }
 /** The columns of a path stand in its order. */
-const isPath = (at: string) => /^(?:finding\|(?:path|indirect):|pls_paths|pls_indirect|sem_paths|sem_indirect|sem_total)/.test(at);
+const isPath = (at: string) => /^(?:finding\|(?:path|indirect):|pls_paths|pls_indirect|sem_paths|sem_indirect|sem_total|joint_paths)/.test(at);
 const endOf = (at: string, { names, implied }: About) => implied[0] ?? (isPath(at) ? (names[0][names[0].length - 1] ?? null) : null);
 /** By the name of the table and of the line. */
-const kindOf = (at: string): Place["kind"] => (/levene/.test(at) ? "check" : /^(?:games_howell|tukey|scheffe|dunn|repeated_pairs|signed_rank_pairs|adjusted_pairs)\|/.test(at) ? "pair" : /total_effect|sem_total(?!_ind)/.test(at) ? "total" : /indirect/.test(at) ? "indirect" : /direct_effect/.test(at) ? "direct" : null);
+export const kindOf = (at: string): Place["kind"] => (/levene/.test(at) ? "check" : /^(?:games_howell|tukey|scheffe|dunn|repeated_pairs|signed_rank_pairs|adjusted_pairs)\|/.test(at) ? "pair" : /total_effect|sem_total(?!_ind)/.test(at) ? "total" : /indirect/.test(at) ? "indirect" : /direct_effect/.test(at) ? "direct" : null);
 
 /** The columns of the tables, by their keys. */
 const COLUMNS: Record<string, Statistic> = {
@@ -95,7 +96,8 @@ function named(r: DataAnalysisResult, t: ResultTable, names: string[]): About {
   }
   // The result stands last, and has the place of an outcome.
   if (t.id === "manova_follow") return { names: [names.slice(0, -1)], implied: names.slice(-1), around: manovaGroups(r) };
-  const others = some(r.outcome, ...(t.subject?.names ?? [])).filter((n) => !names.includes(n));
+  // A model of several steps has a table for each result: "age on workload" is not "age on commitment".
+  const others = some(...(t.subject && t.id === "coefficients" ? t.subject.names : [r.outcome, ...(t.subject?.names ?? [])])).filter((n) => !names.includes(n));
   const outcome = t.subject && t.id === "coefficients" ? t.subject.names : r.outcome ? [r.outcome] : [];
   // "Gender, Male": the line of one answer is told by the answer or by its question.
   const ways = t.id === "block_coefficients" && names.length > 1 ? [names, [names[names.length - 1]], [names[0]]] : [names];
@@ -153,9 +155,19 @@ const isOfRanks = ({ analysis, method }: DataAnalysisResult) => (analysis === "c
 export const cellsOf = (r: DataAnalysisResult): { statistic: Statistic; value: number }[] =>
   r.tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
 
+/** A saved result never changes, and a text is checked again while someone writes it. The look of the thesis decides how a number is shown. */
+const known = new WeakMap<DataAnalysisResult, { look: Look; places: Place[] }>();
 /** Every number of a result that a sentence can speak of. */
 export function placesOf(item: AnalysisItem, result: DataAnalysisResult): Place[] {
+  const look = getLook();
+  let kept = known.get(result);
+  if (kept?.look !== look) known.set(result, (kept = { look, places: allPlaces(item, result) }));
+  return kept.places.map((p) => ({ ...p, item }));
+}
+function allPlaces(item: AnalysisItem, result: DataAnalysisResult): Place[] {
   const told = findingsOf(result, "en");
-  const full = (p: Place) => told.find((f) => f.stat.includes(p.shown) && p.names[0].every((n) => f.names.includes(n)))?.stat ?? p.shown;
+  const byName = new Map<string, typeof told>();
+  for (const f of told) for (const n of new Set(f.names)) byName.set(n, [...(byName.get(n) ?? []), f]);
+  const full = (p: Place) => (p.names[0].length === 0 ? told : (byName.get(p.names[0][0]) ?? [])).find((f) => f.stat.includes(p.shown) && p.names[0].every((n) => f.names.includes(n)))?.stat ?? p.shown;
   return [...fromFindings(item, result), ...fromTables(item, result).map((p) => ({ ...p, shown: full(p) }))];
 }

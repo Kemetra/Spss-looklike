@@ -235,6 +235,14 @@
   white-space: pre-wrap;
 }
 
+.ai-owners {
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-owners p {
+  margin: 0;
+}
+
 .ai-reply mark,
 .as-turn mark,
 .as-sentence mark {

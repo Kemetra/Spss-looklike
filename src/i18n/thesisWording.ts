@@ -98,7 +98,7 @@ const ar: typeof en = {
 export const wordingText = { en, ar };
 
 const ltr = (text: string) => `\u2066${text}\u2069`;
-const quoted = (names: string[], locale: "ar" | "en") => {
+export const quotedNames = (names: string[], locale: "ar" | "en") => {
   const all = names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   return [...(all.length > 2 ? [all.slice(0, -1).join(locale === "ar" ? "، " : ", ")] : all.slice(0, -1)), ...all.slice(-1)].join(wordingText[locale].and);
 };
@@ -107,18 +107,18 @@ const quoted = (names: string[], locale: "ar" | "en") => {
 export function reasonOf(state: RemarkState, about: About, feminine: boolean, locale: "ar" | "en"): string {
   const t = wordingText[locale];
   if (about.kind === "unread") return t.doubt[about.why];
-  if (about.kind === "cause") return `${t.cause(quoted(about.names, locale))} ${t.causeTodo}`;
+  if (about.kind === "cause") return `${t.cause(quotedNames(about.names, locale))} ${t.causeTodo}`;
   if (about.kind === "number") {
     const said = ltr(about.said);
     if (state === "old") return about.now ? t.numberOld(said, ltr(about.now)) : t.numberAgain(said);
     const now = about.now && ltr(about.now);
-    const here = now && about.here ? ` ${t.numberHere(quoted(about.here, locale), now)}` : "";
+    const here = now && about.here ? ` ${t.numberHere(quotedNames(about.here, locale), now)}` : "";
     if (state === "unknown") {
       if (!about.owner) return t.noSource(said) + here;
       if (about.owner.length === 0) return t.numberUnclear(said) + here;
-      return (about.whole ? t.numberWhole : t.numberOpen)(said, quoted(about.owner, locale));
+      return (about.whole ? t.numberWhole : t.numberOpen)(said, quotedNames(about.owner, locale));
     }
-    if (about.owner && about.names) return t.numberElsewhere(said, quoted(about.owner, locale), quoted(about.names, locale)) + here;
+    if (about.owner && about.names) return t.numberElsewhere(said, quotedNames(about.owner, locale), quotedNames(about.names, locale)) + here;
     return now ? t.number(said, now) : t.noSource(said);
   }
   if (about.kind === "people") {

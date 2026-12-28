@@ -21,6 +21,8 @@ export interface Said {
   under: number;
   /** The place of its paragraph among the lines of the file. */
   line: number;
+  /** In a text of the assistant: the short line above a list, and "It predicts trust." behind the number. */
+  around?: string[];
 }
 
 /** One spelling for the letters that Arabic writers use for one another, no vowel signs, small Latin letters. */
@@ -52,11 +54,11 @@ const readsLikeHeading = (l: PlanLine) => l.bold && plainText(l.text).split(" ")
 /** Bold lines stand under the headings of Word, whatever their level is. */
 const BOLD = 99;
 
-/** "Sig. = 0.003" is one sentence. */
+/** "Sig. = 0.003" and "M = 3.82 vs. M = 3.24" are one sentence. */
 const sentencesIn = (text: string) =>
   sentencesOf(text).reduce<string[]>((all, s) => {
     const last = all[all.length - 1];
-    if (last && /(?:^|[\s(])sig\.$/i.test(last)) all[all.length - 1] = `${last} ${s}`;
+    if (last && /(?:^|[\s(])(?:sig|vs|e\.g|i\.e|cf|approx)\.$/i.test(last)) all[all.length - 1] = `${last} ${s}`;
     else all.push(s);
     return all;
   }, []);
