@@ -4,10 +4,11 @@ import type { PlanResult, SamplePlan, Scale } from "../types/planning";
 import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type Study, type Tested, NO_STUDY } from "./planning";
 import { NO_CHOICE_DRAFT, makeSets, readChoiceDraft, readChoiceForm, type ChoiceDraft, type ChoiceForm } from "./choiceQuestions";
 import { readLibrary } from "./scales";
+import { NO_SHEET, readSheetForm, type SheetForm } from "./answerSheet";
 import { isStopped, useStopper } from "./stopping";
 
 const SAVE_DELAY = 400;
-export type PlanTab = "scales" | "sample" | "rehearsal" | "choices" | "responses";
+export type PlanTab = "scales" | "sample" | "rehearsal" | "choices" | "sheet" | "responses";
 
 /** The scale library and the plans for a study. Lives in the app, so it survives a visit to another section. */
 export function usePlanning() {
@@ -24,6 +25,8 @@ export function usePlanning() {
   const { begin, stop } = useStopper();
   const [stopped, setStopped] = useState<"sample" | "rehearsal" | null>(null);
   const [choice, setChoice] = useState<ChoiceDraft | null>(null);
+  /** What the empty sheet for the answers holds. */
+  const [sheet, setSheet] = useState<SheetForm | null>(null);
   /** There are not so many different questions with these parts. */
   const [noRoom, setNoRoom] = useState(false);
   const seed = useRef(1 + Math.floor(Math.random() * 1e6));
@@ -37,6 +40,10 @@ export function usePlanning() {
     api.loadPlan("choice_questions").then(
       (raw) => setChoice((known) => known ?? readChoiceDraft(raw)),
       () => setChoice((known) => known ?? NO_CHOICE_DRAFT),
+    );
+    api.loadPlan("answer_sheet").then(
+      (raw) => setSheet((known) => known ?? readSheetForm(raw)),
+      () => setSheet((known) => known ?? NO_SHEET),
     );
   }, []);
 
@@ -90,6 +97,18 @@ export function usePlanning() {
     const timer = setTimeout(() => api.savePlan("choice_questions", choice).catch(() => {}), SAVE_DELAY);
     return () => clearTimeout(timer);
   }, [choice]);
+
+  const loadedSheet = useRef<SheetForm | null>(null);
+  useEffect(() => {
+    if (sheet === null) return;
+    if (loadedSheet.current === null) {
+      loadedSheet.current = sheet;
+      return;
+    }
+    const timer = setTimeout(() => api.savePlan("answer_sheet", sheet).catch(() => {}), SAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [sheet]);
+  const changeSheet = (patch: Partial<SheetForm>) => setSheet((now) => now && { ...now, ...patch });
   const setChoiceForm = (patch: Partial<ChoiceForm>) => {
     setNoRoom(false);
     setChoice((now) => now && { ...now, form: { ...now.form, ...patch } });
@@ -150,7 +169,7 @@ export function usePlanning() {
     }
   };
 
-  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, choice, setChoiceForm, makeChoices, noRoom, busy, stop, stopped, failed };
+  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, choice, sheet, changeSheet, setChoiceForm, makeChoices, noRoom, busy, stop, stopped, failed };
 }
 
 export type Planning = ReturnType<typeof usePlanning>;

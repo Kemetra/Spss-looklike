@@ -700,6 +700,19 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|v| json!(v))
                 .map_err(|e| e.to_string())
         }
+        "save_answer_sheet" => {
+            let sheet = serde_json::from_value(args["sheet"].clone()).map_err(|e| e.to_string())?;
+            svc.save_answer_sheet(&req_s("destPath")?, &sheet)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
+        "open_dictionary" => svc
+            .open_dictionary(&req_s("path")?)
+            .map_err(|e| e.to_string()),
+        "check_answer_sheet" => svc
+            .check_answer_sheet(&req_s("path")?, s("sheet").as_deref(), &args["dictionary"])
+            .map(|v| json!(v))
+            .map_err(|e| e.to_string()),
         "preview_responses" => {
             let addition =
                 serde_json::from_value(args["addition"].clone()).map_err(|e| e.to_string())?;

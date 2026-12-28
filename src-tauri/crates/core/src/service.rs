@@ -962,6 +962,29 @@ impl AppService {
         crate::responses::add(addition, seen)
     }
 
+    /// The empty sheet for the answers of a study, or what its columns mean.
+    pub fn save_answer_sheet(
+        &self,
+        dest: &str,
+        sheet: &crate::answer_sheet::Sheet,
+    ) -> CoreResult<()> {
+        crate::answer_sheet::save(Path::new(dest), sheet)
+    }
+
+    pub fn open_dictionary(&self, path: &str) -> CoreResult<serde_json::Value> {
+        crate::answer_sheet::open_dictionary(Path::new(path))
+    }
+
+    /// Compares a filled sheet with the study that it was made for. The file is only read.
+    pub fn check_answer_sheet(
+        &self,
+        path: &str,
+        sheet: Option<&str>,
+        dictionary: &serde_json::Value,
+    ) -> CoreResult<crate::answer_sheet::SheetCheck> {
+        crate::answer_sheet::check(Path::new(path), sheet, dictionary)
+    }
+
     pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {
         let p = match path {
             Some(s) if !s.trim().is_empty() => Some(PathBuf::from(s.trim())),

@@ -1,3 +1,4 @@
+import type { AnswerSheet, Dictionary, SheetCheck } from "../types/answerSheet";
 import type { Look } from "../look";
 import type {
   AcademicExportResult,
@@ -49,7 +50,7 @@ import type { OutputFile, OutputsDraft } from "../views/outputs";
 import type { TemplateFile } from "../views/template";
 
 /** What the app keeps for studies in its own database. */
-type SavedPlan = "scales" | "rehearsal" | "choice_questions" | "responses";
+type SavedPlan = "scales" | "answer_sheet" | "rehearsal" | "choice_questions" | "responses";
 
 declare global {
   interface Window {
@@ -235,6 +236,11 @@ export const api = {
   /** What the app keeps for the person, apart from any data file. */
   savePlan: (kind: SavedPlan, plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
   loadPlan: (kind: SavedPlan) => callBackend<unknown>("load_plan", { kind }),
+  /** Writes the empty sheet as .xlsx or .csv, or the meaning of its columns as .json. */
+  saveAnswerSheet: (destPath: string, sheet: AnswerSheet) => callBackend<void>("save_answer_sheet", { destPath, sheet }),
+  openDictionary: (path: string) => callBackend<Dictionary>("open_dictionary", { path }),
+  /** Compares a filled sheet with its study. The file is only read. */
+  checkAnswerSheet: (path: string, sheet: string | null, dictionary: Dictionary) => callBackend<SheetCheck>("check_answer_sheet", { path, sheet, dictionary }),
   // `run` is a name of its own for a calculation, or for several in a row, that stopAnalysis can end.
   planSampleSize: (plan: SamplePlan, run?: string) => callBackend<PlanResult>("plan_sample_size", { plan, run }),
   rehearseStudy: (plan: RehearsalPlan, run?: string) => callBackend<PlanResult>("rehearse_study", { plan, run }),

@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use thesis_studio_core::dataset::{load_table_file, look_at_table_file};
-use thesis_studio_core::{comments_file, output_file, plan_file, spss_file, spv_file, thesis_file};
+use thesis_studio_core::{
+    answer_sheet, comments_file, output_file, plan_file, spss_file, spv_file, thesis_file,
+};
 use thesis_studio_core::{CoreError, CoreResult};
 use zip::write::SimpleFileOptions;
 
@@ -973,4 +975,15 @@ fn an_output_file_of_nothing_but_small_things_is_refused() {
     let text = format!(r#"{{"format":"thesis-studio-output","v":1,"entries":[{small}0]}}"#);
     let code = refused("small.tsout", text.as_bytes(), 500 * MB, output_file::open);
     assert_eq!(code, "output_unreadable");
+}
+
+#[test]
+fn a_file_of_meanings_of_nothing_but_small_things_is_refused() {
+    let _alone = alone();
+    let small = r#"{"a":0},"#.repeat(6_000_000);
+    let text = format!(r#"{{"format":"thesis-studio-dictionary","v":1,"columns":[{small}0]}}"#);
+    let code = refused("small.json", text.as_bytes(), 100 * MB, |p| {
+        answer_sheet::open_dictionary(p).map(|_| ())
+    });
+    assert_eq!(code, "dictionary_unreadable");
 }

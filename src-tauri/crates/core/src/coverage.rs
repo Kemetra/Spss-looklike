@@ -3,6 +3,7 @@
 //! The numbers of people who were asked are the person's own and are compared in `coverage.ts`.
 //! The rules are in `docs/plans/2026-12-28-who-has-answered.md`.
 
+use crate::answer_sheet::loosely;
 use crate::dataset::{is_missing, without_marks};
 use crate::error::CoreResult;
 use crate::responses::{person_text, read_base, tidy, Table};
@@ -88,29 +89,6 @@ impl Table {
             && distinct * 3 <= filled
             && !self.rows.iter().any(|r| r[column].contains('@'))
     }
-}
-
-/// The same for codes that a person would take for one another: V3 and v-03, but not 1-1 and 11.
-fn loosely(code: &str) -> String {
-    let code = person_text(code);
-    let parts = code.split(|c: char| !c.is_alphanumeric());
-    let mut out = String::new();
-    for part in parts.filter(|p| !p.is_empty()) {
-        let mut chars = part.chars().peekable();
-        while let Some(c) = chars.next() {
-            let starts_number = c.is_ascii_digit()
-                && (out.is_empty() || !out.ends_with(|b: char| b.is_ascii_digit()));
-            let more = chars.peek().is_some_and(char::is_ascii_digit);
-            if c == '0' && more && starts_number {
-                continue;
-            }
-            out.push(c);
-        }
-        if out.ends_with(|b: char| b.is_ascii_digit()) {
-            out.push(' ');
-        }
-    }
-    out.trim_end().to_string()
 }
 
 /// The answers of one pair: their role (0 or 1, when it is known) and their place.

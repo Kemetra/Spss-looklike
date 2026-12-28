@@ -7,6 +7,7 @@ mod start;
 use std::sync::Arc;
 use tauri::{Manager, State};
 use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
+use thesis_studio_core::answer_sheet::{Sheet as AnswerSheet, SheetCheck};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
@@ -426,6 +427,36 @@ fn open_dataset(
     state
         .service
         .open_dataset(&path, sheet.as_deref(), encoding.as_deref(), reading)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_answer_sheet(
+    state: State<'_, AppState>,
+    dest_path: String,
+    sheet: AnswerSheet,
+) -> Result<(), String> {
+    state
+        .service
+        .save_answer_sheet(&dest_path, &sheet)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_dictionary(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
+    state.service.open_dictionary(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn check_answer_sheet(
+    state: State<'_, AppState>,
+    path: String,
+    sheet: Option<String>,
+    dictionary: serde_json::Value,
+) -> Result<SheetCheck, String> {
+    state
+        .service
+        .check_answer_sheet(&path, sheet.as_deref(), &dictionary)
         .map_err(Into::into)
 }
 
@@ -1224,6 +1255,9 @@ pub fn run() {
             open_trial_output,
             compare_with_spss,
             read_spss_output,
+            save_answer_sheet,
+            open_dictionary,
+            check_answer_sheet,
             save_plan,
             load_plan,
             plan_sample_size,
