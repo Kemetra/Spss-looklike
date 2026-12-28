@@ -55,6 +55,7 @@ gaps_miss <- function() {
   k <- 400; q <- mice::mice(d, m = k, method = "norm", maxit = 10, seed = 1, printFlag = FALSE); a <- summary(mice::pool(with(q, lm(y ~ x1 + x2))), conf.int = TRUE); w <- mice::pool(with(q, lm(y ~ x1 + x2)))$pooled
   for (i in 1:3) { r <- c("constant", "x1", "x2")[i]; add("miss", paste("missing_coefficients", r, "b", sep = "/"), a$estimate[i], within = 4 * sqrt(w$b[i] * (1 / 200 + 1 / k))); add("miss", paste("missing_coefficients", r, "se", sep = "/"), a$std.error[i], within = 2 * w$lambda[i] * sqrt(2 / 199 + 2 / (k - 1)) * a$std.error[i]) }
   for (j in v[colSums(is.na(d)) > 0]) { f <- q$imp[[j]]; z <- vapply(f, mean, 0); add("miss", paste("missing_filled", j, "mean_filled", sep = "/"), mean(z), within = 4 * sd(z) * sqrt(1 / 200 + 1 / k)) }
+  moved_answers("miss", q, d, ~ x1 + x2, c(x1 = "x1", x2 = "x2"))
 }
 
 gaps <- list(efa = gaps_efa, mixd = gaps_mixd, miss = gaps_miss, fair = gaps_fair)
