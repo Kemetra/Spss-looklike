@@ -136,6 +136,10 @@ These notes change no number and choose no other test. A small p alone never rai
 | `uneven_pair` (correlation) | The rule of the uneven errors, and it matters for p or makes the error half as large again | 0 to 1%; up to 11% where half give the highest answer | 31, 54 and 72% with 40, 100 and 300 people; by ranks, where it does less harm, at most 3% |
 | `changes_by_place` (people inside places) | Lines of their own fit better, and errors that take a place as one piece are at least 1.15 times as large | 0 to 2% | 62 to 94% where the factor differs by .4 (12 or 30 places of 15) |
 | `end_of_scale` (moderation, mediation with a moderator) | The interaction is significant, and no longer in a model of ordered answers; a quarter of the people stand at an end | none of the interactions that strengthen; 4 to 16% of those that weaken with 150 people, none with 400 | 71 to 88% of the clear interactions that only the end of the scale makes (150 or 400 people) |
+| `arrow_from_weights` (PLS-SEM) | An arrow is significant, and no longer when every item of an axis counts the same (errors by HC3) | 2 and 0% of the true arrows (.4) with good items and 150 or 400 people; 10% with 60 | 26 to 45% of the clear arrows that are not there with good items, 34 to 43% with weak ones |
+| `arrow_size_unsure` (PLS-SEM) | By the reliability of the two axes less than .70 of a significant arrow is left | 0 to 2% with good items (.80, .75, .70), 1 to 17% where all have .70, none with strong ones | 82 to 100% with weak items (.60, .50, .40) |
+| `item_against` (PLS-SEM) | The other items of the axis contradict an item, although its loading runs along the axis | none with good items, 0 to 5% with weak ones | 44 to 53% where one of three items is about something else, also where it leads the axis |
+| `loading_unclear` (PLS-SEM) | An item has a loading against its axis, although it goes along with the other items | 0 to 2% with strong items | It says why, and asks nobody to reverse the item: 2 to 12% with good items, 10 to 44% with weak ones |
 
 ### Differences that stay, and why
 

@@ -109,6 +109,19 @@ pls_rounds <- function(R, m) {
   rounds
 }
 
+# The items of an axis settle among themselves on which side each stands, 1 or -1. They begin on `own`. An item changes over
+# when the others contradict it: its correlations with them, each times both sides, add up to less than zero.
+settle_sides <- function(R, b, own) {
+  others <- R[b, b]
+  diag(others) <- 0
+  repeat {
+    support <- own * drop(others %*% own)
+    if (min(support) > -1e-8) return(own)
+    worst <- which.min(support)
+    own[[worst]] <- -own[[worst]]
+  }
+}
+
 # The side of each item, 1 or -1: whether it goes along with its axis or against it. The sign of an axis is arbitrary, and
 # every sample of the bootstrap has to settle it again. Samples turned to agree with the weights of the whole file keep an
 # arrow on one side of zero. PLS chooses these weights so that the axes go together well, and where two axes do not, they
@@ -127,14 +140,7 @@ pls_sides <- function(R, m, s) {
     own <- ifelse(loads < -1e-8, -1, 1)
     by_loads[b, l] <- own
     if (length(b) > 2L && !l %in% m$formative) {
-      others <- R[b, b]
-      diag(others) <- 0
-      repeat {
-        support <- own * drop(others %*% own)
-        if (min(support) > -1e-8) break
-        worst <- which.min(support)
-        own[[worst]] <- -own[[worst]]
-      }
+      own <- settle_sides(R, b, own)
       if (abs(sum(own * loads)) < sum(abs(loads)) / 4) own <- by_loads[b, l]
     }
     settled[b, l] <- own
@@ -399,7 +405,7 @@ pls <- function(data) {
     if (p < 2L) next
     loading <- s$L[b, l]
     do.call(put, c(list("pls_quality", l, items = p), as.list(pls_reliability(R, s, m, l))))
-    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note("negative_loading", v)
+    note_items(R, b, loading)
   }
   for (l in m$lv) {
     b <- m$items[[l]]
@@ -443,18 +449,25 @@ pls <- function(data) {
       bic = n * log((1 - s$r2[[l]]) * (n - 1) / n) + (p + 1) * log(n))
   }
   worst <- 0
+  clear <- logical(nrow(arrows))
   for (i in seq_len(nrow(arrows))) {
     to <- arrows[i, 2L]
     vif <- whole$vif[[i]]
     b <- whole$paths[[i]]
-    do.call(put, c(list("pls_paths", ref(arrows[i, ]), b = b), tested("paths", i),
-      list(f2 = whole$f2[[i]], vif = vif)))
+    test <- tested("paths", i)
+    clear[[i]] <- isTRUE(test$p < 0.05)
+    do.call(put, c(list("pls_paths", ref(arrows[i, ]), b = b), test, list(f2 = whole$f2[[i]], vif = vif)))
     if (isTRUE(vif > max(5, worst))) {
       worst <- vif
       overlapping <- m$lv[[arrows[i, 1L]]]
     }
   }
   if (worst > 5) note(if (worst > 10) "high_vif" else "raised_vif", overlapping)
+  if (any(chosen_weights(m))) {
+    doubts <- attempt(doubt_arrows(plain_averages(given, X, s, m, up), m, moderated, arrows, clear))
+    note(if (is.list(doubts)) "looked_at" else "not_looked_at", "weights")
+    for (code in names(doubts)) for (i in which(doubts[[code]])) note(code, ref(arrows[i, 2:1]))
+  }
   if (!is.null(moderated)) {
     pls_put_moderations(s, m, moderated, places, scores, slopes, tested, function(piece, i, value) boot_facts(sampled[[piece]][, i], value))
   }
@@ -530,4 +543,77 @@ pls <- function(data) {
   if (NROW(boot) < samples) note("boot_dropped", samples - NROW(boot))
   most <- max(colSums(m$P) + if (is.null(moderated)) 0 else tabulate(moderated[, 3L], length(m$lv)), lengths(m$items[m$formative]))
   if (n < 50 + 8 * most) note("few_rows_per_predictor", 50 + 8 * most)
+}
+
+# Items of an axis that need a word: which code for which items? It takes the loadings, which add up to more than zero
+# (pls_solve()), and what the items settle among themselves (settle_sides()). The smaller part of them stands against the
+# axis. The loadings only decide between two equal parts, because one odd item can lead the whole axis.
+# - negative_loading: the loading runs against the axis, and so does the item. It was probably asked the other way round.
+# - loading_unclear: the loading runs against the axis, but the item goes along with the others. So it was not asked the
+#   other way round. Either the axis leads to nothing, so that its weights are chance, or the item hardly measures it.
+# - item_against: the loading runs along the axis, but the item does not go along with the others. It has its loading only
+#   because it goes along with the other axes. The samples then do not agree which way the axis runs (pls_sides()), so the
+#   errors of its arrows can be far too large.
+doubt_items <- function(R, b, loading) {
+  sides <- settle_sides(R, b, ifelse(loading < -1e-8, -1, 1))
+  if (sum(sides) < 0 || (sum(sides) == 0 && sum(sides * loading) < 0)) sides <- -sides
+  against <- sides < 0
+  turned <- loading < 0
+  list(negative_loading = b[turned & against], loading_unclear = b[turned & !against], item_against = b[!turned & against])
+}
+note_items <- function(R, b, loading) {
+  doubts <- attempt(doubt_items(R, b, loading))
+  if (!is.list(doubts)) return(invisible())
+  for (code in names(doubts)) for (v in doubts[[code]]) note(code, v)
+}
+
+# PLS chooses the weights of the items so that the axes go together well. Where nothing is there, it finds what chance left.
+# So the model is worked out once more with plain averages, in which every item of an axis counts the same, each on its own
+# side (pls_sides()). An axis that its items make up keeps its weights, as its items need not agree.
+# Gives a row for each person and a column for each axis, with average 0 and spread 1, and the alpha of these averages. An
+# axis of one item, or made up by its items, has none.
+plain_averages <- function(given, X, s, m, up = NULL) {
+  if (!is.null(up)) {
+    inner <- intersect(colnames(X), up$m$lv)
+    X[, inner] <- plain_averages(given, given, up$s, up$m)$scores[, inner]
+  }
+  alpha <- setNames(rep(1, length(m$lv)), m$lv)
+  for (l in m$lv[chosen_weights(m)]) {
+    b <- m$items[[l]]
+    side <- s$sides[b, l]
+    s$W[b, l] <- side
+    p <- length(b)
+    alpha[[l]] <- max(0, p / (p - 1) * (1 - sum(apply(X[, b], 2L, var)) / var(drop(X[, b] %*% side))))
+  }
+  list(scores = scale(X %*% s$W), alpha = alpha)
+}
+chosen_weights <- function(m) lengths(m$items) > 1L & !m$lv %in% m$formative
+
+# Which clear arrows need a word of caution? `plain`: from plain_averages(). Only arrows with chosen weights at one end can.
+# - arrow_from_weights: it is not clear any more with plain averages. Their errors allow for an uneven spread (HC3), as the
+#   samples of PLS do.
+# - arrow_size_unsure: a score holds the errors of its items, so an arrow comes out as much smaller as the reliability of
+#   both ends says. Named where less than .70 of it is left, the usual guide for one axis. Beside other causes a
+#   weaker one often comes out too large. That cannot be told from one file (cautions.R counts it), so the page says both.
+ENOUGH_LEFT <- 0.7
+doubt_arrows <- function(plain, m, moderated, arrows, clear) {
+  Z <- plain$scores
+  alpha <- plain$alpha
+  chosen <- chosen_weights(m)
+  clear <- clear & (chosen[arrows[, 1L]] | chosen[arrows[, 2L]])
+  plain_p <- m$P * NA
+  for (l in seq_along(m$lv)) {
+    from <- m$causes[[l]]
+    if (length(from) == 0L) next
+    mine <- if (!is.null(moderated)) moderated[moderated[, 3L] == l, , drop = FALSE] else matrix(0L, 0L, 3L)
+    D <- cbind(1, Z[, from], Z[, mine[, 1L]] * Z[, mine[, 2L]])
+    fit <- qr(D)
+    if (fit$rank < ncol(D)) next
+    left <- qr.resid(fit, Z[, l]) / pmax(1 - rowSums(qr.Q(fit)^2), 1e-8)
+    t <- qr.coef(fit, Z[, l]) / sqrt(rowSums((chol2inv(qr.R(fit)) %*% t(D * left))^2))
+    plain_p[from, l] <- (SIDES * pt(-abs(t), nrow(D) - ncol(D)))[1L + seq_along(from)]
+  }
+  by_weights <- clear & plain_p[arrows] >= 0.05 & !is.na(plain_p[arrows])
+  kept <- sqrt(alpha[arrows[, 1L]] * alpha[arrows[, 2L]])
+  list(arrow_from_weights = by_weights, arrow_size_unsure = clear & !by_weights & kept < ENOUGH_LEFT)
 }

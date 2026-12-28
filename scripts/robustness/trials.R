@@ -27,8 +27,9 @@ for (line in as.list(parse(file.path(BRIDGE, "analyze_data.R"), encoding = "UTF-
   if (!is.call(line) || !identical(line[[1L]], as.name("<-"))) next
   if ((is.call(line[[3L]]) && identical(line[[3L]][[1L]], as.name("function"))) || (is.name(line[[2L]]) && grepl("^[A-Z_0-9]+$", line[[2L]]))) eval(line)
 }
-for (part in c("models", "moderated_mediation", "mixed", "logistic", "factors", "tests", "share", "pls", "sem", "pls_detail", "pls_printout",
-  "sem_printout", "pls_more", "pls_predict", "pls_parts", "pls_moderated")) source(file.path(BRIDGE, paste0(part, ".R")), encoding = "UTF-8")
+# "estimates" and "answers" hold what the moderation asks about the end of a scale. Without them it would keep quiet.
+for (part in c("models", "moderated_mediation", "estimates", "answers", "mixed", "logistic", "factors", "tests", "share", "pls", "sem", "pls_detail",
+  "pls_printout", "sem_printout", "pls_more", "pls_predict", "pls_parts", "pls_moderated")) source(file.path(BRIDGE, paste0(part, ".R")), encoding = "UTF-8")
 fail <- function(code, ref = "") stop(code, call. = FALSE)
 # Tables of PLS that nothing here counts and that take most of the time. `app` shows that the rest stays the same.
 pls_predict <- pls_importance <- pls_item_facts <- pls_printout <- pls_fit_boot <- pls_spread <- pls_power <- function(...) invisible()
@@ -541,8 +542,9 @@ if (asked[[1L]] == "page") {
 # Many cases make two sets of people for a file, without the effect and with it. A person has one, so each counts alone;
 # `warned` in a run holds what was said of either.
 if (asked[[1L]] == "warns") {
-  # Of the list only `no_intervals` comes from the samples, and it is rare. So a few are enough.
-  boot_samples <- function(...) 20L
+  # Of the list only `no_intervals` comes from the samples, and it is rare. So a few are enough. But PLS-SEM speaks of clear
+  # arrows alone, and with 20 samples an arrow that is not there is clear twice as often as it should be.
+  boot_samples <- function(...) if (mode == "pls") 300L else 20L
   rows <- parallel::mclapply(chosen(2L), function(name) {
     said <- unlist(lapply(seq_len(200L), function(file) {
       one_file(name, file)
@@ -722,7 +724,11 @@ if (asked[[1L]] == "app") {
     given <- Filter(Negate(is.null), s$opts)
     system2("Rscript", shQuote(c("--vanilla", "analyze_data.R", s$kind, paste0(names(given), "=", vapply(given, paste, "", collapse = ",")))), stdout = FALSE, stderr = FALSE)
     of <- function(m) setNames(m[, 4L], paste(m[, 1L], m[, 2L], m[, 3L], sep = "/"))
-    app <- of(as.matrix(read.csv("result.csv", colClasses = "character", na.strings = character())))
+    told <- as.matrix(read.csv("result.csv", colClasses = "character", na.strings = character()))
+    # A warning whose check misses a function keeps quiet, here as in the app. So what is said has to be the same as well.
+    warned <- function(m) sort(unique(intersect(m[m[, 1L] == "_note", 2L], WEAKENING)))
+    if (!identical(warned(s$told), warned(told))) stop(s$kind, ": here ", toString(warned(s$told)), "; the app ", toString(warned(told)))
+    app <- of(told)
     ours <- of(s$told)
     ours <- ours[!duplicated(names(ours)) & !grepl("^_", names(ours))]
     stopifnot(length(ours) > 0L, names(ours) %in% names(app))
