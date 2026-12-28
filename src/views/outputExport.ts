@@ -28,7 +28,7 @@ export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "
 
 /** Every list asks for the titles, and the title of a result needs its whole report. */
 const titles = new WeakMap<DataAnalysisResult, { look: Look } & Partial<Record<Locale, string>>>();
-function titleOfResult(result: DataAnalysisResult, locale: Locale): string {
+export function titleOfResult(result: DataAnalysisResult, locale: Locale): string {
   const look = getLook();
   const before = titles.get(result);
   const known = before?.look === look ? before : { look };
