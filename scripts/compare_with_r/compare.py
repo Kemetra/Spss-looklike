@@ -33,7 +33,7 @@ JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
 # Questionnaires by their seed, files of other shapes by their name, published studies, and their correlation tables.
 FILES = [str(s) for s in range(40)] + more_files.FILES + ["published", "tables"]
 # One questionnaire without what takes longest, and one file of every other shape.
-QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1", "title1", "again1"], "slow": ["miss"]}
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published", "tables", "order1", "title1", "again1"], "slow": ["miss", "missg"]}
 # The questionnaires whose samples of people are drawn as well. They take many times as long as the others.
 LONG = [str(s) for s in range(40) if s % 8 == 1 or s == 20]
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
@@ -197,6 +197,11 @@ def cases(s, d):
       agr=("agreement", dict(outcome="@y", model=dict(focal="@x1", moderator="@x2"))),
       amap=("answer_map", dict(outcome="@o", group="@g3")),
       miss=("missing_answers", dict(outcome="@y", variables=V("x1","x2"), further=dict(others=V("x3")))),
+      missg=("missing_answers", dict(outcome="@y", variables=V("x1","g2"), further=dict(others=V("x2")))),
+      wleft=("who_missing", dict(variables=V("x1","y","i1","g3","g2"), more=dict(task="left"), further=dict(others=V("cnt")))),
+      wlate=("who_missing", dict(variables=V("y","i2","g3","b"), group="@time", more=dict(task="late"))),
+      wask=("who_missing", dict(more=dict(task="asked", shares=known(s, d, "g3", 340, 40, 30) + known(s, d, "g2", 700, 90, 50)), further=dict(others=V("g3","g2")))),
+      wpop=("who_missing", dict(more=dict(task="population", shares=known(s, d, "g3", 10, 5, 4, True)), further=dict(others=V("g3")))),
       mano=("manova", dict(group="@g3", variables=V("y","x1","x2"))),
       manl=("manova", dict(group="@g2", variables=I[:4])),
       manc=("manova", dict(group="@g3", variables=V("i5","y","i6"), further=dict(others=V("g2","x1","x3")))),
@@ -204,6 +209,15 @@ def cases(s, d):
       fair=("fairness", dict(group="@g2", structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])], paths=[]))),
     )
     return c | later_cases(s, d)
+
+
+def known(s, d, column, first, step, nobody, share=False):
+    """How many people of each group were asked, or their share of a population. In every other file there is a group with
+    nobody in the file. The same numbers as known_of() in reference_missing.R."""
+    codes = [a["value"] for _, a in sorted((a["text"], a) for a in next(c for c in d.cols if c["name"] == column)["answers"])]
+    rows = [dict(value=c, percent=first + step * i) for i, c in enumerate(codes)] + ([dict(nobody=True, percent=nobody)] if s % 2 else [])
+    whole = sum(r["percent"] for r in rows) if share else 100
+    return [dict(column="@" + column, **r | dict(percent=100 * r["percent"] / whole)) for r in rows]
 
 
 def later_cases(s, d):

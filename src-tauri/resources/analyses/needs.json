@@ -8,6 +8,7 @@
   "association": {"rows": "apart", "level": true, "paired": "association"},
   "many_choices": {"rows": "counted", "level": true},
   "weighted": {"rows": "apart", "level": true},
+  "who_missing": {"rows": "apart", "level": true},
   "answer_map": {"rows": "apart", "level": false},
   "preferences": {"rows": "apart", "level": true},
   "choices": {"rows": "shared", "level": true},

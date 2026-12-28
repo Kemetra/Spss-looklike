@@ -32,7 +32,7 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
-import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
+import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
 import type { DraftWriter } from "./outputs";
@@ -102,6 +102,8 @@ export interface Switched {
   name: string;
   /** What a comparison of the measurements begins with. */
   pair?: string[];
+  /** What a comparison of those who left with those who stayed begins with, if the file has both. */
+  left?: Left | null;
   /** The entry that a copy was made of. */
   original: string | null;
 }
@@ -572,7 +574,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }, true);
 
   /** Writes the new file and opens it. What was decided about the answers of one measurement goes on for all of them. */
-  const combine = (how: Combining, dest: string, seen: string[], pairOf: (data: DatasetSummary, combined: Combined) => string[]) =>
+  const combine = (how: Combining, dest: string, seen: string[], starts: (data: DatasetSummary, combined: Combined) => Pick<Switched, "pair" | "left">) =>
     opening(async () => {
       const into = measuring?.into ?? null;
       const { sha256, combined } = await api.combineMeasurements(how, dest, seen);
@@ -598,7 +600,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const entry = openOf(shelf());
       if (!entry) return;
       shelf((s) => withCombined(s, entry.id, keptOf(how, combined, sha256)));
-      setSwitched({ what: "combined", name: nameOf(entry), original: null, pair: open.current.data ? pairOf(open.current.data, combined) : [] });
+      setSwitched({ what: "combined", name: nameOf(entry), original: null, ...(open.current.data && starts(open.current.data, combined)) });
     }, true);
 
   const openSheet = (sheet: string) =>

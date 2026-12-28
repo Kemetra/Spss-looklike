@@ -52,6 +52,8 @@ import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
 import { OtherNamesPanel } from "../components/OtherNamesPanel";
 import { measurementsText } from "../i18n/measurements";
+import type { Left } from "./measurements";
+import { MOST_GROUPS } from "./moreChoices";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
@@ -529,6 +531,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ...(form.many && !(kind === "item_table" && axes.length === 0) && { chosen: form.options }),
       }
     : {};
+  /** Why some columns of words are not in the list. Where a few groups are welcome, only those with many answers are missing. */
+  const notListed = columns.filter((c) => c.kind === "text" && form && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c));
+  const takesGroups = form?.listed.some((c) => c.kind === "text");
+  const hiddenWords = takesGroups ? notListed.some((c) => c.distinct > MOST_GROUPS) && t.wordsHidden : notListed.length > 0 && t.textHidden;
   const drop = (place: DropPlace, key: string) => {
     if (place !== "chosen") change({ [place]: key });
     else if (form && !form.variables.includes(key)) toggle(key);
@@ -771,7 +777,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   places={places}
                   onDrop={drop}
                 />
-                {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
+                {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && hiddenWords && <p className="sheet-meta">{hiddenWords}</p>}
               </fieldset>
             )}
 
@@ -934,6 +940,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   /** The first score of each measurement, side by side in the comparison of the same people. */
   const compareTimes = (columns: string[]) => {
     change({ kind: "repeated", chosen: columns });
+    setTab("analyse");
+  };
+  const compareLeft = ({ empty, known }: Left) => {
+    change({ kind: "who_missing", task: "left", others: empty, chosen: known });
     setTab("analyse");
   };
   const notices = (
@@ -1225,7 +1235,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} />}
+      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} onLeft={compareLeft} />}
       {acts.dialog}
 
       {data && !look && (

@@ -7,7 +7,7 @@ import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { MAX_HIDDEN_GROUPS, madeFirst } from "./analysisChoices";
-import { MANY_ANSWERS, MAX_STEPS, TASKS, USUAL_CUT, markId, readKey, stepOf, type MoreForm } from "./moreChoices";
+import { MANY_ANSWERS, MAX_STEPS, TASKS, USUAL_CUT, markId, nobodyId, readKey, stepOf, type MoreForm } from "./moreChoices";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((k) => k !== x) : [...list, x]);
@@ -76,15 +76,22 @@ const Answers: React.FC<Pick<Part, "form" | "choices" | "change">> = ({ form, ch
   );
 };
 
-/** The columns whose percentages in the population are known, and the percentages. */
+/** The columns whose percentages in the population are known, or how many people of each group were asked. */
 const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
   const { locale } = useI18n();
   const t = moreText[locale];
   const percent = (v: number) => `\u200e${v.toFixed(1).replace(/\.0$/, "")}%\u200e`;
+  const counted = form.task === "asked";
+  const number = (id: string, value: string) => (
+    <span className="ask-part">
+      <input className="input ask-number" type="number" step={counted ? "1" : "any"} min="0" max={counted ? undefined : "100"} dir="ltr" value={value} onChange={(e) => change({ shares: { ...choices.shares, [id]: e.target.value } })} />
+      {!counted && "%"}
+    </span>
+  );
   return (
     <fieldset className="da-field">
-      <legend className="field-label">{t.raked}</legend>
-      <p className="sheet-meta">{t.rakedHint}</p>
+      <legend className="field-label">{counted ? t.askedGroups : t.raked}</legend>
+      <p className="sheet-meta">{counted ? t.askedGroupsHint : t.rakedHint}</p>
       <div className="da-columns">
         {madeFirst(form.otherOptions).map((c) => (
           <label key={c.key} className="da-check">
@@ -101,18 +108,27 @@ const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
           {r.parts.map((p) => (
             <label key={p.id} className="share-line">
               <Mixed>{p.text}</Mixed>
-              <span className="ask-part">
-                <input className="input ask-number" type="number" step="any" min="0" max="100" dir="ltr" value={p.typed} onChange={(e) => change({ shares: { ...choices.shares, [p.id]: e.target.value } })} />%
-              </span>
-              <span className="sheet-meta">{t.sampleHas(percent(p.sample))}</span>
+              {number(p.id, p.typed)}
+              <span className="sheet-meta">{counted ? t.answeredHere(p.count) : t.sampleHas(percent(p.sample))}</span>
             </label>
           ))}
-          {r.filled && !r.right && <p role="status">{t.sum(percent(r.sum))}</p>}
+          {form.kind === "who_missing" && (
+            <label className="share-line">
+              <span>{t.nobodyHere}</span>
+              {number(nobodyId(r.key), r.typedNobody)}
+              <span className="sheet-meta">{t.nobodyHint}</span>
+            </label>
+          )}
+          {r.filled && !r.right && <p role="status">{!counted ? t.sum(percent(r.sum)) : r.few.length > 0 ? t.askedFew(r.few.join(locale === "ar" ? "، " : ", ")) : t.askedWrong}</p>}
+          {counted && r.right && <p className="sheet-meta">{t.askedSum(r.sum)}</p>}
         </fieldset>
       ))}
     </fieldset>
   );
 };
+
+/** What was left empty is no group that was asked, and a number of people is no percentage. */
+const ANOTHER_QUESTION = { others: [], known: "", shares: {} } satisfies Partial<Choices>;
 
 /** Which form of the analysis, the column in question, and the groups: what stands above the list of columns. */
 export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) => {
@@ -126,7 +142,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           <legend>{t.task[form.kind]}</legend>
           {tasks.map((task) => (
             <label key={task} className="da-check">
-              <input type="radio" name="da-task" checked={form.task === task} onChange={() => change({ task })} />
+              <input type="radio" name="da-task" checked={form.task === task} onChange={() => change(form.kind === "who_missing" ? { task, ...ANOTHER_QUESTION } : { task })} />
               <span>
                 {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[0]}
                 <span className="sheet-meta"> {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[1]}</span>
@@ -143,7 +159,33 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           {t.otherHint[form.kind] && <p className="sheet-meta">{t.otherHint[form.kind]}</p>}
         </>
       )}
-      {form.task === "shares" && <Shares form={form} columns={columns} choices={choices} change={change} />}
+      {form.task === "left" && (
+        <fieldset className="da-field">
+          <legend className="field-label">{t.leftEmpty}</legend>
+          <p className="sheet-meta">{form.otherOptions.length > 0 ? t.leftEmptyHint : t.nothingEmpty}</p>
+          <div className="da-columns">
+            {form.otherOptions.map((c) => (
+              <label key={c.key} className="da-check">
+                <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
+                <span>
+                  <Mixed>{c.name}</Mixed> <span className="sheet-meta">{t.emptyCells(c.missing)}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {form.task === "asked" && (
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="ask-part">
+            <span>{t.askedAll}</span>
+            <input className="input ask-number" type="number" step="1" min="1" dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
+          </label>
+          <span className="sheet-meta">{t.askedAllHint}</span>
+          {form.numberWrong && <span role="status">{t.askedWrong}</span>}
+        </div>
+      )}
+      {(form.task === "shares" || form.task === "asked" || form.task === "population") && <Shares form={form} columns={columns} choices={choices} change={change} />}
       {form.answers.length > 0 && (
         <fieldset className="da-question">
           <legend>{form.kind === "waiting" ? t.happened : form.kind === "choices" ? t.picked : t.event}</legend>
@@ -164,7 +206,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           {form.numberWrong && <span role="status">{t.knownWrong}</span>}
         </div>
       )}
-      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? (form.kind === "trend_change" ? t.noTime : t.noGroup) : dataAnalysisText[locale].choose} onPick={(group) => change({ group })} />}
+      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? (form.kind === "trend_change" ? t.noTime : form.kind === "who_missing" ? t.noMoment : t.noGroup) : dataAnalysisText[locale].choose} onPick={(group) => change(form.task === "late" ? { group, known: "" } : { group })} />}
       {form.kind === "trend_change" && (
         <div className="stack" style={{ gap: 4 }}>
           <label className="ask-part">
@@ -172,6 +214,15 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
             <input className="input ask-number" type="number" step="any" dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
           </label>
           <span className="sheet-meta">{form.group ? t.changeTimeHint : t.changeRowHint}</span>
+        </div>
+      )}
+      {form.task === "late" && form.group && (
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="ask-part">
+            <span>{t.lateFrom}</span>
+            <input className="input ask-number" type={form.byDay ? "date" : "number"} step={form.byDay ? undefined : "any"} dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
+          </label>
+          <span className="sheet-meta">{form.byDay ? t.lateFromDayHint : t.lateFromHint}</span>
         </div>
       )}
       {form.kind === "clusters" && (

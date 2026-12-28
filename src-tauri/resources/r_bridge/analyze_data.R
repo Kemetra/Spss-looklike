@@ -1037,7 +1037,7 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
 USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
   "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "blocks", "partial", "known_number",
-  "many_answers", "counts", "waiting", "weighted", "clusters", "must_have", "method_bias")
+  "many_answers", "counts", "waiting", "weighted", "who_missing", "clusters", "must_have", "method_bias")
 # The one value that is further from the next one than three times the width of all the others.
 FAR_ALONE <- 3
 alone_of <- function(x) {
@@ -1111,6 +1111,7 @@ if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding =
 later <- c("many_answers", "counts", "waiting")
 if (mode %in% later) for (part in c("models.R", "estimates.R", paste0(sub("many_", "", mode), ".R"))) source(part, encoding = "UTF-8")
 if (mode == "weighted") source("weighted.R", encoding = "UTF-8")
+if (mode == "who_missing") for (part in c("models.R", "logistic.R", "who_missing.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("test_items", "preferences", "answer_map", "trend_change", "clusters")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "published_studies") source("studies.R", encoding = "UTF-8")
 if (mode %in% c("must_have", "recipes", "choices")) source(paste0(mode, ".R"), encoding = "UTF-8")
@@ -1169,6 +1170,7 @@ switch(mode,
   counts = counts(data),
   waiting = waiting(data),
   weighted = weighted(data),
+  who_missing = who_missing(data),
   test_items = test_items(data),
   preferences = preferences(data),
   answer_map = answer_map(data),

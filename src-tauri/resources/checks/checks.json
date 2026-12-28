@@ -8391,5 +8391,170 @@
         }
       }
     ]
+  },
+  {
+    "id": "stata_who_left",
+    "source": "stata",
+    "title": {
+      "en": "Who was not weighed again after some eleven years",
+      "ar": "من لم يُقَس وزنهم مرة أخرى بعد نحو أحد عشر عامًا"
+    },
+    "url": "https://remlapmot.github.io/cibookex-r/ip-weighting-and-marginal-structural-models-stata.html",
+    "file": "weighed_again",
+    "analysis": "who_missing",
+    "variables": [
+      "weight 1971",
+      "quit smoking"
+    ],
+    "more": {
+      "task": "left"
+    },
+    "further": {
+      "others": [
+        "weight 1982"
+      ]
+    },
+    "values": [
+      {
+        "table": "gone_people",
+        "row": 0,
+        "col": "n",
+        "expected": "1566",
+        "label": {
+          "en": "People weighed both times",
+          "ar": "من قيس وزنهم في المرتين"
+        }
+      },
+      {
+        "table": "gone_people",
+        "row": 0,
+        "col": "percent",
+        "expected": "96.13",
+        "label": {
+          "en": "Their percentage",
+          "ar": "نسبتهم"
+        }
+      },
+      {
+        "table": "gone_people",
+        "row": 1,
+        "col": "n",
+        "expected": "63",
+        "label": {
+          "en": "People not weighed again",
+          "ar": "من لم يُقس وزنهم مرة أخرى"
+        }
+      },
+      {
+        "table": "gone_people",
+        "row": 1,
+        "col": "percent",
+        "expected": "3.87",
+        "label": {
+          "en": "Their percentage",
+          "ar": "نسبتهم"
+        }
+      },
+      {
+        "table": "gone_means",
+        "row": 0,
+        "col": "mean_here",
+        "expected": "70.83092",
+        "label": {
+          "en": "Weighed both times: first weight, mean",
+          "ar": "قيس وزنهم في المرتين: متوسط الوزن الأول"
+        }
+      },
+      {
+        "table": "gone_means",
+        "row": 0,
+        "col": "sd_here",
+        "expected": "15.3149",
+        "label": {
+          "en": "Weighed both times: first weight, standard deviation",
+          "ar": "قيس وزنهم في المرتين: الانحراف المعياري للوزن الأول"
+        }
+      },
+      {
+        "table": "gone_means",
+        "row": 0,
+        "col": "mean_gone",
+        "expected": "76.55079",
+        "label": {
+          "en": "Not weighed again: first weight, mean",
+          "ar": "لم يُقس وزنهم مرة أخرى: متوسط الوزن الأول"
+        }
+      },
+      {
+        "table": "gone_means",
+        "row": 0,
+        "col": "sd_gone",
+        "expected": "23.3326",
+        "label": {
+          "en": "Not weighed again: first weight, standard deviation",
+          "ar": "لم يُقس وزنهم مرة أخرى: الانحراف المعياري للوزن الأول"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 0,
+        "col": "n_here",
+        "expected": "1163",
+        "label": {
+          "en": "Went on smoking, weighed both times",
+          "ar": "استمروا في التدخين وقيس وزنهم في المرتين"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 0,
+        "col": "n_gone",
+        "expected": "38",
+        "label": {
+          "en": "Went on smoking, not weighed again",
+          "ar": "استمروا في التدخين ولم يُقس وزنهم مرة أخرى"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 0,
+        "col": "lost_percent",
+        "expected": "3.16",
+        "label": {
+          "en": "Not weighed again, of those who went on smoking (%)",
+          "ar": "من لم يُقس وزنهم مرة أخرى بين من استمروا في التدخين (%)"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 1,
+        "col": "n_here",
+        "expected": "403",
+        "label": {
+          "en": "Quit smoking, weighed both times",
+          "ar": "أقلعوا عن التدخين وقيس وزنهم في المرتين"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 1,
+        "col": "n_gone",
+        "expected": "25",
+        "label": {
+          "en": "Quit smoking, not weighed again",
+          "ar": "أقلعوا عن التدخين ولم يُقس وزنهم مرة أخرى"
+        }
+      },
+      {
+        "table": "gone_shares",
+        "row": 1,
+        "col": "lost_percent",
+        "expected": "5.84",
+        "label": {
+          "en": "Not weighed again, of those who quit (%)",
+          "ar": "من لم يُقس وزنهم مرة أخرى بين من أقلعوا (%)"
+        }
+      }
+    ]
   }
 ]

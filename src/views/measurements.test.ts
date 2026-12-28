@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Axis, DatasetSummary } from "../types/dataAnalysis";
 import type { Combined, CombinedFrom, Place, Time } from "../types/measurements";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
-import { carry, changedSources, firstPair, keptOf, measuringOf, nextName, placeFor, readCombinedFrom, withBy, withTimes } from "./measurements";
+import { carry, changedSources, firstPair, keptOf, measuringOf, nextName, placeFor, readCombinedFrom, whoLeft, withBy, withTimes } from "./measurements";
 
 const time = (path: string, name: string, patch: Partial<Time> = {}): Time => ({ path, sheet: null, encoding: null, reading: null, name, by: null, ...patch });
 const how = measuringOf([time("C:\\T\\Pre.xlsx", "before"), time("C:\\T\\Post.xlsx", "after")]);
@@ -78,6 +78,41 @@ describe("the first comparison", () => {
     expect(firstPair(data, PLACES, NAMES)).toEqual(["V3", "V7"]);
     // There are axes, but none for both, so the person chooses.
     expect(firstPair(scored(data, "Score"), PLACES, NAMES)).toEqual([]);
+  });
+});
+
+describe("those who left", () => {
+  const file = (places: Place[], gone: Record<string, number> = {}) => {
+    const data = inFile(places);
+    return { ...data, columns: data.columns.map((c) => ({ ...c, distinct: 5, missing: gone[c.name] ?? 0 })) } as unknown as DatasetSummary;
+  };
+  const seen = (joined: number, left: number) => ({ columns: PLACES, times: [{ by: "Code", missing: joined }, { by: "ID", missing: left }] }) as unknown as Combined;
+  const gone = { "a1 (after)": 3, "a2 (after)": 3, "b1 (after)": 4, "b2 (after)": 3 };
+
+  it("have nothing in the last measurement, and are compared on what the first one knew of everybody", () => {
+    expect(whoLeft(file(PLACES, gone), seen(0, 3), NAMES)).toEqual({ empty: ["V7", "V8", "V9", "V10"], known: ["V2", "V3", "V4", "V5", "V6"] });
+    // The score says it once, instead of each of its questions.
+    const data = file(PLACES, gone);
+    const withScores = { ...data, columns: [...data.columns, ...["A (before)", "A (after)"].map((name, i) => ({ key: `S${i + 1}`, name, kind: "numeric", distinct: 9, missing: 0, origin: { type: "score", items: i === 0 ? ["V3", "V4"] : ["V7", "V8"] } }))] } as unknown as DatasetSummary;
+    expect(whoLeft(withScores, seen(0, 3), NAMES)?.known).toEqual(["V2", "S1"]);
+  });
+
+  it("are compared on what only the first measurement asked, such as age, beside the scores", () => {
+    const places = [...PLACES, { name: "Age", from: ["Age", null], time: 0 }, { name: "m1", from: ["m1", null], time: 0 }, { name: "m2", from: ["m2", null], time: 0 }] as Place[];
+    const data = file(places, gone);
+    const [age, m1, m2] = data.columns.slice(-3).map((c) => c.key);
+    const score = (key: string, name: string, items: string[]) => ({ key, name, kind: "numeric", distinct: 9, missing: 0, origin: { type: "score", items } });
+    // "Mood" was measured only once, so it has no time in its name, and it stands for its questions too.
+    const withScores = { ...data, columns: [...data.columns, score("S1", "A (before)", ["V3", "V4"]), score("S2", "A (after)", ["V7", "V8"]), score("S3", "Mood", [m1, m2])] } as unknown as DatasetSummary;
+    expect(whoLeft(withScores, { ...seen(0, 3), columns: places }, NAMES)?.known).toEqual(["V2", "S1", "S3", age]);
+  });
+
+  it("are not compared on columns that those who joined later have too", () => {
+    expect(whoLeft(file(PLACES, gone), seen(2, 3), NAMES)?.known).toEqual(["V3", "V4", "V5", "V6"]);
+  });
+
+  it("are not asked about where nobody left", () => {
+    expect(whoLeft(file(PLACES), seen(2, 0), NAMES)).toBeNull();
   });
 });
 
