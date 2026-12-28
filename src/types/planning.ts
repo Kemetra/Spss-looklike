@@ -47,12 +47,25 @@ export type PlannedTest =
   | { type: "groups"; axis: number; group: number; size: number }
   | { type: "factors"; outcome: number; factors: number[]; sizes: number[] };
 
+/** One way to collect the answers. Shares are parts of 1. */
+export interface PlannedDesign {
+  /** Everybody who is asked, in all places together. */
+  people: number;
+  places: number | null;
+  alike: number;
+  leave: number;
+  missing: number;
+  alpha: number | null;
+  whole: number[];
+}
+
 export interface RehearsalPlan {
   people: number;
   seed: number;
   axes: { items: number; points: number; alpha: number }[];
   groups: number[][];
   tests: PlannedTest[];
+  designs?: PlannedDesign[];
 }
 
 export interface PlanResult {

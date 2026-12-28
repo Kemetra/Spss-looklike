@@ -102,10 +102,10 @@ export function whyNoCode(item: AnalysisItem, code: RCode, answers: boolean): No
   return !answers && code.pack?.written.length ? "written" : null;
 }
 
-/** The same for an error of the app; null for one that concerns all results, such as a missing R. */
+/** The same for an error of the app; null for one that concerns all results, such as a missing R or a full disk. */
 export function whyFailed(error: unknown): NoCode | null {
   const [marker, code] = (error instanceof Error ? error.message : String(error)).split("|");
-  if (marker !== "data_error" || code === "r_missing") return null;
+  if (marker !== "data_error" || code === "r_missing" || code === "disk_full") return null;
   return code === "source_changed" ? "changed" : code === "file_not_found" ? "gone" : "failed";
 }
 

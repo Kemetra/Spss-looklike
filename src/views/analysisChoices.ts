@@ -438,6 +438,17 @@ function mapRecord({ map, graph, focal, outcome, chosen }: ReturnType<typeof rea
   };
 }
 
+/** The two people of a row, side by side, for each score that both have. */
+export function halvesOf({ joined, columns }: Pick<DatasetSummary, "joined" | "columns">): { name: string; keys: [string, string] }[] {
+  if (!joined) return [];
+  const role = ` (${joined.roles[0]})`;
+  return columns.flatMap((c) => {
+    const key = /^(S\d+)a$/.exec(c.key)?.[1];
+    const other = key && columns.find((o) => o.key === `${key}b`);
+    return other && c.valid > 0 && other.valid > 0 ? [{ name: c.name.endsWith(role) ? c.name.slice(0, -role.length) : c.name, keys: [c.key, other.key] }] : [];
+  });
+}
+
 /** The questions as people answered them. Where two people share a row, each question is listed once. */
 export function signItems(data: DatasetSummary): DataColumn[] {
   const { joined, columns } = data;
