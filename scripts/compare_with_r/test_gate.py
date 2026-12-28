@@ -352,6 +352,14 @@ class Columns(unittest.TestCase):
         self.assertEqual(gate.written(page, "reasons"), gate.reason_table())
         self.assertEqual(gate.written(gate.written(page, "gap", ["a", "b"]), "gap"), ["a", "b"])
 
+    def test_the_shares_hold_every_file_once_and_the_long_ones_apart(self):
+        files, long = [str(i) for i in range(20)] + ["published"], ["3", "7", "11"]
+        shares = [gate.share(files, long, f"{part}/3") for part in (1, 2, 3)]
+        self.assertEqual(sorted(sum(shares, [])), sorted(files))
+        self.assertEqual([[f for f in share if f in long] for share in shares], [["3"], ["7"], ["11"]])
+        for part in ("0/3", "4/3"):
+            with self.assertRaises(ValueError): gate.share(files, long, part)
+
 
 if __name__ == "__main__":
     unittest.main()
