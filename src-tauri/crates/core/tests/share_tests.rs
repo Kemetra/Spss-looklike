@@ -99,11 +99,14 @@ fn a_stopped_analysis_ends_the_copies_too() {
     for name in ["TMPDIR", "TMP", "TEMP"] {
         std::env::set_var(name, &temporary);
     }
-    // Two axes of four questions each, for people who lean a little one way.
-    let mut text = String::from("A,B,C,D,E,F,G,H\n");
+    // Axes of four questions each, for people who lean a little one way. With so many, one R needs far longer than
+    // the three seconds from which work is shared (SHARE_FROM), also on a computer that is several times faster.
+    const AXES: u32 = 10;
+    let names: Vec<String> = (1..=4 * AXES).map(|q| format!("Q{q}")).collect();
+    let mut text = names.join(",") + "\n";
     for person in 0..400_u32 {
         let answer = |q: u32| 1 + (person * 7 % 5 + (person * (q + 3) * 31 + q * 17) % 97 % 3) % 5;
-        let row: Vec<String> = (0..8).map(|q| answer(q).to_string()).collect();
+        let row: Vec<String> = (0..4 * AXES).map(|q| answer(q).to_string()).collect();
         text += &(row.join(",") + "\n");
     }
     let data = dir.path().join("answers.csv");
@@ -112,14 +115,15 @@ fn a_stopped_analysis_ends_the_copies_too() {
     let open = app
         .open_dataset(data.to_str().unwrap(), None, None, None)
         .unwrap();
+    let axis = |a: u32| {
+        let items: Vec<String> = (1..=4).map(|q| format!("V{}", 4 * a + q)).collect();
+        serde_json::json!({"name": format!("Axis {a}"), "items": items})
+    };
     let request: DataAnalysisRequest = serde_json::from_value(serde_json::json!({
         "token": open.token, "analysis": "pls", "variables": [],
         "structure": {
-            "constructs": [
-                {"name": "Ease", "items": ["V1", "V2", "V3", "V4"]},
-                {"name": "Loyalty", "items": ["V5", "V6", "V7", "V8"]},
-            ],
-            "paths": [[0, 1]],
+            "constructs": (0..AXES).map(axis).collect::<Vec<_>>(),
+            "paths": (1..AXES).map(|a| [a - 1, a]).collect::<Vec<_>>(),
         },
         "details": {"samples": 10000},
     }))
