@@ -10,6 +10,7 @@ import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { sayWhen } from "../i18n/planRecord";
+import { studyTemplateText } from "../i18n/studyTemplate";
 import type { AiReply, AiTask } from "../types/ai";
 import type { AnalysisKind, DatasetSummary } from "../types/dataAnalysis";
 import { asksLevel, readChoices, type Choices } from "./analysisChoices";
@@ -19,7 +20,7 @@ import type { OutputItem } from "./outputs";
 import { isOpened, notHereIn, type Opened } from "./notHere";
 import { groundOf } from "./planGround";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
-import { asksAgain, isAnother, isFor, isLeft, type Plan, type PlanSession, type PlanStep, type Proposal } from "./usePlan";
+import { asksAgain, isAnother, isFor, isLeft, wordsOpen, type Plan, type PlanSession, type PlanStep, type Proposal } from "./usePlan";
 import "../styles/assistant.css";
 
 type Mode = "request" | "hypotheses";
@@ -114,20 +115,28 @@ export const AiPlanForm: React.FC<{
   );
 };
 
+/** One hypothesis of a note, or with `describes` what stands before them all and tests nothing. */
+interface Noted {
+  text: string;
+  lacks?: string;
+  steps: Pick<PlanStep, "choices" | "reason">[];
+  describes?: true;
+}
 /** What is written in Output before the first result exists. `rest`: when the plan was approved whose rest this is. */
-export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", by: "ai" | "app" | null = "ai", rest?: string): string {
+export function recordOf(planned: Noted[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", by: "ai" | "app" | "template" | null = "ai", rest?: string): string {
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
   const when = new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
   const earlier = items.filter((i) => i.kind === "analysis" && i.result.fileSha256 === data.sha256).length;
-  const steps = planned.map((h, i) => {
+  const about = planned.filter((h) => !h.describes);
+  const steps = planned.map((h) => {
     const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
-    return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
+    return [h.describes ? h.text : `${about.indexOf(h) + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
   const choices = planned.flatMap((h) => h.steps.map((s) => s.choices));
   const levels = [...new Set(choices.map((c) => (asksLevel(c) ? c.level : 95)))].sort((a, b) => a - b);
-  const ground = groundOf(data, planned.length, new Set(choices.map((c) => c.kind)), locale, levels.length > 0 ? levels : undefined);
-  return [t.recordTime(when), ...(rest ? [t.left.record(sayWhen(rest, locale))] : []), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
+  const ground = groundOf(data, about.length, new Set(choices.map((c) => c.kind)), locale, levels.length > 0 ? levels : undefined);
+  return [t.recordTime(when), ...(rest ? [t.left.record(sayWhen(rest, locale))] : []), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : by === "template" ? studyTemplateText[locale].record : t.recordApp]), "", ...steps, "", ...ground].join("\n");
 }
 
 /** The note of a locked plan ends with its fingerprint. Without a lock it says only what was decided. */
@@ -166,13 +175,22 @@ export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "cho
   return parts.flatMap(([label, names]): [string, string][] => (names.length > 0 ? [[label, names.join(locale === "ar" ? "، " : ", ")]] : []));
 };
 
+/** What the note of a whole plan tells. A question of a ready plan whose analysis was taken out is not in it. */
+function notedIn({ hypotheses, request, template }: Plan, run: PlanStep[], locale: "ar" | "en"): Noted[] {
+  if (hypotheses.length === 0) return [{ text: request || assistantText[locale].plan.card, steps: run }];
+  const all = hypotheses.map((h, n): Noted => ({ ...h, steps: run.filter((s) => s.hypothesis === n + 1) }));
+  if (!template) return all;
+  const before = run.filter((s) => s.hypothesis === 0);
+  return [...(before.length > 0 ? [{ text: studyTemplateText[locale].before, steps: before, describes: true as const }] : []), ...all.filter((h) => h.steps.length > 0).map((h) => ({ ...h, text: h.text.trim() }))];
+}
+
 /** The note for what is left of a plan that is approved again. Hypotheses that have their results already are not in it. */
-function recordOfRest({ from, by, request, hypotheses, left }: Plan, run: PlanStep[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
+function recordOfRest({ from, by, template, request, hypotheses, left }: Plan, run: PlanStep[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
   const t = assistantText[locale].plan;
   const about = hypotheses.map((h, i) => ({ text: h.text, steps: run.filter((s) => isFor(s, i + 1)) })).filter((h) => h.steps.length > 0);
   const others = run.filter((s) => !about.some((h) => h.steps.includes(s)));
   const rest = others.length > 0 ? [{ text: about.length > 0 ? t.left.others : request || t.card, steps: others }] : [];
-  return recordOf([...about, ...rest], data, items, locale, by ? "ai" : from === "map" ? "app" : null, left!.at);
+  return recordOf([...about, ...rest], data, items, locale, by ? "ai" : template ? "template" : from === "map" ? "app" : null, left!.at);
 }
 
 /** The proposed analyses: read, answered, approved, and then each with its result. */
@@ -196,7 +214,11 @@ export const PlanCard: React.FC<{
   const left = plan.state === "left" ? plan.left : undefined;
   const again = asksAgain(plan);
   const wanted = plan.steps.filter((s) => s.wanted);
-  const complete = wanted.length > 0 && wanted.every(session.isReady);
+  const words = wordsOpen(plan);
+  const complete = wanted.length > 0 && wanted.every(session.isReady) && words === null;
+  const own = studyTemplateText[locale];
+  /** What the person wrote for a plan before this one, and has not used here yet. */
+  const earlier = plan.template && open ? (session.outdated ?? []).filter((words) => !plan.hypotheses.some((h) => h.text.trim() === words)) : [];
   const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
 
   // The plan can hold the analysis that answers the same question already. Then only the reason stays.
@@ -210,7 +232,7 @@ export const PlanCard: React.FC<{
   return (
     <section className="sheet stack as-plan" aria-label={t.card}>
       <div>
-        <h2 className="sheet-title">{left ? t.left.card : plan.from === "claude" ? t.fromClaude : t.card}</h2>
+        <h2 className="sheet-title" tabIndex={-1}>{left ? t.left.card : plan.from === "claude" ? t.fromClaude : plan.template ? own.card : t.card}</h2>
         {plan.request && (
           <p>
             {t.asked} <Mixed>{plan.request}</Mixed>
@@ -231,26 +253,47 @@ export const PlanCard: React.FC<{
           </div>
         </div>
       )}
-      {plan.note && (
+      {/* What to do before approving a ready plan is over once it was approved. */}
+      {plan.note && (open || !plan.template) && (
         <p className="callout callout-info" dir="auto">
           {plan.note}
         </p>
+      )}
+      {earlier.length > 0 && (
+        <div>
+          <p>{own.yourWords}</p>
+          <ul>
+            {earlier.map((words) => (
+              <li key={words}>
+                <Mixed>{words}</Mixed>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <NotHereList list={named} onOpen={onOther} />
       <ol className="as-steps">
         {plan.steps.map((step, i) => {
           const form = readChoices(data, step.choices);
           const [name] = kinds[step.choices.kind];
-          const about = plan.hypotheses.flatMap(({ text }, n) => (isFor(step, n + 1) ? [{ text, now: left && isLeft(step) ? left.words[n] : [] }] : []));
+          const about = plan.hypotheses.flatMap(({ text }, n) => (isFor(step, n + 1) ? [{ text, n, now: left && isLeft(step) ? left.words[n] : [] }] : []));
           const asks = form.asGroups && step.choices.paired !== false;
           const answered = !asks && !(form.maybeTwice && step.choices.askedTwice === null) && form.askRole.every((c) => step.choices.roles[c.key]);
           return (
             <li key={i} className={`as-step${step.wanted ? "" : " as-out"}`}>
-              {about.map(({ text, now }) => (
-                <React.Fragment key={text}>
-                  <p className="as-hypothesis">
-                    <Mixed>{text}</Mixed>
-                  </p>
+              {plan.template && about.length === 0 && <p className="sheet-meta">{own.describes}</p>}
+              {about.map(({ text, n, now }) => (
+                <React.Fragment key={n}>
+                  {plan.template && open ? (
+                    <label className="as-words">
+                      <span className="field-label">{own.words(n + 1)}</span>
+                      <textarea className="input" rows={2} dir="auto" maxLength={600} value={text} disabled={!step.wanted} onChange={(e) => session.reword(n, e.target.value.replace(/\n/g, " "))} />
+                    </label>
+                  ) : (
+                    <p className="as-hypothesis">
+                      <Mixed>{text}</Mixed>
+                    </p>
+                  )}
                   {now === null ? (
                     <p className="callout callout-warn">{t.left.wordsGone}</p>
                   ) : (
@@ -369,7 +412,7 @@ export const PlanCard: React.FC<{
         </>
       )}
       {open && plan.steps.length > 0 && <p className="sheet-meta">{t.recorded}</p>}
-      {open && wanted.length > 0 && !complete && <p role="status">{t.answerFirst}</p>}
+      {open && wanted.length > 0 && !complete && <p role="status">{words === null ? t.answerFirst : words === "empty" ? own.wordsEmpty : own.wordsSame}</p>}
       {plan.state === "finished" && <p role="status">{t.finished}</p>}
       {left && <p className="sheet-meta">{t.left.leaveHint}</p>}
       <div className="row-wrap">
@@ -384,7 +427,7 @@ export const PlanCard: React.FC<{
             type="button"
             className="btn btn-primary"
             disabled={busy || !complete}
-            onClick={() => session.approve({ record: signed(recordOf(plan.hypotheses.length > 0 ? plan.hypotheses.map((h, n) => ({ ...h, steps: wanted.filter((s) => s.hypothesis === n + 1) })) : [{ text: plan.request || t.card, steps: wanted }], data, items, locale), locale), title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
+            onClick={() => session.approve({ record: signed(recordOf(notedIn(plan, wanted, locale), data, items, locale, plan.template ? "template" : "ai"), locale), title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
           >
             <Play size={15} aria-hidden="true" />
             {t.approve(wanted.length)}

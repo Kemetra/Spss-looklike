@@ -4,6 +4,7 @@ import { NEW_CHAPTER, newLink, type Hypothesis } from "./chapter";
 import { typedCards } from "./comments";
 import type { AnalysisItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
+import { NO_PLANS } from "./plansNow";
 import { NO_BOARD } from "./priorStudies";
 import sample from "./testData/sampleResults.json";
 import { thesisProgress } from "./thesisProgress";
@@ -13,7 +14,7 @@ import { vivaQuestions } from "./viva";
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const item = (id: string): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id] });
 const hypothesis = (id: string, linked: string[]): Hypothesis => ({ id, text: `Hypothesis ${id}`, kind: "research", results: linked.map(newLink), comment: "" });
-const nothing = { items: [], chapter: null, papers: NO_PAPERS, prior: NO_BOARD, words: NO_WORDS, comments: [], viva: {} };
+const nothing = { items: [], chapter: null, papers: NO_PAPERS, prior: NO_BOARD, words: NO_WORDS, comments: [], viva: {}, reported: {}, data: null, plans: NO_PLANS };
 const column: FoundName = { name: "الرضا", group: "columns", written: "ar" };
 
 describe("how far each part of the thesis is", () => {

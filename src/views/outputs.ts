@@ -4,6 +4,7 @@ import type { SpssOutput } from "../types/spssFiles";
 import type { KeptLook } from "../look";
 import { readWriter, type AiWriter } from "../ai";
 import { readChapter, type Chapter } from "./chapter";
+import { readReported, unreadReported, type Reported } from "./toReport";
 import { readViva, type Viva } from "./viva";
 import { readPapers, type Papers } from "./papers";
 import { readDesk, type Desk } from "./comments";
@@ -71,6 +72,8 @@ export interface OutputFile {
   plans?: PlanRecord[];
   /** The screens for commands of R that the person saved, with what they wrote about each method. */
   screens?: SavedScreen[];
+  /** The points of a thesis that the person has answered, with the time. */
+  reported?: Reported;
   look?: KeptLook;
 }
 
@@ -95,6 +98,7 @@ export interface OutputsDraft {
   words: ThesisWords;
   plans: PlanRecord[];
   screens: SavedScreen[];
+  reported: Reported;
   unread: Unread;
 }
 
@@ -103,22 +107,26 @@ export interface Unread {
   items: unknown[];
   parts: Record<string, unknown>;
   screens?: unknown[];
+  /** What a later version says in another form about the points of the reporting list. */
+  reported?: Record<string, unknown>;
 }
 export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
 /** Everything a file or the automatic saving can hold, as far as this version knows. */
-const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "look", "liveId", "path", "unsaved", "data", "shelf", "workId"];
+const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "reported", "look", "liveId", "path", "unsaved", "data", "shelf", "workId"];
 /** What two lists could not show, once each. */
 export function joinUnread(a: Unread, b: Unread): Unread {
   const once = (all: unknown[]) => [...new Map(all.map((x) => [JSON.stringify(x), x])).values()];
   const screens = once([...(a.screens ?? []), ...(b.screens ?? [])]);
-  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }) };
+  const reported = { ...a.reported, ...b.reported };
+  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }), ...(Object.keys(reported).length > 0 && { reported }) };
 }
 /** The list as it is written, with what could not be shown. */
-export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[] }>(list: T, { items, parts, screens = [] }: Unread): T => ({
+export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[]; reported?: Reported }>(list: T, { items, parts, screens = [], reported }: Unread): T => ({
   ...parts,
   ...list,
   items: [...list.items, ...(items as OutputItem[])],
   ...(screens.length > 0 && { screens: [...(list.screens ?? []), ...(screens as SavedScreen[])] }),
+  ...(reported && { reported: { ...(reported as Reported), ...list.reported } }),
   // Screens in a form that only a later version knows stay, as long as nobody saves one here.
   ...(!list.screens?.length && screens.length === 0 && parts.screens !== undefined && { screens: parts.screens as SavedScreen[] }),
 });
@@ -311,14 +319,15 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made), ...writerOf(e) }));
 
-type SavedList = Pick<OutputsDraft, "items" | "savedAt" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "plans" | "screens" | "unread">;
+type SavedList = Pick<OutputsDraft, "items" | "savedAt" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "plans" | "screens" | "reported" | "unread">;
 /** The list in a file or in the automatic saving; null when it is neither. One entry that cannot be shown leaves the others as they are. */
 export function readOutputs(raw: unknown): SavedList | null {
   if (!isObject(raw) || !Array.isArray(raw.items)) return null;
   const known = raw.items.filter(isItem);
   const kept: unknown[] = Array.isArray(raw.screens) ? raw.screens : [];
   const later = kept.filter((s) => !isScreen(s));
-  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
+  const said = unreadReported(raw.reported);
+  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), ...(Object.keys(said).length > 0 && { reported: said }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
   const ids = new Set<string>();
   // Two entries with one name would move and disappear together.
   const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>
@@ -329,7 +338,7 @@ export function readOutputs(raw: unknown): SavedList | null {
   // In a file the open entry says the same as `work`. An older version changed only `work`, perhaps to another file.
   const shelf = raw.data && work ? withOpen(saved, work, entryFor(saved, work)) : saved;
   const workId = typeof raw.workId === "string" ? raw.workId : work && shelf.open;
-  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans), screens: joinScreens([], kept.filter(isScreen)), unread };
+  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), plans: readPlans(raw.plans), screens: joinScreens([], kept.filter(isScreen)), reported: readReported(raw.reported), unread };
 }
 
 /** Whether a list holds an entry or an analysis that only a later version knows. */

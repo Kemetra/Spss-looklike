@@ -59,7 +59,8 @@ import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
-import { isLinked } from "./chapter";
+import { NEW_CHAPTER, isLinked } from "./chapter";
+import { haveOfPairs } from "./chapterNeeds";
 import { planLine } from "./chapterPlan";
 import { entryOf } from "./outputs";
 import { usePlansNow } from "./plansNow";
@@ -88,6 +89,7 @@ import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { ColumnLookPanel } from "./ColumnLookPanel";
+import { PairsTemplate } from "./PairsTemplate";
 import { PreparePanel } from "./PreparePanel";
 import { suggestAxes, suggestCodings } from "./questionnaire";
 import { fileNowText, sayDecided } from "../i18n/fileNow";
@@ -324,6 +326,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     place?.scrollIntoView?.({ block: "start" });
     place?.focus({ preventScroll: true });
   }, [part]);
+  const goJoin = () => {
+    setTab("prepare");
+    setPart({ id: "qn-join" });
+  };
   const goPrepare = () => {
     setTab("prepare");
     // The right analysis depends on how the answers were collected, so nobody is led past that question.
@@ -502,6 +508,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </div>
       )}
       {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onOther={openKind} onShowResult={onShowResult} />}
+      {data && !plan.plan && <PairsTemplate key={`pairs ${data.token}`} data={data} design={preparation.design} have={() => haveOfPairs(chapter ?? NEW_CHAPTER, items, data, outputs.shelf.open)} busy={busy !== null} outdated={plan.outdated} onOffer={plan.offer} onJoin={goJoin} />}
       {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} onOpen={openKind} />}
 
       <CataloguePanel
@@ -564,10 +571,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {tx("All analyses", "كل التحليلات")}
     </button>
   );
-  const goJoin = () => {
-    setTab("prepare");
-    setPart({ id: "qn-join" });
-  };
   const fit = data && form ? fitOf(data, preparation.design, { kind, group: form.group, second: form.second }) : null;
   /** What is wrong between this analysis and the way the answers were collected. It stands above the Run button. */
   const fitNote = data && form && (

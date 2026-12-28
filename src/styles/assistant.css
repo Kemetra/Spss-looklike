@@ -1,8 +1,8 @@
-/* A plan, and the exact text of what is sent, can be longer than the window, and their buttons stand below them. The page scrolls as a whole then. */
-.main-content:is(:has(> .an-page > .as-plan ~ .cat), :has(> .an-page > .as-ask [aria-expanded="true"])) {
+/* A plan, the questions of a ready one, and the exact text of what is sent can be longer than the window, and their buttons stand below them. The page scrolls as a whole then. */
+.main-content:is(:has(> .an-page > .as-plan ~ .cat), :has(> .an-page > .pairs-plan[open]), :has(> .an-page > .as-ask [aria-expanded="true"])) {
   overflow-y: auto;
 }
-.main-content > .an-page:is(:has(> .as-plan ~ .cat), :has(> .as-ask [aria-expanded="true"])) {
+.main-content > .an-page:is(:has(> .as-plan ~ .cat), :has(> .pairs-plan[open]), :has(> .as-ask [aria-expanded="true"])) {
   height: auto;
   min-height: 100%;
 }
@@ -31,6 +31,15 @@
   gap: 8px 16px;
 }
 .as-hypothesis {
+  font-weight: 600;
+}
+.as-words {
+  display: grid;
+  gap: 4px;
+  max-width: 70ch;
+}
+.as-words textarea {
+  resize: vertical;
   font-weight: 600;
 }
 .as-columns {
