@@ -5,6 +5,7 @@ import { AiSend, receiverOf } from "../components/AiSend";
 import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
+import { NotHereList } from "../components/NotHere";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { commentsText } from "../i18n/comments";
@@ -24,6 +25,7 @@ import type { CommentCard, Desk } from "./comments";
 import { Answer, StepEditor } from "./MapParts";
 import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, studyForAi, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
+import { notHereIn } from "./notHere";
 import { titleOfResult } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { isQuestion } from "./questionOrRequest";
@@ -528,6 +530,7 @@ export const ChangeView: React.FC<{
                 </ul>
               </div>
             )}
+            <NotHereList list={notHereIn(request, locale)} />
             {draft.note && (
               <p className="callout callout-info">
                 <span>

@@ -15,7 +15,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import { fileColumnNames } from "./analysisChoices";
-import { analysesForAi, columnsForAi } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi } from "./assistantPlan";
 import type { Chapter } from "./chapter";
 import { scoresToTake } from "./foundScores";
 import { hypothesesIn, type PlanSection } from "./planText";
@@ -111,6 +111,7 @@ export const MapStart: React.FC<{
             questionnaire: questionnaire?.lines ?? [],
             columns: columnsForAi(data),
             analyses: analysesForAi(data, dataAnalysisText[locale].kinds),
+            by_hand: byHandForAi(dataAnalysisText[locale].kinds),
           }
         : null,
     [data, plan, questionnaire, ai.on, locale],

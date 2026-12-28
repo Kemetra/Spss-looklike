@@ -1019,7 +1019,10 @@ export function findingsFor(given: Finding[], text: string): Finding[] {
   if (exact.length > 0) return leading.length > 0 ? leading : exact;
   // That a route changes does not answer whether there is a route.
   const changing = [MEDIATES, THROUGH].some((way) => way.test(rest)) ? ROUTE_CHANGES.test(rest) : NOT_FOR_ALL.some((way) => way.test(rest));
-  return all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
+  const main = all.filter((f) => f.main && (changing || !f.key.startsWith("change:")));
+  // That places differ is no answer about a factor, when the words name neither.
+  const factors = main.some((f) => f.key === "places") ? all.filter((f) => f.key.startsWith("factor:")) : [];
+  return factors.length > 0 ? factors : main;
 }
 
 /** Marks that Arabic writes above and below its letters. */

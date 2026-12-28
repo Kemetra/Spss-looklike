@@ -4,6 +4,7 @@ import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
+import type { Opened } from "./notHere";
 import { AiPlanForm, PlanCard } from "./PlanPanel";
 import type { PlanSession } from "./usePlan";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
@@ -422,6 +423,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setAdvice(reason);
   };
 
+  /** Only the analysis, with nothing chosen in it. */
+  const openKind = ({ kind, set }: Opened) => {
+    setAdvice(null);
+    rememberKind(kind);
+    session.askNew({ ...set, kind });
+  };
+
   const toggle = (key: string) =>
     change({ chosen: choices.chosen.includes(key) ? choices.chosen.filter((k) => k !== key) : [...choices.chosen, key] });
 
@@ -493,15 +501,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </button>
         </div>
       )}
-      {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onShowResult={onShowResult} />}
-      {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} />}
+      {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onOther={openKind} onShowResult={onShowResult} />}
+      {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} onOpen={openKind} />}
 
       <CataloguePanel
-        onPick={(next) => {
-          setAdvice(null);
-          rememberKind(next);
-          session.askNew({ kind: next });
-        }}
+        onPick={(kind, set) => openKind({ kind, set })}
         actions={
           <button type="button" className="btn" onClick={() => setShowPublished(true)}>
             <BookOpen size={15} aria-hidden="true" />
@@ -511,11 +515,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         chooser={
           <Chooser
             start={startChooser}
-            onUse={({ kind: next, set }) => {
-              setAdvice(null);
-              rememberKind(next);
-              session.askNew({ ...set, kind: next });
-            }}
+            onUse={openKind}
           />
         }
         examples={examples}

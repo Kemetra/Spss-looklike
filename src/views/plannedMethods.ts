@@ -24,6 +24,8 @@ interface Method {
   near?: string[];
   /** The description that brings it, without a choice by the person. */
   extra?: Extra;
+  /** The app has no analysis of this name. Why, and what answers the same question, is in `notHere.ts`. */
+  absent?: true;
 }
 
 const ITEMS = /فقر|بنود|عبارات|الاتساق الداخلي|صدق|\bitems?\b|validity/;
@@ -55,7 +57,7 @@ const METHODS = {
     is: ["welch", "outcomes_two"],
     near: ["mann_whitney"],
   },
-  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|(?:احادي (?:ال)?)?متعدد(?! (?:ال)?مقارن)|مصاحب|مختلط|مشترك)| للانحدار)|(?<!\bmultivariate )\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
+  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|ثلاثي|(?:احادي (?:ال)?)?متعدد(?! (?:ال)?مقارن)|مصاحب|مختلط|مشترك)| للانحدار)|(?<!\bmultivariate )\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\b(?:two|three) way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
   anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي(?! (?:ال)?متعدد (?:ال)?متغير)|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
   manova: { words: /التباين (?:(?:ال)?(?:احادي|ثنائي|مصاحب) )*و?(?:ال)?متعدد(?! (?:ذو |ذي )?(?:ال|لل)?(?:اتجاه|عوامل|عامل|مقارن))|(?<!\p{L})[وبف]?(?:ال)?مان[كو]?وفا|\bman(?:c)?ovas?\b|\bmultivariate (?:analys[ei]s of (?:co)?variance|anc?ovas?)\b/u, is: ["manova", "manova_unequal", "mancova"], near: ["outcomes_two", "outcomes_many"] },
   ancova: { words: /التباين (?:ال)?مصاحب(?! (?:ال)?متعدد)|(?<!\bmultivariate )\bancova\b|(?<!multivariate )\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
@@ -68,7 +70,7 @@ const METHODS = {
   simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:and multiple )?(?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
   multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
   missing: { words: /تحيز (?:عدم|لا) (?:ال)?استجابه|(?:المستجيبين|المستجيبون|المجيبين|المجيبون) (?:ال)?(?:مبكر|متاخر|اوائل)|\bnon ?response bias\b|\battrition (?:analys[ei]s|bias)\b|\b(?:early|late) (?:and|versus|vs|with) (?:early|late) respond\w*/, is: ["who_left", "who_late", "who_asked", "who_population"] },
-  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"] },
+  stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
@@ -77,14 +79,35 @@ const METHODS = {
   pls: { words: /(?:المعادلات (?:ال)?(?:بنائيه|هيكليه)(?: \S+){0,3} )?(?:ب?المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b)|\bstructural equations?(?: \S+){0,4} (?:pls|partial least squares)\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
   sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار|\bstructural equations?\b|\bamos\b|\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
   correction: { words: /بون?فيرون|بونفرون|(?<!\p{L})(?:ب|ل|لل)?هولم(?!\p{L})|تصحيح(?: \S+){0,3} (?:ال)?(?:متعدده|تعدد)|\bbonferroni\b|\bholm\b|\bbenjamini\b|\bfalse discovery rate\b|\b(?:correct|adjust)\S*(?: \S+){0,3} multiple (?:tests|testing|comparisons)\b/u, is: [], near: ["corrected"] },
+  // The same number as Friedman's test, where yes is 1 and no is 0.
+  cochran: { words: /كوكران|كوشران|\bcochran(?: s)? q\b/, is: ["friedman"], absent: true },
+  loose_pairs: { words: /(?<!\p{L})lsd(?!\p{L})|اقل فرق (?:معنوي|دال)|\bleast significant difference\b|دنكا?ن|\bduncan\b|ن[يو]+من ?كولز|نيومان ?كولز|\bnewman keuls\b|\bsnk\b/u, unless: /مخدر|هلوس|\bdrugs?\b|hallucin/, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
+  dunnett: { words: /(?<!\p{L})دان[يو]?ت(?!\p{L})|\bdunnett\b/u, is: [], near: ["welch_anova", "outcomes_many"], absent: true },
+  anova_three: { words: /التباين (?:ال)?ثلاثي|\bthree way (?:anova|analysis of variance)\b/, is: [], absent: true },
+  before_after: { words: /(?:الفرق|الفروق|فرق) في (?:الفروق|الفرق|الاختلاف)(?!\p{L})|\bdiff(?:erences?)? in diff(?:erences?)?\b/u, is: ["mixed_design", "mixed_design_gg"], absent: true },
+  matching: { words: /درج(?:ه|ات) (?:ال)?(?:ميل|نزعه)|(?:مطابقه|المطابقه) (?:ب|حسب )?(?:درجات )?(?:ال)?(?:ميل|نزعه)|\bpropensity (?:scores?|matching)\b/, is: [], near: ["ancova", "two_way_ancova", "multiple"], absent: true },
+  item_response: { words: /(?<!\p{L})راش(?!\p{L})|الاستجابه للمفرده|استجابه المفرده|\brasch\b|\bitem response (?:theory|models?)\b|\birt\b/u, is: [], near: ["test_items"], absent: true },
+  probit: { words: /بروبيت|\bprobit\b/, is: [], near: ["logistic"], absent: true },
+  forecast: { words: /بوكس ?(?:و ?)?جي?نكنز|التمهيد الاسي|(?<!\p{L})[اأ]ريما(?!\p{L})|\bs?arimax?\b|\bbox jenkins\b|\bexponential smoothing\b|\btime series forecast\w*\b/u, is: [], absent: true },
+  long_series: { words: /تكامل (?:ال)?مشترك|سببيه (?:ل)?جرانجر|جرانجر|جذر الوحده|(?<!\p{L})ardl(?!\p{L})|\bgranger\b|\bco ?integration\b|\bunit root\b|\bvector (?:auto ?regress\w*|error correction)\b/u, is: [], absent: true },
+  panel: { words: /(?:ال)?بيانات (?:ال)?(?:لوحيه|بانل|المقطعيه الزمنيه|السلاسل الزمنيه المقطعيه)|هوسمان|\bpanel (?:data|regressions?)\b|\bhausman\b/, is: [], absent: true },
+  instruments: { words: /متغير(?:ات)? (?:ال)?اداتيه?|المربعات الصغري (?:(?:ذات|علي|من) )?(?:ال)?مرحلتين|\binstrumental variables?\b|\b(?:two stage least squares|2sls)\b/, is: [], absent: true },
+  learning: { words: /الغابات? العشوائيه|(?:شجره|اشجار|شجرات) (?:ال)?قرار|(?:ال)?شبكات (?:ال)?عصبيه|\brandom forests?\b|\bdecision trees?\b|\bneural networks?\b|\bsupport vector\b|\bxgboost\b/, is: [], absent: true },
+  weighing: { words: /(?:عمليه|اسلوب|منهجيه|طريقه) (?:ال)?تحليل (?:ال)?هرمي|توبسيس|\banalytic(?:al)? hierarchy\b|\bahp\b|\btopsis\b/, is: [], absent: true },
+  envelopment: { words: /(?:مغلف|تطويق|تغليف|غلاف) (?:ال)?بيانات|التحليل التطويقي|\bdata envelopment\b/, is: [], absent: true },
+  quantile: { words: /انحدار(?: \S+)? (?:ال)?(?:كميني|تجزيئي|مئيني|كوانتايل)|\bquantile regressions?\b/, is: [], absent: true },
+  canonical: { words: /ارتباط (?:ال)?(?:قانوني|قويم|كانوني)|\bcanonical correlations?\b/, unless: /تمييز|تمايز|discriminant/, is: [], absent: true },
 } satisfies Record<string, Method>;
 export type MethodId = keyof typeof METHODS;
+/** Methods that no analysis of the app is called by. */
+export type AbsentId = { [K in MethodId]: (typeof METHODS)[K] extends { absent: true } ? K : never }[MethodId];
 /** In the order of a results chapter. */
 export const METHOD_IDS = Object.keys(METHODS) as MethodId[];
 /** Methods that the app offers for every study, whether its plan names them or not. */
 export const isUsual = (id: MethodId) => id === "means" || id === "counts" || id === "alpha" || id === "items";
 export const isMethodId = (id: string): id is MethodId => Object.hasOwn(METHODS, id);
 const methodOf = (id: MethodId): Method => METHODS[id];
+export const isAbsent = (id: MethodId): id is AbsentId => methodOf(id).absent === true;
 
 /** A method that the plan names, with its own words and the heading above them. */
 export interface Named {
@@ -111,8 +134,11 @@ interface Span {
 }
 const meet = (a: Span, b: Span) => a.from < b.to && b.from < a.to;
 
-/** The methods that one sentence names, and the place of each in it. A plan often names all of them in one sentence, so each is read with its own part. */
-function namedIn(said: string): { id: MethodId; at: number }[] {
+/**
+ * The methods that one sentence names, and the place of each in it. A plan often names all of them in one sentence, so each
+ * is read with its own part. `promised`: only what the sentence says without "not" or "if".
+ */
+function namedIn(said: string, promised = true): { id: MethodId; at: number }[] {
   // Each part is made plain on its own, so that its place in the sentence stays known.
   const parts: (Span & { at: number })[] = [];
   let text = "";
@@ -127,7 +153,7 @@ function namedIn(said: string): { id: MethodId; at: number }[] {
     }
     at += raw.length;
   }
-  if (NOT.test(text)) return [];
+  if (promised && NOT.test(text)) return [];
   const names = METHOD_IDS.flatMap((id) => [...text.matchAll(EVERY.get(id)!)].map((m) => ({ id, from: m.index, to: m.index + m[0].length })));
   const free = parts.map((p) => !names.some((n) => meet(n, p)));
   // What stands before the first method is said of all of them.
@@ -158,6 +184,12 @@ export function methodsIn(sections: PlanSection[]): Named[] {
       }
     });
   return METHOD_IDS.flatMap((id) => found.get(id) ?? []);
+}
+
+/** The methods that a person names in a request, each once. "If there is no LSD, then …" asks for it too. */
+export function askedFor(text: string): MethodId[] {
+  const found = new Set(text.split("\n").flatMap((line) => sentencesOf(line).flatMap((said) => namedIn(said, false).map((m) => m.id))));
+  return METHOD_IDS.filter((id) => found.has(id));
 }
 
 /** Whether the p-values of several tests in one result were adjusted for their number. */

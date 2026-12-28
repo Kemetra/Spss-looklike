@@ -183,6 +183,7 @@ fn data_rows_cannot_be_sent_and_the_preview_is_what_is_sent() {
             }],
             dropped: 0,
             note: String::new(),
+            by_hand: vec![],
         }
     );
     let sent = seen.recv().unwrap();
@@ -216,6 +217,7 @@ fn steps_that_do_not_fit_the_form_are_dropped_and_counted() {
         steps,
         dropped,
         note,
+        ..
     } = reply
     else {
         panic!("expected a plan");
@@ -226,6 +228,81 @@ fn steps_that_do_not_fit_the_form_are_dropped_and_counted() {
     );
     assert_eq!(dropped, 5);
     assert_eq!(note, "لا يوجد عمود للعمر");
+}
+
+#[test]
+fn a_step_with_more_columns_than_the_analysis_takes_is_dropped() {
+    let asked = task(json!({
+        "task": "plan", "language": "en", "request": "x",
+        "columns": (1..=4).map(|n| json!({"key": format!("V{n}"), "name": format!("c{n}"), "kind": "numeric", "distinct": 9})).collect::<Vec<_>>(),
+        "analyses": [{"id": "factorial", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1, "maxVariables": 1}],
+    }));
+    let reply = json!({"note": "", "steps": [
+        step(0, "factorial", "V1", "V2", &["V3"]),
+        step(0, "factorial", "V1", "V2", &["V3", "V4"]),
+    ]});
+    let Reply::Plan { steps, dropped, .. } = told(&asked, reply) else {
+        panic!("no plan");
+    };
+    assert_eq!((steps.len(), dropped), (1, 1));
+    assert_eq!(steps[0].variables, ["V3"]);
+}
+
+/// Every request that ends in steps, with and without the analyses that only the person can open.
+#[test]
+fn what_only_the_person_can_open_is_never_called_missing() {
+    let by_hand = json!([{"id": "pls", "name": "Path model (PLS-SEM)"}, {"id": "clusters", "name": "Groups of similar people"}]);
+    let base = |kind: &str| {
+        json!({
+            "task": kind, "language": "en", "request": "x",
+            "sections": [{"title": "Plan", "paragraphs": ["Climate raises satisfaction."]}],
+            "comments": [{"text": "Use PLS"}],
+            "columns": [{"key": "V1", "name": "a", "kind": "numeric", "distinct": 9}, {"key": "V2", "name": "b", "kind": "numeric", "distinct": 9}],
+            "analyses": [{"id": "correlation", "purpose": "x", "needsOutcome": false, "needsGroup": false, "minVariables": 2}],
+        })
+    };
+    for kind in ["plan", "map", "change", "comments"] {
+        let without = task(base(kind)).preview().unwrap();
+        assert!(!format!("{without:?}").contains("by_hand"), "{kind}");
+        let mut asked = base(kind);
+        asked["by_hand"] = by_hand.clone();
+        let with = task(asked).preview().unwrap();
+        assert!(with.content.contains("Path model (PLS-SEM)"), "{kind}");
+        assert!(
+            with.instructions
+                .contains("Never say that the program lacks one of them"),
+            "{kind}"
+        );
+        // A method that nobody has is said to be missing, and what stands in for it is called by its own name.
+        assert!(
+            with.instructions.contains("not the method that was named"),
+            "{kind}"
+        );
+    }
+
+    let mut asked = base("plan");
+    asked["by_hand"] = by_hand;
+    let (ai, seen) = serve(
+        200,
+        "",
+        chat(&json!({"by_hand": ["pls", "Groups of similar people", "pls", "forecast"], "note": "n", "steps": []}).to_string()),
+    );
+    let Reply::Plan { by_hand, .. } = ai.ask(&connection_with_model(), &task(asked)).unwrap()
+    else {
+        panic!("no plan");
+    };
+    assert_eq!(by_hand, ["pls", "clusters"]);
+    let sent = seen.recv().unwrap().body.to_string();
+    assert!(
+        sent.contains("\"required\":[\"by_hand\",\"note\",\"steps\"]"),
+        "{sent}"
+    );
+    // A service that says nothing of them is no broken reply.
+    let Reply::Plan { by_hand, .. } = told(&task(base("plan")), json!({"note": "", "steps": []}))
+    else {
+        panic!("no plan");
+    };
+    assert!(by_hand.is_empty());
 }
 
 #[test]

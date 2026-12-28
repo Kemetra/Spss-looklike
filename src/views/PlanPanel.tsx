@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import type { AiSettingsValue, AiWriter } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { NotHereList } from "../components/NotHere";
 import { Differences } from "../components/PlanMark";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
@@ -10,11 +11,12 @@ import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { sayWhen } from "../i18n/planRecord";
 import type { AiReply, AiTask } from "../types/ai";
-import type { DatasetSummary } from "../types/dataAnalysis";
+import type { AnalysisKind, DatasetSummary } from "../types/dataAnalysis";
 import { asksLevel, readChoices, type Choices } from "./analysisChoices";
-import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
+import { notHereIn, type Opened } from "./notHere";
 import { groundOf } from "./planGround";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import { asksAgain, isAnother, isFor, isLeft, type Plan, type PlanSession, type PlanStep, type Proposal } from "./usePlan";
@@ -28,14 +30,15 @@ export const AiPlanForm: React.FC<{
   data: DatasetSummary;
   chapter: Chapter | null;
   onProposal: (proposal: Proposal) => unknown;
-}> = ({ settings, data, chapter, onProposal }) => {
+  onOpen: (opened: Opened) => void;
+}> = ({ settings, data, chapter, onProposal, onOpen }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].plan;
   const own = chapter?.hypotheses.map((h) => h.text.trim()).filter(Boolean) ?? [];
   const [mode, setMode] = useState<Mode>("request");
   const [texts, setTexts] = useState<Record<Mode, string>>({ request: "", hypotheses: own.join("\n") });
   const [task, setTask] = useState<Extract<AiTask, { task: "plan" }> | null>(null);
-  const [failed, setFailed] = useState<{ note: string } | null>(null);
+  const [failed, setFailed] = useState<{ note: string; text: string; byHand: string[] } | null>(null);
   const text = texts[mode];
   const hypotheses = mode === "hypotheses" ? parseHypotheses(text) : [];
 
@@ -48,12 +51,13 @@ export const AiPlanForm: React.FC<{
       hypotheses: hypotheses.map((h) => h.text),
       columns: columnsForAi(data),
       analyses: analysesForAi(data, dataAnalysisText[locale].kinds),
+      by_hand: byHandForAi(dataAnalysisText[locale].kinds),
     });
   };
   const receive = (reply: AiReply, by: AiWriter) => {
     setTask(null);
     if (reply.type !== "plan") return;
-    if (!onProposal({ from: mode, by, request: mode === "request" ? text.trim() : "", hypotheses, steps: reply.steps, dropped: reply.dropped, note: reply.note })) setFailed({ note: reply.note });
+    if (!onProposal({ from: mode, by, request: mode === "request" ? text.trim() : "", hypotheses, steps: reply.steps, dropped: reply.dropped, note: reply.note, byHand: reply.by_hand })) setFailed({ note: reply.note, text, byHand: reply.by_hand });
   };
 
   return (
@@ -105,6 +109,7 @@ export const AiPlanForm: React.FC<{
           </div>
         </div>
       )}
+      {failed && <NotHereList list={notHereIn(failed.text, locale, failed.byHand)} onOpen={onOpen} />}
     </section>
   );
 };
@@ -128,15 +133,35 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
 /** The note of a locked plan ends with its fingerprint. Without a lock it says only what was decided. */
 export const signed = (text: string, locale: "ar" | "en") => (fingerprint: string | null) => (fingerprint ? `${text}\n\n${assistantText[locale].plan.recordFingerprint(fingerprint)}` : text);
 
+/** What the parts of a planned analysis are called. `usual`: the words of the page, where the analysis has none of its own. */
+export function partNames(kind: AnalysisKind, locale: "ar" | "en", usual: { group: string; factor: string; variables: string } = assistantText[locale].plan): { group: string; variables: string } {
+  const t = assistantText[locale].plan;
+  switch (kind) {
+    case "mediation":
+      return { group: usual.factor, variables: t.mediators };
+    case "moderation":
+      return { group: usual.factor, variables: t.moderator };
+    case "factorial":
+      return { group: usual.group, variables: t.second };
+    case "nested":
+      return { group: t.place, variables: t.factors };
+    case "manova":
+      return { group: usual.group, variables: t.results };
+    case "mixed_design":
+      return { group: usual.group, variables: t.times };
+    default:
+      return { group: usual.group, variables: usual.variables };
+  }
+}
+
 export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {
   const t = assistantText[locale].plan;
   const { outcome, group, variables } = namesOf(data, choices);
-  const { kind } = choices;
-  const model = kind === "mediation" || kind === "moderation";
+  const names = partNames(choices.kind, locale);
   const parts: [string, string[]][] = [
     [t.outcome, outcome],
-    [model ? t.factor : t.group, group],
-    [kind === "mediation" ? t.mediators : kind === "moderation" ? t.moderator : kind === "factorial" ? t.second : t.variables, variables],
+    [names.group, group],
+    [names.variables, variables],
   ];
   return parts.flatMap(([label, names]): [string, string][] => (names.length > 0 ? [[label, names.join(locale === "ar" ? "، " : ", ")]] : []));
 };
@@ -157,8 +182,10 @@ export const PlanCard: React.FC<{
   items: OutputItem[];
   busy: boolean;
   onOpen: (choices: Choices, reason: string) => void;
+  /** An analysis that no step holds: only its form, with no column in it. */
+  onOther: (opened: Opened) => void;
   onShowResult: (itemId: string) => void;
-}> = ({ session, data, items, busy, onOpen, onShowResult }) => {
+}> = ({ session, data, items, busy, onOpen, onOther, onShowResult }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
@@ -171,6 +198,9 @@ export const PlanCard: React.FC<{
   const wanted = plan.steps.filter((s) => s.wanted);
   const complete = wanted.length > 0 && wanted.every(session.isReady);
   const missing = plan.left ? [] : plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
+
+  // The plan can hold the analysis that answers the same question already. Then only the reason stays.
+  const named = open ? notHereIn([plan.request, ...plan.hypotheses.map((h) => h.text)].join("\n"), locale, plan.byHand).map((n) => (plan.steps.some((s) => s.choices.kind === n.open?.kind) ? { ...n, open: null } : n)) : [];
 
   /** Questions about a column stand once, below the steps, for all steps that use it. */
   const forms = wanted.map((s) => readChoices(data, s.choices));
@@ -206,6 +236,7 @@ export const PlanCard: React.FC<{
           {plan.note}
         </p>
       )}
+      <NotHereList list={named} onOpen={onOther} />
       <ol className="as-steps">
         {plan.steps.map((step, i) => {
           const form = readChoices(data, step.choices);

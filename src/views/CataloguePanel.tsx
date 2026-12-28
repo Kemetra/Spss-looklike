@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartPie, CircleAlert, ClipboardCheck, Clock, Columns3, ListChecks, Scale, Search, Star, Target, TrendingUp, Users, Waypoints } from "lucide-react";
 import { Mixed } from "../components/Mixed";
+import { NotHereList } from "../components/NotHere";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, search, starredKinds, toggleStar, type GroupId, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
+import { absentFrom, type Opened } from "./notHere";
 import { SENTENCES, questionOf } from "./questionSentence";
 import "../styles/catalogue.css";
 
@@ -51,7 +53,8 @@ export const GuideFacts: React.FC<{ kind: Kind }> = ({ kind }) => {
 
 /** Every analysis on one page, by the kind of question it answers, with a guide to the one that is pointed at. */
 export const CataloguePanel: React.FC<{
-  onPick: (kind: Kind) => void;
+  /** `set`: choices that are settled already, such as ranks. */
+  onPick: (kind: Kind, set?: Opened["set"]) => void;
   /** Other ways to begin, beside the title. */
   actions?: React.ReactNode;
   /** The questions that lead to an analysis. They open into the page. */
@@ -72,6 +75,8 @@ export const CataloguePanel: React.FC<{
 
   const found = search(typed);
   const searching = typed.trim() !== "";
+  /** Methods of these names that the app lacks. */
+  const absent = searching ? absentFrom(typed, locale) : [];
   const order = searching ? found : COLUMNS.flat().flatMap(kindsOf);
   /** One stop for the Tab key. The arrows go from name to name. */
   const stop = shown && order.includes(shown) ? shown : order[0];
@@ -185,8 +190,9 @@ export const CataloguePanel: React.FC<{
           {searching ? (
             <section aria-label={tx("What was found", "نتائج البحث")}>
               <p className="sheet-meta" role="status">
-                {found.length > 0 ? tx(`${found.length} found`, `عدد النتائج: ${found.length}`) : tx("Nothing by this name. Try another word, or see the whole list.", "لا يوجد تحليل بهذا الاسم. جرّب كلمة أخرى، أو ارجع إلى القائمة كلها.")}
+                {found.length > 0 ? tx(`${found.length} found`, `عدد النتائج: ${found.length}`) : absent.length > 0 ? tx("No analysis of the app has this name.", "لا يوجد في البرنامج تحليل بهذا الاسم.") : tx("Nothing by this name. Try another word, or see the whole list.", "لا يوجد تحليل بهذا الاسم. جرّب كلمة أخرى، أو ارجع إلى القائمة كلها.")}
               </p>
+              <NotHereList list={absent} onOpen={({ kind, set }) => onPick(kind, set)} />
               <div className="cat-found">{found.map(entry)}</div>
             </section>
           ) : (

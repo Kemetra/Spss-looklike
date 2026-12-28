@@ -98,6 +98,42 @@ describe("the methods that a plan names", () => {
     ["Structural equation modelling in AMOS", ["sem"]],
     ["يُستخدم تصحيح بونفيروني لمستوى الدلالة", ["correction"]],
     ["A Bonferroni correction of the level", ["correction"]],
+    ["اختبار كوكران للعينات المرتبطة", ["cochran"]],
+    ["Cochran's Q test", ["cochran"]],
+    ["اختبار أقل فرق معنوي (LSD) للمقارنات البعدية", ["loose_pairs"]],
+    ["اختبار دنكان للمقارنات المتعددة", ["loose_pairs"]],
+    ["Duncan's multiple range test", ["loose_pairs"]],
+    ["The Student-Newman-Keuls test (SNK)", ["loose_pairs"]],
+    ["اختبار دانيت للمقارنة مع المجموعة الضابطة", ["dunnett"]],
+    ["Dunnett's test against the control group", ["dunnett"]],
+    ["تحليل التباين الثلاثي", ["anova_three"]],
+    ["A three-way ANOVA", ["anova_three"]],
+    ["منهج الفروق في الفروق", ["before_after"]],
+    ["A difference-in-differences model", ["before_after"]],
+    ["المطابقة بدرجات الميل", ["matching"]],
+    ["Propensity score matching", ["matching"]],
+    ["نموذج راش لتدريج الفقرات", ["item_response"]],
+    ["Item response theory (IRT)", ["item_response"]],
+    ["نموذج بروبيت", ["probit"]],
+    ["A probit model", ["probit"]],
+    ["نموذج بوكس جنكنز", ["forecast"]],
+    ["An ARIMA model of the series", ["forecast"]],
+    ["اختبار التكامل المشترك وسببية جرانجر", ["long_series"]],
+    ["Granger causality and co-integration", ["long_series"]],
+    ["نماذج البيانات اللوحية واختبار هوسمان", ["panel"]],
+    ["Panel data regression with the Hausman test", ["panel"]],
+    ["المتغيرات الأداتية", ["instruments"]],
+    ["Two-stage least squares (2SLS)", ["instruments"]],
+    ["الشبكات العصبية وأشجار القرار", ["learning"]],
+    ["A random forest and a neural network", ["learning"]],
+    ["عملية التحليل الهرمي", ["weighing"]],
+    ["The analytic hierarchy process (AHP) and TOPSIS", ["weighing"]],
+    ["تحليل مغلف البيانات", ["envelopment"]],
+    ["Data envelopment analysis", ["envelopment"]],
+    ["الانحدار الكميني", ["quantile"]],
+    ["Quantile regression", ["quantile"]],
+    ["تحليل الارتباط القانوني", ["canonical"]],
+    ["Canonical correlation of the two sets", ["canonical"]],
   ];
   it.each(each)("%s", (text, expected) => expect(ids(text)).toEqual(expected));
 
@@ -167,7 +203,7 @@ describe("the methods that a plan names", () => {
   });
 
   it("are not mistaken for words that only look alike", () => {
-    for (const text of ["The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model"]) expect(ids(text)).toEqual([]);
+    for (const text of ["The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model", "The LSD that the patients took as a drug", "The difference in the averages of the two groups", "قائمة الأدوات والمتغيرات", "The panel of experts judged the items", "نموذج راشد للقيادة"]) expect(ids(text)).toEqual([]);
   });
 });
 

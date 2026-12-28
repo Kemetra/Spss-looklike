@@ -396,7 +396,7 @@ export function preparationOf(base: Preparation, map: Drawing, words: Preparatio
   return preparationWith(base, { data: map.data, codings, axes }, words);
 }
 
-const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation"];
+const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation", "nested"];
 
 /** The direction that a hypothesis states in words. Where they leave a doubt, the person says it in the chapter. */
 export function directionOf(text: string, kind: AnalysisKind): 1 | -1 | null {

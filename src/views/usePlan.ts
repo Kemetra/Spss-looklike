@@ -40,6 +40,8 @@ export interface Plan {
   /** Steps that did not fit the form. */
   dropped: number;
   note: string;
+  /** Analyses that the assistant says are needed and no step can hold. */
+  byHand?: string[];
   /** "left": it was approved before, and did not come to its end. */
   state: "open" | "running" | "finished" | "left";
   left?: Left;
@@ -57,7 +59,7 @@ export interface Left {
   /** For each hypothesis, the other words that the chapter has for it now; null when it is not there any more. */
   words: (string[] | null)[];
 }
-export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note"> & { steps: AiStep[] };
+export type Proposal = Pick<Plan, "from" | "by" | "request" | "hypotheses" | "dropped" | "note" | "byHand"> & { steps: AiStep[] };
 
 export const isLeft = (step: PlanStep) => step.state !== "done";
 /** Whether the person has to approve what is left once more. */

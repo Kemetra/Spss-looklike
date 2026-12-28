@@ -3,6 +3,7 @@ import { resultForAi } from "../ai";
 import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
 import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { findingsFor, findingsOf } from "./findings";
 
 const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
@@ -68,6 +69,21 @@ describe("the sentences", () => {
     expect(text).toContain("“score” is lower by 2.000 for “girl”");
     expect(text).toContain("no sufficient evidence of a relationship for: “hours”");
     expect(text).toContain("Ignoring the places would change the conclusion about: “hours”.");
+  });
+
+  it("answer a hypothesis about a factor with the factor, and one about the places with the places", () => {
+    const result = {
+      analysis: "nested", method: "pearson", outcome: "score", group: "class", notes: [], preparation: { codings: [], reversed: [], scores: [] },
+      tables: [
+        table("place_share", ["icc", "chi2", "p"], [["icc", [], [0.3, 20, 0.001]]]),
+        table("nested_coefficients", ["b", "se", "t", "df", "p"], [["constant", [], [1, 1, 1, 20, 0.5]], ["V2", ["hours"], [0.4, 0.3, 1.33, 40, 0.2]]]),
+      ],
+    } as unknown as DataAnalysisResult;
+    const keys = (text: string) => findingsFor(findingsOf(result, "en"), text).map((f) => f.key);
+    expect(keys("There is a relationship between hours and score")).toEqual(["factor:V2"]);
+    expect(keys("The score differs by class")).toEqual(["places"]);
+    // Words that name no column: that places differ would confirm what nobody asked.
+    expect(keys("Work matters")).toEqual(["factor:V2"]);
   });
 
   it("keep the two sides of a factor apart", () => {

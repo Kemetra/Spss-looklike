@@ -131,6 +131,12 @@ const en = {
         return `There are differences in ${outcome} by ${group}`;
       case "outcomes":
         return `${group} goes with differences in ${all}`;
+      case "manova":
+        return `There are differences in ${all} taken together by ${group}`;
+      case "mixed_design":
+        return `The change from one time to another (${variables.join(", ")}) differs by ${group}`;
+      case "nested":
+        return `There is a relationship between ${all} and ${outcome}, also when the differences between places (${group}) are taken into account`;
       case "factorial":
         return `There are differences in ${outcome} by ${[group, ...variables].join(" and ")}`;
       case "repeated":
@@ -281,6 +287,12 @@ const ar: typeof en = {
         return `توجد فروق في ${outcome} حسب ${group}`;
       case "outcomes":
         return `توجد فروق في ${all} حسب ${group}`;
+      case "manova":
+        return `توجد فروق في ${all} معًا حسب ${group}`;
+      case "mixed_design":
+        return `يختلف التغير من مرة إلى أخرى (${variables.join("، ")}) حسب ${group}`;
+      case "nested":
+        return `توجد علاقة بين ${all} و${outcome} مع مراعاة الفروق بين الأماكن (${group})`;
       case "factorial":
         return `توجد فروق في ${outcome} حسب ${[group, ...variables].join(" و")}`;
       case "repeated":

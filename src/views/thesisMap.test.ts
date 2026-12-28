@@ -275,6 +275,8 @@ it("reads a direction only when the hypothesis states one", () => {
   expect(directionOf("يوجد أثر إيجابي للتدريب في خفض القلق", "regression")).toBeNull();
   expect(directionOf("يوجد أثر إيجابي للتدريب على الرضا", "regression")).toBe(1);
   expect(directionOf("يؤثر التدريب إيجابًا في الرضا", "regression")).toBe(1);
+  // People inside places: the same question as a regression.
+  expect(directionOf("يؤثر التدريب إيجابًا في الرضا", "nested")).toBe(1);
   expect(directionOf("There is a positive effect of training on the reduction of anxiety", "regression")).toBeNull();
   expect(directionOf("Positive thinking is related to satisfaction", "correlation")).toBeNull();
   expect(directionOf("Training has a positive effect on satisfaction", "regression")).toBe(1);

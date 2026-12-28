@@ -227,13 +227,20 @@ def main():
             claude = Claude(extension, work / "claude")
             columns = claude.tool(page, "list_columns")["columns"]
             assert columns[18]["name"] == "متوسط الرضا", columns
-            assert "correlation" in [a["id"] for a in claude.tool(page, "list_analyses")["analyses"]]
+            known = claude.tool(page, "list_analyses")
+            assert "correlation" in [a["id"] for a in known["analyses"]]
+            assert "pls" in [a["id"] for a in known["opened_by_the_person"]["analyses"]], "what only the person can open is not missing"
             results = claude.tool(page, "list_results")["results"]
             assert len(results) == 2 and claude.tool(page, "read_result", result=results[0]["id"])["tables"]
             refused = claude.tool(page, "propose_analyses", request="x", steps=[{"analysis": "correlation", "variables": ["V1", "V19"], "reason": "x"}])
             assert "do not fit" in refused, refused
-            again = {"request": "صف العمر والرضا", "steps": [{"analysis": "descriptives", "variables": ["V2", "V19"], "reason": "وصف العينة أولًا."}]}
+            again = {"request": "صف العمر والرضا، ثم قارن المتوسطات معًا، ثم استخدم الانحدار المئيني واختبار دنكن", "steps": [
+                {"analysis": "descriptives", "variables": ["V2", "V19"], "reason": "وصف العينة أولًا."},
+                {"analysis": "manova", "group": "V1", "variables": ["V17", "V18", "V19"], "reason": "تقارن المتوسطات معًا."},
+            ]}
             proposal = claude.tool(page, "propose_analyses", **again)
+            lacks = proposal["named_and_not_in_the_proposal"]
+            assert len(lacks) == 2 and all(m["name"] and m["why"] for m in lacks), proposal
             assert claude.tool(page, "check_proposal", proposal=proposal["proposal"])["state"] == "waiting for approval"
             assert isinstance(claude.tool(page, "propose_analyses", **again), str), "a second list while the first one waits"
             shot("6-claude", way)
@@ -241,11 +248,16 @@ def main():
             plan.get_by_text("اقتراح من Claude").wait_for()
             for role in plan.locator("[role=group] input[type=radio]").all()[:1]:
                 role.check()
+            # Two methods that the app lacks. Only one of them has an analysis for the same question.
+            lacking = plan.get_by_role("note", name="ما ذكرته بالاسم")
+            expect(lacking.get_by_role("listitem")).to_have_count(2)
+            expect(lacking.get_by_role("button")).to_have_count(1)
             shot("7-claude-plan", plan)
+            wide("the plan with methods that the app lacks")
             approve.click()
             plan.get_by_text("انتهت الخطة").wait_for(timeout=60000)
             done = claude.tool(page, "check_proposal", proposal=proposal["proposal"])
-            assert done["state"] == "finished" and done["steps"][0]["numbers"]["tables"], done
+            assert done["state"] == "finished" and len(done["steps"]) == 2 and all(s["numbers"]["tables"] for s in done["steps"]), done
             shell.go(page, "settings")
             expect(way.get_by_text("هل وافقت أم لا").first).to_be_visible()
             switch.uncheck()
