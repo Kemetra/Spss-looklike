@@ -99,7 +99,8 @@ often a relationship between the two is found:
 - On 60 made-up files with 6 to 40 places, the quick model gives the p-values of `mixed.R` to 0.000000002. `lmerTest` gives the
   same p for single coefficients. For three groups together it divides the test in another way, which moves p by up to 0.003 with six places.
 - A plain rehearsal gives every number of the version before. It also takes studies that it refused without need, such as one axis with
-  strong relationships to four others: relationships that nobody supposed no longer count as "nothing".
+  strong relationships to four others: relationships that nobody supposed no longer count as "nothing" there. They
+  still do when the size of a relationship follows from the factors of a regression, and the page shows that size.
 - `planning_tests.rs` holds the exact values, the same start, the independence of the designs, the parts of the model and what is refused. 18 parts
   of the script were broken on purpose, one at a time, and each time a test failed. `e2e/planning.py` goes through the
   comparison in the app, in both languages.
