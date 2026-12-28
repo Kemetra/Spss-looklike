@@ -131,7 +131,7 @@ equally long.
 ## Barriers: what axe-core finds
 
 `python e2e/barriers.py` lets axe-core look at every page of an empty app, at the way of the questionnaire from the file to
-the chapter, and at the form of every analysis in the list, in both languages, light and dark: 288 looks. It uses the rules of WCAG 2.2
+the chapter, at the form of every analysis in the list and at a method of one's own, in both languages, light and dark: 292 looks. It uses the rules of WCAG 2.2
 AA and those that it calls best practice.
 
 It found no barrier. Three things that it reports are none here, and the script names each with its reason: the hint on the

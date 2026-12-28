@@ -13,7 +13,7 @@
 - **Common commands have Arabic names** and small corrections (`COMMON_COMMANDS`, `HINTS`). Everything else shows R's own English help.
 - **Names and texts are quoted** by `rName` and `rText`. Only boxes of type "R code" are passed on as typed.
 - **Reading a command loads its library** but never calls the command. It runs beside a script in its own R, for two minutes at most.
-- **A saved screen** keeps the choices and column names, never data, on this computer. With another file, columns that are absent are named and must be chosen again.
+- **A saved screen** keeps the choices and column names, never data of the study, with the thesis and on this computer. It can also hold the source of its method and one example with a known answer: [a method of one's own](2026-12-28-own-methods.md). With another file, columns that are absent are named and must be chosen again.
 - **Tables** come from the `broom` library where it knows the kind of result.
 
 ## Checked
