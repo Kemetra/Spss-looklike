@@ -287,8 +287,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Nothing of it may stand outside the page, neither to the side nor below. */
 .cs-strange .rs-output {
+  max-height: none;
   color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .cs-own .textarea {

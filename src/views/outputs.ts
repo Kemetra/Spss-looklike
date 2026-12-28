@@ -107,6 +107,12 @@ export interface Unread {
 export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
 /** Everything a file or the automatic saving can hold, as far as this version knows. */
 const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "plans", "screens", "look", "liveId", "path", "unsaved", "data", "shelf", "workId"];
+/** What two lists could not show, once each. */
+export function joinUnread(a: Unread, b: Unread): Unread {
+  const once = (all: unknown[]) => [...new Map(all.map((x) => [JSON.stringify(x), x])).values()];
+  const screens = once([...(a.screens ?? []), ...(b.screens ?? [])]);
+  return { items: once([...a.items, ...b.items]), parts: { ...a.parts, ...b.parts }, ...(screens.length > 0 && { screens }) };
+}
 /** The list as it is written, with what could not be shown. */
 export const withUnread = <T extends { items: OutputItem[]; screens?: SavedScreen[] }>(list: T, { items, parts, screens = [] }: Unread): T => ({
   ...parts,
@@ -308,7 +314,7 @@ export function readOutputs(raw: unknown): SavedList | null {
   const known = raw.items.filter(isItem);
   const kept: unknown[] = Array.isArray(raw.screens) ? raw.screens : [];
   const later = kept.filter((s) => !isScreen(s));
-  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), parts: Object.fromEntries(Object.entries(raw).filter(([part]) => !PARTS.includes(part))) };
+  const unread = { items: raw.items.filter((i) => !isItem(i)), ...(later.length > 0 && { screens: later }), parts: Object.fromEntries(Object.entries(raw).filter(([part, x]) => !PARTS.includes(part) || (part === "screens" && !Array.isArray(x)))) };
   const ids = new Set<string>();
   // Two entries with one name would move and disappear together.
   const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>

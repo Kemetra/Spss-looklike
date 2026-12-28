@@ -4,11 +4,11 @@ import { useI18n } from "../i18n";
 import { COMMON_COMMANDS, commandText, optionNames } from "../i18n/commands";
 import { scriptText } from "../i18n/scripts";
 import type { CommandOption, RCommand } from "../types/commands";
-import type { DatasetSummary } from "../types/dataAnalysis";
+import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { HINTS, badNumbers, buildScript, commandId, mainOptions, searchCommands, usedColumns, usesData, type ShowChoices } from "../views/commandForm";
 import { inOrder } from "../views/analysisChoices";
 import { caseLines } from "../views/methodLines";
-import { caseScript, isDescribed, runsTheSame, screenStanding, usedScreen, type CaseStanding, type SavedScreen } from "../views/ownMethod";
+import { caseScript, isDescribed, runsTheSame, screenStanding, usedScreen, type CaseStanding, type OwnMethod, type SavedScreen } from "../views/ownMethod";
 import type { CommandScreen } from "../views/useCommands";
 import type { ScriptSession } from "../views/useScripts";
 import { CommandField } from "./CommandField";
@@ -33,41 +33,55 @@ interface Props {
 
 const SEARCH_WORDS = Object.fromEntries(COMMON_COMMANDS.map((c) => [c.id, `${c.en} ${c.ar} ${c.words ?? ""}`]));
 
-/** Something that ran with other choices or another version says less than one that agrees now. */
-const inShort = ({ state, settings, versions }: CaseStanding) => (state === "agrees" && (settings.length > 0 || versions) ? "changed" : state);
+/** Something that ran elsewhere, with other choices or with another version says less than one that agrees now. */
+const inShort = ({ state, settings, versions }: CaseStanding, elsewhere: boolean) => (elsewhere ? "elsewhere" : state === "agrees" && (settings.length > 0 || versions) ? "changed" : state);
 
 /** Screens that were saved, each with what its test case says today. */
-const SavedList: React.FC<{ session: ScriptSession; title: string; screens: SavedScreen[]; onRemove: (title: string) => void; removeLabel: (title: string) => string }> = ({ session, title, screens, onRemove, removeLabel }) => {
+const SavedList: React.FC<{ session: ScriptSession; columns: DataColumn[]; title: string; screens: SavedScreen[]; others: SavedScreen[]; onRemove: (title: string) => void; removeLabel: (title: string) => string }> = ({ session, columns, title, screens, others, onRemove, removeLabel }) => {
   const { locale } = useI18n();
   const t = commandText[locale];
+  const { openSaved, isOnlyCopy, ranElsewhere } = session.commands;
+  const [asked, setAsked] = useState<string | null>(null);
   return (
     <section className="stack">
       <h2 className="da-table-title">{title}</h2>
       <ul className="cs-list">
         {screens.map((s) => {
-          const short = isDescribed(s.own) && inShort(screenStanding(s, session.libraries));
+          const short = isDescribed(s.own) && inShort(screenStanding(s, session.libraries, columns), ranElsewhere(s));
           return (
             <li key={s.title} className="cs-saved">
-              <button type="button" className="cs-command" onClick={() => session.commands.openSaved(s)}>
+              <button type="button" className="cs-command" onClick={() => openSaved(s)}>
                 <Mixed>{s.title}</Mixed>
                 <bdi dir="ltr" className="cs-name">
                   {commandId(s.command)}
                 </bdi>
                 {short && <span className={short === "differs" ? "cs-bad" : "sheet-meta"}>{t.own.short[short]}</span>}
               </button>
-              <button type="button" className="btn btn-sm" aria-label={removeLabel(s.title)} onClick={() => onRemove(s.title)}>
+              <button type="button" className="btn btn-sm" aria-label={removeLabel(s.title)} onClick={() => (isOnlyCopy(s, others) ? setAsked(s.title) : onRemove(s.title))}>
                 <Trash2 size={14} aria-hidden="true" />
               </button>
             </li>
           );
         })}
       </ul>
+      <ConfirmDialog
+        open={asked !== null}
+        title={t.removeTitle(`\u2068${asked}\u2069`)}
+        description={t.removeText}
+        confirmLabel={t.removeConfirm}
+        tone="danger"
+        onConfirm={() => {
+          onRemove(asked!);
+          setAsked(null);
+        }}
+        onCancel={() => setAsked(null)}
+      />
     </section>
   );
 };
 
 /** Finds a command in the installed R libraries. */
-const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
+const CommandPicker: React.FC<{ session: ScriptSession; columns: DataColumn[] }> = ({ session, columns }) => {
   const { locale } = useI18n();
   const t = commandText[locale];
   const { commands: all, load, query, setQuery, library, setLibrary, open, opening, saved, inThesis, remove, removeFromThesis } = session.commands;
@@ -95,8 +109,8 @@ const CommandPicker: React.FC<{ session: ScriptSession }> = ({ session }) => {
   return (
     <div className="stack">
       <p>{t.intro}</p>
-      {inThesis.length > 0 && <SavedList session={session} title={t.inThesis} screens={inThesis} onRemove={removeFromThesis} removeLabel={t.removeFromThesis} />}
-      {others.length > 0 && <SavedList session={session} title={t.mine} screens={others} onRemove={remove} removeLabel={t.removeNamed} />}
+      {inThesis.length > 0 && <SavedList session={session} columns={columns} title={t.inThesis} screens={inThesis} others={saved} onRemove={removeFromThesis} removeLabel={t.removeFromThesis} />}
+      {others.length > 0 && <SavedList session={session} columns={columns} title={t.mine} screens={others} others={inThesis} onRemove={remove} removeLabel={t.removeNamed} />}
       <div className="cs-search">
         <div className="da-field grow">
           <label className="field-label" htmlFor="cs-query">
@@ -192,7 +206,11 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const [naming, setNaming] = useState<string | null>(null);
   const [savedNow, setSavedNow] = useState<boolean | null>(null);
   const [confirmMove, setConfirmMove] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  /** The name that another screen has already. */
+  const [taken, setTaken] = useState<string | null>(null);
   const output = useRef<HTMLDivElement | null>(null);
+  const actions = useRef<HTMLDivElement | null>(null);
 
   // The versions of today, to say when a library changed since the test case ran.
   const hasRun = Boolean(screen.own?.test?.ran);
@@ -216,7 +234,8 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const caseCode = caseScript(screen);
   const kept = commands.inThesis.find((s) => s.title === screen.title);
   /** What a person wrote about a method is work that a closed screen would lose. */
-  const unsaved = own !== null && (!kept || JSON.stringify([kept.values, kept.show, kept.own], inOrder) !== JSON.stringify([values, show, own], inOrder));
+  const written = (of: OwnMethod | undefined) => JSON.stringify(of && { ...of, test: of.test && { ...of.test, ran: null } }, inOrder);
+  const unsaved = own !== null && written(kept?.own) !== written(own);
   const list = (names: string[]) => names.map((n) => isolated(n, locale)).join(locale === "ar" ? "، " : ", ");
 
   const wasRunning = useRef(running);
@@ -228,7 +247,12 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const run = () => {
     if (!ready || !code) return;
     commands.setRanCode(code);
-    session.run(code, data?.token ?? null, usedScreen(screen, title ?? command.name));
+    session.run(code, data?.token ?? null, usedScreen(screen, title ?? command.name, columns));
+  };
+  const save = (name: string) => {
+    setTaken(null);
+    setSavedNow(commands.save(name));
+    setNaming(null);
   };
   const move = () => {
     if (!code) return;
@@ -262,7 +286,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   return (
     <div className="stack">
       <div>
-        <button type="button" className="btn btn-sm" onClick={commands.close}>
+        <button type="button" className="btn btn-sm" onClick={() => (unsaved ? setConfirmClose(true) : commands.close())}>
           <ArrowRight size={14} aria-hidden="true" className={locale === "en" ? "cs-flip" : undefined} />
           {t.back}
         </button>
@@ -274,7 +298,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
         </bdi>
       </div>
       <p className="callout callout-warn">{t.unchecked}</p>
-      {own && <MethodLines lines={caseLines(screenStanding(screen, libraries), id, "screen", locale)} />}
+      {own && <MethodLines lines={commands.ranElsewhere(screen) ? [{ text: t.own.elsewhere, tone: "warn" }] : caseLines(screenStanding(screen, libraries, columns), id, "screen", locale)} />}
       {!data && (
         <div className="row-wrap">
           <span>{t.noData}</span>
@@ -328,9 +352,11 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
         <p className="sheet-meta">{t.fillFirst(form.options[0].name === "..." ? t.extra : (optionNames[locale][form.options[0].name] ?? `\u2066${form.options[0].name}\u2069`))}</p>
       )}
       {strange ? (
-        <section className="callout callout-err cs-strange" role="alert">
-          <strong>{t.strange}</strong>
-          <p>{t.strangeText}</p>
+        <section className="callout callout-err cs-strange">
+          <div role="alert">
+            <strong>{t.strange}</strong>
+            <p>{t.strangeText}</p>
+          </div>
           {code && (
             <pre className="rs-output" dir="ltr">
               <RText text={code} />
@@ -345,13 +371,17 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
             </>
           )}
           <div>
-            <button type="button" className="btn" disabled={code === null} onClick={commands.allow}>
+            <button type="button" className="btn" disabled={code === null} onClick={() => {
+              commands.allow();
+              // The button goes away, and the next step stands in its place.
+              setTimeout(() => actions.current?.focus({ preventScroll: true }), 0);
+            }}>
               {t.allow}
             </button>
           </div>
         </section>
       ) : (
-        <div className="row-wrap">
+        <div className="row-wrap" ref={actions} tabIndex={-1}>
           <button type="button" className="btn btn-primary" disabled={!ready} onClick={run}>
             <Play size={15} aria-hidden="true" />
             {t.run}
@@ -366,8 +396,9 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
               className="row-wrap"
               onSubmit={(e) => {
                 e.preventDefault();
-                setSavedNow(commands.save(naming.trim()));
-                setNaming(null);
+                const name = naming.trim();
+                if (commands.isTaken(name)) setTaken(name);
+                else save(name);
               }}
             >
               <input className="input" dir="auto" autoFocus maxLength={80} aria-label={t.screenName} value={naming} onChange={(e) => setNaming(e.target.value)} />
@@ -440,6 +471,16 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
         onConfirm={move}
         onCancel={() => setConfirmMove(false)}
       />
+      <ConfirmDialog
+        open={taken !== null}
+        title={t.takenTitle(`\u2068${taken}\u2069`)}
+        description={t.takenText}
+        confirmLabel={t.takenConfirm}
+        tone="danger"
+        onConfirm={() => save(taken!)}
+        onCancel={() => setTaken(null)}
+      />
+      <ConfirmDialog open={confirmClose} title={t.closeTitle} description={t.closeText} confirmLabel={t.closeConfirm} tone="danger" onConfirm={commands.close} onCancel={() => setConfirmClose(false)} />
     </div>
   );
 };
@@ -447,5 +488,5 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
 /** Any command of any installed R library as a screen with boxes and choices. */
 export const CommandScreens: React.FC<Props> = (props) => {
   const { screen } = props.session.commands;
-  return screen ? <CommandForm key={commandId(screen.command)} {...props} screen={screen} /> : <CommandPicker session={props.session} />;
+  return screen ? <CommandForm key={commandId(screen.command)} {...props} screen={screen} /> : <CommandPicker session={props.session} columns={props.data?.columns ?? []} />;
 };

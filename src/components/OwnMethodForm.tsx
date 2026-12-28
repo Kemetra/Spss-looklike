@@ -26,18 +26,21 @@ const Expected: React.FC<{ test: TestCase; onChange: (expected: TestCase["expect
       {rows.map(({ place, says }, i) => {
         const got = numbers.find(([p]) => p === place)?.[1];
         const bad = says.trim() !== "" && !isPrinted(says);
+        const label = (text: string) => (rows.length > 1 ? `${text} (${i + 1})` : text);
         return (
           <div key={i} className="cs-expected">
-            <select className="select" aria-label={t.place} value={place} onChange={(e) => set(i, { place: e.target.value })}>
+            <select className="select" aria-label={label(t.place)} value={place} onChange={(e) => set(i, { place: e.target.value })}>
               <option value="">{t.choosePlace}</option>
               {place && got === undefined && <option value={place}>{place}</option>}
               {numbers.map(([p, value]) => (
                 <option key={p} value={p}>{`\u2066${p} = ${shortNumber(value)}\u2069`}</option>
               ))}
             </select>
-            <input className="input" dir="ltr" autoComplete="off" aria-label={t.says} placeholder={t.says} aria-invalid={bad} value={says} onChange={(e) => set(i, { says: e.target.value })} />
-            {bad && <span className="cs-bad">{t.notPrinted}</span>}
-            {got !== undefined && isPrinted(says) && <strong className={agrees(says, got) ? undefined : "cs-bad"}>{agrees(says, got) ? t.fits : t.differs}</strong>}
+            <input className="input" dir="ltr" autoComplete="off" aria-label={label(t.says)} placeholder={t.says} aria-invalid={bad} value={says} onChange={(e) => set(i, { says: e.target.value })} />
+            <span role="status">
+              {bad && <span className="cs-bad">{t.notPrinted}</span>}
+              {got !== undefined && isPrinted(says) && <strong className={agrees(says, got) ? undefined : "cs-bad"}>{agrees(says, got) ? t.fits : t.differs}</strong>}
+            </span>
             {test.expected.length > 0 && (
               <button type="button" className="btn btn-sm" aria-label={t.drop(isolated(place, locale))} onClick={() => onChange(rows.filter((_, n) => n !== i))}>
                 <Trash2 size={14} aria-hidden="true" />

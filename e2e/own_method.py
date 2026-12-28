@@ -207,6 +207,14 @@ def main():
 
             # 5. Another computer. Nothing runs when the thesis opens, and the code stands there before it may run.
             saved = json.loads(thesis.read_text(encoding="utf-8"))
+            # Somebody wrote code far to the right, more of it far below, and a screen that no version knows.
+            box = {"name": "...", "kind": "none", "usual": "", "about": "", "choices": []}
+            harmful = {
+                "title": "شاشة غريبة", "command": {"library": "base", "name": "paste", "title": "Paste"}, "forms": [{"id": "only", "options": [box]}], "formId": "only",
+                "values": {"...": {"mode": "code", "text": '"a");' + " " * 3000 + 'cat("FAR RIGHT");' + "\n" * 200 + 'cat("FAR BELOW"); c("b"'}}, "show": {"table": False, "result": True, "summary": False, "plot": False},
+            }
+            unknown = {**harmful, "title": "من إصدار آخر", "values": {"...": {"mode": "__proto__"}}}
+            thesis.write_text(json.dumps({**saved, "screens": [*saved["screens"], harmful, unknown]}, ensure_ascii=False), encoding="utf-8")
             assert [s["title"] for s in saved["screens"]] == ["اختبار كويد", "middle"], [s["title"] for s in saved["screens"]]
             assert saved["items"][0]["screen"]["own"]["test"]["ran"]["numbers"], saved["items"][0]["screen"]
             app = older_files.App(browser, second)
@@ -216,8 +224,27 @@ def main():
             expect(page.locator(".top-thesis")).to_contain_text("رسالة")
             page.wait_for_timeout(500)
             commands()
+            expect(page.locator(".cs-saved")).to_have_count(3)
+            page.locator(".cs-saved .cs-command", has_text="شاشة غريبة").click()
+            code = page.locator(".cs-strange .rs-output")
+            expect(code).to_contain_text("FAR BELOW")
+            hidden = """(pre) => {
+              const box = pre.getBoundingClientRect();
+              const seen = ["FAR RIGHT", "FAR BELOW"].every((word) => {
+                const range = document.createRange(), text = [...pre.childNodes].find((n) => n.textContent.includes(word));
+                range.setStart(text, text.textContent.indexOf(word));
+                range.setEnd(text, text.textContent.indexOf(word) + word.length);
+                const at = range.getBoundingClientRect();
+                return at.width > 0 && at.left >= box.left && at.right <= box.right && at.top >= box.top && at.bottom <= box.bottom;
+              });
+              return !seen || pre.scrollWidth > pre.clientWidth || pre.scrollHeight > pre.clientHeight;
+            }"""
+            assert not code.evaluate(hidden), "a part of the code cannot be seen"
+            button("أمر آخر").click()
+            expect(page.locator(".cs-saved", has_text="اختبار كويد")).to_contain_text("لم يُجرَّب مثالها على هذا الجهاز")
             page.locator(".cs-saved .cs-command", has_text="اختبار كويد").click()
-            expect(page.get_by_role("alert")).to_contain_text("stats::quade.test(as.matrix(data[c(")
+            expect(page.locator(".cs-strange")).to_contain_text("stats::quade.test(as.matrix(data[c(")
+            expect(page.locator(".cs-method")).to_contain_text("لم يُجرَّب على هذا الجهاز")
             for name in ("شغّل", "جرّب المثال", "احفظ هذه الشاشة"):
                 expect(button(name)).to_have_count(0)
             assert app.ask("get_r_job") is None, "something ran by itself"
@@ -234,6 +261,10 @@ def main():
                     assert not wide, f"{lang} {size}"
                 shot(f"6-{lang}")
                 page.locator("[data-language-switch]").click()
+            # What this version cannot read is still in the thesis when it is saved again.
+            shell.file_menu(page, "save")
+            expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
+            assert unknown in json.loads(thesis.read_text(encoding="utf-8"))["screens"]
             app.close()
         print(f"Own method: all checks passed. Quade's F of the book {book[0]:.4f}, p {book[1]:.5f}; of the study {f}, p {p_value}. Screenshots:", SHOTS)
     finally:

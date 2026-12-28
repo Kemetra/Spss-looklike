@@ -18,13 +18,15 @@ Now a screen can carry five things, and it stays with the thesis:
 ## What the example proves, and what not
 
 The example runs through the same command and with the same choices as the screen. Only its table and its columns are its own.
-The app lists every number of the result with its place (`statistic / Quade F`, `summary / coefficients / Estimate / age`), the
+The app lists the numbers of the result with their places (`statistic / Quade F`, `summary / coefficients / Estimate / age`), the
 person says which of them the source prints, and the app compares.
 
 - **A printed number agrees** when the number of R, rounded to as many decimals, is the printed one: 3.83 stands for 3.829, and
   3.830 does not. `< .001` and `> .05` are read as they are written, and so are Arabic digits.
 - **It fails** when one number is another one, when R no longer gives a number at that place, or when R stops with an error.
-- **It says nothing** about choices that it did not run with, and the page names them.
+- **It is not clear** while a number that was written cannot be read, or stands without its place. Then nothing is said to agree.
+- **It says nothing** about choices that it did not run with, and the page names them. That holds for how columns go in too: number codes that are
+  groups in the example and amounts in the study are another test. How many columns there are is not compared.
 - **It is old** when the library or R has another version now. The page names both versions and asks to run it again.
 - It is one example. The app compares numbers; it did not read the source, and it says so in the same line.
 
@@ -48,15 +50,19 @@ A thesis can come from somebody else, and a command of R can do anything that R 
 - Opening a thesis or a screen runs nothing. The screen and its example each run on their own button.
 - A screen that this computer does not know shows its whole code first, with the code of the example. Before the person says that they
   read it, there is no button to run it, to save it or to move it to the script page.
+  The code is wrapped and stands in its full length, so nothing of it is hidden to the side or below.
 - A screen is known when one that would run the same is saved on this computer, or when the person let it in since the app was started.
   The comparison takes the command, all its boxes and what they hold, and the example. It does not take the name of the screen, so a known name
   opens nothing.
+- What the file says about a run of the example is not repeated as a judgement. Until the example has run on this computer, the page says that it has not.
 - What cannot be shown as code does not come in: an example whose table cannot be read loses what its boxes were filled with.
 
 ## In the file
 
 Two optional additions to `.tsout`, in formats 1 and 2: `screens`, and `screen` beside the result of a script. An older version opens the
-thesis, does not show them, and keeps them when it saves. A screen that this version cannot read stays in the file as it was. No number of an
+thesis, does not show them, and keeps them when it saves. A screen that this version cannot read, such as one with a kind of box
+that it does not know, stays in the file as it was. A thesis that holds only a screen counts as work: the app asks before it goes. It also asks before a screen takes
+the name of another one, and before the only copy of a described method is deleted or closed. No number of an
 existing analysis changes, so the calculation rules keep their number.
 
 ## Checked
@@ -70,14 +76,18 @@ existing analysis changes, so the calculation rules keep their number.
 4. The page and the Word file name the method, the source, the limits and the example.
 5. A made-up library goes from version 1.0 to 1.1 and gives another number. The page first says that the version changed, and after the next run that
    the example failed.
-6. A second computer opens the thesis: the screen is there, nothing has run, the code is shown, and the example gives the same after the person let it in.
+6. A second computer opens the thesis: the screen is there, nothing has run, the code is shown, and the example gives the same after the
+   person let it in. A screen with code far to the right and far below shows all of it, and one that no version knows stays in the file.
 
-`ownMethod.test.ts`, `commandScreens.test.tsx` and `useOutputs.test.ts` hold the rules, among them 16 forms of a damaged screen.
+`ownMethod.test.ts`, `commandScreens.test.tsx` and `useOutputs.test.ts` hold the rules, among them 24 forms of a damaged or harmful screen.
 
 ## Limits
 
-- One example for each screen, with at most 500 rows and 40 columns, and the first 200 numbers of a result.
+- One example for each screen, with at most 500 rows and 40 columns.
+- The list has the first 200 numbers of a result. Columns of more than 50 numbers are not in it, and neither are the parts of a model that repeat its data
+  (such as residuals, fitted values, weights, `x` and `y`).
 - A command that needs the result of another command is not a screen, so it has no example either.
 - The version is that of the library of the command and of R. A library that this one uses can change without a word.
-- Someone who edits the saved file by hand can write any numbers into it. Running the example again shows them.
+- Someone who edits the saved file by hand can write any numbers into it, also beside a result. Running the example again shows it for the screen; the
+  note beside a result says what the file says.
 - The table of an example is saved in the thesis. The page asks to leave out answers of people from the study, and cannot check it.

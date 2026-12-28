@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { LibraryAction, LibraryResult, RJob, RLibrary, ScriptResult } from "../types/scripts";
-import { numbersOf, type UsedScreen } from "./ownMethod";
+import type { UsedScreen } from "./ownMethod";
 import { useCommands, type ThesisScreens } from "./useCommands";
 
 const DRAFT_KEY = "thesis-studio-script";
+/** What runs now, for a page that is loaded again before it ends. It is gone when the window is closed, and so is the run. */
+const STARTED_KEY = "thesis-studio-script-started";
 const POLL_MS = 500;
 
 function savedDraft(): string | null {
@@ -33,6 +35,24 @@ interface Started {
   isCase?: boolean;
 }
 
+function readStarted(): Started | null {
+  try {
+    const was = JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? "null") as Started | null;
+    return typeof was?.code === "string" ? was : null;
+  } catch {
+    return null;
+  }
+}
+function keepStarted(next: Started) {
+  try {
+    // An older one would name the wrong run, so it goes even when there is no room for this one.
+    sessionStorage.removeItem(STARTED_KEY);
+    sessionStorage.setItem(STARTED_KEY, JSON.stringify(next));
+  } catch {
+    // Private storage unavailable: a page that is loaded again does not know what ran.
+  }
+}
+
 /** Lives in the app, not in the page, so a running script and its result survive a visit to another section. */
 export function useScripts({ onResult, thesis }: { onResult?: (code: string | null, result: ScriptResult, screen: UsedScreen | null) => void; thesis?: ThesisScreens } = {}) {
   const finished = useRef(onResult);
@@ -47,7 +67,7 @@ export function useScripts({ onResult, thesis }: { onResult?: (code: string | nu
   const [tab, setTab] = useState<"script" | "commands" | "libraries">("script");
   const [job, setJob] = useState<RJob | null>(null);
   const [watching, setWatching] = useState(false);
-  const [started, setStarted] = useState<Started | null>(null);
+  const [started, setStarted] = useState<Started | null>(readStarted);
   const [shown, setShown] = useState<ShownScript | null>(null);
   const [libraryResult, setLibraryResult] = useState<LibraryResult | null>(null);
   const [libraries, setLibraries] = useState<RLibrary[] | null>(null);
@@ -81,11 +101,9 @@ export function useScripts({ onResult, thesis }: { onResult?: (code: string | nu
       setWatching(false);
       const outcome = now?.outcome;
       if (outcome?.type === "script") {
-        // A run from before the page was loaded again is known only by what it printed.
-        const isCase = started ? started.isCase === true : numbersOf(outcome.value) !== null;
-        setShown({ jobId: now!.id, code: started?.code ?? null, token: started?.token ?? null, result: outcome.value, isCase });
-        if (!isCase) finished.current?.(started?.code ?? null, outcome.value, started?.screen ?? null);
-        else if (started) caseRan(started.code, outcome.value);
+        setShown({ jobId: now!.id, code: started?.code ?? null, token: started?.token ?? null, result: outcome.value, isCase: started?.isCase === true });
+        if (started?.isCase) caseRan(started.code, outcome.value);
+        else finished.current?.(started?.code ?? null, outcome.value, started?.screen ?? null);
       } else if (outcome?.type === "libraries") {
         setLibraryResult(outcome.value);
         loadLibraries();
@@ -119,6 +137,7 @@ export function useScripts({ onResult, thesis }: { onResult?: (code: string | nu
     start(async () => {
       await api.startScript(next.code, next.token);
       setStarted(next);
+      keepStarted(next);
       setShown(null);
     });
   const run = (code: string, token: string | null, screen: UsedScreen | null = null) => begin({ code, token, screen });

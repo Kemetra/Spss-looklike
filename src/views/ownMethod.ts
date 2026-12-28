@@ -2,7 +2,7 @@ import type { CommandForm, RCommand } from "../types/commands";
 import type { DataColumn } from "../types/dataAnalysis";
 import type { RLibrary, ScriptResult } from "../types/scripts";
 import { inOrder, isObject } from "./analysisChoices";
-import { buildScript, commandId, fieldCode, isNumber, plainNumber, rText, type FieldMode, type FieldValue, type FormValues, type ShowChoices } from "./commandForm";
+import { FIELD_MODES, badNumbers, buildScript, commandId, fieldCode, isNumber, plainNumber, rText, usedColumns, type FieldMode, type FieldValue, type FormValues, type ShowChoices } from "./commandForm";
 
 /** What a person writes down about a command that the app does not know: where it comes from, where it ends, and one case whose answer is known. */
 export interface OwnMethod {
@@ -27,8 +27,9 @@ export interface TestRun {
   versions: Versions;
   /** The choices that it ran with. Another choice on the screen is not covered by it. */
   settings: Settings;
-  /** Every number of the result with its place. Empty when R stopped at an error. */
+  /** Every number of the result with its place. */
   numbers: [place: string, value: string][];
+  /** What R said when it stopped at an error. */
   error?: string;
 }
 /** The version of the library of the command, and of R. */
@@ -128,17 +129,26 @@ export function caseValues({ values, own }: Pick<CommandScreen, "values" | "own"
   return Object.fromEntries([...new Set([...Object.keys(values), ...Object.keys(of)])].map((name) => [name, of[name] ?? (takesTable(values[name].mode) ? empty(values[name]) : values[name])]));
 }
 
-/** What a person chose beside the columns, as R code. An option that is left as usual is not in it. */
-export function settingsOf(form: CommandForm, values: FormValues): Settings {
+/** How columns go into a command: as groups or as amounts. The same command with number codes as amounts is another test. */
+function useOfColumns({ mode, columns = [], groups, outcome, outcomeGroups, terms = [], together }: FieldValue, table: DataColumn[]): string {
+  if (mode === "data" || mode === "column_name") return mode;
+  const as = (name: string, isGroups?: boolean) => (isGroups || table.find((c) => c.name === name)?.kind === "text" ? "groups" : "amounts");
+  const all = (of: string[]) => [...new Set(of)].sort().join(", ");
+  if (mode !== "formula") return `${mode}: ${all(columns.map((c) => as(c, groups)))}`;
+  return `formula: ${outcome ? `${as(outcome, outcomeGroups)} ` : ""}~ ${all(terms.map((x) => as(x.column, x.groups)))}${together && terms.length > 1 ? " together" : ""}`;
+}
+
+/** What a person chose, as R code, and for columns only how they go in. An option that is left as usual is not in it. */
+export function settingsOf(form: CommandForm, values: FormValues, table: DataColumn[]): Settings {
   const said = form.options.flatMap((option) => {
     const value = values[option.name];
     const code = fieldCode(value, option);
-    return code === null ? [] : [[option.name, takesTable(value.mode) ? `${value.mode}${value.together ? " *" : ""}` : code]];
+    return code === null ? [] : [[option.name, takesTable(value.mode) ? useOfColumns(value, table) : code]];
   });
   return Object.fromEntries([...(form.id === "only" ? [] : [["", form.id]]), ...said]);
 }
 
-/** Gives every number of a result a place, such as "p.value" or "summary / coefficients / age / Estimate". */
+/** Gives every number of a result a place, such as "p.value" or "summary / coefficients / Estimate / age". */
 const NUMBERS_IN_R = String.raw`# Every number of the result, with its place in it
 numbers_in <- function(x, at = character(0)) {
   if (is.null(x) || length(at) > 5L) return(NULL)
@@ -151,6 +161,7 @@ numbers_in <- function(x, at = character(0)) {
     heads <- called(colnames(x), ncol(x))
     return(do.call(rbind, lapply(seq_len(ncol(x)), function(i) {
       column <- if (is.data.frame(x)) x[[i]] else x[, i]
+      if (length(dim(column)) == 2L) return(numbers_in(column, c(at, heads[[i]])))
       if (!is.numeric(column) || length(column) > 50L) return(NULL)
       numbers_in(if (length(column) > 1L) stats::setNames(as.vector(column), called(rows, length(column))) else as.vector(column), c(at, heads[[i]]))
     })))
@@ -164,7 +175,8 @@ numbers_in <- function(x, at = character(0)) {
   x <- unclass(x)
   heads <- called(names(x), length(x))
   skip <- c("residuals", "fitted.values", "effects", "qr", "model", "data", "call", "terms", "linear.predictors", "weights", "prior.weights", "x", "y")
-  do.call(rbind, lapply(which(!heads %in% skip), function(i) numbers_in(x[[i]], c(at, heads[[i]]))))
+  wanted <- !heads %in% skip
+  do.call(rbind, lapply(if (any(wanted)) which(wanted) else seq_along(x), function(i) numbers_in(x[[i]], c(at, heads[[i]]))))
 }
 quiet <- function(x) tryCatch(suppressWarnings(suppressMessages(x)), error = function(e) NULL)
 more <- NULL
@@ -178,7 +190,9 @@ export function caseScript(screen: CommandScreen): string | null {
   const table = readTable(screen.own?.test?.table ?? "");
   if (typeof table === "string") return null;
   const id = commandId(screen.command);
-  const script = buildScript(screen.command, formOf(screen), caseValues(screen), { table: false, result: true, summary: false, plot: false }, `The screen of ${id}`);
+  const values = caseValues(screen);
+  if (badNumbers(formOf(screen), values).length > 0) return null;
+  const script = buildScript(screen.command, formOf(screen), values, { table: false, result: true, summary: false, plot: false }, `The screen of ${id}`);
   return script && ["# A test case with a known answer", ...tableInR(table), script.trimEnd(), "", NUMBERS_IN_R, ""].join("\n");
 }
 
@@ -197,7 +211,7 @@ export function versionsHere({ library }: RCommand, libraries: RLibrary[] | null
 }
 
 /** The list of all numbers at the end of a test case; null when it did not get that far. */
-export function numbersOf({ status, blocks }: Pick<ScriptResult, "status" | "blocks">): TestRun["numbers"] | null {
+function numbersOf({ status, blocks }: Pick<ScriptResult, "status" | "blocks">): TestRun["numbers"] | null {
   const last = blocks.at(-1);
   return status === "finished" && last?.type === "table" && last.headers[1] === "place" && last.headers[2] === "value" ? last.rows.map((r) => [r[1], r[2]]) : null;
 }
@@ -205,36 +219,47 @@ export function numbersOf({ status, blocks }: Pick<ScriptResult, "status" | "blo
 /** What the run of a test case left behind; null when the person stopped it, which says nothing. */
 export function runOf(screen: CommandScreen, result: ScriptResult): TestRun | null {
   if (result.status === "stopped") return null;
-  const numbers = numbersOf(result);
+  const table = readTable(screen.own?.test?.table ?? "");
   const wrong = result.blocks.find((b) => b.type === "error");
   return {
     at: result.ranAt,
     versions: versionsIn(commandId(screen.command), result),
-    settings: settingsOf(formOf(screen), caseValues(screen)),
-    numbers: numbers ?? [],
-    ...(!numbers && { error: (wrong?.type === "error" ? wrong.text || (wrong.missingLibrary ?? "") : "").trim().slice(0, 500) }),
+    settings: settingsOf(formOf(screen), caseValues(screen), typeof table === "string" ? [] : table.columns),
+    // R can finish well with a result that has no number, such as a text.
+    numbers: numbersOf(result) ?? [],
+    ...(result.status !== "finished" && { error: (wrong?.type === "error" ? wrong.text || (wrong.missingLibrary ?? "") : "").trim().slice(0, 500) }),
   };
 }
 
 const SAID = /^([<>]?)([+-]?(?:\d+\.?(\d*)|\.(\d+))(?:e([+-]?\d+))?)$/i;
-/** Whether a text is a number as a source prints it, such as 3.83, .05 or < .001. */
-export const isPrinted = (says: string) => SAID.test(plainNumber(says));
+/** A number as a source prints it, such as 3.83, .05 or < .001; null when it is none. */
+function readPrinted(says: string): { sign: string; printed: number; decimals: number } | null {
+  const parts = SAID.exec(plainNumber(says));
+  const printed = Number(parts?.[2]);
+  return parts && Number.isFinite(printed) ? { sign: parts[1], printed, decimals: (parts[3] ?? parts[4] ?? "").length - Number(parts[5] ?? 0) } : null;
+}
+export const isPrinted = (says: string) => readPrinted(says) !== null;
 /** Whether R's number is the printed one when it is rounded to as many decimals. */
 export function agrees(says: string, got: string): boolean {
-  const parts = SAID.exec(plainNumber(says));
+  const said = readPrinted(says);
   const value = Number(got);
-  if (!parts || got.trim() === "" || Number.isNaN(value)) return false;
-  const printed = Number(parts[2]);
-  if (parts[1]) return parts[1] === "<" ? value < printed : value > printed;
-  const half = 0.5 * 10 ** (Number(parts[5] ?? 0) - (parts[3] ?? parts[4] ?? "").length);
-  return Math.abs(value - printed) <= half + 1e-9 * Math.max(half, Math.abs(printed));
+  if (!said || got.trim() === "" || Number.isNaN(value)) return false;
+  const { sign, printed, decimals } = said;
+  if (sign) return sign === "<" ? value < printed : value > printed;
+  // A half can be rounded both ways, and R's number comes with 15 digits.
+  const half = 0.5 * 10 ** -decimals;
+  return Math.abs(value - printed) <= half * (1 + 1e-9) + 1e-14 * Math.abs(printed);
 }
 
 export interface CaseStanding {
-  /** none: no case, or no number from the source. waits: it never ran. */
-  state: "none" | "waits" | "agrees" | "differs";
+  /** none: no case. waits: it never ran. unclear: it ran, and what the source prints is missing or cannot be read. */
+  state: "none" | "waits" | "unclear" | "agrees" | "differs";
   /** `got` is null when R gave no number at that place. */
   numbers: { place: string; says: string; got: string | null; fits: boolean }[];
+  /** What was written as a number of the source and cannot be compared. */
+  unread: string[];
+  /** Whether R gave any number to compare with. */
+  hasNumbers: boolean;
   /** What R said when it stopped. */
   error: string | null;
   /** Choices that are other ones now. "" stands for how the data are arranged. */
@@ -245,57 +270,84 @@ export interface CaseStanding {
 
 /** What a test case says about a screen or a result, worked out each time and never saved. */
 export function standingOfCase(own: OwnMethod, now: { settings: Settings; versions: Versions | null }): CaseStanding {
-  const asked = (own.test?.expected ?? []).filter((e) => e.place && isPrinted(e.says));
+  const written = (own.test?.expected ?? []).filter((e) => e.says.trim() !== "");
+  const canCompare = (e: (typeof written)[number]) => e.place !== "" && isPrinted(e.says);
+  const unread = written.filter((e) => !canCompare(e)).map((e) => e.says.trim());
   const ran = own.test?.ran ?? null;
-  const nothing = { numbers: [], error: null, settings: [], versions: null };
+  const nothing = { numbers: [], unread: [], hasNumbers: false, error: null, settings: [], versions: null };
   if (!ran) return { ...nothing, state: own.test && readTable(own.test.table) instanceof Object ? "waits" : "none" };
   const settings = [...new Set([...Object.keys(ran.settings), ...Object.keys(now.settings)])].filter((name) => ran.settings[name] !== now.settings[name]);
   const versions = now.versions && (now.versions.library !== ran.versions.library || now.versions.r !== ran.versions.r) ? { was: ran.versions, now: now.versions } : null;
-  if (ran.error !== undefined) return { state: "differs", numbers: [], error: ran.error, settings, versions };
-  if (asked.length === 0) return { ...nothing, state: "none" };
-  const numbers = asked.map(({ place, says }) => {
+  if (ran.error !== undefined) return { ...nothing, state: "differs", error: ran.error, settings, versions };
+  const numbers = written.filter(canCompare).map(({ place, says }) => {
     const got = ran.numbers.find(([p]) => p === place)?.[1] ?? null;
     return { place, says, got, fits: got !== null && agrees(says, got) };
   });
-  return { state: numbers.every((n) => n.fits) ? "agrees" : "differs", numbers, error: null, settings, versions };
+  const state = numbers.some((n) => !n.fits) ? "differs" : numbers.length === 0 || unread.length > 0 ? "unclear" : "agrees";
+  return { state, numbers, unread, hasNumbers: ran.numbers.length > 0, error: null, settings, versions };
 }
 
-export function screenStanding(screen: CommandScreen, libraries: RLibrary[] | null) {
+/** `table`: the columns of the open file. */
+export function screenStanding(screen: CommandScreen, libraries: RLibrary[] | null, table: DataColumn[]) {
   const { values, command, own } = screen;
   const form = formOf(screen);
-  // Columns that are not chosen yet are no other choice.
-  const open = form.options.filter((o) => values[o.name] && takesTable(values[o.name].mode) && fieldCode(values[o.name], o) === null).map((o) => o.name);
+  // Columns that are not chosen yet, or that the open file does not have, are no other choice. Nothing can run on them.
+  const isOpen = (o: CommandForm["options"][number]) => {
+    const value = values[o.name];
+    return value && takesTable(value.mode) && (fieldCode(value, o) === null || usedColumns({ [o.name]: value }).some((name) => !table.some((c) => c.name === name)));
+  };
+  const open = form.options.filter(isOpen).map((o) => o.name);
   const then = Object.entries(own?.test?.ran?.settings ?? {}).filter(([name]) => open.includes(name));
-  return standingOfCase(own ?? NO_METHOD, { settings: { ...settingsOf(form, values), ...Object.fromEntries(then) }, versions: versionsHere(command, libraries) });
+  return standingOfCase(own ?? NO_METHOD, { settings: { ...settingsOf(form, values, table), ...Object.fromEntries(then) }, versions: versionsHere(command, libraries) });
 }
 export const resultStanding = ({ own, settings, command }: UsedScreen, result: Pick<ScriptResult, "rVersion" | "libraries">) => standingOfCase(own, { settings, versions: versionsIn(command, result) });
 
 /** What a result keeps of the screen that made it; null when nobody wrote anything about the method. */
-export const usedScreen = (screen: CommandScreen, name: string): UsedScreen | null =>
-  isDescribed(screen.own) ? { title: screen.title ?? name, command: commandId(screen.command), settings: settingsOf(formOf(screen), screen.values), own: screen.own } : null;
+export const usedScreen = (screen: CommandScreen, name: string, table: DataColumn[]): UsedScreen | null =>
+  isDescribed(screen.own) ? { title: screen.title ?? name, command: commandId(screen.command), settings: settingsOf(formOf(screen), screen.values, table), own: screen.own } : null;
 
 /** Whether two screens would run the same code, also in their test cases. What was written about them does not run. */
 export function runsTheSame(a: CommandScreen, b: CommandScreen): boolean {
   const runs = ({ command, forms, formId, values, show, own }: CommandScreen) => JSON.stringify([commandId(command), forms, formId, values, show, own?.test?.table ?? "", own?.test?.values ?? {}], inOrder);
   return runs(a) === runs(b);
 }
+/** Whether two screens run the same and say the same about it, whenever their test cases ran. */
+export function saysTheSame(a: CommandScreen, b: CommandScreen): boolean {
+  const said = ({ own }: CommandScreen) => JSON.stringify([own?.does ?? "", own?.reference ?? "", own?.limits ?? "", own?.test?.expected ?? []], inOrder);
+  return runsTheSame(a, b) && said(a) === said(b);
+}
+/** Two lists as one. Another screen of the same name gets a name of its own, because each name stands once. */
+export function joinScreens(kept: SavedScreen[], added: SavedScreen[]): SavedScreen[] {
+  return added.reduce((all, s) => {
+    const same = all.find((x) => x.title === s.title);
+    if (!same) return [...all, s];
+    if (saysTheSame(same, s)) return all.map((x) => (x === same ? s : x));
+    let n = 2;
+    while (all.some((x) => x.title === `${s.title} ${n}`)) n += 1;
+    return [...all, { ...s, title: `${s.title} ${n}` }];
+  }, kept);
+}
 
 // Reading what was saved -----------------------------------------------------------------------------------------------
 
 const isText = (x: unknown): x is string => typeof x === "string";
 const isPairs = (x: unknown): x is Record<string, string> => isObject(x) && Object.values(x).every(isText);
+/** A name that every object of JavaScript has, such as "constructor", would be found where nobody wrote it. */
+const isName = (x: unknown): x is string => isText(x) && !(x in {});
 const areValues = (x: unknown): x is FormValues =>
   isObject(x) &&
+  Object.keys(x).every(isName) &&
   Object.values(x).every(
     (v) =>
-      isObject(v) && isText(v.mode) &&
+      isObject(v) && FIELD_MODES.some((m) => m === v.mode) &&
+      (v.mode !== "yes_no" || v.text === undefined || v.text === "" || v.text === "TRUE" || v.text === "FALSE") &&
       [v.text, v.outcome].every((t) => t === undefined || isText(t)) &&
       (v.columns === undefined || (Array.isArray(v.columns) && v.columns.every(isText))) &&
       (v.terms === undefined || (Array.isArray(v.terms) && v.terms.every((t) => isObject(t) && isText(t.column)))),
   );
 const isForm = (x: unknown): x is CommandForm =>
-  isObject(x) && isText(x.id) && Array.isArray(x.options) &&
-  x.options.every((o) => isObject(o) && [o.name, o.kind, o.usual, o.about].every(isText) && Array.isArray(o.choices) && o.choices.every(isText));
+  isObject(x) && (x.id === "only" || x.id === "columns" || x.id === "formula") && Array.isArray(x.options) &&
+  x.options.every((o) => isObject(o) && isName(o.name) && [o.kind, o.usual, o.about].every(isText) && Array.isArray(o.choices) && o.choices.every(isName));
 
 const isRun = (x: unknown): x is TestRun =>
   isObject(x) && isText(x.at) && isObject(x.versions) && isText(x.versions.library) && isText(x.versions.r) && isPairs(x.settings) &&
@@ -308,7 +360,7 @@ const isMethod = (x: unknown): x is OwnMethod => isObject(x) && [x.does, x.refer
 const LIBRARY = /^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$/;
 export const isScreen = (x: unknown): x is SavedScreen =>
   isObject(x) && isText(x.title) && x.title !== "" &&
-  isObject(x.command) && isText(x.command.library) && LIBRARY.test(x.command.library) && isText(x.command.name) && x.command.name !== "" && isText(x.command.title) &&
+  isObject(x.command) && isText(x.command.library) && LIBRARY.test(x.command.library) && isText(x.command.name) && /^[^\r\n]+$/.test(x.command.name) && isText(x.command.title) &&
   Array.isArray(x.forms) && x.forms.every(isForm) && x.forms.some((f) => f.id === x.formId) &&
   areValues(x.values) && isObject(x.show) && (x.own === undefined || isMethod(x.own));
 

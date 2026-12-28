@@ -25,6 +25,7 @@ const open = async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.spyOn(api, "listCommands").mockResolvedValue([{ library: "stats", name: "aov", title: "Fit an Analysis of Variance Model" }]);
   vi.spyOn(api, "commandForms").mockResolvedValue(aov);
@@ -182,9 +183,10 @@ describe("a method of one's own", () => {
     const ran = start();
     answers("1");
     await openStrange(strange());
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("stats::quade.test(system('whoami'))");
-    expect(alert).toHaveTextContent("stats::quade.test(unlink('x'))");
+    expect(screen.getByRole("alert")).toHaveTextContent("This screen came with the thesis");
+    const shown = document.querySelector(".cs-strange");
+    expect(shown).toHaveTextContent("stats::quade.test(system('whoami'))");
+    expect(shown).toHaveTextContent("stats::quade.test(unlink('x'))");
     for (const name of ["Run", "Run the test case", "Save this screen"]) expect(screen.queryByRole("button", { name })).toBeNull();
     // Another choice does not make it known.
     click(/^Another command/);
@@ -192,6 +194,7 @@ describe("a method of one's own", () => {
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
     expect(ran).not.toHaveBeenCalled();
     click("I read the code and want to use it");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run" }).parentElement).toHaveFocus());
     click("Run the test case");
     await waitFor(() => expect(ran).toHaveBeenCalledTimes(1));
     // Once read, it is known until the app is closed.
@@ -203,7 +206,7 @@ describe("a method of one's own", () => {
   it("cannot hide code in an example that cannot be shown", async () => {
     start();
     await openStrange(strange({ values: { y: { mode: "columns", columns: ["score"] } }, own: { does: "", reference: "", limits: "", test: { table: "", values: { y: { mode: "code", text: "unlink('x')" } }, expected: [], ran: null } } }));
-    expect(screen.getByRole("alert")).not.toHaveTextContent("unlink");
+    expect(document.querySelector(".cs-strange")).not.toHaveTextContent("unlink");
     click("I read the code and want to use it");
     type("The table of the example", "A\n1\n2");
     // What it was filled with is gone, so the person fills it.
@@ -220,12 +223,81 @@ describe("a method of one's own", () => {
     expect(screen.getByRole("button", { name: "I read the code and want to use it" })).toBeDisabled();
   });
 
-  it("whose example ended after the page was loaded again is still no result of the thesis", async () => {
-    vi.spyOn(api, "startScript").mockRejectedValue("data_error|r_busy|");
-    answers("3.8");
+  it("from another computer says nothing good about an example that has not run here", async () => {
+    start();
+    answers("3.82925");
+    const ran = { at: "2026-12-01T00:00:00Z", versions: { library: "4.3.3", r: "4.3.3" }, settings: { y: "columns: amounts" }, numbers: [["statistic / Quade F", "3.83"]] as [string, string][] };
+    const test = { table: "A\tB\n5\t4\n1\t3", values: { y: { mode: "columns" as const, columns: ["A", "B"] } }, expected: [{ place: "statistic / Quade F", says: "3.83" }], ran };
+    render(<Thesis from={[strange({ values: { y: { mode: "columns", columns: ["score"] } }, own: { does: "", reference: "A book", limits: "", test } })]} />);
+    fireEvent.click(screen.getByRole("tab", { name: "A screen for any command" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^From somebody.*Test case not run on this computer/ }));
+    const said = () => document.querySelector(".cs-method")!.textContent;
+    expect(said()).toContain("It has not run on this computer");
+    click("I read the code and want to use it");
+    expect(said()).not.toContain("R gives what the source prints");
+    // Saving does not make it a run of this computer.
+    click("Save this screen");
+    click("Save");
+    expect(kept[0].own!.test!.ran).toBeNull();
+    expect(said()).toContain("Its test case has not run yet.");
+    click("Run the test case");
+    await waitFor(() => expect(said()).toContain("R gives what the source prints"));
+  });
+
+  it("asks before what was written about a method is lost", async () => {
+    start();
+    answers("3.82925");
+    render(<Thesis from={[]} />);
+    await writeOne();
+    click("Another command");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Close without saving?");
+    click("Cancel");
+    const saveAs = (name: string) => {
+      click("Save this screen");
+      fireEvent.change(screen.getByRole("textbox", { name: "Name of the screen" }), { target: { value: name } });
+      click("Save");
+    };
+    saveAs("Quade");
+    // The same screen again takes its own place, also after a change.
+    type("Its source", "A book, p. 376");
+    saveAs("Quade");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(kept.map((s) => s.own!.reference)).toEqual(["A book, p. 376"]);
+    click("Another command");
+
+    // A new screen under the same name would take the old one away.
+    fireEvent.click(await screen.findByRole("button", { name: "Quade Test stats::quade.test" }));
+    await screen.findByRole("button", { name: "Run" });
+    saveAs("Quade");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Replace");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(kept.map((s) => s.own?.reference)).toEqual(["A book, p. 376"]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Name of the screen" }), { target: { value: "Two" } });
+    click("Save");
+    expect(kept.map((s) => s.title)).toEqual(["Quade", "Two"]);
+    click("Another command");
+
+    // This computer has it too, so taking it out of the thesis loses nothing. After that it is the only one.
+    fireEvent.click(await screen.findByRole("button", { name: "Take Quade out of the thesis" }));
+    expect(kept.map((s) => s.title)).toEqual(["Two"]);
+    fireEvent.click(document.querySelector<HTMLElement>(".cs-saved .btn-sm[aria-label*='Quade']")!);
+    expect(screen.getByRole("dialog")).toHaveTextContent("are kept nowhere else");
+    click("Delete it");
+    expect(screen.queryByText("Quade")).toBeNull();
+  });
+
+  it("whose example ended after the page was loaded again is still no result of the thesis, also when it failed", async () => {
+    const ran = start();
+    vi.spyOn(api, "getRJob").mockResolvedValue({ id: "J", outcome: null } as never);
+    const before = renderHook(() => useScripts({ onResult: results }));
+    await act(() => before.result.current.runCase("the example"));
+    before.unmount();
+    ran.mockRejectedValue("data_error|r_busy|");
+    vi.spyOn(api, "getRJob").mockResolvedValue({ id: "J", outcome: { type: "script", value: { ...found("3.8"), status: "error", blocks: [{ type: "text", text: "Half of it", leftOut: 0 }] } } } as never);
     const { result } = renderHook(() => useScripts({ onResult: results }));
     await act(() => result.current.run("1", null));
-    await waitFor(() => expect(result.current.shown?.isCase).toBe(true));
+    await waitFor(() => expect(result.current.shown).toMatchObject({ isCase: true, code: "the example" }));
     expect(results).not.toHaveBeenCalled();
   });
 });

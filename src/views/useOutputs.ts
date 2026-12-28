@@ -14,8 +14,8 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
-import type { SavedScreen, UsedScreen } from "./ownMethod";
+import { NOTHING_UNREAD, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withNames, withPlaces, withPlanned, withResult } from "./planRest";
 
@@ -495,12 +495,13 @@ export function useOutputs() {
             prior: early.prior === NO_BOARD ? kept.prior : early.prior,
             words: early.words === NO_WORDS ? kept.words : early.words,
             plans: [...kept.plans, ...early.plans.filter((p) => !kept.plans.some((k) => k.id === p.id))],
-            screens: [...kept.screens.filter((k) => !early.screens.some((s) => s.title === k.title)), ...early.screens],
+            screens: joinScreens(kept.screens, early.screens),
+            unread: joinUnread(kept.unread, early.unread),
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             // A file that was opened while the saved list was still being read joins it.
             shelf: early.shelf === NO_SHELF ? kept.shelf : { open: early.shelf.open, all: [...kept.shelf.all.filter((k) => !early.shelf.all.some((e) => e.id === k.id)), ...early.shelf.all] },
-            unsaved: raw.unsaved === true || early.items.length > 0,
+            unsaved: raw.unsaved === true || early.items.length > 0 || early.screens.length > 0,
           });
           setSelectedId((id) => id ?? kept.items.at(-1)?.id ?? null);
         }

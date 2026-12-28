@@ -763,6 +763,21 @@ describe("screens for commands of R in the saved work", () => {
     expect(writeFile.mock.lastCall![1]).not.toHaveProperty("screens");
   });
 
+  it("of a file that was opened before the saved list was read take nothing away from it", async () => {
+    const mine = { ...screen, own: { ...screen.own!, reference: "Another book" } };
+    let read: (list: unknown) => void = () => {};
+    loadDraft.mockReturnValue(new Promise((done) => (read = done)) as never);
+    const o = await started();
+    readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [], screens: [mine, later] });
+    await act(() => o.current.openFrom("/x.tsout"));
+    const other = { title: "Of another version", v: 3 };
+    await act(async () => read({ items: [], work: null, screens: [screen, other] }));
+    expect(o.current.screens.map((s) => [s.title, s.own!.reference])).toEqual([["Mine", "A book"], ["Mine 2", "Another book"]]);
+    expect(o.current.unsaved).toBe(true);
+    await act(() => o.current.saveTo("/y.tsout", null));
+    expect(written().screens?.slice(2)).toEqual([other, later]);
+  });
+
   it("that change while the file is being written are still to be saved", async () => {
     const o = await started();
     act(() => o.current.setScreens(() => [screen]));

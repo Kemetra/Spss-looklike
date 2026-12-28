@@ -16,18 +16,25 @@ export const shortNumber = (value: string) => (Number.isFinite(Number(value)) ? 
 /** What a test case says, in words. `of`: a result that was calculated, or the screen on this computer. */
 export function caseLines(standing: CaseStanding, command: string, of: "screen" | "result", locale: Locale): MethodLine[] {
   const t = commandText[locale].own;
-  const { state, numbers, error, settings, versions } = standing;
+  const { state, numbers, unread, hasNumbers, error, settings, versions } = standing;
   if (state === "none" || state === "waits") return [{ text: t[state], tone: "warn" }];
   const library = command.split("::")[0];
   // A library that comes with R has the number of R.
   const called = (v: Versions) => code(v.library === v.r ? `R ${v.r}` : `${library} ${v.library || t.noLibrary}, R ${v.r}`);
-  const names = settings.map((name) => (name === "" ? t.form : code(name)));
+  const list = (all: string[]) => all.join(locale === "ar" ? "، " : ", ");
   const wrong = numbers.filter((n) => !n.fits).length;
+  const verdict = (): MethodLine => {
+    if (error !== null) return { text: t.stopped, tone: "bad" };
+    if (state === "differs") return { text: t.disagrees(wrong, numbers.length), tone: "bad" };
+    if (state === "agrees") return { text: `${t.agrees(numbers.length)} ${t.scope}` };
+    return { text: unread.length > 0 ? t.unclear : hasNumbers ? t.nothingToCompare : t.noNumbers, tone: "warn" };
+  };
   return [
-    error !== null ? { text: t.stopped, tone: "bad" as const } : state === "differs" ? { text: t.disagrees(wrong, numbers.length), tone: "bad" as const } : { text: `${t.agrees(numbers.length)} ${t.scope}` },
+    verdict(),
     ...(error ? [{ text: code(error) }] : []),
     ...numbers.map((n) => ({ text: t.number(code(n.place), code(n.says), n.got === null ? null : code(shortNumber(n.got))), ...(!n.fits && { tone: "bad" as const }) })),
-    ...(settings.length > 0 ? [{ text: t.otherChoices(names.join(locale === "ar" ? "، " : ", ")), tone: "warn" as const }] : []),
+    ...(unread.length > 0 ? [{ text: t.unread(list(unread.map(words))), tone: "warn" as const }] : []),
+    ...(settings.length > 0 ? [{ text: t.otherChoices(list(settings.map((name) => (name === "" ? t.form : code(name))))), tone: "warn" as const }] : []),
     ...(versions ? [{ text: (of === "screen" ? t.versionsHere : t.versionsThen)(called(versions.was), called(versions.now)), tone: "warn" as const }] : []),
   ];
 }
