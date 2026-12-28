@@ -99,6 +99,43 @@
   flex: 1 1 100%;
 }
 
+/* A form is read as a whole, so it does not scroll inside its own frame. */
+.table-scroll.pl-designs-frame {
+  max-height: none;
+}
+
+.pl-designs th[scope="row"] {
+  min-width: 14rem;
+  white-space: normal;
+}
+
+.pl-designs .input.input.pl-number {
+  width: 16ch;
+}
+
+.pl-designs .select {
+  width: 100%;
+  min-width: 11rem;
+}
+
+.pl-design-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.pl-places {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.pl-places label {
+  display: grid;
+  gap: var(--sp-1);
+  justify-items: start;
+}
+
 /* A stamp across every part of the result, so that a picture of any piece of it still says so. */
 .pl-invented {
   position: relative;

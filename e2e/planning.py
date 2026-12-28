@@ -139,6 +139,47 @@ def main():
             button("ابدأ البروفة").click()
             expect(page.get_by_text("غيّرت الدراسة بعد هذه البروفة")).to_have_count(0, timeout=60000)
             expect(invented).to_be_visible(timeout=60000)
+
+            # 3b. Two designs side by side, beside the exact power of a t test on the averages of the classes: 68.0% and 44.7%.
+            button("ابدأ من جديد").click()
+            button("املأ مثالًا").click()
+            page.get_by_label("عدد الفقرات 1").fill("1")
+            page.get_by_role("button", name=re.compile("^احذف الفرض 1$")).click()
+            page.get_by_label("الحقيقة 2").select_option(label="متوسط")
+            button("قارن بين طرق جمع الإجابات").click()
+            first, second = ("التصميم أ", "التصميم ب")
+            cell = lambda design, name: page.get_by_label(f"{design}: {name}", exact=True)
+            for design, places, each in ((first, "20", "10"), (second, "١٠", "20")):
+                cell(design, "كيف تصل إلى الناس").select_option("places")
+                cell(design, "عدد الأماكن").fill(places)
+                cell(design, "الناس في كل مكان").fill(each)
+                cell(design, "«النوع» يقسم").select_option("whole")
+            shot("6b-designs")
+            cell(second, "عدد الأماكن").fill("3")
+            button("ابدأ البروفة").click()
+            page.get_by_text(re.compile("التصميم يحتاج إلى عدد من 10 إلى 5000.*التصميم ب")).wait_for()
+            cell(second, "عدد الأماكن").fill("10")
+            button("ابدأ البروفة").click()
+            expect(invented).to_be_visible(timeout=90000)
+            expect(invented).to_have_attribute("aria-busy", "false", timeout=90000)
+            line = lambda: [clean(c) for c in invented.locator("table").first.locator("tbody tr").last.locator("td").all_inner_texts()]
+            seen = line()
+            shares = [tuple(map(int, re.search(r"(\d+)% \(±(\d+)\)", c).groups())) for c in seen[1:]]
+            # Three times the error and the rounding, because every run starts elsewhere.
+            assert all(abs(share - exact) <= 3 * error + 0.5 for (share, error), exact in zip(shares, (68.0, 44.7))), seen
+            assert "أوضح فرق" in invented.inner_text()
+            for heading_text in invented.locator("h2, h3, h4").all_inner_texts():
+                assert "وهمية" in heading_text, heading_text
+            assert invented.get_by_role("button").count() == 0
+            shot("6c-compared")
+            # A change in the second design leaves the first as it was, and the way back gives the same numbers again.
+            for each in ("40", "20"):
+                cell(second, "الناس في كل مكان").fill(each)
+                page.get_by_text("غيّرت الدراسة بعد هذه البروفة").wait_for()
+                button("ابدأ البروفة").click()
+                expect(page.get_by_text("غيّرت الدراسة بعد هذه البروفة")).to_have_count(0, timeout=90000)
+                assert line()[1] == seen[1], (line(), seen)
+            assert line() == seen, (line(), seen)
             nav("المخرجات")
             expect(page.get_by_text("وهمية")).to_have_count(0)
 
@@ -189,6 +230,9 @@ def main():
             page.wait_for_timeout(700)
             stored = "".join(str(r) for r in sqlite3.connect(db).iterdump())
             assert "تقييم موقع" in stored and "2026-01-01 10:5" not in stored and "once_p" not in stored
+            # Of a comparison only the designs are kept, and where its chance starts.
+            kept = stored.replace('\\"', '"')
+            assert '"alike":"0.10"' in kept and '"seed":' in kept and "found_error" not in kept, kept[-3000:]
 
             # 7. English, in the smallest window.
             page.set_viewport_size({"width": 1024, "height": 680})
@@ -203,6 +247,14 @@ def main():
             page.locator(".pl-invented:not(.da-stale)").wait_for(timeout=60000)
             assert not overflow()
             shot("12-english")
+            button("Compare ways to collect").click()
+            button("Another design").click()
+            assert not overflow()
+            page.get_by_role("button", name=re.compile("rehears", re.I)).last.click()
+            page.locator(".pl-invented:not(.da-stale)").wait_for(timeout=90000)
+            page.get_by_text("Invented answers: the designs").wait_for()
+            assert not overflow()
+            shot("12b-english-designs")
             tab("How many people?").click()
             page.get_by_role("radio", name=re.compile("^Several factors|regression", re.I)).first.check()
             page.get_by_role("button", name="Calculate", exact=True).click()

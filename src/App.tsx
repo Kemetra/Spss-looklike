@@ -544,7 +544,7 @@ const WorkspaceApp: React.FC = () => {
     setTab("analyse");
     if (data) {
       rememberKind(kind);
-      dataAnalysis.change({ kind, others: [] });
+      dataAnalysis.askNew({ kind });
     }
     handleNavigate({ section: "data" });
   };
