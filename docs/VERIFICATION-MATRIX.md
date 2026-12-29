@@ -277,7 +277,7 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 
 ## What happens when an analysis cannot be done
 
-On the made-up files the app refused with a reason, and never gave a number, in these cases: a group that is empty in a two-way table, a group too small for a model, an outcome that a factor separates perfectly, robust errors that do not exist, factors that do not fit, an axis with a negative variance, and a model without a solution. `hard_files_tests.rs` holds difficult files, `interrupted_tests.rs` holds an R that is stopped, silent or out of disk space.
+On the made-up files the app refused with a reason, and never gave a number, in these cases: a group that is empty in a two-way table, a group too small for a model, an outcome that a factor separates perfectly, robust errors that do not exist, factors that do not fit, an axis with a negative variance, and a model without a solution. `hard_files_tests.rs` holds difficult files, and ten damaged ones (a factor twice or nearly twice, a column without spread, an outcome that is a factor, a second time that is the first, a group of one person, one item four times, an item without spread, four people). Each stands before those of eight common analyses that it touches, 31 pairs in all: the analysis gives the expected reason, or its main number and no chance, correlation, share or interval that cannot be. The comparison of groups, correlation, regression and the two-way analysis give the same chances for the outcome a thousand million times larger and moved up, and as many times smaller. `interrupted_tests.rs` holds an R that is stopped, silent or out of disk space.
 
 ## `BLOCKED`: needs something that is not here
 
