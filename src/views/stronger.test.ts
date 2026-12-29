@@ -73,7 +73,7 @@ describe("recipes", () => {
   const r = results.recipes;
   it("names absence in words", () => {
     const l = { key: "V2|~V3", names: ["skill", "help"] };
-    expect([recipeName(l, "en"), recipeName(l, "ar")]).toEqual(["skill + no help", "skill + غياب help"]);
+    expect([recipeName(l, "en"), recipeName(l, "ar")]).toEqual(["\u200eskill \u200e+\u200e no help", "\u200fskill \u200f+\u200f غياب help"]);
   });
   it("tells the recipes, their reach, and the marks they rest on", () => {
     expect(text(r)).toMatch(/2 recipes lead to “success”/);

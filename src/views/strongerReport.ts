@@ -143,11 +143,15 @@ export function strongerWords(result: DataAnalysisResult, locale: Locale): Recor
   return result.analysis === "must_have" && result.outcome ? { ...words, y_value: result.outcome } : words;
 }
 
-/** "Training + no pressure" from the key "V2|~V3". */
+/**
+ * "Training + no pressure" from the key "V2|~V3". The marks keep each name beside its own "no": Arabic names in an English
+ * line, or English names in an Arabic one, would else change places around the plus sign.
+ */
 export function recipeName(l: ResultLabel, locale: Locale): string {
   const parts = l.key.split("|");
   const names = parts.length === l.names.length ? l.names : parts;
-  return names.map((n, i) => (parts[i].startsWith("~") ? (locale === "ar" ? `غياب ${n}` : `no ${n}`) : n)).join(" + ");
+  const [no, mark] = locale === "ar" ? ["غياب", "\u200f"] : ["no", "\u200e"];
+  return mark + names.map((n, i) => (parts[i].startsWith("~") ? `${no} ${n}` : n)).join(` ${mark}+${mark} `);
 }
 
 const NAMED_BY_PARTS = ["recipes", "recipe_rows", "recipe_needed", "recipe_short", "recipe_long"];

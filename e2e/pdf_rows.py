@@ -18,7 +18,7 @@ TOKEN = re.compile(r"[-−]?\d+(?:\.\d+)?|[-−]?\.\d+|[A-Za-z]+|ا+")
 # A name in Arabic inside an English sentence, with the numbers in it. A list of names follows from the left where the app marked it for that,
 # and from the right elsewhere.
 NAMES = [
-    re.compile("[\u0620-\u064a](?:(?:[\u0620-\u064a\\s\\d.،:/×↔+%s-]|\\([^()A-Za-z]*\\))*(?:[\u0620-\u064a]|\\([^()A-Za-z]*\\)))?(?:[\\s\\d:+-]*$)?" % comma)
+    re.compile("[\u0620-\u064a](?:(?:[\u0620-\u064a\\s\\d.،:/×↔%s-]|\\([^()A-Za-z]*\\))*(?:[\u0620-\u064a]|\\([^()A-Za-z]*\\)))?(?:[\\s\\d:+-]*$)?" % comma)
     for comma in ("", ",")
 ]
 # Points. The cells of a row have the same middle, and two rows are further apart than that.
