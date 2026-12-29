@@ -272,13 +272,13 @@ describe("every place that speaks of a decision", () => {
   });
 
   it("is no change of the data for the committee when only the rules are newer", () => {
-    const before = (result: DataAnalysisResult) => [{ ...item(r), earlier: [{ result, made: null, aiDraft: null, replacedAt: "x" }] }];
-    const asked = (result: DataAnalysisResult) => vivaQuestions(before(result), chapter, "en").some((q) => q.id === "changed");
+    const before = (result: DataAnalysisResult, now = r) => [{ ...item(now), earlier: [{ result, made: null, aiDraft: null, replacedAt: "x" }] }];
+    const asked = (result: DataAnalysisResult, now = r) => vivaQuestions(before(result, now), chapter, "en").some((q) => q.id === "changed");
     const old = { ...r, engine: 14, notes: results.regression.notes };
     const other = structuredClone(old);
     const cells = other.tables.find((x) => x.id === "coefficients")!.rows[0].cells;
     cells[1] = (cells[1] as number) + 0.1;
-    expect([asked(old), asked(other)]).toEqual([false, true]);
+    expect([asked(old), asked(r, old), asked(other)]).toEqual([false, false, true]);
   });
 
   it("speaks plainly, without yes or no", () => {

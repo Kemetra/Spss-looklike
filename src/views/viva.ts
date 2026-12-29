@@ -1543,8 +1543,8 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("How the p-values were adjusted, or why they were not.", "كيف عُدلت القيم الاحتمالية، أو لماذا لم تُعدل."),
     ]);
   }
-  // Newer rules of the app can also leave an earlier version, with the same numbers. That is no change of the data.
-  const earlierOf = (i: AnalysisItem) => i.earlier?.filter((e) => !onlyNewerRules(e.result, i.result)).at(-1);
+  // Newer rules of the app can also leave another version, with the same numbers, and the person can put the older one back. That is no change of the data.
+  const earlierOf = (i: AnalysisItem) => i.earlier?.filter((e) => !onlyNewerRules(e.result, i.result) && !onlyNewerRules(i.result, e.result)).at(-1);
   const repeated = used.filter((i) => earlierOf(i));
   if (repeated.length > 0) {
     let counts = false;
