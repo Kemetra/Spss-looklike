@@ -33,7 +33,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, SpssSaved, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, Reading, SpssSaved, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { FileKnown, FoundFile, PackedFile, UnpackedStudy } from "../types/studyMove";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
@@ -193,7 +193,7 @@ export const api = {
   openRepeatDataset: (path: string | null, as: ReadAs, locale: "ar" | "en") => callBackend<DatasetSummary>("open_repeat_dataset", { path, ...readAs(as), locale }),
   /** How files stand on the disk now; null for one that cannot be read. `known`: contents that need no reading. */
   filesNow: (files: (ReadAs & { path: string; known: string[] })[]) => callBackend<(FileOnDisk | null)[]>("files_now", { files: files.map(({ path, known, ...as }) => ({ path, known, ...readAs(as) })) }),
-  openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
+  openSampleDataset: (locale: "ar" | "en", reading: Reading | null) => callBackend<DatasetSummary>("open_sample_dataset", { reading, locale }),
   /** What the data would look like. The open data stay as they are. */
   tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),
   /** By the key of an axis: its items that seem to run against the others. */

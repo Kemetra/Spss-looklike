@@ -1289,7 +1289,7 @@ describe("the ready example", () => {
     const sampled = vi.spyOn(api, "openSampleDataset").mockResolvedValue(data);
     render(<Page />);
     await press(offer);
-    expect(sampled).toHaveBeenCalledWith("en");
+    expect(sampled).toHaveBeenCalledWith("en", expect.objectContaining({ answerOrder: 2 }));
     expect(screen.getByRole("button", { name: "Research plan: Example plan" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Questionnaire: Example questionnaire" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: offer })).toBeNull();

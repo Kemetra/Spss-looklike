@@ -1,5 +1,6 @@
 import { biasChecks } from "./biasReport";
 import { intervalDecides, sayLevel } from "./chosenSettings";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
@@ -66,7 +67,9 @@ export function vivaItems(items: OutputItem[], chapter: Chapter | null): Analysi
 }
 
 /** `claims`: sentences of the thesis that say more than the study shows. They are read once, in the language they are written in. */
-export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
+export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
+  // As the pages show them: without an interval that its own value lies outside of.
+  const items = given.map((i) => (i.kind === "analysis" && withoutEmptyIntervals(i.result) !== i.result ? { ...i, result: withoutEmptyIntervals(i.result) } : i));
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const ltr = (s: string) => (ar && !s.startsWith("\u200e") ? `\u200e${s}\u200e` : s);

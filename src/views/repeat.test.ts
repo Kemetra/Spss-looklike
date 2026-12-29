@@ -5,8 +5,8 @@ import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColum
 import { repeatText } from "../i18n/repeat";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
-import { columnsOf, placeOf, renamed, reopen, repeatStep, requestWith, suggestRenames, type Step } from "./repeat";
-import { questionsFor, useRepeat } from "./useRepeat";
+import { columnsOf, placeOf, renamed, reopen, repeatStep, requestWith, suggestRenames, type Reopened, type Step } from "./repeat";
+import { byFile, isOwnFile, questionsFor, useRepeat } from "./useRepeat";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 90, missing: 0, distinct: 60, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
@@ -446,6 +446,19 @@ it("takes the questions and the short names of one SPSS file for one place", () 
   expect(at(byQuestion)).toBe(at());
   expect(at({ ...byQuestion, arabicLetters: true })).not.toBe(at());
   expect(at({ header: null, decimalComma: false, turned: true })).not.toBe(at());
+});
+
+it("keeps the results of the made-up answers apart by the order of their answers", () => {
+  const reading = { header: null, decimalComma: false, answerOrder: 1 };
+  const of = (id: string, locale: "ar" | "en", own?: Reading): Step => {
+    const s = step({});
+    return { ...s, id, made: { ...s.made, work: { ...s.made.work, source: { type: "sample", locale }, reading: own } } };
+  };
+  const steps = [of("older", "ar"), of("newer", "ar", reading), of("older too", "ar"), of("english", "en"), of("english too", "en", reading)];
+  // In English both orders are the same.
+  expect(byFile(steps).map((g) => g.map((s) => s.id))).toEqual([["older", "older too"], ["english", "english too"], ["newer"]]);
+  const file = (own?: Reading) => ({ source: { type: "sample", locale: "ar" }, summary: { sheet: null, reading: own } }) as unknown as Reopened;
+  expect([file(), file(reading)].map((f) => steps.slice(0, 2).map((s) => isOwnFile(s, f)))).toEqual([[true, false], [false, true]]);
 });
 
 it("reads another table than the one of the results as a new one", async () => {

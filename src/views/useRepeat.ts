@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { DataAnalysisResult, ReadAs } from "../types/dataAnalysis";
-import { fileColumnNames, namedLike, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
+import { fileColumnNames, isSameSample, namedLike, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
 import { isStopped, useStopper } from "./stopping";
 import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Asked, type Notice, type Renames, type Reopened, type Step } from "./repeat";
 
@@ -166,8 +166,9 @@ export function matchNames(needed: string[], names: string[]) {
   return { gone, free, suggested: suggestRenames(gone, free) };
 }
 
-/** Whether the file is the very one the entry came from, perhaps with other contents. */
-export const isOwnFile = (step: Pick<Asked, "made">, file: Reopened) => sameSource(step.made.work.source, file.source) && step.made.work.sheet === file.summary.sheet;
+/** Whether the file is the very one the entry came from, perhaps with other contents. The made-up answers in another order are not: the numbers of their answers are others. */
+export const isOwnFile = (step: Pick<Asked, "made">, file: Reopened) =>
+  file.source.type === "sample" ? isSameSample(step.made.work, { source: file.source, reading: file.summary.reading }) : sameSource(step.made.work.source, file.source) && step.made.work.sheet === file.summary.sheet;
 
 /** The entries by the file they came from, the largest group first. */
 export function byFile(steps: Step[]): Step[][] {

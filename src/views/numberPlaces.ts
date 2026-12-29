@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { getLook, type Look } from "../look";
 import { formatNumber } from "./analysisReport";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { find, findingsOf } from "./findings";
 import { manovaGroups, manovaTerms } from "./manovaReport";
 import type { AnalysisItem } from "./outputs";
@@ -160,9 +161,9 @@ function fromFindings(item: AnalysisItem, r: DataAnalysisResult): Place[] {
 
 const isOfRanks = ({ analysis, method }: DataAnalysisResult) => (analysis === "correlation" || analysis === "partial" ? method === "spearman" || method === "kendall" : null);
 
-/** The numbers of all tables, also those that a thesis does not report by a name alone. */
+/** The numbers of all tables that the page shows, also those that a thesis does not report by a name alone. */
 export const cellsOf = (r: DataAnalysisResult): { statistic: Statistic; value: number }[] =>
-  r.tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
+  withoutEmptyIntervals(r).tables.flatMap((t) => t.columns.flatMap((c, i) => (COLUMNS[c.key] ? t.rows.flatMap((x) => (typeof x.cells[i] === "number" ? [{ statistic: COLUMNS[c.key], value: x.cells[i] as number }] : [])) : [])));
 
 /** A saved result never changes, and a text is checked again while someone writes it. The look of the thesis decides how a number is shown. */
 const known = new WeakMap<DataAnalysisResult, { look: Look; places: Place[] }>();
@@ -178,5 +179,5 @@ function allPlaces(item: AnalysisItem, result: DataAnalysisResult): Place[] {
   const byName = new Map<string, typeof told>();
   for (const f of told) for (const n of new Set(f.names)) byName.set(n, [...(byName.get(n) ?? []), f]);
   const full = (p: Place) => (p.names[0].length === 0 ? told : (byName.get(p.names[0][0]) ?? [])).find((f) => f.stat.includes(p.shown) && p.names[0].every((n) => f.names.includes(n)))?.stat ?? p.shown;
-  return [...fromFindings(item, result), ...fromTables(item, result).map((p) => ({ ...p, shown: full(p) }))];
+  return [...fromFindings(item, result), ...fromTables(item, withoutEmptyIntervals(result)).map((p) => ({ ...p, shown: full(p) }))];
 }
