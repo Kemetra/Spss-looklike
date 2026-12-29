@@ -3,7 +3,6 @@ import { intervalDecides, sayLevel } from "./chosenSettings";
 import { withoutEmptyIntervals } from "./emptyInterval";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
-import { UNSURE } from "./lostSamples";
 import { unsureWays } from "./shakeReport";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
@@ -790,20 +789,30 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("Nobody is left out only because they pull the line.", "لا يُحذف أحد لمجرد أنه يؤثر في الخط."),
     ],
   );
+  const isSound = (r: DataAnalysisResult) => !["rows", "impossible"].includes(doubtIn(r) ?? "");
+  const FEW_PLACES = ["few_places_behind", "few_places_whole"];
+  /** What the result itself says of errors by place that rest on too few places. */
+  const fewPlaces = (r: DataAnalysisResult): string[] => {
+    const all = r.notes.filter((n) => !FEW_PLACES.includes(n.code));
+    if (!hasErrorsByPlace(r) || all.length === r.notes.length) return [];
+    const said = ({ paragraphs, footnotes }: ReturnType<typeof buildReport>) => [...paragraphs, ...footnotes];
+    const others = said(buildReport({ ...r, notes: all }, locale));
+    return said(buildReport(r, locale)).filter((text) => !others.includes(text));
+  };
   method(
     "by_place",
     hasErrorsByPlace,
     L("Why did you calculate errors that take each place as one piece?", "لماذا حسبت أخطاء معيارية تعتبر كل مكان قطعة واحدة؟"),
     ({ result }) => {
       const [model, place] = ["nested_coefficients", "nested_by_place"].map((id) => find(result, id));
-      return rows(place, (i) => join(named(L("standard error of the model", "الخطأ المعياري في النموذج"), num("se", cell(model, i, "se"))), named(L("with each place as one piece", "باعتبار كل مكان قطعة واحدة"), num("se", cell(place, i, "se"))), named(L("degrees of freedom", "درجات الحرية"), num("df", cell(place, i, "df")))));
+      return [...fewPlaces(result).map((text) => ({ text, is: "fact" as const })), ...rows(place, (i) => join(named(L("standard error of the model", "الخطأ المعياري في النموذج"), num("se", cell(model, i, "se"))), named(L("with each place as one piece", "باعتبار كل مكان قطعة واحدة"), num("se", cell(place, i, "se"))), named(L("degrees of freedom", "درجات الحرية"), num("df", cell(place, i, "df")))))];
     },
     [
       L("The model gives every place the same line. Where a factor matters more in some places than in others, its own errors come out too small.", "النموذج يعطي كل الأماكن الخط نفسه. فإذا كان أثر أحد العوامل أكبر في بعض الأماكن، خرجت أخطاؤه المعيارية أصغر من اللازم."),
       L("The coefficients stay the same. Only their errors, intervals and p-values are another way to count.", "المعاملات لا تتغير، وإنما تتغير طريقة حساب أخطائها وفترات ثقتها وقيمها الاحتمالية."),
       L("They rest on the number of places, not of people. With few degrees of freedom they say little.", "تعتمد هذه الأخطاء على عدد الأماكن لا على عدد الأفراد. ومع درجات حرية قليلة لا تقول الكثير."),
     ],
-    used.some(({ result: r }) => hasErrorsByPlace(r) && r.notes.some((n) => n.code === "few_places_behind" || n.code === "few_places_whole")) ? "limitation" : undefined,
+    used.some(({ result: r }) => isSound(r) && fewPlaces(r).length > 0) ? "limitation" : undefined,
   );
   method(
     "nested",
@@ -894,7 +903,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
         result.shake?.reason.trim() ? L(`The reason you wrote for the main choice: ${result.shake.reason.trim()}`, `السبب الذي كتبته للاختيار الأساسي: ${result.shake.reason.trim()}`) : null,
         join(named(L("Ways of analysis, with the main one", "عدد طرق التحليل ومنها الأساسية"), count("ways")), named(L("same result", "نفس النتيجة"), count("same_result")), named(L("another result", "نتيجة أخرى"), count("other_result")), count("not_calculated") === "0" ? null : named(L("not calculated", "تعذر حسابها"), count("not_calculated"))),
         doubtful > 0 ? named(L("Ways with an unsure interval, because many repeated samples could not be calculated", "طرق فترة الثقة فيها غير مؤكدة، لأن كثيرًا من العينات المعادة تعذر حسابه"), String(doubtful)) : null,
-        named(L("The main way", "الطريقة الأساسية"), ways ? (unsure(ways.rows[0].label.key) ? L(...UNSURE) : "") + [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
+        named(L("The main way", "الطريقة الأساسية") + (ways && unsure(ways.rows[0].label.key) ? L(" (unsure)", " (غير مؤكدة)") : ""), ways ? [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
       ];
     },
     [
@@ -902,7 +911,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("Every way is reported, also those that lead to another result.", "تُذكر كل الطرق، حتى التي تصل إلى نتيجة أخرى."),
       L("All the ways use the same people, or nearly the same, so they add no new evidence.", "كل الطرق تستخدم نفس الأشخاص تقريبًا، فلا تضيف دليلًا جديدًا."),
     ],
-    used.some(({ result: r }) => r.analysis === "shake" && find(r, "shake")?.rows.some((row) => unsureWays(r)(row.label.key))) ? "limitation" : undefined,
+    used.some(({ result: r }) => r.analysis === "shake" && isSound(r) && find(r, "shake")?.rows.some((row) => unsureWays(r)(row.label.key))) ? "limitation" : undefined,
   );
   method(
     "experts",

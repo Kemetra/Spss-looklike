@@ -202,16 +202,27 @@ describe("the kind of a question", () => {
 
   it("names the limit of errors by place that rest on few places, and of a shaken result with unsure intervals", () => {
     const model = results.nested.tables.find((t) => t.id === "nested_coefficients")!;
-    const byPlace: DataAnalysisResult = { ...results.nested, tables: [...results.nested.tables, { ...model, id: "nested_by_place" }] };
+    const [se, df] = ["se", "df"].map((key) => model.columns.findIndex((c) => c.key === key));
+    const rows = model.rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (i === se ? 0.75 : i === df ? 7.5 : c)) }));
+    const byPlace: DataAnalysisResult = { ...results.nested, tables: [...results.nested.tables, { ...model, id: "nested_by_place", rows }] };
     const few = (code: string): DataAnalysisResult => ({ ...byPlace, notes: [...byPlace.notes, { code, detail: { key: "V3", names: ["age"] } }] });
     const lost = (n: number): DataAnalysisResult => ({ ...results.shakeRegression, notes: [...results.shakeRegression.notes, { code: "boot_samples", detail: { key: "1000", names: [] } }, { code: "lost_in_1", detail: { key: `${n}`, names: [] } }] });
     for (const locale of LANGUAGES) {
       const kind = (result: DataAnalysisResult, id: string) => kindOf(vivaQuestions([item("x", result)], null, locale), id);
       expect(kind(byPlace, "method:by_place")).toBe("question");
-      for (const code of ["few_places_behind", "few_places_whole"]) expect(kind(few(code), "method:by_place"), code).toBe("limitation");
-      expect(vivaQuestions([item("x", byPlace)], null, locale).find((q) => q.id === "method:by_place")!.evidence[0].texts[1]).toMatch(/(degrees of freedom|درجات الحرية): .*80/);
+      const texts = (result: DataAnalysisResult) => vivaQuestions([item("x", result)], null, locale).find((q) => q.id === "method:by_place")!.evidence[0].texts;
+      expect(texts(byPlace)[1]).toMatch(/0\.750.*(degrees of freedom|درجات الحرية): .*7\.5/);
+      for (const code of ["few_places_behind", "few_places_whole"]) {
+        expect(kind(few(code), "method:by_place"), code).toBe("limitation");
+        // The limit itself stands first, also where no line of a single factor shows it.
+        expect(texts(few(code)), code).toHaveLength(texts(byPlace).length + 1);
+        expect(texts(few(code))[0], code).toMatch(/age.*(fewer than 4 degrees of freedom|أقل من 4)/);
+        const unfit = few(code);
+        expect(kind({ ...unfit, notes: [...unfit.notes, { code: "rows_not_apart", detail: { key: "", names: [] } }] }, "method:by_place"), code).not.toBe("limitation");
+      }
       expect(kind(lost(20), "method:shake")).toBe("question");
       expect(kind(lost(30), "method:shake")).toBe("limitation");
+      expect(vivaQuestions([item("x", lost(30))], null, locale).find((q) => q.id === "method:shake")!.evidence.flatMap((e) => e.texts).join("\n")).toMatch(/The main way \(unsure\): 0\.476|الطريقة الأساسية \(غير مؤكدة\): .?0\.476/);
     }
   });
 
