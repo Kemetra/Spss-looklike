@@ -404,9 +404,10 @@ export function packFiles(ask: PackAsk): PackFile[] {
     { name: "study.json", text: json({ format: "thesis-studio-evidence", v: 1, language: locale, answers, hypotheses: facts.hypotheses, plans: facts.plans.list, changes: facts.changes, codebooks: facts.codebooks, research_plan_methods: facts.methods, assistant: facts.assistant, left_out: facts.left }).replace(SIGNS, "") },
     {
       name: "results.csv",
+      // Whoever reads the pack knows these words: with two reasons, the first one says that the whole result is no evidence.
       text: csv([
         ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan", "evidence", "old"],
-        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, evidenceIn(item.result), ask.stale?.has(item.id) ? "yes" : ""]),
+        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, evidenceIn(item.result).replace("both", "rows"), ask.stale?.has(item.id) ? "yes" : ""]),
       ]),
     },
     ...locked.files,

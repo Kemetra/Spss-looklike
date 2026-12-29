@@ -13,8 +13,8 @@ import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { agreesWeakly } from "./ratersReport";
-import { fitsPoorly, hasImpossibleSolution, impossibleIn, isImpossibleInPart } from "./semReport";
-import { GUESSES, ROW_NOTES, placeColumns, withheldFrom } from "./studyDesign";
+import { fitsPoorly, hasImpossibleSolution, impossibleIn, impossiblePart } from "./semReport";
+import { GUESSES, ROW_NOTES, placeColumns, withheldBy, withheldFrom, type Withheld } from "./studyDesign";
 import { evidenceIn } from "./textEvidence";
 import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
@@ -38,7 +38,7 @@ export type VivaEye = "statistics" | "method" | "reviewer" | "repeat";
 export interface Evidence {
   source: { id: string; title: string } | null;
   /** Why these numbers are no evidence for or against a hypothesis; "part" when that is so of some of what the result says. */
-  doubt?: "rows" | "impossible" | "part";
+  doubt?: Withheld | "part";
   texts: string[];
 }
 /**
@@ -141,7 +141,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       const found = same.length > 0 ? findingsOf(result, locale) : [];
       // A result that only has tables rests on the places as a whole when its groups or its outcome do.
       const all = found.length > 0 ? found.every((f) => f.withheld === "rows") : [result.group, result.outcome].some((name) => name !== null && same.includes(name));
-      worth.set(result, whole === "rows" || whole === "impossible" ? whole : same.length === 0 ? undefined : all ? "rows" : "part");
+      worth.set(result, whole !== "" && whole !== "part" ? whole : same.length === 0 ? undefined : all ? "rows" : "part");
     }
     return worth.get(result);
   };
@@ -293,7 +293,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("Say what may cause it, and what you did about it. The result names the usual causes.", "اذكر ما قد يسبب ذلك وما فعلته بشأنه. والنتيجة تذكر الأسباب المعتادة."),
     ], "defect");
   }
-  const failedInPart = used.filter((i) => !hasImpossibleSolution(i.result) && isImpossibleInPart(i.result) && saysItself(i).length > 0);
+  const failedInPart = used.filter((i) => impossiblePart(i.result) && saysItself(i).length > 0);
   if (failedInPart.length > 0) {
     add("method", "impossible_part", L("One part of a result comes from an impossible solution. Which part is it, and what still stands without it?", "جزء من إحدى نتائجك مأخوذ من حل مستحيل. ما هذا الجزء؟ وما الذي يبقى صالحًا بدونه؟"), failedInPart.flatMap(saysItself), [
       L("That the numbers of this part are not used as evidence.", "أن أرقام هذا الجزء لا تُستخدم كدليل."),
@@ -371,7 +371,8 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("Between two times, other things may have changed too.", "بين وقتين، قد تتغير أشياء أخرى أيضًا."),
     ],
   );
-  const unfit = used.map((i) => i.result).filter((r) => doubtIn(r) === "rows" && r.notes.some((n) => ROW_NOTES.includes(n.code)));
+  const restsOnRows = (r: DataAnalysisResult) => ["rows", "both"].includes(doubtIn(r) ?? "");
+  const unfit = used.map((i) => i.result).filter((r) => restsOnRows(r) && r.notes.some((n) => ROW_NOTES.includes(n.code)));
   const together = used.map((i) => i.result).filter((r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)));
   method(
     "rows_together",
@@ -386,7 +387,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     // A column that names the rows shows how many go together. Without one, or as long as nobody has said it, the app does not know.
     unfit.length > 0
       ? "defect"
-      : together.some((r) => doubtIn(r) !== "rows" && r.notes.some((n) => (n.code === "rows_may_share" && r.preparation.design?.unit && n.detail.names.length > 0) || (ROW_NOTES.includes(n.code) && !GUESSES.includes(n.code))))
+      : together.some((r) => !restsOnRows(r) && r.notes.some((n) => (n.code === "rows_may_share" && r.preparation.design?.unit && n.detail.names.length > 0) || (ROW_NOTES.includes(n.code) && !GUESSES.includes(n.code))))
       ? "limitation"
       : "unassessed",
   );
@@ -499,7 +500,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   );
   const share = (i: AnalysisItem): Told[] => {
     // It is of the whole model, so it rests on every factor in it.
-    const doubt = withheldFrom(i.result)({ key: "model", names: [] }) ? ("rows" as const) : undefined;
+    const doubt = withheldFrom(i.result)({ key: "model", names: [] }) ? withheldBy(true, hasImpossibleSolution(i.result))! : undefined;
     const t = find(i.result, "model") ?? find(i.result, "model_fit");
     return t?.rows.map((_, row) => join(facts(is("R²", "r2", cell(t, row, "r2"))), cell(t, row, "adj_r2") === null ? null : named(L("adjusted", "المعدل"), num("r2", cell(t, row, "adj_r2"))))).map((text) => ({ text, doubt })) ?? [];
   };
@@ -606,7 +607,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
   const isModelled = (r: DataAnalysisResult) => r.analysis === "sem" && has("sem_test")(r);
   const modelled = used.map((i) => i.result).filter(isModelled);
-  const misfit = modelled.some((r) => !evidenceIn(r).match(/^(rows|impossible)$/) && fitsPoorly(r));
+  const misfit = modelled.some((r) => ["", "part"].includes(evidenceIn(r)) && fitsPoorly(r));
   method(
     "fit",
     isModelled,
@@ -792,7 +793,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("Nobody is left out only because they pull the line.", "لا يُحذف أحد لمجرد أنه يؤثر في الخط."),
     ],
   );
-  const isSound = (r: DataAnalysisResult) => !["rows", "impossible"].includes(doubtIn(r) ?? "");
+  const isSound = (r: DataAnalysisResult) => !["rows", "impossible", "both"].includes(doubtIn(r) ?? "");
   const FEW_PLACES = ["few_places_behind", "few_places_whole"];
   /** What the result itself says of errors by place that rest on too few places. */
   const fewPlaces = (r: DataAnalysisResult): string[] => {

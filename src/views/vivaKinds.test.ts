@@ -138,7 +138,7 @@ describe("the kind of a question", () => {
     const both = noted("sem", "negative_variance");
     both.notes = [...both.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
     expect(defects(both, null)).toEqual(["impossible", "method:rows_together"]);
-    expect(defects(both, linked("sem", "Ease raises satisfaction"))).toEqual(["impossible", "hypothesis:h:rows"]);
+    expect(defects(both, linked("sem", "Ease raises satisfaction"))).toEqual(["hypothesis:h:impossible", "hypothesis:h:rows"]);
     const part = noted("sem", "measures_impossible");
     part.notes = [...part.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
     expect(vivaQuestions([item("sem", part)], null, "en").some((q) => q.id === "impossible_part")).toBe(true);
