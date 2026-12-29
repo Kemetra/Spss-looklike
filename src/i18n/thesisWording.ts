@@ -3,7 +3,7 @@ import type { PartKind } from "../views/thesisSentences";
 import type { Doubt, Verdict } from "../views/thesisVerdicts";
 import type { Claim } from "../views/numberClaims";
 import type { Link } from "../views/wideClaims";
-import { nameOfTest } from "../views/findings";
+import { nameOfTest, noEvidence } from "../views/findings";
 import { documentText } from "./chapter";
 import { methodName } from "./plannedMethods";
 
@@ -17,7 +17,7 @@ const en = {
   noParts: "The text was not checked, because no heading such as Abstract, Method or Results was found. Give the headings a heading style in Word, save the file, then read it again.",
   noText: "The tables were read, but the text could not be read.",
   noHypotheses: "Your results chapter in the app has no hypotheses yet, so the decisions in the text were not checked.",
-  states: { differs: "Does not fit your results", old: "Calculated before a change", wide: "Says more than the study shows", missing: "No result for it", unknown: "Could not be checked", match: "Fits" } as Record<RemarkState | "match", string>,
+  states: { differs: "Does not fit your results", old: "Calculated before a change", wide: "Says more than the study shows", withheld: "Right number, but no evidence", missing: "No result for it", unknown: "Could not be checked", match: "Fits" } as Record<RemarkState | "match", string>,
   nothing: "No sentence was found that goes against a saved result. This does not mean that every sentence is right: only clear statements are checked.",
   toReview: "Sentences to review",
   unread: (n: number) => `Sentences that could not be checked (${n})`,
@@ -70,6 +70,16 @@ const en = {
   numberOpen: (said: string, owner: string) => `Your results have ${said} for ${owner}. The sentence does not say clearly that it means this.`,
   numberWhole: (said: string, owner: string) => `Your results have ${said} for all factors of the model of ${owner} together. The sentence does not say clearly that it means this.`,
   numberUnclear: (said: string) => `The app cannot tell which of your results this belongs to: ${said}.`,
+  withheld: (said: string, why: string) => `Your results have ${said}, but it is ${why}. Say so beside the number.`,
+  where: (n: number) => `Where the numbers that fit come from (${n})`,
+  whereHint: "For each number that fits: the saved result that has it, and its place there. When a result has the same number in more than one place, all of them are listed.",
+  columns: { sentence: "Sentence", number: "Number in the text", result: "Saved result", place: "Table, row and column", saved: "In the result" },
+  noCell: "The result has this number. The app cannot tell which cell of its tables is meant.",
+  counted: (n: number) => `n = ${n}`,
+  save: "Save this check in Word",
+  saving: "Saving...",
+  file: "The text of the thesis beside its results",
+  reviewColumns: { sentence: "Sentence", state: "What was found", why: "Why" },
   noSource: (said: string) => `No saved result gives ${said}. It may come from another program or from a result that is not in the list.`,
   doubt: {
     number: "The app cannot tell which hypothesis this is. It knows the number of a hypothesis only when the file writes the number and the text of the hypothesis together, as in your results chapter in the app.",
@@ -86,7 +96,7 @@ const ar: typeof en = {
   noParts: "لم نفحص النص، لأننا لم نجد عنوانًا مثل الملخص أو المنهج أو النتائج. اجعل العناوين بنمط عنوان في Word، واحفظ الملف، ثم اقرأه من جديد.",
   noText: "قرأنا الجداول، لكن تعذرت قراءة النص.",
   noHypotheses: "لا توجد فرضيات في فصل النتائج داخل البرنامج بعد، ولذلك لم نفحص القرارات المكتوبة في النص.",
-  states: { differs: "لا يوافق نتائجك", old: "محسوب قبل تغيير لاحق", wide: "أكثر مما تُظهره الدراسة", missing: "لا توجد له نتيجة", unknown: "تعذّر فحصه", match: "موافق" },
+  states: { differs: "لا يوافق نتائجك", old: "محسوب قبل تغيير لاحق", wide: "أكثر مما تُظهره الدراسة", withheld: "رقم صحيح لكنه ليس دليلًا", missing: "لا توجد له نتيجة", unknown: "تعذّر فحصه", match: "موافق" },
   nothing: "لم نجد جملة تخالف نتيجة محفوظة. وهذا لا يعني أن كل الجمل صحيحة، فنحن نفحص العبارات الواضحة فقط.",
   toReview: "جمل تحتاج مراجعة",
   unread: (n) => `جمل تعذّر فحصها (${n})`,
@@ -135,6 +145,16 @@ const ar: typeof en = {
   numberOpen: (said, owner) => `${said} في نتائجك خاص بـ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberWhole: (said, owner) => `${said} في نتائجك خاص بكل العوامل معًا في نموذج ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
+  withheld: (said, why) => `${said} موجود في نتائجك، لكن نتيجته ${why}. اذكر ذلك بجانب الرقم.`,
+  where: (n) => `من أين جاءت الأرقام الموافقة (${n})`,
+  whereHint: "لكل رقم موافق: النتيجة المحفوظة التي تحتوي عليه، ومكانه فيها. وإذا كان الرقم نفسه في أكثر من مكان في النتيجة، ذكرناها كلها.",
+  columns: { sentence: "الجملة", number: "الرقم في النص", result: "النتيجة المحفوظة", place: "الجدول والصف والعمود", saved: "في النتيجة" },
+  noCell: "هذا الرقم موجود في النتيجة. لكن لا يستطيع البرنامج أن يحدد أي خلية من جداولها هي المقصودة.",
+  counted: (n) => `ن = ${n}`,
+  save: "احفظ هذا الفحص في Word",
+  saving: "جارٍ الحفظ...",
+  file: "نص الرسالة ونتائجها",
+  reviewColumns: { sentence: "الجملة", state: "ما وجدناه", why: "السبب" },
   noSource: (said) => `لا توجد نتيجة محفوظة تعطي ${said}. قد تكون من برنامج آخر أو من نتيجة غير موجودة في القائمة.`,
   doubt: {
     number: "لا يستطيع البرنامج أن يعرف أي فرضية هذه. فهو يعرف رقم الفرضية فقط عندما يكتب الملف رقمها ونصها معًا، كما في فصل النتائج داخل البرنامج.",
@@ -154,6 +174,7 @@ export const quotedNames = (names: string[], locale: "ar" | "en") => {
 export function reasonOf(state: RemarkState, about: About, feminine: boolean, locale: "ar" | "en"): string {
   const t = wordingText[locale];
   if (about.kind === "unread") return t.doubt[about.why];
+  if (about.kind === "withheld") return t.withheld(ltr(about.said), noEvidence(about.why, locale));
   if (about.kind === "cause") {
     const names = quotedNames(about.names, locale);
     if (about.clear === false) return `${t.causeNotFound(names)[about.link]} ${t.causeNotFoundTodo}`;
