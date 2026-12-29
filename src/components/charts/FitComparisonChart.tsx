@@ -24,14 +24,14 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
     const nameOf = (r: ParsedTable["rows"][number]) => r[mIdx < 0 ? 0 : mIdx]?.raw ?? "";
     const keys = table.rows.map((r) => JSON.stringify([nameOf(r), typeOf(r)]));
     const repeated = new Set(table.rows.filter((_, i) => keys.indexOf(keys[i]) !== i).map(nameOf));
-    const models: { name: string; notAcceptable: boolean; byType: Map<string, ParsedTable["rows"][number]> }[] = [];
+    const models: { name: string; own: boolean; notAcceptable: boolean; byType: Map<string, ParsedTable["rows"][number]> }[] = [];
     const types: string[] = [];
     for (const r of table.rows) {
       const own = repeated.has(nameOf(r));
       const name = [nameOf(r), own && r[estIdx]?.raw].filter(Boolean).join(", ");
       if (!types.includes(typeOf(r))) types.push(typeOf(r));
-      let model = own ? undefined : models.find((m) => m.name === name);
-      if (!model) models.push((model = { name, notAcceptable: false, byType: new Map() }));
+      let model = own ? undefined : models.find((m) => !m.own && m.name === name);
+      if (!model) models.push((model = { name, own, notAcceptable: false, byType: new Map() }));
       model.byType.set(typeOf(r), r);
       if (r[admIdx]?.raw.toUpperCase() === "FALSE") model.notAcceptable = true;
     }

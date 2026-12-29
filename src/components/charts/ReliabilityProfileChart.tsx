@@ -3,7 +3,7 @@ import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
 import { useI18n } from "../../i18n";
 import { ChartFrame } from "./ChartFrame";
-import { inLines } from "./panels";
+import { inLines, ownWay } from "./panels";
 import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx } from "./theme";
 
 export const ReliabilityProfileChart: React.FC<{
@@ -23,9 +23,9 @@ export const ReliabilityProfileChart: React.FC<{
   const loIdx = idx(table.headers, "ci_lower");
   const hiIdx = idx(table.headers, "ci_upper");
 
-  const option = useMemo<echarts.EChartsOption>(() => {
+  const { option, height } = useMemo(() => {
     const items = table.rows.map((r) => ({
-      label: inLines(`${nameOf(r[cIdx]?.raw ?? "")}\n${(r[stIdx]?.raw ?? "").replaceAll("_", " ")}`, 16),
+      label: inLines(`${nameOf(r[cIdx]?.raw ?? "")}\n${(r[stIdx]?.raw ?? "").replaceAll("_", " ")}`, 16).split("\n").map(ownWay).join("\n"),
       est: r[estIdx]?.numeric ?? null,
       lo: r[loIdx]?.numeric ?? null,
       hi: r[hiIdx]?.numeric ?? null,
@@ -35,10 +35,12 @@ export const ReliabilityProfileChart: React.FC<{
     const lowest = Math.min(0, ...items.flatMap((i) => [i.est, i.lo]).filter((v) => v !== null));
     const highest = Math.max(1, ...items.flatMap((i) => [i.est, i.hi]).filter((v) => v !== null));
 
-    return {
+    // Long names get their room below the drawing, and take none from the bars.
+    const names = 12 + 18 * Math.max(4, ...items.map((i) => i.label.split("\n").length));
+    const option: echarts.EChartsOption = {
       animation: false,
       tooltip: { trigger: "axis" },
-      grid: { left: 52, right: 24, top: 28, bottom: 12 + 18 * Math.max(4, ...items.map((i) => i.label.split("\n").length)) },
+      grid: { left: 52, right: 24, top: 28, bottom: names },
       xAxis: {
         type: "category",
         // The names stay below the drawing when a bar goes below zero.
@@ -87,6 +89,7 @@ export const ReliabilityProfileChart: React.FC<{
         },
       ],
     };
+    return { option, height: 236 + names };
   }, [table, cIdx, stIdx, estIdx, loIdx, hiIdx, nameOf, tx]);
 
   return (
@@ -95,6 +98,7 @@ export const ReliabilityProfileChart: React.FC<{
       subtitle={tx(`Sample size: ${table.sampleNSummary ?? "NA"}`, `حجم العيّنة: ${table.sampleNSummary ?? "NA"}`)}
       sourcePath={table.relativePath}
       option={option}
+      height={height}
       table={table}
       caveat={tx(
         "No cutoff lines are drawn. Agreement (ICC) and consistency (omega, alpha) are different properties.",

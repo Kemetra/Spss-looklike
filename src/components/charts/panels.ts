@@ -51,7 +51,7 @@ const topOf = (series: string[]) => 36 + 18 * Math.floor(series.reduce((n, name)
 export const panelsHeight = (panels: number, rows: string[], series: string[] = [""]) => topOf(series) + panels * heights(rows, series.length).each;
 
 /** The drawing goes from left to right. A name that begins in Arabic keeps its own way, also with English words in it. */
-const ownWay = (line: string) => (/^[^\p{L}]*\p{Script=Arabic}/u.test(line) ? `\u2067${line}\u2069` : line);
+export const ownWay = (line: string) => (/^[^\p{L}]*\p{Script=Arabic}/u.test(line) ? `\u2067${line}\u2069` : line);
 
 /** A short form of a number beside its mark. A number that is not zero is never written as zero. */
 export function shortNumber(value: number): string {
@@ -97,7 +97,7 @@ export function dotPanels(rows: string[], series: string[], panels: Panel[]): ec
         splitNumber: 4,
         splitLine: { ...CHART_SPLIT_LINE, showMinLine: false, showMaxLine: false },
         // The two ends say nothing where they are not round numbers.
-        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => (Math.abs(v) >= 1e15 ? v.toExponential(2) : String(Number(v.toPrecision(4)))) },
+        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => (Math.abs(v) >= 1e15 ? v.toExponential(2) : String(Number(v.toPrecision(12)))) },
       };
     }),
     yAxis: panels.map((_, i) => ({

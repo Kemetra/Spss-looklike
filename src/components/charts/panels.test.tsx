@@ -120,6 +120,11 @@ describe("names and rows", () => {
     expect(fit([["x", "0.95", "0.05"], ["y", "0.62", "0.21"]], ["model", "cfi", "rmsea"]).option.yAxis[0].data).toEqual(["x", "y"]);
   });
 
+  it("does not take a model for the row of another one", () => {
+    const s = fit([["a", "Scaled", "ML", "0.95", "0.05"], ["a", "Scaled", "ML", "0.62", "0.2"], ["a, ML", "Scaled", "ML", "0.8", "0.1"]], ["model_id", "fit_type", "estimator", "cfi", "rmsea"]);
+    expect(s.option.series[0].data).toEqual([[0.95, 0], [0.62, 1], [0.8, 2]]);
+  });
+
   it("names a type that the file leaves empty, and gives six types six marks", () => {
     expect(fit([["a", "", "0.9", "0.1", "TRUE"], ["a", "Scaled", "0.9", "0.1", "TRUE"]]).option.series[0].name).not.toBe("");
     const { series } = dotPanels(["m"], ["1", "2", "3", "4", "5", "6", "7"], [{ name: "p", values: Array(7).fill([1]) }]) as { series: { symbol: string; itemStyle: { color: string } }[] };
@@ -134,6 +139,8 @@ describe("names and rows", () => {
 
 it("keeps the order of an Arabic name with English words in it, and gives long names of types their lines", () => {
   const { yAxis } = dotPanels(["نموذج CFA معدل", "CFA معدل"], [""], [{ name: "p", values: [[1, 2]] }]) as { yAxis: { data: string[] }[] };
+  const near = (dotPanels(["a", "b"], [""], [{ name: "p", values: [[12345.2, 12347.9]] }]) as { xAxis: { axisLabel: { formatter: (v: number) => string } }[] }).xAxis[0].axisLabel.formatter;
+  expect([12346, 12347, 0.1 + 0.2].map(near)).toEqual(["12346", "12347", "0.3"]);
   expect(yAxis[0].data).toEqual(["\u2067نموذج CFA معدل\u2069", "CFA معدل"]);
   const long = Array.from({ length: 6 }, (_, i) => `Satorra-Bentler scaled and shifted ${i}`);
   expect(panelsHeight(1, ["a"], long) - panelsHeight(1, ["a"], long.map((_, i) => String(i)))).toBeGreaterThan(40);
@@ -144,7 +151,10 @@ it("agreement below zero stays in the drawing", () => {
   expect(s.option.yAxis.min).toBeLessThanOrEqual(-0.52);
   expect(s.option.yAxis.max).toBe(1);
   const names = drawn(<ReliabilityProfileChart nameOf={() => "الموثوقية التشغيلية"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
-  expect(wordsOf(names)).toMatch(/الموثوقية\|التشغيلية\|ICC/);
+  expect(wordsOf(names)).toContain("\u2067الموثوقية\u2069|\u2067التشغيلية\u2069|ICC");
+  // A whole question as the name of a scale takes no room from the bars.
+  const long = drawn(<ReliabilityProfileChart nameOf={() => "word ".repeat(60)} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
+  expect(long.height - (long.option as unknown as { grid: { bottom: number } }).grid.bottom).toBeGreaterThan(200);
   const usual = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect([usual.option.yAxis.min, usual.option.yAxis.max]).toEqual([0, 1]);
 });
