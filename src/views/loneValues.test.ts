@@ -6,7 +6,7 @@ import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, type Chapter } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import { chapterForAi, chapterReport } from "./chapterFile";
-import { withOtherNumbers } from "./oneAnswer";
+import { withOtherNumbers, withoutLoneDoubts } from "./oneAnswer";
 import type { AnalysisItem } from "./outputs";
 import { withoutRareAnswers } from "./ownWords";
 import { questionsForAi } from "./questionsForAi";
@@ -215,13 +215,18 @@ describe("a person who stands alone", () => {
     expect(told("V5|V4")).toEqual([true, true]);
     // Those of the column that one person holds stay here, with the note.
     for (const key of ["V5|V23", "V4|V23"]) for (const code of ["one_person_turns", "one_person_pulls", "one_person_holds"]) expect(told(key, code), key).toEqual([false, false]);
-    // One person can hold a pair alone where the others have gaps, which nothing else in the result says.
-    const { correlations } = sample as unknown as Record<string, DataAnalysisResult>;
-    for (const result of [{ ...many, saidByOne: [{ key: "|", names: [] }] }, { ...correlations, method: "pearson" as const }]) {
-      const detail = result.tables.find((t) => t.id === "correlation_pairs")!.rows[0].label;
-      const held = { ...result, notes: [...result.notes, { code: "one_person_holds", detail }] };
-      expect(withOtherNumbers(held).notes).toEqual(result.notes);
+    // A sentence about several says only what is left, and leaves no part of a sentence behind.
+    const pair = (key: string) => ({ code: "one_person_turns", detail: { key, names: key.split("|").map((k) => many.tables[0].rows.find((r) => r.label.key === k)!.label.names[0]) } });
+    for (const locale of LOCALES) {
+      const said = (...keys: string[]) => resultForAi({ result: { ...many, notes: [...many.notes, ...keys.map(pair)] }, made: null }, locale).notes;
+      expect(said("V5|V4", "V5|V23", "V4|V23")).toEqual(said("V5|V4"));
+      expect(said("V5|V23")).toEqual(said());
     }
+    // One person can hold a pair alone where the others have gaps, which nothing else in the result says.
+    const { correlation } = sample as unknown as Record<string, DataAnalysisResult>;
+    const detail = correlation.tables.find((t) => t.id === "correlation_pairs")!.rows[0].label;
+    expect(withoutLoneDoubts({ ...correlation, notes: [...correlation.notes, { code: "one_person_holds", detail }] }).notes).toEqual(correlation.notes);
+    expect(withoutLoneDoubts(correlation)).toBe(correlation);
   });
 
   it("cannot be worked out from the same model with this person and without", () => {

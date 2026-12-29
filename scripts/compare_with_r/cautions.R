@@ -180,6 +180,9 @@ if ("pairs" %in% models) for (n in c(40L, 100L, 300L)) {
     "a line, one person 8 out against it" = function() { x <- rnorm(n - 1L); rbind(cbind(x, 0.5 * x + 0.87 * rnorm(n - 1L)), c(8, -8)) })
   for (kind in names(x)) for (method in c("pearson", "spearman"))
     count(paste0(n, " people, ", method, ": ", kind), "correlation", x[[kind]], list(method = method, variables = c("V1", "V2")), "correlation_pairs V1|V2", c("uneven_pair", "bent_pair", "one_person_turns", "one_person_pulls"))
+  # Ten pairs, whose p is adjusted for all of them: the share of files where any of them is named.
+  x <- list("nothing between five" = function() matrix(rnorm(5L * n), n), "nothing between five like income" = function() matrix(rlnorm(5L * n), n))
+  for (kind in names(x)) count(paste0(n, " people, pearson: ", kind), "correlation", x[[kind]], list(method = "pearson", variables = paste0("V", 1:5)), "correlation_pairs V1|V2", c("uneven_pair", "bent_pair", "one_person_turns", "one_person_pulls"))
 }
 
 # A factor that matters on average nothing, and differs by so much between the places.

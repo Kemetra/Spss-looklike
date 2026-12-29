@@ -31,7 +31,7 @@ const OF_PERIODS: Record<Look, Pair> = {
 const OF_PAIRS: Record<Look, Pair> = {
   spread: ["a column that is spread more widely where the other one is far from its middle (Koenker's test, beside HC3 errors; where at least 20 people answered both)", "عمود أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه (اختبار Koenker مع أخطاء HC3، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا)"],
   bends: ["bent relationships (with a square of one column; where at least 20 people answered both)", "علاقات منحنية (بإضافة مربع أحد العمودين، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا)"],
-  person: ["one person who decides a number alone (the relationship again without whoever weighs most; where at least 6 people answered both)", "شخص واحد يحسم رقمًا وحده (بإعادة حساب العلاقة من دون صاحب أكبر وزن، حيث أجاب 6 أشخاص على الأقل عن العمودين معًا)"],
+  person: ["one person who decides a number alone (the coefficient again without whoever moves it most; where at least 6 people answered both)", "شخص واحد يحسم رقمًا وحده (بإعادة حساب المعامل من دون أكثر من يغيّره، حيث أجاب 6 أشخاص على الأقل عن العمودين معًا)"],
 };
 const ALL: readonly Look[] = ["spread", "bends", "person"];
 /** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
@@ -178,7 +178,7 @@ export function doubtNotes({ analysis, notes, tables, method, structure }: DataA
   const pairs = analysis === "correlation";
   const who: Pair =
     pairs
-      ? ["Look in your file for someone whose answers in these two columns are far from all the others, or do not go together as they do for the others.", "ابحث في ملفك عن شخص إجاباته في هذين العمودين بعيدة عن كل الآخرين، أو لا تتفق إحداهما مع الأخرى كما عند غيره."]
+      ? ["Look in your file for someone whose answers in two such columns are far from all the others, or do not go together as they do for the others.", "ابحث في ملفك عن شخص إجاباته في عمودين كهذين بعيدة عن كل الآخرين، أو لا تتفق إحداهما مع الأخرى كما عند غيره."]
       : analysis === "regression" || analysis === "ask"
       ? ["“Can it be trusted?” beside the regression shows who it is.", "ويبيّن «هل نثق فيه؟» بجانب الانحدار من هو."]
       : analysis === "blocks"
@@ -204,9 +204,12 @@ export function doubtNotes({ analysis, notes, tables, method, structure }: DataA
       `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع هذه المجموعة تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
     ],
     // Also where it takes two: each of them alone is enough.
-    one_person_holds: (x) => pairs ? [
-      `Leaving out one person is enough to lose the correlation of: ${x}. All the others gave the same answer in one of the two columns. No conclusion can rest on it.`,
-      `يكفي استبعاد شخص واحد حتى يضيع معامل الارتباط بين: ${x}. فكل الآخرين أعطوا الإجابة نفسها في أحد العمودين. ولا يصح بناء استنتاج عليه.`,
+    one_person_holds: (x) => pairs ? several("one_person_holds") ? [
+      `Leaving out one person is enough to lose each of these correlations: ${x}. In one of the two columns all the others gave the same answer. No conclusion can rest on them.`,
+      `يكفي استبعاد شخص واحد حتى يضيع كل معامل من معاملات الارتباط هذه: ${x}. ففي أحد العمودين أعطى كل الآخرين الإجابة نفسها. ولا يصح بناء استنتاج عليها.`,
+    ] : [
+      `Leaving out one person is enough to lose this correlation: ${x}. In one of the two columns all the others gave the same answer. No conclusion can rest on it.`,
+      `يكفي استبعاد شخص واحد حتى يضيع معامل الارتباط هذا: ${x}. ففي أحد العمودين أعطى كل الآخرين الإجابة نفسها. ولا يصح بناء استنتاج عليه.`,
     ] : several("one_person_holds") ? [
       `Leaving out one person is enough to lose each of these numbers: ${x}. The answers of the others then allow no such number. No conclusion can rest on them. More people would help, or fewer factors, or small groups joined together.`,
       `يكفي استبعاد شخص واحد حتى يضيع كل رقم من هذه الأرقام: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليها. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,

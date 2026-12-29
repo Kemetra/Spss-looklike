@@ -1194,12 +1194,76 @@ fn a_correlation_that_one_person_holds_is_told_and_few_people_are_looked_at_too(
     let five = run(&with(5), &r, ask(["V1", "V2"]));
     assert!(about_one(&five).is_empty());
     assert_eq!(notes(&five, "not_looked_at"), ["spread", "bends", "person"]);
-    // Two columns on one line: nobody moves anything.
-    let line = file("x,y", 30, |_, bell| {
-        let x = bell.next();
-        vec![x, 3.0 * x + 1.0]
+    // Two columns on one line: nobody moves anything, and rounding is no person.
+    for step in [1.0, 3.67] {
+        let line = file("x,y", 30, |i, _| {
+            let x = (1 + i % 5) as f64;
+            vec![x, step * x]
+        });
+        assert!(about_one(&run(&line, &r, ask(["V1", "V2"]))).is_empty());
+    }
+}
+
+/// What is said has to be true of the numbers that are shown: the coefficient, and the p that the answer is read from.
+#[test]
+fn one_person_is_judged_by_the_numbers_of_the_table() {
+    let Some(r) = rscript() else { return };
+    // This person makes one slope steeper and the other flatter, and the coefficient stays: .9700 and .9704.
+    let steps = [1.0, -1.0, 2.0, -2.0, 0.0];
+    let slopes = file("x,y", 21, |i, _| match i {
+        20 => vec![30.0, 38.0],
+        _ => vec![(i + 1) as f64, (i + 1) as f64 + steps[i % 5]],
     });
-    assert!(about_one(&run(&line, &r, ask(["V1", "V2"]))).is_empty());
+    let pair = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    assert!(about_one(&run(&slopes, &r, pair.clone())).is_empty());
+    // One person far out in two of the columns. How sure the answer is depends on how many pairs are in the table,
+    // and on whether both sides are tested.
+    let data = file_from(3, "a,b,c,d,e", 30, |i, bell| {
+        let mut row: Vec<f64> = (0..5).map(|_| bell.next()).collect();
+        if i == 29 {
+            row[0] = 5.8;
+            row[1] = 5.8;
+        }
+        row
+    });
+    let holm = |rows: &Dataset, parts: &Value| {
+        let result = run(rows, &r, parts.clone());
+        let table = result.tables.iter().find(|t| t.id == "correlation_pairs");
+        let has = table.unwrap().columns.iter().any(|c| c.key == "p_holm");
+        let p = cell(
+            &result,
+            "correlation_pairs",
+            "V1|V2",
+            if has { "p_holm" } else { "p" },
+        );
+        (
+            p < 0.05,
+            about_one(&result).contains(&"one_person_turns V1|V2".to_string()),
+        )
+    };
+    let others = |rows: &Dataset| {
+        let keep = rows
+            .columns
+            .iter()
+            .map(|c| c.values.clone())
+            .collect::<Vec<_>>();
+        file("a,b,c,d,e", 29, |i, _| {
+            keep.iter().map(|c| c[i].unwrap()).collect()
+        })
+    };
+    let without = others(&data);
+    let mut five = pair.clone();
+    five["variables"] = json!(["V1", "V2", "V3", "V4", "V5"]);
+    let mut one_side = pair.clone();
+    one_side["oneSided"] = true.into();
+    let mut told = vec![];
+    for parts in [&pair, &five, &one_side] {
+        let ((with, turns), (left, _)) = (holm(&data, parts), holm(&without, parts));
+        assert_eq!(turns, with != left, "{parts}");
+        told.push(turns);
+    }
+    // The pair alone turns, and among ten pairs its answer was open from the beginning.
+    assert_eq!(told[..2], [true, false]);
 }
 
 /// Answers near the end of a scale are always a little uneven, and a table of correlations holds many pairs.
