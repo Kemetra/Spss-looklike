@@ -257,7 +257,7 @@ function besideLone(result: DataAnalysisResult): ((t: Table, row: Table["rows"][
  * another one, its effect stays here, and so do the coefficients of a check that leaves out one person after the other. Null when there are none.
  */
 function withoutOne(result: DataAnalysisResult): ((t: Table, row: Table["rows"][number], column: string) => boolean) | null {
-  if (result.analysis === "checkup") return (t, _, column) => t.id === "without_one" && /^b_(lowest|highest)$/.test(column);
+  if (result.analysis === "checkup") return (t, _, column) => t.id === "without_one" && /^(b|p)_(lowest|highest)$/.test(column);
   const shaken = result.tables.find((t) => t.id === "shake");
   if (!shaken) return null;
   const at = shaken.columns.findIndex((c) => c.key === "n");

@@ -366,7 +366,8 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
     let Some(rscript) = rscript() else { return };
     // Two columns of no and yes, a score and another number. `s` and `n` stand for any score and number.
     let ask = |cells: &[(&str, usize)], mut request: Value| -> Vec<String> {
-        let mut text = "A,B,Score,Other\n".to_string();
+        let more = cells[0].0.matches(',').count() - 3;
+        let mut text = format!("A,B,Score,Other{}\n", ",More".repeat(more));
         for (answers, people) in cells {
             for i in 0..*people {
                 let score = format!("{}.{}", 1 + (i * 7) % 11, (i * 3) % 10);
@@ -443,6 +444,16 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
             json!({"analysis": "correlation", "variables": ["V1", "V2", "V3"], "method": method});
         assert_eq!(ask(&one, ranks), ["|", "V1|V2"], "{method}");
     }
+    // Three items and their average, which is there although one person left out an item.
+    let scale = [
+        ("4,5,1,3.3333333333333335,s", 9),
+        ("2,2,3,2.3333333333333335,s", 9),
+        ("5,1,1,2.3333333333333335,s", 9),
+        ("3,4,4,3.6666666666666665,s", 9),
+        ("4,,3,3.5,s", 1),
+    ];
+    let five = json!({"analysis": "correlation", "variables": ["V1", "V2", "V3", "V4", "V5"]});
+    assert_eq!(ask(&scale, five), ["|", "V1|V2|V3|V4"]);
     // An answer that means none is a gap.
     let mut coded = json!({"analysis": "correlation", "variables": ["V1", "V3"]});
     let codes = [("0,0,s,n", 20), ("1,0,s,n", 1), ("9,0,s,n", 20)];
@@ -855,6 +866,16 @@ fn the_number_of_one_person_stands_in_these_results() {
         let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
         let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
         kept.insert(name.into(), serde_json::to_value(&result).unwrap());
+    }
+    // A shaken result does not name the groups of its factors, but the column in which one is of one person.
+    for name in [
+        "shake_with_last",
+        "shake_groups_with_last",
+        "shake_with_zeros",
+    ] {
+        let keys =
+            |key| (kept[name]["saidByOne"].as_array().unwrap().iter()).any(|l| l["key"] == key);
+        assert!(keys("V18|") || keys("V23|"), "{name}");
     }
     let all = serde_json::to_string(&kept).unwrap();
     for number in LONE {
