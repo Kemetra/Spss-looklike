@@ -694,7 +694,7 @@ export interface AnalysisQuestion {
 
 /** The main analysis that is tried in other ways, and why it was chosen. Column keys in a request, names in a result. */
 export interface ShakeRecord {
-  base: "compare_groups" | "correlation" | "regression";
+  base: "compare_groups" | "repeated" | "correlation" | "regression";
   /** A correlation: its two columns. A regression: a factor; in a result, a group stands after its column. */
   focal: string[];
   /** Factors that could be in the model or not. */

@@ -6,7 +6,7 @@ import { NO_CHOICES, NO_PREPARATION, readMade, sessionOf } from "./analysisChoic
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { readOutputs } from "./outputs";
-import { ShakePanel, relationshipsOf } from "./ShakePanel";
+import { ShakePanel, canShake, relationshipsOf } from "./ShakePanel";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -88,6 +88,61 @@ describe("the result under other choices", () => {
     const made = { work, request: { analysis: "shake", variables: [] }, followUp: { kind: "shake", question: null, shake: mixed.shake } };
     expect(readMade(made)?.followUp?.shake).toEqual(mixed.shake);
     expect(readMade({ ...made, followUp: { ...made.followUp, shake: { base: "ask" } } })).toBeNull();
+  });
+});
+
+describe("two measurements of the same people", () => {
+  /** "After" against "before", with three people who have one of the two. */
+  const twice = (oneSided = false): DataAnalysisResult => {
+    const base = shaken([
+      ["paired|all", 2, 0.5, 3.5, 0.01, 1],
+      ["signed|all", 1.8, 0.4, 3.2, 0.012, 1],
+      ["paired|no_far", 0.4, -1, 1.8, 0.6, 0],
+      ["paired|with_gaps", 1.9, 0.3, 3.4, 0.02, 1],
+    ]);
+    const beside: ResultTable = { id: "shake_beside", subject: null, columns: ["percent", "low_percent", "high_percent", "p", "n"].map(word), rows: [{ label: word("sign"), cells: [80, 51.9, 95.7, 0.035, 15] }] };
+    const notes = base.notes.map((n) => (n.code === "compared" ? { code: "compared", detail: { key: "V2|V1", names: ["After", "Before"] } } : n));
+    return { ...base, outcome: null, group: null, shake: { base: "repeated", focal: [], debated: [], reason: "The question is about the average." }, tables: [...base.tables, beside], notes: [...notes, { code: "far_with_gaps", detail: word("3") }], details: { ...base.details, oneSided } as DataAnalysisResult["details"] };
+  };
+
+  it("names the ways and the direction, and says how those with one measurement count", () => {
+    const report = buildReport(twice(), "en");
+    const said = report.paragraphs.join("\n");
+    expect(report.tables[0].rows.map((r) => r[0])).toEqual([
+      "Paired t-test, everyone (main analysis)",
+      "Wilcoxon, by ranks, everyone",
+      "Paired t-test, without far values",
+      "Paired t-test, also those with one of the two measurements",
+    ]);
+    expect(said).toContain("“After” is higher than “Before” for the same people");
+    expect(said).toContain("The ways share most of their people");
+    expect(said).not.toContain("All the ways use the same people");
+    expect(report.tables.at(-1)!.footnotes?.join() ?? JSON.stringify(report)).toContain("People with one of the two measurements: 3.");
+    expect(text(twice(), "ar")).toContain("«After» أعلى من «Before» عند الأشخاص أنفسهم");
+  });
+
+  it("keeps the count of people out of the ways, because it asks something else", () => {
+    const report = buildReport(twice(), "en");
+    expect(report.tables[0].rows).toHaveLength(4);
+    expect(report.paragraphs.join("\n")).toContain("The same result: 3. Another result: 1.");
+    expect(report.paragraphs.join("\n")).toContain("Another question, which is not one of the ways: of the 15 people who changed, 80.0% are higher in “After”");
+    const figure = report.figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.length).toBe(4);
+  });
+
+  it("says that every way asks about one side where the main one did", () => {
+    expect(JSON.stringify(buildReport(twice(true), "en"))).toContain("Every way asks about the same side");
+    expect(JSON.stringify(buildReport(twice(), "en"))).not.toContain("Every way asks about the same side");
+  });
+
+  it("is offered for two measurements and not for three", () => {
+    const has = (id: string) => ({ ...results.welch, analysis: "repeated", tables: [{ ...results.welch.tables[0], id }] }) as DataAnalysisResult;
+    expect([has("paired_test"), has("wilcoxon"), has("repeated_anova")].map(canShake)).toEqual([true, true, false]);
+  });
+
+  it("is read again from a saved study", () => {
+    const file = { v: 1, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: twice() }] };
+    expect(JSON.stringify(readOutputs(file))).toContain("The question is about the average.");
   });
 });
 

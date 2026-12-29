@@ -61,6 +61,7 @@ fn the_first_way_is_the_main_analysis() {
         json!({"analysis": "compare_groups", "outcome": "V5", "group": "V2", "variables": []});
     let pair = json!({"analysis": "correlation", "variables": ["V3", "V4", "V5"]});
     let model = json!({"analysis": "regression", "outcome": "V5", "variables": ["V1", "V3", "V4"]});
+    let twice = json!({"analysis": "repeated", "variables": ["V5", "V3"]});
     let with = |main: &Value, key: &str| {
         let mut m = main.clone();
         m[key] = if key == "method" {
@@ -99,6 +100,8 @@ fn the_first_way_is_the_main_analysis() {
             "r",
             "p",
         ),
+        (twice.clone(), json!([]), "paired_test", 0, "diff", "p"),
+        (with(&twice, "ranks"), json!([]), "wilcoxon", 0, "", "p"),
         (model.clone(), json!(["V1=2"]), "coefficients", 1, "b", "p"),
         (
             with(&model, "robust"),
@@ -207,6 +210,81 @@ fn every_way_is_shown_in_an_order_that_no_result_decides() {
     ] {
         code(&wrong);
     }
+}
+
+/// Two measurements of the same people: a way that also counts those with one of them, and the question of how many went
+/// each way, which stands apart.
+#[test]
+fn two_measurements_are_tried_with_those_who_missed_one() {
+    let Some(r) = rscript() else { return };
+    let before = [12, 15, 11, 18, 14, 16, 13, 17, 10, 19, 15, 14];
+    let change = [2, 3, -1, 4, 2, 0, 5, 1, 3, 2, 40, -2];
+    let file = |gaps: usize| {
+        let mut text = "before,after\n".to_string();
+        for (i, (b, c)) in before.iter().zip(change).enumerate() {
+            text += &if i < gaps {
+                format!("{b},\n")
+            } else {
+                format!("{b},{}\n", b + c)
+            };
+        }
+        load_built_in_csv("twice.csv", text.as_bytes()).unwrap()
+    };
+    let ask = |data: &Dataset, more: Value| {
+        let mut parts = json!({"analysis": "shake", "variables": ["V2", "V1"],
+            "shake": {"base": "repeated", "focal": [], "reason": "why"}});
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        run_analysis(data, &request(data, parts), &r)
+    };
+    let whole = ask(&file(0), json!({})).unwrap();
+    let grid = [
+        "paired|all",
+        "signed|all",
+        "paired|no_extreme",
+        "signed|no_extreme",
+    ];
+    assert_eq!(rows(&whole, "shake"), grid);
+    let note = |result: &DataAnalysisResult, code: &str| {
+        let found = result.notes.iter().find(|n| n.code == code).unwrap();
+        found.detail.clone()
+    };
+    assert_eq!(note(&whole, "compared").names, ["after", "before"]);
+    assert_eq!(note(&whole, "far_no_extreme").key, "1");
+    // Nine of the eleven who changed went up: 81.8%, and p = 2 * (1 + 11 + 55) / 2048.
+    let share = |col| cell(&whole, "shake_beside", 0, col).unwrap();
+    assert_eq!(
+        (share("n"), (share("percent") * 11.0).round()),
+        (11.0, 900.0)
+    );
+    assert!((share("p") - 134.0 / 2048.0).abs() < 1e-12);
+
+    let some = file(3);
+    let missed = ask(&some, json!({})).unwrap();
+    let last = rows(&missed, "shake").len() - 1;
+    assert_eq!(rows(&missed, "shake")[last], "paired|with_gaps");
+    assert_eq!(
+        (missed.rows_used, cell(&missed, "shake", last, "n")),
+        (9, Some(12.0))
+    );
+    assert_eq!(note(&missed, "far_with_gaps").key, "3");
+    let choices = rows(&missed, "shake_choices");
+    assert_eq!(choices[choices.len() - 1], "with_gaps");
+    // By ranks first, the order turns, and the way with everybody stays last.
+    let ranks = ask(&some, json!({"ranks": true})).unwrap();
+    assert_eq!(rows(&ranks, "shake")[0], "signed|all");
+    assert_eq!(rows(&ranks, "shake")[last], "paired|with_gaps");
+    // To one side, each way has half of its p where it leans to the side of the main one.
+    let side = ask(&some, json!({"details": {"oneSided": true}})).unwrap();
+    for i in [0, last] {
+        let [one, two] = [&side, &missed].map(|x| cell(x, "shake", i, "p").unwrap());
+        assert!((one * 2.0 - two).abs() < 1e-9 * two);
+    }
+    // Three measurements have no one difference.
+    let data = people();
+    let three = json!({"analysis": "shake", "variables": ["V3", "V4", "V5"], "shake": {"base": "repeated", "reason": "x"}});
+    assert!(run_analysis(&data, &request(&data, three), &r).is_err());
 }
 
 /// A way that has no p is neither the same result nor another one.

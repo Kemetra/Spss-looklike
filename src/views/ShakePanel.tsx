@@ -13,12 +13,15 @@ import type { useDataAnalysis } from "./useDataAnalysis";
 const MOST_FACTORS = 3;
 
 export const canShake = (result: DataAnalysisResult): result is DataAnalysisResult & { analysis: ShakeRecord["base"] } =>
-  ["compare_groups", "correlation", "regression"].includes(result.analysis);
+  ["compare_groups", "correlation", "regression"].includes(result.analysis) || isTwice(result);
+
+/** Two measurements of the same people. With three or more, the tests do not ask about one difference. */
+const isTwice = (result: DataAnalysisResult) => result.analysis === "repeated" && result.tables.some((t) => t.id === "paired_test" || t.id === "wilcoxon");
 
 /** What the other ways can be about: a pair of a correlation, or a row of a regression. */
 export function relationshipsOf(result: DataAnalysisResult): { key: string; name: string }[] {
   const id = result.analysis === "correlation" ? "correlation_pairs" : "coefficients";
-  if (result.analysis === "compare_groups") return [];
+  if (result.analysis === "compare_groups" || result.analysis === "repeated") return [];
   return (result.tables.find((t) => t.id === id)?.rows ?? []).filter((r) => r.label.names.length > 0).map((r) => {
     const factor = result.analysis === "regression" && r.label.key.includes("=") ? result.factors?.find((f) => f.key === r.label.key.split("=")[0]) : undefined;
     return { key: r.label.key, name: factor ? `${factor.name}: ${r.label.names[0]}` : r.label.names.join(" - ") };
@@ -45,6 +48,8 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
   const groups = result.tables.find((x) => x.id === "group_stats" || x.id === "group_ranks")?.rows.filter((r) => r.label.names.length > 0).length ?? 2;
   const at = locale === "ar" ? 1 : 0;
   const [tests, people] = [testsOf(base, groups), peopleOf(base)].map((all) => all.map(([, pair]) => pair[at]));
+  // Those with one of the two measurements add one way, of one test.
+  const [grid, added] = base === "repeated" ? [people.length - 1, 1] : [people.length, 0];
   const comma = locale === "ar" ? "، " : ", ";
 
   const report = useReport(shaken);
@@ -108,11 +113,11 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
                 </>
               )}
             </dl>
-            <p className="sheet-meta">{t.upTo(tests.length * people.length * 2 ** debated.length)}</p>
+            <p className="sheet-meta">{t.upTo(tests.length * grid * 2 ** debated.length + added)}</p>
           </div>
           <label className="stack shake-reason">
             <span>{t.reason}</span>
-            <textarea className="input" rows={3} maxLength={1000} value={reason} placeholder={t.example} aria-describedby="shake-reason" onChange={(e) => setReason(e.target.value)} />
+            <textarea className="input" rows={3} maxLength={1000} value={reason} placeholder={base === "repeated" ? t.exampleTwice : t.example} aria-describedby="shake-reason" onChange={(e) => setReason(e.target.value)} />
           </label>
           <p id="shake-reason" className="sheet-meta">
             {t.reasonHelp}

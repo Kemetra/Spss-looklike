@@ -68,6 +68,7 @@ LOOSER = {
     ("the[goa]", "theory_prior/*/first"): (1e-5, 5e-5, "the same volumes under a wider prior"),
     ("the[goa]", "theory_prior/*"): (1e-4, 5e-5, "a percentage of the same volumes"),
     ("the[goa]", "theory_ratio/*"): (1e-5, 5e-5, "one of the same volumes over the other"),
+    ("sh[tw]", "shake/paired|with_gaps/*"): (1e-6, 1e-4, "lmer() searches the spread between people"),
     ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
     ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
     ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same slopes; only file 29 needs it, where this arrow does nearly what the others do and lavaan has no number of its own"),

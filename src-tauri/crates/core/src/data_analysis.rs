@@ -782,7 +782,7 @@ pub struct NamedQuestion {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Shake {
-    /// The main analysis: a comparison of groups, a correlation or a regression.
+    /// The main analysis: a comparison of groups, two measurements of the same people, a correlation or a regression.
     pub base: AnalysisKind,
     /// A correlation: the two columns. A regression: one of its rows, such as `V3` or `V3=2`.
     /// In a result: the names, with the group after its column.
@@ -1895,7 +1895,10 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
     args.push(format!("base={}", shake.base.mode()));
     let used = |key: &String| req.variables.contains(key);
     match (shake.base, &shake.focal[..]) {
-        (AnalysisKind::CompareGroups, []) => {
+        (AnalysisKind::Repeated, []) if req.variables.len() != 2 => {
+            return wrong("Only two measurements can be tried in other ways")
+        }
+        (AnalysisKind::CompareGroups | AnalysisKind::Repeated, []) => {
             if req.ranks {
                 args.push("ranks=yes".to_string());
             }

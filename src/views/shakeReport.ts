@@ -10,6 +10,7 @@ export const SHAKE_TITLE: Pair = ["The result under other choices", "النتي�
 export const SHAKE_TABLES: Record<string, Pair> = {
   shake: ["Every way that was tried", "كل الطرق التي جُرّبت"],
   shake_choices: ["The result by each choice", "النتيجة مع كل اختيار"],
+  shake_beside: ["Another question, which is not one of the ways: how many went each way", "سؤال آخر ليس من هذه الطرق: كم شخصًا تغيّر في كل اتجاه"],
 };
 
 export const SHAKE_WORDS: Record<string, Pair> = {
@@ -20,9 +21,10 @@ export const SHAKE_WORDS: Record<string, Pair> = {
   not_calculated: ["Not calculated", "تعذر حسابها"],
 };
 
-const TESTS: Record<"two" | "many" | "other", Record<string, Pair>> = {
+const TESTS: Record<"two" | "many" | "twice" | "other", Record<string, Pair>> = {
   two: { welch: ["Welch's t-test", "اختبار ولش"], equal: ["Ordinary t-test", "اختبار ت المعتاد"], ranks: ["Mann-Whitney, by ranks", "مان ويتني بالرتب"] },
   many: { welch: ["Welch's ANOVA", "تحليل التباين بطريقة ولش"], equal: ["Ordinary ANOVA", "تحليل التباين المعتاد"], ranks: ["Kruskal-Wallis, by ranks", "كروسكال واليس بالرتب"] },
+  twice: { paired: ["Paired t-test", "اختبار ت للعينات المترابطة"], signed: ["Wilcoxon, by ranks", "ويلكوكسون بالرتب"] },
   other: {
     pearson: ["Pearson", "ارتباط بيرسون"],
     spearman: ["Spearman, by ranks", "ارتباط سبيرمان بالرتب"],
@@ -36,15 +38,16 @@ const PEOPLE: Record<string, Pair> = {
   all: ["everyone", "كل الأشخاص"],
   no_extreme: ["without extreme values", "بدون القيم المتطرفة"],
   no_far: ["without far values", "بدون القيم البعيدة"],
+  with_gaps: ["also those with one of the two measurements", "ومعهم من له قياس واحد من الاثنين"],
   no_residual: ["without people far from the model", "بدون البعيدين عن النموذج"],
   no_pull: ["without influential people", "بدون الأكثر تأثيرًا على النتيجة"],
 };
 
 export const testsOf = (base: ShakeRecord["base"], groups: number) =>
-  Object.entries(base === "compare_groups" ? TESTS[groups === 2 ? "two" : "many"] : TESTS.other)
-    .filter(([key]) => base === "compare_groups" || ["pearson", "spearman", "kendall"].includes(key) === (base === "correlation"));
+  Object.entries(base === "compare_groups" ? TESTS[groups === 2 ? "two" : "many"] : base === "repeated" ? TESTS.twice : TESTS.other)
+    .filter(([key]) => base === "compare_groups" || base === "repeated" || ["pearson", "spearman", "kendall"].includes(key) === (base === "correlation"));
 export const peopleOf = (base: ShakeRecord["base"]) =>
-  Object.entries(PEOPLE).filter(([key]) => key === "all" || ["no_residual", "no_pull"].includes(key) === (base === "regression"));
+  Object.entries(PEOPLE).filter(([key]) => key === "with_gaps" ? base === "repeated" : key === "all" || ["no_residual", "no_pull"].includes(key) === (base === "regression"));
 
 /** Two groups are named in a note, because the number is the first minus the second. */
 const pairOf = (result: DataAnalysisResult) => result.notes.find((n) => n.code === "compared")?.detail.names ?? null;
@@ -52,7 +55,7 @@ const pairOf = (result: DataAnalysisResult) => result.notes.find((n) => n.code =
 function wordsOf(result: DataAnalysisResult, locale: Locale) {
   const at = locale === "ar" ? 1 : 0;
   const base = result.shake!.base;
-  const kinds = base === "compare_groups" ? TESTS[pairOf(result) ? "two" : "many"] : TESTS.other;
+  const kinds = base === "compare_groups" ? TESTS[pairOf(result) ? "two" : "many"] : base === "repeated" ? TESTS.twice : TESTS.other;
   const without = (names: string[]) => (locale === "ar" ? `بدون ${names.join(" و")}` : `without ${names.join(" and ")}`);
   /** A way ("hc3|all|without|V2"), one choice ("hc3") or a set of factors ("without|V2"). */
   const parts = ({ key, names }: ResultLabel) => {
@@ -62,6 +65,7 @@ function wordsOf(result: DataAnalysisResult, locale: Locale) {
   };
   const name = (l: ResultLabel) => {
     if (l.key === "all_ways") return ["All the ways", "كل الطرق"][at];
+    if (l.key === "sign") return [`Higher in “${pairOf(result)?.[0] ?? ""}”, of those who changed`, `الأعلى في «${pairOf(result)?.[0] ?? ""}» ممن تغيّروا`][at];
     if (l.key === "all_factors") return ["With all the factors", "مع كل العوامل"][at];
     const { test, people, factors } = parts(l);
     const text = [test, people, factors].filter(Boolean).join(locale === "ar" ? "، " : ", ");
@@ -110,6 +114,8 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
   if (result.analysis !== "shake" || !shake || !ways?.rows.length || !choices?.rows.length) return { paragraphs, footnotes, figures };
 
   const { at, parts, name, number } = wordsOf(result, locale);
+  const rules = result.notes.filter((n) => n.code.startsWith("far_")).map((n) => ({ rule: n.code.slice(4), people: n.detail.key }));
+  const left = (rule: string) => rules.find((r) => r.rule === rule)?.people ?? "0";
   const say = (en: string, ar: string) => void paragraphs.push(locale === "ar" ? ar : en);
   const foot = (en: string, ar: string) => void footnotes.push(locale === "ar" ? ar : en);
   const cell = (t: typeof ways, row: number, col: string) => t.rows[row].cells[t.columns.findIndex((c) => c.key === col)] ?? null;
@@ -130,6 +136,10 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
   const found: Pair =
     shake.base === "correlation"
       ? b > 0 ? [`“${first}” and “${second}” go up together`, `العلاقة بين «${first}» و«${second}» طردية`] : [`“${first}” and “${second}” move in opposite directions`, `العلاقة بين «${first}» و«${second}» عكسية`]
+      : pair && shake.base === "repeated"
+        ? b === 0
+          ? [`“${first}” and “${second}” differ`, `يختلف «${first}» عن «${second}»`]
+          : [`“${first}” is ${b > 0 ? "higher" : "lower"} than “${second}” for the same people`, `«${first}» ${b > 0 ? "أعلى" : "أقل"} من «${second}» عند الأشخاص أنفسهم`]
       : pair
         ? b === 0
           ? [`“${y}” differs between “${first}” and “${second}”`, `يختلف «${y}» بين «${first}» و«${second}»`]
@@ -137,7 +147,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
         : shake.base === "compare_groups"
           ? [`“${y}” differs between the groups of “${result.group}”`, `يختلف «${y}» بين مجموعات «${result.group}»`]
           : [`“${factor}” has a ${b > 0 ? "positive" : "negative"} relationship with “${y}”`, `العلاقة بين «${factor}» و«${y}» ${b > 0 ? "موجبة" : "سالبة"}`];
-  const sought: Pair = shake.base === "compare_groups" ? ["a difference", "فرق"] : ["a relationship", "علاقة"];
+  const sought: Pair = shake.base === "compare_groups" || shake.base === "repeated" ? ["a difference", "فرق"] : ["a relationship", "علاقة"];
   const unclear: Pair = [`There is no sufficient evidence of ${sought[0]}`, `لا توجد أدلة كافية على وجود ${sought[1]}`];
   const finding = (clear(p) ? found : unclear)[at];
   say(`Main analysis (${name(main.label)}): ${finding} (${stats}).`, `التحليل الأساسي (${name(main.label)}): ${finding} (${stats}).`);
@@ -176,9 +186,21 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     const [from, to] = [Math.min(...estimates), Math.max(...estimates)].map((v) => num("b", v));
     say(`Across all the ways, the number is between ${from} and ${to}.`, `في كل الطرق، يقع الرقم بين ${from} و${to}.`);
   }
+  const beside = table("shake_beside");
+  if (beside?.rows.length && pair) {
+    const [share, low, high, q, moved] = ["percent", "low_percent", "high_percent", "p", "n"].map((c) => cell(beside, 0, c));
+    say(
+      `Another question, which is not one of the ways: of the ${moved} people who changed, ${num("percent", share)}% are higher in “${pair[0]}” (95% interval ${num("percent", low)}% to ${num("percent", high)}%, ${pText(q ?? 1)}). This counts people, however far each one moved, so it can differ from the average change without either being wrong.`,
+      `سؤال آخر ليس من هذه الطرق: من بين ${moved} شخصًا تغيّروا، ${num("percent", share)}% أعلى في «${pair[0]}» (فترة الثقة 95% من ${num("percent", low)}% إلى ${num("percent", high)}%، ${pText(q ?? 1)}). هذا عدّ للأشخاص مهما كان مقدار تغير كل منهم، فقد يختلف عن متوسط التغير دون أن يكون أحدهما خطأ.`,
+    );
+  }
   say(
-    "All the ways use the same people, so their count is not a probability and adds no new evidence. The main analysis stays the one that was chosen first.",
-    "كل الطرق تستخدم الأشخاص أنفسهم، فعددها ليس احتمالًا ولا يضيف دليلًا جديدًا. ويبقى التحليل الأساسي هو الذي اختير أولًا.",
+    shake.base === "repeated" && Number(left("with_gaps")) > 0
+      ? "The ways share most of their people, so their count is not a probability and adds no new evidence. The main analysis stays the one that was chosen first."
+      : "All the ways use the same people, so their count is not a probability and adds no new evidence. The main analysis stays the one that was chosen first.",
+    shake.base === "repeated" && Number(left("with_gaps")) > 0
+      ? "معظم الأشخاص مشتركون بين كل الطرق، فعددها ليس احتمالًا ولا يضيف دليلًا جديدًا. ويبقى التحليل الأساسي هو الذي اختير أولًا."
+      : "كل الطرق تستخدم الأشخاص أنفسهم، فعددها ليس احتمالًا ولا يضيف دليلًا جديدًا. ويبقى التحليل الأساسي هو الذي اختير أولًا.",
   );
 
   if (pair) foot(`The number is “${pair[0]}” minus “${pair[1]}”.`, `الرقم هو «${pair[0]}» ناقص «${pair[1]}».`);
@@ -186,8 +208,6 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     "The ways and their order are fixed before anything is calculated, and all of them are shown. The same result means: p on the same side of .05, and when it is below, the same direction.",
     "الطرق وترتيبها ثابتة قبل أي حساب، وكلها معروضة. نفس النتيجة تعني أن القيمة الاحتمالية على نفس الجانب من .05، وإن كانت أقل منه فالاتجاه واحد أيضًا.",
   );
-  const rules = result.notes.filter((n) => n.code.startsWith("far_")).map((n) => ({ rule: n.code.slice(4), people: n.detail.key }));
-  const left = (rule: string) => rules.find((r) => r.rule === rule)?.people ?? "0";
   if (shake.base === "regression") {
     foot(
       `People far from the model: a deleted studentized residual beyond 3 (${left("no_residual")}). Influential people: Cook's distance above 4/n (${left("no_pull")}). Both are judged once, in the main model.`,
@@ -200,13 +220,26 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
       );
     }
   } else {
-    const inside: Pair = shake.base === "compare_groups" ? [" of their group", " في مجموعتها"] : [" of either column", " في أي من العمودين"];
+    const inside: Pair = shake.base === "compare_groups" ? [" of their group", " في مجموعتها"] : shake.base === "repeated" ? [" of the changes", " للتغير"] : [" of either column", " في أي من العمودين"];
     foot(
       `Extreme values: more than 3 times the interquartile range beyond the quartiles${inside[0]} (${left("no_extreme")} people). Far values: more than 1.5 times, as in a box plot (${left("no_far")} people).`,
       `القيم المتطرفة: تبعد عن الربيعين${inside[1]} أكثر من 3 أمثال المدى الربيعي (عدد أصحابها ${left("no_extreme")}). القيم البعيدة: أكثر من 1.5 مثل، كما في رسم الصندوق (عدد أصحابها ${left("no_far")}).`,
     );
   }
   const used = new Set(ways.rows.map((r) => r.label.key.split("|")[1]));
+  if (shake.base === "repeated") {
+    foot(
+      "By ranks, the difference is the typical change of a person (Hodges-Lehmann), with its own interval. It is the average change where the changes spread evenly to both sides.",
+      "في الطريقة بالرتب، الفرق هو التغير المعتاد للشخص (هودجز-ليمان)، وله فترة ثقة خاصة به. ويساوي متوسط التغير عندما تتوزع التغيرات بالتساوي على الجانبين.",
+    );
+    if (used.has("with_gaps")) {
+      foot(
+        `People with one of the two measurements: ${left("with_gaps")}. A model with a level for each person (REML) lets them count, with errors that take each person as one piece (CR2). With nobody missing it gives the paired t-test. It is fair when the measurement that is there explains why the other one is missing.`,
+        `عدد من لهم قياس واحد من الاثنين: ${left("with_gaps")}. يدخلون في الحساب بنموذج له مستوى خاص بكل شخص (REML)، وأخطاء معيارية تعتبر كل شخص قطعة واحدة (CR2). وإذا لم ينقص أحد فهو اختبار ت للعينات المترابطة نفسه. وهذا سليم إذا كان القياس الموجود يفسر غياب الآخر.`,
+      );
+    }
+    if (result.details?.oneSided) foot("Every way asks about the same side as the main analysis, so a way whose number points to the other side has a p of .5 or more.", "كل الطرق تختبر الاتجاه نفسه الذي في التحليل الأساسي، لذلك إذا أشار رقم إحدى الطرق إلى الاتجاه الآخر كانت قيمتها الاحتمالية .5 أو أكثر.");
+  }
   const skipped = rules.filter((r) => !used.has(r.rule)).map((r) => name({ key: r.rule, names: [] }));
   if (skipped.length > 0) {
     foot(
@@ -249,5 +282,6 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
 /** What a saved result says it was about. */
 export const shakeAbout = (result: DataAnalysisResult): string[] => {
   const { base, focal } = result.shake!;
+  if (base === "repeated") return pairOf(result) ?? [];
   return base === "correlation" ? focal : [result.outcome, base === "regression" ? focal.join(": ") : result.group].filter((x): x is string => Boolean(x));
 };

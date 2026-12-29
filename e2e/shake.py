@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The main analysis beside every other defensible choice: a regression, a comparison and a correlation, in both languages.
+"""The main analysis beside every other defensible choice: a regression, a comparison, a correlation and two
+measurements of the same people, in both languages.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
@@ -115,10 +116,28 @@ def main():
             panel.locator(".ways-figure circle").first.wait_for()
             shot(panel, "5-correlation-arabic")
 
-            # 4. Every one is kept in the outputs, beside the analysis it is about.
+            # 4. Two measurements of the same people. The count of people stands apart from the ways.
+            analyse("repeated", ["متوسط السهولة", "متوسط التفاعل"])
+            expect(panel).to_contain_text("اختبار ت للعينات المترابطة، ويلكوكسون بالرتب")
+            expect(panel).to_contain_text("عدد الطرق 7 على الأكثر")
+            panel.locator("textarea").fill("السؤال عن متوسط الفرق عند الأشخاص أنفسهم.")
+            run.click()
+            panel.locator(".ways-figure circle").first.wait_for()
+            expect(panel).to_contain_text("سؤال آخر ليس من هذه الطرق")
+            assert not overflow()
+            shot(panel, "6-twice-arabic")
+            page.locator("[data-language-switch]").click()
+            expect(panel).to_contain_text("Main analysis (Paired t-test, everyone)")
+            shot(panel, "7-twice-english")
+            page.locator("[data-language-switch]").click()
+            # With three measurements there is no one difference to try.
+            analyse("repeated", ["متوسط السهولة", "متوسط التفاعل", "العمر"])
+            expect(panel).to_have_count(0)
+
+            # 5. Every one is kept in the outputs, beside the analysis it is about.
             page.locator(".nav-item", has_text="المخرجات").first.click()
             expect(page.get_by_text(TITLE).first).to_be_visible()
-            page.screenshot(path=SHOTS / "6-outputs.png")
+            page.screenshot(path=SHOTS / "8-outputs.png")
             assert not errors, errors
         print("Shake the result: all checks passed. Screenshots:", SHOTS)
     finally:

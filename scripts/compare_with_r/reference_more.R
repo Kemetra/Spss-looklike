@@ -59,7 +59,26 @@ more_shake <- list(shk = function() {
     w <- cor.test(k$y, k$x1, method = how, exact = FALSE); r <- w$estimate[[1]]; p <- if (how == "spearman") cor.test(rank(k$y), rank(k$x1))$p.value else w$p.value
     e <- switch(how, pearson = 1 / sqrt(n - 3), spearman = sqrt((1 + r^2 / 2) / (n - 3)), kendall = sqrt(.437 / (n - 4))); put("shc", "shake", paste(how, rule, sep = "|"), estimate = r, ci_low = tanh(atanh(r) - qnorm(.975) * e), ci_high = tanh(atanh(r) + qnorm(.975) * e), p = p, n = n); all <- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side = sign(r))) } }
   same_as_first("shc", all)
-})
+}, sht = function() shaken_twice("sht", c("x1", "x2"), c("paired", "signed")), shw = function() shaken_twice("shw", c("i1", "i2"), c("signed", "paired")))
+# Two measurements of the same people, with those who have only one of them in a model of lme4 and the errors of clubSandwich.
+shaken_twice <- function(case, v, tests) {
+  k <- cc(v[1], v[2]); a <- k[[1]]; b <- k[[2]]; change <- round(a - b, 9); rules <- rules_that_count(list(all = rep(TRUE, length(change)), no_extreme = !beyond(change, 3), no_far = !beyond(change, 1.5)))
+  all <- NULL; say <- function(how, rule, p, side) all <<- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side))
+  for (rule in names(rules)) { x <- a[rules[[rule]]]; z <- b[rules[[rule]]]; d <- change[rules[[rule]]]; n <- length(d); for (how in tests) if (how == "paired") {
+    w <- t.test(x, z, paired = TRUE); put(case, "shake", paste("paired", rule, sep = "|"), estimate = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, n = n); say("paired", rule, w$p.value, sign(w$estimate[[1]]))
+  } else {
+    # Hodges and Lehmann by hand: the middle of the averages of every two changes, each with itself too. coin gets the rounded
+    # changes: 2.49 - 2.9 and .5 - .91 are the same change, and their last digits would take them apart.
+    halves <- sort(unlist(lapply(seq_len(n), function(i) (d[i] + d[i:n]) / 2))); w <- moved_ranks(d, 0 * d, sum(d != 0) <= 50); ties <- table(abs(d[d != 0])); at <- max(1, floor(length(halves) / 2 - qnorm(.975) * sqrt(n * (n + 1) * (2 * n + 1) / 24 - sum(ties^3 - ties) / 48)))
+    put(case, "shake", paste("signed", rule, sep = "|"), estimate = median(halves), ci_low = halves[at], ci_high = rev(halves)[at], p = w$p, n = n); say("signed", rule, w$p, sign(sum(w$up) - sum(w$down)))
+  } }
+  once <- xor(is.na(D[[v[1]]]), is.na(D[[v[2]]])); if (any(once)) {
+    long <- data.frame(y = c(D[[v[1]]], D[[v[2]]]), first = rep(1:0, each = nrow(D)), id = factor(rep(seq_len(nrow(D)), 2))); long <- droplevels(long[!is.na(long$y), ])
+    m <- lmer(y ~ first + (1 | id), long, control = close_search()); w <- clubSandwich::coef_test(m, vcov = "CR2", test = "Satterthwaite"); ends <- w$beta[2] + c(-1, 1) * qt(.975, w$df_Satt[2]) * w$SE[2]
+    put(case, "shake", "paired|with_gaps", estimate = w$beta[2], ci_low = ends[1], ci_high = ends[2], p = w$p_Satt[2], n = nlevels(long$id)); say("paired", "with_gaps", w$p_Satt[2], sign(w$beta[2]))
+  }
+  same_as_first(case, all); moved <- sum(change != 0); w <- binom.test(sum(change > 0), moved); put(case, "shake_beside", "sign", percent = 100 * w$estimate[[1]], low_percent = 100 * w$conf.int[1], high_percent = 100 * w$conf.int[2], p = w$p.value, n = moved)
+}
 
 # By hand: a regression for every place where the line may bend.
 more_turning <- function() {

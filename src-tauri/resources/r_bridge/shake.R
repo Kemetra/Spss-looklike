@@ -116,6 +116,84 @@ shake_pair <- function(data) {
   put_ways(unique(c(opts$method, "pearson", "spearman")), list(all = rep(TRUE, length(x)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way)
 }
 
+# The middle of the change of a person: of the averages of every two changes (Hodges and Lehmann), with the interval that
+# belongs to the signed ranks.
+typical_change <- function(d) {
+  # All pairs of very many people do not fit in memory; evenly spaced changes stand for them.
+  if (length(d) > 4000L) d <- quantile(d, (seq_len(4000L) - 0.5) / 4000, type = 6, names = FALSE)
+  n <- length(d)
+  halves <- sort(outer(d, d, "+")[lower.tri(diag(n), diag = TRUE)] / 2)
+  moved <- d[d != 0]
+  spread <- sqrt(n * (n + 1) * (2 * n + 1) / 24 - tie_sum(rank(on_paper(abs(moved)))) / 48)
+  at <- max(1L, floor(length(halves) / 2 - qnorm(ENDS[[2L]]) * spread))
+  c(median(halves), halves[[at]], halves[[length(halves) + 1L - at]])
+}
+
+# Two measurements of the same people. The question is how far the people change, so far values are judged by the change.
+shake_twice <- function(data) {
+  vars <- opts$variables
+  if (length(vars) != 2L) fail("choose_columns")
+  data <- data[vars]
+  whole <- stats::complete.cases(data)
+  pairs <- complete_rows(data)
+  a <- pairs[[1L]]
+  b <- pairs[[2L]]
+  if (length(a) < 2L) fail("too_few_rows")
+  d <- differences(a, b)
+  if (all(d == 0)) fail("no_differences")
+  if (no_spread(d, a)) fail("constant_difference")
+  note("compared", paste(vars, collapse = "|"))
+  far <- function(times) outside_box(d, times)
+
+  try_way <- function(test, keep, dropped) {
+    d <- d[keep]
+    n <- length(d)
+    if (n < 2L || all(d == 0)) return(way())
+    if (test == "paired") {
+      if (no_spread(d, a[keep])) return(way())
+      tt <- t.test(d, conf.level = LEVEL)
+      return(way(mean(d), tt$conf.int[[1L]], tt$conf.int[[2L]], tt$p.value * SIDES / 2, sign(mean(d))))
+    }
+    moved <- d[d != 0]
+    ranks <- rank(on_paper(abs(moved)))
+    up <- sum(ranks[moved > 0])
+    above <- up - sum(ranks) / 2
+    # The page of the main analysis goes by the exact p for as many people as it is worked out for.
+    exact <- length(moved) <= EXACT_LIMIT
+    p <- if (exact) exact_signed_rank(ranks, up) else signed_ranks(a[keep], b[keep])$p
+    # Half a step further leaves out the order that was seen, which counts on both sides.
+    other <- 1 - if (exact) exact_signed_rank(ranks, up + sign(above) / 2) else p
+    typical <- typical_change(d)
+    way(typical[[1L]], typical[[2L]], typical[[3L]], p, sign(above), other)
+  }
+  # The same average change, from everybody who answered at least once. Errors that take each person as one piece hold also
+  # where the two measurements are not equally spread; with nobody missing they are those of the paired test.
+  gaps <- xor(is.na(data[[1L]]), is.na(data[[2L]]))
+  with_gaps <- function() {
+    who <- which(whole | gaps)
+    y <- c(rbind(data[[1L]][who], data[[2L]][who]))
+    given <- !is.na(y)
+    y <- y[given]
+    id <- rep(seq_along(who), each = 2L)[given]
+    X <- cbind(constant = 1, change = rep(c(0.5, -0.5), length(who))[given])
+    fit <- fit_mixed(y, X, matrix(1, length(y), 1L), id)
+    fit$by_place <- errors_by_place(fit)
+    change <- mixed_estimate(fit, c(0, 1))
+    way(change$b, change$ci_low, change$ci_high, change$p * SIDES / 2, sign(change$b))
+  }
+  note("far_with_gaps", sum(gaps))
+  added <- if (any(gaps)) list(list(test = "paired", rule = "with_gaps", n = sum(whole | gaps), try = with_gaps))
+  put_ways(if (identical(opts$ranks, "yes")) c("signed", "paired") else c("paired", "signed"),
+    list(all = rep(TRUE, length(d)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way, added)
+
+  # Another question, which has no place among the ways: whether more people went one way than the other, however far.
+  first <- sum(d > 0)
+  moved <- sum(d != 0)
+  range <- binom.test(first, moved, conf.level = LEVEL)$conf.int
+  put("shake_beside", "sign", percent = 100 * first / moved, low_percent = 100 * range[[1L]], high_percent = 100 * range[[2L]],
+    p = min(1, SIDES * pbinom(min(first, moved - first), moved, 0.5)), n = moved)
+}
+
 shake_regression <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
@@ -186,8 +264,8 @@ shake_regression <- function(data) {
 }
 
 # Every way, the main one first, then what they say together and for each choice. `try_way` gets a
-# test, the people who stay, and the factors left out.
-put_ways <- function(tests, people, sets, try_way) {
+# test, the people who stay, and the factors left out. `added`: ways beside this grid, which only one test has.
+put_ways <- function(tests, people, sets, try_way, added = NULL) {
   # A rule that leaves nobody out, or the same people as another, is not another way.
   for (rule in names(people)[-1L]) {
     note(paste0("far_", rule), sum(!people[[rule]]))
@@ -200,6 +278,11 @@ put_ways <- function(tests, people, sets, try_way) {
     found <- try_way(test, keep, set)
     if (!is.finite(found$p)) found$p <- NA_real_
     ways[[length(ways) + 1L]] <- c(found, list(test = test, rule = rule, set = paste(set, collapse = "|"), n = sum(keep)))
+  }
+  for (one in added) {
+    found <- tryCatch(one$try(), error = function(e) way())
+    if (!is.finite(found$p)) found$p <- NA_real_
+    ways[[length(ways) + 1L]] <- c(found, list(test = one$test, rule = one$rule, set = "", n = one$n))
   }
   # To one side, every way asks about the side of the main one.
   if (SIDES == 1L) for (i in seq_along(ways)) {
@@ -226,7 +309,8 @@ put_ways <- function(tests, people, sets, try_way) {
   }
   count("all_ways", rep(TRUE, length(ways)))
   if (length(tests) > 1L) for (test in tests) count(test, get("test") == test)
-  if (length(people) > 1L) for (rule in names(people)) count(rule, get("rule") == rule)
+  rules <- unique(get("rule"))
+  if (length(rules) > 1L) for (rule in rules) count(rule, get("rule") == rule)
   if (length(sets) > 1L) for (set in sets) {
     name <- paste(set, collapse = "|")
     count(if (nzchar(name)) paste0("without|", name) else "all_factors", get("set") == name)
@@ -235,5 +319,5 @@ put_ways <- function(tests, people, sets, try_way) {
 }
 
 shake <- function(data) {
-  switch(opts$base, compare_groups = shake_groups(data), correlation = shake_pair(data), regression = shake_regression(data))
+  switch(opts$base, compare_groups = shake_groups(data), correlation = shake_pair(data), repeated = shake_twice(data), regression = shake_regression(data))
 }
