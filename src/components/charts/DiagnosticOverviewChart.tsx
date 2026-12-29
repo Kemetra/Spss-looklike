@@ -1,11 +1,10 @@
 import React, { useMemo } from "react";
-import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
 import { useI18n } from "../../i18n";
 import { fileLabel } from "../../study/names";
 import { EvidenceTable } from "../EvidenceTable";
 import { ChartFrame } from "./ChartFrame";
-import { CHART_AXIS_LABEL, CHART_SERIES, CHART_SPLIT_LINE, CHART_TEXT } from "./theme";
+import { MOST_PANELS, dotPanels, panelsHeight } from "./panels";
 
 export const DiagnosticOverviewChart: React.FC<{
   table: ParsedTable;
@@ -14,17 +13,15 @@ export const DiagnosticOverviewChart: React.FC<{
   onTraceSource?: () => void;
 }> = ({ table, nameOf = (code) => code, onTraceSource }) => {
   const { locale, tx } = useI18n();
-  const { labels, seriesCols } = useMemo(() => {
+  const { labels, seriesCols, left } = useMemo(() => {
     const labelIdx = 0;
-    const candidateCols = table.headers
+    const numbers = table.headers
       .map((h, i) => ({ name: h, idx: i }))
-      .filter((c) => {
-        if (c.idx === labelIdx) return false;
-        const low = c.name.toLowerCase();
-        if (low.includes("n_") || low === "df" || low.includes("step")) return false;
-        return table.rows.some((r) => r[c.idx]?.numeric !== null && r[c.idx]?.numeric !== undefined);
-      })
-      .slice(0, 4);
+      .filter((c) => c.idx !== labelIdx && table.rows.some((r) => r[c.idx]?.numeric !== null && r[c.idx]?.numeric !== undefined));
+    // Counts, degrees of freedom and the numbers of steps are read in the table. The caption names them.
+    const isCount = (name: string) => name.startsWith("n_") || name === "df" || name.includes("step");
+    const candidateCols = numbers.filter((c) => !isCount(c.name.toLowerCase()));
+    const drawn = candidateCols.slice(0, MOST_PANELS);
 
     const lbls = table.rows.map((r) => {
       const a = nameOf(r[0]?.raw ?? "");
@@ -33,31 +30,11 @@ export const DiagnosticOverviewChart: React.FC<{
         : "";
       return `${a}${b}`;
     });
-    return { labels: lbls, seriesCols: candidateCols };
+    return { labels: lbls, seriesCols: drawn, left: numbers.filter((c) => !drawn.includes(c)).map((c) => c.name) };
   }, [table, nameOf]);
 
-  const option = useMemo<echarts.EChartsOption>(
-    () => ({
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-      legend: { top: 4, textStyle: CHART_TEXT },
-      grid: { left: 56, right: 24, top: 40, bottom: 52 },
-      xAxis: {
-        type: "category",
-        data: labels,
-        axisLabel: { ...CHART_AXIS_LABEL, rotate: labels.length > 5 ? 20 : 0 },
-      },
-      yAxis: { type: "value", splitLine: CHART_SPLIT_LINE, axisLabel: CHART_AXIS_LABEL },
-      series: seriesCols.map((col, idx) => ({
-        name: col.name,
-        type: "bar",
-        barMaxWidth: 26,
-        itemStyle: { color: CHART_SERIES[idx % CHART_SERIES.length] },
-        data: table.rows.map((r) => {
-          const cell = r[col.idx];
-          return !cell || cell.isNa ? null : (cell.numeric ?? null);
-        }),
-      })),
-    }),
+  const option = useMemo(
+    () => dotPanels(labels, [""], seriesCols.map((col) => ({ name: col.name, values: [table.rows.map((r) => (r[col.idx]?.isNa ? null : (r[col.idx]?.numeric ?? null)))] }))),
     [labels, seriesCols, table.rows],
   );
 
@@ -75,11 +52,15 @@ export const DiagnosticOverviewChart: React.FC<{
       title={titleMap[table.schemaKind] ?? fileLabel(table.relativePath, locale)}
       sourcePath={table.relativePath}
       option={option}
+      height={panelsHeight(seriesCols.length, labels)}
       table={table}
-      caveat={tx(
-        "Missing values stay blank, not zero. No cutoff lines are drawn: judge the numbers by your study's own criteria.",
-        "القيم المفقودة تبقى فارغة ولا تُرسم صفرًا. لا نرسم حدود قبول، فاحكم على الأرقام بمعايير دراستك.",
-      )}
+      caveat={[
+        tx(
+          "Missing values stay blank, not zero. Each number has its own axis, which begins near its lowest value and not at zero. No cutoff lines are drawn: judge the numbers by your study's own criteria.",
+          "القيم المفقودة تبقى فارغة ولا تُرسم صفرًا. لكل رقم محوره، ويبدأ قرب أقل قيمة وليس من الصفر. لا نرسم حدود قبول، فاحكم على الأرقام بمعايير دراستك.",
+        ),
+        ...(left.length > 0 ? [tx(`Only in the table: ${left.join(", ")}.`, `في الجدول فقط: ${left.join("، ")}.`)] : []),
+      ].join(" ")}
       onTraceSource={onTraceSource}
     />
   );
