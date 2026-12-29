@@ -176,7 +176,7 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   const people = new Set(lone.filter((one) => one.length === 1).flat().filter((p) => groups.has(columnOf(p))));
   const linked = linkedIn(result, groups);
   const columns = new Set([...[...people].map(columnOf), ...linked]);
-  // An older result does not say which numbers are only 0 and 1. Without the start of a model its numbers add up to nobody.
+  // An older result does not say which numbers are only 0 and 1. Without the start of a model its numbers do not add up to anybody by themselves; T11 of the threat model says what is left.
   /** A column that enters with one coefficient, also within and between places, in a step, or for one of several answers. */
   const isNumber = (key: string) => {
     const last = PART.exec(key.replace(/\|(within|between|time)$/, "").split("|").at(-1) ?? "");
@@ -191,7 +191,8 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   const against = new Set([...compared.filter((c) => c.code === "reference_group" && people.has(c.part)).map((c) => columnOf(c.part)), ...linked]);
   /** The columns that a model is about. Where nothing names them, a grouping without a row of its own is one. */
   const about = result.tables.filter((t) => /^(indirect|interaction|turning_point)\b/.test(t.id)).flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|").map(columnOf)));
-  const ofMap = compared.filter((c) => c.code === "two_groups").map((c) => columnOf(c.part));
+  /** The factor of a map has this table to itself, also where it is a column of numbers. */
+  const ofMap = result.tables.filter((t) => t.id === "overturn").flatMap((t) => t.rows.map((r) => columnOf(r.label.key)));
   const start = against.size > 0 || unsure;
   const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c) && !numbers.has(c)));
   const row = (t: Table, key: string): boolean => {
@@ -211,8 +212,10 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
     const answers = answersIn(key);
     if (answers.length > 0) return answers.some((p) => against.has(columnOf(p)));
     const parts = key.split("|").filter((p) => !/^(step\d+|time|within|between)$/.test(p));
+    // Whatever else the key says, such as "V4|as_filled", it is a number of this column.
+    if (parts.some((p) => columns.has(columnOf(p)))) return true;
     // "V4|x1" is the effect again, beside a hidden cause as strong as this column.
-    return parts.every(columnOf) ? parts.some((p) => columns.has(columnOf(p))) : main;
+    return !parts.every(columnOf) && main;
   };
   return { row, linked: linked.length > 0 };
 }
