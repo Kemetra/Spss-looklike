@@ -28,8 +28,10 @@ impl Drop for Folder {
 
 fn say(port: &Value, line: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port.as_u64().unwrap() as u16)).unwrap();
-    stream.write_all(line.as_bytes()).unwrap();
-    stream.write_all(b"\n").unwrap();
+    // The way stops reading a message that is too long, and closes while the rest is still being sent.
+    let _ = stream
+        .write_all(line.as_bytes())
+        .and_then(|()| stream.write_all(b"\n"));
     let mut reply = String::new();
     let _ = stream.read_to_string(&mut reply);
     reply
