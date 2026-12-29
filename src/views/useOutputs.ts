@@ -15,7 +15,7 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type EarlierResult, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type AnalysisItem, type DraftWriter, type EarlierResult, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsNear, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
@@ -121,7 +121,10 @@ export function useOutputs() {
         // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
         const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !isUsed(live.id) ? live.id : null;
         const moved = movedData(same.made, made);
-        if (passing || moved) edit((all) => all.flatMap((i) => (i.id === passing ? [] : [i.id === same.id && i.kind === "analysis" && moved ? { ...i, made } : i])), same.id);
+        // An entry of an older version learns which of its answers only one person gave.
+        const told = !same.result.saidByOne && result.saidByOne;
+        const kept = (i: AnalysisItem): AnalysisItem => ({ ...i, ...(moved && { made }), ...(told && { result: { ...i.result, saidByOne: told } }) });
+        if (passing || moved || told) edit((all) => all.flatMap((i) => (i.id === passing ? [] : [i.id === same.id && i.kind === "analysis" ? kept(i) : i])), same.id);
         else if (liveId !== same.id) put({ ...now.current, liveId: same.id });
         if (same.id !== liveId || how !== "update") asked.current = true;
         setSelectedId(same.id);

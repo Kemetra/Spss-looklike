@@ -995,6 +995,10 @@ pub struct DataAnalysisResult {
     /// See [`ENGINE`].
     pub engine: u32,
     pub ran_at: String,
+    /// The answers named in this result that only one person gave, of all in this run or of those without a gap
+    /// where only these were counted. The optional assistant reads them under another name. The key is that of
+    /// the column.
+    pub said_by_one: Vec<ResultLabel>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -2549,6 +2553,7 @@ pub fn run_analysis(
         app_version: env!("CARGO_PKG_VERSION").into(),
         engine: ENGINE,
         ran_at: chrono::Utc::now().to_rfc3339(),
+        said_by_one: vec![],
     };
     result.notes = overlapping_columns(data, req);
     result.notes.extend(rows_together(data, req));
@@ -2648,7 +2653,79 @@ pub fn run_analysis(
     }
     fill_rows(&mut result.tables);
     fill_rows(&mut result.printout);
+    result.said_by_one = said_by_one(data, req, &result);
     Ok(result)
+}
+
+/// Only answers that the result names are kept, so that it does not take in answers that nobody sees in it.
+fn said_by_one(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    result: &DataAnalysisResult,
+) -> Vec<ResultLabel> {
+    let labels = (result.tables.iter().chain(&result.printout))
+        .flat_map(|t| {
+            (t.subject.iter())
+                .chain(&t.columns)
+                .chain(t.rows.iter().map(|r| &r.label))
+        })
+        .chain(result.notes.iter().map(|n| &n.detail));
+    let mut columns: BTreeSet<&str> = req.columns().map(String::as_str).collect();
+    let mut named: BTreeSet<&str> = BTreeSet::new();
+    for label in labels {
+        let parts = label.key.split('|').filter_map(|p| p.split_once('='));
+        columns.extend(parts.map(|(column, _)| column.trim_start_matches('~')));
+        named.extend(label.names.iter().map(String::as_str));
+    }
+    for factor in &result.factors {
+        columns.insert(&factor.key);
+        named.extend(factor.groups.iter().map(|g| g.text.as_str()));
+    }
+    named.extend((result.question.iter()).flat_map(|q| [q.from.as_str(), q.to.as_str()]));
+    named.extend((result.shake.iter()).flat_map(|s| s.focal.iter().map(String::as_str)));
+    let value = |i: usize, row: usize| {
+        let v = data.columns[i].values.get(row).copied().flatten()?;
+        (!is_left_out(data, req, i, v)).then_some(v)
+    };
+    let rows = 0..data
+        .columns
+        .iter()
+        .map(|c| c.values.len())
+        .max()
+        .unwrap_or(0);
+    let asked: Vec<usize> = req.columns().filter_map(|key| data.index_of(key)).collect();
+    let whole: Vec<usize> = (rows.clone())
+        .filter(|row| asked.iter().all(|i| value(*i, *row).is_some()))
+        .collect();
+    // An analysis that takes each column with its own gaps used other rows than these.
+    // The one for missing answers sets both ways beside each other.
+    let is_whole = whole.len() == result.rows_used || req.analysis == AnalysisKind::MissingAnswers;
+    let mut found = vec![];
+    for (i, column) in data.summary.columns.iter().enumerate() {
+        if !columns.contains(column.key.as_str()) {
+            continue;
+        }
+        let alone_in = |rows: &mut dyn Iterator<Item = usize>| {
+            let mut people: BTreeMap<u64, usize> = BTreeMap::new();
+            for v in rows.filter_map(|row| value(i, row)) {
+                *people.entry((v + 0.0).to_bits()).or_default() += 1;
+            }
+            people.retain(|_, n| *n == 1);
+            people.into_keys().collect::<BTreeSet<u64>>()
+        };
+        let mut alone = alone_in(&mut rows.clone());
+        if is_whole {
+            alone.extend(alone_in(&mut whole.iter().copied()));
+        }
+        let alone = (alone.into_iter())
+            .map(|v| data.value_text(i, f64::from_bits(v)))
+            .filter(|text| named.contains(text.as_str()));
+        found.extend(alone.map(|text| ResultLabel {
+            key: column.key.clone(),
+            names: vec![text],
+        }));
+    }
+    found
 }
 
 /// The axis that has exactly these items, so that a check of its reliability can carry its name.

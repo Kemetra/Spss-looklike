@@ -594,6 +594,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         app_version: env!("CARGO_PKG_VERSION").into(),
         engine: crate::data_analysis::ENGINE,
         ran_at: chrono::Utc::now().to_rfc3339(),
+        said_by_one: vec![],
     };
     let label = |reference: &str| resolve(&req.numbers, &names, reference);
     for [table, row, col, value] in run_script(rscript, &work, &args, TIME_LIMIT)? {

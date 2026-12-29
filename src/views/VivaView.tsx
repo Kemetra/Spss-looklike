@@ -11,6 +11,7 @@ import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
+import { studyWithoutRare } from "./resultsForAi";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
 import type { AnalysisItem } from "./outputs";
@@ -93,6 +94,12 @@ export const VivaView: React.FC<{
   const question = questions[index];
   const last = index === questions.length - 1;
   const sources = useMemo(() => shownItems.filter((i): i is AnalysisItem => i.kind === "analysis" && question.evidence.some((e) => e.source?.id === i.id)), [shownItems, question]);
+  /** The question as the assistant reads it: without the answers that only one person gave. */
+  const forAi = useMemo(() => {
+    if (!ai.on || !question) return null;
+    const study = studyWithoutRare(chapter && chapterIn(chapter, items, words, locale), shownItems, locale);
+    return vivaQuestions(study.items, study.chapter, locale, claims).find((q) => q.id === question.id) ?? null;
+  }, [ai.on, question, chapter, items, words, locale, shownItems, claims]);
   const goTo = (id: string) => {
     onGoTo(id);
     setShown(false);
@@ -218,7 +225,7 @@ export const VivaView: React.FC<{
                 </section>
               </div>
             )}
-            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} sources={sources} />}
+            {forAi && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={forAi} answer={viva[question.id]?.text ?? ""} sources={sources} />}
             <label className="da-check">
               <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
               <span>{t.ready}</span>

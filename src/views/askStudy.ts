@@ -8,7 +8,7 @@ import { changeInWords } from "./chapterReport";
 import { beforeLast } from "./mapChange";
 import { analysesForAi, columnsForAi, type PlannedKind } from "./assistantPlan";
 import type { OutputItem } from "./outputs";
-import type { resultsForAi } from "./resultsForAi";
+import { changeForAi, type resultsForAi } from "./resultsForAi";
 
 type Locale = "ar" | "en";
 
@@ -63,7 +63,7 @@ export function answerTask(
     language: locale,
     question: question.trim(),
     hypotheses,
-    changes: (chapter?.changes ?? []).filter(isTold).flatMap((c) => [...changeInWords(c, chapter!.feminine, locale), ...(c.why.trim() ? [d.changedWhy(c.why.trim())] : [])]),
+    changes: (chapter?.changes ?? []).filter(isTold).flatMap((c) => [...changeInWords(changeForAi(c, locale), chapter!.feminine, locale), ...(c.why.trim() ? [d.changedWhy(c.why.trim())] : [])]),
     results: results.map((r) => r.text),
     columns: data ? columnsForAi(data).map((c) => c.name) : [],
     analyses: data ? analysesForAi(data, kinds).map(({ id }) => kinds[id as PlannedKind][0]) : [],

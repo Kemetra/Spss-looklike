@@ -1,0 +1,215 @@
+//! A result says which of the answers that it names only one person gave, so that the optional assistant
+//! can read them under another name. Tests that need R are skipped without it. All data are invented.
+//!
+//! With THESIS_STUDIO_KEEP_ONE_ANSWER=FILE the results are written there, for `src/views/testData/oneAnswer.json`.
+
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use thesis_studio_core::data_analysis::run_analysis;
+use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::runtime::find_rscript_executable;
+
+fn rscript() -> Option<PathBuf> {
+    let found = find_rscript_executable(None);
+    if found.is_none() {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        eprintln!("SKIPPED: R is not installed");
+    }
+    found
+}
+
+/// One person is an imam, one answered "No" where everybody else said "Yes" or "Perhaps", and one is 91 years
+/// old. In the last question "No" is a common answer.
+fn people() -> Dataset {
+    let mut seed = 5u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24)
+    };
+    let mut text = "Job,Smokes,Age,Member,First,Second,Result,Visits,Job again\n".to_string();
+    for i in 0..121 {
+        let job = match i {
+            40 => "Imam",
+            _ => ["Clerk", "Nurse", "Teacher"][i % 3],
+        };
+        let smokes = match i {
+            70 => "No",
+            _ => ["Perhaps", "Yes"][i % 2],
+        };
+        let age = if i == 90 { 91 } else { 30 + 10 * (i % 4) };
+        let again = if i % 10 == 0 { "Clerk" } else { job };
+        let member = ["No", "Yes"][(next() * 2.0) as usize];
+        let (a, b) = (next() * 10.0, next() * 10.0);
+        let y = 0.5 * a + 5.0 * next() + if i % 3 == 0 { 2.0 } else { 0.0 };
+        text += &format!(
+            "{job},{smokes},{age},{member},{a:.1},{b:.1},{y:.1},{},{again}\n",
+            (next() * 5.0) as u32
+        );
+    }
+    load_built_in_csv("people.csv", text.as_bytes()).unwrap()
+}
+
+/// The key of the column and the answer.
+type Answers = Vec<(&'static str, &'static str)>;
+
+/// What each analysis is asked, and the answers of one person that its result names.
+fn asked() -> Vec<(&'static str, Value, Answers)> {
+    let (job, smokes) = (("V1", "Imam"), ("V2", "No"));
+    vec![
+        (
+            "descriptives",
+            json!({"analysis": "descriptives", "variables": ["V1", "V2", "V4"]}),
+            vec![job, smokes],
+        ),
+        (
+            "association",
+            json!({"analysis": "association", "outcome": "V1", "group": "V2"}),
+            vec![job, smokes],
+        ),
+        (
+            "regression",
+            json!({"analysis": "regression", "outcome": "V7", "variables": ["V1", "V2", "V4", "V5"]}),
+            vec![job, smokes],
+        ),
+        (
+            "regression_codes",
+            json!({"analysis": "regression", "outcome": "V7", "variables": ["V3", "V5"], "categories": ["V3"]}),
+            vec![("V3", "91")],
+        ),
+        (
+            "regression_plain",
+            json!({"analysis": "regression", "outcome": "V7", "variables": ["V4", "V5"]}),
+            vec![],
+        ),
+        (
+            "blocks",
+            json!({"analysis": "blocks", "outcome": "V7", "variables": ["V1", "V5"], "more": {"task": "", "steps": [1, 2]}}),
+            vec![job],
+        ),
+        (
+            "readers",
+            json!({"analysis": "readers", "variables": ["V1"], "further": {"others": ["V9"]}}),
+            vec![job],
+        ),
+        (
+            "counts",
+            json!({"analysis": "counts", "outcome": "V8", "variables": ["V1", "V5"], "further": {"others": []}}),
+            vec![job],
+        ),
+        (
+            "ask",
+            json!({"analysis": "ask", "outcome": "V7", "variables": ["V1", "V5"], "question": {"factor": "V1", "from": 1, "to": 2}}),
+            vec![job],
+        ),
+        (
+            "shake",
+            json!({"analysis": "shake", "outcome": "V7", "variables": ["V1", "V5"], "shake": {"base": "regression", "focal": ["V1=2"], "reason": "Written in the plan"}}),
+            vec![job],
+        ),
+        (
+            "factorial",
+            json!({"analysis": "factorial", "outcome": "V7", "group": "V1", "variables": ["V5"]}),
+            vec![job],
+        ),
+        (
+            "many_answers",
+            json!({"analysis": "many_answers", "outcome": "V1", "variables": ["V5"], "more": {"task": "unordered", "order": [1, 2, 3, 4]}}),
+            vec![job],
+        ),
+        (
+            "moderation",
+            json!({"analysis": "moderation", "outcome": "V7", "variables": ["V1"], "model": {"focal": "V5", "mediators": [], "moderator": "V6"}}),
+            vec![job],
+        ),
+        (
+            "raters",
+            json!({"analysis": "raters", "variables": ["V1", "V9"], "rating": {"task": "names"}}),
+            vec![job],
+        ),
+    ]
+}
+
+#[test]
+fn a_result_says_which_of_its_answers_one_person_gave() {
+    let Some(rscript) = rscript() else { return };
+    let data = people();
+    let mut kept = serde_json::Map::new();
+    for (name, mut request, expected) in asked() {
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+        let found: Vec<(&str, &str)> = (result.said_by_one.iter())
+            .map(|l| (l.key.as_str(), l.names[0].as_str()))
+            .collect();
+        assert_eq!(found, expected, "{name}");
+        kept.insert(name.into(), serde_json::to_value(&result).unwrap());
+    }
+    if let Some(path) = std::env::var_os("THESIS_STUDIO_KEEP_ONE_ANSWER") {
+        std::fs::write(path, serde_json::to_string(&kept).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn an_answer_counts_among_the_people_of_the_run() {
+    let Some(rscript) = rscript() else { return };
+    let data = people();
+    // Without the first forty nurses only one is left.
+    let nurses: Vec<usize> = (0..121).filter(|i| i % 3 == 1 && *i != 40).collect();
+    let leave: Vec<usize> = nurses[..nurses.len() - 1].iter().map(|i| i + 2).collect();
+    let request = json!({"token": data.summary.token, "analysis": "regression", "outcome": "V7", "variables": ["V1", "V5"], "leaveOut": leave});
+    let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript).unwrap();
+    let names: Vec<&str> = (result.said_by_one.iter())
+        .map(|l| l.names[0].as_str())
+        .collect();
+    assert_eq!(names, ["Imam", "Nurse"]);
+}
+
+#[test]
+fn an_answer_counts_among_the_people_without_a_gap() {
+    let Some(rscript) = rscript() else { return };
+    // Two pilots, one of whom left the other questions empty.
+    let mut text = "Job,Score,Age,Visits,Job again\n".to_string();
+    for i in 0..90 {
+        let job = match i {
+            30 | 60 => "Pilot",
+            _ => ["Clerk", "Nurse", "Teacher"][i % 3],
+        };
+        let (score, age) = (3 + (i * 7) % 11 + i % 3, 20 + (i * 13) % 37);
+        text += &match i {
+            60 => format!("{job},,,,\n"),
+            _ => format!("{job},{score},{age},{},{job}\n", (i * 5) % 7),
+        };
+    }
+    let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
+    let found = |mut request: Value| -> Vec<String> {
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(
+            &data,
+            &serde_json::from_value(request.clone()).unwrap(),
+            &rscript,
+        );
+        let result = result.unwrap_or_else(|e| panic!("{request}: {e}"));
+        let answers = result.said_by_one.iter();
+        answers
+            .map(|l| format!("{} {}", l.key, l.names[0]))
+            .collect()
+    };
+    for request in [
+        json!({"analysis": "regression", "outcome": "V2", "variables": ["V1", "V3"]}),
+        json!({"analysis": "blocks", "outcome": "V2", "variables": ["V1", "V3"], "more": {"task": "", "steps": [1, 2]}}),
+        json!({"analysis": "counts", "outcome": "V4", "variables": ["V1", "V3"], "further": {"others": []}}),
+        json!({"analysis": "ask", "outcome": "V2", "variables": ["V1", "V3"], "question": {"factor": "V1", "from": 1, "to": 3}}),
+        json!({"analysis": "shake", "outcome": "V2", "variables": ["V1", "V3"], "shake": {"base": "regression", "focal": ["V1=3"], "reason": "Written in the plan"}}),
+        json!({"analysis": "factorial", "outcome": "V2", "group": "V1", "variables": ["V3"]}),
+        json!({"analysis": "many_answers", "outcome": "V1", "variables": ["V3"], "more": {"task": "unordered", "order": [1, 2, 3, 4]}}),
+        json!({"analysis": "moderation", "outcome": "V2", "variables": ["V1"], "model": {"focal": "V3", "mediators": [], "moderator": "V4"}}),
+    ] {
+        assert_eq!(found(request.clone()), ["V1 Pilot"], "{request}");
+    }
+    // This one sets people without a gap beside everybody.
+    let filled = json!({"analysis": "missing_answers", "outcome": "V2", "variables": ["V1", "V3"]});
+    assert_eq!(found(filled), ["V1 Pilot"]);
+    // Here each question is counted alone, and both pilots stand in the table.
+    let described = json!({"analysis": "descriptives", "variables": ["V1", "V5"]});
+    assert_eq!(found(described), ["V5 Pilot"]);
+}

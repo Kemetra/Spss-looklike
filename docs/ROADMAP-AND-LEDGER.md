@@ -113,7 +113,7 @@ Limits that the repairs leave: with one comparison left inside the places, 14.5%
 The three waves are built. After the closing review the work goes on with R3.0 below. What is left of the 20:
 
 - **Waits for the owner:** a key and a budget for a real assistant service (B2, B3, B4); a public release and a certificate (C2).
-- **To build, chosen by the owner:** the assistant does not read an answer that only one person gave. Until then it reads it as part of the table.
+- **Built after the owner chose it:** the assistant reads an answer that only one person gave under another name ([threat T11](THREAT-MODEL.md)). Tried on twelve kinds of results from the real engine.
 - **Waits for time or people:** two more nights of checks (C5); three researchers with a study of their own (B6).
 - **Deferred:** a tutor (B7).
 
