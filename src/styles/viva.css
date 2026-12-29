@@ -36,3 +36,23 @@
   font-size: calc(1.6rem * var(--say-scale));
   font-weight: 600;
 }
+
+/* What the question is, in words first; the edge only repeats it for the ones that need work. */
+.vv-kind {
+  padding-inline-start: var(--sp-3);
+  border-inline-start: 3px solid var(--border-strong);
+}
+
+.vv-kind p {
+  margin: 0;
+}
+
+.vv-is-defect,
+.vv-is-unsupported {
+  border-inline-start-color: var(--state-warn-fg);
+}
+
+.vv-doubt {
+  margin: 0 0 var(--sp-1);
+  font-weight: 600;
+}
