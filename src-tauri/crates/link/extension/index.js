@@ -149,7 +149,7 @@ function wrongIn(value, schema, name) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return `${name} must be an object`;
   for (const key of schema.required ?? []) if (value[key] === undefined || value[key] === null) return `${name} needs “${key}”`;
   for (const [key, v] of Object.entries(value)) {
-    if (!Object.hasOwn(schema.properties, key)) return `${name} has no “${key.slice(0, 40)}”`;
+    if (!Object.hasOwn(schema.properties, key)) return `${name} has no “${start(key, 40)}”`;
     const wrong = v === null ? null : wrongIn(v, schema.properties[key], `${name}.${key}`);
     if (wrong) return wrong;
   }
@@ -160,15 +160,17 @@ function wrongIn(value, schema, name) {
 let client = null;
 /** Whether an earlier version of the protocol began with "initialize". Without that each request names its version. */
 let begun = false;
-const nameOf = (info) => (typeof info?.name === "string" ? [...info.name.slice(0, 200)].slice(0, 80).join("") : null);
+const nameOf = (info) => (typeof info?.name === "string" ? start(info.name, 80) : null);
 
+/** The start of what a client sent, in an answer to it. It never ends with half a letter. */
+const start = (said, most) => [...said.slice(0, 200)].slice(0, most).join("").replace(/\p{Cs}/gu, "\ufffd");
 const failure = (code, message, data) => ({ error: { code, message, ...(data && { data }) } });
 
 async function answer(method, params) {
   const wanted = params?._meta?.[VERSION_KEY];
   const stateless = wanted !== undefined;
   if (!stateless && !begun && method !== "initialize" && method !== "ping") return failure(-32602, `Give ${VERSION_KEY} in _meta, or begin with initialize`);
-  if (stateless && wanted !== STATELESS && !EARLIER.includes(wanted)) return failure(-32022, "Unsupported protocol version", { supported: [STATELESS, ...EARLIER], requested: wanted });
+  if (stateless && wanted !== STATELESS && !EARLIER.includes(wanted)) return failure(-32022, "Unsupported protocol version", { supported: [STATELESS, ...EARLIER], requested: typeof wanted === "string" ? start(wanted, 80) : null });
   if (stateless && (typeof params._meta[CAPABILITIES_KEY] !== "object" || params._meta[CAPABILITIES_KEY] === null)) return failure(-32602, `Give ${CAPABILITIES_KEY} in _meta`);
   if (stateless) client = nameOf(params._meta[CLIENT_KEY]) ?? client;
   const done = (result) => ({ result: stateless ? { resultType: "complete", ...result, _meta: { "io.modelcontextprotocol/serverInfo": SERVER } } : result });
@@ -187,7 +189,7 @@ async function answer(method, params) {
       return done({ tools: TOOLS, ...lasting });
     case "tools/call": {
       const tool = TOOLS.find((t) => t.name === params?.name);
-      if (!tool) return failure(-32602, typeof params?.name === "string" ? `Unknown tool: ${params.name.slice(0, 80)}` : "Name the tool");
+      if (!tool) return failure(-32602, typeof params?.name === "string" ? `Unknown tool: ${start(params.name, 80)}` : "Name the tool");
       const args = params.arguments ?? {};
       const wrong = wrongIn(args, tool.inputSchema, "arguments");
       const said = wrong ? { ok: false, text: `Nothing was done: ${wrong}.` } : await askApp(tool.name, args);

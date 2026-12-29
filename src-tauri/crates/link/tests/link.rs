@@ -148,6 +148,9 @@ fn talk_to(command: &str, args: Vec<String>, lines: &[Value]) -> Vec<Value> {
     for line in lines {
         // Half of a letter, which no text here can hold.
         let line = line.to_string().replace("HALF", r"\ud83d");
+        // Lists in lists, more than can be written again.
+        let deep = format!("{}{}", "[".repeat(20_000), "]".repeat(20_000));
+        let line = line.replace(r#""DEEP""#, &deep);
         writeln!(stdin, "{line}").unwrap();
     }
     let asked = (lines.iter())
@@ -402,6 +405,46 @@ fn an_odd_message_or_name_neither_ends_the_server_nor_blames_the_app() {
         assert_eq!(to(json!(1))["error"]["code"], -32602);
         assert_eq!(to(Value::Null)["error"]["code"], -32600);
         assert_eq!(to(json!(9))["result"]["content"][0]["text"], "here");
+    }
+    // The version in which each request stands alone names the client in each of them.
+    let looking = {
+        let link = link.clone();
+        std::thread::spawn(move || {
+            let call = link.take().remove(0);
+            let answer = Answer {
+                ok: true,
+                text: "here".into(),
+            };
+            link.answer(call.id, answer);
+            call.client
+        })
+    };
+    let alone = json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/clientInfo": {"name": "Alone"}});
+    let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"_meta": alone, "name": "list_columns"}});
+    talk_to(&start.command, start.args.clone(), &[line]);
+    assert_eq!(looking.join().unwrap().as_deref(), Some("Alone"));
+    // What is sent back of a message is short, whole and a text, however odd the message is.
+    let meta = |version: Value, id: u32| json!({"jsonrpc": "2.0", "id": id, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": version}}});
+    let replies = talk_to(
+        &start.command,
+        start.args.clone(),
+        &[
+            begin(json!("x")),
+            meta(json!("DEEP"), 1),
+            odd(json!(2), json!(format!("{}😀", "a".repeat(79)))),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_columns", "arguments": {format!("{}😀", "a".repeat(39)): 1}}}),
+            json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "list_columns", "arguments": {"constructor": 1}}}),
+        ],
+    );
+    assert_eq!(replies[1]["error"]["code"], -32022);
+    assert_eq!(replies[1]["error"]["data"]["requested"], Value::Null);
+    assert!(replies[2]["error"]["message"]
+        .as_str()
+        .unwrap()
+        .ends_with("a😀"));
+    for (reply, why) in replies[3..].iter().zip(["a😀”", "has no “constructor”"]) {
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(why), "{text}");
     }
     // A damaged file of the way says that the app is not reachable.
     for damaged in ["null", r#"{"port": 70000, "token": "x"}"#, "{"] {

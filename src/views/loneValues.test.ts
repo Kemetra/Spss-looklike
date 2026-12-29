@@ -191,6 +191,11 @@ describe("a person who stands alone", () => {
     // Held constant, this person is in the plain relationships and not in the others.
     expect(same("partial_beside_one", "partial_pairs").every((cell) => cell.endsWith(" df"))).toBe(true);
     for (const locale of LOCALES) for (const name of ["correlation_among_zeros", "partial_among_zeros"]) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/0?\.8[23]\d|p [=<]/);
+    // Only an older result is looked through by its averages: where one person holds the lower number, and not where many people give the same spread or the average does not fit.
+    const with2 = (mean: number, saidByOne?: unknown[]) => ({ ...results.correlation_among_zeros, saidByOne, tables: results.correlation_among_zeros.tables.map((t) => ({ ...t, rows: t.rows.map((r) => (r.label.key === "V23" && t.id === "correlation_descriptives" ? { ...r, cells: [mean, 1 / 9, 81] } : r)) })) }) as unknown as DataAnalysisResult;
+    for (const mean of [80 / 81, 1 + 1 / 81]) expect(same("", "correlation_pairs", with2(mean))).toEqual(["V5|V23 n"]);
+    expect(same("", "correlation_pairs", with2(0.5))).toHaveLength(5);
+    expect(withOtherNumbers(with2(80 / 81, [{ key: "|", names: [] }]))).toEqual(with2(80 / 81, [{ key: "|", names: [] }]));
     // An ordinary result is the same object.
     for (const name of ["correlation", "correlations", "partial"]) {
       const { [name]: result } = sample as unknown as Record<string, DataAnalysisResult>;

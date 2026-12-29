@@ -228,7 +228,7 @@ function besideLone(result: DataAnalysisResult): ((t: Table, row: Table["rows"][
   if (result.analysis !== "correlation" && result.analysis !== "partial") return null;
   const columns = new Set((result.saidByOne ?? []).flatMap((l) => (l.key.includes("|") ? l.key.split("|").filter(Boolean) : [])));
   // An older result does not name them, but the average and the standard deviation show such a column: one value for all but one person, and another whole number for this one.
-  for (const t of result.tables.filter((t) => t.id === "correlation_descriptives")) {
+  if (!isLookedAt(result)) for (const t of result.tables.filter((t) => t.id === "correlation_descriptives")) {
     const [mean, sd, n] = ["mean", "sd", "n"].map((key) => t.columns.findIndex((c) => c.key === key));
     for (const { label, cells } of t.rows) {
       const [average, spread, people] = [cells[mean], cells[sd], cells[n]];
