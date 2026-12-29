@@ -76,7 +76,7 @@ describe("the reason beside a decision", () => {
     row.label.key = `${v}=2`;
     table.rows.push({ ...structuredClone(row), label: { key: `${v}=3`, names: ["C"] } });
     const group = findingsOf(r, "en").find((f) => f.key === `factor:${v}=3`)!;
-    expect(told(r, [group.key]).reasons.said[0]).toBe("one person alone decides the answer about a group of this factor");
+    expect(told(r, [group.key]).reasons.said[0]).toBe("one person alone decides one of the answers about this factor");
   });
 
   it("puts the gravest first and stops at two", () => {
@@ -144,5 +144,73 @@ describe("the reason beside a decision", () => {
     const rows = slides.flatMap((s) => (s.table?.rows.some((x) => x[2].endsWith(" *")) ? [s.table.rows.length] : []));
     expect(rows.reduce((a, b) => a + b, 0)).toBe(9);
     expect(Math.max(...rows)).toBeLessThanOrEqual(4);
+  });
+
+  it("tells a score from another score beside the same column", () => {
+    // Scores that the app made have keys of their own.
+    const r = structuredClone(results.correlations);
+    const [a, b] = ["V17", "V18"];
+    const scores = JSON.parse(JSON.stringify(r).replaceAll(`"${a}|${b}"`, `"V2|S1"`).replaceAll(`"${a}|V19"`, `"V2|S2"`)) as DataAnalysisResult;
+    scores.notes.push(note("bent_pair", "V2|S1", "one", "other"));
+    expect(told(scores, ["V2|S1"]).reasons.said).toEqual(["the relationship is bent and not a straight line"]);
+    expect(told(scores, ["V2|S2"]).reasons).toEqual({ said: [], more: true });
+  });
+
+  it("says nothing of a route because of one of its arrows, and does not choose between the total and the direct way", () => {
+    const [x, m, y] = findingsOf(results.mediation, "en").find((f) => f.key.startsWith("indirect:"))!.names;
+    const said = (key: string, n: Note) => told(withNotes("mediation", n), [key]).reasons.said;
+    for (const code of ["one_person_turns", "one_person_pulls", "uneven_arrow"]) {
+      for (const key of ["indirect:V17|V18|V19", "total_effect", "direct_effect"]) expect(said(key, note(code, "V18|V17", m, x)), `${code} ${key}`).toEqual([]);
+      expect(said("indirect:V17|V18|V19", note(code, "V19|V17", y, x)), code).toEqual([]);
+      for (const key of ["total_effect", "direct_effect"]) expect(said(key, note(code, "V19|V17", y, x))[0], code).toContain("the total or the direct relationship");
+    }
+    // The curve is looked for beside the mediators only.
+    expect(said("total_effect", note("bent_arrow", "V19|V17", y, x))).toEqual([]);
+    expect(said("direct_effect", note("bent_arrow", "V19|V17", y, x))).toEqual(["the relationship is bent and not a straight line"]);
+  });
+
+  it("does not take the arrow between two factors for their interaction", () => {
+    const r = results.route_changed_twice;
+    const f = findingsOf(r, "en").find((x) => x.key === "moderation:V18|V2|V19")!;
+    expect(told(withNotes("route_changed_twice", note("one_person_turns", "V18|V2", f.names[0], f.names[1])), [f.key]).reasons.said).toEqual([]);
+    const own = note("curve_or_interaction", "V19|V18|V2", f.names[2], f.names[0], f.names[1]);
+    expect(told(withNotes("route_changed_twice", own), [f.key]).reasons.said).toEqual(["this interaction may be only a curve"]);
+  });
+
+  it("speaks of groups or answers only where a factor has several numbers", () => {
+    const said = (name: string, key: string) => told(withNotes(name, note("one_person_turns", "V3", findingsOf(results[name], "en").find((f) => f.key === key)!.names[0])), [key]).reasons.said;
+    expect(said("ordered", "factor:V3")).toEqual(["one person alone decides this answer"]);
+    expect(said("unordered", "whole:V3")).toEqual(["one person alone decides one of the answers about this factor"]);
+  });
+
+  it("asks the test of each factor whether its relationship is the same everywhere, and the test of all for the whole", () => {
+    for (const [name, table] of [["ordered", "same_slopes"], ["waiting_groups", "same_hazards"]]) {
+      const r = structuredClone(results[name]);
+      const t = r.tables.find((x) => x.id === table)!;
+      const p = t.columns.findIndex((c) => c.key === "p");
+      for (const row of t.rows) row.cells[p] = row.label.key === "V3" ? 0.4 : 0.001;
+      const said = (key: string) => told(r, [key]).reasons.said.length;
+      expect([said("factor:V3"), said("factor:V4|V4=2"), said("model")], name).toEqual([0, 1, 1]);
+    }
+  });
+
+  it("says nothing of a comparison of curves because of the Cox model beside it", () => {
+    const by = results.waiting_groups.group!;
+    const r = withNotes("waiting_groups", note("few_events", "20", "20"), note("one_person_turns", "V4", by), note("high_vif", "V4", by), note("few_rows_per_predictor", "66", "66"));
+    expect(told(r, ["groups"]).reasons).toEqual({ said: [], more: true });
+    const few = told(withNotes("waiting_groups", note("few_events", "20", "20")), ["factor:V3"]).reasons.said;
+    expect(few).toEqual(["it happened to few people for this many factors"]);
+  });
+
+  it("gives no reason that would speak for the decision", () => {
+    const [f] = findingsOf(results.correlation, "en");
+    const said = (p: number) => {
+      const r = withNotes("correlation", note("uneven_pair", f.key, ...f.names));
+      const t = r.tables.find((x) => x.id === "correlation_pairs")!;
+      t.rows[0].cells[t.columns.findIndex((c) => c.key === "p")] = p;
+      return told(r, [f.key]).reasons.said[0];
+    };
+    expect(said(0.001)).toContain("find a relationship too often");
+    expect(said(0.7)).toBe("the spread is not even, so the interval is too narrow");
   });
 });
