@@ -310,6 +310,27 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // The only one with a value is said by the column, without the value.
     let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
     assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // The relationships of all columns together say what a model says. Each is about the people who have both numbers.
+    let related = |columns: [&str; 2]| json!({"analysis": "correlation", "variables": columns});
+    let numbers = [("0,0,4", 20), ("0,1,5", 1), ("1,1,6", 20), ("1,0,", 1)];
+    assert_eq!(found(&zeros, related(["V2", "V4"])), ["|", "V2|"]);
+    assert_eq!(found(&numbers, related(["V2", "V4"])), ["|"]);
+    assert_eq!(
+        found(
+            &numbers,
+            json!({"analysis": "correlation", "variables": ["V1", "V2", "V4"]})
+        ),
+        ["|"]
+    );
+    let gaps = [("0,1,4", 20), ("0,0,5", 1), ("1,0,", 9), ("1,1,6", 20)];
+    assert_eq!(found(&gaps, related(["V2", "V3"])), ["|", "V2|"]);
+    assert_eq!(found(&gaps, related(["V2", "V4"])), ["|"]);
+    // What is held constant can also be groups.
+    let held = |other: &str| json!({"analysis": "partial", "variables": ["V4", "V5"], "further": {"others": [other]}});
+    let groups = [("Clerk,0,e", 20), ("Nurse,1,e", 20), ("Imam,1,e", 1)];
+    assert_eq!(found(&groups, held("V1")), ["|", "V1|"]);
+    assert_eq!(found(&groups, held("V2")), ["|"]);
+    assert_eq!(found(&zeros, held("V2")), ["|", "V2|"]);
     // The two people of a pair: what either of them scored is a result, also one with two values.
     let pairs = |factors: [&str; 2], partner: &str| json!({"analysis": "pair_links", "outcome": "V4", "variables": factors, "further": {"others": [partner]}});
     let both = [("0,0,p", 20), ("0,1,p", 1), ("1,1,q", 20)];
@@ -337,6 +358,120 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // Where the only pilot is known by the job, the other of the same shift is the only one on it who is left.
     let after = [("a,c,e", 20), ("b,c,e", 20), ("Pilot,d,e", 1), ("a,d,e", 1)];
     assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
+}
+
+/// Each relationship of a correlation has its own people where there are gaps.
+#[test]
+fn a_person_is_looked_for_among_the_people_of_each_relationship() {
+    let Some(rscript) = rscript() else { return };
+    // Two columns of no and yes, a score and another number. `s` and `n` stand for any score and number.
+    let ask = |cells: &[(&str, usize)], mut request: Value| -> Vec<String> {
+        let more = cells[0].0.matches(',').count() - 3;
+        let mut text = format!("A,B,Score,Other{}\n", ",More".repeat(more));
+        for (answers, people) in cells {
+            for i in 0..*people {
+                let score = format!("{}.{}", 1 + (i * 7) % 11, (i * 3) % 10);
+                let row = (answers.replace('s', &score)).replace('n', &((i * 5) % 7).to_string());
+                text += &format!("{row}\n");
+            }
+        }
+        let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{e}"));
+        (result.said_by_one.iter())
+            .filter(|l| l.key.contains('|'))
+            .map(|l| l.key.clone())
+            .collect()
+    };
+    let found = |cells: &[(&str, usize)], variables: &[&str], complete: bool| {
+        ask(
+            cells,
+            json!({"analysis": "correlation", "variables": variables, "completeRows": complete}),
+        )
+    };
+    let all = ["V1", "V2", "V3", "V4"];
+    // Two people tie the columns together. One has no score, and the other has no other number.
+    let tied = [
+        ("0,0,s,n", 20),
+        ("0,1,,n", 1),
+        ("0,1,s,", 1),
+        ("1,1,s,n", 20),
+    ];
+    assert_eq!(found(&tied, &all, false), ["|", "V1|V2"]);
+    assert_eq!(found(&tied, &all, true), ["|"]);
+    // The same, but another person like this has a score too.
+    let two = [("0,0,s,n", 20), ("0,1,s,n", 2), ("1,1,s,n", 20)];
+    assert_eq!(found(&two, &all, false), ["|"]);
+    // The columns alone, without a score that goes with both.
+    let one = [("0,0,s,n", 20), ("0,1,s,n", 1), ("1,1,s,n", 20)];
+    assert_eq!(found(&one, &["V1", "V2"], false), ["|"]);
+    assert_eq!(found(&one, &["V1", "V2", "V3"], false), ["|", "V1|V2"]);
+    // Only among the few without any gap is somebody alone, and no relationship is about these.
+    let few = [
+        ("0,0,s,", 20),
+        ("0,0,s,n", 9),
+        ("1,0,s,n", 1),
+        ("1,0,s,", 20),
+        ("1,0,,n", 20),
+        ("0,1,s,n", 9),
+    ];
+    assert_eq!(found(&few, &all, false), ["|"]);
+    assert_eq!(found(&few, &all, true), ["|", "V1|"]);
+    // Whoever is alone in one relationship, with everybody else in the others.
+    let pair = [
+        ("0,0,s,n", 20),
+        ("1,0,,n", 9),
+        ("1,1,s,n", 1),
+        ("0,1,s,n", 20),
+    ];
+    assert_eq!(found(&pair, &all, false), ["|", "V1|"]);
+    // A column and its copy, where one person has a gap.
+    let copy = [("0,0,s,n", 20), ("1,1,s,n", 9), ("1,,s,n", 1)];
+    assert_eq!(found(&copy, &all, false), ["|", "V1|V2"]);
+    assert_eq!(found(&copy, &all, true), ["|"]);
+    // Two amounts that differ for one person only. The ranks of both differ for this person too.
+    let amounts = [
+        ("1,1,s,n", 20),
+        ("2,2,s,n", 20),
+        ("3.5,3.5,s,n", 9),
+        ("3.5,10,s,n", 1),
+        ("12,12,s,n", 9),
+    ];
+    assert_eq!(found(&amounts, &all, false), ["|", "V1|V2"]);
+    for method in ["spearman", "kendall"] {
+        let ranks =
+            json!({"analysis": "correlation", "variables": ["V1", "V2", "V3"], "method": method});
+        assert_eq!(ask(&one, ranks), ["|", "V1|V2"], "{method}");
+    }
+    // Three items and their average, which is there although one person left out an item.
+    let scale = [
+        ("4,5,1,3.3333333333333335,s", 9),
+        ("2,2,3,2.3333333333333335,s", 9),
+        ("5,1,1,2.3333333333333335,s", 9),
+        ("3,4,4,3.6666666666666665,s", 9),
+        ("4,,3,3.5,s", 1),
+    ];
+    let five = json!({"analysis": "correlation", "variables": ["V1", "V2", "V3", "V4", "V5"]});
+    assert_eq!(ask(&scale, five), ["|", "V1|V2|V3|V4"]);
+    // An answer that means none is a gap.
+    let mut coded = json!({"analysis": "correlation", "variables": ["V1", "V3"]});
+    let codes = [("0,0,s,n", 20), ("1,0,s,n", 1), ("9,0,s,n", 20)];
+    assert_eq!(ask(&codes, coded.clone()), ["|"]);
+    coded["missingCodes"] = json!([{"column": "V1", "value": 9}]);
+    assert_eq!(ask(&codes, coded), ["|", "V1|"]);
+    // What is held constant, also as groups, and among the people without a gap.
+    let held = |categories: &[&str]| json!({"analysis": "partial", "variables": ["V3", "V4"], "further": {"others": ["V1", "V2"]}, "categories": categories});
+    let groups = [
+        ("1,0,s,n", 20),
+        ("1,1,s,n", 9),
+        ("2,1,s,n", 20),
+        ("3,1,s,n", 1),
+        ("3,0,s,", 5),
+    ];
+    assert_eq!(ask(&groups, held(&["V1"])), ["|", "V1|"]);
+    assert_eq!(ask(&one, held(&[])), ["|", "V1|V2"]);
+    assert_eq!(ask(&two, held(&[])), ["|"]);
 }
 
 /// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
@@ -531,6 +666,18 @@ fn the_number_of_one_person_stands_in_these_results() {
             json!({"analysis": "ask", "outcome": "V5", "variables": ["V14", "V4"], "question": {"factor": "V14", "from": 1, "to": 2}}),
         ),
         (
+            "shake_with_last",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V4", "V18"], "shake": {"base": "regression", "focal": ["V4"], "debated": ["V18"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "shake_groups_with_last",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V3", "V18"], "shake": {"base": "regression", "focal": ["V3=2"], "debated": ["V18"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "shake_with_zeros",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V3", "V23"], "shake": {"base": "regression", "focal": ["V3=2"], "debated": ["V23"], "reason": "Written in the plan"}}),
+        ),
+        (
             "shake_first",
             json!({"analysis": "shake", "outcome": "V5", "variables": ["V14", "V4"], "shake": {"base": "regression", "focal": ["V14=2"], "reason": "Written in the plan"}}),
         ),
@@ -687,6 +834,30 @@ fn the_number_of_one_person_stands_in_these_results() {
             json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V4"}}),
         ),
         (
+            "correlation_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V23"]}),
+        ),
+        (
+            "correlations_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V4", "V23"]}),
+        ),
+        (
+            "ranks_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V23"], "method": "spearman"}),
+        ),
+        (
+            "linked_correlations",
+            json!({"analysis": "correlation", "variables": ["V5", "V4", "V24", "V25"]}),
+        ),
+        (
+            "partial_among_zeros",
+            json!({"analysis": "partial", "variables": ["V5", "V23"], "further": {"others": ["V4"]}}),
+        ),
+        (
+            "partial_beside_one",
+            json!({"analysis": "partial", "variables": ["V5", "V4", "V8"], "further": {"others": ["V1"]}}),
+        ),
+        (
             "ask_two",
             json!({"analysis": "ask", "outcome": "V5", "variables": ["V4", "V14"], "question": {"factor": "V4", "from": 6, "to": 8}}),
         ),
@@ -695,6 +866,16 @@ fn the_number_of_one_person_stands_in_these_results() {
         let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
         let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
         kept.insert(name.into(), serde_json::to_value(&result).unwrap());
+    }
+    // A shaken result does not name the groups of its factors, but the column in which one is of one person.
+    for name in [
+        "shake_with_last",
+        "shake_groups_with_last",
+        "shake_with_zeros",
+    ] {
+        let keys =
+            |key| (kept[name]["saidByOne"].as_array().unwrap().iter()).any(|l| l["key"] == key);
+        assert!(keys("V18|") || keys("V23|"), "{name}");
     }
     let all = serde_json::to_string(&kept).unwrap();
     for number in LONE {

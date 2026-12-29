@@ -1,4 +1,4 @@
-import type { Topic } from "../views/viva";
+import { KINDS, type Topic, type VivaEye, type VivaKind, type VivaQuestion } from "../views/viva";
 
 /** Texts of the page that prepares the person for a committee. */
 const en = {
@@ -10,6 +10,22 @@ const en = {
   fromAll: "The questions are about all your saved results. When you link results to hypotheses in the results chapter, the questions follow your hypotheses.",
   fromChapter: "The questions follow the results in your results chapter.",
   topics: { study: "The study", questionnaire: "The questionnaire", method: "The methods", hypothesis: "The hypotheses", limits: "The limits" } satisfies Record<Topic, string>,
+  kinds: {
+    defect: ["Critical defect", "The saved result itself says that it is no evidence. Settle this before the defence."],
+    unsupported: ["Unsupported statement", "Your thesis says more here than the saved result shows."],
+    limitation: ["Limitation", "The saved result shows this limit. Name it, and say how far it reaches."],
+    unassessed: ["Not assessed", "The saved results do not settle this, so the app does not judge it."],
+    question: ["Question", "Something to be ready for. It does not say that anything is wrong."],
+  } satisfies Record<VivaKind, [name: string, means: string]>,
+  again: "A question on one of your hypotheses is about the same fault, and it is counted there.",
+  doubts: {
+    rows: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected.",
+    impossible: "These numbers are no evidence for or against a hypothesis, because the model came to an impossible solution.",
+    part: "Some of what this result says is no evidence: it compares places, and the test counts people. The result marks which.",
+  },
+  asks: "Asked about",
+  eyes: { statistics: "the statistics", method: "the method", reviewer: "the claims, as a reviewer reads them", repeat: "whether the work can be repeated" } satisfies Record<VivaEye, string>,
+  rules: "The kinds come from fixed rules on your saved results. They do not judge the whole thesis, and a committee may see more.",
   place: (n: number, all: number) => `Question ${n} of ${all}`,
   readyCount: (n: number, all: number) => `Ready: ${n} of ${all}`,
   answer: "Your answer",
@@ -17,6 +33,7 @@ const en = {
   show: "Show the numbers and what to cover",
   hide: "Hide them",
   evidence: "The numbers behind it",
+  numbers: "The numbers in the result",
   noEvidence: "No saved number answers this one.",
   cover: "What a good answer covers",
   see: "See the result",
@@ -49,6 +66,22 @@ const ar: typeof en = {
   fromAll: "الأسئلة عن كل نتائجك المحفوظة. وعندما تربط النتائج بفروضك في فصل النتائج، تصبح الأسئلة عن فروضك.",
   fromChapter: "الأسئلة عن النتائج الموجودة في فصل النتائج.",
   topics: { study: "الدراسة", questionnaire: "الاستبيان", method: "الأساليب", hypothesis: "الفروض", limits: "الحدود" },
+  kinds: {
+    defect: ["خلل جوهري", "النتيجة المحفوظة نفسها تقول إنها ليست دليلًا. عالج هذا قبل المناقشة."],
+    unsupported: ["عبارة بلا سند كافٍ", "رسالتك تقول هنا أكثر مما تُظهره النتيجة المحفوظة."],
+    limitation: ["قيد", "النتيجة المحفوظة تُظهر هذا القيد. اذكره، واذكر إلى أي مدى يؤثر."],
+    unassessed: ["لم يُقيَّم", "النتائج المحفوظة لا تحسم هذا، لذلك لا يحكم البرنامج عليه."],
+    question: ["سؤال", "للاستعداد فقط، ولا يعني أن هناك خطأ."],
+  },
+  again: "سؤال عن أحد فروضك يتناول الخلل نفسه، وهو محسوب هناك.",
+  doubts: {
+    rows: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات.",
+    impossible: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن النموذج انتهى إلى حل مستحيل.",
+    part: "بعض ما تقوله هذه النتيجة ليس دليلًا، لأنه يقارن أماكن بينما يحسب الاختبار الأشخاص. والنتيجة توضح أي جزء.",
+  },
+  asks: "السؤال عن",
+  eyes: { statistics: "الإحصاء", method: "المنهج", reviewer: "ما تقوله الرسالة، كما يقرؤه المحكّم", repeat: "إمكانية تكرار العمل" },
+  rules: "هذه الأنواع تأتي من قواعد ثابتة تُطبق على نتائجك المحفوظة. وهي لا تحكم على الرسالة كلها، وقد ترى اللجنة غير ذلك.",
   place: (n, all) => `السؤال ${n} من ${all}`,
   readyCount: (n, all) => `جاهز: ${n} من ${all}`,
   answer: "إجابتك",
@@ -56,6 +89,7 @@ const ar: typeof en = {
   show: "اعرض الأرقام وما ينبغي ذكره",
   hide: "أخفها",
   evidence: "الأرقام التي تدعم الإجابة",
+  numbers: "الأرقام في النتيجة",
   noEvidence: "لا يوجد رقم محفوظ يجيب عن هذا السؤال.",
   cover: "ما تشمله الإجابة الجيدة",
   see: "شاهد النتيجة",
@@ -80,3 +114,15 @@ const ar: typeof en = {
 };
 
 export const vivaText = { en, ar };
+
+/** How many questions there are of each kind that points to something, the gravest first. Empty when none does. */
+export const kindsIn = (questions: VivaQuestion[], locale: "ar" | "en"): string =>
+  KINDS.filter((k) => k !== "question")
+    .flatMap((k) => {
+      const n = questions.filter((q) => q.kind === k && !q.again).length;
+      return n > 0 ? [`${vivaText[locale].kinds[k][0]}: ${n}`] : [];
+    })
+    .join(locale === "ar" ? "، " : ", ");
+
+/** Said above numbers that are no evidence. */
+export const doubtText = (doubt: "rows" | "impossible" | "part", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];

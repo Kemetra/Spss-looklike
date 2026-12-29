@@ -36,6 +36,7 @@ const BESIDE = { standing: () => null, stale: new Set<string>() };
 const itemsOf = (all: Record<string, DataAnalysisResult>) => Object.entries(all).map(([id, result]) => ({ id, kind: "analysis", title: null, result, made: null, addedAt: "", aiDraft: null, earlier: [] })) as unknown as AnalysisItem[];
 const chapterOf = (items: AnalysisItem[]) => ({ ...NEW_CHAPTER, hypotheses: items.map(({ id }) => ({ id, text: "It matters", kind: "research", comment: "", results: [{ itemId: id, findings: null, expected: null, skip: [] }] })) }) as unknown as Chapter;
 const rowOf = (name: string, table: string, label: string) => resultForAi({ result: results[name], made: null }, "en").tables.find((t) => t.title === table)!.rows.find((r) => r.label === label)!.cells;
+const rowsWithEffect = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables[0].rows.map((r) => r.cells.slice(0, 4).filter((c) => c !== "").length);
 const plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
 const sentences = (texts: string[]) => texts.flatMap((t) => plain(t).split(/(?<=[.!?؟])\s+/));
 
@@ -161,11 +162,86 @@ describe("a person who stands alone", () => {
       for (const id of ["missing_coefficients", "missing_left_out"]) expect(kept(name, id), `${name} ${id}`).toEqual(["V4"]);
       expect(kept(name, "missing_if"), name).toEqual(moved);
     }
-    // The factor of a map that is a column of numbers. Beside another factor this person takes nothing from its effect.
+    // The factor of a map that is a column of numbers. Beside another factor the effect that holds this column constant is free of this person.
     for (const name of ["cause_map_among_zeros", "linked_map"]) expect(kept(name, "map_effect"), name).toEqual([]);
     expect(kept("cause_map_among_zeros", "hidden_cause")).toEqual([]);
     expect(kept("map_beside_zeros", "map_effect")).toEqual(["alone", "held"]);
     for (const name of ["missing_among_zeros", "linked_gaps", "cause_map_among_zeros", "linked_map"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale)), name).not.toMatch(/3[67]\.\d/);
+  });
+
+  it("is found in the relationships of a column of numbers, which add up to what this person scored", () => {
+    const same = (name: string, id: string, result = results[name]) => {
+      const [real, other] = [result, withOtherNumbers(result)].map((r) => r.tables.find((t) => t.id === id)!);
+      return real.rows.flatMap((r, i) => r.cells.flatMap((v, c) => (v !== null && v === other.rows[i].cells[c] ? [`${r.label.key} ${real.columns[c].key}`] : [])));
+    };
+    // Average + r × standard deviation × 80 / √81 is the score of 91.93.
+    const [scores] = results.correlation_among_zeros.tables[0].rows.map((r) => r.cells as number[]);
+    expect(scores[0] + (results.correlation_among_zeros.tables[1].rows[0].cells[0]! * scores[1] * 80) / 9).toBeCloseTo(91.93, 5);
+    const older = (name: string) => ({ ...results[name], saidByOne: undefined });
+    for (const name of ["correlation_among_zeros", "ranks_among_zeros"]) for (const result of [results[name], older(name)]) expect(same(name, "correlation_pairs", result), name).toEqual(["V5|V23 n"]);
+    // The others keep theirs.
+    const kept = ["V5|V4 r", "V5|V4 ci_low", "V5|V4 ci_high", "V5|V4 p", "V5|V4 p_holm", "V5|V4 n"];
+    expect(same("correlations_among_zeros", "correlation_pairs")).toEqual([...kept, "V5|V23 n", "V4|V23 n"]);
+    expect(same("correlations_among_zeros", "correlation_matrix")).toEqual(["V5 V5", "V5 V4", "V4 V5", "V4 V4", "V23 V23"]);
+    // Adjusted for three tests, a p can be that of the pair before it.
+    const { correlations_among_zeros: many } = results;
+    const taken = { ...many, tables: many.tables.map((t) => ({ ...t, rows: t.rows.map((r) => (r.label.key === "V5|V4" && t.id === "correlation_pairs" ? { ...r, cells: r.cells.map((v, i) => (t.columns[i].key === "p_holm" ? 0.9 : v)) } : r)) })) };
+    expect(same("", "correlation_pairs", taken)).not.toContain("V5|V4 p_holm");
+    expect(same("linked_correlations", "correlation_pairs").filter((cell) => !cell.endsWith(" n"))).toEqual(kept.slice(0, -1));
+    expect(same("partial_among_zeros", "partial_pairs")).toEqual(["V5|V23 df"]);
+    // Held constant, this person is in the plain relationships and not in the others.
+    expect(same("partial_beside_one", "partial_pairs").every((cell) => cell.endsWith(" df"))).toBe(true);
+    for (const locale of LOCALES) for (const name of ["correlation_among_zeros", "partial_among_zeros"]) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/0?\.8[23]\d|p [=<]/);
+    // Only an older result is looked through by its averages: where one person holds the lower number, and not where many people give the same spread or the average does not fit.
+    const with2 = (mean: number, saidByOne?: unknown[]) => ({ ...results.correlation_among_zeros, saidByOne, tables: results.correlation_among_zeros.tables.map((t) => ({ ...t, rows: t.rows.map((r) => (r.label.key === "V23" && t.id === "correlation_descriptives" ? { ...r, cells: [mean, 1 / 9, 81] } : r)) })) }) as unknown as DataAnalysisResult;
+    for (const mean of [80 / 81, 1 + 1 / 81]) expect(same("", "correlation_pairs", with2(mean))).toEqual(["V5|V23 n"]);
+    expect(same("", "correlation_pairs", with2(0.5))).toHaveLength(5);
+    expect(withOtherNumbers(with2(80 / 81, [{ key: "|", names: [] }]))).toEqual(with2(80 / 81, [{ key: "|", names: [] }]));
+    // An ordinary result is the same object.
+    for (const name of ["correlation", "correlations", "partial"]) {
+      const { [name]: result } = sample as unknown as Record<string, DataAnalysisResult>;
+      expect(withOtherNumbers(result)).toBe(result);
+    }
+  });
+
+  it("cannot be worked out from the same model with this person and without", () => {
+    const { shakeRegression, checkup } = sample as unknown as Record<string, DataAnalysisResult>;
+    /** The people of the ways: everybody, then those of the second and the third choice. */
+    const ways = (...people: number[]) => {
+      const [shake] = shakeRegression.tables;
+      const rows = shake.rows.slice(0, people.length).map((r, i) => ({ ...r, cells: r.cells.map((v, c) => (shake.columns[c].key === "n" ? people[i] : (v ?? 0) + i / 7)) }));
+      const result = { ...shakeRegression, tables: [{ ...shake, rows }, ...shakeRegression.tables.slice(1)] };
+      const other = withOtherNumbers(result).tables[0].rows;
+      return rows.map((r, i) => shake.columns.map((c) => c.key).filter((_, c) => r.cells[c] !== other[i].cells[c]));
+    };
+    const effect = ["estimate", "ci_low", "ci_high", "p"];
+    expect(ways(120, 120, 119, 119)).toEqual([[], [], effect, effect]);
+    // Two people less are the sum of two. The way between them would say it of each.
+    expect(ways(120, 119, 118)).toEqual([[], effect, []]);
+    expect(ways(120, 118, 119, 117)).toEqual([[], [], effect, effect]);
+    expect(ways(120, 118, 115)).toEqual([[], [], []]);
+    // One person with a gap is only in one way. The main one stays.
+    expect(ways(120, 119, 121)).toEqual([[], effect, effect]);
+    // The ways without the column of one person have this person in the model again. The others do not.
+    const without = (name: string) => rowsWithEffect(results[name]);
+    expect(without("shake_groups_with_last")).toEqual([4, 0, 0, 0]);
+    expect(without("shake_with_zeros")).toEqual([4, 0, 0, 0]);
+    // The p of the main way stays. Robust errors cannot be calculated beside one person.
+    expect(without("shake_with_last")).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
+    const looked = { ...shakeRegression, saidByOne: [{ key: "|", names: [] }] };
+    expect(withOtherNumbers(looked)).toEqual(looked);
+    const ends = checkup.tables.find((t) => t.id === "without_one")!;
+    const kept = withOtherNumbers(checkup).tables.find((t) => t.id === "without_one")!.rows[0].cells;
+    expect(ends.columns.map((c) => c.key).filter((_, i) => kept[i] !== ends.rows[0].cells[i])).toEqual(["b_lowest", "b_highest", "p_lowest", "p_highest"]);
+    for (const locale of LOCALES) {
+      const { tables, notes } = resultForAi({ result: { ...results.shake_first, saidByOne: [{ key: "|", names: [] }], notes: [] }, made: null }, locale);
+      expect(tables[0].rows.map((r) => r.cells.filter((c) => /\d\d\.\d/.test(c)).length)).toEqual([3, 0, 0, 0]);
+      expect(notes.join(" ")).not.toMatch(/37\.59|43\.37|31\.81/);
+      const checked = JSON.stringify(resultForAi({ result: checkup, made: null }, locale));
+      const [row] = checkup.tables.find((t) => t.id === "without_one")!.rows;
+      expect(checked).toContain(row.cells[0]!.toFixed(3));
+      for (const end of [row.cells[2]!, row.cells[3]!]) expect(checked).not.toContain(end.toFixed(3));
+    }
   });
 
   it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
