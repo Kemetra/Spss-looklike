@@ -6,7 +6,8 @@ import { statesDirection } from "./statedDirection";
  * What the words of a hypothesis seem to say beside what the person chose for it. It is a question to the person and never a
  * decision: nothing in `chapter.ts` reads it. A sentence counts only when it is one of the short forms below from its first word to
  * its last. A question on a right sentence is worse than none, so every other sentence stays without one: "no" can belong to a name
- * ("job insecurity", "الدعم غير الرسمي"), to half a sentence, or to "not equally", which says that there is a difference.
+ * ("job insecurity", "الدعم غير الرسمي"), to half a sentence, or to "not equally", which says that there is a difference. No list of such
+ * words is ever complete, so the question itself names these cases and says to leave the kind as it is there.
  */
 
 const plain = (text: string) =>
@@ -25,11 +26,14 @@ const plain = (text: string) =>
 const name = (word: string, words: number) => `${word}(?: ${word}){0,${words - 1}}`;
 
 const TURNS_EN =
-  "is|are|was|were|be|been|has|have|had|do|does|did|will|would|can|may|not|no|none|neither|nor|never|but|yet|so|however|except|unless|until|although|though|despite|while|whereas|rather|instead|only|alone|solely|also|too|even|just|equally|same|similarly|alike|identical\\w*|uniform\\w*|much|more|less|most|least|than|as|because|since|who|whom|whose|which|that|what|where|when|whether|if|without|before|after|there|it|they|them|this|these|those|always|necessarily|directly|indirectly|every\\w*|all|both|each|simply|merely|affects?|influences?|impacts?|predicts?|relates?|correlates?|differs?|varies|vary|mediates?|moderates?|increases?|decreases?|reduces?|improves?|leads?|causes?|explains?|depends?|remains?|reports?|shows?|feels?|feeling|believing|thinking|on|with|to|of|between|among|for|through|via|by";
-const WORD_EN = String.raw`(?!(?:${TURNS_EN})\b)[a-z][\w'/-]*`;
+  "is|are|was|were|be|been|has|have|had|do|does|did|will|would|can|may|not|no|none|neither|nor|never|but|yet|so|however|except|unless|until|although|though|despite|while|whereas|rather|instead|only|alone|solely|also|too|even|just|equally|same|similarly|alike|identical\\w*|uniform\\w*|much|more|less|most|least|than|as|because|since|who|whom|whose|which|that|what|where|when|whether|if|without|before|after|there|it|they|them|this|these|those|always|necessarily|directly|indirectly|every\\w*|all|both|each|simply|merely|affects?|influences?|impacts?|predicts?|relates?|correlates?|differs?|varies|vary|mediates?|moderates?|increases?|decreases?|reduces?|improves?|leads?|causes?|explains?|depends?|remains?|reports?|shows?|feels?|feeling|believing|thinking|on|with|to|of|between|among|for|through|via|by|some|certain|several|many|few|partly|per|believ\\w*|think\\w*|perceiv\\w*|assum\\w*|expect\\w*|agree\\w*|claim\\w*|say|says|find|finds";
+/** A word in "-ly" says how, and "not steeply" is not "not": only "family" and its like are names. */
+const WORD_EN = String.raw`(?!(?:${TURNS_EN})\b)(?!(?!family\b|supply\b|assembly\b|monopoly\b)[a-z-]+ly\b)[a-z][\w'/-]*`;
 const [NAME_EN, SHORT_EN] = [name(WORD_EN, 5), name(WORD_EN, 3)];
 const PLACE_EN = `(?: (?:in|among|of|at|for) ${SHORT_EN})?`;
-const SURE_EN = "(?:(?:statistically|significant|significantly|meaningful|linear) )*";
+/** "in similar ways", "in isolation": how, and not whether. */
+const HOW_EN = /\b(?:in|to|at|as) (?:[a-z-]+ ){0,3}(?:ways?|manners?|fashions?|measures?|isolation|extents?|degrees?|rates?|directions?|parts?|general|itself|themselves|whole|full)$/i;
+const SURE_EN = "(?:(?:statistically|significant|significantly|meaningful) )*";
 const LINK_EN = "(?:effects?|impacts?|influences?|relationships?|relations?|associations?|correlations?|links?)";
 const GAP_EN = "differences?";
 const LEVEL_EN = String.raw`(?:,? at (?:the |a )?(?:0?\.0\d|\d%|significance|level|of| )+)?`;
@@ -46,8 +50,8 @@ const NONE_EN = [
 ].map((form) => new RegExp(`${FROM_EN}(?:${form})${LEVEL_EN}$`, "i"));
 
 /** Verbs, and the words that start another part of the sentence or make "لا" smaller than it. */
-const VERBS_AR = "[يت](?:وثر|ؤثر|ختلف|رتبط|تنبا|توسط|تاثر|وجد|ودي|ؤدي|زيد|زداد|قل|قلل|نخفض|رتفع|كون|عد|سهم|ساهم|فسر|عتمد|بقي|ظل|شعر|عاني|حسن|تحسن|ضعف|رفع|خفض|ظهر|عمل|درس|حصل|تمتع)(?:ان|ون|ن|ه|ها|وا)?";
-const TURNS_AR = `(?:[وف]?(?:لكن|بل|الا|انما|غير|سوي|فقط|وحده|وحدها|وحدهم|وحدهما|بينما|حين|حينما|عندما|الذي|التي|الذين|اللذين|اللتين|اللاتي|اللواتي|ممن|مما|من|ما|اذا|لو|ان|انه|انها|لان|لانه|لانها|دون|بدون|حتي|اما|رغم|بالرغم|برغم|باستثناء|عدا|ماعدا|بقدر|بمقدار|مثل|مثلما|كما|لا|لم|لن|ليس|ليست|قد|هو|هي|هم|هناك|ايضا|كذلك|دائما|بالضروره|كل|كلا|جميع|احيانا)|و?[بل]?(?:ال)?(?:نفس|ذات)[هاهما]*|و?ب?(?:ال)?(?:تساوي|متساوي?ه?|متساو|مماثل\\S*|تماثل)|[وفس]?${VERBS_AR})`;
+const VERBS_AR = "[يت](?:وثر|ؤثر|ختلف|رتبط|تنبا|توسط|تاثر|وجد|ودي|ؤدي|زيد|زداد|قل|قلل|نخفض|رتفع|كون|عد|سهم|ساهم|فسر|عتمد|بقي|ظل|شعر|عاني|حسن|تحسن|ضعف|رفع|خفض|ظهر|عمل|درس|حصل|تمتع|حدد)(?:ان|ون|ن|ه|ها|وا)?";
+const TURNS_AR = `(?:[وف]?(?:لكن|بل|الا|انما|غير|سوي|فقط|وحده|وحدها|وحدهم|وحدهما|بينما|حين|حينما|عندما|الذي|التي|الذين|اللذين|اللتين|اللاتي|اللواتي|ممن|مما|من|ما|اذا|لو|ان|انه|انها|لان|لانه|لانها|دون|بدون|حتي|اما|رغم|بالرغم|برغم|باستثناء|عدا|ماعدا|بقدر|بمقدار|مثل|مثلما|كما|لا|لم|لن|ليس|ليست|قد|هو|هي|هم|هناك|ايضا|كذلك|دائما|بالضروره|كل|كلا|جميع|احيانا|مباشره?|مباشر|لوحده|لوحدها|بمفرده|بمفردها|منفرد\\S*|فحسب|وحسب|خطيا?|خطيه|سواسيه|خلا|بعض|معظم|اغلب|بعد|قبل|يعتقد\\S*|يري|يظن\\S*)|ب(?:درجه|درجات|شكل|صوره|طريقه|نحو|كيفيه|مستوي|قدر|وتيره|معدل|صفه)|و?[بل]?(?:ال)?(?:نفس|ذات)[هاهما]*|و?ب?(?:ال)?(?:تساوي|متساوي?ه?|متساو|مماثل\\S*|تماثل)|[وفس]?${VERBS_AR})`;
 const WORD_AR = String.raw`(?!${TURNS_AR}(?: |$))[\u0621-\u064a]+`;
 const [NAME_AR, SHORT_AR] = [name(WORD_AR, 6), name(WORD_AR, 3)];
 const SURE_AR = "(?: (?:ذو|ذات|ذا) دلاله(?: احصائيه| معنويه)?| دال(?:ه)? احصائيا| معنوي(?:ه)?| جوهري(?:ه)?| احصائيه?)*";
@@ -66,7 +70,7 @@ const names = (text: string) => text.replace(/ غير (?=ال)/g, " ");
 /** Whether the sentence as a whole says that there is no effect, relationship or difference. */
 export function saysNothing(text: string): boolean {
   const words = names(plain(text));
-  return NONE_AR.some((r) => r.test(words)) || NONE_EN.some((r) => r.test(words));
+  return NONE_AR.some((r) => r.test(words)) || (!HOW_EN.test(words) && NONE_EN.some((r) => r.test(words)));
 }
 
 const LEVEL = "(?:higher|lower|greater|better|worse|stronger|weaker)";

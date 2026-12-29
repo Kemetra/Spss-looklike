@@ -59,10 +59,10 @@ describe("the page of the results chapter", () => {
     const decision = () => document.querySelector(".ch-decision")!.textContent;
     const before = decision();
     expect(before).toMatch(/support/);
-    fireEvent.click(screen.getByRole("button", { name: "Yes, it is a null hypothesis" }));
+    fireEvent.click(screen.getByRole("button", { name: "It expects none at all: null hypothesis" }));
     expect(now!.hypotheses).toEqual([{ ...first, kind: "null" }]);
     expect(decision()).toMatch(/null hypothesis is rejected/);
-    expect(screen.queryByText(/Is it a null hypothesis/)).toBeNull();
+    expect(screen.queryByText(/There is a “no” in this sentence/)).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "It says that" }), { target: { value: "research" } });
     expect(now!.hypotheses).toEqual([first]);
     expect(decision()).toBe(before);
@@ -81,7 +81,7 @@ describe("the page of the results chapter", () => {
 
   it("says that a relationship alone does not test for whom it is stronger, and asks for no direction", () => {
     render(<Page items={[item("correlation")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "The relationship of climate with stress is stronger for the deputy", ["correlation"])] }} />);
-    expect(screen.getByText(/This result does not test that/)).toBeInTheDocument();
+    expect(screen.getByText(/What is ticked here does not test that/)).toBeInTheDocument();
     expect(screen.queryByText(/If it does, say here which way/)).toBeNull();
   });
 
