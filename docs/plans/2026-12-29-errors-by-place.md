@@ -40,7 +40,7 @@ same place, and a worse one with few places.
 
 ## What it does
 
-- **Off unless asked for.** Without it nothing changes, neither a number nor a table. It is a choice of its own: a tick for HC3 that
+- **Off unless asked for.** Without it nothing changes, neither a number nor a table; the advice under a factor that matters more in some places now names this choice. It is a choice of its own: a tick for HC3 that
   stayed in the form, or in a study saved earlier, does not ask for it.
 - **Beside, not in place of.** The table of the model stays as it is. The errors by place stand in two tables of their own
   (`nested_by_place`, `nested_place_tests`). An older version of the app that opens such a result does not know these tables, and still
@@ -65,7 +65,7 @@ same place, and a worse one with few places.
 ## Held against another program
 
 `clubSandwich` 0.5.10 (`coef_test` with `CR2` and `Satterthwaite`, `Wald_test` with `HTZ`) on the same `lme4` model, in the comparison
-of all made-up files (`nesp`), and on the children of Potthoff and Roy (1964) in the tests. It works with whole matrices of each place.
+of the 40 made-up questionnaires (`nesp`), and on the children of Potthoff and Roy (1964) in the tests. It works with whole matrices of each place.
 The app needs only as many directions as there are factors, so 20,000 people in 400 places take a tenth of a second.
 
 ## What it does not do
