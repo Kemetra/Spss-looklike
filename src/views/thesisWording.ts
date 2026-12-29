@@ -205,12 +205,12 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
   for (const fit of fits) {
     const no = withheldFit(fit);
     const { said } = fit;
-    const admits = no && sentences.find((s) => s.under === said.under && saysSo(no.why, s.read));
-    if (admits) {
-      const { text } = at(admits);
+    const admits = no ? sentences.filter((s) => s.under === said.under && saysSo(no.why, s.read)) : [];
+    // Whole and all of them: the words about the fault can stand at the end, and the second sentence can be about another model than the first.
+    if (no) for (const { text } of admits) {
       if (!admitted.some((a) => a.itemId === no.item.id && a.text === text)) admitted.push({ text, itemId: no.item.id, why: no.why });
     }
-    if (!no || admits) {
+    if (!no || admits.length > 0) {
       sound.push(fit);
       continue;
     }

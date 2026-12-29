@@ -162,6 +162,9 @@ describe("a right number that is no evidence", () => {
       expect(saved).toContain("Check that the sentence is about this result");
     }
     expect(read(items, SEM.en).admitted).toEqual([]);
+    // Whole, and each of them.
+    const [long, second] = [`${"The estimation used maximum likelihood with all answers of the people who had agreed to take part, ".repeat(3)}and in the first model a Heywood case appeared.`, "The final model also came to an impossible solution."];
+    expect(read(items, `${SEM.en} ${long} ${second}`).admitted.map((a) => a.text)).toEqual([long, second]);
     expect(read([itemOf("sem", resultOf("sem", "en"))], `${SEM.en} This was a Heywood case.`).admitted).toEqual([]);
   });
   it("marks the place of the same number that is no evidence", () => {
