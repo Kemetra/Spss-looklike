@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
 import { inOnePiece, listInOrder, setText, useLook } from "../look";
-import { Mixed } from "./Mixed";
+import { InOrder, Mixed } from "./Mixed";
 import { TableScroll } from "./TableScroll";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "../views/analysisReport";
@@ -38,7 +38,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
             <div key={title}>
               <h4 className="sheet-meta">{title}</h4>
               {lines.map((p) => (
-                <p key={p}>{setText(listInOrder(p, locale))}</p>
+                <p key={p}><InOrder>{setText(listInOrder(p, locale))}</InOrder></p>
               ))}
             </div>
           ))}

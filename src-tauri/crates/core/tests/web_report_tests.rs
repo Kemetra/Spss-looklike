@@ -395,3 +395,51 @@ fn names_in_the_other_language_stand_in_the_order_in_which_they_are_said() {
     );
     assert!(!shown("ar", name).contains("<bdi>") && !shown("en", name).contains("<bdi>"));
 }
+
+#[test]
+fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
+    for locale in ["en", "ar"] {
+        let name = "العمر [0.066, 0.934]";
+        let html = page(
+            &[doc(serde_json::json!({
+                "locale": locale,
+                "title": name,
+                "heading": {"name": name, "about": ""},
+                "paragraphs": [format!("{name}، 18-25")],
+                "tables": [{"title": name, "headers": ["", name], "rows": [["b", "1"]]}],
+                "blocks": [{"type": "bars", "caption": name, "max": 100.0, "bars": [{"name": name, "value": 50.0, "text": "50%"}]}],
+            }))],
+            "",
+        );
+        let kept =
+            "العمر <span dir=\"ltr\">[0.066, 0.934]</span><span class=\"from-right\"></span>";
+        for (open, close) in [
+            ("<h1>", "</h1>"),
+            ("<h3>", "</h3>"),
+            ("<p class=\"lead\">", "، "),
+            ("<th scope=\"col\" class=\"n\">", "</th>"),
+        ] {
+            let line = format!("{open}{kept}{close}");
+            assert!(
+                body(&html).contains(&line)
+                    || body(&html).contains(
+                        &line
+                            .replace(" class=\"lead\"", "")
+                            .replace(" class=\"n\"", "")
+                    ),
+                "{line}"
+            );
+        }
+        assert!(body(&html).contains("<span dir=\"ltr\">18-25</span>"));
+        // Every "i" beside a bar is drawn as a bar: its name must bring none.
+        let bar = body(&html).split("class=\"bars\"").nth(1).unwrap();
+        // On an Arabic page a name has marks instead, as before.
+        let shown = if locale == "en" { kept } else { "]\u{200e}" };
+        assert!(
+            bar.contains(&format!("{shown}</bdi><span><i style")),
+            "{bar}"
+        );
+        let bars = body(&html).matches("<i ").count();
+        assert_eq!(bars, 1);
+    }
+}

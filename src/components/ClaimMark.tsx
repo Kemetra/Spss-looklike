@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
+import { InOrder } from "./Mixed";
 import type { Claim } from "../views/claim";
 
 const [WIDE, TALL, EDGE] = [260, 22, 8];
@@ -22,7 +23,7 @@ export const ClaimMark: React.FC<{ claim: Claim }> = ({ claim: { value, low, hig
         <line x1={x(none)} x2={x(none)} y1={2} y2={TALL - 2} stroke="var(--text-primary)" strokeWidth={1.5} />
         <circle cx={x(value)} cy={y} r={6} fill={open ? "var(--surface-paper)" : "var(--mark)"} stroke="var(--mark)" strokeWidth={2} />
       </svg>
-      <p>{setText(listInOrder(text, locale))}</p>
+      <p><InOrder>{setText(listInOrder(text, locale))}</InOrder></p>
     </div>
   );
 };

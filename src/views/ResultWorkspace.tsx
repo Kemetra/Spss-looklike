@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { ClaimMark } from "../components/ClaimMark";
 import { LookFrame } from "../components/LookFrame";
-import { Mixed } from "../components/Mixed";
+import { InOrder, Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
@@ -111,7 +111,7 @@ const Cautions: React.FC<{ list: string[]; report: AnalysisReport }> = ({ list, 
       </h3>
       <ul>
         {list.map((c) => (
-          <li key={c}>{setText(listInOrder(c, report.locale))}</li>
+          <li key={c}><InOrder>{setText(listInOrder(c, report.locale))}</InOrder></li>
         ))}
       </ul>
     </aside>
@@ -154,7 +154,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const claim = useMemo(() => (lead ? claimInterval(result, report) : null), [lead, result, report]);
   const dots = useMemo(() => groupDots(result), [result]);
   const rest = lead ? said.slice(1) : said;
-  const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
+  const say = (p: string) => <p key={p}><InOrder>{setText(listInOrder(p, report.locale))}</InOrder></p>;
   // The drawing of the model stands in its own space, with every number that belongs to it.
   const figures = (report.figures ?? []).filter((f) => !(model && isModel(f)));
   const drawn = figures.length > 0;
@@ -304,7 +304,7 @@ const DetailsView: React.FC<{ report: AnalysisReport; parts: Part[]; /** The car
           <section className="details-notes" aria-label={tx("Notes on the method", "ملاحظات على الطريقة")}>
             <h2 className="details-part">{tx("Notes on the method", "ملاحظات على الطريقة")}</h2>
             {[...(report.more?.notes ?? []), ...notesUnder(report)].map((f) => (
-              <p key={f}>{setText(listInOrder(f, report.locale))}</p>
+              <p key={f}><InOrder>{setText(listInOrder(f, report.locale))}</InOrder></p>
             ))}
           </section>
         </LookFrame>
@@ -370,7 +370,7 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
         <HowList report={report} />
         <div className="evidence-notes">
           {notesUnder(report).filter((f) => !cautions.includes(f)).map((f) => (
-            <p key={f}>{setText(listInOrder(f, report.locale))}</p>
+            <p key={f}><InOrder>{setText(listInOrder(f, report.locale))}</InOrder></p>
           ))}
         </div>
       </section>
@@ -448,7 +448,7 @@ export function ResultWorkspace<T extends string>({
     <div className={`rw${fresh ? "" : " da-stale"}`} ref={page}>
       <header className="rw-head">
         <div className="rw-name">
-          <h2 className="an-result-title">{listInOrder(terms(report.heading?.name ?? report.title), locale)}</h2>
+          <h2 className="an-result-title"><InOrder>{listInOrder(terms(report.heading?.name ?? report.title), locale)}</InOrder></h2>
           {about}
         </div>
         <div className="rw-actions">

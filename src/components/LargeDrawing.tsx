@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { Expand, Maximize, Minus, Plus, X } from "lucide-react";
 import { useI18n } from "../i18n";
+import { InOrder } from "./Mixed";
 
 const [LEAST, MOST, STEP] = [0.25, 6, 1.25];
 
@@ -83,7 +84,9 @@ const Stage: React.FC<{ name: string; close: () => void; children: React.ReactNo
       }}
     >
       <header>
-        <h2>{name}</h2>
+        <h2>
+          <InOrder>{name}</InOrder>
+        </h2>
         <div role="group" aria-label={tx("Size of the drawing", "حجم الرسم")}>
           <button type="button" className="fig-tool" onClick={() => zoomTo(zoom / STEP)} aria-label={says.less} title={says.less}>
             <Minus size={17} aria-hidden="true" />

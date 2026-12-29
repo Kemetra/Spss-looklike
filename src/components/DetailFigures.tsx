@@ -1,6 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
-import { withNumbers } from "../i18n/direction";
+import { numbersInPlace, withNumbers } from "../i18n/direction";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart } from "./Chart";
 import { useWidth } from "./drawingRoom";
@@ -128,7 +128,7 @@ const StandingLevels: React.FC<{ figure: Levels }> = ({ figure: { caption, x: ab
             <line x1={area.left} x2={area.right} y1={y(g.value)} y2={y(g.value)} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 4" />
             {beside && (
               <text x={area.right + 6} y={y(g.value) + 4} textAnchor={ar ? "end" : "start"} direction={ar ? "rtl" : "ltr"}>
-                {g.name}
+                {numbersInPlace(g.name)}
               </text>
             )}
           </g>
