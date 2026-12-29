@@ -1,3 +1,4 @@
+import { noAgreementInterval } from "./agreementInterval";
 import { isClear } from "./chosenSettings";
 import { OTHERS } from "./factorWords";
 import { leftOutSamples } from "./lostSamples";
@@ -280,7 +281,8 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
 
   const icc = find("icc");
   if (icc) {
-    const [single, average] = icc.rows.map((_, i) => at(icc, i, "icc") ?? 0);
+    const single = at(icc, 0, "icc") ?? 0;
+    const average = at(icc, 1, "icc");
     const alike = at(icc, 2, "icc") ?? 0;
     say(
       `How far do the raters give the same mark? For one rater alone, the intraclass correlation is ${num("icc", single)} (${support(icc, 0, "icc")}).`,
@@ -294,12 +296,18 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
         `حسب تصنيف شائع (كو ولي) يعتمد على فترة الثقة وليس على الرقم وحده، هذا ${from === to ? from[1] : `من ${from[1]} إلى ${to[1]}`}.`,
       );
     }
-    say(
+    if (average !== null) say(
       `For the average of the ${team.length} raters, it is ${num("icc", average)}${range(icc, 1, "icc") ? ` (95% interval ${range(icc, 1, "icc")})` : ""}. This number fits a study that uses that average, and the first one fits a study that uses the mark of one rater.`,
       `ولمتوسط المحكمين (عددهم ${team.length}) هو ${num("icc", average)}${range(icc, 1, "icc") ? ` (فترة الثقة 95% ${range(icc, 1, "icc")})` : ""}. هذا الرقم يناسب دراسة تستخدم المتوسط، والأول يناسب دراسة تستخدم درجة محكم واحد.`,
     );
     const again = range(icc, 0, "icc", "boot_low", "boot_high");
-    if (again) {
+    if (again && low === null && noAgreementInterval(icc, false)) {
+      say(
+        `Drawing the rows again at random (bootstrap) gives a 95% interval of ${again} for one rater. It is about these raters only, and not about others like them.`,
+        `إعادة المعاينة من الصفوف (Bootstrap) تعطي فترة ثقة 95%: ${again} لمحكم واحد. وهي تخص هؤلاء المحكمين فقط، وليس محكمين آخرين مثلهم.`,
+      );
+      if (total < FEW_FOR_AGAIN) warn(`With fewer than ${FEW_FOR_AGAIN} rows, the bootstrap interval is often too narrow.`, `عندما يقل عدد الصفوف عن ${FEW_FOR_AGAIN}، تكون فترة إعادة المعاينة في الغالب أضيق من اللازم.`);
+    } else if (again) {
       const both = range(icc, 1, "icc", "boot_low", "boot_high");
       say(
         `Drawing the rows again at random (bootstrap) gives a second 95% interval: ${again} for one rater${both ? `, and ${both} for the average` : ""}. It is about these raters only, while the first interval also allows for other raters like them. Report one of the two intervals and name its method.`,
@@ -364,13 +372,8 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
   }
   if (fleiss) foot("The interval of Fleiss' kappa uses the spread between the rows (Gwet, 2008), so it differs from SPSS's.", "فترة الثقة لكابا فليس محسوبة من التباين بين الصفوف (Gwet, 2008)، لذلك تختلف عن فترة SPSS.");
   if (icc) {
-    // Where every mark is the same there is no interval either, and the value of 1 says it all.
-    if (at(icc, 0, "ci_low") === null && (at(icc, 0, "icc") ?? 1) < 0.999) {
-      foot(
-        "No interval for “the same mark”: with so few rows, the rule for it ends outside of everything that an agreement can be. So this file says very little about how far the raters give the same mark. More rows are needed.",
-        "لا توجد فترة ثقة لـ«نفس الدرجة»: مع هذا العدد القليل من الصفوف تنتهي قاعدة حسابها خارج كل قيمة ممكنة للاتفاق. لذلك لا يقول هذا الملف الكثير عن مدى إعطاء المحكمين نفس الدرجة، ويلزم عدد أكبر من الصفوف.",
-      );
-    }
+    const none = noAgreementInterval(icc, false);
+    if (none) foot(...none);
     foot(
       `Two-way model with the same team for every row. “The same mark” is absolute agreement, ${ltr("ICC(A,1)")} and ${ltr("ICC(A,k)")}; “the same order” is consistency, ${ltr("ICC(C,1)")} and ${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
       `نموذج ثنائي الاتجاه، ونفس المحكمين لكل الصفوف. «نفس الدرجة» هو الاتفاق المطلق ${ltr("ICC(A,1)")} و${ltr("ICC(A,k)")}، و«نفس الترتيب» هو الاتساق ${ltr("ICC(C,1)")} و${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,

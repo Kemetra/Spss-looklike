@@ -1,3 +1,4 @@
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { sayLevelIn } from "./chosenSettings";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
@@ -64,7 +65,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "kappa", value: "kappa", interval: ["ci_low", "ci_high"] },
   { table: "fleiss", value: "kappa", interval: ["ci_low", "ci_high"] },
   { table: "kappa_pairs", value: "kappa_linear", only: ["average_pair"] },
-  { table: "icc", value: "icc", interval: ["ci_low", "ci_high"] },
+  { table: "icc", value: "icc", interval: ["ci_low", "ci_high"], p: ["p"] },
   { table: "content_items", value: "accepted_percent" },
   { table: "coefficients", value: "b", p: ["p"], not: ["constant"] },
   { table: "reliability", value: "alpha" },
@@ -121,7 +122,8 @@ function rowsOf(result: DataAnalysisResult, main: (typeof MAIN)[number], locale:
 }
 
 /** One analysis with everyone and without some people, side by side. */
-export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult, locale: "ar" | "en"): AnalysisReport {
+export function withoutReport(everyone: DataAnalysisResult, others: DataAnalysisResult, locale: "ar" | "en"): AnalysisReport {
+  const [all, rest] = [everyone, others].map(withoutEmptyIntervals);
   const t = sixQuestionsText[locale].without;
   const after = new Map(mainRows(rest, locale).map((r) => [r.id, r]));
   const rows = mainRows(all, locale).map((before) => ({ before, after: after.get(before.id) }));
@@ -134,11 +136,13 @@ export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult,
   );
   const tested = rows.some((r) => r.before.clear !== null);
   const verdict = (r?: Row) => (!r || r.clear === null ? "" : r.clear ? t.yes : t.no);
+  // An interval that is not shown leaves the p of its row to stand in its place.
+  const ranges = rows.some((r) => r.before.interval || r.after?.interval);
   const evidence = (r?: Row) =>
-    !r ? "" : r.interval ? `[${r.interval.map((v) => formatNumber(r.format, v)).join(", ")}]` : r.p === null ? "" : formatP(r.p);
+    !r ? "" : r.interval ? `[${r.interval.map((v) => formatNumber(r.format, v)).join(", ")}]` : r.p === null ? "" : ranges && !/^[<>]/.test(formatP(r.p)) ? `p = ${formatP(r.p)}` : ranges ? `p ${formatP(r.p)}` : formatP(r.p);
   const cells = (r?: Row) => [r ? formatNumber(r.format, r.value) : "", ...(tested ? [evidence(r), verdict(r)] : [])];
-  const numbers = (r?: Row) => [r?.value ?? null, ...(tested ? [r?.interval ? null : (r?.p ?? null), null] : [])];
-  const chance = rows[0].before.interval ? t.interval : locale === "ar" ? "القيمة الاحتمالية" : "p";
+  const numbers = (r?: Row) => [r?.value ?? null, ...(tested ? [ranges ? null : (r?.p ?? null), null] : [])];
+  const chance = ranges ? t.interval : locale === "ar" ? "القيمة الاحتمالية" : "p";
   const heads = (who: string) => [who, ...(tested ? [chance, t.verdict] : [])];
   const compared: AnalysisReport = {
     ...report,
