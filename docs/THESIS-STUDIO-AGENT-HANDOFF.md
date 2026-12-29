@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-29, 19:00 UTC, `main` with #229 to #233, together with the last rows of the ledger for R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-29, 19:10 UTC, `main` at `9f1a34ce` (#233), together with the last rows of the ledger for R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -17,7 +17,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 446acd37..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline 9f1a34ce..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `446acd37` (#229), then #233 and this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `9f1a34ce` (#233), then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 14; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -218,4 +218,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 10:36 | R4.0 and R4.1 have begun, in three lanes; their table is [in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above). Merged so far: #210, #212 and #213. The rehearsal of a whole chapter works for made-up studies; the real chapter is BLOCKED OWNER / NOT RUN |
 | 2026-12-29 14:20 | Merged since: #211, #214 to #220. An independent critique of main found six gaps: numbers of an impossible solution taken as sound, titles that said too much, and a limit such as `p < .05` held against the rounded number. They are closed. `ENGINE` 14 |
 | 2026-12-29 16:35 | Merged since: #221, #222, #225 and #226. A second audit of the researcher's way found seven things; the file that is gone is repaired with this change, the others follow |
-| 2026-12-29 19:00 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
+| 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
