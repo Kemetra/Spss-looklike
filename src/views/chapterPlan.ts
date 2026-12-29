@@ -9,10 +9,15 @@ import type { PlansNow } from "./plansNow";
 type Locale = "ar" | "en";
 type StandingOf = PlansNow["standing"];
 
+/** The numbers stay by the rules of today, and only the check of the model or the rule for a decision is newer. */
+export type OldOnly = "check" | "rule";
+
 /** What the thesis knows of a result beside its numbers: its place in the locked plans, whether the numbers are from before a change, and what a name in the file is called in the language of the text. */
 export interface Beside {
   standing: StandingOf;
   stale: ReadonlySet<string>;
+  /** Those of `stale` whose numbers stay: what a new calculation says better, or null where the numbers can be others. */
+  oldOnly?: (item: AnalysisItem) => OldOnly | null;
   called: (name: string) => string;
 }
 export const NOT_BESIDE: Beside = { standing: () => null, stale: new Set(), called: (name) => name };

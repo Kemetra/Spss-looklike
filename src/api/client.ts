@@ -182,18 +182,26 @@ export async function pickSaveFileDialog(title: string, defaultPath: string, ext
   return null;
 }
 
+/** Whether the backend can read the order of the answers. In a project file that somebody edited, or that was damaged, anything can stand there. */
+const isSound = ({ reading }: { reading?: Reading | null }) => reading?.answerOrder == null || (Number.isInteger(reading.answerOrder) && reading.answerOrder >= 0 && reading.answerOrder <= 255);
+const whenSound = <T>(files: { reading?: Reading | null }[], ask: () => Promise<T>): Promise<T> => (files.every(isSound) ? ask() : Promise.reject("data_error|answer_order_damaged|"));
 const readAs = ({ sheet, encoding, reading }: ReadAs) => ({ sheet: sheet ?? null, encoding: encoding ?? null, reading: reading ?? null });
 
 export const api = {
   isTauri: isTauriRuntime,
-  openDataset: (path: string, as: ReadAs = {}) => callBackend<DatasetSummary>("open_dataset", { path, ...readAs(as) }),
-  previewDataset: (path: string, as: ReadAs = {}) => callBackend<DatasetLook>("preview_dataset", { path, ...readAs(as) }),
+  openDataset: (path: string, as: ReadAs = {}) => whenSound([as], () => callBackend<DatasetSummary>("open_dataset", { path, ...readAs(as) })),
+  previewDataset: (path: string, as: ReadAs = {}) => whenSound([as], () => callBackend<DatasetLook>("preview_dataset", { path, ...readAs(as) })),
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
   /** Reads a file to repeat earlier analyses on; the open file stays open. */
-  openRepeatDataset: (path: string | null, as: ReadAs, locale: "ar" | "en") => callBackend<DatasetSummary>("open_repeat_dataset", { path, ...readAs(as), locale }),
+  openRepeatDataset: (path: string | null, as: ReadAs, locale: "ar" | "en") => whenSound([as], () => callBackend<DatasetSummary>("open_repeat_dataset", { path, ...readAs(as), locale })),
   /** How files stand on the disk now; null for one that cannot be read. `known`: contents that need no reading. */
-  filesNow: (files: (ReadAs & { path: string; known: string[] })[]) => callBackend<(FileOnDisk | null)[]>("files_now", { files: files.map(({ path, known, ...as }) => ({ path, known, ...readAs(as) })) }),
-  openSampleDataset: (locale: "ar" | "en", reading: Reading | null) => callBackend<DatasetSummary>("open_sample_dataset", { reading, locale }),
+  filesNow: (files: (ReadAs & { path: string; known: string[] })[]) => {
+    // One file whose reading is damaged says nothing about the others.
+    const sound = files.filter(isSound);
+    const found = callBackend<(FileOnDisk | null)[]>("files_now", { files: sound.map(({ path, known, ...as }) => ({ path, known, ...readAs(as) })) });
+    return sound.length === files.length ? found : found.then((now) => files.map((f) => (isSound(f) ? (now[sound.indexOf(f)] ?? null) : null)));
+  },
+  openSampleDataset: (locale: "ar" | "en", reading: Reading | null) => whenSound([{ reading }], () => callBackend<DatasetSummary>("open_sample_dataset", { reading, locale })),
   /** What the data would look like. The open data stay as they are. */
   tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),
   /** By the key of an axis: its items that seem to run against the others. */
@@ -278,7 +286,7 @@ export const api = {
   combineMeasurements: (how: Combining, dest: string, seen: string[]) => callBackend<{ sha256: string; combined: Combined }>("combine_measurements", { how, dest, seen }),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   compareVersions: (old: FileVersion, newer: FileVersion, by: string | null, locale: "ar" | "en") =>
-    callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale }),
+    whenSound([old, newer], () => callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale })),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

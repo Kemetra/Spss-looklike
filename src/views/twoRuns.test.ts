@@ -173,6 +173,18 @@ describe("the data file", () => {
   });
 });
 
+describe("the order of answers in words", () => {
+  const read = (answerOrder?: number, sha256 = work().sha256) => ({ sha256, reading: { header: null, decimalComma: false, ...(answerOrder !== undefined && { answerOrder }) } });
+  it("is named where it can have moved the numbers, and is only form where it did not", () => {
+    for (const [a, b] of [[undefined, 2], [2, 0], [1, 2]]) expect(said(run(GROUPS, {}, {}, read(a)), run(GROUPS, {}, other, read(b)))).toEqual(["the order of the answers in words, by which the app gives each answer its number"]);
+    expect(compare([run(GROUPS, {}, {}, read())], [run(GROUPS, {}, {}, read(2))])).toMatchObject({ pairs: [{ causes: [] }], form: ["wordOrder"] });
+    // Without it is the alphabet, as every earlier version read them.
+    const same = compare([run(GROUPS, {}, {}, read())], [run(GROUPS, {}, other, read(0))]);
+    expect([same.pairs[0].isUnexplained, same.form]).toEqual([true, []]);
+    expect(sayCause({ what: "wordOrder" }, "ar")).toContain("ترتيب الإجابات المكتوبة بالكلمات");
+  });
+});
+
 describe("what only looks different is no difference", () => {
   const quiet = (before: AnalysisItem[], after: AnalysisItem[]) => {
     const { pairs, gone, added, form } = compare(before, after);
@@ -523,5 +535,25 @@ describe("the hypotheses", () => {
     // Another direction was chosen beside the result as well, and a second result decides: the check alone is not why.
     const both = said([model(13), model(14, [], sem.tables, "n")], [model(14, BAD), model(14, [], sem.tables, "n")], -1);
     expect(both.found.map((h) => h.byCheck)).toEqual([undefined]);
+  });
+
+  it("names a part of a model that only the newer rules found impossible, and blames no decision on it", () => {
+    const [sem, fair] = [sample.sem, sample.unfair] as unknown as DataAnalysisResult[];
+    const model = (from: DataAnalysisResult, engine: number, notes: [string, string][] = []) => {
+      const structure = { ...from.structure!, constructs: [...from.structure!.constructs, ...from.structure!.constructs].slice(0, 3) };
+      const item = run(request(from.analysis, { structure: from.structure as never }), {}, {}, {}, { id: "m" });
+      return { ...item, result: { ...from, structure, engine, notes: [...from.notes, ...notes.map(([code, key]) => ({ code, detail: { key, names: [] } }))] } } as AnalysisItem;
+    };
+    const cases = [["measures", sem, ["measures_impossible", ""]], ["errors", fair, ["impossible_step", "strict"]]] as [string, DataAnalysisResult, [string, string]][];
+    for (const [part, from, bad] of cases) {
+      for (const [b, a] of [[model(from, 13), model(from, 14, [bad])], [model(from, 14, [bad]), model(from, 13)]]) {
+        const { pairs, form } = compare([b], [a]);
+        expect([pairs[0].causes, pairs[0].numbers, form], part).toEqual([[{ what: "check", part }], "same", []]);
+        expect(sayCause(pairs[0].causes[0], "en")).toContain("The other numbers do not come from it");
+        expect(sayCause(pairs[0].causes[0], "ar")).toContain(part === "measures" ? "نموذج القياس وحده" : "تساوي أخطاء الفقرات");
+      }
+      expect(compare([model(from, 13, [bad])], [model(from, 14, [bad])]).pairs[0].causes, part).toEqual([]);
+      expect(compare([model(from, 13)], [model(from, 14)]).pairs[0].causes, part).toEqual([]);
+    }
   });
 });

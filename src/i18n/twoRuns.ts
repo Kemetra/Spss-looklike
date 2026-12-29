@@ -55,6 +55,7 @@ const en = {
     rules: "The app has newer rules for calculating, which moved no number here.",
     r: "R had another version, which moved no number here.",
     drafts: "The reasons or the drafts written beside the results are not the same.",
+    wordOrder: "Answers in words were put in another order, which moved no number here.",
   } satisfies Record<Form, string>,
 };
 
@@ -107,6 +108,7 @@ const ar: typeof en = {
     rules: "في البرنامج قواعد حساب أحدث، ولم تغيّر أي رقم هنا.",
     r: "نسخة R مختلفة، ولم تغيّر أي رقم هنا.",
     drafts: "الأسباب أو المسودات المكتوبة بجانب النتائج مختلفة.",
+    wordOrder: "رُتبت الإجابات المكتوبة بالكلمات بترتيب آخر، ولم يغيّر ذلك أي رقم هنا.",
   },
 };
 export const twoRunsText = { en, ar };
@@ -147,6 +149,7 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
         c.isOrder && L("the rows of the data file stand in another order, and this result goes by it", "ترتيب الصفوف في ملف البيانات مختلف، وهذه النتيجة تعتمد عليه"),
       ].filter(Boolean).join(semi);
     case "order": return L("the order of the rows in the data file, which decides whom random samples take, and who is listed among equals", "ترتيب الصفوف في ملف البيانات، وهو يحدد من يدخل العينات العشوائية ومن يُذكر بين المتساوين");
+    case "wordOrder": return L("the order of the answers in words, by which the app gives each answer its number", "ترتيب الإجابات المكتوبة بالكلمات، والبرنامج يعطي كل إجابة رقمها حسب هذا الترتيب");
     case "places": return L("the order of the columns in the question, and some numbers of this analysis go by it", "ترتيب الأعمدة في السؤال، وبعض أرقام هذا التحليل تعتمد عليه");
     case "files": return L(`the data files are not the same, and the app could not open both to see what differs (rows before: ${c.was}, now: ${c.is})`, `ملفا البيانات ليسا واحدًا، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف (عدد الصفوف من قبل: ${c.was}، والآن: ${c.is})`);
     case "rules": return L("the app's own rules for this analysis, which a newer version changed", "قواعد البرنامج نفسه في هذا التحليل، وقد غيّرتها نسخة أحدث");
@@ -155,7 +158,10 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
     case "inside": return L("this table holds other results", "هذا الجدول يضم نتائج أخرى");
     case "read": return L("the data file that the script read", "ملف البيانات الذي قرأه السكربت");
     case "typed": return L("the numbers that were typed from the studies", "الأرقام المكتوبة من الدراسات");
-    case "check": return L("the check of the model: only the newer version of the app noticed that these numbers cannot be right together, so they are no evidence", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن هذه الأرقام لا يمكن أن تكون صحيحة معًا، لذلك فهي ليست دليلًا");
+    case "check":
+      if (c.part === "measures") return L("the check of the model: only the newer version of the app noticed that the measurement model alone, the same axes without the arrows, came to an impossible solution, so its own numbers are no evidence. The other numbers do not come from it", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن نموذج القياس وحده، أي نفس المحاور بدون الأسهم، انتهى إلى حل مستحيل، لذلك أرقامه هو ليست دليلًا. باقي الأرقام لا تأتي منه");
+      if (c.part === "errors") return L("the check of the model: only the newer version of the app noticed that the step that also holds the errors of the items equal came to an impossible solution, so its own numbers are no evidence. The other numbers do not come from it", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن خطوة تثبيت تساوي أخطاء الفقرات انتهت إلى حل مستحيل، لذلك أرقامها هي ليست دليلًا. باقي الأرقام لا تأتي منها");
+      return L("the check of the model: only the newer version of the app noticed that these numbers cannot be right together, so they are no evidence", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن هذه الأرقام لا يمكن أن تكون صحيحة معًا، لذلك فهي ليست دليلًا");
     case "open": return L("the rule for a decision: the newer version of the app calls a relationship not settled where the result itself says that its number is no evidence for it", "قاعدة القرار: النسخة الأحدث من البرنامج تقول عن علاقة إنها لم تُحسم إذا ذكرت النتيجة نفسها أن رقمها لا يصلح دليلًا عليها");
     case "code": return L("the code of the script", "كود السكربت");
     case "names": return L(`another name for the same numbers: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} is ${quoted(called(b), locale)} now`), locale)}`, `اسم آخر للأرقام نفسها: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} صار ${quoted(called(b), locale)}`), locale)}`);
