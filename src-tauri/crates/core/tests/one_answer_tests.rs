@@ -365,7 +365,7 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
 fn a_person_is_looked_for_among_the_people_of_each_relationship() {
     let Some(rscript) = rscript() else { return };
     // Two columns of no and yes, a score and another number. `s` and `n` stand for any score and number.
-    let found = |cells: &[(&str, usize)], variables: &[&str], complete: bool| -> Vec<String> {
+    let ask = |cells: &[(&str, usize)], mut request: Value| -> Vec<String> {
         let mut text = "A,B,Score,Other\n".to_string();
         for (answers, people) in cells {
             for i in 0..*people {
@@ -375,13 +375,19 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
             }
         }
         let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
-        let request = json!({"token": data.summary.token, "analysis": "correlation", "variables": variables, "completeRows": complete});
+        request["token"] = data.summary.token.clone().into();
         let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
         let result = result.unwrap_or_else(|e| panic!("{e}"));
         (result.said_by_one.iter())
             .filter(|l| l.key.contains('|'))
             .map(|l| l.key.clone())
             .collect()
+    };
+    let found = |cells: &[(&str, usize)], variables: &[&str], complete: bool| {
+        ask(
+            cells,
+            json!({"analysis": "correlation", "variables": variables, "completeRows": complete}),
+        )
     };
     let all = ["V1", "V2", "V3", "V4"];
     // Two people tie the columns together. One has no score, and the other has no other number.
@@ -419,6 +425,42 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
         ("0,1,s,n", 20),
     ];
     assert_eq!(found(&pair, &all, false), ["|", "V1|"]);
+    // A column and its copy, where one person has a gap.
+    let copy = [("0,0,s,n", 20), ("1,1,s,n", 9), ("1,,s,n", 1)];
+    assert_eq!(found(&copy, &all, false), ["|", "V1|V2"]);
+    assert_eq!(found(&copy, &all, true), ["|"]);
+    // Two amounts that differ for one person only. The ranks of both differ for this person too.
+    let amounts = [
+        ("1,1,s,n", 20),
+        ("2,2,s,n", 20),
+        ("3.5,3.5,s,n", 9),
+        ("3.5,10,s,n", 1),
+        ("12,12,s,n", 9),
+    ];
+    assert_eq!(found(&amounts, &all, false), ["|", "V1|V2"]);
+    for method in ["spearman", "kendall"] {
+        let ranks =
+            json!({"analysis": "correlation", "variables": ["V1", "V2", "V3"], "method": method});
+        assert_eq!(ask(&one, ranks), ["|", "V1|V2"], "{method}");
+    }
+    // An answer that means none is a gap.
+    let mut coded = json!({"analysis": "correlation", "variables": ["V1", "V3"]});
+    let codes = [("0,0,s,n", 20), ("1,0,s,n", 1), ("9,0,s,n", 20)];
+    assert_eq!(ask(&codes, coded.clone()), ["|"]);
+    coded["missingCodes"] = json!([{"column": "V1", "value": 9}]);
+    assert_eq!(ask(&codes, coded), ["|", "V1|"]);
+    // What is held constant, also as groups, and among the people without a gap.
+    let held = |categories: &[&str]| json!({"analysis": "partial", "variables": ["V3", "V4"], "further": {"others": ["V1", "V2"]}, "categories": categories});
+    let groups = [
+        ("1,0,s,n", 20),
+        ("1,1,s,n", 9),
+        ("2,1,s,n", 20),
+        ("3,1,s,n", 1),
+        ("3,0,s,", 5),
+    ];
+    assert_eq!(ask(&groups, held(&["V1"])), ["|", "V1|"]);
+    assert_eq!(ask(&one, held(&[])), ["|", "V1|V2"]);
+    assert_eq!(ask(&two, held(&[])), ["|"]);
 }
 
 /// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
