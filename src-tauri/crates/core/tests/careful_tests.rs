@@ -331,6 +331,38 @@ fn two_axes_of_a_model_that_hold_the_same_answers_are_named() {
 }
 
 #[test]
+fn a_covariance_model_and_an_axis_of_axes_name_what_they_share_too() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "mean of c and d"];
+    let data = csv(
+        &names,
+        (0..200).map(|_| {
+            let moods = [chance(), chance()];
+            let answer = |i: usize| (1.0 + 2.6 * moods[i / 4] + 1.4 * chance()).round();
+            let mut row: Vec<f64> = (0..8).map(answer).collect();
+            row.push((row[2] + row[3]) / 2.0);
+            row
+        }),
+    );
+    let axis = |name: &str, items: &[&str]| json!({ "name": name, "items": items });
+    let model = |analysis: &str, constructs: Value, paths: Value| json!({ "analysis": analysis, "variables": [], "structure": { "constructs": constructs, "paths": paths } });
+    let said = [vec![], vec!["L1|L2".to_string()]];
+    let two = json!([axis("First", &["V1", "V2", "V3"]), axis("Second", &["V9"])]);
+    assert_eq!(shared(&data, model("sem", two, json!([[0, 1]]))), said);
+    // The first is made of the third and the fourth, and only they have items.
+    let whole = json!([
+        { "name": "Whole", "items": [], "parts": [2, 3] },
+        axis("Second", &["V9"]),
+        axis("One", &["V1", "V2", "V3"]),
+        axis("Two", &["V5", "V6", "V7"]),
+    ]);
+    assert_eq!(shared(&data, model("pls", whole, json!([[0, 1]]))), said);
+}
+
+#[test]
 fn axes_that_are_related_are_not_lost_in_silence() {
     if !has_r() {
         return;
