@@ -452,7 +452,10 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
                 .map(|i| {
                     let mut own: Vec<Option<f64>> = (0..items)
                         .map(|k| {
-                            Some(f64::from(1 + (i * i * (k + 3) + i * 7 + k * 5) % 11 % 5) * unit)
+                            Some(
+                                f64::from(1 + (i * i * (k + 3) + i * k * k + k * 5) % 101 % 5)
+                                    * unit,
+                            )
                         })
                         .collect();
                     if gap && i == 8 {
