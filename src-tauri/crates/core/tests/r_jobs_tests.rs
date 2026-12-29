@@ -391,6 +391,35 @@ fn a_copy_of_cran_gives_what_the_first_site_refuses() {
     }
 }
 
+/// The list of CRAN names libraries that only building one takes. The Windows installer brings none of those.
+#[test]
+fn a_library_that_works_is_not_called_failed_for_what_only_building_takes() {
+    let Some(mut app) = app() else { return };
+    let source = tempdir().unwrap();
+    app.service
+        .set_library_sources(vec![write_source(source.path(), "1.0")]);
+    app.libraries(LibraryAction::Install, &["tsbase"]);
+    for file in files_below(&source.path().join("cran")) {
+        match file.file_name().unwrap().to_str().unwrap() {
+            "PACKAGES" => {
+                let list = fs::read_to_string(&file).unwrap();
+                let list =
+                    list.replace("Package: tsbase\n", "Package: tsbase\nLinkingTo: tsbuild\n");
+                assert!(list.contains("LinkingTo"));
+                let list = format!("{}\n\nPackage: tsbuild\nVersion: 1.0\n", list.trim_end());
+                fs::write(&file, list).unwrap();
+            }
+            name if name.starts_with("PACKAGES") => fs::remove_file(&file).unwrap(),
+            _ => {}
+        }
+    }
+    let Outcome::Libraries(result) = app.libraries(LibraryAction::Install, &["tsdemo"]) else {
+        panic!("no answer");
+    };
+    assert_eq!(result.failed, [""; 0], "{}", result.log);
+    assert_eq!(result.installed[0].name, "tsdemo");
+}
+
 /// A copy can be behind the first site.
 #[test]
 fn an_older_copy_of_cran_never_replaces_a_newer_library() {

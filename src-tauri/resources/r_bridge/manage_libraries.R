@@ -66,16 +66,19 @@ if (mode == "update") {
 if (length(todo) > 0L) {
   # Asking again for a library that is already the newest is not a failure.
   is_current <- function(name) name %in% names(after) && utils::compareVersion(after[[name]], available[name, "Version"]) >= 0
-  # A ready-made library is unpacked also when one that it needs did not come.
-  needs <- tools::package_dependencies(todo, available, recursive = TRUE)
-  here <- installed(c(library_dir, own_r))
-  is_whole <- function(name) all(intersect(needs[[name]], rownames(available)) %in% names(here))
+  # A ready-made library is unpacked also when one that it needs did not come. What is needed to run is asked of the
+  # libraries that are here: the list of CRAN is about its newest versions, and names what only building one takes.
+  is_whole <- function(name) {
+    here <- utils::installed.packages(c(library_dir, own_r), noCache = TRUE)
+    here <- here[!duplicated(here[, "Package"]), , drop = FALSE]
+    all(tools::package_dependencies(name, here, c("Depends", "Imports"), recursive = TRUE)[[1L]] %in% rownames(here))
+  }
   left <- todo
   for (source in sources) {
     options(repos = c(CRAN = source), timeout = 60)
     offered <- tryCatch(utils::available.packages(), error = function(e) available[0L, , drop = FALSE])
     # A copy can be behind. It never puts an older version in the place of a newer one.
-    have <- if (mode == "update") here else installed(library_dir)
+    have <- installed(if (mode == "update") c(library_dir, own_r) else library_dir)
     good <- function(name) {
       if (!(name %in% rownames(offered))) return(FALSE)
       if (!(name %in% names(have))) return(TRUE)
@@ -86,7 +89,6 @@ if (length(todo) > 0L) {
     options(timeout = 600)
     if (length(now) > 0L) utils::install.packages(now, lib = library_dir)
     after <- installed(library_dir)
-    here <- installed(c(library_dir, own_r))
     left <- left[!vapply(left, function(name) is_current(name) && is_whole(name), NA)]
     if (length(left) == 0L) break
   }
