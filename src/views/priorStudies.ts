@@ -113,7 +113,7 @@ export const newQuestion = (item: AnalysisItem, f: Finding, id: string = crypto.
 export function fromChapter(chapter: Chapter | null, items: OutputItem[], board: PriorBoard): { item: AnalysisItem; finding: Finding }[] {
   const seen = new Set(board.questions.map((q) => `${q.itemId}|${q.finding}`));
   return (chapter?.hypotheses ?? []).flatMap((h) =>
-    resolve(h.results, items, h.text, "en").flatMap(({ item, chosen }) =>
+    resolve(h.results, items, h.text, "en", h.kind).flatMap(({ item, chosen }) =>
       chosen.flatMap((finding) => {
         const key = `${item.id}|${finding.key}`;
         if (seen.has(key)) return [];

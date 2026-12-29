@@ -101,7 +101,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
 
   const d = documentText(locale, tested?.chapter.feminine ?? false);
   const names = partNames(tested?.chapter.hypotheses ?? [], d);
-  const parts = (tested?.chapter.hypotheses ?? []).map((h, i) => ({ h, name: names[i], linked: resolve(h.results, tested!.items, h.text, locale) }));
+  const parts = (tested?.chapter.hypotheses ?? []).map((h, i) => ({ h, name: names[i], linked: resolve(h.results, tested!.items, h.text, locale, h.kind) }));
   /** What rests on a result, and the findings that count there. */
   const restsOn = (item: AnalysisItem) => parts.flatMap(({ name, linked }) => linked.filter((l) => l.item.id === item.id).map((l) => ({ name, keys: l.chosen.map((f) => f.key) })));
   const numbered = (title: string, i: number, all: number) => (all > 1 ? `${title} ${L(`(${i + 1} of ${all})`, `(${i + 1} من ${all})`)}` : title);

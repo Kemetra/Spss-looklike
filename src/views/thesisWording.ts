@@ -74,7 +74,7 @@ function decisionsBefore(entry: ChapterEntry, items: OutputItem[], locale: "ar" 
       const kept = isAnalysis(i) ? i.earlier : undefined;
       return isAnalysis(i) && kept?.length ? { ...i, result: kept[Math.max(0, kept.length - 1 - back)].result } : i;
     });
-    return decide(entry.h.kind, resolve(entry.h.results, then, entry.h.text, locale), entry.h.text);
+    return decide(entry.h.kind, resolve(entry.h.results, then, entry.h.text, locale, entry.h.kind), entry.h.text);
   });
 }
 

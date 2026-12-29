@@ -71,6 +71,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
 
   correlation: { group: "relations", name: ["How columns relate", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman ارتباط سبيرمان" },
   association: { group: "relations", name: ["How two categories relate", "العلاقة بين تصنيفين"], term: ["chi-square", "كاي تربيع"], also: "chi square mcnemar fisher crosstab كا2 مربع كاي ماكنمار فيشر جدول تقاطعي" },
+  pair_links: { group: "relations", name: ["Stronger for one of two people?", "أقوى عند أحد الطرفين؟"], term: ["actor-partner", "الفاعل والشريك"], also: "apim actor partner interdependence dyadic dyads couples actor effect partner effect أزواج ثنائي الطرفان مدير ونائبه نموذج الفاعل والشريك" },
   partial: { group: "relations", name: ["Relation with one thing constant", "علاقة مع تثبيت شيء"], term: ["partial r", "ارتباط جزئي"], also: "partial correlation ارتباط جزئي" },
 
   regression: { group: "factors", name: ["Factors and one result", "عدة عوامل ونتيجة"], term: ["regression", "الانحدار"], also: "linear regression ols hc3 انحدار خطي متعدد" },

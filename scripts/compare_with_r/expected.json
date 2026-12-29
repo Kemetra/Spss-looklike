@@ -891,6 +891,21 @@
     "numbers": {"count": 2, "number": 28, "interval": 18, "p": 4}
    }
   ],
+  "clinks": [
+   {
+    "files": ["couple1", "couple3"],
+    "numbers": {"number": 33, "error": 6, "p": 10, "interval": 12}
+   },
+   {
+    "files": ["couple2"],
+    "failed": "computed \"gls\" fit is singular, rank 6",
+    "refused": "data_error|too_few_rows|"
+   },
+   {
+    "files": ["couple4", "couple5", "couple6", "couple7", "couple8"],
+    "numbers": {"number": 55, "error": 12, "p": 18, "interval": 24}
+   }
+  ],
   "clu": [
    {
     "files": ["0", "2", "3", "7", "13", "15", "18", "20", "26", "29", "32", "33", "39"],

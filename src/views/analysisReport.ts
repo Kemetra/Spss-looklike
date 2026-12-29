@@ -16,6 +16,7 @@ import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSi
 import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, raterWords } from "./ratersReport";
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
 import { manovaGroups } from "./manovaReport";
+import { resultOfPair } from "./pairLinksReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { WHO_MISSING_ONE_DECIMAL } from "./whoMissingReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
@@ -1927,7 +1928,9 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       ? scale.name
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
-      : [result.outcome, result.analysis === "manova" ? manovaGroups(result).join(" × ") : question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
+      : result.analysis === "pair_links"
+        ? resultOfPair(result, locale)
+        : [result.outcome, result.analysis === "manova" ? manovaGroups(result).join(" × ") : question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : (!typed && pairedTitle(result)) || TITLES[typed ? "published" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : apartName(result);
   const facts: [string, string][] = [

@@ -52,6 +52,8 @@ const en = {
   noFinding: "This result has no test, so it stands in the chapter without a decision.",
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
+  chooseTest: "This result has tests for each person of the pair and for the difference between the two. Tick above the one that this hypothesis is about. That a relationship is clear for one person is no proof that it is stronger there: only the difference tests that.",
+  chooseStronger: "Say here for whom the hypothesis expects the stronger relationship, or that it does not say. Where the difference is clear, there is no decision without it.",
   chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
   pickDirection: "Choose…",
   sameWay: "The numbers go the way the hypothesis says",
@@ -136,6 +138,8 @@ const ar: typeof en = {
   noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
+  chooseTest: "في هذه النتيجة اختبارات لكل طرف من طرفي الزوج، واختبار للفرق بينهما. حدد أعلاه الاختبار الذي يخص هذا الفرض. ووضوح العلاقة عند أحد الطرفين لا يثبت أنها أقوى عنده، فالفرق وحده يختبر ذلك.",
+  chooseStronger: "حدد هنا عند من يتوقع الفرض أن تكون العلاقة أقوى، أو أنه لا يذكر ذلك. وإذا كان الفرق واضحًا، فلا قرار بدون هذا التحديد.",
   chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
   pickDirection: "اختر…",
   sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
@@ -273,6 +277,9 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** `more`: how many further ones are not named. */
     leftOut: (tests: string, more: number) =>
       L(`The decision below does not count every test that the hypothesis names. These were left out of it: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي لا يشمل كل الاختبارات التي ${f ? "تذكرها الفرضية" : "يذكرها الفرض"}. والمستبعد منه: ${tests}${more > 0 ? `؛ وغيرها، وعددها ${more}` : ""}.`),
+    leftOutPair: (tests: string, more: number) =>
+      L(`The decision below takes a relationship as it is for each person alone. That does not say whether it is stronger for one of the two. The difference between them is a test of its own: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `يأخذ القرار التالي العلاقة عند كل شخص وحده، وهذا لا يوضح هل هي أقوى عند أحد الطرفين. والفرق بينهما له اختبار خاص به: ${tests}${more > 0 ? `؛ وغيره، وعدده ${more}` : ""}.`),
+    eachAlone: L("the difference between the two people is another test, not counted here", "الفرق بين الطرفين اختبار آخر لم يُحتسب هنا"),
     chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} ${all === 1 ? "test" : "tests"} it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
     planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
     many: (n: number) =>
@@ -309,6 +316,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           if (d.against) return L(`No result supports the hypothesis ${level}, and ${opposed(d)} are statistically significant in the opposite direction.`, `لا توجد نتيجة تدعم ${it} ${level}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
           return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
         case "undecided":
+          if (d.stronger) return L("[Say beside the result for whom the hypothesis expects the stronger relationship, or that it does not say, and the decision is written here]", `[حدد بجانب النتيجة عند من ${f ? "تتوقع الفرضية" : "يتوقع الفرض"} أن تكون العلاقة أقوى، أو أن النص لا يذكر ذلك، ليُكتب القرار هنا]`);
           return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
         case "rejected":
           return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
@@ -317,6 +325,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         case "not_rejected":
           return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
         case "untested":
+          if (d.open) return L("[Choose beside the result which of its tests decides, and the decision is written here]", "[حدد بجانب النتيجة أي اختبار فيها يحسم ليُكتب القرار هنا]");
           return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
         case "withheld":
           if (d.why === "mixed")
@@ -347,7 +356,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
-        untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+        untested: d.open ? L("Choose the test first", "حدد الاختبار أولًا") : L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
         withheld: d.why === "mixed" ? L("Cannot be judged from these results", "لا يمكن الحكم من هذه النتائج") : d.why === "impossible" ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
         question: "",
       })[d.kind],

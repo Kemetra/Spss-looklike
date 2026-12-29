@@ -49,6 +49,8 @@ WORDS = {
         "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
     },
 }
+# The links that the last question of the plan compares, in the order of its table.
+LINKS = ("own", "climate"), ("own", "trust"), ("other", "climate"), ("other", "trust")
 # One model of both people of a pair at once: every coefficient differs by role, the two errors may go together, and each role has its own spread.
 MODEL = """
 suppressMessages(library(nlme))
@@ -61,6 +63,10 @@ long$role <- factor(ifelse(long$first == 1, "a", "b"))
 fit <- gls(stress ~ 0 + role + role:(climate + trust + other_climate + other_trust), long, correlation = corSymm(form = ~ 1 | pair), weights = varIdent(form = ~ 1 | role))
 s <- summary(fit)$tTable
 for (r in rownames(s)) cat(r, format(s[r, 1], digits = 10), format(s[r, 2], digits = 10), "\\n")
+for (whose in c("own", "other")) for (n in c("climate", "trust")) {
+  at <- paste0("role", c("a", "b"), ":", if (whose == "other") "other_", n)
+  cat(paste0("gap:", whose, ":", n), format(coef(fit)[[at[1]]] - coef(fit)[[at[2]]], digits = 10), format(sqrt(sum(vcov(fit)[at, at] * c(1, -1, -1, 1))), digits = 10), "\\n")
+}
 """
 
 
@@ -88,6 +94,13 @@ def coefficients(saved):
             at = [[c["key"] for c in table["columns"]].index(k) for k in ("b", "se")]
             found[item["made"]["request"]["outcome"][-1]] = [[row["cells"][i] for i in at] for row in table["rows"]]
     return found
+
+
+def gaps(saved):
+    """The difference between the two roles in each link, with its standard error."""
+    [table] = [t for i in saved["items"] if i["kind"] == "analysis" and i["result"]["analysis"] == "pair_links" for t in i["result"]["tables"] if t["id"] == "pair_differences"]
+    at = [[c["key"] for c in table["columns"]].index(k) for k in ("diff", "se")]
+    return [[row["cells"][i] for i in at] for row in table["rows"]]
 
 
 def main():
@@ -232,6 +245,9 @@ def main():
                     names = [f"role{side}", *(f"role{side}:{n}" for n in ("climate", "trust", "other_climate", "other_trust"))]
                     for name, (b, se) in zip(names, rows, strict=True):
                         assert abs(b - other[name][0]) < 1e-5 and abs(se - other[name][1]) < 1e-5, (name, b, se, other[name])
+                for (whose, name), (gap, se) in zip(LINKS, gaps(saved), strict=True):
+                    there = other[f"gap:{whose}:{name}"]
+                    assert abs(gap - there[0]) < 1e-5 and abs(se - there[1]) < 1e-5, (whose, name, gap, se, there)
 
                 assert errors == [], errors
                 page.close()

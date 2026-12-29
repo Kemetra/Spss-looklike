@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Axis } from "../types/dataAnalysis";
 import type { OutputItem, TextItem } from "./outputs";
-import { fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsNear, testsSeen, type PlanRecord } from "./planRecord";
+import { differencesOf, fingerprintOf, hasOldPlan, readPlan, readPlans, resultsOf, standingOf, testsNear, testsSeen, type PlanRecord } from "./planRecord";
 import { AFTER, BEFORE, changed, COLUMNS, GROUPS, LATER, LINE, locked, once, ran, request, work } from "./testData/plans";
 
 const says = (item: OutputItem, ...plans: PlanRecord[]) => {
@@ -52,6 +52,15 @@ describe("a result beside the plan", () => {
     // Which column is the result matters everywhere else.
     expect(await swapped("factorial", { outcome: "V4", group: "V2", second: "V5" }, { outcome: "V5", group: "V2", second: "V4" })).not.toEqual(["planned"]);
     expect(await swapped("compare_groups", { outcome: "V4", group: "V2" }, { outcome: "V2", group: "V4" })).not.toEqual(["planned"]);
+  });
+
+  it("holds the two people of a pair apart, whichever factor stands first", async () => {
+    const asked = (variables: string[]) => request("pair_links", { outcome: "V1", variables, further: { split: false, times: [], others: ["V2"], count: null } });
+    const from = work({ columns: ["ya", "yb", "xa", "xb", "za", "zb"] });
+    const plan = readPlan(await locked([asked(["V3", "V4", "V5", "V6"])], {}, from))!;
+    expect(differencesOf(plan, plan.analyses[0], ran(asked(["V5", "V6", "V3", "V4"]), AFTER, from))).toEqual([]);
+    // The answers of the other person in the place of one's own ask something else, with the same columns.
+    expect(differencesOf(plan, plan.analyses[0], ran(asked(["V4", "V3", "V6", "V5"]), AFTER, from))).toEqual([{ what: "model" }]);
   });
 
   it("knows a model whatever the order in which it was drawn, and tells another range of its answers", async () => {

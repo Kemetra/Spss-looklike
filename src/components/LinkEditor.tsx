@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { Unlink } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
-import { isPrivate, needsDirection, orderIn, tableKeys, type Linked, type LinkedResult } from "../views/chapter";
+import { isPrivate, needsDirection, orderIn, tableKeys, withTests, type Linked, type LinkedResult } from "../views/chapter";
 import { detailsIn } from "../views/chapterTables";
 import { findingsOf, testName, unbroken } from "../views/findings";
 import { titleOf } from "../views/outputExport";
@@ -24,6 +24,8 @@ export const LinkEditor: React.FC<{
   linked: Linked;
   /** The text of a hypothesis that says something is there; null for a question or a null hypothesis, which have no direction. */
   text: string | null;
+  /** Nobody has said yet which test of a pair decides. */
+  open: boolean;
   /** What the numbers of this result lack by now. */
   old: React.ReactNode;
   /** Supporting tables stand at the end of the chapter. */
@@ -31,7 +33,7 @@ export const LinkEditor: React.FC<{
   onChange: (link: LinkedResult) => void;
   onRemove: () => void;
   onShow: () => void;
-}> = ({ linked, text, old, appendix, onChange, onRemove, onShow }) => {
+}> = ({ linked, text, open, old, appendix, onChange, onRemove, onShow }) => {
   const { link, item, all, chosen } = linked;
   const { locale } = useI18n();
   const t = chapterText[locale];
@@ -82,7 +84,7 @@ export const LinkEditor: React.FC<{
                 <input
                   type="checkbox"
                   checked={chosenKeys.includes(f.key)}
-                  onChange={(e) => onChange({ ...link, findings: all.filter((x) => toggle(chosenKeys, f.key, e.target.checked).includes(x.key)).map((x) => x.key) })}
+                  onChange={(e) => onChange(withTests(link, all, all.filter((x) => toggle(chosenKeys, f.key, e.target.checked).includes(x.key)).map((x) => x.key)))}
                 />
                 <span>
                   <bdi dir={locale === "ar" ? "rtl" : "ltr"}>{(labels.get(f.key) ?? f).label}</bdi> <Stat text={f.stat} />
@@ -92,9 +94,14 @@ export const LinkEditor: React.FC<{
           </div>
         </fieldset>
       )}
+      {open && (
+        <p className="callout callout-warn" role="status">
+          {t.chooseTest}
+        </p>
+      )}
       {ask && chosen.length > 0 && (
         <p className="callout callout-warn" role="status">
-          {t.chooseDirection}
+          {chosen.some((f) => f.between) ? t.chooseStronger : t.chooseDirection}
         </p>
       )}
       {(directions || judged) && (

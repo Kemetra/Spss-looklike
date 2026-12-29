@@ -44,8 +44,8 @@ spread). All coefficients and standard errors of the two regressions agree withi
 
 ### What it does not do
 
-- It does not test whether the link of one role is stronger than that of the other. Two separate models cannot say that. The one
-  significant and the other not is no proof of a difference.
+- The two regressions do not test whether the link of one role is stronger than that of the other. The one significant and the other not
+  is no proof of a difference. Since 2026-12-29 the plan asks that as its last question ([pair links](2026-12-29-pair-links.md)).
 - Two people without different roles (twins, friends) need another method. The page says so and names "People inside places".
 - Pairs inside schools or companies: the plan allows for the two of a pair being alike, and not for the pairs of a place. The app cannot
   know whether it is so, and the page always says it.
