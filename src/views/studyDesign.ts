@@ -52,6 +52,14 @@ export function fitOf(data: Pick<DatasetSummary, "design" | "joined" | "rows">, 
   return said.rows === "places" ? "places" : "unfit";
 }
 
+/**
+ * Why numbers are no evidence. "rows": the rows behind them go together and the test takes them for apart. "impossible":
+ * the model ended at numbers that cannot be right together.
+ */
+export type Reason = "rows" | "impossible";
+export type Withheld = Reason | "both";
+export const withheldBy = (rows: boolean, impossible: boolean): Withheld | null => (rows && impossible ? "both" : rows ? "rows" : impossible ? "impossible" : null);
+
 /** A result with one of these is no evidence for or against a hypothesis, in all that it says. */
 const NO_EVIDENCE = "rows_not_apart";
 /** The same for what it says of the columns that are named. */

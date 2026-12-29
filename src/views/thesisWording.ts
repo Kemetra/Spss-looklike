@@ -7,6 +7,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
 import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
+import type { Reason } from "./studyDesign";
 import { saysSo, withheldFit } from "./textEvidence";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
 import { wideClaims, type Link } from "./wideClaims";
@@ -28,7 +29,7 @@ export type About =
   /** `people`: how many the result comes from; null when its rows are not people. */
   | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
-  | { kind: "withheld"; said: string; why: "rows" | "impossible" }
+  | { kind: "withheld"; said: string; why: Reason[] }
   | { kind: "unread"; why: Doubt };
 export interface Remark {
   id: string;
@@ -43,7 +44,7 @@ export interface Remark {
 export interface Admitted {
   text: string;
   itemId: string;
-  why: "rows" | "impossible";
+  why: Reason[];
 }
 export interface Wording {
   remarks: Remark[];
@@ -205,19 +206,27 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
   for (const fit of fits) {
     const no = withheldFit(fit);
     const { said } = fit;
-    const admits = no ? sentences.filter((s) => s.under === said.under && saysSo(no.why, s.read)) : [];
+    // The text has to say each of the reasons.
+    const left: Reason[] = [];
     // Whole and all of them: the words about the fault can stand at the end, and the second sentence can be about another model than the first.
-    if (no) for (const { text } of admits) {
-      if (!admitted.some((a) => a.itemId === no.item.id && a.text === text)) admitted.push({ text, itemId: no.item.id, why: no.why });
+    for (const why of no?.why ?? []) {
+      const admits = sentences.filter((s) => s.under === said.under && saysSo(why, s.read));
+      if (admits.length === 0) left.push(why);
+      for (const { text } of admits) {
+        const known = admitted.find((a) => a.itemId === no!.item.id && a.text === text);
+        if (!known) admitted.push({ text, itemId: no!.item.id, why: [why] });
+        else if (!known.why.includes(why)) known.why.push(why);
+      }
     }
-    if (!no || admits.length > 0) {
+    if (!no || left.length === 0) {
       sound.push(fit);
       continue;
     }
     // Several numbers of one sentence are one remark.
     const before = withheld.get(said)?.about;
-    const text = [...(before?.kind === "withheld" ? [before.said] : []), ...fit.numbers.map((n) => n.text)].join(", ");
-    withheld.set(said, { ...at(said), state: "withheld", about: { kind: "withheld", said: text, why: no.why }, itemId: no.item.id });
+    const [told, whys] = before?.kind === "withheld" ? [[before.said], before.why] : [[], []];
+    const text = [...told, ...no.texts].join(", ");
+    withheld.set(said, { ...at(said), state: "withheld", about: { kind: "withheld", said: text, why: [...new Set([...whys, ...left])] }, itemId: no.item.id });
   }
   return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...withheld.values()], fits: sound.length, numbers: sound, admitted };
 }

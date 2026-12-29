@@ -12,6 +12,7 @@ import { textReport } from "./textReport";
 import { checkThesis, doubtsIn } from "./thesisCheck";
 import { spelled } from "./thesisSentences";
 import { checkWording } from "./thesisWording";
+import { reasonOf } from "../i18n/thesisWording";
 
 const localeOf = (text: string): Locale => (/[\u0600-\u06ff]/.test(text) ? "ar" : "en");
 const linesOf = (text: string): PlanLine[] =>
@@ -108,7 +109,7 @@ describe("a right number that is no evidence", () => {
     for (const code of ["negative_variance", "constructs_not_apart", "axes_impossible_together"]) {
       const { remarks, numbers } = read([itemOf("sem", noted("sem", [code]))], SEM.en);
       expect(numbers).toEqual([]);
-      expect(remarks).toMatchObject([{ state: "withheld", itemId: "sem", about: { kind: "withheld", why: "impossible", said: "β = .580, p < .001" } }]);
+      expect(remarks).toMatchObject([{ state: "withheld", itemId: "sem", about: { kind: "withheld", why: ["impossible"], said: "β = .580, p < .001" } }]);
     }
     expect(states([itemOf("sem", noted("sem", ["negative_variance"], "ar"))], SEM.ar)).toEqual({ fits: 0, listed: 0, states: ["withheld"] });
     expect(states([itemOf("sem", resultOf("sem", "en"))], SEM.en)).toEqual({ fits: 1, listed: 1, states: [] });
@@ -157,7 +158,7 @@ describe("a right number that is no evidence", () => {
     const items = [itemOf("sem", noted("sem", ["negative_variance"]))];
     for (const more of ["The first model gave an improper solution and was dropped.", "The negative variance was corrected.", "The solution was improper; it was not fixed."]) {
       const wording = read(items, `${SEM.en} ${more}`);
-      expect([wording.remarks, wording.admitted], more).toEqual([[], [{ text: more, itemId: "sem", why: "impossible" }]]);
+      expect([wording.remarks, wording.admitted], more).toEqual([[], [{ text: more, itemId: "sem", why: ["impossible"] }]]);
       const saved = JSON.stringify(textReport(wording, () => null, true, "en"));
       expect(saved).toContain("Check that the sentence is about this result");
     }
@@ -171,7 +172,7 @@ describe("a right number that is no evidence", () => {
     const [sound, failed] = [itemOf("good", resultOf("sem", "en")), itemOf("broken", noted("sem", ["negative_variance"]))];
     const { numbers, remarks } = read([sound, failed], SEM.en);
     expect(remarks).toEqual([]);
-    for (const n of evidenceOf(numbers, "en").flatMap((s) => s.numbers)) expect(n.sources.map((s) => [s.item.id, s.why])).toEqual([["good", undefined], ["broken", "impossible"]]);
+    for (const n of evidenceOf(numbers, "en").flatMap((s) => s.numbers)) expect(n.sources.map((s) => [s.item.id, s.why])).toEqual([["good", undefined], ["broken", ["impossible"]]]);
   });
   describe("in a table of the thesis", () => {
     const asTables = (result: DataAnalysisResult, locale: Locale) =>
@@ -191,7 +192,7 @@ describe("a right number that is no evidence", () => {
         // The numbers stay right, and an average describes the answers whatever the test makes of them.
         expect(told.map((t) => t.counts)).toEqual(sound.map((t) => t.counts));
         expect(doubtsIn(sound)).toEqual([]);
-        if (id === "welch") expect(told.some((t) => t.rows.flat().some((c) => c.numbers.some((n) => n.state === "match" && !n.doubt)))).toBe(true);
+        if (id === "welch") expect(told.some((t) => t.rows.flat().some((c) => c.numbers.some((n) => n.state === "match" && !n.doubts)))).toBe(true);
         // The tests of the whole model rest on that factor as well.
         if (id === "regression") expect(found[0].tables.length).toBeGreaterThan(1);
       }
@@ -202,6 +203,15 @@ describe("a right number that is no evidence", () => {
       expect([found.doubt, more, evidenceIn(result)]).toEqual(["impossible_part", [], "part"]);
       const titles = buildReport(result, "en").tables.map((t) => t.title);
       expect(found.tables.map((i) => titles[i])).toEqual(titles.filter((t) => /Fornell|measurement/i.test(t)));
+    });
+    it("is told of each reason: both of the whole, or one of the whole and one of a part", () => {
+      const doubts = (notes: string[], detail = {}) => {
+        const result = noted("sem", notes, "en", detail);
+        return doubtsIn(check(result, [itemOf("sem", result)])).map((d) => d.doubt).sort();
+      };
+      expect(doubts(["rows_not_apart", "negative_variance"])).toEqual(["both"]);
+      expect(doubts(["same_for_place", "negative_variance"], { names: ["Ease"] })).toEqual(["impossible", "part"]);
+      expect(doubts(["same_for_place", "measures_impossible"], { names: ["Ease"] })).toEqual(["impossible_part", "part"]);
     });
     it("is not told of a table that leaves the impossible step out", () => {
       const result = noted("unfair", []);
@@ -264,14 +274,35 @@ describe("a right number that is no evidence", () => {
         const places = placesOf(itemOf(id, result), result);
         for (const f of findingsOf(result, "en"))
           for (const p of places.filter((x) => !x.cell && x.row === `finding|${f.key}` && !["mean", "sd", "alpha"].includes(x.statistic))) {
-            if ((whyWithheld(p) !== null) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}`);
+            if ((whyWithheld(p).length > 0) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}`);
             // The same line of a table, by all of its numbers.
             for (const q of places.filter((x) => x.cell && x.statistic === p.statistic && x.shown === f.stat && whom(x) === whom(p)))
-              if ((whyWithheld(q) !== null) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}, ${q.key}`);
+              if ((whyWithheld(q).length > 0) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}, ${q.key}`);
           }
       }
     }
     expect([...new Set(off)]).toEqual([]);
+  });
+  // Once a sentence is compared with these, its remark has to name the part, as the note at the tables does.
+  it("compares no sentence with the tables that can be impossible while the rest is sound", () => {
+    const tables = ["sem_measurement", "fornell_larcker", "fair_steps", "fair_changes"];
+    const held = Object.entries(RESULTS).filter(([, r]) => r.tables.some((t) => tables.includes(t.id)));
+    expect(new Set(held.flatMap(([, r]) => r.tables.map((t) => t.id).filter((id) => tables.includes(id)))).size).toBe(4);
+    expect(held.flatMap(([id, r]) => placesOf(itemOf(id, r), r).filter((p) => tables.includes(p.cell?.table ?? "")))).toEqual([]);
+  });
+  it("gives both reasons where there are two, and the one that is left where the thesis says the other", () => {
+    const of = (text: string) => read([itemOf("sem", noted("sem", ["rows_not_apart", "negative_variance"], localeOf(text)))], text);
+    const whys = (text: string) => of(text).remarks.map((r) => (r.about.kind === "withheld" ? r.about.why : []));
+    const [couples, heywood] = ["The answers of one couple are not independent.", "This was a Heywood case."];
+    expect(whys(SEM.en)).toEqual([["rows", "impossible"]]);
+    expect(whys(SEM.ar)).toEqual([["rows", "impossible"]]);
+    expect(whys(`${SEM.en} ${couples}`)).toEqual([["impossible"]]);
+    expect(whys(`${SEM.en} ${heywood}`)).toEqual([["rows"]]);
+    expect(whys(`${SEM.en} ${couples} ${heywood}`)).toEqual([]);
+    expect(of(`${SEM.en} These numbers cannot be interpreted.`)).toMatchObject({ remarks: [], admitted: [{ why: ["rows", "impossible"] }] });
+    const [{ state, about }] = of(SEM.en).remarks;
+    expect(reasonOf(state, about, false, "en")).toBe("Your results have \u2066β = .580, p < .001\u2069, but it is no evidence, because the test does not suit the way the answers were collected, and because the model came to an impossible solution. Say so beside the number.");
+    expect(noEvidence("both", "ar")).toBe("ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات، ولأن النموذج انتهى إلى حل مستحيل");
   });
   it("counts where a sound result has it as well", () => {
     const items = [itemOf("bad", noted("sem", ["negative_variance"])), itemOf("good", resultOf("sem", "en"))];

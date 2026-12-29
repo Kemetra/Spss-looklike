@@ -5,8 +5,8 @@ import { equationsIn, isNumber, type Equation, type Statistic } from "./equation
 import { statisticIn, type Place } from "./numberPlaces";
 import type { NumberFit } from "./numbersInText";
 import type { AnalysisItem } from "./outputs";
-import { hasImpossibleSolution, impossibleSteps, isImpossiblePart } from "./semReport";
-import { withheldFrom } from "./studyDesign";
+import { hasImpossibleSolution, impossiblePart, isImpossiblePart } from "./semReport";
+import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { spelled } from "./thesisSentences";
 
 /**
@@ -28,7 +28,7 @@ export interface NumberSource {
   /** More than one where the result has the same number twice for the same thing. Empty: the app cannot tell which cell is meant. */
   cells: CellNow[];
   /** The number stands there too, and is no evidence there. Another result that has it is sound. */
-  why?: "rows" | "impossible";
+  why?: Reason[];
 }
 export interface SourcedNumber {
   text: string;
@@ -77,35 +77,42 @@ function besides({ cell, names, around, item: { result } }: Place): string[] {
   return namesIn(cell.table.replace("_total", ""), (key) => key.startsWith(`${from}|`) && key.endsWith(`|${to}`));
 }
 
-/** Why the number at a place is no evidence; null when nothing speaks against it. */
-export function whyWithheld(p: Place): "rows" | "impossible" | null {
+/**
+ * Why the number at a place is no evidence: every reason, and none when nothing speaks against it. No sentence is compared
+ * with the measures of fit, so the parts of a model that `impossiblePart` knows have no place here.
+ */
+export function whyWithheld(p: Place): Reason[] {
   const { result } = p.item;
-  if (DESCRIBES.has(p.statistic)) return null;
-  if (p.cell && isImpossiblePart(result, p.cell.table, p.cell.row)) return "impossible";
+  if (DESCRIBES.has(p.statistic)) return [];
   // An equation of a longer model does not have to hold the outcome of the whole.
   const own = p.cell?.table === "model_fit" ? p.names[0] : [...p.names.flat(), ...p.implied];
   const names = [...new Set([...own, ...besides(p)])];
-  if (withheldFrom(result)({ key: keyOf(p), names })) return "rows";
-  return hasImpossibleSolution(result) ? "impossible" : null;
+  return [...(withheldFrom(result)({ key: keyOf(p), names }) ? ["rows" as const] : []), ...(hasImpossibleSolution(result) ? ["impossible" as const] : [])];
 }
+/** All reasons against places that are each no evidence. */
+const reasonsOf = (places: Place[]): Reason[] => [...new Set(places.flatMap(whyWithheld))];
+const isNoEvidence = (places: Place[]) => places.length > 0 && places.every((p) => whyWithheld(p).length > 0);
 
 /** What a result is worth: nothing in it is evidence, or not all of it. */
-export type Doubt = "impossible" | "rows" | "part";
-/** A sound result with numbers in it that come from an impossible solution: the measures alone, or one step of a comparison. */
-const isImpossibleInPart = (result: DataAnalysisResult) => result.notes.some((n) => n.code === "measures_impossible") || impossibleSteps(result).length > 0;
+export type Doubt = Withheld | "part";
+/** Whether a part of it rests on columns that say the same about everybody in a place. */
+const restsOnPlaces = (result: DataAnalysisResult) => withheldFrom(result)({ key: "model", names: [] });
 /** Whether a whole result, or a part of it, is no evidence. An evidence pack says it of each result. */
 export const evidenceIn = (result: DataAnalysisResult): "" | Doubt =>
-  withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) || isImpossibleInPart(result) ? "part" : "";
+  withheldBy(withheldFrom(result)({ key: "", names: [] }), hasImpossibleSolution(result)) ?? (restsOnPlaces(result) || impossiblePart(result) ? "part" : "");
 
-/** The same for one number of a table, as it is saved. An average or a count describes the answers whatever the result is worth. */
-export const doubtOf = (result: DataAnalysisResult, table: string, column: string, value: number): Doubt | "impossible_part" | null => {
+/** The same for one number of a table, as it is saved, with everything that speaks against it. An average or a count describes the answers whatever the result is worth. */
+export const doubtOf = (result: DataAnalysisResult, table: string, column: string, value: number): (Doubt | "impossible_part")[] => {
   const statistic = statisticIn(table, "", column);
-  if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return null;
+  if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return [];
   const whole = evidenceIn(result);
-  if (whole !== "part" || withheldFrom(result)({ key: "model", names: [] })) return whole || null;
+  if (whole === "") return [];
+  if (whole === "rows" || whole === "both") return [whole];
+  const some: Doubt[] = [...(whole === "impossible" ? [whole] : []), ...(restsOnPlaces(result) ? ["part" as const] : [])];
+  if (!impossiblePart(result)) return some;
   // Only a number that no sound row of the table has too, such as the same degrees of freedom at another step.
   const [apart, sound] = [true, false].map((is) => result.tables.flatMap((t) => (t.id === table ? t.rows.filter((r) => isImpossiblePart(result, table, r.label.key) === is).flatMap((r) => r.cells) : [])));
-  return apart.includes(value) && !sound.includes(value) ? "impossible_part" : null;
+  return apart.includes(value) && !sound.includes(value) ? [...some, "impossible_part"] : some;
 };
 
 /**
@@ -171,7 +178,7 @@ const DENIAL = /(?<!\p{L})(?:no|not|never|without|none|neither|nor|و?لا|و?ل
 const ASKED = /\b(?:whether|if)\b|(?<!\p{L})(?:هل|ما اذا)(?!\p{L})/u;
 const AFTER = /^[^.;,،؛]{0,20} (?:did not (?:occur|appear)|(?:was|were) not (?:found|violated))/u;
 
-export function saysSo(why: "rows" | "impossible", read: string): boolean {
+export function saysSo(why: Reason, read: string): boolean {
   for (const m of read.matchAll(WORDS[why])) {
     // Of the same part of the sentence.
     const before = read.slice(Math.max(0, m.index - 80), m.index).split(/[.;:,،؛()]|(?<!\p{L})(?:but|because|since|so|لكن|لان|لانها|حيث|بسبب)(?!\p{L})| and (?=(?:the|a|an|its|it|they|these|this|gave|led|is|are|was|were|had|produced|showed|one|no) )| و(?=ال|ظهر|كان|فيه)/u).at(-1)!;
@@ -180,13 +187,12 @@ export function saysSo(why: "rows" | "impossible", read: string): boolean {
   return false;
 }
 
-/** Why the numbers of a sentence are no evidence. A number that a sound result has as well is one. */
-export function withheldFit({ numbers }: NumberFit): { why: "rows" | "impossible"; item: AnalysisItem } | null {
-  for (const { places } of numbers) {
-    const whys = places.map(whyWithheld);
-    if (whys.length > 0 && whys.every((w) => w !== null)) return { why: whys.includes("rows") ? "rows" : "impossible", item: places[0].item };
-  }
-  return null;
+/** Why the numbers of a sentence are no evidence, by the first result that has them. A number that a sound result has as well is evidence. */
+export function withheldFit({ numbers }: NumberFit): { why: Reason[]; item: AnalysisItem; texts: string[] } | null {
+  const against = numbers.filter(({ places }) => isNoEvidence(places));
+  if (against.length === 0) return null;
+  const { item } = against[0].places[0];
+  return { why: reasonsOf(against.flatMap(({ places }) => places).filter((p) => p.item === item)), item, texts: against.map((n) => n.text) };
 }
 
 /* From a place to a cell */
@@ -322,8 +328,7 @@ export function sourcesOf(places: Place[], locale: Locale, number = "", sentence
       const cell = shownCell(item.result, r, locale);
       if (cell && !cells.some((c) => sameCell(c, cell))) cells.push(cell);
     }
-    const whys = own.map(whyWithheld);
-    const why = whys.every((w) => w !== null) ? whys[0] : null;
+    const why = isNoEvidence(own) ? reasonsOf(own) : null;
     return { item, cells: cells.length > MOST ? [] : cells, ...(why && { why }) };
   });
 }
