@@ -13,7 +13,7 @@ import { mixedRow } from "./moreReport";
 import { isOrdered } from "./orderedAnswers";
 import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
-import { withheldFrom } from "./studyDesign";
+import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
 import { inOneRow } from "./testsReport";
 import { words } from "./thesisNumbers";
@@ -30,8 +30,8 @@ export interface Finding {
   stat: string;
   /** p < .05, or an interval that leaves out zero. */
   clear: boolean;
-  /** Why it is no evidence, clear or not. "rows": the rows behind it go together and its test takes them for apart. "impossible": its model ended at numbers that cannot be right together. */
-  withheld?: "rows" | "impossible";
+  /** Why it is no evidence, clear or not. */
+  withheld?: Withheld;
   /** 1: together, or the first is higher. -1: the opposite. 0: the test has no direction. */
   sign: -1 | 0 | 1;
   /** What the signs -1 and 1 mean here; null when there is no direction. */
@@ -983,11 +983,18 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
   }
   const isOut = withheldFrom(result);
   const impossible = hasImpossibleSolution(result);
-  return sayLevelIn(out.map((f) => (isOut(f) ? { ...f, withheld: "rows" as const } : impossible ? { ...f, withheld: "impossible" as const } : f)), result);
+  return sayLevelIn(out.map((f) => {
+    const withheld = withheldBy(isOut(f), impossible);
+    return withheld ? { ...f, withheld } : f;
+  }), result);
 }
 
 /** Why numbers are no evidence, beside them. */
-export const noEvidence = (why: "rows" | "impossible", locale: Locale) => studyDesignText[locale][why === "rows" ? "noEvidence" : "impossible"];
+export const noEvidence = (why: Withheld | Reason[], locale: Locale) => {
+  const { noEvidence: say, against } = studyDesignText[locale];
+  const reasons: Reason[] = why === "both" ? ["rows", "impossible"] : typeof why === "string" ? [why] : why;
+  return say(reasons.map((r) => against[r]));
+};
 
 /** The numbers of a finding where they stand alone, such as in a reply to a comment. Numbers that are no evidence say so themselves. */
 export const saidWithNumbers = (f: Finding, locale: Locale) => `${f.label}: ${f.stat}${f.withheld ? ` (${noEvidence(f.withheld, locale)})` : ""}`;

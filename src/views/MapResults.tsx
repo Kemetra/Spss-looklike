@@ -204,7 +204,7 @@ export const MapResults: React.FC<{
                   <span className="tm-hypothesis">
                     <Mixed>{e.h.text}</Mixed>
                     {e.linked.map((l) => (
-                      <OldMark key={l.item.id} item={l.item} />
+                      <OldMark key={l.item.id} item={l.item} data={data} />
                     ))}
                     {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}

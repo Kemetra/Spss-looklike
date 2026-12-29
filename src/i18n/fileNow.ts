@@ -19,6 +19,8 @@ const en = {
   since: (what: string) => `Since this result you decided in another way about: ${what}.`,
   sinceHint: "Its numbers are from before that.",
   mark: "Its numbers are old. Calculate it again.",
+  /** The numbers stay as they are. */
+  markCheck: "The check of its model is old, and its numbers are not. Calculate it again.",
   /** `had`, `now`: the number of the rules in the app. */
   otherRules: (had: number, now: number) => `An older version of the app calculated this by other rules (rules ${had}, today ${now}). Calculated again, its numbers can come out a little different.`,
   /** The numbers stay, and only the check of them is a new one. */
@@ -86,6 +88,7 @@ const ar: Texts = {
   since: (what) => `بعد هذه النتيجة غيّرت قرارك في: ${what}.`,
   sinceHint: "أرقامها من قبل هذا التغيير.",
   mark: "أرقامها قديمة. أعد حسابها.",
+  markCheck: "فحص نموذجها قديم، أما أرقامها فلا تتغيّر. أعد حسابها.",
   otherRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). إعادة الحساب قد تعطي أرقامًا مختلفة قليلًا.`,
   sameNumbers: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). وإذا أُعيد الحساب تبقى الأرقام كما هي.`,
   halfChecked: "لكن تلك النسخة لم تكن تنتبه دائمًا إلى أن أرقام نموذج كهذا لا يمكن أن تكون صحيحة معًا. فإن كان ذلك هو الحال هنا، يذكره الحساب الجديد، وعندها لا يمكن الحكم من هذه النتيجة على فرض كان يوصف بأنه مدعوم.",
