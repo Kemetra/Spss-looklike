@@ -123,7 +123,7 @@ export const testsNear = (items: OutputItem[], work: SavedSession) =>
 type Under<Name extends string, T> = `${Name}.${string & keyof T}`;
 /** The choices of an analysis that are held against the plan. A new one needs its name in the texts of the plan. */
 export type Setting =
-  | "method" | "completeRows" | "robust" | "ranks" | "scheffe" | "paired" | "matters" | "event" | "categories" | "missingCodes" | "theories"
+  | "method" | "completeRows" | "robust" | "byPlace" | "ranks" | "scheffe" | "paired" | "matters" | "event" | "categories" | "missingCodes" | "theories"
   | Under<"factoring", Omit<Factoring, "hideBelow">> | Under<"details", Details> | Under<"rating", Rating> | Under<"more", More> | Under<"further", Omit<Further, "others">>;
 
 /** One way in which an analysis is not the one of the plan. */
@@ -238,7 +238,9 @@ function partsOf(request: Asked, of: Session) {
     settings: new Map<Setting, unknown>([
       // The form keeps the kind of correlation while other analyses are chosen, which do not use it.
       ["method", request.analysis === "correlation" ? asked.method : null],
-      ...(["completeRows", "robust", "ranks", "scheffe", "paired", "matters", "event"] as const).map((k) => [k, asked[k]] as const),
+      ...(["completeRows", "ranks", "scheffe", "paired", "matters", "event"] as const).map((k) => [k, asked[k]] as const),
+      // One choice of the form, which stands for another way in each of them.
+      ["robust", request.analysis !== "nested" && asked.robust], ["byPlace", request.analysis === "nested" && asked.robust],
       ["categories", sorted(categories)], ["missingCodes", sorted(asked.missingCodes.map((m) => `${m.column}${m.value}`))],
       ["theories", (theories ?? []).map(({ claims, tiedEqual }) => ({ claims, tiedEqual }))],
       // How the table looks is no decision about the numbers.

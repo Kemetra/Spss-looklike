@@ -63,6 +63,17 @@ describe("the questions of a committee", () => {
     expect(words(by(questions, "method:chi_square"))).toContain("The lowest expected count: 18.000");
   });
 
+  it("ask about errors by place once, and never about HC3, where places are taken as one piece", () => {
+    const model = results.nested.tables.find((t) => t.id === "nested_coefficients")!;
+    const byPlace = { ...results.nested, robust: true, tables: [...results.nested.tables, { ...model, id: "nested_by_place" }] } as DataAnalysisResult;
+    for (const locale of ["ar", "en"] as const) {
+      const ids = vivaQuestions([item("nested", { result: byPlace })], null, locale).map((q) => q.id);
+      expect(ids.filter((id) => id === "method:by_place")).toHaveLength(1);
+      expect(ids).not.toContain("method:robust");
+      expect(vivaQuestions([item("nested")], null, locale).map((q) => q.id)).not.toContain("method:by_place");
+    }
+  });
+
   it("have a question of its own for each newer analysis, with its numbers", () => {
     const evidence = (id: string, question: string, locale: "ar" | "en" = "en") => words(by(vivaQuestions([item(id)], null, locale), `method:${question}`));
     expect(evidence("logistic", "logistic")).toContain("People the model places correctly: 55.0%\nCorrect if everyone were given the more common answer: 55.0%\nArea under the ROC curve: 0.514, 95% CI [0.409, 0.618]");

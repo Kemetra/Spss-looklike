@@ -159,6 +159,7 @@ const TESTS: Record<string, Pair> = {
   cause_map: ["Linear regression that holds the causes of a stated map constant", "الانحدار الخطي مع تثبيت الأسباب التي تحددها خريطة مفترضة"],
   prediction: ["Cross-validation of a linear regression", "التحقق المتقاطع لنموذج انحدار خطي"],
 };
+const BY_PLACE: Pair = [", with cluster-robust standard errors (CR2)", "، بأخطاء معيارية حسب المكان (CR2)"];
 const ROBUST: Pair = [", with robust standard errors (HC3)", "، بأخطاء معيارية متينة (HC3)"];
 
 export const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
@@ -234,6 +235,9 @@ export function testKey(result: DataAnalysisResult): string | null {
 export const isRobust = (result: DataAnalysisResult) =>
   result.robust === true && ["regression", "blocks", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
 
+/** Whether errors that take each place as one piece stand beside those of the model. */
+export const hasErrorsByPlace = (result: DataAnalysisResult) => result.analysis === "nested" && find(result, "nested_by_place") !== undefined;
+
 /** A test in words, by its key. */
 export const nameOfTest = (key: string, locale: Locale): string => TESTS[key]?.[locale === "ar" ? 1 : 0] ?? "";
 
@@ -244,7 +248,7 @@ export function testName(given: DataAnalysisResult, locale: Locale): string | nu
   const key = testKey(result);
   if (!key) return null;
   const at = locale === "ar" ? 1 : 0;
-  return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : "");
+  return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : hasErrorsByPlace(result) ? BY_PLACE[at] : "");
 }
 
 /** How many people stand behind the pairs of a correlation, the fewest and the most, where that is not the same for all of them. */
@@ -920,7 +924,7 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
   if (result.analysis === "nested") {
     const place = find(result, "place_share");
     byP(cell(place, 0, "p"), { key: "places", names: [outcome, result.group ?? ""], label: L(`Differences in ${quote(outcome)} between the places (${quote(result.group ?? "")})`, `اختلاف ${quote(outcome)} بين الأماكن (${quote(result.group ?? "")})`) }, part("ICC", "icc", cell(place, 0, "icc")), part("χ²", "chi2", cell(place, 0, "chi2")));
-    factorRows(find(result, "nested_coefficients"), L(", allowing for the place", "، مع مراعاة المكان"));
+    factorRows(find(result, "nested_by_place") ?? find(result, "nested_coefficients"), L(", allowing for the place", "، مع مراعاة المكان"));
   }
 
   if (result.analysis === "growth") {

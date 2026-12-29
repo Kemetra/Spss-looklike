@@ -11,7 +11,7 @@ import { intervalPercent } from "./chosenSettings";
 
 type Pair = readonly [en: string, ar: string];
 /** The share that an interval leaves out at one end. */
-const unsureFrom = (result: DataAnalysisResult) => (100 - intervalPercent(result)) / 200;
+export const unsureFrom = (result: DataAnalysisResult) => (100 - intervalPercent(result)) / 200;
 export const UNSURE: Pair = ["Unsure: ", "غير مؤكدة: "];
 
 export interface LostSamples {

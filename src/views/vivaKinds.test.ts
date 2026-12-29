@@ -200,6 +200,40 @@ describe("the kind of a question", () => {
     expect(vivaQuestions([item("raters_two"), item("correlation")], null, "en").find((q) => q.id === "cause")!.evidence.map((e) => e.source?.id)).toEqual(["correlation"]);
   });
 
+  it("names the limit of errors by place that rest on few places, and of a shaken result with unsure intervals", () => {
+    const model = results.nested.tables.find((t) => t.id === "nested_coefficients")!;
+    const [se, df] = ["se", "df"].map((key) => model.columns.findIndex((c) => c.key === key));
+    const rows = model.rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (i === se ? 0.75 : i === df ? 7.5 : c)) }));
+    const byPlace: DataAnalysisResult = { ...results.nested, tables: [...results.nested.tables, { ...model, id: "nested_by_place", rows }] };
+    const few = (code: string): DataAnalysisResult => ({ ...byPlace, notes: [...byPlace.notes, { code, detail: { key: "V3", names: ["age"] } }] });
+    const unfit = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, notes: [...result.notes, { code: "rows_not_apart", detail: { key: "", names: [] } }] });
+    const lost = (n: number): DataAnalysisResult => ({ ...results.shakeRegression, notes: [...results.shakeRegression.notes, { code: "boot_samples", detail: { key: "1000", names: [] } }, { code: "lost_in_1", detail: { key: `${n}`, names: [] } }] });
+    for (const locale of LANGUAGES) {
+      const kind = (result: DataAnalysisResult, id: string) => kindOf(vivaQuestions([item("x", result)], null, locale), id);
+      expect(kind(byPlace, "method:by_place")).toBe("question");
+      const texts = (result: DataAnalysisResult) => vivaQuestions([item("x", result)], null, locale).find((q) => q.id === "method:by_place")!.evidence[0].texts;
+      expect(texts(byPlace)[1]).toMatch(/0\.750.*(degrees of freedom|درجات الحرية): .*7\.5/);
+      for (const code of ["few_places_behind", "few_places_whole"]) {
+        expect(kind(few(code), "method:by_place"), code).toBe("limitation");
+        // The limit itself stands first, also where no line of a single factor shows it.
+        expect(texts(few(code)), code).toHaveLength(texts(byPlace).length + 1);
+        expect(texts(few(code))[0], code).toMatch(/age.*(fewer than 4 degrees of freedom|أقل من 4)/);
+        expect(kind(unfit(few(code)), "method:by_place"), code).toBe("unassessed");
+        // Many lines of other results do not hide it.
+        const many = { ...byPlace, tables: byPlace.tables.map((t) => (t.id === "nested_by_place" ? { ...t, rows: Array.from({ length: 14 }, (_, i) => ({ ...t.rows[1], label: { key: `V${i}`, names: [`f${i}`] } })) } : t)) };
+        const both = vivaQuestions([item("many", many), item("few", few(code))], null, locale).find((q) => q.id === "method:by_place")!;
+        expect(both.kind).toBe("limitation");
+        expect(both.evidence[0], code).toMatchObject({ source: { id: "few" }, texts: [texts(few(code))[0]] });
+      }
+      expect(kind(lost(20), "method:shake")).toBe("question");
+      expect(kind(lost(30), "method:shake")).toBe("limitation");
+      expect(kind(unfit(lost(30)), "method:shake")).not.toBe("limitation");
+      const shaken = vivaQuestions([...["a", "b", "c", "d", "e", "f", "g"].map((id) => item(id, { ...results.shakeRegression })), item("few", lost(30))], null, locale).find((q) => q.id === "method:shake")!;
+      expect(shaken.evidence[0].source?.id).toBe("few");
+      expect(vivaQuestions([item("x", lost(30))], null, locale).find((q) => q.id === "method:shake")!.evidence.flatMap((e) => e.texts).join("\n")).toMatch(/The main way \(unsure\): 0\.476|الطريقة الأساسية \(غير مؤكدة\): .?0\.476/);
+    }
+  });
+
   it("stands in the Word sheet, with the reason above numbers that are no evidence", () => {
     for (const locale of LANGUAGES) {
       const texts = (result: DataAnalysisResult) => {

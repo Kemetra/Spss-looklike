@@ -39,6 +39,7 @@ SEARCHES = {
     "cnt": "glm.nb() searches the spread and the slopes in turn",
     "nested": "lmer() searches the spread between places",
     "nes3": "lmer() searches the spread between places",
+    "nesp": "lmer() searches the spread between places",
     "gro[w23]": "lmer() searches the spreads of the lines",
     "ordr": "clm() searches the thresholds and slopes",
     "nom": "multinom() searches with a general method",
@@ -68,6 +69,7 @@ LOOSER = {
     ("the[goa]", "theory_prior/*/first"): (1e-5, 5e-5, "the same volumes under a wider prior"),
     ("the[goa]", "theory_prior/*"): (1e-4, 5e-5, "a percentage of the same volumes"),
     ("the[goa]", "theory_ratio/*"): (1e-5, 5e-5, "one of the same volumes over the other"),
+    ("sh[tw]", "shake/paired|with_gaps/*"): (1e-6, 1e-4, "lmer() searches the spread between people"),
     ("tables[0-9]*", "joint_pooled/*/tau"): (1e-5, 1e-5, "the same as for tau below: near zero the root widens the gap of a search"),
     ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
     ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same slopes; only file 29 needs it, where this arrow does nearly what the others do and lavaan has no number of its own"),
@@ -125,6 +127,8 @@ MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
     ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. It stays: no groups fit best in this file, and the app says so."),
     ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: the lowest is no answer either, with a negative variance and three correlations above 1, and the page says that a variance is negative, that B and C are not apart and that the people are few.", *MEASURES),
+    ("shm", "14"): (.1, "8 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull|without|g3/ci_*"),
+    ("shn", "14"): (.01, "10 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull/ci_*"),
 }
 
 

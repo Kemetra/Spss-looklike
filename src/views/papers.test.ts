@@ -45,11 +45,23 @@ describe("references", () => {
     for (const [id, text] of Object.entries(SOURCES)) {
       expect(text.split("*").length % 2, id).toBe(1);
       expect(text, id).toMatch(/\((18|19|20)\d\d\)/);
-      expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
+      expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z0-9.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
       expect(inText(text), id).toMatch(/, (18|19|20)\d\d$/);
     }
     // One paper under two names would stand twice in the list of a thesis.
     expect(new Set(Object.values(SOURCES)).size).toBe(Object.keys(SOURCES).length);
+  });
+  it("names a test once, with or without errors by place, and gives the papers of those errors", () => {
+    const plain = byName("nested");
+    const model = plain.tables.find((t) => t.id === "nested_coefficients")!;
+    const byPlace = { ...plain, robust: true, tables: [...plain.tables, { ...model, id: "nested_by_place" }] } as typeof plain;
+    for (const locale of ["ar", "en"] as const) {
+      const text = JSON.stringify(buildReferences([byPlace], locale));
+      const first = (result: typeof plain) => JSON.stringify(buildReferences([result], locale).blocks![0]);
+      expect(first(byPlace)).toBe(first(plain));
+      expect(text).toContain("Bell");
+      expect(JSON.stringify(buildReferences([plain], locale))).not.toContain("Bell");
+    }
   });
   it("names the paper of an axis made of axes that belongs to its method", () => {
     const cited = (name: string) => {

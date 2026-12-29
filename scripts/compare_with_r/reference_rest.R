@@ -6,7 +6,7 @@
 # A person by the line in the file, whose first line holds the names.
 line_of <- function(d, i) paste0("row", as.integer(rownames(d)[i]) + 1)
 # One number of a model with its test and its interval.
-put_estimate <- function(case, table, row, b, se, df, of = c("b", "se", "t", "p", "ci_low", "ci_high")) { ci <- ends(b, se, df); put(case, table, row, c(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = ci[1], ci_high = ci[2])[of]) }
+put_estimate <- function(case, table, row, b, se, df, of = c("b", "se", "t", "p", "ci_low", "ci_high")) { ci <- ends(b, se, df); put(case, table, row, c(b = b, se = se, df = df, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = ci[1], ci_high = ci[2])[of]) }
 put_of_lm <- function(case, table, m, names, ...) { a <- coef(summary(m)); for (i in seq_along(names)) if (!is.na(names[i])) put_estimate(case, table, names[i], a[i, 1], a[i, 2], m$df.residual, ...) }
 
 # --- agreement. The lines along agreement and disagreement are the slopes of a model in the average and the half difference.
@@ -299,6 +299,12 @@ rest_several <- function() {
   say <- function(case, table, m, name) { h <- anova(m, type = 3)[name, ]; put(case, table, "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`) }
   d <- cc("y", "place", "x1", "g3"); say("nes3", "nested_tests", lmerTest::lmer(y ~ x1 + g3 + (1 | place), d, control = close_search()), "g3")
 }
+# Errors by place, which clubSandwich works out from the whole matrices of each place.
+rest_by_place <- function() {
+  d <- cc("y", "place", "x1", "g3"); d$g3 <- droplevels(d$g3); d$place <- droplevels(d$place); m <- lmerTest::lmer(y ~ x1 + g3 + (1 | place), d, control = close_search())
+  a <- clubSandwich::coef_test(m, vcov = "CR2", test = "Satterthwaite"); rows <- c("constant", "x1", levels(d$g3)[-1]); for (i in seq_along(rows)) put_estimate("nesp", "nested_by_place", rows[i], a$beta[i], a$SE[i], a$df_Satt[i], c("b", "se", "df", "t", "p", "ci_low", "ci_high"))
+  if (nlevels(d$g3) > 2) { h <- clubSandwich::Wald_test(m, clubSandwich::constrain_zero(3:length(rows)), vcov = "CR2", test = "HTZ"); if (h$df_denom > 0) put("nesp", "nested_place_tests", "g3", f = h$Fstat, df1 = h$df_num, df2 = h$df_denom, p = h$p_val) }
+}
 rest_several_lines <- function() {
   waves <- c("i1", "i2", "i3"); d <- D[!is.na(D$g3) & rowSums(!is.na(D[waves])) > 0, ]; l <- do.call(rbind, lapply(1:3, function(i) data.frame(id = seq_len(nrow(d)), t = c(0, 1, 3)[i], v = d[[waves[i]]], g3 = d$g3))); l <- l[!is.na(l$v), ]
   f <- v ~ t * g3 + (t | id); m <- to_the_end(f, l, lmerTest::lmer(f, l, control = close_search(1e-10))); h <- anova(m, type = 3)["t:g3", ]; put("gro3", "growth_tests", "g3", f = h$`F value`, df1 = h$NumDF, df2 = h$DenDF, p = h$`Pr(>F)`)
@@ -338,4 +344,4 @@ rest_cells <- function() {
 rest <- list(agr = rest_agreement, mixd = rest_mixed, nested = rest_nested, grow = rest_growth, gro2 = function() rest_growth("gro2", c("i1", "i2", "i3")), miss = rest_missing,
   t = rest_groups, chi = rest_crosstab, desc = rest_descriptives, two = rest_factorial, wait = rest_waiting, cnt = rest_counts, logit = rest_logit, ordr = rest_answers, chk = rest_checkup, efa = rest_factors, wgt = rest_weighted, kap = rest_raters, omega = rest_omega, cmap = rest_causes, mod = rest_moderation,
   blocks = rest_steps, part = rest_partial, rep = rest_repeated, ticks = rest_ticks, amap = rest_map, imp = rest_importance, med = rest_paths,
-  jud3 = rest_judges, exp = rest_experts, twi = rest_twice, wai3 = rest_waiting_pairs, nes3 = rest_several, gro3 = rest_several_lines, rake = rest_rake, share = rest_share, map2 = rest_cells, cgap = rest_gaps, out3 = rest_outcomes, outn = rest_relations)
+  jud3 = rest_judges, exp = rest_experts, twi = rest_twice, wai3 = rest_waiting_pairs, nes3 = rest_several, nesp = rest_by_place, gro3 = rest_several_lines, rake = rest_rake, share = rest_share, map2 = rest_cells, cgap = rest_gaps, out3 = rest_outcomes, outn = rest_relations)

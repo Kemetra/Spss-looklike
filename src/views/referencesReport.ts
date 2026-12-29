@@ -18,7 +18,7 @@ export function buildReferences(results: DataAnalysisResult[], locale: "ar" | "e
   for (const r of results) {
     const name = testName(r, locale) ?? buildReport(r, locale).title.split(": ")[0];
     const key = testKey(r) ?? r.analysis;
-    if (!tests.has(key)) tests.set(key, { name: name.replace(/(, with robust standard errors|، بأخطاء معيارية متينة) \(HC3\)$/, ""), ids: sourcesOf(r) });
+    if (!tests.has(key)) tests.set(key, { name: name.replace(/(?:(?:, with robust standard errors|، بأخطاء معيارية متينة) \(HC3\)|(?:, with cluster-robust standard errors|، بأخطاء معيارية حسب المكان) \(CR2\))$/, ""), ids: sourcesOf(r) });
     for (const p of partsOf(r)) parts.set(p.name[0], { name: p.name[ar ? 1 : 0], ids: p.sources });
   }
   const main = [...tests.values()];

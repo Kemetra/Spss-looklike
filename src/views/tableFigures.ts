@@ -96,6 +96,7 @@ const both = (a: Pair, b: Pair): Pair => [`${a[0]} ${b[0]}`, `${a[1]} ${b[1]}`];
 const ESTIMATES: Record<string, Estimates> = {
   coefficients: { only: ["regression"], value: "b", low: "ci_low", high: "ci_high", beside: ["beta", "p"], none: 0, name: ["Regression coefficients with their 95% intervals", "معاملات الانحدار مع فترات الثقة 95%"], caption: UNITS },
   nested_coefficients: { value: "b", low: "ci_low", high: "ci_high", beside: ["p"], none: 0, name: ["Coefficients of the model with their 95% intervals", "معاملات النموذج مع فترات الثقة 95%"], caption: HELD },
+  nested_by_place: { value: "b", low: "ci_low", high: "ci_high", beside: ["p"], none: 0, name: ["Coefficients of the model with their 95% intervals by place (CR2)", "معاملات النموذج مع فترات الثقة 95% حسب المكان (CR2)"], caption: HELD },
   missing_coefficients: { value: "b", low: "ci_low", high: "ci_high", beside: ["p"], none: 0, name: ["Regression coefficients with their 95% intervals", "معاملات الانحدار مع فترات الثقة 95%"], caption: HELD },
   block_coefficients: {
     value: "b", low: "ci_low", high: "ci_high", beside: ["beta", "p"], none: 0,

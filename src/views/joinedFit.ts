@@ -84,6 +84,7 @@ const BESIDE: Record<string, string[]> = {
   pls_paths: ["b", "p"],
   sem_paths: ["beta", "p"],
   nested_coefficients: ["b", "p"],
+  nested_by_place: ["b", "p"],
 };
 const UNDER: Record<string, string[]> = {
   descriptives: ["n", "mean", "sd"],
@@ -116,7 +117,8 @@ export function firstPick(sources: Source[]): JoinedPick {
     const { columns, rows } = offered(sources, { layout, table });
     return { layout, table, columns: usualColumns(columns, wanted), rows: rows.map((r) => r.key) };
   };
-  const beside = usual(BESIDE);
+  // Whoever asked for errors by place reads the result by them.
+  const beside = tables.find((t) => t.key === "nested_by_place") ?? usual(BESIDE);
   if (beside && first.result.analysis !== "mediation") return pick("beside", beside.key, BESIDE[beside.key]);
   const under = usual(UNDER);
   if (under) return pick("under", under.key, UNDER[under.key]);
