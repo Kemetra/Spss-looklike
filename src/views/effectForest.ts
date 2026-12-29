@@ -1,3 +1,4 @@
+import { withoutEmptyIntervals } from "./emptyInterval";
 import type { DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import { intervalPercent, isClear } from "./chosenSettings";
@@ -73,7 +74,7 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
   for (const item of items) {
     // Numbers of other studies are not results of this one.
     if (item.kind !== "analysis" || item.result.analysis === "published" || item.result.joined) continue;
-    const { result } = item;
+    const result = withoutEmptyIntervals(item.result);
     let any = false;
     for (const s of SOURCES) {
       const t = find(result, s.table);

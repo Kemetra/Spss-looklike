@@ -5,8 +5,8 @@ Needs only Python itself:  python -m unittest scripts/compare_with_r/test_gate.p
 import csv, json, math, re, sys, tempfile, unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gate
+sys.path[:0] = map(str, Path(__file__).resolve().parents[:2])
+import gate, method_coverage, planted
 
 PLACES = {("reg", "b1"): ("coefficients", 0, "b"), ("reg", "p1"): ("coefficients", 0, "p"), ("reg", "lo1"): ("coefficients", 0, "ci_low"),
     ("wait", "m1"): ("waiting_people", 0, "median"), ("wait", "m2"): ("waiting_people", 1, "median"), ("logit", "b1"): ("logit_coefficients", 0, "b")}
@@ -375,6 +375,18 @@ class Columns(unittest.TestCase):
         self.assertEqual([[f for f in share if f in long] for share in shares], [["3"], ["7"], ["11"]])
         for part in ("0/3", "4/3"):
             with self.assertRaises(ValueError): gate.share(files, long, part)
+
+
+class Coverage(unittest.TestCase):
+    def test_the_table_of_methods_says_what_the_registers_say(self):
+        self.assertFalse(method_coverage.stale(), "run scripts/method_coverage.py")
+
+
+class Planted(unittest.TestCase):
+    def test_each_mistake_can_still_be_planted(self):
+        """planted.py takes minutes and R; that its lines are still in the scripts takes neither."""
+        self.assertEqual([], [f"{p[0]}: {why}" for p in planted.PLANTS if (why := planted.stale(p))])
+        self.assertEqual(len(planted.PLANTS), len({p[0] for p in planted.PLANTS}))
 
 
 if __name__ == "__main__":

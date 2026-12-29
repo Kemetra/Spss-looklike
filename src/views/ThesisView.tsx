@@ -254,11 +254,12 @@ export const ThesisView: React.FC<{
 
       {doubtsIn(tables).map((d) => {
         const item = items.find((i) => i.id === d.itemId);
+        const named = [...new Set(d.tables.map((i) => nameOf(tables[i], i)))];
         const about = item?.kind === "analysis" && d.doubt === "part" ? placeColumns(item.result) : [];
         return (
           <div key={d.itemId} className="callout callout-warn"><div className="stack">
             <p>
-              <Mixed>{wordingText[locale].tablesWithheld([...new Set(d.tables.map((i) => nameOf(tables[i], i)))], noEvidence(d.doubt === "impossible" ? "impossible" : "rows", locale), about)}</Mixed>
+              <Mixed>{d.doubt === "impossible_part" ? wordingText[locale].tablesOfPart(named, item?.kind === "analysis" && item.result.analysis === "fairness" ? "errors" : "measures") : wordingText[locale].tablesWithheld(named, noEvidence(d.doubt === "impossible" ? "impossible" : "rows", locale), about)}</Mixed>
             </p>
             <p>
               {t.source}: {resultLink(d.itemId)}
