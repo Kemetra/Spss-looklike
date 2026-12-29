@@ -3,9 +3,11 @@
 several results, as the report has them, in Word, Excel, PDF and the page for a browser, for each purpose of a file and in both languages.
 Then the slides, whose numbers must be numbers of the results.
 
-The report on the page is the measure. Nothing here calculates.
+The report on the page is the measure. Nothing here calculates. In a PDF the rows are looked for where they are drawn, see pdf_rows.py. At the
+end each kind of fault is put into a PDF by hand, and the comparison has to find it.
 Needs R, Playwright for Python, python-docx, openpyxl, python-pptx, lxml, pdftotext, and a debug build of preview_bridge. KEEP=folder keeps the files.
 """
+import copy
 import os
 import re
 import subprocess
@@ -22,6 +24,7 @@ from playwright.sync_api import expect, sync_playwright
 from pptx import Presentation
 
 import shell
+from pdf_rows import Paper
 from data_analysis import DESKTOP, ROOT, wait
 
 BRIDGE, UI = 14811, 14812
@@ -32,8 +35,8 @@ NUMBER = re.compile(r"(?<![\w.])[-−]?\d*\.?\d+(?:e[-+]?\d+)?", re.I)
 
 # The app's own functions write the files, as its buttons do. Each is also returned as the report that went in, and as the one it was made from.
 SAVE = """async ([items, dests, locale, preset]) => {
-  const [{ buildReport }, { publication, newChoice, asHandedIn, withPlanLine }, { saveReports, lookFor }, { getLook, numberTables }] = await Promise.all(
-    ['views/analysisReport.ts', 'views/publication.ts', 'views/saveReports.tsx', 'look.ts'].map((m) => import('/src/' + m)));
+  const [{ buildReport }, { publication, newChoice, asHandedIn, withPlanLine }, { saveReports, lookFor }, { getLook, numberTables }, { onPaper }, { sharedHeadings }] = await Promise.all(
+    ['views/analysisReport.ts', 'views/publication.ts', 'views/saveReports.tsx', 'look.ts', 'views/paper.ts', 'components/ReportBody.tsx'].map((m) => import('/src/' + m)));
   const reports = (all) => items.map((i) => asHandedIn(buildReport(i.result, locale, all)));
   const told = {};
   for (const [kind, dest] of Object.entries(dests)) {
@@ -42,9 +45,15 @@ SAVE = """async ([items, dests, locale, preset]) => {
     // Each file says of its result what it is beside the locked plan. These examples have none, so the line is made up.
     const made = reports(room).map((r) => numberTables(withPlanLine(publication(r, newChoice(preset)), locale === 'ar' ? 'سطر الخطة: ليس فيها.' : 'Line about the plan: not in it.'), look));
     await saveReports(dest, made, look);
-    told[kind] = made;
+    // The headings of a PDF are looked at too: a table with many columns has numbers for them on paper.
+    const paper = (t) => ({ ...onPaper(t, locale), heads: sharedHeadings(onPaper(t, locale).headers) });
+    told[kind] = kind === 'pdf' ? made.map((r) => ({ ...r, tables: r.tables.map(paper) })) : made;
   }
   return { told, whole: reports(true) };
+}"""
+SAVE_AS_IT_IS = """async ([reports, dest]) => {
+  const [{ saveReports, lookFor }, { getLook }] = await Promise.all(["views/saveReports.tsx", "look.ts"].map((m) => import("/src/" + m)));
+  await saveReports(dest, reports, lookFor("pdf", getLook()));
 }"""
 # Tables that are put together from several results: the comparison of the example with two other columns, in each of the three arrangements,
 # and two versions of a model with their drawings: of the example, where the second has an item and an arrow less, and of one with an axis that is
@@ -182,11 +191,6 @@ def values(report):
     return [[NUMBER.findall(c) or bool(c) for c in row[1:]] for t in report["tables"] for row in rows_of(t)]
 
 
-def digits(text):
-    """The numbers of a line of a PDF. Its reader puts the full stop of an Arabic sentence before the number, so the sign and a point in front do not count."""
-    return re.findall(r"\d+(?:\.\d+)?", plain(text))
-
-
 def compare(name, reports, whole, path):
     """What the report has and the file has not."""
     wrong = []
@@ -199,15 +203,26 @@ def compare(name, reports, whole, path):
     texts += [("caution", c) for r in whole for c in r.get("cautions") or []]
     people = [t for r in whole for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"], *(r.get("printout") or {"tables": []})["tables"]] if t.get("people")] if whole else []
     if kind == "pdf":
-        read = lambda *more: subprocess.run(["pdftotext", *more, path, "-"], capture_output=True, check=True, text=True).stdout
-        there = Counter(digits(read("-layout")))
-        wanted = Counter(n for t in tables for row in rows_of(t) for c in row[1:] for n in digits(c)) + Counter(n for what, x in texts if what != "caution" for n in digits(x))
-        wrong += [("number", n, times) for n, times in (wanted - there).items()]
-        # Its Arabic comes out in the order of the drawing, so only English is compared word by word.
-        all_text = tight(read())
-        if not re.search("[\u0621-\u064a]", " ".join(x for _, x in texts)):
-            wrong += [(what, x) for what, x in texts if tight(x) not in all_text]
-        return wrong
+        paper = Paper(path, reports[0]["locale"] == "ar")
+        wrong += paper.tables(tables)
+        # The same sentence stands under many results, so each is looked for between the title of its own result and the next one. The titles
+        # are found from the end, because the list at the start of the file has them too.
+        end = (10**6, 0.0)
+        for n in reversed(range(len(reports))):
+            r = reports[n]
+            # A table of several results has the title of its result once more.
+            again = sum(plain(t["title"]) == plain(r["title"]) for t in r["tables"])
+            over = [p.at for p in paper.places(r["title"]) if p.at < end]
+            if len(over) <= again:
+                wrong.append(("title", r["title"]))
+                continue
+            start = over[-1 - again]
+            said = [(what, x) for what in ("paragraphs", "footnotes") for x in r[what]] + [("note", t["note"]) for t in r["tables"] if t.get("note")] + [("caution", x) for x in (whole[n].get("cautions") or [] if whole else [])]
+            # A sentence that the report has twice has to stand there twice. A caution is one of the sentences already.
+            times = Counter(plain(x) for what, x in said if what != "caution")
+            wrong += [(what, x) for what, x in said if plain(x) and len({p.at for p in paper.places(x) if start < p.at < end}) < max(1, times[plain(x)])]
+            end = start
+        return wrong + [("people", t["title"]) for t in people if any(paper.row(row)[1] for row in t["rows"] if len([c for c in row[1:] if c]) > 2)]
     rows, lines = {"docx": word_rows, "xlsx": excel_rows, "html": page_rows}[kind](path)
     rows = [[tight(c) for c in r] for r in rows]
     known = {tuple(r) for r in rows}
@@ -224,6 +239,55 @@ def compare(name, reports, whole, path):
         if any(is_in(row, rows) for row in rows_of(t) if len([c for c in row[1:] if c]) > 2):
             wrong.append(("people", t["title"]))
     return wrong
+
+
+def planted(reports):
+    """The reports with faults that would change what a reader takes from them, and the words by which the comparison has to name each."""
+    reports = copy.deepcopy(reports)
+    tables = iter([t for r in reports for t in r["tables"] if len(t["rows"]) > 2 and len(t["headers"]) > 4 and not any(h["parts"] for h in t["heads"])])
+    known = []
+
+    def spoil(kind, what, change, fits=lambda t: True):
+        table = next(t for t in tables if fits(t))
+        change(table)
+        known.append((kind, what, table["title"]))
+
+    def cell(turn):
+        def change(table):
+            row = next(r for r in table["rows"] if any(re.fullmatch(r"-\d.*", c) for c in r))
+            c = next(c for c, x in enumerate(row) if re.fullmatch(r"-\d.*", x))
+            row[c] = turn(row[c])
+
+        return change
+
+    below = lambda t: any(re.fullmatch(r"-\d.*", c) for r in t["rows"] for c in r)
+
+    def swap(rows, a, b):
+        rows[a], rows[b] = rows[b], rows[a]
+
+    full = lambda t: len(set(t["rows"][0][1:3])) == 2 and all(t["rows"][0]) and t["rows"][0] != t["rows"][1]
+    spoil("a sign is lost", "row", cell(lambda x: x[1:]), below)
+    # In an Arabic file a sign that is written behind its number is drawn in front of it, so it is no fault there.
+    if reports[0]["locale"] == "en":
+        spoil("a sign stands behind its number", "row", cell(lambda x: x[1:] + "-"), below)
+    spoil("two numbers of a row change places", "row", lambda t: swap(t["rows"][0], 1, 2), full)
+    spoil("two rows change places", "row", lambda t: swap(t["rows"], 0, 1), full)
+    spoil("a number is missing", "row", lambda t: t["rows"][0].__setitem__(2, ""), full)
+    spoil("two headings change places", "heading", lambda t: swap(t["headers"], 1, 2), lambda t: full(t) and t["headers"][1] != t["headers"][2])
+    spoil("a row too many", "a row too many", lambda t: t["rows"].insert(0, [t["rows"][1][0], *(f"{n}.777" for n in range(1, len(t["headers"])))]), full)
+    # Two numbers of a sentence, each still a number of it.
+    apart = re.compile(r"(?<![\d.-])(\d+\.\d+)(?![\d.])(.*?)(?<![\d.-])(\d+\.\d+)(?![\d.])", re.S)
+    r, n, x, m = next((r, n, x, m) for r in reports for n, x in enumerate(r["paragraphs"]) if (m := apart.search(x)) and m[1] != m[3])
+    r["paragraphs"][n] = x[: m.start()] + m[3] + m[2] + m[1] + x[m.end() :]
+    known.append(("two numbers of a sentence change places", "paragraphs", x))
+    # A date or an interval in a sentence, turned round.
+    for r in reports:
+        for what in ("paragraphs", "footnotes"):
+            for n, x in enumerate(r[what]):
+                if found := re.search(r"(\d{4})-(\d\d)-(\d\d)", x):
+                    r[what][n] = x.replace(found[0], f"{found[3]}-{found[2]}-{found[1]}")
+                    return reports, [*known, ("a date is turned round", "footnotes", x)]
+    raise AssertionError("no date")
 
 
 def main():
@@ -279,6 +343,13 @@ def main():
                         if found := compare(name, made["told"][kind], made["whole"], Path(dest)):
                             wrong[name] = found
                 numbers[lang] = [values(r) for r in made["whole"]]
+                spoiled, faults = planted(made["told"]["pdf"])
+                page.evaluate(SAVE_AS_IT_IS, [spoiled, str(work / f"{lang}-planted.pdf")])
+                found = compare("planted", made["told"]["pdf"], [], work / f"{lang}-planted.pdf")
+                missed = [f for f in faults if not any(x[0] == f[1] and x[1] == f[2] for x in found)]
+                assert not missed, (lang, missed)
+                assert len({x[1] for x in found}) == len(faults), (lang, found)
+                print(f"Found in a PDF ({lang}) when it is put there: {'; '.join(kind for kind, *_ in faults)}.")
                 deck = page.evaluate(SLIDES, [items, str(work / f"{lang}.pptx"), lang])
                 known = {n for r in made["whole"] for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"]] for row in rows_of(t) for c in row for n in NUMBER.findall(c)}
                 # A slide in plain words writes two digits.
