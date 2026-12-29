@@ -197,7 +197,7 @@ describe("an indirect relationship", () => {
     const figure = buildReport(lost(1, 1798), "en").figures!.find((f) => f.type === "ways")!;
     expect(figure.type === "ways" && figure.ways.map((w) => w.name.startsWith("Unsure: "))).toEqual([true, true, false, false]);
     const asked = (r: DataAnalysisResult) => JSON.stringify(vivaQuestions([{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: r }], null, "en"));
-    expect(asked(lost(1, 1798))).toContain("Unsure: ");
+    expect(asked(lost(1, 1798))).toContain("The main way (unsure): ");
     expect(asked(lost(1, 1798))).toContain("because many repeated samples could not be calculated");
     expect(asked(lost(1, 12))).not.toContain("nsure");
     const few = buildReport(lost(1, 12), "en");
