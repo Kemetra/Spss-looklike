@@ -178,12 +178,12 @@ share of 1,000 files with a warning that one person turns or pulls the number, w
 | A line between two columns like income | .63 / .64 / .45 |
 | Nothing, spread unevenly (named as such too) | .10 / .12 / .05 |
 | A curve (named as such too) | .21 / .25 / .15 |
-| Nothing, but one person stands 5 standard deviations out in both | .783 / .559 / .255 |
-| Nothing, but one person stands 8 out in both | .979 / .975 / .904 |
+| Nothing, but one person stands 5 standard deviations out in both | .998 / .872 / .275 (turns it: .783 / .559 / .255) |
+| Nothing, but one person stands 8 out in both | 1 / 1 / 1 (turns it: .979 / .975 / .904) |
 | A line, and one person stands 8 out against it | 1 / 1 / 1 |
 
 In the two rows of the person who is far out in both, p is below .05 in .784 / .557 / .251 and 1 / .998 / .900 of the
-files, although nothing is there: the warning comes about as often as the false answer does. Between two columns like
+files, although nothing is there: the warning that one person turns the answer comes about as often as the false answer does. Between two columns like
 income the warning is common, because the few with the most income carry much of such a coefficient. Ranks (Spearman and
 Kendall) give a far value no more weight than any other, so nobody is looked for there.
 
