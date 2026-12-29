@@ -248,8 +248,11 @@ says <- function(claim, expected, column, got) {
   if (is_below || is_above) {
     if (!is_p || value < 0) return("unclear")
     # A limit is held against the number of the result itself: .0504 is not below .05, although it is agreed as .050.
-    equal <- grepl("=|\u2264|\u2265", form) && got == value
-    return(if (equal || (if (is_above) got > value else got < value)) "same" else "other")
+    # The agreed number has to keep it too, unless it is the limit itself in rounded form.
+    can_equal <- grepl("=|\u2264|\u2265", form)
+    keeps <- function(x) (can_equal && x == value) || (if (is_above) x > value else x < value)
+    step <- 0.5 * 10^-nchar(sub("^[^.]*\\.?", "", format(expected, digits = 15, scientific = FALSE)))
+    return(if (keeps(got) && (keeps(expected) || abs(expected - value) <= step + 1e-14)) "same" else "other")
   }
   percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
   if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
@@ -294,7 +297,7 @@ cells_of <- function(line) {
   known <- nrow(d) == 1 && !is.na(value) && !is.null(again) && any((again$column == d$column_key | grepl("^[0-9]+$", again$column)) & abs(number(again$value) - value) <= 1e-9 * max(1e-300, abs(value)))
   list(values = d$number, known = known, name = d$column_key[1], evidence = if (is.null(results$evidence)) "" else results$evidence[mine])
 }
-DESCRIBES <- "^(n|count|percent|mean|sd|median|min|max|alpha)$"
+DESCRIBES <- "^(n|count|((valid|cum)_)?percent|df[12]?|mean|sd|median|min|max|alpha)$"
 judge <- function(line) {
   said <- function(state, got = NA_real_) list(state = state, got = got)
   if (line$cover == "none") return(said("NOT COVERED"))

@@ -188,8 +188,8 @@ const LEVELS: Record<number, Pair[]> = {
 };
 /** In place of the relationships of a model that came to an impossible solution. */
 const NO_FINDING = [
-  "So nothing is said here about the relationships: neither the large numbers in the tables nor the small ones are evidence.",
-  "لذلك لا يُقال هنا شيء عن العلاقات: فلا الأرقام الكبيرة في الجداول دليل ولا الصغيرة.",
+  "Nothing is said here about the relationships, because the model came to an impossible solution: neither the large numbers in the tables nor the small ones are evidence.",
+  "لا يُقال هنا شيء عن العلاقات، لأن النموذج انتهى إلى حل مستحيل: فلا الأرقام الكبيرة في الجداول دليل ولا الصغيرة.",
 ] as const;
 
 /** Where each level of agreement ends, one line for each scale of answers. */

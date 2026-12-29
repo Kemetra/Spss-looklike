@@ -70,7 +70,10 @@ const en = {
   numberOpen: (said: string, owner: string) => `Your results have ${said} for ${owner}. The sentence does not say clearly that it means this.`,
   numberWhole: (said: string, owner: string) => `Your results have ${said} for all factors of the model of ${owner} together. The sentence does not say clearly that it means this.`,
   numberUnclear: (said: string) => `The app cannot tell which of your results this belongs to: ${said}.`,
-  tableWithheld: (why: string) => `Numbers of this table are right, but their result is ${why}. Say so beside the table.`,
+  /** `about`: columns that make a part of the result no evidence; empty when it is the whole. */
+  tablesWithheld: (tables: string[], why: string, about: string[]) =>
+    `These tables hold right numbers of a result that is ${about.length > 0 ? "in part " : ""}${why}: ${tables.map((x) => `“${x}”`).join(", ")}.${about.length > 0 ? ` That goes for what it says of ${about.map((x) => `“${x}”`).join(", ")}, and for its tests of all factors together.` : ""} The thesis has to say so. If it says so already, there is nothing left to do.`,
+  admitted: (text: string, why: string) => `Your text seems to say itself that this result is ${why}: “${text}” Its numbers count as fitting. Check that the sentence is about this result, and not about an earlier model.`,
   sourceWithheld: (why: string) => `Here it is ${why}.`,
   withheld: (said: string, why: string) => `Your results have ${said}, but it is ${why}. Say so beside the number.`,
   where: (n: number) => `Where the numbers that fit come from (${n})`,
@@ -147,7 +150,9 @@ const ar: typeof en = {
   numberOpen: (said, owner) => `${said} في نتائجك خاص بـ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberWhole: (said, owner) => `${said} في نتائجك خاص بكل العوامل معًا في نموذج ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
-  tableWithheld: (why) => `في هذا الجدول أرقام صحيحة، لكن نتيجتها ${why}. اذكر ذلك بجانب الجدول.`,
+  tablesWithheld: (tables, why, about) =>
+    `في هذه الجداول أرقام صحيحة، لكن نتيجتها ${about.length > 0 ? "في جزء منها " : ""}${why}: ${tables.map((x) => `«${x}»`).join("، ")}.${about.length > 0 ? ` ويخص ذلك ما تقوله عن ${about.map((x) => `«${x}»`).join(" و")}، واختبارات كل العوامل معًا.` : ""} يجب أن تذكر الرسالة ذلك. وإن كانت تذكره بالفعل فلا يلزم شيء آخر.`,
+  admitted: (text, why) => `يبدو أن نص رسالتك يذكر بنفسه أن هذه النتيجة ${why}: «${text}» لذلك تُحسب أرقامها موافقة. تأكد أن الجملة عن هذه النتيجة، وليست عن نموذج سابق.`,
   sourceWithheld: (why) => `الرقم هنا ${why}.`,
   withheld: (said, why) => `${said} موجود في نتائجك، لكن نتيجته ${why}. اذكر ذلك بجانب الرقم.`,
   where: (n) => `من أين جاءت الأرقام الموافقة (${n})`,

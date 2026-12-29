@@ -291,9 +291,9 @@ def pairs(browser, work, language):
     expect(card).to_contain_text(t["finished"], timeout=180000)
     draft = app.draft()
     first = {i["id"]: i["result"] for i in draft["items"] if i["kind"] == "analysis"}
-    assert len(first) == 14
+    assert len(first) == 15
     before = app.marks()
-    assert set(before.values()) == {w["planned"]} and len(before) == 6, before
+    assert set(before.values()) == {w["planned"]} and len(before) == 7, before
 
     # 3. The two regressions are those of a model of both people at once. Every test has its interval, and the models say what was looked for.
     def held(items, less=False):
@@ -375,7 +375,7 @@ def pairs(browser, work, language):
     assert app.results() == first, "nothing is calculated by itself"
     app.shot("4-touched")
     touched = {i for i, r in first.items() if any(t["columns"][2] in n for x in r["tables"] for row in x["rows"] for n in row["label"]["names"])}
-    assert len(touched) == 8, [first[i]["analysis"] for i in touched]
+    assert len(touched) == 9, [first[i]["analysis"] for i in touched]
     app.calculate_again(len(touched), len(first))
     app.shot("5-again")
     after = app.draft()

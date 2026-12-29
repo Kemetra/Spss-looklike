@@ -155,6 +155,16 @@ export const TextRemarks: React.FC<{
           </ul>
           {review.length === 0 ? <p>{t.nothing}</p> : <h3 className="da-table-title">{`${t.toReview} (${review.length})`}</h3>}
           {review.length > 0 && list(review)}
+          {wording.admitted.map((a) => (
+            <div key={`${a.itemId}|${a.text}`} className="callout callout-info"><div className="stack">
+              <p>
+                <Mixed>{t.admitted(a.text, noEvidence(a.why, locale))}</Mixed>
+              </p>
+              <p>
+                {t.result}: {resultLink(a.itemId)}
+              </p>
+            </div></div>
+          ))}
           {unread.length > 0 && <Disclosure title={t.unread(unread.length)}>{list(unread)}</Disclosure>}
           {wording.numbers.length > 0 && (
             <Disclosure title={t.where(wording.numbers.reduce((n, f) => n + f.numbers.length, 0))}>

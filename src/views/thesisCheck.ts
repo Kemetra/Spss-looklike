@@ -8,7 +8,7 @@ import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { renamed } from "./repeat";
-import { whyCellWithheld } from "./textEvidence";
+import { doubtOf, evidenceIn, type Doubt } from "./textEvidence";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
@@ -33,8 +33,8 @@ export interface CheckedNumber {
   hintItemId: string | null;
   /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
   change: { start: number; end: number; text: string } | null;
-  /** A right number of a result that is no evidence. */
-  why?: "rows" | "impossible";
+  /** The number is right, and no sound result has it at the same place. */
+  doubt?: Doubt;
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -48,8 +48,6 @@ export interface CheckedTable {
   counts: Record<NumberState, number>;
   /** The names fit a saved result, but not one number does. */
   allDiffer: boolean;
-  /** Results whose numbers match and are no evidence. */
-  withheld: { itemId: string; why: "rows" | "impossible" }[];
 }
 
 /** One row of a saved table. */
@@ -574,8 +572,10 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
-    const why = right && !old ? whyCellWithheld(from.result, from.tableId, from.rowKey.replace(/\|[^|]*$/, ""), key) : null;
-    if (why) slot.cell.numbers[slot.index].why = why;
+    const doubt = right && !old ? doubtOf(from.result, from.tableId, key) : null;
+    // As in a sentence: a sound result with the same number makes it count.
+    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && evidenceIn(l.result) === "";
+    if (doubt && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubt = doubt;
   };
   f.hits.forEach((h) => put(h, true));
   f.misses.forEach((m) => put(m, false));
@@ -834,13 +834,25 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
   const allDiffer = checkUnits(units, saved);
   const counts = { match: 0, differs: 0, old: 0, unknown: 0 };
   for (const n of rows.flat().flatMap((c) => c.numbers)) counts[n.state]++;
-  const withheld: CheckedTable["withheld"] = [];
-  for (const { itemId, why } of rows.flat().flatMap((c) => c.numbers)) if (itemId && why && !withheld.some((w) => w.itemId === itemId && w.why === why)) withheld.push({ itemId, why });
-  return { title, rows, counts, allDiffer, withheld };
+  return { title, rows, counts, allDiffer };
 }
 
 /** Compares every number in the tables of a thesis with the saved results. */
 export function checkThesis(thesis: ThesisFile, items: OutputItem[], /** The entries with old numbers. */ stale: ReadonlySet<string>, names: ThesisWords = NO_WORDS): CheckedTable[] {
   const saved = prepare(items, stale, names);
   return thesis.tables.map((t) => checkTable(t, saved));
+}
+
+/** Results of which something is no evidence, with the places of the tables in the thesis that hold right numbers of them. */
+export function doubtsIn(tables: CheckedTable[]): { itemId: string; doubt: Doubt; tables: number[] }[] {
+  const found = new Map<string, { itemId: string; doubt: Doubt; tables: number[] }>();
+  tables.forEach((table, index) =>
+    table.rows.flat().flatMap((c) => c.numbers).forEach(({ itemId, doubt }) => {
+      if (!itemId || !doubt) return;
+      const one = found.get(itemId) ?? { itemId, doubt, tables: [] };
+      if (one.tables.at(-1) !== index) one.tables.push(index);
+      found.set(itemId, one);
+    }),
+  );
+  return [...found.values()];
 }

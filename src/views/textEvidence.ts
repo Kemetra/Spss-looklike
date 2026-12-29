@@ -88,19 +88,17 @@ export function whyWithheld(p: Place): "rows" | "impossible" | null {
   return hasImpossibleSolution(result) ? "impossible" : null;
 }
 
-/** The same for a number in a table of the thesis: `row` and `column` are keys of the saved table. */
-export function whyCellWithheld(result: DataAnalysisResult, table: string, row: string, column: string): "rows" | "impossible" | null {
-  const statistic = statisticIn(table, row, column);
-  if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return null;
-  const at = result.tables.find((t) => t.id === table && t.rows.some((r) => r.label.key === row));
-  const names = [...(at?.rows.find((r) => r.label.key === row)?.label.names ?? []), ...(at?.subject?.names ?? [])];
-  if (withheldFrom(result)({ key: row, names })) return "rows";
-  return hasImpossibleSolution(result) ? "impossible" : null;
-}
-
+/** What a result is worth: nothing in it is evidence, or not all of it. */
+export type Doubt = "impossible" | "rows" | "part";
 /** Whether a whole result, or a part of it, is no evidence. An evidence pack says it of each result. */
-export const evidenceIn = (result: DataAnalysisResult): "" | "impossible" | "rows" | "part" =>
+export const evidenceIn = (result: DataAnalysisResult): "" | Doubt =>
   withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) ? "part" : "";
+
+/** The same for a number in a table of the thesis. An average or a count describes the answers whatever the result is worth. */
+export const doubtOf = (result: DataAnalysisResult, table: string, column: string): Doubt | null => {
+  const statistic = statisticIn(table, "", column);
+  return COUNTS.has(column) || (statistic && DESCRIBES.has(statistic)) ? null : evidenceIn(result) || null;
+};
 
 /**
  * The thesis says it itself, in this sentence or elsewhere under the same heading. In the spelling of `Said.read`. Only
@@ -164,14 +162,6 @@ const DENIAL = /(?<!\p{L})(?:no|not|never|without|none|neither|nor|و?لا|و?ل
 /** "It was checked whether they were not independent" leaves it open. */
 const ASKED = /\b(?:whether|if)\b|(?<!\p{L})(?:هل|ما اذا)(?!\p{L})/u;
 const AFTER = /^[^.;,،؛]{0,20} (?:did not (?:occur|appear)|(?:was|were) not (?:found|violated))/u;
-
-/** Another model, or one that was given up or repaired, is not the one whose numbers stand here; and "would be a problem" says nothing of it. */
-const ELSEWHERE =
-  /\b(?:first|previous|initial|earlier|original|alternative|another|other|rejected|competing|preliminary|pilot) (?:\p{L}+ ){0,2}(?:models?|solutions?|analys[ie]s|versions?|stud(?:y|ies))\b|\b(?:dropped|discarded|abandoned|replaced|fixed|constrained|re-?specified|re-?estimated|removed|solved|resolved)\b|(?<!\p{L})[وف]?(?:ال)?(?:نموذج|حل|تحليل|دراسه) (?:ال)?(?:اول|اولي|سابق|سابقه|بديل|مبدئي|اخر|منافس)(?!\p{L})|(?<!\p{L})[وف]?(?:تم )?(?:استبعاد|استبعد|استبعدنا|حذف|حذفنا|تثبيت|ثبتنا|معالجه|عولج|استبدال)/u;
-/** "A negative variance would be a problem." What follows a comma only says where it came from: "appeared, which may be due to the small sample". */
-const SUPPOSED = /^(?:(?!,|،|\b(?:which|because|and|perhaps)\b|(?<!\p{L})(?:لان|بسبب|مما)(?!\p{L})).)*(?:\b(?:would|might|may|could(?! not)|if|when)\b|(?<!\p{L})[وف]?(?:لو|اذا|قد (?:يكون|تكون|ينتج|تنتج|يظهر|تظهر|يدل|تدل))(?!\p{L}| (?:سببه|بسبب|نتيجه)))/u;
-/** The same in another sentence under the heading. */
-export const saysSoNearby = (why: "rows" | "impossible", read: string) => !ELSEWHERE.test(read) && !SUPPOSED.test(read) && saysSo(why, read);
 
 export function saysSo(why: "rows" | "impossible", read: string): boolean {
   for (const m of read.matchAll(WORDS[why])) {

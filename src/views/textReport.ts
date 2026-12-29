@@ -28,6 +28,7 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
   const review = wording.remarks.filter((r) => r.state !== "unknown");
   if (review.length === 0) blocks.push({ type: "text", text: t.nothing });
   remarks(t.toReview, review);
+  for (const a of wording.admitted) blocks.push({ type: "text", text: t.admitted(a.text, noEvidence(a.why, locale)) });
   remarks(t.unread(wording.remarks.length - review.length), wording.remarks.filter((r) => r.state === "unknown"));
   const sentences = evidenceOf(wording.numbers, locale);
   const items = [...new Set(sentences.flatMap((x) => x.numbers.flatMap((n) => n.sources.map((q) => q.item))))];

@@ -13,10 +13,11 @@ import type { Chapter } from "./chapter";
 import { noEvidence } from "./findings";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
-import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
+import { checkThesis, doubtsIn, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
 import { changesOf, mentionsOf } from "./thesisUpdate";
 import { checkWording } from "./thesisWording";
 import { TextRemarks } from "./TextRemarks";
+import { placeColumns } from "./studyDesign";
 import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
@@ -111,8 +112,8 @@ export const ThesisView: React.FC<{
   const totals = STATES.map((state) => ({ state, count: tables.reduce((n, table) => n + table.counts[state], 0) }));
   // Tables of words alone have nothing to check.
   const numbered = tables.map((table, index) => ({ table, index })).filter(({ table }) => STATES.some((s) => table.counts[s] > 0));
-  const review = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.withheld.length > 0);
-  const fine = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.withheld.length === 0 && table.counts.match > 0);
+  const review = numbered.filter(({ table }) => table.counts.differs + table.counts.old > 0);
+  const fine = numbered.filter(({ table }) => table.counts.differs + table.counts.old === 0 && table.counts.match > 0);
   const noSource = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.counts.match === 0);
   const nameOf = (table: CheckedTable, index: number) => table.title || t.tableNumber(index + 1);
   const counted = (table: CheckedTable) =>
@@ -251,6 +252,20 @@ export const ThesisView: React.FC<{
         <TextRemarks wording={wording} feminine={chapter?.feminine ?? true} hasHypotheses={chapter?.hypotheses.some((h) => h.kind !== "question") ?? false} resultLink={resultLink} />
       )}
 
+      {doubtsIn(tables).map((d) => {
+        const item = items.find((i) => i.id === d.itemId);
+        const about = item?.kind === "analysis" && d.doubt === "part" ? placeColumns(item.result) : [];
+        return (
+          <div key={d.itemId} className="callout callout-warn"><div className="stack">
+            <p>
+              <Mixed>{wordingText[locale].tablesWithheld([...new Set(d.tables.map((i) => nameOf(tables[i], i)))], noEvidence(d.doubt === "impossible" ? "impossible" : "rows", locale), about)}</Mixed>
+            </p>
+            <p>
+              {t.source}: {resultLink(d.itemId)}
+            </p>
+          </div></div>
+        );
+      })}
       {numbered.length > 0 && hasResults && (
         <section className="stack">
           <h2 className="sheet-title">
@@ -264,11 +279,6 @@ export const ThesisView: React.FC<{
                 <p className="sheet-meta">{counted(table)}</p>
               </div>
               {table.allDiffer && <p className="callout callout-warn">{t.allDiffer}</p>}
-              {table.withheld.map((w) => (
-                <p key={`${w.itemId}|${w.why}`} className="callout callout-warn">
-                  {wordingText[locale].tableWithheld(noEvidence(w.why, locale))} {t.source}: {resultLink(w.itemId)}
-                </p>
-              ))}
               <div className="table-scroll">
                 <table className="data-table th-found">
                   <thead>

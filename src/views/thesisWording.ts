@@ -7,7 +7,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
 import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
-import { saysSo, saysSoNearby, withheldFit } from "./textEvidence";
+import { saysSo, withheldFit } from "./textEvidence";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
 import { wideClaims, type Link } from "./wideClaims";
 
@@ -40,12 +40,19 @@ export interface Remark {
   /** The result that the remark rests on. */
   itemId: string | null;
 }
+export interface Admitted {
+  text: string;
+  itemId: string;
+  why: "rows" | "impossible";
+}
 export interface Wording {
   remarks: Remark[];
   /** Statements that fit a saved result. */
   fits: number;
   /** Those of them that are numbers in a sentence, with the places of the results that have them. */
   numbers: NumberFit[];
+  /** Sentences that seem to say that a result is no evidence. Whether they speak of this result, and not of an earlier model, only a reader can tell. */
+  admitted: Admitted[];
   /** The parts that were found and read. */
   parts: PartKind[];
 }
@@ -189,15 +196,21 @@ const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null
 
 /* Numbers in sentences */
 
-function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], stale: ReadonlySet<string>, texts: string[]): Part & { numbers: NumberFit[] } {
+function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], stale: ReadonlySet<string>, texts: string[]): Part & Pick<Wording, "numbers" | "admitted"> {
   const numbering = numberingOf(lines, texts);
   const { remarks, fits } = checkNumbers(sentences, items, stale, (heading) => texts[hypothesisOf(heading, numbering) ?? -1] ?? null);
   const sound: NumberFit[] = [];
+  const admitted: Admitted[] = [];
   const withheld = new Map<Said, Found>();
   for (const fit of fits) {
     const no = withheldFit(fit);
     const { said } = fit;
-    if (!no || sentences.some((s) => s.under === said.under && (s === said ? saysSo : saysSoNearby)(no.why, s.read))) {
+    const admits = no && sentences.find((s) => s.under === said.under && saysSo(no.why, s.read));
+    if (admits) {
+      const { text } = at(admits);
+      if (!admitted.some((a) => a.itemId === no.item.id && a.text === text)) admitted.push({ text, itemId: no.item.id, why: no.why });
+    }
+    if (!no || admits) {
       sound.push(fit);
       continue;
     }
@@ -206,7 +219,7 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
     const text = [...(before?.kind === "withheld" ? [before.said] : []), ...fit.numbers.map((n) => n.text)].join(", ");
     withheld.set(said, { ...at(said), state: "withheld", about: { kind: "withheld", said: text, why: no.why }, itemId: no.item.id });
   }
-  return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...withheld.values()], fits: sound.length, numbers: sound };
+  return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...withheld.values()], fits: sound.length, numbers: sound, admitted };
 }
 
 const ORDER: RemarkState[] = ["differs", "old", "wide", "withheld", "missing", "unknown"];
@@ -230,6 +243,7 @@ export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: 
     remarks: found.map((r, i) => ({ id: `w${i}`, ...r })),
     fits: checked.reduce((n, c) => n + c.fits, 0),
     numbers: inText.numbers,
+    admitted: inText.admitted,
     parts: PARTS.filter((p) => sentences.some((s) => s.role === p)),
   };
 }

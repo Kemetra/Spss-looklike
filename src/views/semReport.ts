@@ -420,6 +420,9 @@ export function madeSentences(result: DataAnalysisResult, { locale, format, ltr 
 /** More axes than this would hide each other's curves. */
 const MOST_CURVES = 6;
 
+/** What a line of a drawing says when the solution cannot be. */
+const NO_LINE = ["They come from a solution that cannot be, so neither a solid nor a dashed line says anything.", "وهي من حل غير ممكن، فلا يدل الخط المتصل ولا المتقطع على شيء."];
+
 /** The axes with their items and loadings, as AMOS draws them. */
 export function measurementFigure(result: DataAnalysisResult, structure: Structure, { locale, format }: SemTools): ReportFigure {
   const { find, at } = readers(result);
@@ -432,12 +435,13 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
   const place = (name: string) => structure.constructs.findIndex((c) => c.name === name);
   const curves = structure.constructs.length <= MOST_CURVES;
   const parts = partsOf(result, format);
+  const failed = hasImpossibleSolution(result);
   return {
     type: "measurement",
     caption: (
       [
-        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
-        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
+        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? ` Numbers on the curves are correlations between the axes. ${failed ? NO_LINE[0] : "Dashed: not enough evidence of a relationship."}` : ""}`,
+        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? ` والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. ${failed ? NO_LINE[1] : "الخط المتقطع: لا توجد أدلة كافية على الارتباط."}` : ""}`,
       ] as const
     )[locale === "ar" ? 1 : 0],
     constructs: structure.constructs.map((c, made) => {

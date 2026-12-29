@@ -9,7 +9,7 @@ import { buildReport } from "./analysisReport";
 import { findingsOf, noEvidence } from "./findings";
 import { placesOf } from "./numberPlaces";
 import { textReport } from "./textReport";
-import { checkThesis } from "./thesisCheck";
+import { checkThesis, doubtsIn } from "./thesisCheck";
 import { spelled } from "./thesisSentences";
 import { checkWording } from "./thesisWording";
 
@@ -153,16 +153,16 @@ describe("a right number that is no evidence", () => {
     const items = [itemOf(id, noted(id, [note], localeOf(text)))];
     for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual([]);
   });
-  it.each([
-    [SEM.en, ["The first model gave an improper solution and was dropped.", "A negative variance would be a problem.", "The negative variance was fixed to zero before the model was estimated.", "If a variance is negative, the solution is improper.", "An alternative model came to an impossible solution."]],
-    [SEM.ar, ["وانتهى النموذج الأول إلى حل مستحيل.", "وقد يكون تباين الخطأ سالبًا.", "وتم حذف الفقرة لأن تباينها سالب.", "وانتهى النموذج البديل إلى حل غير ممكن."]],
-  ])("is still told where another model is spoken of, or one that was mended: %s", (text, others) => {
-    const items = [itemOf("sem", noted("sem", ["negative_variance"], localeOf(text)))];
-    for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual(["withheld"]);
-  });
-  it("needs no word where the thesis only guesses why it came so", () => {
+  it("shows the sentence that seems to say so, because it can be about another model", () => {
     const items = [itemOf("sem", noted("sem", ["negative_variance"]))];
-    for (const more of ["A negative variance appeared, which may be due to the small sample.", "The solution was improper, perhaps because the sample is small.", "The results could not be trusted because of a negative variance."]) expect(states(items, `${SEM.en} ${more}`).states, more).toEqual([]);
+    for (const more of ["The first model gave an improper solution and was dropped.", "The negative variance was corrected.", "The solution was improper; it was not fixed."]) {
+      const wording = read(items, `${SEM.en} ${more}`);
+      expect([wording.remarks, wording.admitted], more).toEqual([[], [{ text: more, itemId: "sem", why: "impossible" }]]);
+      const saved = JSON.stringify(textReport(wording, () => null, true, "en"));
+      expect(saved).toContain("Check that the sentence is about this result");
+    }
+    expect(read(items, SEM.en).admitted).toEqual([]);
+    expect(read([itemOf("sem", resultOf("sem", "en"))], `${SEM.en} This was a Heywood case.`).admitted).toEqual([]);
   });
   it("marks the place of the same number that is no evidence", () => {
     const [sound, failed] = [itemOf("good", resultOf("sem", "en")), itemOf("broken", noted("sem", ["negative_variance"]))];
@@ -170,20 +170,33 @@ describe("a right number that is no evidence", () => {
     expect(remarks).toEqual([]);
     for (const n of evidenceOf(numbers, "en").flatMap((s) => s.numbers)) expect(n.sources.map((s) => [s.item.id, s.why])).toEqual([["good", undefined], ["broken", "impossible"]]);
   });
-  it.each([
-    ["sem", "negative_variance", "impossible"],
-    ["welch", "rows_not_apart", "rows"],
-  ] as const)("is told beside a table of the thesis, %s", (id, note, why) => {
-    for (const locale of ["en", "ar"] as const) {
-      const check = (result: DataAnalysisResult) =>
-        checkThesis({ fileName: "t.docx", tables: buildReport(result, locale).tables.map((t, index) => ({ index, before: ["", t.title], after: null, rows: [t.headers, ...t.rows].map((row) => row.map((text, column) => ({ text, column, span: 1, merged: false }))) })), lines: [] } as unknown as ThesisFile, [itemOf(id, result)], new Set());
-      const [told, sound] = [check(noted(id, [note], locale)), check(resultOf(id, locale))];
-      expect(told.some((t) => t.withheld.some((w) => w.itemId === id && w.why === why)), locale).toBe(true);
-      expect(sound.flatMap((t) => t.withheld)).toEqual([]);
-      // The numbers stay right, and an average describes the answers whatever the test makes of them.
-      expect(told.map((t) => t.counts)).toEqual(sound.map((t) => t.counts));
-      if (id === "welch") expect(told.some((t) => t.rows.flat().some((c) => c.numbers.some((n) => n.state === "match" && !n.why)))).toBe(true);
-    }
+  describe("in a table of the thesis", () => {
+    const asTables = (result: DataAnalysisResult, locale: Locale) =>
+      ({ fileName: "t.docx", tables: buildReport(result, locale).tables.map((t, index) => ({ index, before: ["", t.title], after: null, rows: [t.headers, ...t.rows].map((row) => row.map((text, column) => ({ text, column, span: 1, merged: false }))) })) }) as unknown as ThesisFile;
+    const check = (result: DataAnalysisResult, items: AnalysisItem[], locale: Locale = "en") => checkThesis(asTables(result, locale), items, new Set());
+    it.each([
+      ["sem", "negative_variance", [], "impossible"],
+      ["welch", "rows_not_apart", [], "rows"],
+      ["regression", "same_for_place", ["Workload"], "part"],
+    ] as const)("is told once for the result, with the tables that hold it, %s", (id, note, names, doubt) => {
+      for (const locale of ["en", "ar"] as const) {
+        const result = noted(id, [note], locale, { names });
+        const [told, sound] = [check(result, [itemOf(id, result)], locale), check(result, [itemOf(id, resultOf(id, locale))], locale)];
+        const found = doubtsIn(told);
+        expect(found).toMatchObject([{ itemId: id, doubt }]);
+        expect(found[0].tables.length).toBeGreaterThan(0);
+        // The numbers stay right, and an average describes the answers whatever the test makes of them.
+        expect(told.map((t) => t.counts)).toEqual(sound.map((t) => t.counts));
+        expect(doubtsIn(sound)).toEqual([]);
+        if (id === "welch") expect(told.some((t) => t.rows.flat().some((c) => c.numbers.some((n) => n.state === "match" && !n.doubt)))).toBe(true);
+        // The tests of the whole model rest on that factor as well.
+        if (id === "regression") expect(found[0].tables.length).toBeGreaterThan(1);
+      }
+    });
+    it("is not told where a sound result has the same number, whichever was saved first", () => {
+      const [failed, sound] = [noted("sem", ["negative_variance"]), resultOf("sem", "en")];
+      for (const items of [[itemOf("a", failed), itemOf("b", sound)], [itemOf("b", sound), itemOf("a", failed)]]) expect(doubtsIn(check(sound, items))).toEqual([]);
+    });
   });
   it("is told of a result as a whole", () => {
     expect([evidenceIn(resultOf("sem", "en")), evidenceIn(noted("sem", ["negative_variance"])), evidenceIn(noted("welch", ["rows_not_apart"])), evidenceIn(noted("regression", ["same_for_place"], "en", { names: ["Workload"] }))]).toEqual(["", "impossible", "rows", "part"]);
@@ -191,10 +204,10 @@ describe("a right number that is no evidence", () => {
   it.each(["en", "ar"] as const)("draws no sentence in the chapter from an impossible solution, in %s", (locale) => {
     const said = (r: DataAnalysisResult) => { const { paragraphs, figures } = buildReport(r, locale); return [...paragraphs, ...(figures ?? []).map((f) => ("caption" in f ? f.caption : ""))].join("\n"); };
     const [sound, failed] = [said(resultOf("sem", locale)), said(noted("sem", ["negative_variance"], locale))];
-    const finding = locale === "en" ? /positive relationship with|accounts for|not enough evidence of a relationship/ : /موجبة|يفسّر النموذج|لا توجد أدلة كافية على العلاقة/;
+    const finding = locale === "en" ? /positive relationship with|accounts for|not enough evidence of a relationship/ : /موجبة|يفسّر النموذج|لا توجد أدلة كافية/;
     expect(sound).toMatch(finding);
     expect(failed).not.toMatch(finding);
-    expect(failed).toContain(locale === "en" ? "So nothing is said here about the relationships" : "لذلك لا يُقال هنا شيء عن العلاقات");
+    expect(failed).toContain(locale === "en" ? "Nothing is said here about the relationships" : "لا يُقال هنا شيء عن العلاقات");
   });
   it.each(["en", "ar"] as const)("knows the app's own words for it, in %s", (locale) => {
     const said = (id: string, code: string) => buildReport(noted(id, [code], locale), locale).paragraphs.map(spelled);
