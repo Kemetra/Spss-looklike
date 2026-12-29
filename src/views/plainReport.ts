@@ -18,6 +18,12 @@ type Locale = "ar" | "en";
 const MOST = 6;
 const USUAL_ALPHA = 0.7;
 
+/** Of a model that ended at an impossible solution. */
+export const NOTHING_FROM_IT = {
+  en: "This result cannot answer the question yet. The calculation ended at numbers that cannot be right together, so nothing is said here from it.",
+  ar: "لا تستطيع هذه النتيجة أن تجيب عن السؤال بعد. فالحساب انتهى إلى أرقام لا يمكن أن تكون صحيحة معًا، لذلك لا يُقال هنا شيء منها.",
+};
+
 /** One result for someone who has never studied statistics. */
 export interface Plain {
   ask: string;
@@ -251,7 +257,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     return { ask, bars, say, clear: null, silent: false };
   }
   if (hasImpossibleSolution(result)) {
-    say.splice(0, say.length, L("This result cannot answer the question yet. The calculation ended at numbers that cannot be right together, so nothing is said here from it.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال بعد. فالحساب انتهى إلى أرقام لا يمكن أن تكون صحيحة معًا، لذلك لا يُقال هنا شيء منها."));
+    say.splice(0, say.length, NOTHING_FROM_IT[locale]);
     return { ask, bars: null, say, clear: null, silent: false };
   }
   const places = placeColumns(result).map(quote).join(comma);

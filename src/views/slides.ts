@@ -8,7 +8,7 @@ import { figureWords } from "./figureWords";
 import { findingsOf, pairCounts, peopleOf, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { onSlides, overTime, sameWork, type Papers } from "./papers";
-import { explain } from "./plainReport";
+import { NOTHING_FROM_IT, explain } from "./plainReport";
 import { hasImpossibleSolution } from "./semReport";
 import { inThesisVoice } from "./thesisVoice";
 import { planRecordText } from "../i18n/planRecord";
@@ -140,7 +140,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const lines = findings.map((f) => [f.label, f.stat, f.withheld || impossible ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
-    const doubts = [...doubtsOf(result, locale), ...(impossible ? say.slice(0, 1) : [])];
+    const doubts = [...doubtsOf(result, locale), ...(impossible ? [NOTHING_FROM_IT[locale]] : [])];
     // Under a table there is less room for its rows when a doubt stands there too.
     const under = drawing ? 0 : doubts.reduce((h, x) => h + lineHeight(x), 0);
     const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS - under)[0] : null;
@@ -149,8 +149,8 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const state = beside.standing(item)?.state;
     const mark = [state && state !== "planned" ? planRecordText[locale].state[state] : null, beside.stale.has(item.id) ? L("Old numbers", "أرقام قديمة") : null].filter(Boolean).join(comma) || null;
     const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
-    // What a dashed arrow or a hollow circle means stands on the slide too.
-    const reading = drawing && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
+    // What a dashed arrow or a hollow circle means stands on the slide too. In an impossible solution it means nothing, and nor does a solid one.
+    const reading = drawing && !impossible && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
     const whole = slide(rows && drawing ? `${ask} ${L("(the numbers)", "(الأرقام)")}` : ask, {
       lines: rows ? (drawing ? [] : doubts) : [...doubts, ...(impossible || (silent && drawing) ? [] : say.slice(0, MOST_LINES)), ...reading],
       bars,
