@@ -34,12 +34,15 @@ pub(crate) fn is_arabic(c: char) -> bool {
     matches!(c, '\u{600}'..='\u{6ff}' | '\u{750}'..='\u{77f}' | '\u{8a0}'..='\u{8ff}' | '\u{fb50}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}')
 }
 
+fn from_right(c: char) -> bool {
+    is_arabic(c) || matches!(c, '\u{590}'..='\u{5ff}')
+}
+
 /// The direction of a name or a cell, on a page for a browser and in Excel, by the rule of `directionOn` in direction.ts: both are
 /// held against directions.json. Left to guess, both take it from the first letter. An
 /// Arabic page would show "QU1: المكان هادئ" from its end, and an English one would turn "البعدي minus
 /// القبلي" round, so that it says the opposite.
 pub(crate) fn way(rtl: bool, text: &str) -> &'static str {
-    let from_right = |c: char| is_arabic(c) || matches!(c, '\u{590}'..='\u{5ff}');
     let Some(last) = text.rfind(|c| from_right(c) || c == '\u{200f}') else {
         return "ltr";
     };
@@ -61,6 +64,162 @@ pub(crate) fn way(rtl: bool, text: &str) -> &'static str {
     match small_word || named {
         true => "ltr",
         false => "auto",
+    }
+}
+
+/// A part of a line. `turned`: numbers that a browser would draw in the wrong order. `behind`: they
+/// follow a word, and stay at its left side.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Part {
+    pub text: String,
+    pub turned: bool,
+    pub behind: bool,
+}
+
+/// A line of either language with Arabic in it, in parts, by the rule of `numbersApart` in
+/// direction.ts: both are held against ranges.json. "العمر 18-25" would be drawn as 25-18.
+pub(crate) fn numbers_apart(text: &str) -> Vec<Part> {
+    let all: Vec<char> = text.chars().collect();
+    let mut parts = Vec::new();
+    let mut plain = String::new();
+    let from_left = way(true, text) == "ltr";
+    let mut at = 0;
+    while at < all.len() {
+        let end = match from_left {
+            true => all.len(),
+            false => marked_already(&all, at).unwrap_or(at),
+        };
+        if end > at {
+            plain.extend(&all[at..end]);
+            at = end;
+            continue;
+        }
+        let word = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+        let apart = !(all[..at].last()).is_some_and(|c| word(c) || ".%".contains(*c));
+        let signed = || {
+            let end = number(&all, at, true).filter(|_| SIGNS.contains(&all[at]))?;
+            (!all.get(end).is_some_and(word)).then_some(end)
+        };
+        let found = (apart.then(|| pair(&all, at)).flatten())
+            .or_else(signed)
+            .map(|end| (end, is_turned(&all, at, end)));
+        match found {
+            Some((end, true)) => {
+                if !plain.is_empty() {
+                    parts.push(Part {
+                        text: std::mem::take(&mut plain),
+                        ..Part::default()
+                    });
+                }
+                parts.push(Part {
+                    text: all[at..end].iter().collect(),
+                    turned: true,
+                    behind: last_letter(&all[..at]).is_some(),
+                });
+                at = end;
+            }
+            Some((end, false)) => {
+                plain.extend(&all[at..end]);
+                at = end;
+            }
+            None => {
+                plain.push(all[at]);
+                at += 1;
+            }
+        }
+    }
+    if !plain.is_empty() {
+        parts.push(Part {
+            text: plain,
+            ..Part::default()
+        });
+    }
+    parts
+}
+
+const SIGNS: [char; 3] = ['-', '−', '+'];
+
+/// What has marks for its direction already stays as it is. Between two marks with an Arabic word
+/// there, each mark belongs to something else: "“ذكور”\u{200e} and “إناث”\u{200e}".
+fn marked_already(all: &[char], at: usize) -> Option<usize> {
+    let close = match all[at] {
+        '\u{2066}' => '\u{2069}',
+        '\u{200e}' => '\u{200e}',
+        _ => return None,
+    };
+    let inside = all[at + 1..].iter().position(|&c| c == close)?;
+    let end = at + inside + 2;
+    let own = close == '\u{2069}' || !all[at..end].iter().any(|&c| from_right(c));
+    own.then_some(end)
+}
+
+/// The end of a number that begins here, with its sign. A dash that touches a word is no minus, but
+/// "و-0.5" is "and -0.5". `first`: neither is one with a number and a space before it.
+fn number(all: &[char], from: usize, first: bool) -> Option<usize> {
+    let mut at = from;
+    let before = |n: usize| from.checked_sub(n).map(|i| all[i]);
+    if SIGNS.contains(all.get(at)?) {
+        let touches = before(1).is_some_and(|c| c != 'ـ' && c.is_alphanumeric());
+        let behind = first
+            && before(1).is_some_and(char::is_whitespace)
+            && before(2).is_some_and(|c| c == '%' || c.is_numeric());
+        let joined = before(1).is_some_and(|c| "وفبكل".contains(c))
+            && !before(2).is_some_and(char::is_alphabetic);
+        if (touches || behind) && !joined {
+            return None;
+        }
+        at += 1;
+    }
+    if all.get(at) == Some(&'.') {
+        at += 1;
+    }
+    if !all.get(at)?.is_ascii_digit() {
+        return None;
+    }
+    let long = (all[at..].iter())
+        .take_while(|c| c.is_ascii_digit() || ".,:/".contains(**c))
+        .count();
+    let last = all[at..at + long].iter().rposition(char::is_ascii_digit)?;
+    let end = at + last + 1;
+    Some(end + usize::from(all.get(end) == Some(&'%')))
+}
+
+/// The end of a range, a date or a difference, or of the two ends of an interval in their brackets.
+fn pair(all: &[char], from: usize) -> Option<usize> {
+    if all[from] == '[' {
+        let end = number(all, from + 1, true)?;
+        let next = all.get(end..end + 2)? == [',', ' '];
+        let end = number(all, end + 2, true).filter(|_| next)?;
+        return (all.get(end) == Some(&']')).then_some(end + 1);
+    }
+    let space = |at: usize| at + usize::from(all.get(at).is_some_and(|c| c.is_whitespace()));
+    let mut end = number(all, from, true)?;
+    let mut found = None;
+    loop {
+        let dash = space(end);
+        let next = (all.get(dash))
+            .filter(|c| "-−–—\u{2011}×+".contains(**c))
+            .and_then(|_| number(all, space(dash + 1), false));
+        match next {
+            Some(next) => end = next,
+            None => return found,
+        }
+        found = Some(end);
+    }
+}
+
+fn last_letter(before: &[char]) -> Option<char> {
+    (before.iter().rev().copied()).find(|&c| c.is_alphabetic() || MARKS.contains(&c))
+}
+
+/// After English, as in "CI [0.066, 0.934]", numbers are in their order already.
+fn is_turned(all: &[char], from: usize, to: usize) -> bool {
+    match last_letter(&all[..from]) {
+        Some(c) => c == '\u{200f}' || from_right(c),
+        None => {
+            let plain = |c: &char| c.is_ascii_digit() || ".,:/-".contains(*c);
+            !(all[from].is_ascii_digit() && all[from..to].iter().all(plain))
+        }
     }
 }
 
@@ -748,6 +907,24 @@ mod tests {
             "رابط site.org/page",
         ] {
             assert_eq!(way(false, text), "auto", "{text}");
+        }
+    }
+
+    /// The same list as in direction.test.ts.
+    #[test]
+    fn numbers_keep_their_order_beside_arabic_words() {
+        let list = include_str!("../../../../src/i18n/ranges.json");
+        let list: Vec<(String, String)> = serde_json::from_str(list).unwrap();
+        assert!(list.len() > 30);
+        for (text, shown) in list {
+            let parts = numbers_apart(&text);
+            let one = |p: &Part| match (p.turned, p.behind) {
+                (true, true) => format!("{{{}}}>", p.text),
+                (true, false) => format!("{{{}}}", p.text),
+                _ => p.text.clone(),
+            };
+            assert_eq!(parts.iter().map(one).collect::<String>(), shown);
+            assert_eq!(parts.into_iter().map(|p| p.text).collect::<String>(), text);
         }
     }
 

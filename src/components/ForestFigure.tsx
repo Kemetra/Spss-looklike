@@ -1,5 +1,6 @@
 import React, { useContext } from "react";
 import { useI18n } from "../i18n";
+import { numbersInPlace } from "../i18n/direction";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { DotsOnScreen, type Dots } from "../views/groupDots";
 import { FULL, useWidth } from "./drawingRoom";
@@ -108,7 +109,7 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure }) => {
         return (
           <g key={i} className="forest-row">
             <rect x={0} y={top} width={wide} height={tall} fill="transparent">
-              <title>{r.text}</title>
+              <title>{numbersInPlace(r.text)}</title>
             </rect>
             {i > 0 && <line x1={0} x2={wide} y1={top} y2={top} stroke="var(--border-subtle)" />}
             {pile && (
@@ -148,7 +149,7 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure }) => {
       {/* The title says it already where both are the same. */}
       {about !== title && (
         <text className="chart-side" x={(left + right) / 2} y={bottom + 40} textAnchor="middle" {...words}>
-          {about}
+          {numbersInPlace(about)}
         </text>
       )}
     </svg>

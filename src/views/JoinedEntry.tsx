@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PencilLine, RotateCcw } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { InOrder, Mixed } from "../components/Mixed";
 import { NumberRoad } from "../components/NumberRoad";
 import { NumberAt, ReportBody } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
@@ -30,7 +30,7 @@ export const JoinedTop: React.FC<{ lead: string[]; figures?: ReportFigure[]; too
   return (
     <>
       {lead.map((p) => (
-        <p key={p}>{setText(p)}</p>
+        <p key={p}><InOrder>{setText(p)}</InOrder></p>
       ))}
       {beside && (
         <>

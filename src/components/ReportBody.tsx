@@ -8,7 +8,7 @@ import { LookFrame } from "./LookFrame";
 import { useTerms } from "../views/thesisFiles";
 import { reportWith } from "../views/thesisWords";
 import { thesisMapText } from "../i18n/thesisMap";
-import { Mixed } from "./Mixed";
+import { InOrder, Mixed } from "./Mixed";
 import { PressNumber } from "./NumberRoad";
 import { ReportFigures } from "./ReportFigures";
 import { TableScroll } from "./TableScroll";
@@ -28,7 +28,7 @@ const TableTitle: React.FC<{ title: string; term?: string }> = ({ title, term })
   return (
     <h3 className="da-table-title">
       {number && <span className="title-number">{number}</span>}
-      <span className="title-text">{text}</span>
+      <span className="title-text"><InOrder>{text}</InOrder></span>
       {term && (
         <span className="title-term" dir="ltr">
           <Bracketed>{term}</Bracketed>
@@ -61,7 +61,7 @@ const HeadingText: React.FC<{ text: string }> = ({ text }) => {
   const [, name, term] = /^(.*\p{Script=Arabic}.*) \(([^()\p{Script=Arabic}]+)\)$/u.exec(text) ?? [null, text, null];
   return (
     <>
-      {name.replace(/ (?=\S(\s|$))/g, "\u00a0")}
+      <InOrder>{name.replace(/ (?=\S(\s|$))/g, "\u00a0")}</InOrder>
       {term && (
         <bdi className="term" dir="ltr">
           <Bracketed>{term}</Bracketed>
@@ -157,7 +157,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
           </tbody>
         </table>
       </TableScroll>
-      {table.note && <p className="muted report-table-note">{table.note}</p>}
+      {table.note && <p className="muted report-table-note"><InOrder>{table.note}</InOrder></p>}
     </div>
   );
 };
@@ -186,7 +186,7 @@ const MoreOfIt: React.FC<{ more: NonNullable<AnalysisReport["more"]>; locale: "a
         </div>
         <div className="sheet-meta da-notes">
           {notes.map((n) => (
-            <p key={n}>{setText(n)}</p>
+            <p key={n}><InOrder>{setText(n)}</InOrder></p>
           ))}
         </div>
       </div>
@@ -230,7 +230,7 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
         <>
           <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
             {report.paragraphs.map((p) => (
-              <p key={p}>{setText(listInOrder(p, report.locale))}</p>
+              <p key={p}><InOrder>{setText(listInOrder(p, report.locale))}</InOrder></p>
             ))}
           </div>
           <ReportFigures figures={report.figures} />
@@ -245,7 +245,7 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
       {report.more && <MoreOfIt more={report.more} locale={report.locale} />}
       <div className="sheet-meta da-notes">
         {notesUnder(report).map((f) => (
-          <p key={f}>{setText(listInOrder(f, report.locale))}</p>
+          <p key={f}><InOrder>{setText(listInOrder(f, report.locale))}</InOrder></p>
         ))}
       </div>
       <HowCalculated report={report} />
