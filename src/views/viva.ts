@@ -1469,11 +1469,14 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     const [first, ...rest] = causes.filter((c) => idOf(c) === id);
     const item = itemOf(first);
     const names = quotedNames(first.names, locale);
+    const out = findingsOf(item.result, locale).find((f) => f.key === first.key)?.withheld;
     add("limits", `wide:cause:${id}`, L(`You write: ${inWords(first)} Does your study show that one causes the other?`, `كتبت: ${inWords(first)} هل تُظهر دراستك أن أحد الأمرين سبب للآخر؟`), [
       ...findingsOf(item.result, locale).filter((f) => f.key === first.key).map((f) => withWorth(item, f)),
       ...alsoIn(rest),
     ], [
-      first.clear === false
+      first.clear === false && out
+        ? L(`That the result about ${names} is ${noEvidence(out, locale)}. So there is nothing yet whose cause could be asked for.`, `أن النتيجة عن ${names} ${noEvidence(out, locale)}. فلا يوجد بعد ما يمكن السؤال عن سببه.`)
+        : first.clear === false
         ? L(`That the result does not give enough evidence about ${names}, so there is nothing yet whose cause could be asked for.`, `أن النتيجة لا تعطي أدلة كافية عن ${names}، فلا يوجد بعد ما يمكن السؤال عن سببه.`)
         : first.link === "groups"
         ? first.chance

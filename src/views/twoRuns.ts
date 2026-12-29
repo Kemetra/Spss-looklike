@@ -3,7 +3,7 @@ import { NO_PREPARATION, contentsOf, inOrder, sameContents, type Made, type Save
 import type { Chapter, Decision } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import type { Changed } from "./decisions";
-import { canLeaveOpen, canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
+import { canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
@@ -495,7 +495,8 @@ function isNewlyImpossible(a: DataAnalysisResult, b: DataAnalysisResult): boolea
 /** Whether only the newer rules leave open what the older result still answers. */
 function isNewlyOpen(a: DataAnalysisResult, b: DataAnalysisResult): boolean {
   const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
-  return canLeaveOpen(older) && evidenceIn(newer).startsWith("unsettled");
+  // The older one need not have the note: some were first looked for later.
+  return rulesOf(older) < 15 && rulesOf(newer) >= 15 && evidenceIn(newer).startsWith("unsettled");
 }
 /** What a result says of itself, also where nothing was kept of the choices behind it. */
 function recorded(a: DataAnalysisResult, b: DataAnalysisResult): Cause[] {

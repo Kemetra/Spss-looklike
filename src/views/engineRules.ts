@@ -43,7 +43,7 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   14: ["sem", "fairness"],
   // What a result itself calls no evidence for a relationship is no longer read as an answer about it: it is not settled. The numbers are
   // the same. These analyses can say it of a relationship that a hypothesis names; `OPEN_NOTES` lists what they say.
-  15: ["correlation", "partial", "outcomes", "manova", "pair_links", "regression", "blocks", "mediation", "moderation", "cause_map", "turning", "ask", "factorial", "nested", "must_have", "counts", "many_answers", "logistic", "waiting", "pls", "sem"],
+  15: ["correlation", "partial", "outcomes", "manova", "pair_links", "regression", "blocks", "mediation", "moderation", "cause_map", "turning", "ask", "factorial", "nested", "must_have", "counts", "many_answers", "logistic", "pls", "sem"],
 };
 
 /** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */

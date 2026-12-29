@@ -20,6 +20,8 @@ Every other note takes weight from an answer and leaves it as it is, with its re
 
 - A note about one factor says nothing about another one, about all factors together, or about a route through an arrow. Nor does it speak of what differs between two groups.
 - Where a factor has several numbers, one for each of its groups, the note names the factor and never the group, which would be an answer of one person. Then each of these numbers is not settled, and the test of all of them together keeps its verdict.
+- The same holds for the test of an interaction with several groups. A model with one single factor has one question: there the test of the model goes with the number of the factor.
+- In a mediation the note about one person does not say whether it means the total or the direct relationship. Then neither is settled, and the reason says so.
 - A result whose rows go together, or whose model came to an impossible solution, is no evidence at all. That stands before this.
 
 ## Several results behind one hypothesis

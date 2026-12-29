@@ -24,24 +24,44 @@ export const all: Reaches = () => true;
 export const ofCurves = (f: About, { analysis }: DataAnalysisResult) => analysis === "waiting" && (f.key === "groups" || f.key.startsWith("pair:"));
 /** Here the notes name an arrow, with the result that it leads to first, and not only a factor. */
 const hasArrows = ({ analysis }: DataAnalysisResult) => analysis === "mediation" || analysis === "pair_links";
+/** Where one answer of several is explained, a key begins with this answer of the outcome, which is no factor. */
+const answerOf = /^((?:factor:|whole:)?)[A-Z]\d+[a-z]?=[^|]*\|/;
+const inFactors = (key: string, { tables }: DataAnalysisResult) => (tables.some((t) => t.id === "unordered_coefficients") ? key.replace(answerOf, "$1") : key);
+/** The test of a whole model that has only one factor is the test of this factor. */
+function asFactor(f: About, result: DataAnalysisResult): About {
+  if (f.key !== "model") return f;
+  const rows = result.tables.find((t) => t.id === "coefficients" || t.id === "logit_coefficients")?.rows.filter((r) => r.label.key !== "constant") ?? [];
+  const [only, ...more] = columnsIn(rows.map((r) => r.label.key).join("|"));
+  if (!only || more.length > 0) return f;
+  return { ...f, key: rows.length === 1 ? `factor:${rows[0].label.key}` : `whole:${only}` };
+}
 /**
  * Exactly what the finding relates. A note about one factor says nothing about another one, nor about all of them
  * together, and a note about one arrow nothing about a route through it.
  */
-export const exactly: Reaches = ({ detail }, f, result) => {
+export const exactly: Reaches = ({ detail }, about, result) => {
+  const f = asFactor(about, result);
   // The same factor can stand in a model twice: between the places and inside them.
   if (sideOf(detail.key) !== sideOf(f.key) || ofCurves(f, result)) return false;
   // What differs between two groups in an arrow is another number than the arrow.
   if (f.key.startsWith("group:")) return false;
-  const [noted, found] = [columnsIn(detail.key), columnsIn(f.key)];
+  const [noted, found] = [columnsIn(detail.key), columnsIn(inFactors(f.key, result))];
   if (sameSet(noted, found)) return true;
   if (found.length > 0 && (hasArrows(result) || !noted.every((c) => found.includes(c)))) return false;
   // Some findings have no column in their key ("model", "direct_effect"), and some have the outcome beside the factor.
   const names = (all: string[]) => (hasArrows(result) ? all : all.filter((n) => n !== result.outcome));
   return sameSet(names(detail.names), names(f.names));
 };
-/** The same two columns, one of which can be the outcome. */
-export const bothOf: Reaches = ({ detail }, f) => sameSet(columnsIn(detail.key), columnsIn(f.key)) || sameSet(detail.names, f.names);
+/** The same two columns, one of which can be the outcome. The number of a group has the name of the group, so there the column of the factor counts. */
+export const bothOf: Reaches = ({ detail }, about, result) => {
+  const f = asFactor(about, result);
+  if (sameSet(columnsIn(detail.key), columnsIn(f.key)) || sameSet(detail.names, f.names)) return true;
+  const noted = columnsIn(detail.key);
+  if (!/^(?:factor|whole):/.test(f.key) || noted.length !== 2 || detail.names.length !== 2 || !result.outcome) return false;
+  const at = detail.names.indexOf(result.outcome);
+  // Two columns can have one name, and then nobody can say which of them is the outcome.
+  return at >= 0 && detail.names[1 - at] !== result.outcome && sameSet([noted[1 - at]], columnsIn(inFactors(f.key, result)));
+};
 /**
  * A factor with more than two groups has a number for each of them, and so has every factor where one answer of several
  * is explained. The notes name the factor and never the group, which would be an answer of one person, so the words
@@ -60,11 +80,12 @@ const ownNumber = (reaches: Reaches): Reaches => (note, f, result) => !/^(?:grou
  * One person is looked for in every number of a factor. A factor with several groups has a test for all of them too, and that is another
  * number. So is a step before the last one: the person was looked for in the whole model.
  */
-const inItsNumber: Reaches = (note, f, result) => {
+const inItsNumber: Reaches = (note, about, result) => {
+  const f = asFactor(about, result);
   if (!exactly(note, f, result)) return false;
   const step = /^step:(\d+)$/.exec(f.key)?.[1];
   if (step && Number(step) !== result.tables.find((t) => t.id === "block_steps")?.rows.length) return false;
-  return !(/^(?:whole:|model$|step:)/.test(f.key) && severalNumbers(note, result));
+  return !(/^(?:whole:|model$|step:|interaction$|moderation:)/.test(f.key) && severalNumbers(note, result));
 };
 
 /** The notes that leave the relationship open that they name. All others take weight from an answer and leave it as it is. */

@@ -9,6 +9,7 @@ import type { AnalysisItem } from "./outputs";
 import { hasImpossibleSolution, impossiblePart, isImpossiblePart } from "./semReport";
 import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { spelled } from "./thesisSentences";
+import { sameNumbers } from "./repeat";
 import { LEAVES_OPEN, byOpenRules, isUnsettled } from "./unsettled";
 
 /**
@@ -100,6 +101,11 @@ export type Doubt = Withheld | "part" | "unsettled_part";
 export const isInPart = (doubt: Doubt): doubt is "part" | "unsettled_part" => doubt === "part" || doubt === "unsettled_part";
 /** Whether a part of it rests on columns that say the same about everybody in a place. */
 const restsOnPlaces = (result: DataAnalysisResult) => withheldFrom(result)({ key: "model", names: [] });
+/** Whether two results say the same: every number, and what each of them is worth as evidence. The rules for that can be newer than the numbers. */
+export const sameAnswer = (a: DataAnalysisResult, b: DataAnalysisResult): boolean => {
+  const worth = (r: DataAnalysisResult) => JSON.stringify(findingsOf(r, "en").map((f) => f.withheld ?? ""));
+  return sameNumbers(a, b) && worth(a) === worth(b);
+};
 /** How much of what a result found is not settled. */
 export const leftOpenIn = (result: DataAnalysisResult): "" | "unsettled" | "unsettled_part" => {
   if (!byOpenRules(result)) return "";

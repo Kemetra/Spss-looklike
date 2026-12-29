@@ -134,6 +134,18 @@ const OTHER = new RegExp(`${word("(?:ال)?بديله?")}|\\balternative\\b|\\bh
 /** Rules and plans: "the hypothesis is rejected if p < .05", "to test whether H1 is supported". */
 const NOT_SAID = new RegExp(`${word("اذا|في حال|في حاله|قاعده|سوف|سيتم|كي|لاختبار")}|\\b(?:if|whether|would|will|should|rule|in order to)\\b|[؟?]\\s*$`, "u");
 const TURN = /[،,؛;:]|\s(?=(?:بينما|في حين|لكن|ولكن|اما|while|whereas|but|however|although)\s)|\s(?=و(?:تم|لم|عدم|قبول|رفض|نقبل|نرفض|قبلت|رفضت)\s)|\s(?=and\s+(?:to\s+|we\s+|failed\s+to\s+)?(?:reject|accept|retain|support|confirm|§))/;
+/** "Neither supported nor rejected", "no evidence for it and none against it": nothing is decided. In the spelling of `Said.read`. */
+const BOTH = (yes: string, no: string, not: string) => `(?:(?:${yes})AND(?:${no}|${not}(?:${yes}))|(?:${no})AND(?:${yes}))`;
+const YES_EN = "support(?:ed|s)?|accept(?:ed)?|confirm(?:ed)?";
+const NO_EN = "reject(?:ed)?|refute(?:d)?|unsupported";
+const NOTHING = new RegExp(
+  [
+    `\\b(?:neither|not) (?:be )?${BOTH(YES_EN, NO_EN, "not ").replaceAll("AND", " n?or (?:as )?")}(?!\\p{L})`,
+    "\\b(?:no|not) evidence (?:for|in favou?r of)\\b[^.;:،]{0,40}?(?:\\bn?or|\\band none|\\band no evidence) against(?!\\p{L})",
+    `(?<!\\p{L})[وف]?(?:لا|ليست?|غير|لم) (?:يصح القول )?(?:انها? )?${BOTH(YES_AR, NO_AR, "غير ").replaceAll("AND", " (?:و|او )(?:لا |لم )?(?:انها? )?")}(?!\\p{L})`,
+  ].join("|"),
+  "gu",
+);
 const NOUN = new RegExp(`${NOUN_AR}|\\bhypothes[ei]s\\b`, "u");
 
 type Mark = { numbers: number[] | null; all?: boolean };
@@ -175,7 +187,7 @@ function clausesOf(read: string, names: string[]): { clauses: string[]; marks: M
   });
   const clauses: string[] = [];
   let open: string[] = [];
-  for (const part of without(text, names).split(TURN)) {
+  for (const part of without(text, names).replace(NOTHING, "…").split(TURN)) {
     if (wordOf(part) === null) {
       open.push(part);
       continue;

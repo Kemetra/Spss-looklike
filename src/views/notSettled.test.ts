@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { documentText } from "../i18n/chapter";
 import { sayCause, sayHypothesis } from "../i18n/twoRuns";
 import { DEFAULT_LOOK } from "../look";
-import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
+import type { DataAnalysisResult, DatasetSummary, PlanLine } from "../types/dataAnalysis";
 import { NEW_CHAPTER, decide, resolve, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
-import { isYes, entriesOf } from "./chapterEntries";
+import { entriesOf, isYes, verdictOf } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import { buildChapter } from "./chapterReport";
@@ -16,12 +16,14 @@ import { nextSteps } from "./nextSteps";
 import type { AnalysisItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
 import { explain } from "./plainReport";
+import { sameNumbers } from "./repeat";
 import { sharesUnsaid } from "./sharedUnsaid";
 import { buildDeck } from "./slides";
 import { request } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
-import { doubtOf, evidenceIn, saysSo } from "./textEvidence";
+import { doubtOf, evidenceIn, sameAnswer, saysSo } from "./textEvidence";
 import { spelled } from "./thesisSentences";
+import { checkWording } from "./thesisWording";
 import { TO_THE_PERSON } from "./thesisVoice";
 import { compareRuns } from "./twoRuns";
 import { LEAVES_OPEN } from "./unsettled";
@@ -120,7 +122,7 @@ describe("a relationship that is not settled", () => {
       expect(own, name).toEqual(of({ ...having(name, 14), engine } as DataAnalysisResult, key, locale).decision);
       expect(today).toEqual({ kind: "unsettled", good: 0, total: 1 });
       expect(text).toContain(["By the newer rules the decision would be: Not settled", "وحسب القواعد الأحدث يكون القرار: لم يُحسم"][i]);
-      expect(d.shortToday(decision)).toContain(["[by the newer rules: Not settled]", "[حسب القواعد الأحدث: لم يُحسم]"][i]);
+      expect(d.short(decision)).toContain(["[by the newer rules: Not settled]", "[حسب القواعد الأحدث: لم يُحسم]"][i]);
       expect(findingsOf(old, locale).some((f) => f.withheld === "unsettled")).toBe(false);
       expect(evidenceIn(old)).toBe("");
     }
@@ -144,6 +146,50 @@ describe("a relationship that is not settled", () => {
     const r = having("regression", 15, note("rows_not_apart", "", ""), note("one_person_turns", "V17", "Mean ease"));
     expect(of(r, keyFor("regression", "factor:V17")).decision).toMatchObject({ kind: "withheld", why: "rows" });
     expect(evidenceIn(r)).toBe("rows");
+  });
+
+  /** The findings of a result that are not settled because of these notes. */
+  const openIn = (r: DataAnalysisResult, ...notes: Note[]) => findingsOf({ ...structuredClone(r), engine: 15, notes: [...r.notes, ...notes] }, "en").filter((f) => f.withheld === "unsettled").map((f) => f.key);
+  const only = (r: DataAnalysisResult, table: string, ...keys: string[]) => ({ ...r, tables: r.tables.map((t) => (t.id === table ? { ...t, rows: t.rows.filter((x) => keys.includes(x.label.key)) } : t)) });
+
+  it("reaches every number of a factor where one answer of several is explained", () => {
+    expect(openIn(results.unordered, note("one_person_turns", "V3", "Motivation"))).toEqual(["factor:V2=1|V3", "factor:V2=2|V3"]);
+    expect(openIn(results.unordered, note("one_person_holds", "V4", "Contract"))).toEqual(["factor:V2=1|V4|V4=2", "factor:V2=2|V4|V4=2"]);
+  });
+
+  it("reaches the numbers of the groups of a factor, which have the names of the groups", () => {
+    const { regression, whole_factor: three } = results;
+    const [satisfaction, write] = [regression.outcome!, three.outcome!];
+    expect(openIn(regression, note("part_of_whole", "V1|V19", "Gender", satisfaction))).toEqual(["factor:V1=2"]);
+    expect(openIn(regression, note("same_answers", "V19|V1", satisfaction, "Gender"))).toEqual(["factor:V1=2"]);
+    expect(openIn(three, note("part_of_whole", "V4|V9", "Kind", write)).sort()).toEqual(["factor:V4=2", "factor:V4=3", "whole:V4"]);
+    // Two factors that share answers say nothing about either with the outcome, nor does a name that both columns have.
+    expect(openIn(regression, note("same_answers", "V1|V17", "Gender", "Mean ease"))).toEqual([]);
+    expect(openIn(regression, note("same_answers", "V1|V19", satisfaction, satisfaction))).toEqual([]);
+  });
+
+  it("takes the test of a model with a single factor for the test of this factor", () => {
+    const two = only(results.regression, "coefficients", "constant", "V1=2");
+    for (const n of [note("one_person_turns", "V1", "Gender"), note("part_of_whole", "V1|V19", "Gender", two.outcome!)]) {
+      expect(openIn(two, n), n.code).toEqual(["model", "factor:V1=2"]);
+      expect(of({ ...two, engine: 15, notes: [...two.notes, n] }, "model").reasons.said, n.code).toHaveLength(1);
+    }
+    // A factor of three groups has one test for both of its numbers, and nobody was looked for in that one.
+    const three = only(results.whole_factor, "coefficients", "constant", "V4=2", "V4=3");
+    expect(openIn(three, note("one_person_turns", "V4", "Kind"))).toEqual(["factor:V4=2", "factor:V4=3"]);
+    expect(openIn(three, note("part_of_whole", "V4|V9", "Kind", three.outcome!))).toContain("model");
+    // Beside another factor, the test of all of them stays.
+    expect(openIn(results.regression, note("one_person_turns", "V1", "Gender"))).toEqual(["factor:V1=2"]);
+  });
+
+  it("leaves the test of an interaction with several groups to stand, as one person was looked for in each product alone", () => {
+    const { moderation } = results;
+    const products = { id: "coefficients", columns: [{ key: "b", names: [] }], rows: ["V17|V18=2", "V17|V18=3", "V18=2", "V18=3"].map((k) => ({ label: { key: k, names: [k] }, cells: [1] })) };
+    const groups = { ...moderation, notes: [...moderation.notes, note("reference_group", "V18=1", "Low")], tables: [...moderation.tables.filter((t) => t.id !== "coefficients"), products] } as unknown as DataAnalysisResult;
+    const names = ["Mean ease", "Mean interaction"];
+    expect(openIn(moderation, note("one_person_turns", "V17|V18", ...names))).toContain("interaction");
+    expect(openIn(groups, note("one_person_turns", "V17|V18", ...names))).not.toContain("interaction");
+    for (const code of ["curve_or_interaction", "end_of_scale"]) expect(openIn(groups, note(code, "V17|V18", ...names)), code).toContain("interaction");
   });
 
   it("is in no sample result, so no decision about one changes", () => {
@@ -193,6 +239,32 @@ describe("every place that speaks of a decision", () => {
   it("takes a sentence of a thesis that gives the reason, in both languages", () => {
     for (const said of [noEvidence("unsettled", "en"), noEvidence("unsettled", "ar"), "This relationship is not settled.", "One person alone decides this answer.", "The result rests on a single participant.", "لم تُحسم هذه العلاقة.", "يحسم هذه الإجابة شخص واحد وحده."]) expect(saysSo("unsettled", spelled(said)), said).toBe(true);
     for (const said of ["Ease raises satisfaction.", "One person was left out.", "No one person alone decides this.", "يرتبط الرضا بالسهولة."]) expect(saysSo("unsettled", spelled(said)), said).toBe(false);
+  });
+
+  it("reads its own decision in a thesis as no decision, and others that say neither", () => {
+    const wording = (text: string, locale: "en" | "ar", kind: HypothesisKind = "research") => {
+      const asked = { ...chapter, feminine: true, hypotheses: [{ ...chapter.hypotheses[0], kind }] };
+      const head = locale === "en" ? ["Hypotheses", "The first hypothesis: Mean ease matters", "Results"] : ["فرضيات الدراسة", "الفرضية الأولى: Mean ease matters", "نتائج الدراسة"];
+      const lines = [[head[0], 1], [head[1], null], [head[2], 1], [text, null]].map(([t, level]) => ({ text: t, level, bold: false, table: false })) as PlanLine[];
+      return checkWording(lines, asked, items, new Set(), locale).remarks;
+    };
+    const seen = (text: string, locale: "en" | "ar", kind?: HypothesisKind) => JSON.stringify(wording(text, locale, kind));
+    const own = LOCALES.map((l) => decisionWithReasons({ kind: "unsettled", good: 0, total: 1 }, { said: [], isWhole: true } as never, documentText(l, true)));
+    for (const kind of ["research", "null"] as const) for (const [locale, text] of [
+      ["en", own[0]], ["ar", own[1]], ["en", `The first hypothesis: ${own[0]}`], ["ar", `الفرضية الأولى: ${own[1]}`],
+      ["en", "The first hypothesis is neither supported nor rejected."], ["en", "The results neither support nor reject the first hypothesis."], ["ar", "الفرضية الأولى ليست مدعومة ولا غير مدعومة."], ["ar", "الفرضية الأولى لم تُحسم."],
+    ] as const) expect(seen(text, locale, kind), `${kind}: ${text}`).not.toContain('"differs"');
+    for (const [locale, text] of [["en", "The first hypothesis was supported."], ["en", "The first hypothesis was not supported."], ["en", "The first hypothesis was not supported or confirmed."], ["ar", "الفرضية الأولى مدعومة."], ["ar", "الفرضية الأولى غير مدعومة."]] as const) expect(seen(text, locale), text).toContain('"differs"');
+  });
+
+  it("shows no direction of it on the map, and says how many are not settled", () => {
+    const open = having("correlations", 15, note("one_person_turns", "V17|V19", "Mean ease", "Mean satisfaction"));
+    const both = (engine: number): Chapter => ({ ...chapter, hypotheses: [{ ...chapter.hypotheses[0], results: [link(["V17|V19"]), link([key], engine === 15 ? "b" : "a")] }] });
+    const said = (locale: "en" | "ar") => verdictOf(entriesOf(both(15), [item(open), item(having("regression", 15), "b")], locale)[0], false, locale);
+    expect(said("en")).toEqual({ yes: true, text: "The data support it (1 not settled)" });
+    expect(said("ar").text).toContain("(نتائج لم تُحسم: 1)");
+    const old = { ...chapter, hypotheses: [{ ...chapter.hypotheses[0], results: [link(["V17|V19"])] }] };
+    expect(verdictOf(entriesOf(old, [item({ ...open, engine: 14 })], "en")[0], false, "en").text).toBe("A positive relationship [by the newer rules: Not settled]");
   });
 
   it("speaks plainly, without yes or no", () => {
@@ -253,6 +325,10 @@ describe("a result by older rules", () => {
       expect(sayHypothesis(hypotheses[0], "ar", false)).toContain("وقاعدة القرار وحدها هي الأحدث");
       for (const l of LOCALES) expect(sayCause(pairs[0].causes[0], l)).toBeTruthy();
     }
+    // Nobody had looked for it in the older one.
+    expect(compared(having("regression", 14), now)).toMatchObject({ pairs: [{ causes: [{ what: "open" }] }], hypotheses: [{ what: "decision", byRule: "same" }] });
+    // Calculated again, it is another answer with the same numbers.
+    expect([sameNumbers(old, now), sameAnswer(old, now), sameAnswer(having("regression", 14), having("regression", 15))]).toEqual([true, false, true]);
     expect(compared(having("regression", 14), having("regression", 15))).toMatchObject({ hypotheses: [], form: ["rules"] });
     expect(compared(old, structuredClone(old)).hypotheses).toEqual([]);
   });

@@ -8,7 +8,8 @@ import type { ScriptResult } from "../types/scripts";
 import { NO_SHELF, hasNewWork, isGlance, openEntry, withPlace, type DataEntry, type DataShelf } from "./dataShelf";
 import { NO_PREPARATION, inOrder, isObject, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { isTable, resultOf, withChanges, withNewNumbers } from "./joinedFit";
-import { sameNumbers, type Renames } from "./repeat";
+import type { Renames } from "./repeat";
+import { sameAnswer } from "./textEvidence";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
 import { NO_PAPERS, type Papers } from "./papers";
@@ -158,7 +159,7 @@ export function useOutputs() {
       const made = own && was?.made?.entry ? { ...repeated, entry: was.made.entry } : repeated;
       const result = own && was?.result.dataName ? { ...given, dataName: was.result.dataName } : given;
       if (title === null && old?.kind === "analysis") {
-        const kept = sameNumbers(old.result, result) ? {} : { ...NO_DRAFT, earlier: [...(old.earlier ?? []), { result: old.result, made: old.made, ...draftOf(old), replacedAt: new Date().toISOString(), names }] };
+        const kept = sameAnswer(old.result, result) ? {} : { ...NO_DRAFT, earlier: [...(old.earlier ?? []), { result: old.result, made: old.made, ...draftOf(old), replacedAt: new Date().toISOString(), names }] };
         // The analysis page may still show other data, so its updates no longer belong to this entry.
         edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
         return;

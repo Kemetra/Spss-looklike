@@ -270,7 +270,10 @@ export function documentText(locale: "ar" | "en", f: boolean) {
       unsettled: open,
       question: "",
     })[d.kind];
-  const short = (d: Decision): string => `${inShort(d)}${d.unsettled ? L(` (${d.unsettled} not settled)`, ` (نتائج لم تُحسم: ${d.unsettled})`) : ""}`;
+  const counted = (text: string, d: Decision): string => `${text}${d.unsettled ? L(` (${d.unsettled} not settled)`, ` (نتائج لم تُحسم: ${d.unsettled})`) : ""}`;
+  const short = (d: Decision): string => counted(inShort(d), d);
+  /** Other words for the decision, with what stands beside it. */
+  const withBeside = (text: string, d: Decision): string => `${counted(text, d)}${d.today ? L(` [by the newer rules: ${short(d.today)}]`, ` [حسب القواعد الأحدث: ${short(d.today)}]`) : ""}`;
   const besideOpen = (n: number) => L(n === 1 ? "One more result behind it is not settled and does not count here." : `${n} more results behind it are not settled and do not count here.`, `وهناك نتائج أخرى لم تُحسم ولا تدخل في هذا القرار، وعددها ${n}.`);
   const byToday = (now: string) => L(`[An older version of the app calculated a result behind this. By the newer rules the decision would be: ${now}. Calculate it again]`, `[حسبت نسخة أقدم من البرنامج نتيجة يستند إليها هذا القرار. وحسب القواعد الأحدث يكون القرار: ${now}. أعد حسابها]`);
   /** Results that do not count in the decision because they are not settled, and what the rules of today would say. */
@@ -399,9 +402,9 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** Without what stands beside it, so that reasons can follow the decision itself. */
     decided,
     beside,
-    /** For a table, where the newer rules stand behind the decision that an older result keeps. */
-    shortToday: (d: Decision): string => `${short(d)}${d.today ? L(` [by the newer rules: ${short(d.today)}]`, ` [حسب القواعد الأحدث: ${short(d.today)}]`) : ""}`,
+    withBeside,
     decision: (d: Decision): string => [decided(d), beside(d)].filter(Boolean).join(" "),
-    short: (d: Decision): string => `${short(d)}${d.today ? L(` [by the newer rules: ${short(d.today)}]`, ` [حسب القواعد الأحدث: ${short(d.today)}]`) : ""}`,
+    /** With what the newer rules would say behind the decision that an older result keeps. */
+    short: (d: Decision): string => withBeside(inShort(d), d),
   };
 }

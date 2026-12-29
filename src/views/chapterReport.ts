@@ -110,7 +110,7 @@ export function decisionRow(name: string, h: Hypothesis, linked: Linked[], local
   const named = linked.flatMap(({ all, chosen }) => findingsNamed(all, h.text).filter((f) => chosen.includes(f))).length;
   const only = left.some((f) => f.between) ? ` (${d.eachAlone})` : out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
   const decision = decide(h.kind, linked, h.text);
-  const said = shortWithReasons(`${d.shortToday(decision)}${only}`, reasonsOf(decision, linked, locale, d), d, decision.kind === "unsettled");
+  const said = shortWithReasons(`${d.short(decision)}${only}`, reasonsOf(decision, linked, locale, d), d, decision.kind === "unsettled");
   return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${said}${isLimited(linked, locale) ? " *" : ""}`];
 }
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Check, CircleX, FileDown, History, Minus, Undo2 } from "lucide-react";
+import { Check, CircleHelp, CircleX, FileDown, History, Minus, Undo2 } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
@@ -215,7 +215,7 @@ export const MapResults: React.FC<{
                       <span className={verdict.yes ? "tm-verdict tm-yes" : "tm-verdict"}>
                         {verdict.text && (
                           <strong>
-                            {verdict.yes ? <Check size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />} {verdict.text}
+                            {verdict.yes ? <Check size={15} aria-hidden="true" /> : e.decision.kind === "unsettled" ? <CircleHelp size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />} {verdict.text}
                           </strong>
                         )}
                         {earlier.has(e.h.id) && <small className="ch-was">{c.last.was(earlier.get(e.h.id)!)}</small>}

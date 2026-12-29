@@ -19,6 +19,7 @@ import { isTable } from "./joinedFit";
 import { axesWithout, calledAs } from "./otherNames";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
+import { sameAnswer } from "./textEvidence";
 import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
 import { isolated } from "../i18n/direction";
 
@@ -266,7 +267,7 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
   const { locale } = useI18n();
   const t = repeatText[locale].inChapter;
   const d = documentText(locale, chapter.feminine);
-  const other = done.flatMap((r) => (r.before && !sameNumbers(r.before, r.after) ? [[r.id, r.before] as const] : []));
+  const other = done.flatMap((r) => (r.before && !sameAnswer(r.before, r.after) ? [[r.id, r.before] as const] : []));
   const all = reconsidered(chapter, items, new Map(other), locale);
   const nameOf = ({ hypothesis: { kind }, n }: Reconsidered) => (kind === "question" ? d.question(n) : d.hypothesis(n));
   const changed = all.filter((x) => x.before.kind !== x.now.kind);

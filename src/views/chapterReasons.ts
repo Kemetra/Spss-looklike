@@ -58,14 +58,17 @@ const NOT_SAFE = oneOrSeveral(
 const AGAINST_ITS_AXIS: Pair = ["an item of the model does not go along with the rest of its axis", "توجد في النموذج فقرة لا تسير مع باقي محورها"];
 const FEW_PLACES: Pair = ["too few places stand behind the errors by place of this factor", "عدد الأماكن التي تقوم عليها الأخطاء المعيارية حسب المكان لهذا العامل قليل جدًا"];
 
+/** The test of all factors together, where the note is about one of several. */
+const amongOthers: Reaches = (note, f, result) => only("model", withOutcome)(note, f, result) && !bothOf(note, f, result);
+
 /** The gravest first: what leaves no answer, then what makes the model the wrong one, then what makes it unsure. No words name a person, a value or a group. */
 const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair | Words])[] = [
   ["part_of_whole", bothOf, ["one of the two is a part of the other, so this relationship describes the scale and not the people", "أحد الاثنين جزء من الآخر، فهذه العلاقة تصف المقياس وليس الأشخاص"]],
   ["nearly_exact", oneOf, ["the factors give the result almost exactly, as when it is calculated from them", "العوامل تعطي النتيجة كلها تقريبًا، كما لو كانت محسوبة منها"]],
   ["same_answers", bothOf, ["some of the same answers stand in both, and part of the relationship comes from that alone", "بعض الإجابات نفسها داخلة في الاثنين، وجزء من العلاقة يأتي من ذلك وحده"]],
   // The test of all factors together, where one of them shares answers with the result.
-  ["part_of_whole", only("model", withOutcome), SHARED],
-  ["same_answers", only("model", withOutcome), SHARED],
+  ["part_of_whole", amongOthers, SHARED],
+  ["same_answers", amongOthers, SHARED],
   ["one_person_holds", exactly, oneOrSeveral(["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"], ["one person alone makes a number of this factor possible", "وجود أحد أرقام هذا العامل يعتمد على شخص واحد وحده"], ["one person alone makes the total or the direct relationship possible to calculate", "حساب العلاقة الكلية أو المباشرة يعتمد على شخص واحد وحده"])],
   ["one_person_turns", exactly, oneOrSeveral(["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], ["one person alone decides one of the answers about this factor", "يحسم إحدى الإجابات عن هذا العامل شخص واحد وحده"], ["one person alone decides the answer about the total or the direct relationship", "يحسم الإجابة عن العلاقة الكلية أو المباشرة شخص واحد وحده"])],
   ["curve_or_interaction", exactly, ["this interaction may be only a curve", "قد يكون هذا التفاعل مجرد انحناء"]],
