@@ -1,3 +1,4 @@
+import { directionOf } from "../i18n/direction";
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { at, rowOf, writer, type Report, type Tools, type Writer } from "./surveyReport";
 
@@ -145,13 +146,20 @@ export function strongerWords(result: DataAnalysisResult, locale: Locale): Recor
 
 /**
  * "Training + no pressure" from the key "V2|~V3". The marks keep each name beside its own "no": Arabic names in an English
- * line, or English names in an Arabic one, would else change places around the plus sign.
+ * line, or English names in an Arabic one, would else change places around the plus sign. A name alone is a name as anywhere.
  */
 export function recipeName(l: ResultLabel, locale: Locale): string {
   const parts = l.key.split("|");
   const names = parts.length === l.names.length ? l.names : parts;
+  if (names.length === 1 && !parts[0].startsWith("~")) return names[0];
   const [no, mark] = locale === "ar" ? ["غياب", "\u200f"] : ["no", "\u200e"];
-  return mark + names.map((n, i) => (parts[i].startsWith("~") ? `${no} ${n}` : n)).join(` ${mark}+${mark} `);
+  return mark + names.map((n, i) => (parts[i].startsWith("~") ? `${no} ${whole(n, locale)}` : whole(n, locale))).join(` ${mark}+${mark} `);
+}
+
+/** A name in the other language with a number or a sign at an end, such as "5 years", or an Arabic one with English in it, keeps its parts in place. */
+function whole(name: string, locale: Locale): string {
+  if (locale === "ar") return directionOf(name) === "rtl" || /^[A-Za-z](.*[A-Za-z])?$/s.test(name) ? name : `\u200e${name}\u200e`;
+  return directionOf(name) === "ltr" || /^[\p{Script=Arabic}\s]+$/u.test(name) ? name : `\u2067${name}\u2069`;
 }
 
 const NAMED_BY_PARTS = ["recipes", "recipe_rows", "recipe_needed", "recipe_short", "recipe_long"];

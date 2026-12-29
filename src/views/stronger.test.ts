@@ -75,6 +75,13 @@ describe("recipes", () => {
     const l = { key: "V2|~V3", names: ["skill", "help"] };
     expect([recipeName(l, "en"), recipeName(l, "ar")]).toEqual(["\u200eskill \u200e+\u200e no help", "\u200fskill \u200f+\u200f غياب help"]);
   });
+  it("leaves a name alone as it is, and keeps the ends of a name in the other language", () => {
+    const named = (names: string[], locale: "ar" | "en", key = names.map((_, i) => `V${i}`).join("|")) => recipeName({ key, names }, locale);
+    for (const name of ["5 years", "I like it.", "(new) Ease", "C++", "رضا (CSAT)", "5 سنوات خبرة"]) expect([named([name], "ar"), named([name], "en")]).toEqual([name, name]);
+    expect(named(["Fun", "5 years"], "ar", "V1|~V2")).toBe("\u200fFun \u200f+\u200f غياب \u200e5 years\u200e");
+    expect(named(["النوع", "رضا (CSAT)"], "en", "V1|~V2")).toBe("\u200eالنوع \u200e+\u200e no \u2067رضا (CSAT)\u2069");
+    expect(named(["5 years", "(new) Ease"], "en")).toBe("\u200e5 years \u200e+\u200e (new) Ease");
+  });
   it("tells the recipes, their reach, and the marks they rest on", () => {
     expect(text(r)).toMatch(/2 recipes lead to “success”/);
     expect(text(r)).toMatch(/Recipe 1: “funding \+ mentor”/);
