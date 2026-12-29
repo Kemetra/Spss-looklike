@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
-import { useLook } from "../look";
+import { inOnePiece, listInOrder, setText, useLook } from "../look";
 import { Mixed } from "./Mixed";
 import { TableScroll } from "./TableScroll";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
@@ -38,7 +38,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
             <div key={title}>
               <h4 className="sheet-meta">{title}</h4>
               {lines.map((p) => (
-                <p key={p}>{p}</p>
+                <p key={p}>{setText(listInOrder(p, locale))}</p>
               ))}
             </div>
           ))}
@@ -68,17 +68,17 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                     {row.cells.map((c, j) => (
                       <td key={j} className="tabular">
                         {c.before === c.after ? (
-                          <bdi dir="ltr">{c.after}</bdi>
+                          <bdi dir="ltr">{c.after && inOnePiece(c.after)}</bdi>
                         ) : (
                           <>
                             {/* The words are for people who hear the page. */}
                             <span className="cmp-old">
                               <span className="sr-only">{t.old} </span>
-                              <bdi dir={c.before === null ? undefined : "ltr"}>{c.before ?? t.absent}</bdi>
+                              <bdi dir={c.before === null ? undefined : "ltr"}>{c.before === null ? t.absent : inOnePiece(c.before)}</bdi>
                             </span>
                             <span className="cmp-new">
                               <span className="sr-only">{t.now} </span>
-                              <bdi dir={c.after === null ? undefined : "ltr"}>{c.after ?? t.absent}</bdi>
+                              <bdi dir={c.after === null ? undefined : "ltr"}>{c.after === null ? t.absent : inOnePiece(c.after)}</bdi>
                             </span>
                           </>
                         )}

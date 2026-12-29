@@ -19,6 +19,19 @@ const by = (questions: VivaQuestion[], id: string) => questions.find((q) => q.id
 const words = (q: VivaQuestion) => q.evidence.flatMap((e) => e.texts).join("\n");
 
 describe("the questions of a committee", () => {
+  it("show no interval of [0, 0] beside an eta squared above it", () => {
+    const at = (ends: [number, number]) => {
+      const result = structuredClone(results.anova);
+      const t = result.tables.find((x) => x.id === "effect_size")!;
+      const row = t.rows.find((r) => r.label.key === "eta_squared")!;
+      Object.entries({ value: 0.001, ci_low: ends[0], ci_high: ends[1] }).forEach(([key, v]) => (row.cells[t.columns.findIndex((c) => c.key === key)] = v));
+      return vivaQuestions([item("anova", { result })], chapterOf(hypothesis("h", "The years differ in satisfaction", ["anova"])), "en").map(words).join("\n").replace(/\u200e/g, "");
+    };
+    expect(at([0, 0.02])).toContain("Eta-squared: 0.001, 95% CI [0.000, 0.020]");
+    expect(at([0, 0])).toContain("Eta-squared: 0.001");
+    expect(at([0, 0])).not.toContain("[0.000, 0.000]");
+  });
+
   it("cover every kind of analysis, each with evidence from its own result", () => {
     for (const locale of ["ar", "en"] as const) {
       for (const one of all) {

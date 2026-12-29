@@ -343,7 +343,7 @@ fn results_never_take_the_place_of_a_data_file() {
     }
     // The file stays the person's own after it was changed in Excel, and after another one was opened.
     std::fs::write(path("open.xlsx"), b"changed").unwrap();
-    svc.open_sample_dataset("ar").unwrap();
+    svc.open_sample_dataset(None, "ar").unwrap();
     assert!(over_data(export(&path("open.xlsx"))));
     assert_eq!(std::fs::read(path("open.xlsx")).unwrap(), b"changed");
     assert!(svc.save_dataset(&token, &path("new.sav")).is_err());

@@ -969,6 +969,13 @@ export type Contents = { sha256: string; contents?: string | null };
 /** Whether two files hold the same table: the very same file, or one that was only saved again. */
 export const sameContents = (a: Contents, b: Contents) => a.sha256 === b.sha256 || (Boolean(a.contents) && a.contents === b.contents);
 
+/** Where data are, and how they are read. */
+export type Read = { source: DataSource; reading?: Reading | null };
+/** How the answers in words of the made-up data are put in order: as in work from before that was decided, by the alphabet (0), or by their meaning. In English both are the same. */
+export const orderOfSample = ({ source, reading }: Read) => (source.type === "sample" && source.locale === "ar" ? (reading?.answerOrder ?? 0) : 0);
+/** Whether both are the made-up answers, which are another file in each language, with their answers in the same order. */
+export const isSameSample = (a: Read, b: Read) => a.source.type === "sample" && b.source.type === "sample" && a.source.locale === b.source.locale && orderOfSample(a) === orderOfSample(b);
+
 /** What a result was calculated from. */
 export const contentsOf = ({ result, made }: { result: Pick<DataAnalysisResult, "fileSha256">; made?: Made | null }): Contents => ({ sha256: result.fileSha256, contents: made?.work.contents });
 

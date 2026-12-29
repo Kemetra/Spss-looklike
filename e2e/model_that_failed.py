@@ -11,10 +11,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
 import shell
 from data_analysis import ROOT, wait
+from older_files import WINDOW
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 15951, 15952
@@ -57,6 +59,7 @@ def main():
             page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             result = page.locator(".an-answer section[aria-busy]")
 
@@ -85,8 +88,8 @@ def main():
                 page.get_by_role("button", name="شغّل التحليل", exact=True).click()
 
             page.locator(".nav-item", has_text="التحليل").click()
-            page.get_by_label("مكان الملف").fill(str(work / "answers.csv"))
-            page.get_by_role("button", name="افتح", exact=True).click()
+            page.evaluate("(p) => Object.assign(window.pick, p)", {"open": str(work / "answers.csv")})
+            page.keyboard.press("Control+o")
             page.get_by_role("button", name="استخدم هذا الملف", exact=True).click()
 
             # 1. The sound model says nothing of a solution that cannot be.
@@ -119,6 +122,31 @@ def main():
                     result = page.locator(".work-area")
                     said = lambda: MARKS.sub("", result.inner_text())
 
+            # 4. A thesis with the tables of the impossible model: the numbers are right, and the check says once what they are worth.
+            shell.go(page, shell.OUTPUT)
+            page.locator(".sidepanel .outline-item:not(.out-table)").last.click()
+            expect(result).to_contain_text(ADVICE["en"][1])
+            doc = Document()
+            doc.add_heading("Chapter 4: Results", 1)
+            tables = page.evaluate("[...document.querySelectorAll('.work-area table')].filter((t) => t.offsetParent).map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText)))")
+            for n, rows in enumerate(tables, 1):
+                doc.add_paragraph(f"Table {n}")
+                table = doc.add_table(len(rows), max(map(len, rows)))
+                for r, row in enumerate(rows):
+                    for c, text in enumerate(row):
+                        table.cell(r, c).text = MARKS.sub("", text)
+            beta = next(row[5] for rows in tables for row in rows if "→" in row[0] and len(row) > 5)
+            doc.add_paragraph(f"Odd had a direct effect on Other (β = {MARKS.sub('', beta)}). The first model gave an improper solution and was dropped.")
+            doc.save(work / "thesis.docx")
+            page.evaluate("(p) => Object.assign(window.pick, p)", {"open": str(work / "thesis.docx")})
+            shell.thesis(page, "Check the numbers in my thesis")
+            page.get_by_role("button", name=re.compile("^Open the Word file")).click()
+            told = page.locator(".th-page > .callout-warn", has_text="These tables hold right numbers of a result that is no evidence")
+            expect(told).to_have_count(1)
+            # A sentence that seems to say it stands there to be looked at: this one is about another model.
+            expect(page.locator(".callout-info", has_text="The first model gave an improper solution")).to_contain_text("not about an earlier model")
+            told.scroll_into_view_if_needed()
+            page.screenshot(path=SHOTS / "failed-tables.png")
             assert not errors, errors
             browser.close()
         print("A model that failed: all checks passed. Screenshots:", SHOTS)

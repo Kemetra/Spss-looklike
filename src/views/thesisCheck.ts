@@ -3,11 +3,13 @@ import { LATER_TITLES } from "./laterReport";
 import { MORE_TITLES } from "./moreReport";
 import { DRAWN_ONLY, STRONGER_TITLES } from "./strongerReport";
 import { SURVEY_POINTS, SURVEY_TITLES } from "./surveyReport";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { ownTables, sameText, type OwnTable } from "./ownTables";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { renamed } from "./repeat";
+import { doubtOf } from "./textEvidence";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
@@ -19,6 +21,7 @@ import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesO
  */
 export type NumberState = "match" | "differs" | "old" | "unknown";
 
+export type Doubted = NonNullable<ReturnType<typeof doubtOf>>;
 export interface CheckedNumber {
   text: string;
   state: NumberState;
@@ -32,6 +35,8 @@ export interface CheckedNumber {
   hintItemId: string | null;
   /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
   change: { start: number; end: number; text: string } | null;
+  /** The number is right, and no sound result has it at the same place. */
+  doubt?: Doubted;
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -140,7 +145,9 @@ function versionsOf(items: OutputItem[]): { item: AnalysisItem; result: DataAnal
 function savedLines(items: OutputItem[]): Line[] {
   const lines: Line[] = [];
   for (const { item, result, version, later } of versionsOf(items)) {
-    result.tables.forEach((table, t) => {
+    // An interval that the page leaves out, because it cannot be right, confirms nothing. One of an
+    // earlier time never confirms, and is recognised so that its number is called old.
+    (version > 0 ? result : withoutEmptyIntervals(result)).tables.forEach((table, t) => {
       if (NOT_A_SOURCE.has(table.id)) return;
       const outcome = table.id === "group_stats" || !["descriptives", "correlation", "reliability", "item_table"].includes(result.analysis) ? result.outcome : null;
       // Which axis an item belongs to is not needed to recognise the item.
@@ -556,8 +563,8 @@ function settle(f: Fit, saved: Saved) {
     slot.done = true;
     const from = newer?.cells.has(key) ? newer : line;
     const right = from === line ? hit : agreesAt(slot, from, key);
-    // An earlier number whose place is not in the result of today has no new value.
-    const lost = from === line && line.isEarlier;
+    // An earlier number whose place is not in the result of today has no new value, also when that result came from a newer file.
+    const lost = from === line && (line.isEarlier || newer !== undefined);
     const old = lost || (hit && (from === line ? saved.stale.has(line.item.id) : !right));
     slot.cell.numbers[slot.index] = {
       ...slot.cell.numbers[slot.index],
@@ -569,6 +576,10 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
+    const doubt = right && !old ? doubtOf(from.result, from.tableId, key, from.cells.get(key)!) : null;
+    // As in a sentence: a sound result with the same number makes it count.
+    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key, l.cells.get(key)!) === null;
+    if (doubt && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubt = doubt;
   };
   f.hits.forEach((h) => put(h, true));
   f.misses.forEach((m) => put(m, false));
@@ -834,4 +845,18 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
 export function checkThesis(thesis: ThesisFile, items: OutputItem[], /** The entries with old numbers. */ stale: ReadonlySet<string>, names: ThesisWords = NO_WORDS): CheckedTable[] {
   const saved = prepare(items, stale, names);
   return thesis.tables.map((t) => checkTable(t, saved));
+}
+
+/** Results of which something is no evidence, with the places of the tables in the thesis that hold right numbers of them. */
+export function doubtsIn(tables: CheckedTable[]): { itemId: string; doubt: Doubted; tables: number[] }[] {
+  const found = new Map<string, { itemId: string; doubt: Doubted; tables: number[] }>();
+  tables.forEach((table, index) =>
+    table.rows.flat().flatMap((c) => c.numbers).forEach(({ itemId, doubt }) => {
+      if (!itemId || !doubt) return;
+      const one = found.get(itemId) ?? { itemId, doubt, tables: [] };
+      if (one.tables.at(-1) !== index) one.tables.push(index);
+      found.set(itemId, one);
+    }),
+  );
+  return [...found.values()];
 }
