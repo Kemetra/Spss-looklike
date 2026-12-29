@@ -19,7 +19,7 @@ import { isTable } from "./joinedFit";
 import { axesWithout, calledAs } from "./otherNames";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
-import { sameAnswer } from "./textEvidence";
+import { onlyNewerRules, sameAnswer } from "./textEvidence";
 import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
 import { isolated } from "../i18n/direction";
 
@@ -273,7 +273,7 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
   const changed = all.filter((x) => x.before.kind !== x.now.kind);
   const written = all.filter((x) => x.hypothesis.comment.trim() !== "");
   if (all.length === 0) return null;
-  const onlyRules = done.every((r) => !r.before || sameNumbers(r.before, r.after));
+  const onlyRules = done.every((r) => !r.before || sameAnswer(r.before, r.after) || onlyNewerRules(r.before, r.after));
   return (
     <>
       {changed.map((x) => (

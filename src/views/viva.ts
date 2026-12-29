@@ -12,11 +12,10 @@ import { cell, find, findingsOf, hasErrorsByPlace, noEvidence, saidWithNumbers, 
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import { sameNumbers } from "./repeat";
 import { agreesWeakly } from "./ratersReport";
 import { fitsPoorly, hasImpossibleSolution, impossibleIn, impossiblePart } from "./semReport";
 import { GUESSES, ROW_NOTES, placeColumns, withheldBy, withheldFrom } from "./studyDesign";
-import { evidenceIn, isInPart, leftOpenIn, type Doubt } from "./textEvidence";
+import { evidenceIn, isInPart, leftOpenIn, onlyNewerRules, type Doubt } from "./textEvidence";
 import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
@@ -1545,7 +1544,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     ]);
   }
   // Newer rules of the app can also leave an earlier version, with the same numbers. That is no change of the data.
-  const earlierOf = (i: AnalysisItem) => i.earlier?.filter((e) => !sameNumbers(e.result, i.result)).at(-1);
+  const earlierOf = (i: AnalysisItem) => i.earlier?.filter((e) => !onlyNewerRules(e.result, i.result)).at(-1);
   const repeated = used.filter((i) => earlierOf(i));
   if (repeated.length > 0) {
     let counts = false;

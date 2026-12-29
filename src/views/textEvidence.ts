@@ -10,6 +10,7 @@ import { hasImpossibleSolution, impossiblePart, isImpossiblePart } from "./semRe
 import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { spelled } from "./thesisSentences";
 import { sameNumbers } from "./repeat";
+import { rulesOf } from "./engineRules";
 import { LEAVES_OPEN, byOpenRules, isUnsettled } from "./unsettled";
 
 /**
@@ -106,6 +107,8 @@ export const sameAnswer = (a: DataAnalysisResult, b: DataAnalysisResult): boolea
   const worth = (r: DataAnalysisResult) => JSON.stringify(findingsOf(r, "en").map((f) => f.withheld ?? ""));
   return sameNumbers(a, b) && worth(a) === worth(b);
 };
+/** The same numbers by newer rules of the app: neither the data nor a decision of the person changed them. */
+export const onlyNewerRules = (before: DataAnalysisResult, after: DataAnalysisResult): boolean => sameNumbers(before, after) && rulesOf(before) < rulesOf(after);
 /** How much of what a result found is not settled. */
 export const leftOpenIn = (result: DataAnalysisResult): "" | "unsettled" | "unsettled_part" => {
   if (!byOpenRules(result)) return "";
