@@ -89,8 +89,6 @@ export function whyWithheld(p: Place): Reason[] {
   const names = [...new Set([...own, ...besides(p)])];
   return [...(withheldFrom(result)({ key: keyOf(p), names }) ? ["rows" as const] : []), ...(hasImpossibleSolution(result) ? ["impossible" as const] : [])];
 }
-/** All reasons against places that are each no evidence. */
-const reasonsOf = (places: Place[]): Reason[] => [...new Set(places.flatMap(whyWithheld))];
 const isNoEvidence = (places: Place[]) => places.length > 0 && places.every((p) => whyWithheld(p).length > 0);
 
 /** What a result is worth: nothing in it is evidence, or not all of it. */
@@ -107,8 +105,10 @@ export const doubtOf = (result: DataAnalysisResult, table: string, column: strin
   if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return [];
   const whole = evidenceIn(result);
   if (whole === "") return [];
-  if (whole === "rows" || whole === "both") return [whole];
-  const some: Doubt[] = [...(whole === "impossible" ? [whole] : []), ...(restsOnPlaces(result) ? ["part" as const] : [])];
+  if (whole === "both") return [whole];
+  // Rows that hang together weaken every number, those of a part included.
+  const some: Doubt[] = whole === "part" ? [] : [whole];
+  if (whole !== "rows" && restsOnPlaces(result)) some.push("part");
   if (!impossiblePart(result)) return some;
   // Only a number that no sound row of the table has too, such as the same degrees of freedom at another step.
   const [apart, sound] = [true, false].map((is) => result.tables.flatMap((t) => (t.id === table ? t.rows.filter((r) => isImpossiblePart(result, table, r.label.key) === is).flatMap((r) => r.cells) : [])));
@@ -187,12 +187,24 @@ export function saysSo(why: Reason, read: string): boolean {
   return false;
 }
 
-/** Why the numbers of a sentence are no evidence, by the first result that has them. A number that a sound result has as well is evidence. */
-export function withheldFit({ numbers }: NumberFit): { why: Reason[]; item: AnalysisItem; texts: string[] } | null {
+/** A number that is no evidence, by one result that has it: every reason, and those of them that the thesis does not say. */
+export type WithheldNumber = { text: string; item: AnalysisItem; why: Reason[]; left: Reason[] };
+
+/**
+ * The numbers of a sentence that are no evidence. A number that a sound result has as well is evidence. When several results
+ * have a number, the thesis can mean any of them: one of which it says every reason is enough. Otherwise the result that has
+ * the most of these numbers is meant.
+ */
+export function withheldIn({ numbers }: NumberFit, isSaid: (why: Reason) => boolean): WithheldNumber[] {
   const against = numbers.filter(({ places }) => isNoEvidence(places));
-  if (against.length === 0) return null;
-  const { item } = against[0].places[0];
-  return { why: reasonsOf(against.flatMap(({ places }) => places).filter((p) => p.item === item)), item, texts: against.map((n) => n.text) };
+  const shared = (item: AnalysisItem) => against.filter(({ places }) => places.some((p) => p.item === item)).length;
+  return against.map(({ text, places }) => {
+    const ways = places
+      .map((p) => ({ text, item: p.item, why: whyWithheld(p) }))
+      .map((way) => ({ ...way, left: way.why.filter((why) => !isSaid(why)) }))
+      .sort((a, b) => shared(b.item) - shared(a.item) || a.left.length - b.left.length);
+    return ways.find((way) => way.left.length === 0) ?? ways[0];
+  });
 }
 
 /* From a place to a cell */
@@ -328,7 +340,7 @@ export function sourcesOf(places: Place[], locale: Locale, number = "", sentence
       const cell = shownCell(item.result, r, locale);
       if (cell && !cells.some((c) => sameCell(c, cell))) cells.push(cell);
     }
-    const why = isNoEvidence(own) ? reasonsOf(own) : null;
+    const why = isNoEvidence(own) ? [...new Set(own.flatMap(whyWithheld))] : null;
     return { item, cells: cells.length > MOST ? [] : cells, ...(why && { why }) };
   });
 }

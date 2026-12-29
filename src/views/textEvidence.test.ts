@@ -212,6 +212,7 @@ describe("a right number that is no evidence", () => {
       expect(doubts(["rows_not_apart", "negative_variance"])).toEqual(["both"]);
       expect(doubts(["same_for_place", "negative_variance"], { names: ["Ease"] })).toEqual(["impossible", "part"]);
       expect(doubts(["same_for_place", "measures_impossible"], { names: ["Ease"] })).toEqual(["impossible_part", "part"]);
+      expect(doubts(["rows_not_apart", "measures_impossible"])).toEqual(["impossible_part", "rows"]);
     });
     it("is not told of a table that leaves the impossible step out", () => {
       const result = noted("unfair", []);
@@ -303,6 +304,25 @@ describe("a right number that is no evidence", () => {
     const [{ state, about }] = of(SEM.en).remarks;
     expect(reasonOf(state, about, false, "en")).toBe("Your results have \u2066β = .580, p < .001\u2069, but it is no evidence, because the test does not suit the way the answers were collected, and because the model came to an impossible solution. Say so beside the number.");
     expect(noEvidence("both", "ar")).toBe("ليست دليلًا، لأن الاختبار لا يناسب طريقة جمع الإجابات، ولأن النموذج انتهى إلى حل مستحيل");
+  });
+  it("asks for the reasons of one result that has the number, and blames no text that gives them", () => {
+    const sem = (id: string, notes: string[]) => itemOf(id, noted("sem", notes));
+    const said = `${SEM.en} The answers of one couple are not independent.`;
+    const both = [sem("both", ["rows_not_apart", "negative_variance"]), sem("rows", ["rows_not_apart"])];
+    const one = [sem("impossible", ["negative_variance"]), sem("rows", ["rows_not_apart"])];
+    for (const items of [both, [...both].reverse(), one, [...one].reverse()]) {
+      expect(read(items, said)).toMatchObject({ remarks: [], admitted: [{ itemId: "rows", why: ["rows"] }] });
+      expect(read(items, SEM.en).remarks).toHaveLength(1);
+    }
+  });
+  it("gives each number of a sentence the reason of its own result", () => {
+    const LINK = "Trust and commitment were related, r = .505";
+    const text = `${LINK}, and ease had a direct effect on satisfaction (β = .580, p < .001).`;
+    const items = [itemOf("r", noted("correlation", ["rows_not_apart"])), itemOf("sem", noted("sem", ["negative_variance"]))];
+    const told = (t: string) => read(items, t).remarks.filter((r) => r.state === "withheld").map((r) => [r.itemId, r.about.kind === "withheld" ? [r.about.said, r.about.why] : r.state]);
+    expect(told(text)).toEqual([["r", ["r = .505", ["rows"]]], ["sem", ["β = .580, p < .001", ["impossible"]]]]);
+    expect(told(`${LINK} (p < .001). The answers of one couple are not independent.`)).toEqual([]);
+    expect(told(`${text} The answers of one couple are not independent.`)).toEqual([["sem", ["β = .580, p < .001", ["impossible"]]]]);
   });
   it("counts where a sound result has it as well", () => {
     const items = [itemOf("bad", noted("sem", ["negative_variance"])), itemOf("good", resultOf("sem", "en"))];
