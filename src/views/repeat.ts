@@ -16,6 +16,7 @@ import {
   type DataSource,
   type Made,
   type SavedSession,
+  withGroupsAnswered,
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
 import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday, withMendsOf, type AxisToday } from "./decisions";
@@ -395,7 +396,8 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   };
   const own = same ? work.choices : moveChoices(work, summary);
   const told = { ...choicesToday(own, axes), noAnswer: { ...own.noAnswer, ...codes } };
-  let choices: Choices = keepKnown(same && !renumbered ? told : follow(told), data);
+  const kept = keepKnown(same && !renumbered ? told : follow(told), data);
+  let choices: Choices = data.design ? kept : withGroupsAnswered(kept, collected);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };

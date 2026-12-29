@@ -23,7 +23,7 @@ export function readCoverage(raw: unknown): CoverageForm | undefined {
   return { pair: text(raw.pair), role: text(raw.role), roles: [text(roles[0]), text(roles[1])], group: text(raw.group), needed: text(raw.needed), people: readAsked(raw.people), pairs: readAsked(raw.pairs) };
 }
 
-export const frameOf = (f: CoverageForm, person: Person): Frame => ({
+export const frameOf = (f: CoverageForm, person: Person): Omit<Frame, "expected"> => ({
   pair: f.pair || null,
   role: (f.pair && f.role) || null,
   roles: f.roles,

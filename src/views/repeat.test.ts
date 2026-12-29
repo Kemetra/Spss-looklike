@@ -213,6 +213,13 @@ describe("repeating one result", () => {
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
   });
 
+  it("keeps that two groups are other people when the answer about the rows cannot go along", async () => {
+    now = file(["score", "extra"], "new");
+    const compared = (rows: "places" | "pairs") => again(step({ chosen: ["V2", "V3"], paired: null }, { ...NO_PREPARATION, design: { rows, unit: "V1" } }));
+    expect((await compared("places")).made.work.choices.paired).toBe(false);
+    expect((await compared("pairs")).made.work.choices.paired).toBeNull();
+  });
+
   it("says that what was told of the rows of one file was taken for another", async () => {
     const pairs = { ...NO_PREPARATION, design: { rows: "pairs" as const, unit: "V1" } };
     now = old;

@@ -2,7 +2,7 @@ import type { Axis, DataAnalysisRequest, DatasetSummary, Preparation, Reading } 
 import type { KeptLook } from "../look";
 import {
   NO_CHOICES, NO_PREPARATION, choicesBy, fileColumnNames, fileColumns, isObject, isSameData, isTotal, keyMover, moveChoices, ownName, proposed, readMade,
-  movePreparation, requestAgain, sessionOf, type Choices, type Made, type SavedSession,
+  movePreparation, readChoices, requestAgain, sessionOf, withGroupsAnswered, type Choices, type Made, type SavedSession,
 } from "./analysisChoices";
 import { NEW_CHAPTER, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
 import { axesToday, changedSince, choicesToday, isOwnOnly, requestToday } from "./decisions";
@@ -91,7 +91,9 @@ function stepOf(item: Step, now: SavedSession | null, data: DatasetSummary, id: 
   // The ideas in written answers are found by reading them, and other people wrote other answers.
   if ([...keysOf(asked, { ...preparation, excluded: [] })].some((key) => /^[TU]/.test(key))) return "written";
   const { chosen, said } = answersIn(item, isHere ? made.work.choices : moveChoices(made.work, data));
-  const followed = followWords({ ...choicesToday(chosen, axes), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
+  const words = followWords({ ...choicesToday(chosen, axes), noAnswer: noAnswerOf(chosen, now.choices) }, moveWords(said, move), data, made.work.preparation?.mends, preparation.mends);
+  // How the answers were collected stays behind, so a comparison of groups takes along what it said of them.
+  const followed = readChoices(data, words).asGroups ? withGroupsAnswered(words, preparation.design) : words;
   if (chosen.event && !followed.event) return "cannot";
   const about = followUpBy(made.followUp, move);
   // The reason that the person wrote is theirs.
