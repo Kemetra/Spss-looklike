@@ -164,7 +164,7 @@ fn unpack(bytes: Cow<'_, [u8]>, packed: bool) -> CoreResult<Content<'_>> {
         _ => refuse("file_damaged"),
     };
     let mut archive = zip::ZipArchive::new(Cursor::new(&bytes[..])).map_err(damaged)?;
-    let names: Vec<String> = archive.file_names().map(String::from).collect();
+    let names: Vec<String> = archive.file_names().flatten().map(String::from).collect();
     // Some programs write `xl\\workbook.xml` or `XL/workbook.xml`, and Excel opens them.
     let inside = |start: &str| {
         let plain = |n: &String| n.replace('\\', "/").to_lowercase();

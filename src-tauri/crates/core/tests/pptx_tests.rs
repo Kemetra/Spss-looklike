@@ -36,7 +36,7 @@ fn every_part_that_is_named_is_in_the_file_and_can_be_read() {
     for locale in ["ar", "en"] {
         let bytes = presentation(&deck(locale)).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-        let names: Vec<String> = zip.file_names().map(String::from).collect();
+        let names: Vec<String> = zip.file_names().flatten().map(String::from).collect();
         let mut read = |name: &str| {
             let mut text = String::new();
             zip.by_name(name)
@@ -155,4 +155,34 @@ fn a_drawing_stands_beside_its_words_or_over_them() {
             assert!(area[1] >= 1_650_000 && area[1] + area[3] <= 6_000_000);
         }
     }
+}
+
+#[test]
+fn a_decision_with_its_reason_has_room() {
+    let widths = |answer: &str| -> Vec<i64> {
+        let deck: Deck = serde_json::from_value(serde_json::json!({
+            "locale": "en",
+            "slides": [{"title": "Decisions", "cover": false, "lines": [], "bars": null, "note": "",
+                        "table": {"headers": ["Q", "N", "D"], "rows": [["a", "r = 0.2", "Supported"], ["b", "r = 0.3", answer]]}}],
+        }))
+        .unwrap();
+        let bytes = presentation(&deck).unwrap();
+        let mut xml = String::new();
+        zip::ZipArchive::new(std::io::Cursor::new(bytes))
+            .unwrap()
+            .by_name("ppt/slides/slide1.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        (xml.split("<a:gridCol w=\"").skip(1))
+            .map(|w| w.split('"').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let (short, long) = (
+        widths("No sufficient evidence *"),
+        widths("Supported, but one person alone decides this answer *"),
+    );
+    assert!(short[2] < short[0] / 3, "{short:?}");
+    assert_eq!(long[2], long[0]);
+    assert!(long.iter().sum::<i64>() <= short.iter().sum::<i64>() + 3);
 }

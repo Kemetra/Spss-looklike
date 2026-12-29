@@ -268,6 +268,7 @@ fn a_drawing_goes_to_word_as_lines_with_dots_for_older_programs() {
     let bytes = simple_docx(&[drawn("ar")], &Look::default()).unwrap();
     let names: Vec<String> = (zip::ZipArchive::new(Cursor::new(&bytes)).unwrap())
         .file_names()
+        .flatten()
         .filter_map(|n| n.strip_prefix("word/media/").map(String::from))
         .collect();
     assert_eq!(names, ["image1.png", "image1.svg", "image2.png"]);

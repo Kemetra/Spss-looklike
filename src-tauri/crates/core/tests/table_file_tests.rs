@@ -421,7 +421,7 @@ fn workbooks_of_other_programs_open_too() {
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
     for i in 0..archive.len() {
         let mut part = archive.by_index(i).unwrap();
-        let name = part.name().replace('/', "\\");
+        let name = part.name().unwrap().replace('/', "\\");
         let options = zip::write::SimpleFileOptions::default();
         out.start_file(name, options).unwrap();
         std::io::copy(&mut part, &mut out).unwrap();
@@ -762,7 +762,7 @@ fn formulas_that_nobody_calculated_are_told_from_empty_answers() {
             let mut text = String::new();
             std::io::Read::read_to_string(&mut part, &mut text).unwrap();
             parts.push((
-                part.name().to_string(),
+                part.name().unwrap().to_string(),
                 text.replace("<v>2.5</v>", nothing).into_bytes(),
             ));
         }

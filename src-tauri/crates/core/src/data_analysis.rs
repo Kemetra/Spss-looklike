@@ -6,6 +6,7 @@ use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
 use crate::design::{has_level, told_of_rows};
 use crate::error::{CoreError, CoreResult};
+use crate::file_scores::FoundScore;
 use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
 use crate::register::{takes, Part};
@@ -2275,28 +2276,70 @@ fn resolve(data: &Dataset, constructs: &[Construct], reference: &str) -> ResultL
     }
 }
 
-/// The questions of the file behind a column: a score stands on its items, a total on those of its axes.
-fn questions_behind(data: &Dataset, key: &str, found: &mut BTreeSet<String>) {
-    let from: &[String] = match data.index_of(key).map(|i| &data.summary.columns[i].origin) {
-        Some(Some(Origin::Score { items, .. })) => items,
-        Some(Some(Origin::Pair { from, .. } | Origin::Difference { from, .. })) => from,
-        Some(Some(
-            Origin::Coded { from, .. } | Origin::Theme { from, .. } | Origin::Reversed { from, .. },
-        )) => std::slice::from_ref(from),
-        _ => {
-            found.insert(key.to_string());
-            return;
+/// A mean or a sum that stood in the file already, calculated in SPSS or Excel.
+fn file_score<'a>(data: &'a Dataset, key: &str) -> Option<&'a FoundScore> {
+    data.summary.found.scores.iter().find(|s| s.column == key)
+}
+
+/// The columns that a column of the file was made from: the items of a score, or the question that a copy
+/// repeats, turned round or as it is.
+fn made_in_file<'a>(data: &'a Dataset, key: &str) -> Option<&'a [String]> {
+    let copy = || data.summary.found.copies.iter().find(|c| c.column == key);
+    (file_score(data, key).map(|s| &s.items[..]))
+        .or_else(|| copy().map(|c| std::slice::from_ref(&c.of)))
+}
+
+/// The questions of the file behind some columns: a score stands on its items, a total on those of its axes.
+fn questions_behind<'a>(data: &'a Dataset, keys: Vec<&'a String>) -> BTreeSet<&'a String> {
+    let (mut open, mut seen, mut found) = (keys, BTreeSet::new(), BTreeSet::new());
+    while let Some(key) = open.pop() {
+        // Found scores can stand on each other in a circle when columns happen to fit both ways.
+        if !seen.insert(key) {
+            continue;
         }
-    };
-    for key in from {
-        questions_behind(data, key, found);
+        let from: &[String] = match data.index_of(key).map(|i| &data.summary.columns[i].origin) {
+            Some(Some(Origin::Score { items, .. })) => items,
+            Some(Some(Origin::Pair { from, .. } | Origin::Difference { from, .. })) => from,
+            Some(Some(
+                Origin::Coded { from, .. }
+                | Origin::Theme { from, .. }
+                | Origin::Reversed { from, .. },
+            )) => std::slice::from_ref(from),
+            _ => made_in_file(data, key).unwrap_or_default(),
+        };
+        if from.is_empty() {
+            found.insert(key);
+        }
+        open.extend(from);
     }
+    found
+}
+
+fn construct_of<'a>(constructs: &'a [Construct], key: &str) -> Option<&'a Construct> {
+    (constructs.iter().enumerate())
+        .find(|(i, _)| construct_key(*i) == key)
+        .map(|(_, c)| c)
+}
+
+/// The questions behind a column, or behind all items of a construct and of the constructs that it is made of.
+fn answers_in<'a>(
+    data: &'a Dataset,
+    constructs: &'a [Construct],
+    key: &'a String,
+) -> BTreeSet<&'a String> {
+    let Some(whole) = construct_of(constructs, key) else {
+        return questions_behind(data, vec![key]);
+    };
+    let parts = whole.parts.iter().filter_map(|i| constructs.get(*i));
+    questions_behind(data, parts.chain([whole]).flat_map(|c| &c.items).collect())
 }
 
 /// Columns whose relationship is asked about although the same answers stand in both, such as an axis and
 /// the total that it is part of. Such a relationship is there with random answers too.
 fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
     use AnalysisKind as A;
+    let constructs = req.structure.as_ref().map_or(&[][..], |s| &s.constructs);
+    let axes: Vec<String> = (0..constructs.len()).map(construct_key).collect();
     let pairs: Vec<(&String, &String)> = match req.analysis {
         A::Correlation | A::Partial => (req.variables.iter().enumerate())
             .flat_map(|(i, a)| req.variables[i + 1..].iter().map(move |b| (a, b)))
@@ -2337,20 +2380,22 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
                 .chain(between)
                 .collect()
         }
+        // The arrows of a model; its constructs stand for all their items.
+        A::Pls | A::Sem => (req.structure.iter())
+            .flat_map(|s| &s.paths)
+            .filter_map(|[from, to]| Some((axes.get(*from)?, axes.get(*to)?)))
+            .collect(),
         _ => vec![],
-    };
-    let behind = |key: &str| {
-        let mut found = BTreeSet::new();
-        questions_behind(data, key, &mut found);
-        found
     };
     let is_score = |key: &str| {
         let origin = data.index_of(key).map(|i| &data.summary.columns[i].origin);
         matches!(origin, Some(Some(Origin::Score { .. })))
+            || file_score(data, key).is_some()
+            || construct_of(constructs, key).is_some()
     };
     let mut found: Vec<(&str, String)> = vec![];
     for (a, b) in pairs {
-        let (one, other) = (behind(a), behind(b));
+        let [one, other] = [a, b].map(|key| answers_in(data, constructs, key));
         if a == b || one.is_disjoint(&other) {
             continue;
         }
@@ -2368,7 +2413,7 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
     (found.into_iter())
         .map(|(code, reference)| ResultNote {
             code: code.into(),
-            detail: resolve(data, &[], &reference),
+            detail: resolve(data, constructs, &reference),
         })
         .collect()
 }
