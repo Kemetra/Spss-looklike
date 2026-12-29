@@ -446,7 +446,9 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
     }
     // Three or thirteen items and their average, which is there although one person left out an item. Many different rows,
     // so that nobody is found by chance, also among amounts of a million.
-    for (items, unit) in [(3, 1.0), (13, 1.0), (3, 700_000.0)] {
+    // Large amounts with cents have a sum in place of the average.
+    let cents = 12_345_678.91;
+    for (items, unit) in [(3, 1.0), (13, 1.0), (3, 700_000.0), (3, cents)] {
         for gap in [true, false] {
             let rows: Vec<String> = (0..60)
                 .map(|i| {
@@ -462,7 +464,8 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
                         own[1] = None;
                     }
                     let given: Vec<f64> = own.iter().flatten().copied().collect();
-                    let average = given.iter().sum::<f64>() / given.len() as f64;
+                    let of = if unit == cents { 1 } else { given.len() };
+                    let average = given.iter().sum::<f64>() / of as f64;
                     let cells = own
                         .iter()
                         .map(|v| v.map_or(String::new(), |v| v.to_string()));

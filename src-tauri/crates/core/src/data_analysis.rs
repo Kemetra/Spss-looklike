@@ -2928,14 +2928,25 @@ const PRIME: u64 = 2_147_483_647;
 /// How far each person is from the average of a column, times the number of people, modulo a prime, so that nothing is
 /// rounded. Whoever has a gap has no weight.
 fn weights_of(own: &[Option<f64>]) -> Vec<u64> {
-    // A whole number for each value, also for the average of up to 16 items (720,720 can be divided by all of them),
-    // with as many decimals as fit. The columns need no common scale.
+    // A whole number for each value, with as many decimals as fit. Where these do not hold the values, as in an average
+    // of three, the parts of an average of up to 16 items come before them: 720,720 can be divided by all these numbers.
+    // The columns need no common scale.
     let highest = own
         .iter()
         .flatten()
         .fold(1e-9_f64, |max, v| max.max(v.abs()));
-    let parts = if highest < 3e8 { 720_720.0 } else { 1.0 };
-    let times = parts * 10_f64.powi((2_f64.powi(48) / (highest * parts)).log10().floor() as i32);
+    let decimals = |parts: f64| {
+        parts * 10_f64.powi((2_f64.powi(48) / (highest * parts)).log10().floor() as i32)
+    };
+    let is_held = own.iter().flatten().all(|v| {
+        let whole = v * decimals(1.0);
+        (whole - whole.round()).abs() < 0.05
+    });
+    let times = decimals(if is_held || highest >= 3e8 {
+        1.0
+    } else {
+        720_720.0
+    });
     let whole = |v: f64| (v * times).round().rem_euclid(PRIME as f64) as u64;
     let own: Vec<Option<u64>> = own.iter().map(|v| v.map(whole)).collect();
     let people = own.iter().flatten().count() as u64;
