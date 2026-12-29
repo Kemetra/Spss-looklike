@@ -352,7 +352,7 @@ fn alone() -> Dataset {
         f64::from(seed >> 8) / f64::from(1u32 << 24)
     };
     let mut text =
-        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros,In office,By night,Boy,Steps\n"
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros,In office,By night,Boy,Steps,Gappy\n"
             .to_string();
     for i in 0..81 {
         let imam = i == 40;
@@ -392,7 +392,7 @@ fn alone() -> Dataset {
         let mut item = || 3 + (next() * 3.0) as u32;
         let (one, two) = (item(), item());
         text += &format!(
-            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{},{},{},{},{},{}\n",
             if man { "Man" } else { "Woman" },
             if imam { "2" } else { "" },
             if imam { "63.21" } else { "" },
@@ -421,6 +421,11 @@ fn alone() -> Dataset {
             usize::from(i % 2 == 1 || imam),
             usize::from(imam || i % 4 == 1),
             if imam { 4 } else { 3 + i * i % 7 % 3 },
+            if i % 13 == 5 {
+                String::new()
+            } else {
+                again.to_string()
+            },
         );
     }
     let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
@@ -654,6 +659,32 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "limits",
             json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V22", "V4"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
+        ),
+        // The result has gaps, so its coefficients stand in a second table: what if those people had scored lower or higher.
+        (
+            "missing_among_zeros",
+            json!({"analysis": "missing_answers", "outcome": "V28", "variables": ["V23", "V4"]}),
+        ),
+        (
+            "linked_gaps",
+            json!({"analysis": "missing_answers", "outcome": "V28", "variables": ["V24", "V25", "V4"]}),
+        ),
+        (
+            "cause_map_among_zeros",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V23"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "linked_map",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V25"], "map": {"nodes": [{"name": "V24"}, {"name": "V5"}, {"name": "V25"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "map_beside_zeros",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V23"], "map": {"nodes": [{"name": "V4"}, {"name": "V5"}, {"name": "V23"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        // The second column is an amount, so nobody holds a group of it.
+        (
+            "moderation_amount",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V4"}}),
         ),
         (
             "ask_two",
