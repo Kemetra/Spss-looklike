@@ -11,6 +11,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { withoutRareAnswers, wordsOf } from "./ownWords";
 import { paragraphsOf } from "./ReviewPanel";
 import { resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
+import { questionsForAi } from "./questionsForAi";
 import kept from "./testData/oneAnswer.json";
 import { vivaQuestions } from "./viva";
 
@@ -121,8 +122,7 @@ describe("the sentences that the app writes about a study", () => {
   it("give the examiner the same questions without such an answer", () => {
     for (const locale of LOCALES) {
       const all = vivaQuestions(items, chapter, locale);
-      const study = studyWithoutRare(chapter, items, locale);
-      const read = vivaQuestions(study.items, study.chapter, locale);
+      const read = questionsForAi(chapter, items, locale);
       expect(JSON.stringify(all)).toContain("Imam");
       expect(JSON.stringify(read)).not.toContain("Imam");
       expect(read.map((q) => q.id)).toEqual(all.map((q) => q.id));

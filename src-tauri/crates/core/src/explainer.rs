@@ -145,8 +145,9 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
 
 /// Ollama passes these on to its own servers, although they are asked through this computer.
 fn is_cloud_model(model: &str) -> bool {
-    let model = model.trim().to_ascii_lowercase();
-    model.ends_with(":cloud") || model.ends_with("-cloud")
+    (model.trim().to_ascii_lowercase())
+        .split([':', '-'])
+        .any(|part| part == "cloud")
 }
 
 /// True only when a cell reports an inadmissible solution, judged with its column name.

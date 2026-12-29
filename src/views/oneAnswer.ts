@@ -102,24 +102,86 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
   };
 }
 
-/** What a table says about the numbers of the people in a row. For a row of one person each of these is what that person answered or scored. */
-const VALUES = new Set(["mean", "plain_mean", "weighted_mean", "median", "min", "max", "q1", "q3", "mean_rank", "sum_ranks"]);
+/** What may be read beside a person who stands alone: how many people there are, what share of all that is, and whether a difference is significant. */
+const SAFE = /^(n|missing|valid|total|percent|valid_percent|cum_percent|p|p_holm|p_exact|p_bonferroni)$/;
+const ANSWER = /^~?[VCRU]\d+(?:x\d+)?[abdg]?=/;
 
-/** The result without the numbers of a row that has only one person in it. How many people it has stays. */
-export function withoutLoneValues(result: DataAnalysisResult): { result: DataAnalysisResult; hidden: boolean } {
-  let hidden = false;
+/** Who stands alone in a result: each as the parts of the key that names them, such as a cell of two answers or a column that one person filled in. */
+function loneIn(result: DataAnalysisResult): string[][] {
+  const lone: string[][] = [];
+  const add = (key: string) => {
+    const parts = key.split("|");
+    const answers = parts.filter((p) => ANSWER.test(p));
+    lone.push(answers.length > 0 ? answers : parts);
+  };
+  const said = new Set((result.saidByOne ?? []).flatMap(({ key, names }) => names.map((name) => placeOf(key, name))));
+  for (const t of [...result.tables, ...(result.printout ?? [])]) {
+    const at = t.columns.findIndex((c) => c.key === "n");
+    for (const r of t.rows) {
+      if (at >= 0 && r.cells[at] === 1) add(r.label.key);
+      // The people are counted along a row where the columns are the groups, and in the last row where they are answers.
+      t.columns.forEach((c, i) => {
+        if (r.cells[i] !== 1) return;
+        if (c.key.startsWith("n|")) add(c.key);
+        if (r.label.key === "valid" || (r.label.key === "total" && c.key.startsWith("count|"))) add(c.key.replace("count|", ""));
+      });
+    }
+    for (const label of [...t.columns, ...t.rows.map((r) => r.label)]) {
+      const parts = label.key.split("|").filter((p) => PART.test(p));
+      for (const { column, at: place } of answersOf(label) ?? []) if (said.has(placeOf(column, label.names[place]))) add(parts[place]);
+    }
+  }
+  // With nothing else in the model, the expected average of such an answer is what the one person scored.
+  const { question } = result;
+  if (question && question.others.length === 0)
+    for (const end of ["from", "to"] as const) if (said.has(placeOf(question.factor, question[end])) || [...said].some((s) => s.endsWith(`\n${question[end]}`))) lone.push([end], ["difference"]);
+  return lone;
+}
+
+/** Another number that also reads as another one, written with about as many digits. */
+const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1) * (Math.abs(v) * 0.07 + 1.1));
+
+/** The rows of a model that has more than one column in it, by key. A coefficient there is no number of the one person: it depends on what else this person answered, which nobody is told. */
+function amongOthers(t: DataAnalysisResult["tables"][number]): Set<string> {
+  if (!t.columns.some((c) => /^b(_|$)/.test(c.key))) return new Set();
+  const stepOf = (key: string) => /^step\d+/.exec(key)?.[0] ?? "";
+  const columns = new Map<string, Set<string>>();
+  for (const { label } of t.rows) for (const p of label.key.split("|")) {
+    const column = PART.exec(p)?.[1];
+    if (column) columns.set(stepOf(label.key), (columns.get(stepOf(label.key)) ?? new Set()).add(column));
+  }
+  return new Set(t.rows.map((r) => r.label.key).filter((key) => (columns.get(stepOf(key))?.size ?? 0) > 1));
+}
+
+/**
+ * The result with another number in each place that gives away what a person who stands alone answered or scored; the same object when nobody does. No one may read it: it only shows, beside the
+ * result itself, which cells and sentences rest on these numbers (`alikeTexts`). A sentence written from a gap would say something else, and could be false.
+ */
+export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult {
+  const lone = loneIn(result);
+  if (lone.length === 0) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {
-      const at = t.columns.findIndex((c) => c.key === "n");
-      if (at < 0) return t;
-      const rows = t.rows.map((r) => {
-        const cells = r.cells[at] === 1 ? r.cells.map((v, i) => (VALUES.has(t.columns[i].key) ? null : v)) : r.cells;
-        if (cells.every((v, i) => v === r.cells[i])) return r;
-        hidden = true;
-        return { ...r, cells };
-      });
-      return { ...t, rows };
+      const kept = amongOthers(t);
+      // Each cell has the same weight in the average of a group here, so that such an average gives the cell of the one person away.
+      const evenly = t.id === "adjusted_means" || t.id === "adjusted_pairs";
+      const isLone = (row: string, column: string) => {
+        const parts = [...row.split("|"), column.replace(/^.*\|/, "")];
+        // Another cell of the same group stays.
+        const isCell = new Set(parts.flatMap((p) => (ANSWER.test(p) ? [PART.exec(p)![1]] : []))).size > 1;
+        return lone.some((one) => one.every((p) => parts.includes(p)) || (evenly && !isCell && one.some((p) => parts.includes(p))));
+      };
+      return {
+        ...t,
+        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (kept.has(r.label.key) || SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
+      };
     });
-  const changed = { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
-  return hidden ? { result: changed, hidden } : { result, hidden };
+  return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
+}
+
+const sentencesOf = (text: string) => text.split(/(?<=[.!?؟])\s+/);
+/** What texts say whatever the numbers of a lone person are: of each the sentences that also stand in `others`, which were written from other numbers. A text can end up empty. */
+export function alikeTexts(texts: string[], others: string[]): string[] {
+  const [whole, sentences] = [new Set(others), new Set(others.flatMap(sentencesOf))];
+  return texts.map((text) => (whole.has(text) ? text : sentencesOf(text).filter((s) => sentences.has(s)).join(" ")));
 }

@@ -6,6 +6,7 @@ import { notHereIn } from "./notHere";
 import type { OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
 import { isStopped } from "./stopping";
+import type { NamePair } from "./thesisWords";
 import type { Plan, PlanSession } from "./usePlan";
 
 /** What the app answers when Claude calls one of its tools. The texts are for Claude, so they are in English. */
@@ -18,6 +19,8 @@ export interface ClaudeContext {
   data: DatasetSummary | null;
   items: OutputItem[];
   locale: "ar" | "en";
+  /** What the person calls things in each language. */
+  names?: NamePair[];
   plan: Pick<PlanSession, "propose" | "current">;
 }
 
@@ -42,22 +45,22 @@ function whyFailed(error: unknown): string {
 
 const words = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
-export function answerCall(tool: string, args: unknown, { data, items, locale, plan }: ClaudeContext): ClaudeAnswer {
+export function answerCall(tool: string, args: unknown, { data, items, locale, names, plan }: ClaudeContext): ClaudeAnswer {
   switch (tool) {
     case "list_columns":
       return data ? yes({ columns: columnsForAi(data) }) : no(NO_DATA);
     case "list_analyses":
       return data ? yes({ analyses: analysesForAi(data, dataAnalysisText[locale].kinds), opened_by_the_person: { about: BY_HAND_ABOUT, analyses: byHandForAi(dataAnalysisText[locale].kinds) } }) : no(NO_DATA);
     case "list_results":
-      return yes({ results: resultsForAi(items, locale).map(({ item, text }) => ({ id: item.id, title: text.title })) });
+      return yes({ results: resultsForAi(items, locale, names).map(({ item, text }) => ({ id: item.id, title: text.title })) });
     case "read_result": {
-      const found = resultsForAi(items, locale).find(({ item }) => item.id === field(args, "result"));
+      const found = resultsForAi(items, locale, names).find(({ item }) => item.id === field(args, "result"));
       return found ? yes(found.text) : no("There is no such result. Use list_results.");
     }
     case "propose_analyses":
       return data ? propose(args, data, locale, plan) : no(NO_DATA);
     case "check_proposal":
-      return check(field(args, "proposal"), items, locale, plan);
+      return check(field(args, "proposal"), items, locale, names, plan);
     default:
       return no("This version of Thesis Studio does not know that tool. Ask the person to save and install the extension again.");
   }
@@ -96,11 +99,11 @@ function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan:
 const stateOf = ({ state, left }: Plan) =>
   ({ open: "waiting for approval", running: "running", finished: "finished", left: `${left?.stopped ? "stopped by the person" : "interrupted"}: the person can go on with it, or leave the rest, in Thesis Studio, under Analysis` })[state];
 
-function check(id: unknown, items: OutputItem[], locale: "ar" | "en", plan: ClaudeContext["plan"]): ClaudeAnswer {
+function check(id: unknown, items: OutputItem[], locale: "ar" | "en", names: NamePair[] | undefined, plan: ClaudeContext["plan"]): ClaudeAnswer {
   const now = plan.current();
   if (!now || now.id !== id) return no("This proposal is no longer open: the person dismissed it or began something else. Results that it gave are in list_results.");
   const state = stateOf(now);
-  const results = resultsForAi(items, locale);
+  const results = resultsForAi(items, locale, names);
   return yes({
     state,
     steps: now.steps.map((s) => ({

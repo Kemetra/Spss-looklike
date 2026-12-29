@@ -1277,7 +1277,7 @@ fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
     );
 
     // Ollama passes such a model on to its own servers, so it is not a model on this computer.
-    for model in ["gpt-oss:120b-cloud", "kimi-k3:Cloud "] {
+    for model in ["gpt-oss:120b-cloud", "kimi-k3:Cloud ", "x:cloud-preview"] {
         let cloud = svc.generate_advisory_explanation(ExplainerRequest {
             workspace_id: ov.workspace.id.clone(),
             target_type: "workspace".into(),

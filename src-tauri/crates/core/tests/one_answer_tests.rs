@@ -5,8 +5,10 @@
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
 use thesis_studio_core::data_analysis::run_analysis;
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::prepare::prepare;
 use thesis_studio_core::runtime::find_rscript_executable;
 
 fn rscript() -> Option<PathBuf> {
@@ -212,4 +214,119 @@ fn an_answer_counts_among_the_people_without_a_gap() {
     // Here each question is counted alone, and both pilots stand in the table.
     let described = json!({"analysis": "descriptives", "variables": ["V1", "V5"]});
     assert_eq!(found(described), ["V5 Pilot"]);
+}
+
+/// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
+/// a cell of two factors, 91.93 in a job, 543 days, 88.8 and 77.7 far from everybody, 63.21 as the only
+/// answer of a column, and 2 as the only answer to an item.
+const LONE: [&str; 6] = ["17.37", "91.93", "543", "88.8", "77.7", "63.21"];
+
+fn alone() -> Dataset {
+    let mut seed = 11u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24)
+    };
+    let mut text =
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare\n"
+            .to_string();
+    for i in 0..81 {
+        let imam = i == 40;
+        let job = if imam {
+            "Imam"
+        } else {
+            ["Clerk", "Nurse"][i % 2]
+        };
+        let ward = ["North", "South", "East"][i % 3];
+        // The only man in the ward of the north.
+        let man = i == 12 || (i % 3 != 0 && i % 5 < 2);
+        let score = match i {
+            12 => 17.37,
+            _ => 5.0 + (next() * 40.0).round() / 10.0,
+        };
+        let again = if imam {
+            91.93
+        } else {
+            50.0 + (next() * 90.0).round() / 10.0
+        };
+        let days = if imam {
+            543.0
+        } else {
+            1.0 + (next() * 30.0).floor()
+        };
+        let happened = if imam || next() < 0.6 { "yes" } else { "no" };
+        let far = if imam {
+            88.8
+        } else {
+            (next() * 40.0).round() / 10.0
+        };
+        let farther = if imam {
+            77.7
+        } else {
+            (next() * 40.0).round() / 10.0
+        };
+        let mut item = || 3 + (next() * 3.0) as u32;
+        let (one, two) = (item(), item());
+        text += &format!(
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{}\n",
+            if man { "Man" } else { "Woman" },
+            if imam { "2" } else { "" },
+            if imam { "63.21" } else { "" },
+        );
+    }
+    let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
+    let axis = json!({"key": "S1", "name": "Items", "items": ["V10", "V11", "V12"], "reversed": [], "min": 1, "max": 5, "minAnswered": 0.5});
+    let work = json!({"excluded": [], "missing": [], "codings": [], "axes": [axis], "words": {"coded": "c", "reversed": "r"}});
+    prepare(&Arc::new(data), &serde_json::from_value(work).unwrap()).unwrap()
+}
+
+/// The numbers of one person that the results print. What the page does with them is in `src/views/loneValues.test.ts`.
+/// With THESIS_STUDIO_KEEP_LONE_VALUES=FILE the results are written there, for `src/views/testData/loneValues.json`.
+#[test]
+fn the_number_of_one_person_stands_in_these_results() {
+    let Some(rscript) = rscript() else { return };
+    let data = alone();
+    let mut kept = serde_json::Map::new();
+    for (name, mut request) in [
+        (
+            "two_factors",
+            json!({"analysis": "factorial", "outcome": "V4", "group": "V3", "second": "V2", "variables": []}),
+        ),
+        (
+            "waiting",
+            json!({"analysis": "waiting", "outcome": "V6", "group": "V1", "event": 2, "variables": [], "further": {"others": ["V7"]}}),
+        ),
+        (
+            "clusters",
+            json!({"analysis": "clusters", "variables": ["V8", "V9"], "further": {"count": 2}}),
+        ),
+        (
+            "item_table",
+            json!({"analysis": "item_table", "variables": ["S1"]}),
+        ),
+        (
+            "descriptives",
+            json!({"analysis": "descriptives", "variables": ["V10", "V13"]}),
+        ),
+        (
+            "regression",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V1"]}),
+        ),
+        (
+            "ask",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V1"], "question": {"factor": "V1", "from": 1, "to": 2}}),
+        ),
+    ] {
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+        kept.insert(name.into(), serde_json::to_value(&result).unwrap());
+    }
+    let all = serde_json::to_string(&kept).unwrap();
+    for number in LONE {
+        assert!(all.contains(number), "{number}");
+    }
+    if let Some(path) = std::env::var_os("THESIS_STUDIO_KEEP_LONE_VALUES") {
+        std::fs::write(path, all).unwrap();
+    }
 }

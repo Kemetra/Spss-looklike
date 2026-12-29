@@ -6,15 +6,25 @@ import type { Chapter } from "./chapter";
 import type { Beside } from "./chapterPlan";
 import { buildChapter } from "./chapterReport";
 import type { OutputItem } from "./outputs";
-import { studyWithoutRare } from "./resultsForAi";
+import { alikeTexts } from "./oneAnswer";
+import { fromStudy } from "./resultsForAi";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
 import { chapterIn, itemsIn, sayIn, type ThesisWords } from "./thesisWords";
 
-/** The same chapter for the optional assistant: without the answers that only one person gave. */
+/** The text of the same chapter for the optional assistant: without the answers that only one person gave, and without a sentence that rests on the numbers of a person who stands alone. */
 export function chapterForAi(chapter: Chapter, items: OutputItem[], words: ThesisWords, look: Look, locale: "ar" | "en", { standing, stale }: Pick<Beside, "standing" | "stale">) {
-  const study = studyWithoutRare(chapterIn(chapter, items, words, locale), itemsIn(items, words, locale), locale);
-  return buildChapter(study.chapter!, study.items, look, locale, { standing, stale, called: sayIn(words, locale) });
+  return fromStudy(
+    chapterIn(chapter, items, words, locale), itemsIn(items, words, locale), locale, words.names,
+    (study) => {
+      const report = buildChapter(study.chapter!, study.items, look, locale, { standing, stale, called: sayIn(words, locale) });
+      return { ...report, tables: [], blocks: (report.blocks ?? []).filter((b) => b.type === "text") };
+    },
+    (report, other) => {
+      const texts = alikeTexts(report.blocks.map((b) => b.text), other.blocks.map((b) => b.text));
+      return { ...report, blocks: report.blocks.map((b, i) => ({ ...b, text: texts[i] })) };
+    },
+  );
 }
 
 /** The chapter in one language: the texts of the person are exchanged first, and the decisions stay. */
