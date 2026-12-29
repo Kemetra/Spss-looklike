@@ -4,8 +4,9 @@
 use crate::{AiError, Provider};
 use std::sync::{Mutex, MutexGuard};
 
-/// Windows has one store for the whole computer, so its authors advise one call at a time. A lock of each `Keys` alone
-/// let the tests, which have many, call it at once, and there a key was once not found right after it was saved.
+/// One call at a time for the whole program, as a precaution. The authors of the Windows store warn only of one entry used
+/// by several threads, and each test has its own. But twice on Windows a test found no key right after it had saved one,
+/// and the cause is not known.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 pub struct Keys {
