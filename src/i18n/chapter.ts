@@ -319,7 +319,12 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         case "untested":
           return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
         case "withheld":
-          if (d.impossible)
+          if (d.why === "mixed")
+            return L(
+              "No decision: none of these results is evidence for or against the hypothesis. Some take rows that go together for people who have nothing to do with each other, and some come from a model that came to an impossible solution.",
+              `لا يوجد قرار: لا نتيجة من هذه النتائج دليل مع ${it} أو ${f ? "ضدها" : "ضده"}. فبعضها يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، وبعضها من نموذج انتهى إلى حل مستحيل.`,
+            );
+          if (d.why === "impossible")
             return L(
               "No decision: the model came to an impossible solution, so its result is no evidence for or against the hypothesis.",
               `لا يوجد قرار: انتهى النموذج إلى حل مستحيل، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
@@ -343,7 +348,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
         untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
-        withheld: d.impossible ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
+        withheld: d.why === "mixed" ? L("Cannot be judged from these results", "لا يمكن الحكم من هذه النتائج") : d.why === "impossible" ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
         question: "",
       })[d.kind],
   };

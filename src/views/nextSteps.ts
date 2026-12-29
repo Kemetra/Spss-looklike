@@ -4,6 +4,7 @@ import type { Kind } from "./catalogue";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
 import { MODEL_DOUBTS } from "./modelChecks";
+import { hasImpossibleSolution } from "./semReport";
 import { asksForLimit } from "./sixReport";
 import { NEEDS, isWithheld } from "./studyDesign";
 import { missingGaps } from "./whoMissingReport";
@@ -118,10 +119,12 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
   const rule: Rule = (RULES as Partial<Record<AnalysisKind, Rule>>)[result.analysis] ?? { steps: [] };
   const main = rule.tests ? findingsOf(result, "en").filter((f) => f.main) : [];
   // Nothing about a result that is no evidence is worth reading further. Another analysis answers the question.
-  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld === "rows"))) {
+  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld))) {
     const inside = NEEDS[result.analysis].nested && result.preparation.design?.rows === "places";
     return [{ id: "rows", ...(inside && tabs && !done.has("nested") && { go: { kind: "nested" } }) }];
   }
+  // Its fit and its measures come from the same solution, and no decision can rest on it.
+  if (hasImpossibleSolution(result)) return [{ id: "doubt" }];
   const clear = main.some((f) => f.clear);
   const unclear = main.length > 0 && !clear;
   const fair = result.analysis === "fairness" && fairSteps(result).averages;

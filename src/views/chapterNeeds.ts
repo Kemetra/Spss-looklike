@@ -220,8 +220,8 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
   const withheld = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) })).filter((x) => x.decision.kind === "withheld");
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
-    unfit: withheld.filter((x) => !x.decision.impossible).map((x) => x.h),
-    impossible: withheld.filter((x) => x.decision.impossible).map((x) => x.h),
+    unfit: withheld.filter((x) => x.decision.why !== "impossible").map((x) => x.h),
+    impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),

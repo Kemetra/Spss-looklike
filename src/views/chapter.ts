@@ -255,8 +255,8 @@ export interface Decision {
   total: number;
   /** Of several results: how many are significant in the direction opposite to the hypothesis. */
   against?: number;
-  /** Of "withheld": every result behind it comes from a model that came to an impossible solution. */
-  impossible?: true;
+  /** Of "withheld": why the results behind it are no evidence. "mixed": some for the one reason, some for the other. */
+  why?: "rows" | "impossible" | "mixed";
 }
 
 /** What one test says about a hypothesis; "asked": its direction must be known first. */
@@ -292,7 +292,10 @@ function waysOf(linked: Linked, text: string): Way[] {
 export function decide(kind: HypothesisKind, all: Linked[], text: string): Decision {
   const linked = all.map((l) => ({ ...l, chosen: l.chosen.filter((f) => !f.withheld) }));
   const [had, left] = [all, linked].map((some) => some.reduce((n, l) => n + l.chosen.length, 0));
-  if (had > 0 && left === 0) return { kind: "withheld", good: 0, total: had, ...(all.every((l) => l.chosen.every((f) => f.withheld === "impossible")) && { impossible: true as const }) };
+  if (had > 0 && left === 0) {
+    const reasons = new Set(all.flatMap((l) => l.chosen.flatMap((f) => f.withheld ?? [])));
+    return { kind: "withheld", good: 0, total: had, why: reasons.size > 1 ? "mixed" : [...reasons][0] };
+  }
   if (kind !== "research") {
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];

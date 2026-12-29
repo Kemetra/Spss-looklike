@@ -166,8 +166,8 @@ export const ChapterNeeds: React.FC<{
                   </span>
                 </ChangeLine>
               ))}
-              {[...unfit, ...impossible].map((h) => (
-                <ChangeLine key={h.id} icon={Split} title={impossible.includes(h) ? t.impossible(nameOf(h)) : t.unfit(nameOf(h))} more={[impossible.includes(h) ? t.impossibleMore : t.unfitMore]}>
+              {[...unfit.map((h) => ({ h, key: h.id, title: t.unfit(nameOf(h)), more: t.unfitMore })), ...impossible.map((h) => ({ h, key: `${h.id}:impossible`, title: t.impossible(nameOf(h)), more: t.impossibleMore }))].map(({ h, key, title, more }) => (
+                <ChangeLine key={key} icon={Split} title={title} more={[more]}>
                   <span>
                     <button type="button" className="link" disabled={busy} aria-label={`${t.chooseOther}: ${nameOf(h)}`} onClick={() => onChoose(h)}>
                       {t.chooseOther}
